@@ -396,6 +396,12 @@ class ElarisWebView final : public WebView::HeadlessWebView {
         set_owner_view(owner);
     }
 
+    // A page that starts after the display is set paces its frames to it, as Ladybird's Hub view does.
+    void prepare_page_for_navigable(WebView::WebContentPage& page) override {
+        HeadlessWebView::prepare_page_for_navigable(page);
+        update_compositor_display_metadata(page);
+    }
+
     void did_request_context_menu(WebView::ContextMenuRequest request) override {
         if (on_menu)
             on_menu(AK::move(request));
