@@ -113,6 +113,7 @@ fn site_footer(theme: &Theme, presentation: &SiteControlPresentation) -> El {
         .key("site-controls-footer")
         .w_full()
         .h(design::HEADER_HEIGHT)
+        .gap(design::ROW_GAP)
         .center_y()
         .child(
             row()
@@ -139,6 +140,26 @@ fn site_footer(theme: &Theme, presentation: &SiteControlPresentation) -> El {
                     state.site_controls_page = SiteControlsPage::Security;
                     state.site_overflow_open = false;
                 }),
+        )
+        .child(
+            controls::icon_button_style(
+                "site-controls-overflow",
+                "More site actions",
+                &icons::MORE,
+                design::HEADER_HEIGHT,
+                theme,
+            )
+            .hover(theme.overlay_control_hover)
+            .role("button")
+            .focusable(true)
+            .on_press(|state: &mut AppState| state.site_overflow_open = true)
+            .on_layout_tx(|state: &mut AppState, rect, tx| {
+                state.site_overflow_anchor = Some(PointerPress {
+                    x: rect[0] + rect[2] / 2.0,
+                    y: rect[1] + rect[3] / 2.0,
+                });
+                tx.live_only();
+            }),
         )
 }
 
@@ -270,19 +291,6 @@ fn action_tiles(
         .key("site-control-actions")
         .w_full()
         .gap(design::ACTION_GAP);
-    let has_overflow = presentation.origin.is_some();
-    let action_count = SiteControlAction::ALL.len();
-    let button_count = action_count + usize::from(has_overflow);
-    let overflow_width = if has_overflow {
-        theme::ICON_BUTTON
-    } else {
-        0.0
-    };
-    let action_width = (design::WIDTH
-        - design::PADDING * 2.0
-        - design::ACTION_GAP * (button_count - 1) as f32
-        - overflow_width)
-        / action_count as f32;
     for action in SiteControlAction::ALL {
         let confirmed = state
             .site_action_done
@@ -308,7 +316,7 @@ fn action_tiles(
         let tab = presentation.tab;
         let tile = el()
             .key(format!("site-action-{}", action as usize))
-            .w(action_width)
+            .w((design::WIDTH - design::PADDING * 2.0 - design::ACTION_GAP * 3.0) / 4.0)
             .h(design::ACTION_HEIGHT)
             .center()
             .radius(design::INNER_RADIUS)
@@ -355,28 +363,6 @@ fn action_tiles(
                 tx.animated();
             });
         actions = actions.child(tile);
-    }
-    if has_overflow {
-        actions = actions.child(
-            controls::icon_button_style(
-                "site-controls-overflow",
-                "More site actions",
-                &icons::MORE,
-                theme::ICON_BUTTON,
-                theme,
-            )
-            .hover(theme.overlay_control_hover)
-            .role("button")
-            .focusable(true)
-            .on_press(|state: &mut AppState| state.site_overflow_open = true)
-            .on_layout_tx(|state: &mut AppState, rect, tx| {
-                state.site_overflow_anchor = Some(PointerPress {
-                    x: rect[0] + rect[2] / 2.0,
-                    y: rect[1] + rect[3] / 2.0,
-                });
-                tx.live_only();
-            }),
-        );
     }
     actions
 }
