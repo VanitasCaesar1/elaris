@@ -326,6 +326,9 @@ pub struct Settings {
     /// How much of the window's colour tints the glass, 0 through 100. The settings page shows
     /// the inverse as transparency.
     pub tint_opacity: u8,
+    /// Whether controls and panels floating over the page sit on Liquid Glass, whatever the
+    /// window's glass style. Needs glass on, which makes the window see-through.
+    pub floating_glass: bool,
     /// Whether the still noise over the window is shown. It works with or without glass.
     pub grain_enabled: bool,
     /// How strong the still noise is, 0 through 100.
@@ -366,6 +369,7 @@ impl Default for Settings {
             glass_enabled: true,
             glass_style: GlassStyle::default(),
             tint_opacity: 100,
+            floating_glass: true,
             grain_enabled: false,
             grain: 40,
             reduce_motion: false,
@@ -495,6 +499,10 @@ impl Settings {
         self.tint_opacity = opacity.min(100);
     }
 
+    pub fn set_floating_glass(&mut self, enabled: bool) {
+        self.floating_glass = enabled;
+    }
+
     pub fn set_grain_enabled(&mut self, enabled: bool) {
         self.grain_enabled = enabled;
     }
@@ -540,6 +548,7 @@ pub enum SettingsChange {
     GlassEnabled(bool),
     GlassStyle(GlassStyle),
     TintOpacity(u8),
+    FloatingGlass(bool),
     GrainEnabled(bool),
     Grain(u8),
     ReduceMotion(bool),

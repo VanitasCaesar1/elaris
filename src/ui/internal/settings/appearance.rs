@@ -290,6 +290,22 @@ fn glass(cx: &mut PageContext) -> El {
                 |state, value| state.set_tint_opacity(100u8.saturating_sub(value)),
             ),
         ));
+        let floating = rune_kit::Switch::new(state.settings.floating_glass)
+            .standard()
+            .label("Glass over pages")
+            .hide_label()
+            .on_toggle_tx(|state: &mut AppState, tx| {
+                state.set_floating_glass(!state.settings.floating_glass);
+                tx.animated();
+            })
+            .build(&switch_kit(&cx.kit));
+        rows.push(setting_icon(
+            cx,
+            &icons::GLASS,
+            "Glass over pages",
+            "Find, prompts, toasts and floating buttons sit on Liquid Glass that bends the page",
+            floating,
+        ));
     }
     section("Glass", cx.theme, rows)
 }

@@ -8,11 +8,10 @@ use rune::{Color, El, GlassLook, SystemMaterial};
 
 use crate::app::AppState;
 use crate::ui::theme::Theme;
-use elaris_core::appearance::GlassStyle;
-
-/// Whether surfaces floating over the page sit on Liquid Glass.
+/// Whether surfaces floating over the page sit on Liquid Glass. It doesn't follow the
+/// window's glass style, but needs glass on: only a see-through window shows native materials.
 pub(crate) fn enabled(state: &AppState) -> bool {
-    state.settings.glass_enabled && state.settings.glass_style == GlassStyle::Liquid
+    state.settings.glass_enabled && state.settings.floating_glass
 }
 
 /// A small control, such as an icon button, lightly tinted.

@@ -671,6 +671,7 @@ fn glass_style_and_grain_default_round_trip_and_reject_bad_values() {
     let defaults = parse("").unwrap().settings;
     assert_eq!(defaults.glass_style, GlassStyle::Liquid);
     assert!(!defaults.grain_enabled);
+    assert!(defaults.floating_glass);
     assert_eq!(defaults.grain, 40);
 
     let path = std::env::temp_dir().join(format!(
@@ -681,10 +682,12 @@ fn glass_style_and_grain_default_round_trip_and_reject_bad_values() {
     fs::write(&path, DEFAULT_CONFIG).expect("write initial config");
     write_change(&path, &SettingsChange::GlassStyle(GlassStyle::Frosted)).unwrap();
     write_change(&path, &SettingsChange::GrainEnabled(true)).unwrap();
+    write_change(&path, &SettingsChange::FloatingGlass(false)).unwrap();
     write_change(&path, &SettingsChange::Grain(60)).unwrap();
     let loaded = load_or_create(&path).expect("reload changed config");
     assert_eq!(loaded.settings.glass_style, GlassStyle::Frosted);
     assert!(loaded.settings.grain_enabled);
+    assert!(!loaded.settings.floating_glass);
     assert_eq!(loaded.settings.grain, 60);
     fs::remove_file(path).expect("remove glass config");
 

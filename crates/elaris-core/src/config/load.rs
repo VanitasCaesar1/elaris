@@ -194,6 +194,9 @@ pub fn parse(contents: &str) -> Result<ConfigLoad, String> {
             defaults.glass_style
         });
     }
+    if let Some(value) = bool_value(&document, "appearance", "floating_glass", &mut issues) {
+        settings.floating_glass = value;
+    }
     if let Some(value) = bool_value(&document, "appearance", "grain_enabled", &mut issues) {
         settings.grain_enabled = value;
     }

@@ -295,6 +295,14 @@ impl super::AppState {
         self.save_setting(SettingsChange::TintOpacity(opacity));
     }
 
+    pub(crate) fn set_floating_glass(&mut self, enabled: bool) {
+        if self.settings.floating_glass == enabled {
+            return;
+        }
+        self.settings.set_floating_glass(enabled);
+        self.save_setting(SettingsChange::FloatingGlass(enabled));
+    }
+
     pub(crate) fn set_grain_enabled(&mut self, enabled: bool) {
         if self.settings.grain_enabled == enabled {
             return;
