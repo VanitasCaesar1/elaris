@@ -132,7 +132,7 @@ fn site_header(theme: &Theme, presentation: &SiteControlPresentation) -> El {
                 .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)
                 .label(format!("{}, {status}", hostname(presentation)))
                 .help("Show connection security details")
-                .help_side(rune::Side::Right)
+                .help_side(rune::Side::Bottom)
                 .role("button")
                 .focusable(true)
                 .child(icon(glyph, design::ROW_GLYPH).color(theme.icon))
@@ -144,13 +144,16 @@ fn site_header(theme: &Theme, presentation: &SiteControlPresentation) -> El {
                 }),
         )
         .child(
-            controls::icon_button(
+            controls::icon_button_style(
                 "site-controls-overflow",
                 "More site actions",
                 &icons::MORE,
                 theme::ICON_BUTTON,
                 theme,
             )
+            .hover(theme.overlay_control_hover)
+            .role("button")
+            .focusable(true)
             .on_press(|state: &mut AppState| state.site_overflow_open = true)
             .on_layout_tx(|state: &mut AppState, rect, tx| {
                 state.site_overflow_anchor = Some(PointerPress {
@@ -237,7 +240,7 @@ fn title_stack(title: &str, subtitle: &str, theme: &Theme) -> El {
     rune::col()
         .grow(1.0)
         .min_w(0.0)
-        .gap(1.0)
+        .gap(design::ROW_GAP)
         .child(
             text(title.to_owned())
                 .font(design::TITLE)
@@ -452,7 +455,7 @@ fn setting_row(
             rune::col()
                 .grow(1.0)
                 .min_w(0.0)
-                .gap(1.0)
+                .gap(design::ROW_GAP)
                 .child(
                     text(title.to_owned())
                         .font(design::ROW_TITLE)
