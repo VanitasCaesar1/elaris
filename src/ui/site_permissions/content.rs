@@ -60,11 +60,6 @@ pub(super) fn popover(
         .w_full()
         .gap(0.0)
         .transition(page_transition);
-    if presentation.origin.is_some() {
-        main = main
-            .child(site_header(theme, presentation))
-            .child(separator(theme).my(design::SECTION_GAP / 2.0));
-    }
     main = main.child(action_tiles(state, presentation, theme, reduced_motion));
 
     if presentation.origin.is_none() {
@@ -105,17 +100,19 @@ pub(super) fn popover(
     if !presentation.private {
         main = main.child(autoplay_row(theme, presentation));
     }
+    main = main
+        .child(separator(theme).my(design::SECTION_GAP / 2.0))
+        .child(site_footer(theme, presentation));
     shell.child(main)
 }
 
-/// The site's host and connection status, which opens the security page, beside its overflow menu.
-fn site_header(theme: &Theme, presentation: &SiteControlPresentation) -> El {
+/// The site's host and connection status at the bottom of its controls.
+fn site_footer(theme: &Theme, presentation: &SiteControlPresentation) -> El {
     let (status, glyph) = connection(presentation);
     row()
-        .key("site-controls-header")
+        .key("site-controls-footer")
         .w_full()
         .h(design::HEADER_HEIGHT)
-        .gap(design::ROW_GAP)
         .center_y()
         .child(
             row()
@@ -132,7 +129,7 @@ fn site_header(theme: &Theme, presentation: &SiteControlPresentation) -> El {
                 .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)
                 .label(format!("{}, {status}", hostname(presentation)))
                 .help("Show connection security details")
-                .help_side(rune::Side::Bottom)
+                .help_side(rune::Side::Top)
                 .role("button")
                 .focusable(true)
                 .child(icon(glyph, design::ROW_GLYPH).color(theme.icon))
@@ -142,26 +139,6 @@ fn site_header(theme: &Theme, presentation: &SiteControlPresentation) -> El {
                     state.site_controls_page = SiteControlsPage::Security;
                     state.site_overflow_open = false;
                 }),
-        )
-        .child(
-            controls::icon_button_style(
-                "site-controls-overflow",
-                "More site actions",
-                &icons::MORE,
-                theme::ICON_BUTTON,
-                theme,
-            )
-            .hover(theme.overlay_control_hover)
-            .role("button")
-            .focusable(true)
-            .on_press(|state: &mut AppState| state.site_overflow_open = true)
-            .on_layout_tx(|state: &mut AppState, rect, tx| {
-                state.site_overflow_anchor = Some(PointerPress {
-                    x: rect[0] + rect[2] / 2.0,
-                    y: rect[1] + rect[3] / 2.0,
-                });
-                tx.live_only();
-            }),
         )
 }
 
@@ -293,6 +270,19 @@ fn action_tiles(
         .key("site-control-actions")
         .w_full()
         .gap(design::ACTION_GAP);
+    let has_overflow = presentation.origin.is_some();
+    let action_count = SiteControlAction::ALL.len();
+    let button_count = action_count + usize::from(has_overflow);
+    let overflow_width = if has_overflow {
+        theme::ICON_BUTTON
+    } else {
+        0.0
+    };
+    let action_width = (design::WIDTH
+        - design::PADDING * 2.0
+        - design::ACTION_GAP * (button_count - 1) as f32
+        - overflow_width)
+        / action_count as f32;
     for action in SiteControlAction::ALL {
         let confirmed = state
             .site_action_done
@@ -318,7 +308,7 @@ fn action_tiles(
         let tab = presentation.tab;
         let tile = el()
             .key(format!("site-action-{}", action as usize))
-            .w((design::WIDTH - design::PADDING * 2.0 - design::ACTION_GAP * 3.0) / 4.0)
+            .w(action_width)
             .h(design::ACTION_HEIGHT)
             .center()
             .radius(design::INNER_RADIUS)
@@ -365,6 +355,28 @@ fn action_tiles(
                 tx.animated();
             });
         actions = actions.child(tile);
+    }
+    if has_overflow {
+        actions = actions.child(
+            controls::icon_button_style(
+                "site-controls-overflow",
+                "More site actions",
+                &icons::MORE,
+                theme::ICON_BUTTON,
+                theme,
+            )
+            .hover(theme.overlay_control_hover)
+            .role("button")
+            .focusable(true)
+            .on_press(|state: &mut AppState| state.site_overflow_open = true)
+            .on_layout_tx(|state: &mut AppState, rect, tx| {
+                state.site_overflow_anchor = Some(PointerPress {
+                    x: rect[0] + rect[2] / 2.0,
+                    y: rect[1] + rect[3] / 2.0,
+                });
+                tx.live_only();
+            }),
+        );
     }
     actions
 }
