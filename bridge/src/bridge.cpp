@@ -101,7 +101,7 @@ static Core::EventLoop* s_event_loop;
 static std::thread::id s_event_loop_thread;
 static Optional<AK::ByteString> s_download_directory_override;
 
-static ErrorOr<AK::LexicalPath> unique_download_path(AK::ByteString const& directory, AK::ByteString const& file);
+static ErrorOr<AK::LexicalPath> unique_download_path(AK::ByteString const& directory, AK::String const& file);
 static std::string to_utf8(URL::URL const& url);
 
 // An opt-in location source for the loopback permission smoke page.
@@ -664,17 +664,17 @@ static bool download_path_is_available(AK::LexicalPath const& path) {
     return true;
 }
 
-static ErrorOr<AK::LexicalPath> unique_download_path(AK::ByteString const& directory, AK::ByteString const& file) {
+static ErrorOr<AK::LexicalPath> unique_download_path(AK::ByteString const& directory, AK::String const& file) {
     if (!FileSystem::is_directory(directory))
         return Error::from_errno(ENOENT);
 
-    auto safe_filename = Web::sanitize_suggested_download_filename(file);
-    auto destination = AK::LexicalPath::join(directory, safe_filename.view());
+    auto destination = AK::LexicalPath::join(directory, file);
     if (download_path_is_available(destination))
         return destination;
 
+    auto filename_bytes = file.to_byte_string();
     for (u64 index = 1;; ++index) {
-        auto candidate_filename = Web::numbered_download_filename(safe_filename, index);
+        auto candidate_filename = Web::numbered_download_filename(filename_bytes, index);
         auto candidate = AK::LexicalPath::join(directory, candidate_filename.view());
         if (download_path_is_available(candidate))
             return candidate;
@@ -684,7 +684,7 @@ static ErrorOr<AK::LexicalPath> unique_download_path(AK::ByteString const& direc
 ErrorOr<AK::LexicalPath> ElarisApplication::default_path_for_downloaded_file(AK::ByteString const& file) const {
     if (!s_download_directory_override.has_value())
         return WebView::Application::default_path_for_downloaded_file(file);
-    return unique_download_path(*s_download_directory_override, file);
+    return unique_download_path(*s_download_directory_override, Web::sanitize_suggested_download_filename(file));
 }
 
 Core::EventLoop& ElarisApplication::create_platform_event_loop() {
