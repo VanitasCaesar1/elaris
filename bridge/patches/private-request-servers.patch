@@ -1,6 +1,6 @@
 --- a/Libraries/LibWebView/Application.cpp
 +++ b/Libraries/LibWebView/Application.cpp
-@@ -1404,8 +1404,11 @@
+@@ -1410,8 +1410,11 @@
  
      // NB: Those views own the session until they are deleted, so let go of it here. The private window opened next
      //     starts a new one rather than picking up what this was asked to clear.
@@ -12,7 +12,8 @@
  }
  
  Web::CompositorContextId Application::allocate_compositor_context_id()
-@@ -1770,4 +1770,8 @@
+@@ -1775,6 +1778,10 @@
+ 
  void Application::launch_spare_web_content_process()
  {
 +    // Elaris avoids keeping an idle renderer resident; set this to 1 to trade memory for faster new tabs.
@@ -24,9 +25,9 @@
      if (browser_options().webdriver_browser_endpoint.has_value())
 --- a/Libraries/LibWebView/RequestServerManager.h
 +++ b/Libraries/LibWebView/RequestServerManager.h
-@@ -94,6 +94,7 @@
- 
-     ErrorOr<RequestServerClientConnection> connect_new_client(RequestServerInstance&, BrowsingSession&, RequestServer::SiteBinding);
+@@ -101,6 +101,7 @@
+     // Makes every RequestServer of the session accept the certificate, including those launched later.
+     void trust_certificate(BrowsingSession&, BrowsingSession::CertificateException const&);
  
 +    void retire_private_session(BrowsingSession&);
      void disk_cache_settings_changed();
@@ -34,7 +35,7 @@
  
 --- a/Libraries/LibWebView/RequestServerManager.cpp
 +++ b/Libraries/LibWebView/RequestServerManager.cpp
-@@ -34,6 +34,10 @@
+@@ -41,6 +41,10 @@
  
  static constexpr size_t site_cache_key_size = 32;
  
@@ -45,7 +46,7 @@
  RequestServerInstance::RequestServerInstance(NonnullRefPtr<BrowsingSession> session, Optional<Utf16String> site, ByteString cache_path)
      : m_session(move(session))
      , m_site(move(site))
-@@ -116,6 +120,8 @@
+@@ -123,6 +127,8 @@
  
  ErrorOr<NonnullRefPtr<RequestServerInstance>> RequestServerManager::launch(NonnullRefPtr<BrowsingSession> session, Optional<Utf16String> site)
  {
@@ -54,7 +55,7 @@
      auto cache_path = site.has_value() ? cache_path_for_site(*site) : Application::request_server_options().cache_path;
      auto instance = adopt_ref(*new RequestServerInstance(session, move(site), move(cache_path)));
      TRY(launch_process(*instance));
-@@ -217,7 +223,7 @@
+@@ -237,7 +243,7 @@
  
  void RequestServerManager::did_lose_process(RequestServerInstance& instance)
  {
@@ -63,7 +64,7 @@
          return;
  
      // The process took every client with it; nothing will report their disconnection.
-@@ -258,6 +264,25 @@
+@@ -278,6 +284,25 @@
          m_dormant_site_caches->set(instance.cache_path(), { .last_use = UnixDateTime::now(), .size = instance.m_disk_cache_size });
  }
  
