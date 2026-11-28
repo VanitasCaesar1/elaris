@@ -5,13 +5,9 @@ use crate::omnibox;
 use rune::Mods;
 
 #[test]
-fn cmd_shift_t_reopens_the_last_closed_tab_in_its_original_section() {
+fn cmd_shift_t_reopens_the_last_closed_tab() {
     let mut state = AppState::new(Some("example.com"));
     let original = state.browser.active_tab().unwrap().id();
-    state
-        .browser
-        .move_tab_to(original, TabSection::Favourite, 0)
-        .unwrap();
     state.close(original);
     assert!(state.omnibox.open);
 
@@ -32,12 +28,33 @@ fn cmd_shift_t_reopens_the_last_closed_tab_in_its_original_section() {
     let reopened = state.browser.active_tab().unwrap();
     assert_ne!(reopened.id(), original);
     assert_eq!(reopened.url, "https://example.com");
-    assert_eq!(reopened.section(), TabSection::Favourite);
     assert!(!state.omnibox.open);
     assert!(state.recently_closed().is_empty());
 }
 #[test]
-fn close_others_keeps_recently_closed_favourite_tabs_reopenable() {
+fn closing_a_favourite_keeps_it_and_moves_to_a_neighbour() {
+    let mut state = AppState::new(Some("favourite.example"));
+    let favourite = state.browser.active_tab().unwrap().id();
+    state
+        .browser
+        .move_tab_to(favourite, TabSection::Favourite, 0)
+        .unwrap();
+    let regular = state.browser.open_tab("regular.example").unwrap();
+    state.activate(favourite);
+
+    state.close(favourite);
+    assert!(state.browser.tab(favourite).is_some());
+    assert_eq!(state.browser.active_tab().map(Tab::id), Some(regular));
+    assert!(state.recently_closed().is_empty());
+
+    // As the only tab, it stays on screen and the omnibox offers a new one.
+    state.close(regular);
+    state.close(favourite);
+    assert_eq!(state.browser.active_tab().map(Tab::id), Some(favourite));
+    assert!(state.omnibox.open);
+}
+#[test]
+fn close_others_keeps_favourites() {
     let mut state = AppState::new(Some("favourite.example"));
     let favourite = state.browser.active_tab().unwrap().id();
     state
@@ -45,17 +62,13 @@ fn close_others_keeps_recently_closed_favourite_tabs_reopenable() {
         .move_tab_to(favourite, TabSection::Favourite, 0)
         .unwrap();
     let kept = state.browser.open_tab("kept.example").unwrap();
+    let closed = state.browser.open_tab("closed.example").unwrap();
     state.activate(kept);
 
     state.close_others(kept);
-    assert_eq!(state.browser.tabs().len(), 1);
+    assert!(state.browser.tab(favourite).is_some());
+    assert!(state.browser.tab(closed).is_none());
     assert_eq!(state.recently_closed().len(), 1);
-
-    let reopened = state.reopen_recently_closed(0).unwrap();
-    let tab = state.browser.tab(reopened).unwrap();
-    assert_eq!(tab.url, "https://favourite.example");
-    assert_eq!(tab.section(), TabSection::Favourite);
-    assert_eq!(state.browser.active_tab().map(Tab::id), Some(reopened));
 }
 #[test]
 fn clear_regular_tabs_keeps_favourites_open() {
