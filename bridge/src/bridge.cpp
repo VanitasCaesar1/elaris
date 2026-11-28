@@ -240,6 +240,16 @@ class ElarisApplication final : public WebView::Application {
 #endif
     }
 
+    // Only macOS sends the momentum scroll events that keep a flick gliding after the fingers lift. Elsewhere the
+    // Compositor synthesizes that momentum itself.
+    bool platform_reports_scroll_momentum() const override {
+#if defined(AK_OS_MACOS)
+        return true;
+#else
+        return false;
+#endif
+    }
+
 #if defined(AK_OS_LINUX)
     // Rune imports only linear dmabufs, so that is the only layout the Compositor may give a frame when frames are
     // shared with the host's GPU. A Wayland compositor takes them too, and a Peek page's frames go to Rune even there.
