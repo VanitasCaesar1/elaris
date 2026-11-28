@@ -248,14 +248,19 @@ pub(in crate::ui) fn navigation(state: &AppState, theme: &Theme) -> impl Iterato
         .chain(std::iter::once(reload))
 }
 
-pub(in crate::ui) fn history_menu(state: &AppState, theme: &Theme, layer: &mut Vec<El>) {
+pub(in crate::ui) fn history_menu(
+    state: &AppState,
+    theme: &Theme,
+    layer: &mut Vec<El>,
+    window_height: f32,
+) {
     let Some((id, point)) = state.navigation_menu else {
         return;
     };
     let Some(tab) = state.browser.active_tab().filter(|tab| tab.id() == id) else {
         return;
     };
-    let mut menu = context_menu("navigation-history-menu", el(), Some(point))
+    let mut menu = context_menu("navigation-history-menu", el(), Some(point), window_height)
         .on_close(|state: &mut AppState| state.navigation_menu = None);
     if tab.navigation_items.is_empty() {
         menu = menu.group_label("No history entries");

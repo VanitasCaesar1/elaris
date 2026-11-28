@@ -10,11 +10,16 @@ use crate::ui::icons;
 use crate::ui::theme::{self, Theme};
 use elaris_core::settings::TabLayout;
 
-pub(crate) fn context_menu(state: &AppState, theme: &Theme, layer: &mut Vec<El>) {
+pub(crate) fn context_menu(
+    state: &AppState,
+    theme: &Theme,
+    layer: &mut Vec<El>,
+    window_height: f32,
+) {
     let Some((tab, point)) = state.context_menu() else {
         return;
     };
-    let mut menu = menu_at("sidebar-context-menu", el(), Some(point))
+    let mut menu = menu_at("sidebar-context-menu", el(), Some(point), window_height)
         .on_close(|state: &mut AppState| state.dismiss_context_menu());
     if let Some(tab) = tab {
         let section = state

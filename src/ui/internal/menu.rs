@@ -46,6 +46,7 @@ pub(crate) fn context_menu(
     point: PointerPress,
     theme: &Theme,
     layer: &mut Vec<El>,
+    window_height: f32,
 ) {
     let Some(tab) = state.browser.active_tab().filter(|tab| tab.id() == id) else {
         return;
@@ -58,7 +59,7 @@ pub(crate) fn context_menu(
         InternalRoute::NotFound(_) => None,
     };
     let mut menu = with_header(
-        menu(KEY, el(), Some(point))
+        menu(KEY, el(), Some(point), window_height)
             .on_close(|state: &mut AppState| state.page_menu = Default::default()),
         state,
         tab,

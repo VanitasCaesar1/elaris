@@ -2,8 +2,8 @@
 
 //! Menus, context menus and dropdowns. The panel is a rounded container with its rows inset
 //! inside it, as the Settings category list is, and its highlights are concentric with its
-//! corners. Opening fades the panel in and staggers its rows; an icon may play its animated glyph
-//! while its row is hovered.
+//! corners. Opening reveals the panel and staggers its rows from the trigger edge; an icon may play
+//! its animated glyph while its row is hovered.
 //!
 //! The builder mirrors the subset of Rune Kit's menu the browser uses, so call sites only change
 //! their import. Rune Kit draws its own surface and rows, which these must replace to animate.
@@ -45,6 +45,8 @@ pub(crate) struct Menu {
     open: bool,
     /// The window point a context menu opens at. Otherwise the menu opens beside its trigger.
     at: Option<(f32, f32)>,
+    /// The window height, used to choose which side a point-anchored menu opens on.
+    window_height: Option<f32>,
     side: Side,
     align: Align,
     min_width: f32,
@@ -66,8 +68,12 @@ pub(crate) fn context_menu(
     key: impl Into<String>,
     trigger: El,
     point: Option<PointerPress>,
+    window_height: f32,
 ) -> Menu {
-    let menu = Menu::new(key).trigger(trigger).open(point.is_some());
+    let menu = Menu::new(key)
+        .trigger(trigger)
+        .open(point.is_some())
+        .window_height(window_height);
     match point {
         Some(point) => menu.at(point.x, point.y),
         None => menu,
@@ -82,6 +88,7 @@ impl Menu {
             entries: Vec::new(),
             open: false,
             at: None,
+            window_height: None,
             side: Side::Bottom,
             align: Align::Start,
             min_width: theme::MENU_MIN_WIDTH,
@@ -140,6 +147,11 @@ impl Menu {
         self
     }
 
+    fn window_height(mut self, height: f32) -> Self {
+        self.window_height = Some(height);
+        self
+    }
+
     /// Pressing outside the menu, or pressing Escape while it has focus, calls `close`.
     pub(crate) fn on_close<S: 'static>(mut self, close: impl Fn(&mut S) + Clone + 'static) -> Self {
         self.dismiss = Some(dismissal(&self.key, close));
@@ -148,6 +160,9 @@ impl Menu {
 
     /// Adds the menu to `layer` when open and returns the trigger in its place.
     pub(crate) fn build(mut self, state: &AppState, theme: &Theme, layer: &mut Vec<El>) -> El {
+        if let (Some((_, y)), Some(window_height)) = (self.at, self.window_height) {
+            self.side = self.point_side(y, window_height);
+        }
         let entries = std::mem::take(&mut self.entries);
         let key = self.key.clone();
         let min_width = self.min_width;
@@ -164,6 +179,36 @@ impl Menu {
                 (origin, side),
             ))
         })
+    }
+
+    /// Matches Rune's fit placement: keep the preferred bottom side when it fits, otherwise use
+    /// the top when it fits, then use whichever side has more room for a scrolling menu.
+    fn point_side(&self, y: f32, window_height: f32) -> Side {
+        let rows_height: f32 = self
+            .entries
+            .iter()
+            .map(|entry| match entry {
+                Entry::Separator => 1.0 + 2.0 * theme::MENU_SEPARATOR_GAP,
+                Entry::Item(_) | Entry::Label(_) => theme::MENU_ROW_HEIGHT,
+            })
+            .sum();
+        let header_height = if self.header.is_some() {
+            theme::MENU_HEADER_TILE
+                + 2.0 * theme::MENU_HEADER_PADDING
+                + theme::MENU_NAV_HEIGHT
+                + theme::MENU_NAV_GAP
+                + 2.0 * theme::MENU_INSET
+        } else {
+            0.0
+        };
+        let height = rows_height + header_height + 2.0 * theme::MENU_INSET;
+        let above = (y - theme::MENU_WINDOW_MARGIN).max(0.0);
+        let below = (window_height - y - theme::MENU_WINDOW_MARGIN).max(0.0);
+        if height <= below || (height > above && below >= above) {
+            Side::Bottom
+        } else {
+            Side::Top
+        }
     }
 
     fn anchored(&mut self) -> Anchored {

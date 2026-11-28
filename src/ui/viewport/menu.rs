@@ -208,9 +208,9 @@ fn nav_button(
         .on_press_tx(press)
 }
 
-pub(crate) fn view(state: &AppState, theme: &Theme, layer: &mut Vec<El>) {
+pub(crate) fn view(state: &AppState, theme: &Theme, layer: &mut Vec<El>, window_height: f32) {
     if let Some((id, point)) = state.page_menu.internal {
-        crate::ui::internal::context_menu(state, id, point, theme, layer);
+        crate::ui::internal::context_menu(state, id, point, theme, layer, window_height);
         return;
     }
     let Some((id, point, info)) = &state.page_menu.current else {
@@ -221,7 +221,7 @@ pub(crate) fn view(state: &AppState, theme: &Theme, layer: &mut Vec<El>) {
     };
     let id = *id;
     let request = info.request;
-    let mut menu = context_menu(KEY, el(), Some(*point))
+    let mut menu = context_menu(KEY, el(), Some(*point), window_height)
         .on_close(|s: &mut AppState| s.page_menu = Default::default());
     if let Some(media) = info.media {
         menu = menu.item(

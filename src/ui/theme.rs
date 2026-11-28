@@ -525,6 +525,8 @@ pub(crate) const MENU_ITEM_RADIUS: f32 = MENU_RADIUS - MENU_INSET;
 pub(crate) const MENU_MIN_WIDTH: f32 = 160.0;
 /// The gap between a menu and its trigger, and the rows' height and inner padding.
 pub(crate) const MENU_GAP: f32 = 6.0;
+/// Keep point-anchored menus inside Rune's anchored-overlay window margin when choosing a side.
+pub(crate) const MENU_WINDOW_MARGIN: f32 = 8.0;
 pub(crate) const MENU_ROW_HEIGHT: f32 = 28.0;
 pub(crate) const MENU_ROW_PADDING: f32 = space::S2 + space::S1 / 2.0;
 pub(crate) const MENU_ICON: f32 = 14.0;

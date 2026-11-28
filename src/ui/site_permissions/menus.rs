@@ -14,6 +14,7 @@ pub(super) fn permission_menu(
     theme: &Theme,
     layer: &mut Vec<El>,
     presentation: &SiteControlPresentation,
+    window_height: f32,
 ) {
     if !presentation.permissions_ready {
         return;
@@ -39,7 +40,7 @@ pub(super) fn permission_menu(
         x: rect[0] + rect[2] - 8.0,
         y: rect[1] + rect[3] / 2.0,
     };
-    let menu = context_menu("site-permission-menu", el(), Some(point))
+    let menu = context_menu("site-permission-menu", el(), Some(point), window_height)
         .on_close(|state: &mut AppState| state.permission_menu = None);
     let menu = [
         (PermissionState::Ask, "Ask"),
@@ -74,6 +75,7 @@ pub(super) fn autoplay_menu(
     theme: &Theme,
     layer: &mut Vec<El>,
     presentation: &SiteControlPresentation,
+    window_height: f32,
 ) {
     if presentation.private {
         return;
@@ -85,7 +87,7 @@ pub(super) fn autoplay_menu(
         x: rect[0] + rect[2] - 8.0,
         y: rect[1] + rect[3] / 2.0,
     };
-    let menu = context_menu("site-autoplay-menu", el(), Some(point))
+    let menu = context_menu("site-autoplay-menu", el(), Some(point), window_height)
         .on_close(|state: &mut AppState| state.autoplay_menu_open = false);
     let default = format!("Default ({})", presentation.autoplay_default.label());
     let options = std::iter::once((None, default)).chain(
@@ -112,13 +114,19 @@ pub(super) fn overflow_menu(
     theme: &Theme,
     layer: &mut Vec<El>,
     presentation: &SiteControlPresentation,
+    window_height: f32,
 ) {
     let (true, Some(point)) = (state.site_overflow_open, state.site_overflow_anchor) else {
         return;
     };
     let url = presentation.url.clone();
-    let mut menu = context_menu("site-controls-overflow-menu", el(), Some(point))
-        .on_close(|state: &mut AppState| state.site_overflow_open = false);
+    let mut menu = context_menu(
+        "site-controls-overflow-menu",
+        el(),
+        Some(point),
+        window_height,
+    )
+    .on_close(|state: &mut AppState| state.site_overflow_open = false);
     if !presentation.private || presentation.permissions_ready {
         let reset_label = if presentation.private {
             "Reset private permissions for this site"

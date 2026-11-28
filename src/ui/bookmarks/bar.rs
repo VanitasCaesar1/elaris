@@ -49,7 +49,12 @@ pub(in crate::ui) fn mark(state: &AppState, bookmark: &Bookmark, theme: &Theme) 
 
 /// The bookmarks bar: the Bookmarks Bar's links and folders. A folder opens as a menu, and a
 /// subfolder opens within that menu, with a row leading back.
-pub(in crate::ui) fn bar(state: &AppState, theme: &Theme, overlays: &mut Vec<El>) -> Option<El> {
+pub(in crate::ui) fn bar(
+    state: &AppState,
+    theme: &Theme,
+    overlays: &mut Vec<El>,
+    window_height: f32,
+) -> Option<El> {
     if !bar_shown(state) {
         return None;
     }
@@ -80,6 +85,7 @@ pub(in crate::ui) fn bar(state: &AppState, theme: &Theme, overlays: &mut Vec<El>
                 "bookmark-bar-context",
                 el(),
                 Some(point),
+                window_height,
             )
             .on_close(|state: &mut AppState| state.bookmarks.bar_menu = None);
             if is_folder {
@@ -120,55 +126,60 @@ pub(in crate::ui) fn bar(state: &AppState, theme: &Theme, overlays: &mut Vec<El>
                 );
             menu.build(state, theme, overlays);
         } else {
-            crate::ui::components::menu::context_menu("bookmark-bar-context", el(), Some(point))
-                .on_close(|state: &mut AppState| state.bookmarks.bar_menu = None)
-                .item(MenuItem::new("Bookmark This Page").on_select_tx(
-                    |state: &mut AppState, tx| {
+            crate::ui::components::menu::context_menu(
+                "bookmark-bar-context",
+                el(),
+                Some(point),
+                window_height,
+            )
+            .on_close(|state: &mut AppState| state.bookmarks.bar_menu = None)
+            .item(
+                MenuItem::new("Bookmark This Page").on_select_tx(|state: &mut AppState, tx| {
+                    state.bookmarks.bar_menu = None;
+                    state.bookmark_active_tab_with_toast(tx);
+                }),
+            )
+            .item(
+                MenuItem::new("New Folder").on_select(|state: &mut AppState| {
+                    state.bookmarks.bar_menu = None;
+                    state.add_bookmark_folder(BookmarkId::BAR);
+                }),
+            )
+            .separator()
+            .item(
+                MenuItem::new("New Tab")
+                    .animated(&animated_icon::PLUS)
+                    .on_select_tx(|state: &mut AppState, tx| {
                         state.bookmarks.bar_menu = None;
-                        state.bookmark_active_tab_with_toast(tx);
-                    },
-                ))
-                .item(
-                    MenuItem::new("New Folder").on_select(|state: &mut AppState| {
-                        state.bookmarks.bar_menu = None;
-                        state.add_bookmark_folder(BookmarkId::BAR);
+                        crate::app::new_tab(state, tx);
                     }),
-                )
-                .separator()
-                .item(
-                    MenuItem::new("New Tab")
-                        .animated(&animated_icon::PLUS)
-                        .on_select_tx(|state: &mut AppState, tx| {
-                            state.bookmarks.bar_menu = None;
-                            crate::app::new_tab(state, tx);
-                        }),
-                )
-                .item(MenuItem::new("Show Tabs Vertically").on_select_tx(
-                    |state: &mut AppState, tx| {
+            )
+            .item(
+                MenuItem::new("Show Tabs Vertically").on_select_tx(|state: &mut AppState, tx| {
+                    state.bookmarks.bar_menu = None;
+                    state.set_tab_layout(TabLayout::Vertical);
+                    tx.animated();
+                    tx.motion(theme::SIDEBAR_TOGGLE);
+                }),
+            )
+            .separator()
+            .item(
+                MenuItem::new("Open File…")
+                    .animated(&animated_icon::FOLDER)
+                    .on_select_tx(|state: &mut AppState, tx| {
                         state.bookmarks.bar_menu = None;
-                        state.set_tab_layout(TabLayout::Vertical);
-                        tx.animated();
-                        tx.motion(theme::SIDEBAR_TOGGLE);
-                    },
-                ))
-                .separator()
-                .item(
-                    MenuItem::new("Open File…")
-                        .animated(&animated_icon::FOLDER)
-                        .on_select_tx(|state: &mut AppState, tx| {
-                            state.bookmarks.bar_menu = None;
-                            crate::shortcuts::open_file(tx);
-                        }),
-                )
-                .item(
-                    MenuItem::new("Settings")
-                        .animated(&animated_icon::SETTINGS)
-                        .on_select_tx(|state: &mut AppState, tx| {
-                            state.bookmarks.bar_menu = None;
-                            crate::app::open_settings(state, tx);
-                        }),
-                )
-                .build(state, theme, overlays);
+                        crate::shortcuts::open_file(tx);
+                    }),
+            )
+            .item(
+                MenuItem::new("Settings")
+                    .animated(&animated_icon::SETTINGS)
+                    .on_select_tx(|state: &mut AppState, tx| {
+                        state.bookmarks.bar_menu = None;
+                        crate::app::open_settings(state, tx);
+                    }),
+            )
+            .build(state, theme, overlays);
         }
     }
     Some(

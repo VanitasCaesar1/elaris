@@ -61,15 +61,15 @@ pub(super) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         window = window.child(peek::backdrop());
     }
     window = window.child(peek::layer(state, &theme, reduced_motion));
-    viewport::menu::view(state, &theme, &mut overlays);
-    header::history_menu(state, &theme, &mut overlays);
+    viewport::menu::view(state, &theme, &mut overlays, window_size[1]);
+    header::history_menu(state, &theme, &mut overlays, window_size[1]);
     overlays.extend(permission_prompt::view(
         state,
         &theme,
         viewport::page_origin(state),
     ));
     overlays.extend(permission_prompt::fullscreen_notice(state, &theme));
-    super::form_picker::view(state, &theme, &mut overlays, reduced_motion);
+    super::form_picker::view(state, &theme, &mut overlays, reduced_motion, window_size[1]);
     page_dialog::view(state, &theme, &mut overlays);
     let (hover_enter, hover_exit) = if reduced_motion {
         (rune::Anim::INSTANT, rune::Anim::INSTANT)

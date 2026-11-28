@@ -72,9 +72,12 @@ pub(crate) fn view(
             .color(theme.overlay_panel),
     );
     layer.push(content::popover(state, theme, &presentation, reduced_motion).absolute(x, y));
-    menus::permission_menu(state, theme, layer, &presentation);
-    menus::autoplay_menu(state, theme, layer, &presentation);
-    menus::overflow_menu(state, theme, layer, &presentation);
+    let window_height = cx
+        .layout_size("window")
+        .map_or(theme::WINDOW_MIN_SIZE.1, |size| size[1]);
+    menus::permission_menu(state, theme, layer, &presentation, window_height);
+    menus::autoplay_menu(state, theme, layer, &presentation, window_height);
+    menus::overflow_menu(state, theme, layer, &presentation, window_height);
 }
 
 pub(crate) fn escape(state: &mut AppState, event: &KeyEvent) -> bool {

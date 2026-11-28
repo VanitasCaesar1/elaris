@@ -182,8 +182,10 @@ to SMIL by hand and check each source's licence before copying artwork.
 menus, the tab overflow and history menus, zoom, the omnibox search engine, site permission
 choices, `<select>` lists, the Downloads popover and the Settings dropdowns (`Dropdown`). Its panel is a rounded container with rows inset inside it, as the Settings
 category list is. Each highlight is concentric with the panel, so `MENU_ITEM_RADIUS` is
-`MENU_RADIUS - MENU_INSET`. Opening fades the panel in, and rows rise and fade in one after
-another at `MENU_ROW_STAGGER`. Reduced motion keeps the fade and drops the stagger.
+`MENU_RADIUS - MENU_INSET`. Opening reveals the panel, and rows fade and move in from the edge
+nearest the trigger, one after another at `MENU_ROW_STAGGER`. Point-anchored context menus choose
+the side that fits, or the side with more room when the menu must scroll. Reduced motion removes
+the movement and stagger.
 
 Rows take a `.animated(..)` icon that plays its motion while hovered, such as copy, plus,
 history, back and forward from `animated_icon.rs`. An item with an icon reserves the same icon

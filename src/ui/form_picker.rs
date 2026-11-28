@@ -139,7 +139,13 @@ fn reply(state: &mut AppState, tab: TabId, request_id: u64, response: Option<Vec
     true
 }
 
-pub(super) fn view(state: &AppState, theme: &Theme, overlays: &mut Vec<El>, reduced_motion: bool) {
+pub(super) fn view(
+    state: &AppState,
+    theme: &Theme,
+    overlays: &mut Vec<El>,
+    reduced_motion: bool,
+    window_height: f32,
+) {
     let Some(active) = &state.form_picker else {
         return;
     };
@@ -162,7 +168,7 @@ pub(super) fn view(state: &AppState, theme: &Theme, overlays: &mut Vec<El>, redu
                 let [left, top] = viewport::page_origin(state);
                 [left + point[0], top + point[1]]
             });
-        let mut menu = context_menu("page-select", el(), None)
+        let mut menu = context_menu("page-select", el(), None, window_height)
             .at(anchor_x, anchor_y)
             .min_width((*minimum_width as f32).clamp(120.0, 480.0))
             .open(true)

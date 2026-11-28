@@ -108,7 +108,7 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
                 &mut overlays,
                 reduced_motion,
             ))
-            .children(bookmarks::bar(state, &theme, &mut overlays))
+            .children(bookmarks::bar(state, &theme, &mut overlays, window_size[1]))
             .child(viewport::view(state, &theme, &mut overlays, reduced_motion));
     } else {
         let sidebar = sidebar::view(state, &theme, &mut overlays, reduced_motion);
@@ -153,9 +153,9 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         }
     }
     overlays.extend(tab_preview::view(state, cx, &theme, reduced_motion));
-    viewport::menu::view(state, &theme, &mut overlays);
-    sidebar::tabs::context_menu(state, &theme, &mut overlays);
-    sidebar::header::history_menu(state, &theme, &mut overlays);
+    viewport::menu::view(state, &theme, &mut overlays, window_size[1]);
+    sidebar::tabs::context_menu(state, &theme, &mut overlays, window_size[1]);
+    sidebar::header::history_menu(state, &theme, &mut overlays, window_size[1]);
     #[cfg(elaris_ui = "linux")]
     if !horizontal && state.titlebar.reveals_on_hover() {
         overlays.push(sidebar::header::hover_zone());
@@ -183,7 +183,7 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         viewport::page_origin(state),
     ));
     overlays.extend(permission_prompt::fullscreen_notice(state, &theme));
-    form_picker::view(state, &theme, &mut overlays, reduced_motion);
+    form_picker::view(state, &theme, &mut overlays, reduced_motion, window_size[1]);
     page_dialog::view(state, &theme, &mut overlays);
     let (hover_enter, hover_exit) = if reduced_motion {
         (rune::Anim::INSTANT, rune::Anim::INSTANT)
