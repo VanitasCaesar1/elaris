@@ -35,6 +35,17 @@ Use `--build` instead of `--run` to prepare and build without opening a window, 
 ./elaris run https://example.com
 ```
 
+### Updating an existing checkout
+
+`git pull` moves the pinned Ladybird revision but not the files in `vendor/ladybird`, so a plain pull leaves the engine behind the Elaris code and the bridge can fail to compile. After pulling, bring the submodule to the pin:
+
+```sh
+git pull --recurse-submodules
+./elaris setup --skip-system-deps
+```
+
+Run `git config submodule.recurse true` once to make every pull and checkout update submodules. `git status` shows `modified: vendor/ladybird (new commits)` while the checkout is behind.
+
 ### Already have the system packages?
 
 Use `./elaris setup --skip-system-deps` with the same interface, build, or launch flags. This skips system package installation, not the remaining toolchain and project setup.
