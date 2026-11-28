@@ -343,13 +343,38 @@ jobs:
           echo "Package status: unsigned development test image; not for distribution" > dist/BUILD-INFO.txt
           cat build/BUILD-INFO.txt >> dist/BUILD-INFO.txt
           cp dist/BUILD-INFO.txt "dist/Elaris-${ELARIS_VERSION}-macos-arm64-unsigned-test.BUILD-INFO.txt"
+          (cd dist && shasum -a 256 "$(basename "$image")" > "$(basename "$image").sha256")
 
-      - name: Upload the credential-free test package
+      - name: Upload unsigned macOS DMG
         if: needs.verify.outputs.release_route == 'unsigned-test'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: elaris-macos-arm64-test
-          path: dist/
+          name: Elaris-${{ env.ELARIS_VERSION }}-macos-arm64-unsigned-test.dmg
+          path: dist/Elaris-${{ env.ELARIS_VERSION }}-macos-arm64-unsigned-test.dmg
+          archive: false
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Upload unsigned macOS checksum
+        if: needs.verify.outputs.release_route == 'unsigned-test'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Elaris-${{ env.ELARIS_VERSION }}-macos-arm64-unsigned-test.dmg.sha256
+          path: dist/Elaris-${{ env.ELARIS_VERSION }}-macos-arm64-unsigned-test.dmg.sha256
+          archive: false
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Upload unsigned macOS build info
+        if: needs.verify.outputs.release_route == 'unsigned-test'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Elaris-${{ env.ELARIS_VERSION }}-macos-arm64-unsigned-test.BUILD-INFO.txt
+          path: dist/Elaris-${{ env.ELARIS_VERSION }}-macos-arm64-unsigned-test.BUILD-INFO.txt
+          archive: false
+          overwrite: true
           if-no-files-found: error
           retention-days: 3
 
@@ -374,6 +399,12 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 90
     environment: apple-signing
+    outputs:
+      artifact-ids: >-
+        ${{ steps.signed-mac-dmg.outputs.artifact-id }},
+        ${{ steps.signed-mac-checksum.outputs.artifact-id }},
+        ${{ steps.signed-mac-build-info.outputs.artifact-id }},
+        ${{ steps.mac-signing-info.outputs.artifact-id }}
     env:
       ELARIS_VERSION: ${{ needs.macos.outputs.version }}
     steps:
@@ -414,23 +445,62 @@ jobs:
       - name: Verify release files before upload
         run: python3 packaging/macos/verify_release_artifacts.py --directory dist
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload signed macOS DMG
+        id: signed-mac-dmg
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: elaris-macos-arm64-signed
-          path: |
-            dist/Elaris-${{ env.ELARIS_VERSION }}-macos-arm64.dmg
-            dist/Elaris-${{ env.ELARIS_VERSION }}-macos-arm64.dmg.sha256
-            dist/Elaris-${{ env.ELARIS_VERSION }}-macos-arm64.BUILD-INFO.txt
-            dist/SIGNING-INFO.txt
+          name: Elaris-${{ env.ELARIS_VERSION }}-macos-arm64.dmg
+          path: dist/Elaris-${{ env.ELARIS_VERSION }}-macos-arm64.dmg
+          archive: false
+          overwrite: true
           if-no-files-found: error
           retention-days: 14
-          compression-level: 0
+
+      - name: Upload signed macOS checksum
+        id: signed-mac-checksum
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Elaris-${{ env.ELARIS_VERSION }}-macos-arm64.dmg.sha256
+          path: dist/Elaris-${{ env.ELARIS_VERSION }}-macos-arm64.dmg.sha256
+          archive: false
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload signed macOS build info
+        id: signed-mac-build-info
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Elaris-${{ env.ELARIS_VERSION }}-macos-arm64.BUILD-INFO.txt
+          path: dist/Elaris-${{ env.ELARIS_VERSION }}-macos-arm64.BUILD-INFO.txt
+          archive: false
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload public macOS signing receipt
+        id: mac-signing-info
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: SIGNING-INFO.txt
+          path: dist/SIGNING-INFO.txt
+          archive: false
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 14
 
   linux:
     name: Linux bundle (x86_64)
     needs: verify
     runs-on: ubuntu-24.04
     timeout-minutes: 300
+    outputs:
+      artifact-ids: >-
+        ${{ steps.linux-appimage.outputs.artifact-id }},
+        ${{ steps.linux-appimage-checksum.outputs.artifact-id }},
+        ${{ steps.linux-tarball.outputs.artifact-id }},
+        ${{ steps.linux-tarball-checksum.outputs.artifact-id }},
+        ${{ steps.linux-build-info.outputs.artifact-id }}
     env:
       ELARIS_BASELINE_CPU: "1"
       CCACHE_COMPILERCHECK: content
@@ -716,10 +786,58 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload Linux AppImage
+        id: linux-appimage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: elaris-linux-x86_64
-          path: dist/
+          name: Elaris-${{ env.ELARIS_VERSION }}-linux-x86_64.AppImage
+          path: dist/Elaris-${{ env.ELARIS_VERSION }}-linux-x86_64.AppImage
+          archive: false
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Linux AppImage checksum
+        id: linux-appimage-checksum
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Elaris-${{ env.ELARIS_VERSION }}-linux-x86_64.AppImage.sha256
+          path: dist/Elaris-${{ env.ELARIS_VERSION }}-linux-x86_64.AppImage.sha256
+          archive: false
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Linux tarball
+        id: linux-tarball
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Elaris-${{ env.ELARIS_VERSION }}-linux-x86_64.tar.gz
+          path: dist/Elaris-${{ env.ELARIS_VERSION }}-linux-x86_64.tar.gz
+          archive: false
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Linux tarball checksum
+        id: linux-tarball-checksum
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Elaris-${{ env.ELARIS_VERSION }}-linux-x86_64.tar.gz.sha256
+          path: dist/Elaris-${{ env.ELARIS_VERSION }}-linux-x86_64.tar.gz.sha256
+          archive: false
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Linux build info
+        id: linux-build-info
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Elaris-${{ env.ELARIS_VERSION }}-linux-x86_64.BUILD-INFO.txt
+          path: dist/Elaris-${{ env.ELARIS_VERSION }}-linux-x86_64.BUILD-INFO.txt
+          archive: false
+          overwrite: true
           if-no-files-found: error
           retention-days: 14
 
@@ -733,14 +851,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/download-artifact@v4
+      - name: Download the verified macOS package files
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: elaris-macos-arm64-signed
+          artifact-ids: ${{ needs.macos-sign.outputs.artifact-ids }}
           path: dist/macos
-      - uses: actions/download-artifact@v4
+          merge-multiple: true
+          skip-decompress: true
+      - name: Download the verified Linux package files
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: elaris-linux-x86_64
+          artifact-ids: ${{ needs.linux.outputs.artifact-ids }}
           path: dist/linux
+          merge-multiple: true
+          skip-decompress: true
 
       - name: Require a notarized macOS release package
         run: python3 packaging/macos/verify_release_artifacts.py --directory dist/macos
@@ -787,14 +911,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/download-artifact@v4
+      - name: Download the verified macOS package files
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: elaris-macos-arm64-signed
+          artifact-ids: ${{ needs.macos-sign.outputs.artifact-ids }}
           path: dist/macos
-      - uses: actions/download-artifact@v4
+          merge-multiple: true
+          skip-decompress: true
+      - name: Download the verified Linux package files
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: elaris-linux-x86_64
+          artifact-ids: ${{ needs.linux.outputs.artifact-ids }}
           path: dist/linux
+          merge-multiple: true
+          skip-decompress: true
 
       - name: Require a notarized macOS canary package
         run: python3 packaging/macos/verify_release_artifacts.py --directory dist/macos
