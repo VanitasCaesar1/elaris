@@ -163,6 +163,7 @@ fn actions(state: &AppState, theme: &theme::Theme, opening_time: f32) -> El {
     let [_, _, width, height] = state.split_rect;
     let panel = peek::geometry([width, height]);
     let opacity = ((opening_time - ACTION_REVEAL) / ACTION_FADE).clamp(0.0, 1.0);
+    let glass = crate::ui::floating_glass(state);
     col()
         .key("peek-actions")
         .absolute(
@@ -182,6 +183,7 @@ fn actions(state: &AppState, theme: &theme::Theme, opening_time: f32) -> El {
                 "Close Peek",
                 &icons::CLOSE,
                 peek::ACTION_SIZE,
+                glass,
                 theme,
             )
             .on_press_tx(|state: &mut AppState, tx| {
@@ -194,6 +196,7 @@ fn actions(state: &AppState, theme: &theme::Theme, opening_time: f32) -> El {
                 "Open in New Tab",
                 &icons::OPEN_TAB,
                 peek::ACTION_SIZE,
+                glass,
                 theme,
             )
             .on_press_tx(|state: &mut AppState, tx| promote(state, tx, Destination::Tab)),
@@ -204,6 +207,7 @@ fn actions(state: &AppState, theme: &theme::Theme, opening_time: f32) -> El {
                 "Add to Split View",
                 &icons::SPLIT_VIEW,
                 peek::ACTION_SIZE,
+                glass,
                 theme,
             )
             .on_press_tx(|state: &mut AppState, tx| promote(state, tx, Destination::Split)),

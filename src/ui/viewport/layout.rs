@@ -259,6 +259,7 @@ fn add_split_pane_button(state: &AppState, theme: &Theme) -> Option<El> {
             "Add Pane",
             &crate::ui::icons::PLUS,
             theme::ICON_BUTTON,
+            crate::ui::floating_glass(state),
             theme,
         )
         .pin(

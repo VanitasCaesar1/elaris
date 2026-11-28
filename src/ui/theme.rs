@@ -59,6 +59,8 @@ pub(crate) struct Theme {
     /// The dim layer and raised surface of the omnibox.
     pub(crate) overlay_scrim: Color,
     pub(crate) overlay_panel: Color,
+    /// The tint on Liquid Glass controls that float over a page.
+    pub(crate) floating_glass_tint: Color,
     pub(crate) overlay_border: Color,
     pub(crate) overlay_shadow: Color,
     pub(crate) overlay_selected: Color,
@@ -144,6 +146,7 @@ pub(crate) fn palette(
             tab_drop_indicator: accent,
             overlay_scrim: oklcha(0.0, 0.0, 0.0, 0.16),
             overlay_panel: oklch(0.255, 0.006, HUE),
+            floating_glass_tint: oklch(0.255, 0.006, HUE).alpha(0.35),
             overlay_border: oklcha(1.0, 0.0, 0.0, 0.11),
             overlay_shadow: oklcha(0.0, 0.0, 0.0, 0.55),
             overlay_selected: oklch(0.33, 0.016, HUE),
@@ -182,6 +185,7 @@ pub(crate) fn palette(
             tab_drop_indicator: accent,
             overlay_scrim: oklcha(0.2, 0.02, HUE, 0.12),
             overlay_panel: oklch(0.995, 0.002, HUE),
+            floating_glass_tint: oklch(0.995, 0.002, HUE).alpha(0.35),
             overlay_border: oklcha(0.2, 0.02, HUE, 0.12),
             overlay_shadow: oklcha(0.2, 0.02, HUE, 0.2),
             overlay_selected: oklcha(0.2, 0.02, HUE, 0.07),

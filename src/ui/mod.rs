@@ -232,6 +232,11 @@ fn window_surface(
     window
 }
 
+/// Whether controls floating over the page sit on Liquid Glass.
+pub(crate) fn floating_glass(state: &AppState) -> bool {
+    state.settings.glass_enabled && state.settings.glass_style == GlassStyle::Liquid
+}
+
 fn glass_material(style: GlassStyle) -> SystemMaterial {
     match style {
         GlassStyle::Frosted => SystemMaterial::Popover,

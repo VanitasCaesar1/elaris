@@ -4,7 +4,7 @@
 //! sidebar buttons share.
 
 use rune::tok::type_;
-use rune::{Color, El, Icon, Transition, el, icon, row, text};
+use rune::{Color, El, GlassLook, Icon, SystemMaterial, Transition, el, icon, row, text};
 
 use super::hover_highlight::{self, Group};
 use crate::ui::icons;
@@ -79,17 +79,27 @@ pub(crate) fn confirm_glyph(
     }
 }
 
-/// A standalone icon button that stays legible over webpage content.
+/// A standalone icon button that stays legible over webpage content. With `glass`, it sits on
+/// tinted Liquid Glass that refracts the page beneath it; its fill stands in where the system
+/// can't show the material.
 pub(crate) fn floating_icon_button(
     key: &str,
     label: &str,
     glyph: &'static Icon,
     size: f32,
+    glass: bool,
     theme: &Theme,
 ) -> El {
-    icon_button(key, label, glyph, size, theme)
+    let button = icon_button(key, label, glyph, size, theme)
         .fill(theme.overlay_panel)
-        .border(1.0, theme.control_border)
+        .border(1.0, theme.control_border);
+    if glass {
+        button.system_material(SystemMaterial::StyledGlass(
+            GlassLook::new().tint(theme.floating_glass_tint),
+        ))
+    } else {
+        button
+    }
 }
 
 /// A full-width row with an icon and a label, for a tab or a button shaped like one. Callers
