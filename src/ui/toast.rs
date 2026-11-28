@@ -5,7 +5,7 @@
 //! back.
 
 use rune::tok::type_;
-use rune::{El, Spring, Transition, col, el, icon, row, text};
+use rune::{El, Spring, Transition, el, icon, row, text};
 
 use crate::app::AppState;
 use crate::toast::{Shown, Toasts};
@@ -63,41 +63,35 @@ fn stack_height(count: usize, hovered: bool) -> f32 {
     }
 }
 
-/// Where a toast sits: its height above the stack's bottom and its size, by its depth (0 is the
-/// newest). A hovered stack spreads them out at full size; a collapsed one stacks them.
-fn placement(depth: usize, hovered: bool) -> (f32, f32) {
+/// Where a toast sits by its depth (0 is the newest): its height above the stack's bottom, its
+/// scale and its opacity. A hovered stack spreads them out at full size; a collapsed one stacks
+/// them, fading out those deeper than it shows so they never pile up on the deepest.
+fn placement(depth: usize, hovered: bool) -> (f32, f32, f32) {
     if hovered {
-        (depth as f32 * (theme::TOAST_HEIGHT + theme::TOAST_GAP), 1.0)
-    } else {
-        let step = depth.min(COLLAPSED_SHOWN - 1);
-        (
-            step as f32 * theme::TOAST_PEEK,
-            1.0 - step as f32 * theme::TOAST_STACK_SHRINK,
-        )
+        return (
+            depth as f32 * (theme::TOAST_HEIGHT + theme::TOAST_GAP),
+            1.0,
+            1.0,
+        );
     }
+    let step = depth.min(COLLAPSED_SHOWN - 1) as f32;
+    let opacity = if depth < COLLAPSED_SHOWN {
+        1.0 - step * theme::TOAST_STACK_FADE
+    } else {
+        0.0
+    };
+    (
+        step * theme::TOAST_PEEK,
+        1.0 - step * theme::TOAST_STACK_SHRINK,
+        opacity,
+    )
 }
 
 fn card(shown: &Shown, depth: usize, hovered: bool, theme: &Theme, reduced_motion: bool) -> El {
     let id = shown.id;
     let toast = &shown.toast;
-    let (lift, scale) = placement(depth, hovered);
+    let (lift, scale, opacity) = placement(depth, hovered);
 
-    let mut lines = col().grow(1.0).min_w(0.0).gap(theme::TOAST_LINE_GAP).child(
-        text(toast.message.clone())
-            .font(type_::BODY)
-            .color(theme.text)
-            .single_line()
-            .truncate(),
-    );
-    if let Some(detail) = &toast.detail {
-        lines = lines.child(
-            text(detail.clone())
-                .font(type_::LABEL)
-                .color(theme.text_muted)
-                .single_line()
-                .truncate(),
-        );
-    }
     let mut body = row()
         .w_full()
         .h_full()
@@ -107,11 +101,32 @@ fn card(shown: &Shown, depth: usize, hovered: bool, theme: &Theme, reduced_motio
     if let Some(glyph) = toast.icon {
         body = body.child(icon(glyph, theme::TOAST_ICON).color(theme.icon));
     }
+    body = body.child(
+        text(toast.message.clone())
+            .font(type_::BODY)
+            .color(theme.text)
+            .single_line()
+            .truncate(),
+    );
+    if let Some(detail) = &toast.detail {
+        body = body.child(
+            text(detail.clone())
+                .font(type_::LABEL)
+                .color(theme.text_muted)
+                .single_line()
+                .truncate()
+                .grow(1.0)
+                .min_w(0.0),
+        );
+    }
 
     el().key(format!("toast-{id}"))
         .pin(Some(0.0), None, Some(0.0), Some(lift))
         .h(theme::TOAST_HEIGHT)
         .scale(scale)
+        // Shrink toward the top edge, so each older toast peeks out by exactly its lift.
+        .origin(0.5, 0.0)
+        .opacity(opacity)
         .radius(theme::TOAST_RADIUS)
         .continuous_corners()
         .fill(theme.overlay_panel)
@@ -135,7 +150,7 @@ fn card(shown: &Shown, depth: usize, hovered: bool, theme: &Theme, reduced_motio
         } else {
             theme::TOAST_STACK
         })
-        .child(body.child(lines))
+        .child(body)
 }
 
 /// Rising in from below and shrinking away, with the toast's springs. Reduced motion shows and
@@ -171,11 +186,12 @@ mod tests {
 
     #[test]
     fn collapsed_stack_peeks_and_hover_spreads_it() {
-        let (newest_lift, newest_scale) = placement(0, false);
-        assert_eq!((newest_lift, newest_scale), (0.0, 1.0));
-        // Deeper toasts sit higher and smaller, and stop at the deepest visible one.
-        assert!(placement(1, false).0 > newest_lift && placement(1, false).1 < 1.0);
-        assert_eq!(placement(2, false), placement(7, false));
+        assert_eq!(placement(0, false), (0.0, 1.0, 1.0));
+        // Deeper toasts sit higher, smaller and dimmer; those past the deepest shown fade out.
+        let deeper = placement(1, false);
+        assert!(deeper.0 > 0.0 && deeper.1 < 1.0 && deeper.2 < 1.0);
+        assert_eq!(placement(7, false).0, placement(2, false).0);
+        assert_eq!(placement(7, false).2, 0.0);
 
         assert_eq!(placement(1, true).1, 1.0);
         assert!(placement(1, true).0 > placement(1, false).0);
