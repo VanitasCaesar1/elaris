@@ -125,7 +125,15 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
             &mut overlays,
             reduced_motion,
         ));
-        if !state.sidebar.collapsed {
+        if state.sidebar.collapsed {
+            window = window.child(sidebar::peek(
+                state,
+                &theme,
+                window_size,
+                &mut overlays,
+                reduced_motion,
+            ));
+        } else {
             let window_width = cx.layout_size("window").map_or(0.0, |size| size[0]);
             window = window.child(sidebar::resize::handle(state, window_width));
         }

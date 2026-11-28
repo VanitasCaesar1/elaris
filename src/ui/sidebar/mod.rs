@@ -35,6 +35,8 @@ pub(crate) struct SidebarState {
     pub(crate) settling: bool,
     /// Hidden, leaving the page the window's width.
     pub(crate) collapsed: bool,
+    /// Collapsed, but floating over the page while the pointer is on it.
+    pub(in crate::ui) peeking: bool,
     pub(in crate::ui) revealed_tab: Option<(crate::tab::TabId, crate::tab::TabSection, usize)>,
     pub(in crate::ui) horizontal_strip_width: Option<f32>,
     pub(in crate::ui) overflow_menu_open: bool,
@@ -56,6 +58,7 @@ impl Default for SidebarState {
             width: theme::SIDEBAR_WIDTH,
             settling: false,
             collapsed: false,
+            peeking: false,
             revealed_tab: None,
             horizontal_strip_width: None,
             overflow_menu_open: false,
@@ -81,6 +84,7 @@ pub(crate) fn toggle(state: &mut AppState, tx: &mut Tx) {
     }
     let inline = state.toolbar_address_bar();
     state.sidebar.collapsed = !state.sidebar.collapsed;
+    state.sidebar.peeking = false;
     // The address bar moves between the toolbar and the sidebar's overlay, so close it mid-edit.
     if state.toolbar_address_bar() != inline && state.omnibox.open {
         state.omnibox.close();
@@ -115,12 +119,88 @@ pub(crate) fn view(
                 tx.animated();
             }
         })
-        .child(body(state, theme, overlays, reduced_motion));
+        // While it peeks, the floating panel holds the body.
+        .children((!state.sidebar.peeking).then(|| body(state, theme, overlays, reduced_motion)));
     if collapsed {
         sidebar.a11y_hidden()
     } else {
         sidebar
     }
+}
+
+/// A collapsed sidebar's edge of the window, which floats the sidebar over the page while the
+/// pointer is on it. Leaving the floating sidebar hides it again, unless one of its menus is open.
+pub(crate) fn peek(
+    state: &AppState,
+    theme: &Theme,
+    window_size: [f32; 2],
+    overlays: &mut Vec<El>,
+    reduced_motion: bool,
+) -> El {
+    let right = state.sidebar_on_right();
+    let [window_width, window_height] = window_size;
+    let height = (window_height - theme::HEADER_HEIGHT).max(0.0);
+    if !state.sidebar.peeking {
+        let x = if right {
+            window_width - theme::SIDEBAR_HOT_ZONE
+        } else {
+            0.0
+        };
+        return rune::el()
+            .key("sidebar-peek-zone")
+            .absolute(x, theme::HEADER_HEIGHT)
+            .w(theme::SIDEBAR_HOT_ZONE)
+            .h(height)
+            .on_hover_change(|state: &mut AppState, inside, tx| {
+                if inside && !state.sidebar.peeking {
+                    state.sidebar.peeking = true;
+                    tx.animated();
+                }
+            });
+    }
+    // The hover region reaches the window's edge, so the pointer that floated the sidebar in is
+    // already on it.
+    let width = state.sidebar.width + theme::VIEWPORT_INSET;
+    let x = if right { window_width - width } else { 0.0 };
+    let slide = if right { 12.0 } else { -12.0 };
+    let panel = col()
+        .key("sidebar-peek-panel")
+        .w_full()
+        .h_full()
+        .pt(theme::SIDEBAR_PADDING)
+        .radius(theme::VIEWPORT_RADIUS)
+        .continuous_corners()
+        .clip_soft(0.0)
+        .fill(theme.overlay_panel)
+        .border(1.0, theme.overlay_border)
+        .shadow(8.0, 26.0, theme.overlay_shadow)
+        .child(body(state, theme, overlays, reduced_motion));
+    let region = col()
+        .key("sidebar-peek")
+        .absolute(x, theme::HEADER_HEIGHT)
+        .w(width)
+        .h(height)
+        .pb(theme::VIEWPORT_INSET);
+    if right {
+        region.pr(theme::VIEWPORT_INSET)
+    } else {
+        region.pl(theme::VIEWPORT_INSET)
+    }
+    .transition(if reduced_motion {
+        Transition::none()
+    } else {
+        Transition::offset(slide, 0.0).combined(Transition::opacity())
+    })
+    .on_hover_change(|state: &mut AppState, inside, tx| {
+        let menu_open = state.context_menu().is_some()
+            || state.sidebar.overflow_menu_open
+            || state.downloads_open;
+        if !inside && !menu_open && state.sidebar.peeking {
+            state.sidebar.peeking = false;
+            tx.animated();
+        }
+    })
+    .child(panel)
 }
 
 /// Everything below the header, inset from the sidebar's edges.

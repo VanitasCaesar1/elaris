@@ -505,3 +505,35 @@ fn new_tab_at_top_lands_below_the_button_and_pushes_tabs_down() {
         "the existing tab settles below the new one"
     );
 }
+
+#[test]
+fn a_collapsed_sidebar_floats_over_the_page_while_the_pointer_is_on_its_edge() {
+    use rune::{Env, Runtime};
+
+    let mut state = AppState::new(Some("one.example"));
+    state.sidebar.collapsed = true;
+    let mut runtime = Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::new(false, 1.0));
+    runtime.frame(0.0);
+    let rect = |runtime: &Runtime<AppState>, key: &str| {
+        runtime
+            .elements()
+            .into_iter()
+            .find(|element| element.key.as_deref() == Some(key))
+            .map(|element| element.rect)
+    };
+    let tab = runtime.state.browser.active_tab().unwrap().id();
+    let row = format!("tab-{}", tab.raw());
+
+    runtime.pointer_move(2.0, 320.0);
+    runtime.frame(1.0);
+    runtime.frame(2.0);
+    let panel = rect(&runtime, "sidebar-peek-panel").expect("the sidebar floats in");
+    let row_rect = rect(&runtime, &row).expect("its tabs float with it");
+    assert!(row_rect[0] >= panel[0] && row_rect[0] + row_rect[2] <= panel[0] + panel[2]);
+
+    runtime.pointer_move(800.0, 320.0);
+    runtime.frame(3.0);
+    runtime.frame(4.0);
+    assert!(rect(&runtime, "sidebar-peek").is_none());
+    assert!(rect(&runtime, "sidebar-peek-zone").is_some());
+}
