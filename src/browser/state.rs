@@ -71,6 +71,8 @@ pub(crate) struct Browser {
     /// The window's current page shape and chrome can cover the edges of a hosted surface.
     pub(super) hosted_pages_allowed: bool,
     pub(super) default_zoom: u16,
+    /// The display the window is on, whose refresh rate paces its pages' frames.
+    pub(super) display: elaris::ladybird::DisplayMetadata,
     /// The tab whose zoom changed since the window last polled.
     pub(super) zoom_changed: Option<TabId>,
     pub(super) recent: Vec<TabId>,
@@ -121,6 +123,7 @@ impl Default for Browser {
             split_view_limit: 2,
             hosted_pages_allowed: cfg!(target_os = "macos"),
             default_zoom: 100,
+            display: 60.0.into(),
             zoom_changed: None,
             recent: Vec::new(),
             input: Default::default(),
@@ -148,6 +151,7 @@ impl Browser {
         Self {
             engine: self.engine.clone(),
             private: self.private,
+            display: self.display,
             ..Self::default()
         }
     }

@@ -112,7 +112,7 @@ fn configure_app(app: App<app::AppState>) -> App<app::AppState> {
                 && last_hz != Some(hz)
             {
                 last_hz = Some(hz);
-                app_handle.update(move |state, _| state.set_display(hz.into()));
+                app_handle.update(move |state, _| state.browser.set_display(hz.into()));
             }
         })
     };
@@ -128,7 +128,7 @@ fn configure_app(app: App<app::AppState>) -> App<app::AppState> {
             window::install(window);
             titlebar::install(window);
             if let Some(display) = titlebar::display_metadata(window) {
-                app_handle.update(move |state, _| state.set_display(display));
+                app_handle.update(move |state, _| state.browser.set_display(display));
             }
         })
     };

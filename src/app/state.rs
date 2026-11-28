@@ -43,10 +43,6 @@ impl RecentlyClosedTab {
 /// State for one Rune window. Its Browser owns its tabs; process services are shared separately.
 pub(crate) struct AppState {
     pub(crate) window_id: u64,
-    /// Maximum page frame rate reported by the window's current display.
-    #[cfg(any(target_os = "macos", feature = "ladybird-bridge"))]
-    #[cfg_attr(elaris_ui = "linux", allow(dead_code))]
-    pub(super) display: elaris::ladybird::DisplayMetadata,
     pub(crate) omnibox: omnibox::State,
     /// The open Clear Browsing Data dialog.
     pub(crate) clear_data: Option<clear_data::ClearDataDialog>,
@@ -176,18 +172,5 @@ impl Default for AppState {
     fn default() -> Self {
         // The first argument Rune leaves alone is a page to open.
         Self::new(rune::extra_args().first().map(String::as_str))
-    }
-}
-
-impl AppState {
-    /// Paces pages to the display the window is on: views opened later start at it, and open
-    /// ones change to it.
-    #[cfg(any(target_os = "macos", feature = "ladybird-bridge"))]
-    pub(crate) fn set_display(&mut self, display: elaris::ladybird::DisplayMetadata) {
-        if self.display != display {
-            self.display = display;
-            self.browser
-                .send_engine(crate::engine::Command::SetDisplay(display));
-        }
     }
 }

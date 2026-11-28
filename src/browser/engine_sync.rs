@@ -321,7 +321,7 @@ impl Browser {
         }
         let scheme_known = window.applied_dark.get().is_some();
         let (private, accessibility) = (self.private, self.accessibility);
-        let default_zoom = self.default_zoom;
+        let (default_zoom, display) = (self.default_zoom, self.display);
         let now = Instant::now();
         for tab in self
             .tabs
@@ -348,7 +348,7 @@ impl Browser {
                 tab.last_seen = now;
                 tab.kept_awake.clear();
                 if tab.asleep {
-                    wake(engine, tab, private, accessibility, default_zoom);
+                    wake(engine, tab, private, accessibility, default_zoom, display);
                 }
             }
             if tab.asleep {
@@ -446,10 +446,11 @@ fn wake(
     private: bool,
     accessibility: bool,
     zoom: u16,
+    display: elaris::ladybird::DisplayMetadata,
 ) {
     let id = tab.id();
     tab.asleep = false;
-    engine.send(Command::Open(id, tab.surface.clone(), private));
+    engine.send(Command::Open(id, tab.surface.clone(), private, display));
     let zoom = tab.zoom_override.unwrap_or(zoom);
     if zoom != 100 {
         engine.send(Command::View(id, ViewCommand::SetZoom(zoom)));

@@ -13,7 +13,12 @@ fn a_tab_opened_before_the_engine_opens_once_it_connects() {
     browser.connect(engine);
     assert_eq!(
         sent(&fake),
-        [Command::Open(tab, surface(&browser, tab), false)]
+        [Command::Open(
+            tab,
+            surface(&browser, tab),
+            false,
+            60.0.into()
+        )]
     );
     assert_eq!(browser.active_tab().map(Tab::id), Some(tab));
 }
@@ -30,7 +35,7 @@ fn a_private_browser_opens_every_page_in_the_private_session() {
     assert!(
         sent(&fake)
             .iter()
-            .any(|command| matches!(command, Command::Open(id, _, true) if *id == tab))
+            .any(|command| matches!(command, Command::Open(id, _, true, _) if *id == tab))
     );
 }
 
@@ -227,6 +232,36 @@ fn transferring_a_tab_retains_its_view_and_routes_pending_updates_to_its_new_own
 }
 
 #[test]
+fn each_window_paces_only_its_own_pages_to_its_display() {
+    let (engine, fake) = Engine::fake();
+    let mut fast = Browser::default();
+    let mut slow = Browser::default();
+    fast.connect(engine.clone());
+    slow.connect(engine);
+    let fast_tab = fast.open_tab("fast.example").unwrap();
+    let slow_tab = slow.open_tab("slow.example").unwrap();
+    sent(&fake);
+
+    fast.set_display(165.0.into());
+    assert_eq!(
+        sent(&fake),
+        [Command::SetDisplay(vec![fast_tab], 165.0.into())]
+    );
+
+    let opened = fast.open_tab("later.example").unwrap();
+    assert!(sent(&fake).contains(&Command::Open(
+        opened,
+        surface(&fast, opened),
+        false,
+        165.0.into()
+    )));
+
+    slow.transfer_tab(&mut fast, slow_tab, crate::tab::TabSection::Regular, 0)
+        .unwrap();
+    assert!(sent(&fake).contains(&Command::SetDisplay(vec![slow_tab], 165.0.into())));
+}
+
+#[test]
 fn transfer_keeps_tabs_in_their_browsing_mode() {
     let mut source = Browser {
         private: true,
@@ -285,13 +320,7 @@ fn live_document_survives_a_browser_transfer() {
         </script>"#,
     )
     .unwrap();
-    let engine = Engine::start(
-        std::sync::Arc::new(|| {}),
-        fixture.join("profile"),
-        None,
-        60.0.into(),
-    )
-    .unwrap();
+    let engine = Engine::start(std::sync::Arc::new(|| {}), fixture.join("profile"), None).unwrap();
     let mut source = Browser::default();
     let mut destination = Browser::default();
     source.connect(engine.clone());

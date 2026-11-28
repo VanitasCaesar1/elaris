@@ -118,9 +118,10 @@ impl Browser {
                     request,
                     tab: id,
                     surface,
+                    display: self.display,
                 });
             } else {
-                engine.send(Command::Open(id, surface, self.private));
+                engine.send(Command::Open(id, surface, self.private, self.display));
             }
             let zoom = self.default_zoom;
             if zoom != 100 {
@@ -198,6 +199,12 @@ impl Browser {
                 engine.send(Command::View(id, ViewCommand::Focus(false)));
             }
             tab.engine.focused = false;
+        }
+        if destination.display != self.display
+            && !tab.is_internal()
+            && let Some(engine) = &destination.engine
+        {
+            engine.send(Command::SetDisplay(vec![id], destination.display));
         }
         tab.section = section;
         destination.tabs.insert(insertion, tab);
