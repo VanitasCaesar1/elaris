@@ -420,29 +420,6 @@ pub(crate) static SETTINGS: AnimatedIcon = AnimatedIcon::new(
     Duration::from_millis(500),
 );
 
-static STAR_MOTION: Icon = Icon {
-    name: "star-motion",
-    view: 16.0,
-    body: r#"<g><animateTransform attributeName="transform" type="scale" values="1;1.2;0.96;1" keyTimes="0;0.38;0.68;1" calcMode="spline" keySplines="0.4 0 0.2 1;0.4 0 0.2 1;0.4 0 0.2 1" dur="0.42s"/><path d="M8 2.25L9.7 5.8L13.6 6.3L10.75 9L11.45 12.85L8 11L4.55 12.85L5.25 9L2.4 6.3L6.3 5.8Z" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></g>"#,
-};
-
-static STAR_FILLED_MOTION: Icon = Icon {
-    name: "star-filled-motion",
-    view: 16.0,
-    body: r#"<g><animateTransform attributeName="transform" type="scale" values="1;1.2;0.96;1" keyTimes="0;0.38;0.68;1" calcMode="spline" keySplines="0.4 0 0.2 1;0.4 0 0.2 1;0.4 0 0.2 1" dur="0.42s"/><path d="M8 2.25L9.7 5.8L13.6 6.3L10.75 9L11.45 12.85L8 11L4.55 12.85L5.25 9L2.4 6.3L6.3 5.8Z" fill="currentColor" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></g>"#,
-};
-
-pub(crate) static STAR: AnimatedIcon = AnimatedIcon::new(
-    &crate::ui::icons::STAR,
-    &STAR_MOTION,
-    Duration::from_millis(420),
-);
-pub(crate) static STAR_FILLED: AnimatedIcon = AnimatedIcon::new(
-    &crate::ui::icons::STAR_FILLED,
-    &STAR_FILLED_MOTION,
-    Duration::from_millis(420),
-);
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -518,8 +495,6 @@ mod tests {
             &SPLIT_MOTION,
             &FOLDER_MOTION,
             &SETTINGS_MOTION,
-            &STAR_MOTION,
-            &STAR_FILLED_MOTION,
         ] {
             assert_eq!(
                 text.icon_kind(motion),

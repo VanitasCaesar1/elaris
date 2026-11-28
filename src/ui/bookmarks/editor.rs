@@ -5,7 +5,6 @@ use rune::{Align, El, Side, col, el, icon, row, text, text_input};
 use rune_kit::{Button, ButtonVariant};
 
 use crate::app::AppState;
-use crate::ui::components::animated_icon;
 use crate::ui::components::controls;
 use crate::ui::components::hover_highlight::{self, Group};
 use crate::ui::components::menu::{Menu, MenuItem, Popover};
@@ -23,12 +22,11 @@ pub(in crate::ui) fn star(state: &AppState, theme: &Theme, overlays: &mut Vec<El
         .active_tab()
         .filter(|tab| !tab.is_internal() && !tab.url.is_empty() && tab.url != "about:blank")?;
     let bookmarked = state.bookmarks().find_url(&tab.url).is_some();
-    let animated = if bookmarked {
-        &animated_icon::STAR_FILLED
+    let glyph = if bookmarked {
+        &icons::STAR_FILLED
     } else {
-        &animated_icon::STAR
+        &icons::STAR
     };
-    let reduced = state.sidebar.hover.reduced.get();
     let frame = controls::icon_button_frame(
         "bookmark-star",
         if bookmarked {
@@ -45,35 +43,21 @@ pub(in crate::ui) fn star(state: &AppState, theme: &Theme, overlays: &mut Vec<El
         "Bookmark this page"
     })
     .shortcut_hint("cmd+d");
-    let trigger = hover_highlight::attach_with(
-        frame,
-        "bookmark-star",
-        Group::Controls,
-        animated_icon::hover_change("bookmark-star", animated),
-    )
-    .child(animated_icon::glyph(
-        state,
-        animated,
-        "bookmark-star",
-        "bookmark-star-glyph",
-        theme::ICON,
-        theme.icon,
-        reduced,
-    ))
-    .on_press_tx(move |state: &mut AppState, tx| {
-        animated_icon::press(state, "bookmark-star", animated, tx);
-        if state
-            .bookmarks
-            .editor
-            .as_ref()
-            .is_some_and(|editor| !editor.on_page)
-        {
-            state.close_bookmark_editor();
-        } else {
-            state.bookmark_active_tab_with_toast(tx);
-            tx.focus(EDITOR_TITLE, false);
-        }
-    });
+    let trigger = hover_highlight::attach(frame, "bookmark-star", Group::Controls)
+        .child(icon(glyph, theme::ICON).color(theme.icon))
+        .on_press_tx(move |state: &mut AppState, tx| {
+            if state
+                .bookmarks
+                .editor
+                .as_ref()
+                .is_some_and(|editor| !editor.on_page)
+            {
+                state.close_bookmark_editor();
+            } else {
+                state.bookmark_active_tab_with_toast(tx);
+                tx.focus(EDITOR_TITLE, false);
+            }
+        });
     let open = state
         .bookmarks
         .editor
