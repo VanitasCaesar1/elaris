@@ -117,8 +117,8 @@ impl AppState {
     }
 
     /// Pauses pages when the window is hidden or the app becomes inactive, then enters the idle
-    /// view after a grace period. On macOS, native UI can temporarily take key status while the
-    /// app remains active, so visible pages keep painting until the app itself deactivates.
+    /// view after a grace period. On macOS and Linux, native UI can temporarily take focus while
+    /// the app remains active, so visible pages keep painting until the window itself is hidden.
     pub(crate) fn poll_idle(&mut self, tx: &mut Tx) -> bool {
         if self.is_mini() {
             return false;
@@ -129,7 +129,11 @@ impl AppState {
         #[cfg(target_os = "macos")]
         let application_active =
             !window_focused && crate::platform::macos::window::application_active();
-        #[cfg(not(target_os = "macos"))]
+        // Linux has no app-level focus to ask, and its native popups take the window's focus, so a
+        // window the system still shows keeps its pages painting.
+        #[cfg(target_os = "linux")]
+        let application_active = !window_focused;
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         let application_active = false;
         let active = browser_window_active(tx.window_visible(), window_focused, application_active);
         let activity_changed = self.idle.observe_activity(active, now);
@@ -165,7 +169,8 @@ impl AppState {
 }
 
 fn browser_window_active(visible: bool, focused: bool, application_active: bool) -> bool {
-    visible && (focused || (cfg!(target_os = "macos") && application_active))
+    visible
+        && (focused || (cfg!(any(target_os = "macos", target_os = "linux")) && application_active))
 }
 
 #[cfg(test)]
@@ -240,10 +245,10 @@ mod tests {
     }
 
     #[test]
-    fn native_ui_keeps_pages_visible_while_the_mac_app_is_active() {
+    fn native_ui_keeps_pages_visible_while_the_app_is_active() {
         assert_eq!(
             browser_window_active(true, false, true),
-            cfg!(target_os = "macos")
+            cfg!(any(target_os = "macos", target_os = "linux"))
         );
         assert!(!browser_window_active(false, false, true));
         assert!(!browser_window_active(true, false, false));
