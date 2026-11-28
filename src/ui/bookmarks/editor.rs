@@ -81,7 +81,7 @@ pub(in crate::ui) fn star(state: &AppState, theme: &Theme, overlays: &mut Vec<El
         .is_some_and(|editor| !editor.on_page);
     let mut popover = Popover::new("bookmark-editor")
         .trigger(trigger)
-        .title("Bookmark")
+        .title("Edit bookmark")
         .open(open)
         .placement(Side::Bottom, Align::End)
         .on_close(|state: &mut AppState| state.save_bookmark_editor());
@@ -104,6 +104,8 @@ pub(in crate::ui) fn editor(state: &AppState, theme: &Theme, overlays: &mut Vec<
         .is_some_and(|bookmark| bookmark.url().is_some());
     let mut body = col()
         .w(theme::BOOKMARK_EDITOR_WIDTH)
+        .pt(theme::BOOKMARK_EDITOR_BODY_TOP_PADDING)
+        .pb(theme::BOOKMARK_EDITOR_BODY_BOTTOM_PADDING)
         .gap(space::S3)
         .child(labelled(
             "Name",
@@ -154,7 +156,7 @@ pub(in crate::ui) fn editor(state: &AppState, theme: &Theme, overlays: &mut Vec<
         row()
             .w_full()
             .gap(space::S2)
-            .justify_end()
+            .justify_between()
             .child(
                 Button::new("Remove")
                     .variant(ButtonVariant::Ghost)
@@ -196,7 +198,7 @@ fn field(
 ) -> El {
     row()
         .w_full()
-        .h(theme::FIELD_HEIGHT)
+        .h(theme::BOOKMARK_EDITOR_FIELD_HEIGHT)
         .center_y()
         .px(theme::FIELD_PADDING)
         .radius(theme::FIELD_RADIUS)
@@ -246,7 +248,7 @@ fn folder_picker(
     let field = row()
         .key("bookmark-editor-folder-field")
         .w_full()
-        .h(theme::FIELD_HEIGHT)
+        .h(theme::BOOKMARK_EDITOR_FIELD_HEIGHT)
         .px(theme::FIELD_PADDING)
         .gap(theme::MENU_ICON_GAP)
         .center_y()

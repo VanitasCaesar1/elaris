@@ -272,8 +272,11 @@ pub(crate) const BOOKMARKS_BAR_ITEM_MAX: f32 = 180.0;
 /// Bar items are flat; only their hover shows this slight rounding.
 pub(crate) const BOOKMARKS_BAR_ITEM_RADIUS: f32 = radius::SM;
 pub(crate) const BOOKMARKS_MENU_WIDTH: f32 = 240.0;
-/// The bookmark editor's fields.
-pub(crate) const BOOKMARK_EDITOR_WIDTH: f32 = 280.0;
+/// The bookmark editor's fields and the space around its body.
+pub(crate) const BOOKMARK_EDITOR_WIDTH: f32 = 290.0;
+pub(crate) const BOOKMARK_EDITOR_FIELD_HEIGHT: f32 = 30.0;
+pub(crate) const BOOKMARK_EDITOR_BODY_TOP_PADDING: f32 = space::S2;
+pub(crate) const BOOKMARK_EDITOR_BODY_BOTTOM_PADDING: f32 = space::S2;
 /// The downloads popover: its width, the tallest its list grows before scrolling, and each row.
 pub(crate) const DOWNLOADS_WIDTH: f32 = 300.0;
 pub(crate) const DOWNLOADS_MAX_HEIGHT: f32 = 360.0;
