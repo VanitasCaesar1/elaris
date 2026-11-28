@@ -346,7 +346,7 @@ fn appearance(state: &AppState, theme: &Theme) -> El {
         frame,
         "appearance",
         hover_highlight::Group::Controls,
-        animated_icon::hover_change("appearance"),
+        animated_icon::hover_change("appearance", glyph),
     )
     .child(animated_icon::glyph(
         state,
@@ -359,5 +359,8 @@ fn appearance(state: &AppState, theme: &Theme) -> El {
     ))
     .label(label.clone())
     .help(format!("{label}. Click to change."))
-    .on_press(|state: &mut AppState| state.set_appearance(state.settings.appearance.next()))
+    .on_press_tx(move |state: &mut AppState, tx| {
+        animated_icon::press(state, "appearance", glyph, tx);
+        state.set_appearance(state.settings.appearance.next());
+    })
 }

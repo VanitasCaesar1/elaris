@@ -33,6 +33,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let link_copy_settled = crate::ui::settle_copy_link(state, clock);
     let site_action_settled = crate::ui::settle_site_action(state, clock);
     let zoom_chip_settled = crate::ui::settle_zoom_chip(state, clock);
+    let animated_icons_settled = crate::ui::components::animated_icon::settle(state, clock, tx);
     let toast_settled = state.toasts.settle(clock);
     if toast_settled {
         tx.animated();
@@ -136,6 +137,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         || site_action_settled
         || zoom_chip_settled
         || zoom_chip_shown
+        || animated_icons_settled
         || toast_settled
         || focus_changed
         || configuration_changed

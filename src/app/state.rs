@@ -17,6 +17,7 @@ use crate::ui::SidebarState;
 use elaris_core::permissions::{PermissionKind, PermissionStore};
 use elaris_core::settings::Settings;
 use rune::{PointerPress, TextEdit};
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 /// The window's title when the page has none.
@@ -98,6 +99,9 @@ pub(crate) struct AppState {
     pub(crate) hover_highlight: Option<crate::ui::components::hover_highlight::Target>,
     /// The animated icon under the pointer, which plays its motion glyph.
     pub(crate) animated_icon_hover: Option<String>,
+    /// Motion glyphs stay mounted until their current SMIL run has finished.
+    pub(crate) animated_icon_runs: HashMap<String, crate::ui::components::animated_icon::Run>,
+    pub(crate) animated_icon_sequence: u64,
     pub(crate) context_menu_highlight: Option<String>,
     /// The menu row keyboard focus was last seen on, so a poll only moves the highlight when
     /// focus itself moves.

@@ -135,7 +135,7 @@ impl MenuItem {
         }
         let icon_hover = self
             .animated
-            .map(|_| animated_icon::hover_change(owner.clone()));
+            .map(|animated| animated_icon::hover_change(owner.clone(), animated));
         let row = owner.clone();
         entry = entry.on_hover_change(move |state: &mut AppState, inside, tx| {
             highlight::hover_row(state, &row, inside, tx);

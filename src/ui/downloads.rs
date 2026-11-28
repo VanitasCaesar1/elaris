@@ -24,7 +24,7 @@ pub(crate) fn trigger(state: &AppState, theme: &Theme, layer: &mut Vec<El>) -> E
         frame,
         "downloads-button",
         Group::Controls,
-        animated_icon::hover_change("downloads-button"),
+        animated_icon::hover_change("downloads-button", &animated_icon::DOWNLOAD),
     )
     .child(animated_icon::glyph(
         state,
@@ -35,7 +35,10 @@ pub(crate) fn trigger(state: &AppState, theme: &Theme, layer: &mut Vec<El>) -> E
         theme.icon,
         reduced,
     ))
-    .on_press(|state: &mut AppState| state.downloads_open = !state.downloads_open);
+    .on_press_tx(|state: &mut AppState, tx| {
+        animated_icon::press(state, "downloads-button", &animated_icon::DOWNLOAD, tx);
+        state.downloads_open = !state.downloads_open;
+    });
     if active > 0 {
         let count = if active > 9 {
             "9+".to_owned()

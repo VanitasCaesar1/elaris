@@ -204,7 +204,7 @@ fn nav_button(
     button
         .hover(theme.overlay_control_hover)
         .focus_highlight(theme.overlay_control_hover)
-        .on_hover_change(animated_icon::hover_change(owner))
+        .on_hover_change(animated_icon::hover_change(owner, glyph))
         .on_press_tx(press)
 }
 

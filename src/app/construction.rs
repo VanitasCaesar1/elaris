@@ -165,6 +165,8 @@ impl AppState {
             sidebar: SidebarState::default(),
             hover_highlight: None,
             animated_icon_hover: None,
+            animated_icon_runs: Default::default(),
+            animated_icon_sequence: 0,
             context_menu_highlight: None,
             context_menu_focus: None,
             context_menu_hover: None,
