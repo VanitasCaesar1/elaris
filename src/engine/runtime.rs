@@ -63,7 +63,6 @@ pub(super) struct Runtime {
     downloads: HashMap<DownloadId, Download>,
     timing: Timing,
     thumbnails: thumbnails::Cache,
-    display: elaris::ladybird::DisplayMetadata,
     // Oldest hidden view first. Absent when the experiment is disabled.
     hidden_order: Option<Vec<TabId>>,
     hidden_frames_dirty: bool,
@@ -76,7 +75,6 @@ impl Runtime {
     pub(super) fn start(
         profile: PathBuf,
         download_directory: Option<PathBuf>,
-        display: elaris::ladybird::DisplayMetadata,
     ) -> Result<(Self, Option<String>), String> {
         // Ladybird finds its resources beside its helper processes unless a path overrides them.
         let resources = std::env::var_os("ELARIS_LADYBIRD_RESOURCE_DIR").map(PathBuf::from);
@@ -110,7 +108,6 @@ impl Runtime {
                 downloads: HashMap::new(),
                 timing: Timing::default(),
                 thumbnails: thumbnails::Cache::default(),
-                display,
                 hidden_order: eviction_enabled(
                     elaris_core::dev::var("ELARIS_EVICT_HIDDEN_FRAMES").as_deref(),
                 )
@@ -240,6 +237,11 @@ impl Runtime {
                     .err()
                     .map(Update::DownloadDirectoryFailed)
             }
+            Command::SetDisplay(tabs, display) => tabs
+                .iter()
+                .filter_map(|tab| self.views.get(tab))
+                .find_map(|view| view.view.set_display_metadata(display).err())
+                .map(Update::Failed),
             other => self.apply_tab_command(other),
         };
         if report_surfaces {
@@ -275,16 +277,19 @@ impl Runtime {
 
     fn apply_tab_command(&mut self, command: Command) -> Option<Update> {
         let (tab, result) = match command {
-            Command::Open(tab, surface, private) => (tab, self.open(tab, surface, private)),
+            Command::Open(tab, surface, private, display) => {
+                (tab, self.open(tab, surface, private, display))
+            }
             Command::AdoptPopup {
                 source,
                 request,
                 tab,
                 surface,
+                display,
             } => {
                 match self
                     .ladybird
-                    .adopt_popup(source.raw(), request, tab.raw(), self.display)
+                    .adopt_popup(source.raw(), request, tab.raw(), display)
                 {
                     Ok(Some(view)) => {
                         // Ladybird opens a popup in its opener's session.
@@ -371,6 +376,7 @@ impl Runtime {
             | Command::SetAutoplay(..)
             | Command::SetContentBlocking(..)
             | Command::SetForceDark(_)
+            | Command::SetDisplay(..)
             | Command::SetPermissionDefault(..)
             | Command::SetPermissions(_)
             | Command::SetPermission(..)
@@ -385,10 +391,14 @@ impl Runtime {
             .map(|error| Update::Tab(tab, TabUpdate::Error(error)))
     }
 
-    fn open(&mut self, tab: TabId, surface: Surface, private: bool) -> Result<(), String> {
-        let view = self
-            .ladybird
-            .create_view_in(tab.raw(), self.display, private)?;
+    fn open(
+        &mut self,
+        tab: TabId,
+        surface: Surface,
+        private: bool,
+        display: elaris::ladybird::DisplayMetadata,
+    ) -> Result<(), String> {
+        let view = self.ladybird.create_view_in(tab.raw(), display, private)?;
         self.insert_view(tab, view, surface, private)
     }
 

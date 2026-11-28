@@ -12,7 +12,7 @@ pub use bridge::{
 };
 
 /// Display timing for Ladybird's compositor. An absent ID uses timer-based pacing.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DisplayMetadata {
     pub id: Option<u32>,
     pub refresh_rate: f64,

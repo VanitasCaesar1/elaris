@@ -101,6 +101,21 @@ fn configure_app(app: App<app::AppState>) -> App<app::AppState> {
             });
         })
     };
+    // Rune reports the refresh rate of the monitor the window is on with each frame, so pages
+    // follow the window to a faster or slower monitor.
+    #[cfg(all(elaris_ui = "linux", feature = "ladybird-bridge"))]
+    let app = {
+        let app_handle = app.handle();
+        let mut last_hz = None;
+        app.on_frame_encoded(move |frame| {
+            if let Some(hz) = frame.refresh_hz()
+                && last_hz != Some(hz)
+            {
+                last_hz = Some(hz);
+                app_handle.update(move |state, _| state.browser.set_display(hz.into()));
+            }
+        })
+    };
     #[cfg(elaris_ui = "macos")]
     let app = {
         let app_handle = app.handle();
@@ -113,7 +128,7 @@ fn configure_app(app: App<app::AppState>) -> App<app::AppState> {
             window::install(window);
             titlebar::install(window);
             if let Some(display) = titlebar::display_metadata(window) {
-                app_handle.update(move |state, _| state.set_display(display));
+                app_handle.update(move |state, _| state.browser.set_display(display));
             }
         })
     };

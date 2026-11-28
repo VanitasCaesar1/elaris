@@ -143,14 +143,15 @@ impl fmt::Debug for Surface {
 /// What the browser asks of the engine.
 #[derive(Debug, PartialEq)]
 pub(crate) enum Command {
-    /// Creates the tab's view, which shows its frames in the surface.
-    /// The flag opens it in the shared private session.
-    Open(TabId, Surface, bool),
+    /// Creates the tab's view, which shows its frames in the surface and paces them to the
+    /// display. The flag opens it in the shared private session.
+    Open(TabId, Surface, bool, elaris::ladybird::DisplayMetadata),
     AdoptPopup {
         source: TabId,
         request: u64,
         tab: TabId,
         surface: Surface,
+        display: elaris::ladybird::DisplayMetadata,
     },
     View(TabId, ViewCommand),
     /// Destroys the tab's view. Nothing more is reported for it.
@@ -164,6 +165,8 @@ pub(crate) enum Command {
     DownloadAction(DownloadId, DownloadAction),
     /// Whether pages see a dark colour scheme.
     ColorScheme(bool),
+    /// Paces these tabs' views to the display their window is on.
+    SetDisplay(Vec<TabId>, elaris::ladybird::DisplayMetadata),
     /// Changes the native destination for subsequent downloads.
     SetDownloadDirectory(Option<std::path::PathBuf>),
     /// Replaces the autoplay default and its site exceptions.
@@ -485,16 +488,14 @@ impl Engine {
         notify: Notify,
         profile: std::path::PathBuf,
         download_directory: Option<std::path::PathBuf>,
-        display: elaris::ladybird::DisplayMetadata,
     ) -> Result<Self, String> {
         #[cfg(feature = "ladybird-bridge")]
-        return thread::start(notify, profile, download_directory, display);
+        return thread::start(notify, profile, download_directory);
         #[cfg(not(feature = "ladybird-bridge"))]
         {
             let _ = notify;
             let _ = profile;
             let _ = download_directory;
-            let _ = display;
             Err("This build has no web engine. Rebuild with --features ladybird-bridge.".to_owned())
         }
     }
@@ -505,11 +506,10 @@ impl Engine {
         notify: Notify,
         profile: std::path::PathBuf,
         download_directory: Option<std::path::PathBuf>,
-        display: elaris::ladybird::DisplayMetadata,
     ) -> Result<Self, String> {
         static ENGINE: OnceLock<Result<Engine, String>> = OnceLock::new();
         ENGINE
-            .get_or_init(|| Self::start(notify, profile, download_directory, display))
+            .get_or_init(|| Self::start(notify, profile, download_directory))
             .clone()
     }
 

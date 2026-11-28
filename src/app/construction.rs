@@ -133,8 +133,6 @@ impl AppState {
         }
         let mut state = Self {
             window_id: NEXT_WINDOW_ID.fetch_add(1, Ordering::Relaxed),
-            #[cfg(any(target_os = "macos", feature = "ladybird-bridge"))]
-            display: 60.0.into(),
             omnibox: omnibox::State::default(),
             page_guards: Default::default(),
             clear_data: None,

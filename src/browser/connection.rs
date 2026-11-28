@@ -15,6 +15,25 @@ impl Browser {
         }
     }
 
+    /// Paces this window's pages to the display it is on: open ones change now, and later ones
+    /// open at it.
+    #[cfg_attr(
+        not(any(target_os = "macos", feature = "ladybird-bridge")),
+        allow(dead_code)
+    )]
+    pub(crate) fn set_display(&mut self, display: elaris::ladybird::DisplayMetadata) {
+        if self.display != display {
+            self.display = display;
+            let tabs = self
+                .tabs
+                .iter()
+                .chain(self.peek.as_ref().map(|peek| &peek.page))
+                .map(|tab| tab.id())
+                .collect();
+            self.send_engine(Command::SetDisplay(tabs, display));
+        }
+    }
+
     /// Whether pages can open yet: the engine has started and this browser is connected to it.
     pub(crate) fn engine_ready(&self) -> bool {
         self.engine.is_some()
@@ -25,7 +44,12 @@ impl Browser {
     pub(crate) fn connect(&mut self, engine: Engine) {
         for tab in &self.tabs {
             if !tab.is_internal() && !tab.asleep {
-                engine.send(Command::Open(tab.id(), tab.surface.clone(), self.private));
+                engine.send(Command::Open(
+                    tab.id(),
+                    tab.surface.clone(),
+                    self.private,
+                    self.display,
+                ));
                 let zoom = tab.zoom_override.unwrap_or(self.default_zoom);
                 if zoom != 100 {
                     engine.send(Command::View(tab.id(), ViewCommand::SetZoom(zoom)));

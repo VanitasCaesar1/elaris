@@ -30,7 +30,7 @@ pub struct WebView {
 }
 
 impl WebView {
-    pub(super) fn set_display_metadata(&self, display: DisplayMetadata) -> Result<(), String> {
+    pub fn set_display_metadata(&self, display: DisplayMetadata) -> Result<(), String> {
         // SAFETY: The view is live and owned by this thread.
         status_result(unsafe {
             elaris_ladybird_set_display_metadata(
