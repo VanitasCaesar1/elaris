@@ -33,7 +33,7 @@ path = "crates/elaris-core"
 path = "crates/elaris-memory-saver"
 
 [dev-dependencies.rusqlite]
-version = "0.32"
+version = "0.41"
 features = ["bundled"]
 
 [dependencies.serde]

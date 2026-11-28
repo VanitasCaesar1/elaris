@@ -190,12 +190,14 @@ impl History {
                 time: row.get(5)?,
             });
         }
-        let (today, yesterday, next_midnight) = self.connection.query_row(
+        let (today, yesterday, next_midnight): (String, String, i64) = self.connection.query_row(
             "SELECT date('now', 'localtime'), date('now', 'localtime', '-1 day'),
                     unixepoch(date('now', 'localtime', '+1 day'), 'utc')",
             [],
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )?;
+        let next_midnight = u64::try_from(next_midnight)
+            .map_err(|_| rusqlite::Error::IntegralValueOutOfRange(2, next_midnight))?;
         Ok(Page {
             entries,
             next,
@@ -257,11 +259,14 @@ impl History {
 }
 
 fn entry_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Entry> {
+    let visit_count: i64 = row.get(3)?;
+    let visit_count = u64::try_from(visit_count)
+        .map_err(|_| rusqlite::Error::IntegralValueOutOfRange(3, visit_count))?;
     Ok(Entry {
         url: row.get(0)?,
         title: row.get(1)?,
         last_visited: row.get(2)?,
-        visit_count: row.get(3)?,
+        visit_count,
     })
 }
 

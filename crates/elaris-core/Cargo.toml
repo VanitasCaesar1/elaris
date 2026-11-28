@@ -7,7 +7,7 @@ rust-version = "1.89"
 publish = false
 
 [dependencies.rusqlite]
-version = "0.32"
+version = "0.41"
 features = ["bundled"]
 
 [dependencies.serde_json]
