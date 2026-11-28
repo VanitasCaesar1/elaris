@@ -112,6 +112,16 @@ fn appearance(cx: &mut PageContext) -> El {
             tx.motion(theme::SIDEBAR_TOGGLE);
         })
         .build(&switch_kit(&cx.kit));
+    let collapsed_toolbar = rune_kit::Switch::new(state.settings.collapsed_toolbar)
+        .standard()
+        .label("Toolbar with a hidden sidebar")
+        .hide_label()
+        .on_toggle_tx(|state: &mut AppState, tx| {
+            state.set_collapsed_toolbar(!state.settings.collapsed_toolbar);
+            tx.animated();
+            tx.motion(theme::SIDEBAR_TOGGLE);
+        })
+        .build(&switch_kit(&cx.kit));
     let open_tab_on_startup = rune_kit::Switch::new(state.settings.open_tab_on_startup)
         .standard()
         .label("Open a new tab on startup")
@@ -209,6 +219,14 @@ fn appearance(cx: &mut PageContext) -> El {
             "Choose whether the address bar sits in the sidebar or in a toolbar above the page.",
             address_bar,
         ));
+        if state.settings.address_bar == AddressBarPosition::Sidebar {
+            rows.push(setting(
+                cx,
+                "Toolbar with a hidden sidebar",
+                "Keep a toolbar above the page while the sidebar is hidden. Off, the page fills the window and the sidebar floats in from its edge with the address bar.",
+                collapsed_toolbar,
+            ));
+        }
         rows.push(setting(
             cx,
             "New Tab button",

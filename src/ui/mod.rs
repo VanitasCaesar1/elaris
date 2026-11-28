@@ -36,8 +36,8 @@ pub(crate) use sidebar::drag::{
 };
 pub(crate) use sidebar::header::settle_zoom_chip;
 pub(crate) use sidebar::resize::settle as settle_sidebar;
-pub(crate) use sidebar::settle_copy_link;
 pub(crate) use sidebar::{SidebarState, toggle as toggle_sidebar};
+pub(crate) use sidebar::{settle_copy_link, settle_peek as settle_sidebar_peek};
 pub(crate) use site_permissions::settle_site_action;
 pub(crate) use theme::{TAB_REORDER_MOTION, TRAFFIC_LIGHTS, WINDOW_MIN_SIZE};
 
@@ -118,13 +118,10 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         } else {
             window.child(sidebar).child(page)
         }
-        .child(sidebar::header::view(
-            state,
-            &theme,
-            cx,
-            &mut overlays,
-            reduced_motion,
-        ));
+        .children(
+            sidebar::header::shown(state)
+                .then(|| sidebar::header::view(state, &theme, cx, &mut overlays, reduced_motion)),
+        );
         if state.sidebar.collapsed {
             window = window.child(sidebar::peek(
                 state,

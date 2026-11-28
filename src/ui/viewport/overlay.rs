@@ -17,7 +17,8 @@ pub(super) fn indicator(theme: &Theme, radius: f32) -> El {
 }
 
 /// Whether the header row sits over the page's column, so the page starts below it: with the
-/// sidebar hidden or on the right on macOS, or on Linux while the row is revealed.
+/// sidebar hidden or on the right on macOS, unless the hidden sidebar took the row along, or on
+/// Linux while the row is revealed.
 pub(super) fn header_above_page(state: &AppState) -> bool {
     #[cfg(elaris_ui = "linux")]
     {
@@ -25,7 +26,8 @@ pub(super) fn header_above_page(state: &AppState) -> bool {
     }
     #[cfg(not(elaris_ui = "linux"))]
     {
-        state.sidebar.collapsed || state.sidebar_on_right() || state.toolbar_address_bar()
+        !state.toolbar_hidden()
+            && (state.sidebar.collapsed || state.sidebar_on_right() || state.toolbar_address_bar())
     }
 }
 
