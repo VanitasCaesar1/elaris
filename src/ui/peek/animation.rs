@@ -17,8 +17,9 @@ use crate::tab::TabId;
 use super::{page_status, theme};
 use crate::ui::viewport;
 
-/// The card stays nearly full size. The move from the link explains where it came from.
-const REST_SCALE: f32 = 0.96;
+/// The card grows from the link into its settled size.
+const OPEN_START_SCALE: f32 = 0.20;
+const DISMISS_SCALE: f32 = 0.96;
 const OPEN_MOTION: Spring = Spring::new(0.32, 0.0);
 const OPEN_SETTLE: f32 = 0.45;
 const DISMISS_TIME: f64 = 0.20;
@@ -153,7 +154,7 @@ pub(super) fn opening_pose(
         OPEN_MOTION.sample(0.0, 0.0, 1.0, elapsed).0
     };
     let max_scale = (height + 2.0 * theme::VIEWPORT_INSET) / panel.height;
-    let scale = (REST_SCALE + (1.0 - REST_SCALE) * progress).min(max_scale);
+    let scale = (OPEN_START_SCALE + (1.0 - OPEN_START_SCALE) * progress).min(max_scale);
     let travel = 1.0 - progress.min(1.0);
     CardPose {
         rect: [panel.x, y, panel.width, panel.height],
@@ -257,7 +258,7 @@ pub(crate) fn dismiss(state: &mut AppState, tx: &mut Tx) -> bool {
             .map_or_else(|| pose.drawn_rect(), |animation| animation.rect(state));
         let [x, y] = peek.origin;
         let [_, _, width, height] = pose.rect;
-        let [w, h] = [width * REST_SCALE, height * REST_SCALE];
+        let [w, h] = [width * DISMISS_SCALE, height * DISMISS_SCALE];
         let target = [x - w / 2.0, y + theme::VIEWPORT_INSET - h / 2.0, w, h];
         PeekAnimation::new(
             peek.page.id(),
