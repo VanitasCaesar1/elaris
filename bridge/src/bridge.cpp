@@ -3124,6 +3124,10 @@ static Web::UIEvents::MouseButton to_buttons(int32_t buttons) {
         result |= Web::UIEvents::MouseButton::Secondary;
     if (buttons & ELARIS_LADYBIRD_BUTTON_MIDDLE)
         result |= Web::UIEvents::MouseButton::Middle;
+    if (buttons & ELARIS_LADYBIRD_BUTTON_BACKWARD)
+        result |= Web::UIEvents::MouseButton::Backward;
+    if (buttons & ELARIS_LADYBIRD_BUTTON_FORWARD)
+        result |= Web::UIEvents::MouseButton::Forward;
     return result;
 }
 
