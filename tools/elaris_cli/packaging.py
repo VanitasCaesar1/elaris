@@ -31,7 +31,8 @@ LADYBIRD_MACOS_TOOL = ENGINE / "Meta" / "package-macos-test-bundle.py"
 # Elaris's app icon replaces Ladybird's own, so the engine's copies of these two are left behind.
 LADYBIRD_APP_ICON_FILES = ("Assets.car", "app_icon.icns")
 # Ladybird's own app binary; Elaris ships only the helper processes.
-LADYBIRD_APP_BINARY = "Ladybird"
+LADYBIRD_APP_BINARY = "ladybird"
+LADYBIRD_WEB_CONTENT_HELPER = "ladybird-render"
 
 
 def _copy_if_changed(source: Path, destination: Path) -> bool:
@@ -200,7 +201,7 @@ def macos_release_bundle(executable: Path, channel: str = "stable", *, fresh: bo
 
     # Libraries come from the directories the built executables were linked against, which is what dyld searched.
     search_directories = []
-    for binary in (executable, macos / "WebContent"):
+    for binary in (executable, macos / LADYBIRD_WEB_CONTENT_HELPER):
         for entry in tool.rpath_entries(binary):
             directory = Path(entry)
             if entry.startswith("/") and directory.is_dir() and directory not in search_directories:
@@ -261,7 +262,7 @@ def linux_prefix_bundle(executable: Path, prefix: Path, *, fresh: bool = False) 
     Ladybird's layout is what its helpers search: they live in libexec/, their resources in share/Lagom, and each
     binary finds the libraries in ../lib through its RUNPATH. Returns the installed executable.
     """
-    if not (ENGINE_BUILD / "libexec" / "WebContent").is_file():
+    if not (ENGINE_BUILD / "libexec" / LADYBIRD_WEB_CONTENT_HELPER).is_file():
         raise SystemExit("elaris: Ladybird's helper processes are missing; run ./elaris build first")
     if shutil.which("patchelf") is None:
         raise SystemExit("elaris: patchelf is required to bundle Linux libraries; install it and rerun ./elaris bundle")

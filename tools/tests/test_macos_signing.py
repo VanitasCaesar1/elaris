@@ -39,9 +39,9 @@ artifact_guard = _load(
 
 class SignedEntitlementTests(unittest.TestCase):
     def test_codesign_xml_stdout_is_separate_from_diagnostics(self):
-        helper = Path("WebContent")
+        helper = Path("ladybird-render")
         expected = {"com.apple.security.cs.allow-jit": True}
-        result = subprocess.CompletedProcess([], 0, plistlib.dumps(expected).decode(), 'Executable=/tmp/<WebContent>')
+        result = subprocess.CompletedProcess([], 0, plistlib.dumps(expected).decode(), 'Executable=/tmp/<ladybird-render>')
         with patch.object(signing, "_run", return_value=result) as run:
             self.assertEqual(signing._signed_entitlements(helper), expected)
         run.assert_called_once_with(
@@ -55,14 +55,14 @@ class SignedEntitlementTests(unittest.TestCase):
             with self.subTest(code=code, output=output):
                 with patch.object(signing, "_run", return_value=subprocess.CompletedProcess([], code, output, "")):
                     with self.assertRaisesRegex(signing.SigningError, "Could not read signed entitlements"):
-                        signing._signed_entitlements(Path("WebContent"))
+                        signing._signed_entitlements(Path("ladybird-render"))
 
     @unittest.skipUnless(sys.platform == "darwin", "requires macOS codesign")
     def test_reads_entitlements_from_a_real_ad_hoc_signature(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            helper = root / "WebContent"
-            entitlements = root / "WebContent.entitlements"
+            helper = root / "ladybird-render"
+            entitlements = root / "ladybird-render.entitlements"
             expected = {"com.apple.security.cs.allow-jit": True}
             entitlements.write_bytes(plistlib.dumps(expected))
             subprocess.run(
@@ -90,11 +90,11 @@ class SigningPlanTests(unittest.TestCase):
             plistlib.dumps({"CFBundleExecutable": "elaris", "CFBundleIdentifier": "org.elaris.browser"})
         )
         self.macho(self.macos / "elaris")
-        self.macho(self.macos / "WebContent")
-        self.macho(self.macos / "ProcessReaper")
+        self.macho(self.macos / "ladybird-render")
+        self.macho(self.macos / "ladybird-reaper")
         self.macho(self.app / "Contents" / "lib" / "libengine.dylib")
-        self.helper_entitlement("WebContent", {"com.apple.security.cs.allow-jit": True})
-        self.helper_entitlement("ProcessReaper", {})
+        self.helper_entitlement("ladybird-render", {"com.apple.security.cs.allow-jit": True})
+        self.helper_entitlement("ladybird-reaper", {})
 
         framework = self.app / "Contents" / "Frameworks" / "Engine.framework"
         (framework / "Versions" / "A").mkdir(parents=True)
@@ -156,7 +156,7 @@ class SigningPlanTests(unittest.TestCase):
         self.assertEqual(targets[-1], self.app.resolve())
         self.assertLess(
             targets.index((self.app / "Contents" / "lib" / "libengine.dylib").resolve()),
-            targets.index((self.macos / "WebContent").resolve()),
+            targets.index((self.macos / "ladybird-render").resolve()),
         )
         self.assertLess(
             targets.index((self.app / "Contents" / "Frameworks" / "Engine.framework").resolve()),
@@ -173,8 +173,8 @@ class SigningPlanTests(unittest.TestCase):
         xpc = self.app / "Contents" / "XPCServices" / "Worker.xpc"
         self.assertLess(targets.index(inner_framework.resolve()), targets.index(xpc.resolve()))
         self.assertNotIn((self.macos / "elaris").resolve(), targets)
-        web_content = next(target for target in plan if target.path == (self.macos / "WebContent").resolve())
-        self.assertEqual(web_content.entitlements, self.entitlements / "WebContent.entitlements")
+        web_content = next(target for target in plan if target.path == (self.macos / "ladybird-render").resolve())
+        self.assertEqual(web_content.entitlements, self.entitlements / "ladybird-render.entitlements")
 
     def test_framework_rpath_dependencies_resolve_from_loader_path(self):
         framework_binary = self.app / "Contents" / "Frameworks" / "Engine.framework" / "Versions" / "A" / "Engine"
@@ -207,11 +207,11 @@ class SigningPlanTests(unittest.TestCase):
 
     def test_missing_or_debug_entitlements_fail_closed(self):
         with patch.object(signing, "_run", side_effect=self.fake_file):
-            (self.entitlements / "WebContent.entitlements").unlink()
+            (self.entitlements / "ladybird-render.entitlements").unlink()
             with self.assertRaisesRegex(signing.SigningError, "Missing release entitlements"):
                 signing.signing_plan(self.app, self.entitlements)
 
-            self.helper_entitlement("WebContent", {
+            self.helper_entitlement("ladybird-render", {
                 "com.apple.security.cs.allow-jit": True,
                 "com.apple.security.get-task-allow": True,
             })
@@ -273,7 +273,7 @@ class CredentialAndSigningTests(unittest.TestCase):
         self.assertFalse(any("test p12 bytes" in " ".join(command) for command in calls))
 
     def test_signing_failure_stops_before_packaging_and_runs_cleanup(self):
-        target = signing.SigningTarget(Path("WebContent"))
+        target = signing.SigningTarget(Path("ladybird-render"))
 
         class Keychain:
             cleaned = False

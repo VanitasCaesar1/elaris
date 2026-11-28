@@ -46,10 +46,20 @@ NATIVE_TOOL_FILES = (
     "tools/elaris_cli/engine.py", "tools/elaris_cli/patches.py",
 )
 TOOLS = ("cc", "c++", "clang", "clang++", "clang-22", "clang++-22", "cmake", "ninja", "rustc", "pkg-config", "ld", "ld.lld")
-HELPERS = frozenset({
-    "WebContent", "RequestServer", "Hub", "ImageDecoder", "Compositor", "SystemProbe",
-    "AudioServer", "MediaServer", "VideoDecoderServer", "WebRTCClient",
-})
+SERVICE_BY_HELPER = {
+    "ladybird-render": "WebContent",
+    "ladybird-net": "RequestServer",
+    "ladybird-hub": "Hub",
+    "ladybird-image": "ImageDecoder",
+    "ladybird-gpu": "Compositor",
+    "ladybird-probe": "SystemProbe",
+    "ladybird-audio": "AudioServer",
+    "ladybird-media": "MediaServer",
+    "ladybird-video": "VideoDecoderServer",
+    "ladybird-webrtc": "WebRTCClient",
+    "ladybird-reaper": "ProcessReaper",
+}
+HELPERS = frozenset(SERVICE_BY_HELPER) - {"ladybird-reaper"}
 
 
 def _output(*command: str, cwd: Path = ROOT) -> str:
@@ -229,11 +239,12 @@ def _check_layout(root: Path) -> None:
     suffix = "so"
     expected = {"native", "vcpkg", "helpers", "resources"}
     if sys.platform == "darwin":
-        helpers |= {"Ladybird", "ProcessReaper"}
+        helpers |= {"ladybird", "ladybird-reaper"}
         suffix = "dylib"
         expected.add("entitlements")
-        for helper in sorted(helpers - {"Ladybird"}):
-            path = root / "entitlements" / helper / f"{helper}.entitlements"
+        for helper in sorted(helpers - {"ladybird"}):
+            service = SERVICE_BY_HELPER[helper]
+            path = root / "entitlements" / service / f"{helper}.entitlements"
             if not path.is_file() or not isinstance(plistlib.loads(path.read_bytes()), dict):
                 raise ValueError(f"generated entitlements are missing or invalid for {helper}")
     if {path.name for path in root.iterdir()} - {MANIFEST} != expected:

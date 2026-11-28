@@ -23,7 +23,7 @@ class LocalSigningTests(unittest.TestCase):
         self.output = self.root / "output"
         self.app = self.root / "build" / "Elaris.app"
         self.cpp = self.root / "build" / "cpp-ladybird"
-        self.entitlements = self.cpp / "Services" / "WebContent" / "WebContent.release.entitlements"
+        self.entitlements = self.cpp / "Services" / "WebContent" / "ladybird-render.release.entitlements"
         self.calls = []
         self.signing_failure = False
 
@@ -55,7 +55,7 @@ class LocalSigningTests(unittest.TestCase):
             staged_app = Path(command[command.index("--app") + 1])
             staged_entitlements = Path(command[command.index("--entitlements-dir") + 1])
             self.assertNotEqual(staged_app, self.app)
-            self.assertEqual((staged_entitlements / "WebContent.entitlements").read_text(), "release entitlements")
+            self.assertEqual((staged_entitlements / "ladybird-render.entitlements").read_text(), "release entitlements")
             (staged_app / "untouched").write_text("signed")
             dmg = Path(command[command.index("--dmg") + 1])
             dmg.write_text("mock dmg")

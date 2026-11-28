@@ -1526,7 +1526,7 @@ static Optional<AK::ByteString> helper_directory() {
         return Optional<AK::ByteString>{ELARIS_LADYBIRD_HELPER_DIR};
     auto directory = AK::LexicalPath::dirname(executable.value());
     auto packaged = [](AK::ByteString const& candidate) {
-        return FileSystem::exists(AK::LexicalPath::join(candidate, "WebContent"sv).string());
+        return FileSystem::exists(AK::LexicalPath::join(candidate, "ladybird-render"sv).string());
     };
     if (packaged(directory))
         return Optional<AK::ByteString>{directory};

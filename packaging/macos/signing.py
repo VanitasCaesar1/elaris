@@ -27,6 +27,7 @@ from xml.parsers.expat import ExpatError
 ROOT = Path(__file__).resolve().parents[2]
 CODE_BUNDLE_SUFFIXES = {".app", ".appex", ".bundle", ".framework", ".plugin", ".xpc"}
 ENTITLEMENTS_ALLOWED = {"com.apple.security.cs.allow-jit"}
+WEB_CONTENT_HELPER = "ladybird-render"
 REQUIRED_CREDENTIALS = (
     "APPLE_CERTIFICATE",
     "APPLE_CERTIFICATE_PASSWORD",
@@ -290,9 +291,9 @@ def _entitlement_for(name: str, directory: Path | None, *, required: bool) -> Pa
         names = ", ".join(sorted(set(disallowed) | unexpected))
         raise SigningError(f"Unsafe or unaudited release entitlements for {name}: {names}")
     if "com.apple.security.cs.allow-jit" in entitlements:
-        if name != "WebContent" or entitlements["com.apple.security.cs.allow-jit"] is not True:
+        if name != WEB_CONTENT_HELPER or entitlements["com.apple.security.cs.allow-jit"] is not True:
             raise SigningError(f"JIT entitlement is only permitted for the Ladybird WebContent helper: {name}")
-    if name == "WebContent" and entitlements.get("com.apple.security.cs.allow-jit") is not True:
+    if name == WEB_CONTENT_HELPER and entitlements.get("com.apple.security.cs.allow-jit") is not True:
         raise SigningError("The Ladybird WebContent release entitlements must enable its required JIT execution.")
     return path
 
@@ -492,7 +493,7 @@ def verify_application(app: Path, team_id: str) -> None:
     for target in [*bundles, SigningTarget(app, is_bundle=True)]:
         if target.is_bundle:
             _signature_details(target.path, team_id)
-    web_content = next((path for path in macho_files if path.name == "WebContent"), None)
+    web_content = next((path for path in macho_files if path.name == WEB_CONTENT_HELPER), None)
     if web_content is not None:
         entitlements = _signed_entitlements(web_content)
         if entitlements.get("com.apple.security.cs.allow-jit") is not True:

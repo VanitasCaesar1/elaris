@@ -46,12 +46,13 @@ class ExactReleaseEngine(unittest.TestCase):
                 (path / "resource.dat").write_bytes(b"font and web resources")
         helpers = next(path for path, group in roots.items() if group == "helpers")
         arch = MACH if native.sys.platform == "darwin" else ELF
-        for helper in native.HELPERS | ({"Ladybird", "ProcessReaper"} if arch == MACH else set()):
+        for helper in native.HELPERS | ({"ladybird", "ladybird-reaper"} if arch == MACH else set()):
             path = helpers / helper
             path.write_bytes(arch)
             path.chmod(0o755)
-            if arch == MACH and helper != "Ladybird":
-                entitlement = native.CPP_BUILD_DIR / "Services" / helper / f"{helper}.entitlements"
+            if arch == MACH and helper != "ladybird":
+                service = native.SERVICE_BY_HELPER[helper]
+                entitlement = native.CPP_BUILD_DIR / "Services" / service / f"{helper}.entitlements"
                 entitlement.parent.mkdir(parents=True)
                 entitlement.write_bytes(plistlib.dumps({"com.apple.security.cs.disable-library-validation": True}))
         suffix = "dylib" if arch == MACH else "so"
@@ -87,7 +88,7 @@ class ExactReleaseEngine(unittest.TestCase):
         self.remove_native_outputs()
         with self.assertRaisesRegex(ValueError, "does not match"):
             native.restore("release-engine-v1-" + "a" * 64)
-        (native.CACHE / "helpers" / "WebContent").unlink()
+        (native.CACHE / "helpers" / "ladybird-render").unlink()
         with self.assertRaisesRegex(ValueError, "incomplete or changed"):
             native.restore(KEY)
         self.assertFalse(native.CPP_BUILD_DIR.exists())
@@ -96,8 +97,8 @@ class ExactReleaseEngine(unittest.TestCase):
     def test_missing_mac_entitlement_cannot_be_exported(self):
         with patch.object(native.sys, "platform", "darwin"):
             self.populate_native_outputs()
-            (native.CPP_BUILD_DIR / "Services" / "WebContent" / "WebContent.entitlements").unlink()
-            with self.assertRaisesRegex(ValueError, "entitlements.*WebContent"):
+            (native.CPP_BUILD_DIR / "Services" / "WebContent" / "ladybird-render.entitlements").unlink()
+            with self.assertRaisesRegex(ValueError, "entitlements.*ladybird-render"):
                 native.export(KEY)
             self.assertFalse((native.CACHE / native.MANIFEST).exists())
 
@@ -142,7 +143,7 @@ class ExactReleaseEngine(unittest.TestCase):
             self.remove_native_outputs()
 
             trace.clear()
-            (native.CACHE / "helpers" / "WebContent").write_bytes(b"broken")
+            (native.CACHE / "helpers" / "ladybird-render").write_bytes(b"broken")
             project.bundle(args)
             self.assertEqual(trace, ["native", "cargo", "package"])
             self.assertNotIn("reused", native.BUILD_INFO.read_text())
