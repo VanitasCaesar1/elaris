@@ -141,6 +141,8 @@ impl AppState {
             find_open: false,
             tab_switcher: None,
             find_input: TextEdit::default(),
+            font_input: TextEdit::default(),
+            applied_font: None,
             find_tab: None,
             find_selection_request: 0,
             settings,

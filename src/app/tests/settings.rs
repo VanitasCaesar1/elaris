@@ -348,3 +348,29 @@ fn private_site_controls_use_the_view_without_changing_saved_site_settings() {
     assert_eq!(regular.permissions[kind.index()].1, PermissionState::Block);
     assert_eq!(regular.autoplay, Some(AutoplayPolicy::Block));
 }
+
+#[test]
+fn the_font_field_names_the_interface_font_and_empty_restores_inter() {
+    let mut runtime = rune::Runtime::new(
+        AppState::new(Some("example.com")),
+        crate::ui::view,
+        (960.0, 640.0),
+        rune::Env::new(false, 1.0),
+    );
+    assert!(runtime.update_if(|state, tx| state.sync_font(tx)));
+    assert!(!runtime.update_if(|state, tx| state.sync_font(tx)));
+
+    runtime.update(|state, _| {
+        state.font_input.replace_text("  IBM Plex Sans ".to_owned());
+        state.apply_font_input();
+    });
+    assert_eq!(runtime.state.settings.font, "IBM Plex Sans");
+    assert!(runtime.state.font_input.text.is_empty());
+    assert!(runtime.update_if(|state, tx| state.sync_font(tx)));
+
+    runtime.update(|state, _| state.apply_font_input());
+    assert_eq!(
+        runtime.state.settings.font,
+        elaris_core::settings::DEFAULT_FONT
+    );
+}
