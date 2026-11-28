@@ -60,9 +60,9 @@ pub(crate) fn view(
 }
 
 /// Whether the Linux row shows its window controls and holds the page below it: always with the
-/// sidebar closed or on the right, otherwise while the pointer is at the top edge or in the row.
-/// With a system frame, only while the row sits over the page: the sidebar closed or on the right,
-/// or the row holding the address bar.
+/// sidebar closed, otherwise while the pointer is at the top edge or in the row. With a system
+/// frame, only while the row sits over the page: the sidebar closed, or the row holding the
+/// address bar. An open sidebar on either side holds the row itself.
 #[cfg(elaris_ui = "linux")]
 pub(crate) fn header_revealed(state: &AppState) -> bool {
     header_revealed_with_decorations(state, crate::app::LinuxDecorations::current())
@@ -74,10 +74,9 @@ fn header_revealed_with_decorations(
     decorations: crate::app::LinuxDecorations,
 ) -> bool {
     if decorations == crate::app::LinuxDecorations::System {
-        return state.sidebar.collapsed || state.sidebar_on_right() || state.toolbar_address_bar();
+        return state.sidebar.collapsed || state.toolbar_address_bar();
     }
     state.sidebar.collapsed
-        || state.sidebar_on_right()
         || state.toolbar_address_bar()
         || state.titlebar.is_visible()
         || state.zoom_menu.is_some()
@@ -90,7 +89,7 @@ mod tests {
     use elaris_core::settings::{AddressBarPosition, SidebarSide};
 
     #[test]
-    fn system_frame_reserves_toolbar_row_for_collapsed_or_right_sidebar() {
+    fn system_frame_reserves_toolbar_row_only_for_collapsed_sidebar() {
         let mut state = AppState::new(None);
         state.settings.address_bar = AddressBarPosition::Sidebar;
         state.settings.sidebar_side = SidebarSide::Left;
@@ -107,7 +106,7 @@ mod tests {
 
         state.sidebar.collapsed = false;
         state.settings.sidebar_side = SidebarSide::Right;
-        assert!(header_revealed_with_decorations(
+        assert!(!header_revealed_with_decorations(
             &state,
             LinuxDecorations::System
         ));
@@ -185,9 +184,12 @@ fn header_content(
                 .label("Private window"),
         );
     }
-    // A right-hand sidebar leaves the window controls over the page, so the row spans the window
-    // as it does with the sidebar hidden.
-    let spans_window = collapsed || state.sidebar_on_right();
+    // On macOS a right-hand sidebar leaves the window controls over the page, so the row spans
+    // the window as it does with the sidebar hidden. On Linux the row sits over the sidebar on
+    // either side, unless it holds the address bar.
+    let right = state.sidebar_on_right();
+    let spans_window =
+        collapsed || (right && (!cfg!(elaris_ui = "linux") || state.toolbar_address_bar()));
     lead = if spans_window {
         lead.child(el().w(theme::HEADER_GROUP_GAP))
     } else {
@@ -206,8 +208,25 @@ fn header_content(
         .window_drag()
         .on_secondary_press(|state: &mut AppState, press, _| {
             state.open_context_menu(None, press);
-        })
-        .child(lead);
+        });
+    if right && !spans_window {
+        // Revealed, the row spans the window with the controls at its far end from the sidebar,
+        // so the buttons over the sidebar stay put.
+        if revealed {
+            #[cfg(elaris_ui = "linux")]
+            {
+                header = header
+                    .w_full()
+                    .children(fading_window_controls(state, theme, cx));
+            }
+            return header.child(spacer()).child(lead);
+        }
+        let window_width = cx.layout_size("window").map_or(0.0, |size| size[0]);
+        return header
+            .absolute(window_width - state.sidebar.width, 0.0)
+            .child(lead);
+    }
+    header = header.child(lead);
     if state.toolbar_address_bar() {
         header = header.w_full().pr(theme::SIDEBAR_PADDING).child(
             crate::ui::omnibox::address_bar(state, cx, theme, reduced, overlays)
