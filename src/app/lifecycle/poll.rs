@@ -57,14 +57,9 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     // rounded cutout. With translucent chrome those pixels would show through the corners.
     let rounded_pages = state.browser.fullscreen_tab().is_none() && state.page_radius() > 0.0;
     let translucent_chrome = state.settings.glass_enabled && state.settings.tint_opacity < 100;
-    // The macOS window material blurs hosted page layers behind it, so draw pages in Rune's
-    // layer whenever glass is enabled. Wayland subsurfaces also need opaque chrome at corners.
-    let hosted_pages_allowed = if cfg!(target_os = "macos") {
-        !state.settings.glass_enabled
-    } else {
-        !rounded_pages || !translucent_chrome
-    };
-    state.browser.set_hosted_pages_allowed(hosted_pages_allowed);
+    state.browser.set_hosted_pages_allowed(
+        cfg!(target_os = "macos") || !rounded_pages || !translucent_chrome,
+    );
     let mut polled = state.browser.poll();
     let mini_changed = super::super::mini::poll(state, tx);
     open_popups(state, &mut polled);

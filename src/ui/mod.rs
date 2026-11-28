@@ -210,16 +210,31 @@ fn window_surface(
         .h_full()
         .fill(theme.window);
     if state.settings.glass_enabled {
-        window = window
-            .system_material(glass_material(state.settings.glass_style))
-            .child(
-                rune::el()
-                    .key("window-tint")
-                    .absolute(0.0, 0.0)
-                    .w_full()
-                    .h_full()
-                    .fill(theme.window),
-            );
+        let tint = rune::el()
+            .key("window-tint")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .fill(theme.window);
+        #[cfg(elaris_ui = "macos")]
+        {
+            window = window.child(tint);
+            for (key, [x, y, width, height]) in glass_regions(state, window_size) {
+                window = window.child(
+                    rune::el()
+                        .key(key)
+                        .absolute(x, y)
+                        .size(width, height)
+                        .system_material(glass_material(state.settings.glass_style)),
+                );
+            }
+        }
+        #[cfg(not(elaris_ui = "macos"))]
+        {
+            window = window
+                .system_material(glass_material(state.settings.glass_style))
+                .child(tint);
+        }
     }
     if state.settings.grain_enabled {
         window = window.child(components::grain::layer(
@@ -237,4 +252,58 @@ fn glass_material(style: GlassStyle) -> SystemMaterial {
         GlassStyle::Frosted => SystemMaterial::Popover,
         GlassStyle::Liquid => SystemMaterial::Glass,
     }
+}
+
+/// Places native glass in the browser frame, clear of pages hosted by the window compositor.
+#[cfg(elaris_ui = "macos")]
+fn glass_regions(
+    state: &AppState,
+    [window_width, window_height]: [f32; 2],
+) -> Vec<(&'static str, [f32; 4])> {
+    if state.browser.fullscreen_tab().is_some() {
+        return Vec::new();
+    }
+
+    let inset = state.page_inset().max(0.0);
+    let top = if state.horizontal_tabs() {
+        crate::ui::bookmarks::horizontal_chrome_height(state) + state.page_top_inset()
+    } else if state.sidebar.collapsed || state.sidebar_on_right() || state.toolbar_address_bar() {
+        theme::HEADER_HEIGHT
+    } else {
+        inset
+    }
+    .max(0.0)
+    .min(window_height);
+    let bottom = inset.min(window_height - top);
+    let left = if state.horizontal_tabs() || state.sidebar.collapsed || state.sidebar_on_right() {
+        inset
+    } else {
+        state.sidebar.width
+    }
+    .max(0.0)
+    .min(window_width);
+    let right = if state.sidebar_on_right() && !state.sidebar.collapsed {
+        state.sidebar.width
+    } else {
+        inset
+    }
+    .max(0.0)
+    .min(window_width - left);
+    let content_height = window_height - top - bottom;
+
+    [
+        ("window-glass-top", [0.0, 0.0, window_width, top]),
+        ("window-glass-left", [0.0, top, left, content_height]),
+        (
+            "window-glass-right",
+            [window_width - right, top, right, content_height],
+        ),
+        (
+            "window-glass-bottom",
+            [0.0, window_height - bottom, window_width, bottom],
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, [_, _, width, height])| *width > 0.0 && *height > 0.0)
+    .collect()
 }
