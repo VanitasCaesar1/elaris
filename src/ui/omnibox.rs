@@ -107,8 +107,7 @@ pub(crate) fn view(
     )
 }
 
-/// What leads the input: the search engine picker, or in the bookmarks scope a chip naming it,
-/// which pops in where the picker was.
+/// What leads the input: the search engine picker, or in the bookmarks scope a chip naming it.
 fn leading(state: &AppState, theme: &Theme, reduced: bool, overlays: &mut Vec<El>) -> El {
     if state.omnibox.scope == Scope::All {
         return search_engine_selector(state, theme, overlays)
@@ -138,7 +137,7 @@ fn leading(state: &AppState, theme: &Theme, reduced: bool, overlays: &mut Vec<El
             tx.animated();
             tx.focus("omnibox-input", false);
         })
-        .transition(scope_transition(reduced))
+        .transition(Transition::none())
         .child(icon(&super::icons::STAR, theme::OMNIBOX_SEARCH_ICON).color(theme.icon))
         .child(
             text("Bookmarks")
@@ -293,7 +292,7 @@ pub(in crate::ui) fn address_bar(
         .radius(theme::HORIZONTAL_FIELD_RADIUS)
         .continuous_corners()
         .fill(theme.address_field)
-        .token_motion(if reduced {
+        .token_motion(if reduced || state.omnibox.scope == Scope::Bookmarks {
             rune::Spring::NONE
         } else {
             theme::OMNIBOX_MOTION
@@ -486,14 +485,19 @@ fn result_row(
     let choice = suggestion.clone();
     let key = format!("omnibox-result-{index}");
     let reduced = state.sidebar.hover.reduced.get();
-    let delay = (index as f32 * theme::OMNIBOX_ROW_STAGGER).min(theme::OMNIBOX_ROW_STAGGER_MAX);
+    let animate_entry = !reduced && state.omnibox.scope == Scope::All;
+    let delay = if animate_entry {
+        (index as f32 * theme::OMNIBOX_ROW_STAGGER).min(theme::OMNIBOX_ROW_STAGGER_MAX)
+    } else {
+        0.0
+    };
     let mut row = row()
         .key(key)
-        .enter_delay(if reduced { 0.0 } else { delay })
-        .transition(if reduced {
-            Transition::none()
-        } else {
+        .enter_delay(delay)
+        .transition(if animate_entry {
             Transition::offset(0.0, theme::OMNIBOX_ROW_ENTER_OFFSET).combined(Transition::opacity())
+        } else {
+            Transition::none()
         })
         .w_full()
         .h(height)
