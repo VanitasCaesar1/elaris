@@ -73,6 +73,36 @@ fn downloads_reject_non_http_addresses_and_unavailable_engines() {
 }
 
 #[test]
+fn downloads_accept_case_insensitive_http_schemes() {
+    let (mut browser, fake) = connected();
+    let request = DownloadRequest::new("HTTPS://example.com/archive.zip");
+
+    let id = browser
+        .start_download(request.clone())
+        .expect("HTTP schemes are case-insensitive");
+
+    assert!(matches!(
+        fake.commands.recv().expect("start command is queued"),
+        Command::StartDownload(command_id, command_request)
+            if command_id == id && command_request == request
+    ));
+}
+
+#[test]
+fn clearing_finished_downloads_keeps_paused_downloads_resumable() {
+    let (browser, _) = connected();
+    let paused = record(&browser, DownloadStatus::Paused, true);
+    let completed = record(&browser, DownloadStatus::Completed, false);
+
+    browser.remove_finished_downloads(None);
+
+    let remaining = browser.downloads();
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].id, paused);
+    assert!(remaining.iter().all(|download| download.id != completed));
+}
+
+#[test]
 fn private_and_ordinary_windows_each_list_only_their_own_downloads() {
     let mut browser = Browser::default();
     let download = |private| downloads::Download {

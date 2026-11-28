@@ -121,7 +121,13 @@ impl Browser {
         }
         let url = url_for_address(&request.url)
             .map_err(|_| Error::Download(downloads::Error::InvalidAddress))?;
-        if !(url.starts_with("http://") || url.starts_with("https://")) {
+        let is_http_url = url
+            .get(..7)
+            .is_some_and(|scheme| scheme.eq_ignore_ascii_case("http://"))
+            || url
+                .get(..8)
+                .is_some_and(|scheme| scheme.eq_ignore_ascii_case("https://"));
+        if !is_http_url {
             return Err(Error::Download(downloads::Error::InvalidAddress));
         }
         request.url.clone_from(&url);
@@ -253,10 +259,8 @@ impl Browser {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .retain(|download| {
-                matches!(
-                    download.status,
-                    DownloadStatus::Pending | DownloadStatus::Downloading
-                ) || since.is_some_and(|since| download.started_at < since)
+                download.status.is_active()
+                    || since.is_some_and(|since| download.started_at < since)
             });
     }
 
