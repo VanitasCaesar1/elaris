@@ -65,7 +65,15 @@ pub(crate) fn view(
 /// or the row holding the address bar.
 #[cfg(elaris_ui = "linux")]
 pub(crate) fn header_revealed(state: &AppState) -> bool {
-    if crate::app::LinuxDecorations::current() == crate::app::LinuxDecorations::System {
+    header_revealed_with_decorations(state, crate::app::LinuxDecorations::current())
+}
+
+#[cfg(elaris_ui = "linux")]
+fn header_revealed_with_decorations(
+    state: &AppState,
+    decorations: crate::app::LinuxDecorations,
+) -> bool {
+    if decorations == crate::app::LinuxDecorations::System {
         return state.sidebar.collapsed || state.sidebar_on_right() || state.toolbar_address_bar();
     }
     state.sidebar.collapsed
@@ -73,6 +81,37 @@ pub(crate) fn header_revealed(state: &AppState) -> bool {
         || state.toolbar_address_bar()
         || state.titlebar.is_visible()
         || state.zoom_menu.is_some()
+}
+
+#[cfg(all(test, elaris_ui = "linux"))]
+mod tests {
+    use super::header_revealed_with_decorations;
+    use crate::app::{AppState, LinuxDecorations};
+    use elaris_core::settings::{AddressBarPosition, SidebarSide};
+
+    #[test]
+    fn system_frame_reserves_toolbar_row_for_collapsed_or_right_sidebar() {
+        let mut state = AppState::new(None);
+        state.settings.address_bar = AddressBarPosition::Sidebar;
+        state.settings.sidebar_side = SidebarSide::Left;
+        assert!(!header_revealed_with_decorations(
+            &state,
+            LinuxDecorations::System
+        ));
+
+        state.sidebar.collapsed = true;
+        assert!(header_revealed_with_decorations(
+            &state,
+            LinuxDecorations::System
+        ));
+
+        state.sidebar.collapsed = false;
+        state.settings.sidebar_side = SidebarSide::Right;
+        assert!(header_revealed_with_decorations(
+            &state,
+            LinuxDecorations::System
+        ));
+    }
 }
 
 /// A passive hit target that sits at the window's top edge while the toolbar is closed.
