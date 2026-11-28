@@ -20,7 +20,7 @@ pub(crate) fn control(surface: El, glass: bool, theme: &Theme) -> El {
     styled(surface, glass, theme.floating_glass_tint)
 }
 
-/// A panel carrying text, such as a bar, prompt or toast, tinted enough to stay legible.
+/// A panel carrying text, such as a bar, prompt or toast, tinted a little more than a control.
 pub(crate) fn panel(surface: El, glass: bool, theme: &Theme) -> El {
     styled(surface, glass, theme.floating_glass_panel_tint)
 }
