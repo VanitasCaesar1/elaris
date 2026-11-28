@@ -214,7 +214,7 @@ pub(super) unsafe extern "C" fn dispatch(context: *mut c_void, raw: *const RawEv
             39 => Event::RemoteLayer {
                 context_id: raw.request_id,
             },
-            40 => Event::Snapshot(copy_favicon(raw)),
+            40 => Event::Snapshot(copy_snapshot(raw)),
             28 => Event::Popup {
                 request: raw.request_id,
                 activate: raw.value != 0,
@@ -304,6 +304,14 @@ pub(super) unsafe extern "C" fn dispatch(context: *mut c_void, raw: *const RawEv
 }
 
 fn copy_favicon(raw: &RawEvent) -> Option<Favicon> {
+    copy_bitmap(raw, Some(elaris_core::bookmarks::Favicon::MAX))
+}
+
+fn copy_snapshot(raw: &RawEvent) -> Option<Favicon> {
+    copy_bitmap(raw, None)
+}
+
+fn copy_bitmap(raw: &RawEvent, max_side: Option<u32>) -> Option<Favicon> {
     let width = u32::try_from(raw.favicon_width).ok()?;
     let height = u32::try_from(raw.favicon_height).ok()?;
     let stride = usize::try_from(raw.favicon_stride).ok()?;
@@ -314,21 +322,44 @@ fn copy_favicon(raw: &RawEvent) -> Option<Favicon> {
     if stride < row_bytes {
         return None;
     }
-    let byte_len = row_bytes.checked_mul(usize::try_from(height).ok()?)?;
     let height_usize = usize::try_from(height).ok()?;
     let source_len = stride.checked_mul(height_usize)?;
     if source_len > isize::MAX as usize {
         return None;
     }
-    // SAFETY: The C bridge keeps favicon bytes alive through this callback and supplies `source_len` bytes.
+    let scale = max_side
+        .map_or(1.0, |max_side| width.max(height) as f32 / max_side as f32)
+        .max(1.0);
+    let (sample_width, sample_height) = (
+        ((width as f32 / scale).round() as u32).max(1),
+        ((height as f32 / scale).round() as u32).max(1),
+    );
+    let sample_width = usize::try_from(sample_width).ok()?;
+    let sample_height = usize::try_from(sample_height).ok()?;
+    let sample_row_bytes = sample_width.checked_mul(4)?;
+    let sample_len = sample_row_bytes.checked_mul(sample_height)?;
+
+    // SAFETY: The C bridge keeps bitmap bytes alive through this callback and supplies `source_len` bytes.
     let rows = unsafe { std::slice::from_raw_parts(raw.favicon_rgba, source_len) };
-    let mut rgba = Vec::with_capacity(byte_len);
-    for row in rows.chunks_exact(stride).take(height_usize) {
-        rgba.extend_from_slice(&row[..row_bytes]);
+    let mut rgba = Vec::with_capacity(sample_len);
+    if sample_width == width as usize && sample_height == height_usize {
+        for row in rows.chunks_exact(stride).take(height_usize) {
+            rgba.extend_from_slice(&row[..row_bytes]);
+        }
+    } else {
+        for y in 0..sample_height {
+            let source_y = ((y as f32 * scale) as usize).min(height_usize - 1);
+            let row = source_y * stride;
+            for x in 0..sample_width {
+                let source_x = ((x as f32 * scale) as usize).min(width as usize - 1);
+                let start = row + source_x * 4;
+                rgba.extend_from_slice(&rows[start..start + 4]);
+            }
+        }
     }
     Some(Favicon {
-        width,
-        height,
+        width: u32::try_from(sample_width).ok()?,
+        height: u32::try_from(sample_height).ok()?,
         rgba,
     })
 }
@@ -349,8 +380,56 @@ unsafe fn borrowed_text(text: *const c_char) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{CallbackState, RawEvent, dispatch};
+    use super::{CallbackState, RawEvent, copy_favicon, copy_snapshot, dispatch};
     use std::ffi::c_void;
+
+    fn bitmap_event(pixels: &[u8], width: i32, height: i32, stride: i32) -> RawEvent {
+        RawEvent {
+            kind: 6,
+            view_id: 1,
+            text: std::ptr::null(),
+            value: 0,
+            favicon_rgba: pixels.as_ptr(),
+            favicon_width: width,
+            favicon_height: height,
+            favicon_stride: stride,
+            request_id: 0,
+            selection: std::ptr::null(),
+            caret: [0; 4],
+            download_id: 0,
+            bytes_downloaded: 0,
+            total_bytes: 0,
+            has_total_bytes: 0,
+            download_status: 0,
+            destination: std::ptr::null(),
+            error: std::ptr::null(),
+            current_match_index: 0,
+            total_match_count: 0,
+            has_total_match_count: 0,
+        }
+    }
+
+    #[test]
+    fn favicons_are_bounded_but_snapshots_keep_their_size() {
+        let (width, height, stride) = (64, 48, 64 * 4 + 8);
+        let mut pixels = vec![0; stride * height];
+        for y in 0..height {
+            for x in 0..width {
+                let start = y * stride + x * 4;
+                pixels[start..start + 4].copy_from_slice(&[x as u8, y as u8, 0, 255]);
+            }
+        }
+        let event = bitmap_event(&pixels, width as i32, height as i32, stride as i32);
+
+        let icon = copy_favicon(&event).expect("valid favicon pixels");
+        assert_eq!((icon.width, icon.height), (32, 24));
+        assert_eq!(icon.rgba.len(), 32 * 24 * 4);
+        assert_eq!(&icon.rgba[..8], &[0, 0, 0, 255, 2, 0, 0, 255]);
+
+        let snapshot = copy_snapshot(&event).expect("valid snapshot pixels");
+        assert_eq!((snapshot.width, snapshot.height), (64, 48));
+        assert_eq!(snapshot.rgba.len(), 64 * 48 * 4);
+    }
 
     #[test]
     fn callback_panics_are_contained_at_the_ffi_boundary() {
