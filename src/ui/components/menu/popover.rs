@@ -102,7 +102,7 @@ impl Popover {
                         .transition(item_transition(reduced, side))
                         .child(
                             text(title)
-                                .font(type_::BODY)
+                                .font(type_::TITLE)
                                 .color(theme.text)
                                 .wrap()
                                 .role("heading"),

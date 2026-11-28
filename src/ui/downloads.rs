@@ -2,7 +2,7 @@
 
 //! The compact, sidebar-anchored downloads popover.
 
-use rune::tok::type_;
+use rune::tok::{space, type_};
 use rune::{Align, El, LoopSpec, ScrollSpec, Side, col, el, row, text};
 
 use crate::app::AppState;
@@ -80,18 +80,25 @@ pub(crate) fn trigger(state: &AppState, theme: &Theme, layer: &mut Vec<El>) -> E
 fn panel(state: &AppState, theme: &Theme) -> El {
     let downloads = state.browser.downloads();
     if downloads.is_empty() {
-        return col().key("downloads-empty").w(280.0).py(12.0).child(
-            text("Files you download appear here.")
-                .font(type_::LABEL)
-                .color(theme.text_muted),
-        );
+        return col()
+            .key("downloads-empty")
+            .w(theme::DOWNLOADS_WIDTH)
+            .pt(space::S1)
+            .pb(space::S3)
+            .child(
+                text("Files you download appear here.")
+                    .font(type_::BODY)
+                    .color(theme.text_muted)
+                    .wrap(),
+            );
     }
 
     let mut list = col()
         .key("downloads-list")
-        .w(280.0)
-        .max_h(360.0)
-        .gap(2.0)
+        .w(theme::DOWNLOADS_WIDTH)
+        .max_h(theme::DOWNLOADS_MAX_HEIGHT)
+        .gap(space::S1 / 2.0)
+        .pb(space::S1)
         .scroll(ScrollSpec {
             stick_bottom: false,
         });
@@ -110,9 +117,9 @@ fn download_row(download: &Download, theme: &Theme, reduce_motion: bool) -> El {
         .unwrap_or_else(|| "FILE".to_owned());
     let file_icon = col()
         .key(format!("download-icon-{}", download.id.get()))
-        .size(30.0, 30.0)
+        .size(theme::DOWNLOAD_TILE, theme::DOWNLOAD_TILE)
         .center()
-        .radius(8.0)
+        .radius(theme::MENU_ITEM_RADIUS)
         .fill(theme.address_field)
         .child(text(extension).font(type_::LABEL).color(theme.text_muted));
 
@@ -125,7 +132,7 @@ fn download_row(download: &Download, theme: &Theme, reduce_motion: bool) -> El {
         .key(format!("download-details-{}", download.id.get()))
         .grow(1.0)
         .min_w(0.0)
-        .gap(3.0)
+        .gap(space::S1 / 2.0)
         .child(name)
         .child(
             text(status_text(download))
@@ -229,11 +236,10 @@ fn download_row(download: &Download, theme: &Theme, reduce_motion: bool) -> El {
     row()
         .key(format!("download-row-{}", download.id.get()))
         .w_full()
-        .min_h(52.0)
-        .gap(8.0)
+        .min_h(theme::DOWNLOAD_ROW_HEIGHT)
+        .gap(theme::MENU_ICON_GAP + space::S1)
         .center_y()
-        .px(4.0)
-        .py(5.0)
+        .py(space::S1)
         .child(file_icon)
         .child(details)
         .child(actions)
@@ -251,7 +257,7 @@ fn action_button(
         &format!("download-action-{}-{label}", id.get()),
         label,
         glyph,
-        24.0,
+        theme::DOWNLOAD_ACTION,
         theme,
     )
     .on_press(move |state: &mut AppState| {
@@ -265,7 +271,7 @@ fn remove_button(id: DownloadId, theme: &Theme) -> El {
         &format!("download-action-{}-Remove from list", id.get()),
         "Remove from list",
         &super::icons::CLOSE,
-        24.0,
+        theme::DOWNLOAD_ACTION,
         theme,
     )
     .on_press_tx(move |state: &mut AppState, tx| {

@@ -274,6 +274,12 @@ pub(crate) const BOOKMARKS_BAR_ITEM_RADIUS: f32 = radius::SM;
 pub(crate) const BOOKMARKS_MENU_WIDTH: f32 = 240.0;
 /// The bookmark editor's fields.
 pub(crate) const BOOKMARK_EDITOR_WIDTH: f32 = 280.0;
+/// The downloads popover: its width, the tallest its list grows before scrolling, and each row.
+pub(crate) const DOWNLOADS_WIDTH: f32 = 300.0;
+pub(crate) const DOWNLOADS_MAX_HEIGHT: f32 = 360.0;
+pub(crate) const DOWNLOAD_ROW_HEIGHT: f32 = 48.0;
+pub(crate) const DOWNLOAD_TILE: f32 = 32.0;
+pub(crate) const DOWNLOAD_ACTION: f32 = 24.0;
 /// The least room between a menu row's label and the shortcut at its trailing edge.
 pub(crate) const MENU_SHORTCUT_GAP: f32 = space::S6;
 /// How far each level of the bookmarks page's folder tree sits in.
