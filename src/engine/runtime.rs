@@ -240,6 +240,13 @@ impl Runtime {
                     .err()
                     .map(Update::DownloadDirectoryFailed)
             }
+            Command::SetDisplay(display) => {
+                self.display = display;
+                self.views
+                    .values()
+                    .find_map(|view| view.view.set_display_metadata(display).err())
+                    .map(Update::Failed)
+            }
             other => self.apply_tab_command(other),
         };
         if report_surfaces {
@@ -371,6 +378,7 @@ impl Runtime {
             | Command::SetAutoplay(..)
             | Command::SetContentBlocking(..)
             | Command::SetForceDark(_)
+            | Command::SetDisplay(_)
             | Command::SetPermissionDefault(..)
             | Command::SetPermissions(_)
             | Command::SetPermission(..)

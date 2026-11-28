@@ -164,6 +164,9 @@ pub(crate) enum Command {
     DownloadAction(DownloadId, DownloadAction),
     /// Whether pages see a dark colour scheme.
     ColorScheme(bool),
+    /// The display the window is on, whose refresh rate paces every view's frames.
+    #[cfg(any(target_os = "macos", feature = "ladybird-bridge"))]
+    SetDisplay(elaris::ladybird::DisplayMetadata),
     /// Changes the native destination for subsequent downloads.
     SetDownloadDirectory(Option<std::path::PathBuf>),
     /// Replaces the autoplay default and its site exceptions.

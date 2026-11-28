@@ -180,9 +180,14 @@ impl Default for AppState {
 }
 
 impl AppState {
-    #[cfg(target_os = "macos")]
-    #[cfg_attr(elaris_ui = "linux", allow(dead_code))]
+    /// Paces pages to the display the window is on: views opened later start at it, and open
+    /// ones change to it.
+    #[cfg(any(target_os = "macos", feature = "ladybird-bridge"))]
     pub(crate) fn set_display(&mut self, display: elaris::ladybird::DisplayMetadata) {
-        self.display = display;
+        if self.display != display {
+            self.display = display;
+            self.browser
+                .send_engine(crate::engine::Command::SetDisplay(display));
+        }
     }
 }
