@@ -66,6 +66,12 @@ fn address_bar_and_compact_tabs_default_and_round_trip() {
         let settings = parse(&fs::read_to_string(&path).unwrap()).unwrap().settings;
         assert_eq!(settings.compact_tabs, compact);
     }
+    assert_eq!(defaults.font, "Inter");
+    for font in ["IBM Plex Sans, sans-serif", "Inter"] {
+        write_change(&path, &SettingsChange::Font(font.to_owned())).unwrap();
+        let settings = parse(&fs::read_to_string(&path).unwrap()).unwrap().settings;
+        assert_eq!(settings.font, font);
+    }
     for enabled in [false, true] {
         write_change(&path, &SettingsChange::OpenTabOnStartup(enabled)).unwrap();
         let settings = parse(&fs::read_to_string(&path).unwrap()).unwrap().settings;

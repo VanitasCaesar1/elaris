@@ -130,6 +130,7 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
             ("appearance", "address_bar", value.config_key().to_owned())
         }
         SettingsChange::CompactTabs(value) => ("appearance", "compact_tabs", value.to_string()),
+        SettingsChange::Font(value) => ("appearance", "font", value.clone()),
         SettingsChange::OpenTabOnStartup(value) => {
             ("appearance", "open_tab_on_startup", value.to_string())
         }

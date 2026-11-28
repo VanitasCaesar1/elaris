@@ -82,6 +82,12 @@ pub fn parse(contents: &str) -> Result<ConfigLoad, String> {
     if let Some(value) = bool_value(&document, "appearance", "compact_tabs", &mut issues) {
         settings.compact_tabs = value;
     }
+    if let Some(value) = string_value(&document, "appearance", "font", &mut issues) {
+        let value = value.trim();
+        if !value.is_empty() {
+            settings.font = value.to_owned();
+        }
+    }
     if let Some(value) = bool_value(&document, "appearance", "open_tab_on_startup", &mut issues) {
         settings.open_tab_on_startup = value;
     }
