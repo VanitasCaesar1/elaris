@@ -130,6 +130,9 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
             ("appearance", "address_bar", value.config_key().to_owned())
         }
         SettingsChange::CompactTabs(value) => ("appearance", "compact_tabs", value.to_string()),
+        SettingsChange::CollapsedToolbar(value) => {
+            ("appearance", "collapsed_toolbar", value.to_string())
+        }
         SettingsChange::OpenTabOnStartup(value) => {
             ("appearance", "open_tab_on_startup", value.to_string())
         }
@@ -215,6 +218,7 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
         || key == "force_dark"
         || key == "bookmarks_bar"
         || key == "compact_tabs"
+        || key == "collapsed_toolbar"
         || key == "open_tab_on_startup"
         || key == "horizontal_address_bar_full_width"
         || key == "show_dock_tag"

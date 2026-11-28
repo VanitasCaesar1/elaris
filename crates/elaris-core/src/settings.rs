@@ -301,6 +301,9 @@ pub struct Settings {
     pub address_bar: AddressBarPosition,
     /// The horizontal layout puts its tabs, navigation and address bar in a single row.
     pub compact_tabs: bool,
+    /// A hidden vertical sidebar leaves a toolbar above the page. Off, with the address bar in the
+    /// sidebar, the page fills the window and the sidebar floats in with the address bar.
+    pub collapsed_toolbar: bool,
     /// Opens a blank tab when a horizontal window starts without an explicit page.
     pub open_tab_on_startup: bool,
     /// Lets the horizontal layout's address field use the full width in an empty window.
@@ -348,6 +351,7 @@ impl Default for Settings {
             tab_layout: TabLayout::default(),
             address_bar: AddressBarPosition::default(),
             compact_tabs: false,
+            collapsed_toolbar: true,
             open_tab_on_startup: false,
             horizontal_address_bar_full_width: true,
             sidebar_side: SidebarSide::default(),
@@ -519,6 +523,7 @@ pub enum SettingsChange {
     TabLayout(TabLayout),
     AddressBar(AddressBarPosition),
     CompactTabs(bool),
+    CollapsedToolbar(bool),
     OpenTabOnStartup(bool),
     HorizontalAddressBarFullWidth(bool),
     SidebarSide(SidebarSide),
