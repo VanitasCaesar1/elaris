@@ -7,6 +7,8 @@ set -euo pipefail
 app="$1"
 out="$2"
 volname="${3:-Elaris}"
+repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+background="$repo_root/assets/dmg-background.png"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
@@ -17,6 +19,7 @@ cp -R "$app" "$stage/"
 rm -f "$out"
 create-dmg \
   --volname "$volname" \
+  --background "$background" \
   --window-pos 200 120 \
   --window-size 660 400 \
   --icon-size 128 \
