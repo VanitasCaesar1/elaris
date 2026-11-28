@@ -174,15 +174,20 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         &state.toasts,
         &theme,
         window_size[0],
+        components::glass::enabled(state),
         reduced_motion,
     ));
     site_permissions::view(state, cx, &theme, &mut overlays, reduced_motion);
-    overlays.extend(permission_prompt::view(
-        state,
-        &theme,
-        viewport::page_origin(state),
-    ));
-    overlays.extend(permission_prompt::fullscreen_notice(state, &theme));
+    overlays.extend(
+        permission_prompt::view(state, &theme, viewport::page_origin(state)).map(|prompt| {
+            components::glass::panel(prompt, components::glass::enabled(state), &theme)
+        }),
+    );
+    overlays.extend(
+        permission_prompt::fullscreen_notice(state, &theme).map(|notice| {
+            components::glass::panel(notice, components::glass::enabled(state), &theme)
+        }),
+    );
     form_picker::view(state, &theme, &mut overlays, reduced_motion, window_size[1]);
     page_dialog::view(state, &theme, &mut overlays);
     let (hover_enter, hover_exit) = if reduced_motion {
@@ -230,11 +235,6 @@ fn window_surface(
         ));
     }
     window
-}
-
-/// Whether controls floating over the page sit on Liquid Glass.
-pub(crate) fn floating_glass(state: &AppState) -> bool {
-    state.settings.glass_enabled && state.settings.glass_style == GlassStyle::Liquid
 }
 
 fn glass_material(style: GlassStyle) -> SystemMaterial {

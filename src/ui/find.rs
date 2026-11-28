@@ -40,6 +40,7 @@ pub(crate) fn view(
     });
     let counter = tab.map_or_else(String::new, |tab| result_label(&tab.find));
 
+    let glass = crate::ui::components::glass::enabled(state);
     let mut bar = row()
         .key("find-bar")
         .w_full()
@@ -66,6 +67,7 @@ pub(crate) fn view(
         } else {
             theme::FIND_MOTION
         });
+    bar = crate::ui::components::glass::panel(bar, glass, theme);
 
     if let Some(message) = unavailable {
         bar = bar.child(

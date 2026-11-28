@@ -19,6 +19,7 @@ pub(crate) fn view(
     toasts: &Toasts,
     theme: &Theme,
     window_width: f32,
+    glass: bool,
     reduced_motion: bool,
 ) -> Option<El> {
     let count = toasts.shown.len();
@@ -48,7 +49,14 @@ pub(crate) fn view(
     // Oldest first, so the newest draws on top.
     for (index, shown) in toasts.shown.iter().enumerate() {
         let depth = count - 1 - index;
-        stack = stack.child(card(shown, depth, toasts.hovered, theme, reduced_motion));
+        stack = stack.child(card(
+            shown,
+            depth,
+            toasts.hovered,
+            glass,
+            theme,
+            reduced_motion,
+        ));
     }
     Some(stack)
 }
@@ -77,7 +85,14 @@ fn placement(depth: usize, hovered: bool) -> (f32, f32) {
     }
 }
 
-fn card(shown: &Shown, depth: usize, hovered: bool, theme: &Theme, reduced_motion: bool) -> El {
+fn card(
+    shown: &Shown,
+    depth: usize,
+    hovered: bool,
+    glass: bool,
+    theme: &Theme,
+    reduced_motion: bool,
+) -> El {
     let id = shown.id;
     let toast = &shown.toast;
     let (lift, scale) = placement(depth, hovered);
@@ -108,7 +123,8 @@ fn card(shown: &Shown, depth: usize, hovered: bool, theme: &Theme, reduced_motio
         body = body.child(icon(glyph, theme::TOAST_ICON).color(theme.icon));
     }
 
-    el().key(format!("toast-{id}"))
+    let surface = el()
+        .key(format!("toast-{id}"))
         .pin(Some(0.0), None, Some(0.0), Some(lift))
         .h(theme::TOAST_HEIGHT)
         .scale(scale)
@@ -120,7 +136,8 @@ fn card(shown: &Shown, depth: usize, hovered: bool, theme: &Theme, reduced_motio
             theme::TOAST_SHADOW_Y,
             theme::TOAST_SHADOW_BLUR,
             theme.overlay_shadow,
-        )
+        );
+    crate::ui::components::glass::panel(surface, glass, theme)
         .role("status")
         .label(toast.message.clone())
         .help("Dismiss")
@@ -160,13 +177,13 @@ mod tests {
     fn shows_a_stack_only_while_toasts_are_up() {
         let theme = theme::palette(false, false, 100, AccentColor::default());
         let mut toasts = Toasts::default();
-        assert!(view(&toasts, &theme, 800.0, false).is_none());
+        assert!(view(&toasts, &theme, 800.0, false, false).is_none());
 
         let toast = crate::toast::Toast::new("Copied address").detail("https://example.com");
         toasts.show(&mut Tx::default(), toast);
         toasts.show(&mut Tx::default(), "No address to copy");
-        assert!(view(&toasts, &theme, 800.0, false).is_some());
-        assert!(view(&toasts, &theme, 800.0, true).is_some());
+        assert!(view(&toasts, &theme, 800.0, false, false).is_some());
+        assert!(view(&toasts, &theme, 800.0, false, true).is_some());
     }
 
     #[test]

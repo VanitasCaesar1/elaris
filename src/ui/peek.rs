@@ -163,7 +163,7 @@ fn actions(state: &AppState, theme: &theme::Theme, opening_time: f32) -> El {
     let [_, _, width, height] = state.split_rect;
     let panel = peek::geometry([width, height]);
     let opacity = ((opening_time - ACTION_REVEAL) / ACTION_FADE).clamp(0.0, 1.0);
-    let glass = crate::ui::floating_glass(state);
+    let glass = crate::ui::components::glass::enabled(state);
     col()
         .key("peek-actions")
         .absolute(

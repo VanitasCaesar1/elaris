@@ -4,7 +4,7 @@
 //! sidebar buttons share.
 
 use rune::tok::type_;
-use rune::{Color, El, GlassLook, Icon, SystemMaterial, Transition, el, icon, row, text};
+use rune::{Color, El, Icon, Transition, el, icon, row, text};
 
 use super::hover_highlight::{self, Group};
 use crate::ui::icons;
@@ -93,13 +93,7 @@ pub(crate) fn floating_icon_button(
     let button = icon_button(key, label, glyph, size, theme)
         .fill(theme.overlay_panel)
         .border(1.0, theme.control_border);
-    if glass {
-        button.system_material(SystemMaterial::StyledGlass(
-            GlassLook::new().tint(theme.floating_glass_tint),
-        ))
-    } else {
-        button
-    }
+    super::glass::control(button, glass, theme)
 }
 
 /// A full-width row with an icon and a label, for a tab or a button shaped like one. Callers
