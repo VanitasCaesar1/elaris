@@ -193,6 +193,15 @@ pub(crate) fn background_color(color: BackgroundColor) -> Color {
     rune_kit::Hsv::new(hue, saturation, value).to_color()
 }
 
+/// The colour picker starts at the window colour when no custom colour is set.
+pub(crate) fn background_picker_default(theme: &Theme) -> BackgroundColor {
+    BackgroundColor::from_srgb([
+        rune::color::srgb_encode(theme.window.r),
+        rune::color::srgb_encode(theme.window.g),
+        rune::color::srgb_encode(theme.window.b),
+    ])
+}
+
 /// The hue every neutral leans toward, and how far beyond its own chroma.
 #[derive(Clone, Copy)]
 struct Neutral {
@@ -896,5 +905,18 @@ mod tests {
         let mac = cfg!(elaris_ui = "macos");
         assert_eq!(glass(&settings), mac);
         assert_eq!(for_settings(&settings, true).window.a == 1.0, !mac);
+    }
+
+    #[test]
+    fn default_picker_color_matches_the_window_in_both_appearances() {
+        for dark in [false, true] {
+            let theme = palette(dark, false, 100, AccentColor::Blue);
+            let picked = background_color(background_picker_default(&theme));
+            let picked = [picked.r, picked.g, picked.b];
+            let window = [theme.window.r, theme.window.g, theme.window.b];
+            for (picked, window) in picked.into_iter().zip(window) {
+                assert!((picked - window).abs() < 0.002);
+            }
+        }
     }
 }

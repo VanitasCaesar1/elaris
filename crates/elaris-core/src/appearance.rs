@@ -100,6 +100,25 @@ impl BackgroundColor {
         [channel(5.0), channel(3.0), channel(1.0)]
     }
 
+    /// Converts sRGB channels from 0 to 1 into this colour's HSV representation.
+    pub fn from_srgb([r, g, b]: [f32; 3]) -> Self {
+        let [r, g, b] = [r, g, b].map(|channel| channel.clamp(0.0, 1.0));
+        let max = r.max(g).max(b);
+        let min = r.min(g).min(b);
+        let delta = max - min;
+        let hue = if delta == 0.0 {
+            0.0
+        } else if max == r {
+            60.0 * ((g - b) / delta).rem_euclid(6.0)
+        } else if max == g {
+            60.0 * ((b - r) / delta + 2.0)
+        } else {
+            60.0 * ((r - g) / delta + 4.0)
+        };
+        let saturation = if max == 0.0 { 0.0 } else { delta / max };
+        Self::from_hsv(hue, saturation, max)
+    }
+
     /// `#rrggbb`, as the config file stores it.
     pub fn hex(self) -> String {
         let [r, g, b] = self.to_srgb().map(|c| (c * 255.0).round() as u8);
@@ -113,20 +132,8 @@ impl BackgroundColor {
             return None;
         }
         let byte = |i: usize| u8::from_str_radix(&digits[i..i + 2], 16).ok();
-        let [r, g, b] = [byte(0)?, byte(2)?, byte(4)?].map(|c| f32::from(c) / 255.0);
-        let max = r.max(g).max(b);
-        let delta = max - r.min(g).min(b);
-        let hue = if delta == 0.0 {
-            0.0
-        } else if max == r {
-            60.0 * ((g - b) / delta).rem_euclid(6.0)
-        } else if max == g {
-            60.0 * ((b - r) / delta + 2.0)
-        } else {
-            60.0 * ((r - g) / delta + 4.0)
-        };
-        let saturation = if max == 0.0 { 0.0 } else { delta / max };
-        Some(Self::from_hsv(hue, saturation, max))
+        let channels = [byte(0)?, byte(2)?, byte(4)?].map(|c| f32::from(c) / 255.0);
+        Some(Self::from_srgb(channels))
     }
 }
 
@@ -271,6 +278,22 @@ mod tests {
         assert_eq!(BackgroundColor::from_hex("#808080").unwrap().saturation, 0);
         assert_eq!(BackgroundColor::from_hex("3366ff"), None);
         assert_eq!(BackgroundColor::from_hex("#33é6ff"), None);
+    }
+
+    #[test]
+    fn background_colors_round_trip_through_srgb() {
+        let channels = [0.24, 0.47, 0.83];
+        let actual = BackgroundColor::from_srgb(channels).to_srgb();
+        for (actual, expected) in actual.into_iter().zip(channels) {
+            assert!((actual - expected).abs() < 0.001);
+        }
+        for (actual, expected) in BackgroundColor::from_srgb([1.2, -0.2, 0.4])
+            .to_srgb()
+            .into_iter()
+            .zip([1.0, 0.0, 0.4])
+        {
+            assert!((actual - expected).abs() < 0.001);
+        }
     }
 
     #[test]
