@@ -319,6 +319,11 @@ unsafe extern "C" {
     pub(super) fn elaris_ladybird_key_event(view: *mut RawView, event: *const RawKeyEvent) -> i32;
     pub(super) fn elaris_ladybird_set_focus(view: *mut RawView, focused: i32) -> i32;
     pub(super) fn elaris_ladybird_set_color_scheme(bridge: *mut RawBridge, dark: i32) -> i32;
+    pub(super) fn elaris_ladybird_set_selection_colors(
+        bridge: *mut RawBridge,
+        light: u32,
+        dark: u32,
+    ) -> i32;
     pub(super) fn elaris_ladybird_pump(bridge: *mut RawBridge) -> i32;
     pub(super) fn elaris_ladybird_wait(bridge: *mut RawBridge, timeout_us: i32) -> i32;
     pub(super) fn elaris_ladybird_create_waker(bridge: *mut RawBridge) -> *mut RawWaker;

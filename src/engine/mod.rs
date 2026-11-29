@@ -165,6 +165,11 @@ pub(crate) enum Command {
     DownloadAction(DownloadId, DownloadAction),
     /// Whether pages see a dark colour scheme.
     ColorScheme(bool),
+    /// The page text selection colour, as `0xAARRGGBB`, on light and dark pages.
+    SelectionColors {
+        light: u32,
+        dark: u32,
+    },
     /// Paces these tabs' views to the display their window is on.
     SetDisplay(Vec<TabId>, elaris::ladybird::DisplayMetadata),
     /// Changes the native destination for subsequent downloads.

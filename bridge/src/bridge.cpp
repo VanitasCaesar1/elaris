@@ -619,13 +619,22 @@ namespace {
 
 // Ladybird's bundled Serenity theme uses a rust-colored selection wash. Keep Elaris page
 // selections blue, with a lighter variant for dark pages.
-constexpr Gfx::Color LIGHT_SELECTION_COLOR{0x0a, 0x66, 0xd0};
-constexpr Gfx::Color DARK_SELECTION_COLOR{0x60, 0xa5, 0xfa, 0x99};
+// The host sets these from its accent (elaris_ladybird_set_selection_colors).
+Gfx::Color s_light_selection_color{0xb3, 0xd7, 0xff};
+Gfx::Color s_dark_selection_color{0x60, 0xa5, 0xfa, 0x99};
 
 void apply_selection_colors(Gfx::SystemTheme& theme) {
-    theme.color[(int)Gfx::ColorRole::Selection] = LIGHT_SELECTION_COLOR.value();
-    theme.color[(int)Gfx::ColorRole::LightSelection] = LIGHT_SELECTION_COLOR.value();
-    theme.color[(int)Gfx::ColorRole::DarkSelection] = DARK_SELECTION_COLOR.value();
+    theme.color[(int)Gfx::ColorRole::Selection] = s_light_selection_color.value();
+    theme.color[(int)Gfx::ColorRole::LightSelection] = s_light_selection_color.value();
+    theme.color[(int)Gfx::ColorRole::DarkSelection] = s_dark_selection_color.value();
+}
+
+// Ladybird's default theme with Elaris's selection colours.
+ErrorOr<Core::AnonymousBuffer> load_page_theme() {
+    auto theme_path = AK::LexicalPath::join(WebView::s_ladybird_resource_root, "themes"sv, "Default.ini"sv);
+    auto theme = TRY(Gfx::load_system_theme(theme_path.string()));
+    apply_selection_colors(*theme.data<Gfx::SystemTheme>());
+    return theme;
 }
 
 } // namespace
@@ -1781,15 +1790,11 @@ static int32_t create_view(ElarisLadybird* bridge, uint64_t view_id, WebView::Is
         return fail("invalid bridge or output pointer");
     if (!on_owner_thread(bridge))
         return fail("view creation must run on the initialization thread");
-    auto theme_path = AK::LexicalPath::join(WebView::s_ladybird_resource_root, "themes"sv, "Default.ini"sv);
-    auto theme = Gfx::load_system_theme(theme_path.string());
+    auto theme = load_page_theme();
     if (theme.is_error())
         return fail("could not load Ladybird's Default.ini theme");
 
-    auto theme_buffer = theme.release_value();
-    apply_selection_colors(*theme_buffer.data<Gfx::SystemTheme>());
-
-    auto view = ElarisWebView::create(AK::move(theme_buffer), {1024, 768}, mode, popup);
+    auto view = ElarisWebView::create(theme.release_value(), {1024, 768}, mode, popup);
     auto* handle = new ElarisLadybirdView{bridge, view_id, AK::move(view),   {}, 0,  0,  {},   {},
                                           {},     {},      FormPicker::None, 0,  {}, {}, false};
     bridge->views.push_back(handle);
@@ -3403,6 +3408,26 @@ extern "C" int32_t elaris_ladybird_set_color_scheme(ElarisLadybird* bridge, int3
         appearance.website_color_scheme = scheme;
         settings.set_appearance(appearance);
     }
+    return succeed();
+}
+
+extern "C" int32_t elaris_ladybird_set_selection_colors(ElarisLadybird* bridge, uint32_t light, uint32_t dark) {
+    if (!bridge || !s_application)
+        return fail("Ladybird is not initialized");
+    if (!on_owner_thread(bridge))
+        return fail("selection colours must change on the initialization thread");
+    // Gfx::Color's value is 0xAARRGGBB, which its from_bgra names by byte order in memory.
+    auto light_color = Gfx::Color::from_bgra(light);
+    auto dark_color = Gfx::Color::from_bgra(dark);
+    if (light_color == s_light_selection_color && dark_color == s_dark_selection_color)
+        return succeed();
+    s_light_selection_color = light_color;
+    s_dark_selection_color = dark_color;
+    auto theme = load_page_theme();
+    if (theme.is_error())
+        return fail("could not load Ladybird's Default.ini theme");
+    for (auto* handle : bridge->views)
+        handle->view->update_system_theme(theme.value());
     return succeed();
 }
 

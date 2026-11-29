@@ -35,6 +35,16 @@ impl Browser {
         self.send_color_scheme();
     }
 
+    /// Records the page text selection colours, as `0xAARRGGBB` for light and dark pages, and
+    /// sends a change to the engine.
+    pub(crate) fn note_selection_colors(&self, light: u32, dark: u32) {
+        if let Some(engine) = &self.engine
+            && self.window.applied_selection.replace(Some([light, dark])) != Some([light, dark])
+        {
+            engine.send(Command::SelectionColors { light, dark });
+        }
+    }
+
     /// Whether the interface drew dark last, once it has drawn.
     #[cfg(elaris_ui = "macos")]
     pub(crate) fn interface_dark(&self) -> Option<bool> {

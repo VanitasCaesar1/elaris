@@ -314,6 +314,27 @@ pub(crate) fn accent_color(accent: AccentColor) -> Color {
     oklch(lightness, chroma, hue)
 }
 
+/// How far a light page's selection mixes the accent toward white. Ladybird turns the opaque
+/// result into the most transparent colour that looks the same over white, as macOS does.
+const PAGE_SELECTION_LIGHT_MIX: f32 = 0.7;
+/// A dark page's selection: the accent at this opacity, so text stays readable through it.
+const PAGE_SELECTION_DARK_ALPHA: f32 = 0.6;
+
+/// The page text selection colours for this accent, as `0xAARRGGBB` for light and dark pages.
+pub(crate) fn page_selection_colors(accent: AccentColor) -> (u32, u32) {
+    let swatch = accent_color(accent);
+    let argb = |color: Color| {
+        let channel = |value: f32| (value.clamp(0.0, 1.0) * 255.0).round() as u32;
+        channel(color.a) << 24 | channel(color.r) << 16 | channel(color.g) << 8 | channel(color.b)
+    };
+    let light = swatch.mix(Color::WHITE, PAGE_SELECTION_LIGHT_MIX);
+    let dark = Color {
+        a: PAGE_SELECTION_DARK_ALPHA,
+        ..swatch
+    };
+    (argb(light), argb(dark))
+}
+
 fn accent_focus_color(accent: AccentColor, dark: bool) -> Color {
     let lightness = if dark { 0.72 } else { 0.55 };
     let (_, chroma, hue) = accent_values(accent);
@@ -842,6 +863,20 @@ pub(crate) fn passport_style(palette: Palette) -> PassportStyle {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn page_selection_follows_the_accent() {
+        let (light, dark) = page_selection_colors(AccentColor::Blue);
+        // Opaque on light pages, for Ladybird to make translucent; translucent on dark ones.
+        assert_eq!(light >> 24, 0xff);
+        assert_eq!(
+            dark >> 24,
+            (PAGE_SELECTION_DARK_ALPHA * 255.0).round() as u32
+        );
+        // Light enough that dark text stays readable through it.
+        assert!(light & 0xff > 0xc0, "{light:#010x}");
+        assert_ne!(page_selection_colors(AccentColor::Pink), (light, dark));
+    }
 
     #[test]
     fn every_passport_palette_has_valid_colours() {

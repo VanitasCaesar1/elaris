@@ -80,6 +80,11 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     state.sidebar.hover.reduced.set(reduced_motion);
     state.browser.note_scale(cx.env().scale);
     state.browser.note_dark(dark);
+    let (light_selection, dark_selection) =
+        theme::page_selection_colors(state.settings.accent_color);
+    state
+        .browser
+        .note_selection_colors(light_selection, dark_selection);
     #[cfg(target_os = "linux")]
     crate::engine::wayland::note_chrome(theme.window);
     let mut overlays = Vec::new();

@@ -99,6 +99,8 @@ pub(super) struct Window {
     /// Unknown until the view first builds, and nothing is sent until then.
     pub(super) dark: Cell<Option<bool>>,
     pub(super) applied_dark: Cell<Option<bool>>,
+    /// The page selection colours the engine was last told, light then dark.
+    pub(super) applied_selection: Cell<Option<[u32; 2]>>,
     /// The viewport's size in points, from layout.
     pub(super) viewport: [f32; 2],
     /// Whether the window, and the viewport within it, have focus.
@@ -135,6 +137,7 @@ impl Default for Browser {
                 scale: Cell::new(1.0),
                 dark: Cell::new(None),
                 applied_dark: Cell::new(None),
+                applied_selection: Cell::new(None),
                 viewport: [0.0; 2],
                 focused: true,
                 viewport_focused: false,
