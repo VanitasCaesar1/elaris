@@ -74,6 +74,9 @@ pub(crate) fn view(
         .on_layout_tx(|state: &mut AppState, rect, tx| {
             if state.split_rect == rect {
                 tx.live_only();
+            } else {
+                // The next poll sends the page its new size; a window resize may bring no other.
+                tx.wake_after(std::time::Duration::ZERO);
             }
             state.split_rect = rect;
             state.browser.set_viewport([rect[2], rect[3]]);

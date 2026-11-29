@@ -174,6 +174,27 @@ fn bulk_close_waits_for_every_page_and_cancels_without_removing_tabs() {
 }
 
 #[test]
+fn window_resize_asks_for_a_frame_that_sends_the_page_its_size() {
+    let mut runtime = rune::Runtime::new(
+        AppState::new(Some("example.com")),
+        crate::ui::view,
+        (1000.0, 640.0),
+        rune::Env::new(false, 1.0),
+    );
+    runtime.poll = Some(crate::app::poll);
+    for _ in 0..60 {
+        runtime.frame(1.0 / 60.0);
+    }
+    let rest = runtime.wake_deadline().unwrap_or(f64::INFINITY);
+
+    runtime.set_viewport((1200.0, 800.0), 1.0);
+    // Rune lays out at the new size on the frame after it learns of it.
+    runtime.frame(1.0 / 60.0);
+    runtime.frame(1.0 / 60.0);
+    assert!(runtime.wake_deadline().is_some_and(|at| at < rest));
+}
+
+#[test]
 fn window_closes_when_a_page_never_answers_its_unload_check() {
     use crate::engine::Engine;
 
