@@ -224,7 +224,7 @@ fn window_surface(
         .w_full()
         .h_full()
         .fill(theme.window);
-    if state.settings.glass_enabled {
+    if theme::glass(&state.settings) {
         window = window.system_material(glass_material(state.settings.glass_style));
         if theme::frosts(&state.settings) {
             // Frost thickens the glass as its tint rises: clear Liquid Glass at none, nearly

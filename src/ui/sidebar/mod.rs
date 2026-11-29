@@ -234,7 +234,7 @@ pub(crate) fn peek(
         // Opaque without glass, so the page never shows through a translucent window tint.
         .fill(theme.window.alpha(1.0))
         .frosted(
-            state.settings.glass_enabled,
+            theme::glass(&state.settings),
             theme.window.alpha(theme::SIDEBAR_PEEK_TINT_ALPHA),
             theme::SIDEBAR_PEEK_BLUR,
         )

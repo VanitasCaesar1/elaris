@@ -54,7 +54,7 @@ pub(crate) fn view(
         (height - theme::OMNIBOX_TOP_OFFSET - theme::FIELD_PADDING).min(theme::OMNIBOX_MAX_HEIGHT);
     let results_limit = available - theme::OMNIBOX_INPUT_HEIGHT - 2.0 * theme::OMNIBOX_PADDING;
     let results = results(state, &suggestions, theme, results_limit);
-    let glass = state.settings.glass_enabled;
+    let glass = theme::glass(&state.settings);
 
     let panel = col()
         .key("omnibox-panel")
@@ -333,7 +333,7 @@ pub(in crate::ui) fn address_bar(
                     .continuous_corners()
                     .fill(theme.overlay_panel)
                     .frosted(
-                        state.settings.glass_enabled,
+                        theme::glass(&state.settings),
                         theme.overlay_glass,
                         theme::OMNIBOX_BACKDROP_BLUR,
                     )
