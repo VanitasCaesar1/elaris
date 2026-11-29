@@ -74,7 +74,12 @@ pub(crate) fn shown(state: &AppState) -> bool {
 
 /// The toolbar's buttons atop the floating sidebar, while the hidden sidebar took the toolbar along.
 pub(in crate::ui) fn peek_row(state: &AppState, theme: &Theme, titlebar_inset: f32) -> El {
-    let mut lead = row().w_full().h_full().gap(theme::NAV_GAP).center_y();
+    let mut lead = row()
+        .w_full()
+        .h_full()
+        .gap(theme::NAV_GAP)
+        .center_y()
+        .pr(theme::SIDEBAR_PADDING);
     #[cfg(not(elaris_ui = "linux"))]
     {
         if state.sidebar_on_right() {
