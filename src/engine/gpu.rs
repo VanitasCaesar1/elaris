@@ -124,33 +124,44 @@ pub(super) struct Completion {
     wayland: Renderer,
 }
 
-/// The newest frame a renderer was given, and the newest below every frame it still holds. Each
-/// renderer finishes its frames in order.
+/// The frames a renderer was given and has not finished. It may finish them in any order, as Rune
+/// does when it replaces a frame unread while an older one is still being copied, but a frame
+/// only counts as done once every older frame is.
 #[cfg(target_os = "linux")]
 #[derive(Default)]
-struct Renderer {
-    submitted: AtomicU64,
-    finished: AtomicU64,
+struct Renderer(Mutex<Held>);
+
+#[cfg(target_os = "linux")]
+#[derive(Default)]
+struct Held {
+    pending: std::collections::BTreeSet<u64>,
+    submitted: u64,
 }
 
 #[cfg(target_os = "linux")]
 impl Renderer {
-    /// Called from the engine thread only. A renderer that held nothing holds no frame older
-    /// than this one, including frames it was never given.
-    fn submit(&self, serial: u64) {
-        let previous = self.submitted.fetch_max(serial, Ordering::AcqRel);
-        if self.finished.load(Ordering::Acquire) >= previous {
-            self.finished
-                .fetch_max(serial.saturating_sub(1), Ordering::AcqRel);
-        }
+    fn held(&self) -> std::sync::MutexGuard<'_, Held> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// The newest frame this renderer still holds back, if it holds any, and the newest it was
-    /// given. `finished` is read first, so a frame submitted meanwhile is never taken as done.
+    fn submit(&self, serial: u64) {
+        let mut held = self.held();
+        held.pending.insert(serial);
+        held.submitted = held.submitted.max(serial);
+    }
+
+    fn finish(&self, serial: u64) {
+        self.held().pending.remove(&serial);
+    }
+
+    /// The newest frame below every frame this renderer still holds, if it holds any, and the
+    /// newest it was given. A frame it was never given is not held back by it.
     fn state(&self) -> (Option<u64>, u64) {
-        let finished = self.finished.load(Ordering::Acquire);
-        let submitted = self.submitted.load(Ordering::Acquire);
-        ((finished < submitted).then_some(finished), submitted)
+        let held = self.held();
+        let oldest = held.pending.first().map(|oldest| oldest.saturating_sub(1));
+        (oldest, held.submitted)
     }
 }
 
@@ -171,12 +182,12 @@ impl Completion {
     }
 
     pub(super) fn rune_finished(&self, serial: u64) {
-        self.rune.finished.fetch_max(serial, Ordering::AcqRel);
+        self.rune.finish(serial);
         self.advance();
     }
 
     pub(super) fn wayland_finished(&self, serial: u64) {
-        self.wayland.finished.fetch_max(serial, Ordering::AcqRel);
+        self.wayland.finish(serial);
         self.advance();
     }
 
@@ -510,6 +521,22 @@ mod completion_tests {
         completion.wayland_submitted(3);
         completion.rune_finished(2);
         assert_eq!(completion.completed(), 2);
+    }
+
+    /// Rune drops a newer frame unread while an older one is still being copied. The older frame
+    /// is still in use, so the newer one finishing must not release it.
+    #[test]
+    fn a_newer_frame_finishing_first_does_not_release_an_older_one() {
+        let completion = Completion::default();
+        completion.rune_submitted(1);
+        completion.rune_finished(1);
+        completion.rune_submitted(2);
+        completion.rune_submitted(3);
+        completion.rune_finished(3);
+        assert_eq!(completion.completed(), 1);
+
+        completion.rune_finished(2);
+        assert_eq!(completion.completed(), 3);
     }
 
     /// While a subsurface buffer is being made, Rune draws the page's frames; Wayland never sees
