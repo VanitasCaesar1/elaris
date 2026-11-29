@@ -155,6 +155,7 @@ impl AppState {
             downloads_open: false,
             site_permissions_open: false,
             site_controls_anchor: None,
+            customize: None,
             site_controls_page: crate::site_controls::SiteControlsPage::Main,
             permission_row_anchors: [None; 4],
             permission_menu: None,

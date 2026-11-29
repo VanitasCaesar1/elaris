@@ -2,6 +2,8 @@
 
 //! macOS integration: AppKit windows, the native menu bar, the drag overlay, and the Dock tag.
 
+#[cfg(elaris_ui = "macos")]
+pub(crate) mod customize;
 pub(crate) mod default_browser;
 pub(crate) mod dock_tag;
 pub(crate) mod drag_overlay;

@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use crate::address::{CustomSearchEngine, SearchEngine};
-use crate::appearance::{AccentColor, Appearance, GlassStyle};
+use crate::appearance::{AccentColor, Appearance, BackgroundColor, GlassStyle};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum StartupMode {
@@ -336,6 +336,10 @@ pub struct Settings {
     /// How much of the window's colour tints the glass, 0 through 100. The settings page shows
     /// the inverse as transparency.
     pub tint_opacity: u8,
+    /// The window's own colour over the glass; `None` keeps the default theme.
+    pub background_color: Option<BackgroundColor>,
+    /// How much of `background_color` shows in the window, 0 through 100.
+    pub background_opacity: u8,
     /// Whether the still noise over the window is shown. It works with or without glass.
     pub grain_enabled: bool,
     /// How strong the still noise is, 0 through 100.
@@ -379,6 +383,8 @@ impl Default for Settings {
             glass_enabled: true,
             glass_style: GlassStyle::default(),
             tint_opacity: 100,
+            background_color: None,
+            background_opacity: 85,
             grain_enabled: false,
             grain: 40,
             reduce_motion: false,
@@ -508,6 +514,14 @@ impl Settings {
         self.tint_opacity = opacity.min(100);
     }
 
+    pub fn set_background_color(&mut self, color: Option<BackgroundColor>) {
+        self.background_color = color;
+    }
+
+    pub fn set_background_opacity(&mut self, opacity: u8) {
+        self.background_opacity = opacity.min(100);
+    }
+
     pub fn set_grain_enabled(&mut self, enabled: bool) {
         self.grain_enabled = enabled;
     }
@@ -555,6 +569,8 @@ pub enum SettingsChange {
     GlassEnabled(bool),
     GlassStyle(GlassStyle),
     TintOpacity(u8),
+    BackgroundColor(Option<BackgroundColor>),
+    BackgroundOpacity(u8),
     GrainEnabled(bool),
     Grain(u8),
     ReduceMotion(bool),

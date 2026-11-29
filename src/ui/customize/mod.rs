@@ -1,0 +1,441 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! The Customize popover: what fills the window behind the interface. On macOS it is a native
+//! popover beside the sidebar (`platform::macos::customize`); elsewhere a Rune panel in the same
+//! place. Both draw [`panel`].
+
+mod controls;
+
+use std::f32::consts::FRAC_PI_2;
+
+use rune::tok::type_;
+use rune::{Color, El, Side, Transition, Tx, col, el, icon, row, text};
+
+use controls::{labelled, percent, slider, square, to_percent};
+
+use crate::app::AppState;
+use crate::ui::icons;
+use crate::ui::theme::{self, Theme};
+use elaris_core::appearance::BackgroundColor;
+use elaris_core::settings::Settings;
+
+/// Where the popover points: the sidebar's edge, or the place a context menu opened.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Origin {
+    Sidebar,
+    Point([f32; 2]),
+}
+
+/// The controls the popover shows. Glass and colour apply together; a page only chooses which
+/// to tune.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Page {
+    #[default]
+    Glass,
+    Color,
+}
+
+/// The open popover.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Customize {
+    pub(crate) origin: Origin,
+    pub(crate) page: Page,
+    /// The anchor in global screen points, once laid out, for the native popover.
+    pub(crate) screen_anchor: Option<[f32; 4]>,
+}
+
+/// One edit from the popover.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Change {
+    /// Shows the other controls; changes no setting.
+    Page(Page),
+    /// The glass tint, 0 through 100: clear glass to nearly opaque, heavily blurred glass.
+    Blur(u8),
+    /// The window's colour, or `None` for the default theme.
+    Color(Option<BackgroundColor>),
+    /// How strongly the colour shows. Picks the default colour if there's none yet.
+    Opacity(u8),
+}
+
+impl Change {
+    /// Applies the change to `settings`.
+    pub(crate) fn apply(self, settings: &mut Settings) {
+        match self {
+            Change::Page(_) => {}
+            Change::Blur(blur) => settings.set_tint_opacity(blur),
+            Change::Color(color) => settings.set_background_color(color),
+            Change::Opacity(opacity) => {
+                let color = settings.background_color.unwrap_or_default();
+                settings.set_background_color(Some(color));
+                settings.set_background_opacity(opacity);
+            }
+        }
+    }
+}
+
+/// Whether the popover offers glass. Linux has no glass of its own to tune, so it offers colour.
+const GLASS: bool = cfg!(elaris_ui = "macos");
+
+/// The page the popover shows: Linux only has colour.
+fn shown(page: Page) -> Page {
+    if GLASS { page } else { Page::Color }
+}
+
+/// The popover's content size on `page`: the colour page is taller than the glass one.
+pub(crate) fn size(page: Page) -> (f32, f32) {
+    let inner = inner_width();
+    let header = theme::CUSTOMIZE_LABEL_HEIGHT + theme::CUSTOMIZE_GAP;
+    let tiles = if GLASS {
+        theme::CUSTOMIZE_TILE_HEIGHT + theme::CUSTOMIZE_GAP
+    } else {
+        0.0
+    };
+    let labelled = theme::CUSTOMIZE_LABEL_GAP + theme::CUSTOMIZE_LABEL_HEIGHT;
+    let body = match shown(page) {
+        Page::Glass => theme::CUSTOMIZE_THUMB + labelled,
+        Page::Color => inner + (theme::CUSTOMIZE_GAP + theme::CUSTOMIZE_THUMB) * 2.0 + labelled,
+    };
+    (
+        theme::CUSTOMIZE_WIDTH,
+        theme::CUSTOMIZE_PADDING * 2.0 + header + tiles + body,
+    )
+}
+
+/// The width inside the popover's padding, which every control spans.
+pub(super) fn inner_width() -> f32 {
+    theme::CUSTOMIZE_WIDTH - theme::CUSTOMIZE_PADDING * 2.0
+}
+
+/// The rect the popover points at in window points, and the side it opens on.
+pub(crate) fn anchor(state: &AppState, origin: Origin, window: [f32; 2]) -> ([f32; 4], Side) {
+    let rect = match origin {
+        Origin::Sidebar if state.sidebar_on_right() => {
+            [window[0] - state.sidebar.width - 1.0, 0.0, 1.0, window[1]]
+        }
+        Origin::Sidebar => [state.sidebar.width, 0.0, 1.0, window[1]],
+        Origin::Point([x, y]) => [x, y, 1.0, 1.0],
+    };
+    (rect, side(state, origin))
+}
+
+/// The side of its anchor the popover opens on: over the page, away from the sidebar or the
+/// tab strip.
+pub(crate) fn side(state: &AppState, origin: Origin) -> Side {
+    if matches!(origin, Origin::Point(_)) && state.horizontal_tabs() {
+        Side::Bottom
+    } else if state.sidebar_on_right() {
+        Side::Left
+    } else {
+        Side::Right
+    }
+}
+
+/// Lays out an empty element over the anchor, so the native popover learns where it is on screen.
+#[cfg(elaris_ui = "macos")]
+pub(crate) fn screen_anchor(state: &AppState, layer: &mut Vec<El>, window: [f32; 2]) {
+    let Some(open) = state.customize else { return };
+    let ([x, y, w, h], _) = anchor(state, open.origin, window);
+    layer.push(
+        el().key("customize-anchor")
+            .absolute(x, y)
+            .size(w, h)
+            .a11y_hidden()
+            .on_screen_layout(|state: &mut AppState, rect| {
+                if let Some(open) = &mut state.customize
+                    && open.screen_anchor != Some(rect)
+                {
+                    open.screen_anchor = Some(rect);
+                    crate::engine::wake_all_windows();
+                }
+            }),
+    );
+}
+
+/// The popover as a Rune panel beside its anchor, for platforms without a native one.
+#[cfg(not(elaris_ui = "macos"))]
+pub(crate) fn view(
+    state: &AppState,
+    theme: &Theme,
+    layer: &mut Vec<El>,
+    window: [f32; 2],
+    reduced: bool,
+) {
+    use crate::ui::components::menu::{dismissal, origin, reveal, surface};
+    let Some(open) = state.customize else { return };
+    let ([ax, ay, aw, ah], side) = anchor(state, open.origin, window);
+    let (w, h) = size(open.page);
+    let (w, h) = (w + theme::MENU_INSET * 2.0, h + theme::MENU_INSET * 2.0);
+    let gap = theme::CUSTOMIZE_ANCHOR_GAP;
+    let (x, y) = match side {
+        Side::Right => (ax + aw + gap, ay + ah / 2.0 - h / 2.0),
+        Side::Left => (ax - gap - w, ay + ah / 2.0 - h / 2.0),
+        Side::Bottom => (ax + aw / 2.0 - w / 2.0, ay + ah + gap),
+        Side::Top => (ax + aw / 2.0 - w / 2.0, ay - gap - h),
+    };
+    let inset = theme::VIEWPORT_INSET;
+    let x = x.clamp(inset, (window[0] - w - inset).max(inset));
+    let y = y.clamp(inset, (window[1] - h - inset).max(inset));
+    let close = |state: &mut AppState| state.customize = None;
+    let (scrim, escape) = dismissal("customize", close);
+    let content = panel(
+        &state.settings,
+        open.page,
+        theme,
+        theme::CUSTOMIZE_PADDING - theme::MENU_INSET,
+        reduced,
+        |state: &mut AppState, change, _| state.apply_customize(change),
+    );
+    let panel = surface(
+        "customize",
+        "dialog",
+        theme::CUSTOMIZE_WIDTH,
+        reveal(reduced, origin(side, rune::Align::Center)),
+        theme.overlay_panel,
+        theme,
+        content,
+    )
+    .label("Customize")
+    .absolute(x, y);
+    layer.push(scrim);
+    layer.push(escape(panel));
+}
+
+/// The popover's content: the background tiles and the section for the chosen one. Edits go to
+/// `apply`, so the same panel drives the app's state or a native popover's copy of it.
+pub(crate) fn panel<S: 'static>(
+    settings: &Settings,
+    page: Page,
+    theme: &Theme,
+    padding: f32,
+    reduced: bool,
+    apply: fn(&mut S, Change, &mut Tx),
+) -> El {
+    let shown = shown(page);
+    let swap = if reduced {
+        Transition::none()
+    } else {
+        Transition::opacity().springs(theme::CUSTOMIZE_SWAP)
+    };
+    let mut content = col()
+        .key("customize")
+        .w(theme::CUSTOMIZE_WIDTH - (theme::CUSTOMIZE_PADDING - padding) * 2.0)
+        .padding(padding)
+        .gap(theme::CUSTOMIZE_GAP)
+        .items_start()
+        .child(header(settings, shown, theme, apply));
+    if GLASS {
+        content = content.child(
+            row()
+                .key("customize-tiles")
+                .role("radiogroup")
+                .label("Background")
+                .w(inner_width())
+                .gap(theme::CUSTOMIZE_TILE_GAP)
+                .child(tile(
+                    "Glass",
+                    &icons::DROP,
+                    Page::Glass,
+                    shown,
+                    theme,
+                    apply,
+                ))
+                .child(tile(
+                    "Color",
+                    &icons::PALETTE,
+                    Page::Color,
+                    shown,
+                    theme,
+                    apply,
+                )),
+        );
+    }
+    let body = match shown {
+        Page::Glass => glass(settings, theme, apply),
+        Page::Color => color(settings, theme, apply),
+    };
+    content.child(body.transition(swap))
+}
+
+/// The title, and on the colour page a way back to the default theme once a colour is set.
+fn header<S: 'static>(
+    settings: &Settings,
+    page: Page,
+    theme: &Theme,
+    apply: fn(&mut S, Change, &mut Tx),
+) -> El {
+    let reset = (page == Page::Color && settings.background_color.is_some()).then(|| {
+        text("Reset")
+            .key("customize-reset")
+            .font(type_::LABEL)
+            .color(theme.text_muted)
+            .role("button")
+            .label("Reset to the default theme")
+            .focusable(true)
+            .press_scale(theme::PRESS_SCALE)
+            .on_press_tx(move |state: &mut S, tx| {
+                tx.animated();
+                apply(state, Change::Color(None), tx);
+            })
+    });
+    row()
+        .key("customize-header")
+        .w(inner_width())
+        .h(theme::CUSTOMIZE_LABEL_HEIGHT)
+        .center_y()
+        .child(
+            text("Background")
+                .key("customize-title")
+                .font(type_::LABEL)
+                .color(theme.text_muted)
+                .role("heading"),
+        )
+        .child(el().grow(1.0))
+        .children(reset)
+}
+
+fn tile<S: 'static>(
+    label: &'static str,
+    glyph: &'static rune::Icon,
+    page: Page,
+    shown: Page,
+    theme: &Theme,
+    apply: fn(&mut S, Change, &mut Tx),
+) -> El {
+    let selected = page == shown;
+    let ink = if selected {
+        theme.text
+    } else {
+        theme.text_muted
+    };
+    col()
+        .key(match page {
+            Page::Glass => "customize-tile-glass",
+            Page::Color => "customize-tile-color",
+        })
+        .role("radio")
+        .label(label)
+        .checked(selected)
+        .w((inner_width() - theme::CUSTOMIZE_TILE_GAP) / 2.0)
+        .h(theme::CUSTOMIZE_TILE_HEIGHT)
+        .center()
+        .gap(theme::CUSTOMIZE_LABEL_GAP)
+        .radius(theme::CUSTOMIZE_TILE_RADIUS)
+        .continuous_corners()
+        .fill(if selected {
+            theme.overlay_control_hover
+        } else {
+            theme.overlay_control
+        })
+        .press(theme.press)
+        .press_scale(theme::PRESS_SCALE)
+        .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)
+        .on_press_tx(move |state: &mut S, tx| {
+            tx.animated();
+            apply(state, Change::Page(page), tx);
+        })
+        .child(icon(glyph, theme::CUSTOMIZE_TILE_ICON).color(ink))
+        .child(
+            text(label)
+                .font(if selected { type_::TITLE } else { type_::BODY })
+                .color(ink),
+        )
+}
+
+fn glass<S: 'static>(settings: &Settings, theme: &Theme, apply: fn(&mut S, Change, &mut Tx)) -> El {
+    let blur = settings.tint_opacity;
+    let track = el().fill(theme.overlay_control).linear_gradient(
+        FRAC_PI_2,
+        [(0.0, theme.overlay_control), (1.0, theme.text_muted)],
+    );
+    labelled(
+        "customize-glass",
+        slider(
+            "customize-blur",
+            "Blur",
+            percent(blur),
+            track,
+            theme.overlay_panel,
+            move |state: &mut S, fraction, tx| apply(state, Change::Blur(to_percent(fraction)), tx),
+        ),
+        "Blur",
+        blur,
+        theme,
+    )
+}
+
+fn color<S: 'static>(settings: &Settings, theme: &Theme, apply: fn(&mut S, Change, &mut Tx)) -> El {
+    // Until a colour is picked the controls start from a default one.
+    let picked = settings.background_color.unwrap_or_default();
+    let (hue, saturation, value) = picked.hsv();
+    let shown = theme::background_color(picked);
+    let pure = theme::background_color(BackgroundColor::from_hsv(hue, 1.0, 1.0));
+    let hues: Vec<(f32, Color)> = (0..=6)
+        .map(|i| {
+            let hue = i as f32 * 60.0;
+            (
+                i as f32 / 6.0,
+                theme::background_color(BackgroundColor::from_hsv(hue, 1.0, 1.0)),
+            )
+        })
+        .collect();
+    let opacity = settings.background_opacity;
+    col()
+        .key("customize-color")
+        .w(inner_width())
+        .gap(theme::CUSTOMIZE_GAP)
+        .child(square(picked, pure, shown, apply))
+        .child(slider(
+            "customize-hue",
+            "Hue",
+            hue / 360.0,
+            el().linear_gradient(FRAC_PI_2, hues),
+            pure,
+            move |state: &mut S, fraction, tx| {
+                let color = BackgroundColor::from_hsv(fraction * 359.9, saturation, value);
+                apply(state, Change::Color(Some(color)), tx);
+            },
+        ))
+        .child(labelled(
+            "customize-opacity",
+            slider(
+                "customize-opacity-slider",
+                "Opacity",
+                percent(opacity),
+                el().fill(theme.overlay_control)
+                    .linear_gradient(FRAC_PI_2, [(0.0, shown.alpha(0.0)), (1.0, shown)]),
+                shown,
+                move |state: &mut S, fraction, tx| {
+                    apply(state, Change::Opacity(to_percent(fraction)), tx);
+                },
+            ),
+            "Opacity",
+            opacity,
+            theme,
+        ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn glass_and_colour_edits_apply_together() {
+        let mut settings = Settings::default();
+        Change::Blur(30).apply(&mut settings);
+        Change::Page(Page::Color).apply(&mut settings);
+        assert_eq!(settings.tint_opacity, 30);
+        assert_eq!(settings.background_color, None);
+        Change::Opacity(40).apply(&mut settings);
+        assert_eq!(settings.background_color, Some(BackgroundColor::default()));
+        assert_eq!(settings.background_opacity, 40);
+        assert_eq!(settings.tint_opacity, 30);
+        Change::Color(None).apply(&mut settings);
+        assert_eq!(settings.background_color, None);
+    }
+
+    #[test]
+    fn the_colour_page_is_taller_than_the_glass_one() {
+        assert_eq!(size(Page::Glass).0, theme::CUSTOMIZE_WIDTH);
+        assert!(size(Page::Color).1 > size(Page::Glass).1 || !GLASS);
+    }
+}

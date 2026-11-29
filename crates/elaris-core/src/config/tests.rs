@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
 use crate::address::SearchEngine;
-use crate::appearance::{AccentColor, Appearance, GlassStyle};
+use crate::appearance::{AccentColor, Appearance, BackgroundColor, GlassStyle};
 use crate::keybindings::Chord;
 use crate::permissions::{AutoplayPolicy, PermissionKind, PermissionState, PermissionStore};
 use crate::settings::{
@@ -721,6 +721,36 @@ fn glass_style_and_grain_default_round_trip_and_reject_bad_values() {
     let invalid = parse("[appearance]\nglass_style = 'clear'\ngrain = 101").unwrap();
     assert_eq!(invalid.settings.glass_style, GlassStyle::Liquid);
     assert_eq!(invalid.settings.grain, 40);
+    assert_eq!(invalid.issues.len(), 2);
+}
+
+#[test]
+fn background_color_round_trips_and_rejects_bad_values() {
+    let defaults = parse("").unwrap().settings;
+    assert_eq!(defaults.background_color, None);
+    assert_eq!(defaults.background_opacity, 85);
+
+    let path = std::env::temp_dir().join(format!(
+        "elaris-config-background-{}-{}.toml",
+        std::process::id(),
+        NEXT_TEMP_FILE.fetch_add(1, Ordering::Relaxed)
+    ));
+    fs::write(&path, DEFAULT_CONFIG).expect("write initial config");
+    let color = BackgroundColor::from_hex("#3355cc");
+    write_change(&path, &SettingsChange::BackgroundColor(color)).unwrap();
+    write_change(&path, &SettingsChange::BackgroundOpacity(40)).unwrap();
+    let loaded = load_or_create(&path).expect("reload changed config");
+    assert_eq!(loaded.settings.background_color, color);
+    assert_eq!(loaded.settings.background_opacity, 40);
+    write_change(&path, &SettingsChange::BackgroundColor(None)).unwrap();
+    let reset = load_or_create(&path).expect("reload reset config");
+    assert_eq!(reset.settings.background_color, None);
+    fs::remove_file(path).expect("remove background config");
+
+    let invalid =
+        parse("[appearance]\nbackground_color = 'blue'\nbackground_opacity = 101").unwrap();
+    assert_eq!(invalid.settings.background_color, None);
+    assert_eq!(invalid.settings.background_opacity, 85);
     assert_eq!(invalid.issues.len(), 2);
 }
 

@@ -5,6 +5,7 @@
 
 mod bookmarks;
 pub(crate) mod components;
+pub(crate) mod customize;
 mod downloads;
 mod find;
 pub(crate) mod form_picker;
@@ -66,13 +67,8 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     if state.is_mini() {
         return mini::view(state, cx);
     }
-    let dark = state.settings.appearance.is_dark(cx.system_dark());
-    let theme = theme::palette(
-        dark,
-        state.settings.glass_enabled,
-        state.settings.tint_opacity,
-        state.settings.accent_color,
-    );
+    let theme = theme::for_settings(&state.settings, cx.system_dark());
+    let dark = theme.dark;
     if state.settings.reduce_motion {
         cx.reduced_motion(true);
     }
@@ -88,11 +84,14 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     let fullscreen = state.browser.fullscreen_tab().is_some();
     let horizontal = state.horizontal_tabs();
     #[cfg(elaris_ui = "macos")]
-    cx.set_titlebar(theme::native_titlebar(if horizontal {
-        theme::HORIZONTAL_STRIP_HEIGHT
-    } else {
-        theme::HEADER_HEIGHT
-    }));
+    cx.set_titlebar(theme::native_titlebar(
+        if horizontal {
+            theme::HORIZONTAL_STRIP_HEIGHT
+        } else {
+            theme::HEADER_HEIGHT
+        },
+        sidebar::peek_controls_inset(state),
+    ));
     let window_size = cx
         .layout_size("window")
         .unwrap_or([WINDOW_MIN_SIZE.0, WINDOW_MIN_SIZE.1]);
@@ -165,6 +164,10 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     overlays.extend(tab_preview::view(state, cx, &theme, reduced_motion));
     viewport::menu::view(state, &theme, &mut overlays, window_size[1]);
     sidebar::tabs::context_menu(state, &theme, &mut overlays, window_size[1]);
+    #[cfg(elaris_ui = "macos")]
+    customize::screen_anchor(state, &mut overlays, window_size);
+    #[cfg(not(elaris_ui = "macos"))]
+    customize::view(state, &theme, &mut overlays, window_size, reduced_motion);
     sidebar::header::history_menu(state, &theme, &mut overlays, window_size[1]);
     #[cfg(elaris_ui = "linux")]
     if !horizontal && state.titlebar.reveals_on_hover() {
@@ -220,16 +223,28 @@ fn window_surface(
         .h_full()
         .fill(theme.window);
     if state.settings.glass_enabled {
-        window = window
-            .system_material(glass_material(state.settings.glass_style))
-            .child(
+        window = window.system_material(glass_material(state.settings.glass_style));
+        if theme::frosts(&state.settings) {
+            // Frost thickens the glass as its tint rises: clear Liquid Glass at none, nearly
+            // opaque and heavily blurred at full.
+            window = window.child(
                 rune::el()
-                    .key("window-tint")
+                    .key("window-frost")
                     .absolute(0.0, 0.0)
                     .w_full()
                     .h_full()
-                    .fill(theme.window),
+                    .opacity(f32::from(state.settings.tint_opacity) / 100.0)
+                    .system_material(SystemMaterial::Popover),
             );
+        }
+        window = window.child(
+            rune::el()
+                .key("window-tint")
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .fill(theme.window),
+        );
     }
     if state.settings.grain_enabled {
         window = window.child(components::grain::layer(

@@ -204,6 +204,15 @@ pub(crate) fn context_menu(
                 }),
         )
         .item(
+            MenuItem::new("Customize…")
+                .icon(&icons::PALETTE)
+                .on_select_tx(move |state: &mut AppState, tx: &mut Tx| {
+                    state.dismiss_context_menu();
+                    state.open_customize([point.x, point.y]);
+                    tx.animated();
+                }),
+        )
+        .item(
             MenuItem::new("Settings")
                 .animated(&animated_icon::SETTINGS)
                 .on_select_tx(|state: &mut AppState, tx: &mut Tx| {

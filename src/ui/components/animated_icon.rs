@@ -295,42 +295,6 @@ pub(crate) static DOWNLOAD: AnimatedIcon = AnimatedIcon::new(
     Duration::from_millis(500),
 );
 
-/// The theme glyphs turn once as the appearance changes. The system half-disc and the sun turn a
-/// full or symmetrical turn, so each ends in its rest pose; the moon rocks and settles.
-static SYSTEM_MOTION: Icon = Icon {
-    name: "system-motion",
-    view: 16.0,
-    body: r#"<g><animateTransform attributeName="transform" type="rotate" values="0 8 8;360 8 8" keyTimes="0;1" calcMode="spline" keySplines="0.4 0 0.2 1" dur="0.5s"/><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.25"/><path d="M8 2.5A5.5 5.5 0 0 1 8 13.5Z" fill="currentColor"/></g>"#,
-};
-
-static LIGHT_MOTION: Icon = Icon {
-    name: "light-motion",
-    view: 16.0,
-    body: r#"<g><animateTransform attributeName="transform" type="rotate" values="0 8 8;45 8 8" keyTimes="0;1" calcMode="spline" keySplines="0.4 0 0.2 1" dur="0.5s"/><circle cx="8" cy="8" r="2.75" fill="none" stroke="currentColor" stroke-width="1.25"/><path d="M8 1.75V3.25M8 12.75V14.25M1.75 8H3.25M12.75 8H14.25M3.6 3.6L4.65 4.65M11.35 11.35L12.4 12.4M3.6 12.4L4.65 11.35M11.35 4.65L12.4 3.6" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></g>"#,
-};
-
-static DARK_MOTION: Icon = Icon {
-    name: "dark-motion",
-    view: 16.0,
-    body: r#"<g><animateTransform attributeName="transform" type="rotate" values="0 8 8;-18 8 8;0 8 8" keyTimes="0;0.5;1" calcMode="spline" keySplines="0.4 0 0.2 1;0.4 0 0.2 1" dur="0.5s"/><path d="M13 9.6A5.25 5.25 0 1 1 6.4 3A4.25 4.25 0 0 0 13 9.6Z" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></g>"#,
-};
-
-pub(crate) static SYSTEM: AnimatedIcon = AnimatedIcon::new(
-    &crate::ui::icons::SYSTEM,
-    &SYSTEM_MOTION,
-    Duration::from_millis(500),
-);
-pub(crate) static LIGHT: AnimatedIcon = AnimatedIcon::new(
-    &crate::ui::icons::LIGHT,
-    &LIGHT_MOTION,
-    Duration::from_millis(500),
-);
-pub(crate) static DARK: AnimatedIcon = AnimatedIcon::new(
-    &crate::ui::icons::DARK,
-    &DARK_MOTION,
-    Duration::from_millis(500),
-);
-
 /// The heart beats twice-over: it swells, dips and settles. The motion glyph is drawn about the
 /// heart's centre (8, 8) by translating the group to the centre and the path back out.
 static HEART_REST: Icon = Icon {
@@ -486,9 +450,6 @@ mod tests {
             &BACK_MOTION,
             &FORWARD_MOTION,
             &DOWNLOAD_MOTION,
-            &SYSTEM_MOTION,
-            &LIGHT_MOTION,
-            &DARK_MOTION,
             &HEART_MOTION,
             &CLOSE_MOTION,
             &CLOSE_OTHERS_MOTION,

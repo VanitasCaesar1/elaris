@@ -574,7 +574,7 @@ fn traffic_light_placeholders_follow_the_native_titlebar_position() {
     ] {
         window.update(|state, _| state.set_tab_layout(layout));
         settle(&mut window);
-        let (_, native_y) = theme::native_titlebar(height)
+        let (_, native_y) = theme::native_titlebar(height, 0.0)
             .traffic_lights_origin()
             .unwrap();
         assert_eq!(rect(&window, "window-controls")[1], native_y);

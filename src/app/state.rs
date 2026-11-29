@@ -78,6 +78,8 @@ pub(crate) struct AppState {
     pub(crate) site_permissions_open: bool,
     /// Rune-space bounds of the URL-bar control, used as AppKit's popover anchor.
     pub(crate) site_controls_anchor: Option<[f32; 4]>,
+    /// The Customize popover, while open.
+    pub(crate) customize: Option<crate::ui::customize::Customize>,
     /// The page currently shown inside the site controls popover.
     pub(crate) site_controls_page: crate::site_controls::SiteControlsPage,
     /// Layout bounds for each Rune permission row, in `PermissionKind::index()` order.

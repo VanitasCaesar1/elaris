@@ -379,6 +379,53 @@ impl super::AppState {
         self.save_setting(SettingsChange::TintOpacity(opacity));
     }
 
+    /// Opens the Customize popover beside the sidebar, or where a context menu was when there's
+    /// no sidebar to sit beside.
+    pub(crate) fn open_customize(&mut self, point: [f32; 2]) {
+        use crate::ui::customize::{Customize, Origin, Page};
+        let origin = if self.horizontal_tabs() || self.sidebar.collapsed {
+            Origin::Point(point)
+        } else {
+            Origin::Sidebar
+        };
+        self.customize = Some(Customize {
+            origin,
+            page: Page::default(),
+            screen_anchor: None,
+        });
+        #[cfg(elaris_ui = "macos")]
+        crate::platform::macos::customize::claim(self.window_id);
+    }
+
+    /// Applies and saves an edit from the Customize popover.
+    pub(crate) fn apply_customize(&mut self, change: crate::ui::customize::Change) {
+        if let crate::ui::customize::Change::Page(page) = change
+            && let Some(open) = &mut self.customize
+        {
+            open.page = page;
+        }
+        // Only these settings change here: compare them, not a clone of every setting, as a
+        // drag sends an edit each frame.
+        let watched = |settings: &elaris_core::settings::Settings| {
+            (
+                settings.background_color,
+                settings.background_opacity,
+                settings.tint_opacity,
+            )
+        };
+        let before = watched(&self.settings);
+        change.apply(&mut self.settings);
+        let after = watched(&self.settings);
+        let changes = [
+            (before.0 != after.0).then_some(SettingsChange::BackgroundColor(after.0)),
+            (before.1 != after.1).then_some(SettingsChange::BackgroundOpacity(after.1)),
+            (before.2 != after.2).then_some(SettingsChange::TintOpacity(after.2)),
+        ];
+        for change in changes.into_iter().flatten() {
+            self.save_setting(change);
+        }
+    }
+
     pub(crate) fn set_grain_enabled(&mut self, enabled: bool) {
         if self.settings.grain_enabled == enabled {
             return;

@@ -592,7 +592,11 @@ fn a_collapsed_sidebar_floats_over_the_page_while_the_pointer_is_on_its_edge() {
     let mut runtime = peeking_runtime(state);
 
     let panel = element_rect(&runtime, "sidebar-peek").expect("the sidebar floats in");
-    assert_eq!([panel[0], panel[1]], [0.0, crate::ui::theme::HEADER_HEIGHT]);
+    let inset = crate::ui::theme::SIDEBAR_PEEK_INSET;
+    assert_eq!(
+        [panel[0], panel[1]],
+        [inset, crate::ui::theme::HEADER_HEIGHT + inset]
+    );
     let row_rect = element_rect(&runtime, &row).expect("its tabs float with it");
     assert!(row_rect[0] >= panel[0] && row_rect[0] + row_rect[2] <= panel[0] + panel[2]);
 
@@ -627,16 +631,12 @@ fn a_floating_sidebar_stays_while_something_it_opened_is_open() {
 }
 
 #[test]
-fn clicking_a_floating_sidebar_promotes_it_into_the_open_sidebar() {
+fn clicking_a_floating_sidebar_snaps_it_into_the_open_sidebar() {
     let mut state = AppState::new(Some("one.example"));
     state.sidebar.collapsed = true;
     state.settings.collapsed_toolbar = false;
     let mut runtime = peeking_runtime(state);
     assert!(element_rect(&runtime, "sidebar-peek").is_some());
-    let source = runtime
-        .presented("sidebar-peek")
-        .expect("the floating sidebar is presented")
-        .0;
     let toggle = element_rect(&runtime, "toggle-sidebar").expect("the floating toggle is shown");
     let (x, y) = (toggle[0] + toggle[2] / 2.0, toggle[1] + toggle[3] / 2.0);
 
@@ -648,29 +648,27 @@ fn clicking_a_floating_sidebar_promotes_it_into_the_open_sidebar() {
 
     assert!(!runtime.state.sidebar.collapsed);
     assert!(element_rect(&runtime, "sidebar-peek").is_none());
-    let handovers = runtime.matched_handovers();
-    assert!(
-        handovers.iter().any(|handover| {
-            handover.from.contains("sidebar-peek") && handover.to.contains("sidebar-surface")
-        }),
-        "the floating panel hands off to the pinned sidebar: {handovers:?}"
-    );
-    let start = runtime
+    let target_y = crate::ui::theme::HEADER_HEIGHT;
+    let opened = runtime
         .presented("sidebar-surface")
         .expect("the pinned surface is presented")
         .0;
-    let target_y = crate::ui::theme::HEADER_HEIGHT;
-    assert!(start[1] >= source[1] && start[1] < target_y);
+    assert_eq!(opened[1], target_y, "the pinned surface opens in place");
+    let sidebar_width = runtime
+        .presented("sidebar")
+        .expect("the sidebar is presented")
+        .0[2];
+    assert_eq!(
+        sidebar_width, runtime.state.sidebar.width,
+        "the sidebar opens fully"
+    );
 
     runtime.frame(0.1);
-    let moving = runtime
+    let settled = runtime
         .presented("sidebar-surface")
-        .expect("the matched sidebar surface keeps drawing");
-    assert!(
-        moving.0[1] > start[1] && moving.0[1] < target_y,
-        "the surface is still morphing: {start:?} -> {:?} -> y={target_y}",
-        moving.0
-    );
+        .expect("the pinned surface remains presented")
+        .0;
+    assert_eq!(settled[1], target_y, "the sidebar does not keep moving");
 }
 
 #[test]
@@ -709,7 +707,11 @@ fn a_hidden_sidebar_can_take_the_toolbar_along() {
     let runtime = peeking_runtime(state);
 
     let panel = element_rect(&runtime, "sidebar-peek").expect("the sidebar floats in");
-    assert_eq!([panel[0], panel[1], panel[3]], [0.0, 0.0, 640.0]);
+    let inset = crate::ui::theme::SIDEBAR_PEEK_INSET;
+    assert_eq!(
+        [panel[0], panel[1], panel[3]],
+        [inset, inset, 640.0 - 2.0 * inset]
+    );
     assert!(
         element_rect(&runtime, "header").is_none(),
         "no toolbar over the page"
@@ -736,9 +738,12 @@ fn a_floating_toolbar_reserves_the_native_traffic_light_slot() {
     }
 
     let controls = element_rect(&runtime, "window-controls").expect("traffic-light placeholders");
-    let (_, native_y) = crate::ui::theme::native_titlebar(crate::ui::theme::HEADER_HEIGHT)
-        .traffic_lights_origin()
-        .expect("the macOS titlebar places its traffic lights");
+    let (_, native_y) = crate::ui::theme::native_titlebar(
+        crate::ui::theme::HEADER_HEIGHT,
+        crate::ui::theme::SIDEBAR_PEEK_INSET,
+    )
+    .traffic_lights_origin()
+    .expect("the macOS titlebar places its traffic lights");
     assert_eq!(
         controls[1],
         native_y,

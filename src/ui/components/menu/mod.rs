@@ -36,7 +36,10 @@ pub(crate) use highlight::poll as poll_highlight;
 pub(crate) use item::MenuItem;
 pub(crate) use native::{enabled as native_menus, present as present_native};
 pub(crate) use popover::Popover;
-use surface::{Anchored, dismissal, reveal, surface};
+use surface::Anchored;
+#[cfg(not(elaris_ui = "macos"))]
+pub(crate) use surface::origin;
+pub(crate) use surface::{dismissal, reveal, surface};
 
 /// Applies a stored handler to a row or panel. Keeps the state type out of [`Menu`] and
 /// [`MenuItem`], which take closures over any state.

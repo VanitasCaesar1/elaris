@@ -2,6 +2,7 @@
 
 //! The shared omnibox editor and results, hosted by the active tab layout.
 
+use crate::ui::components::frosted::Frosted;
 use crate::ui::components::menu::{Menu, MenuItem};
 use rune::tok::type_;
 use rune::{Cx, El, ScrollSpec, Transition, Tx, col, el, icon, row, text, text_input};
@@ -27,39 +28,33 @@ pub(crate) fn view(
         .key("omnibox-input-row")
         .w_full()
         .h(theme::OMNIBOX_INPUT_HEIGHT)
-        .px(theme::FIELD_PADDING + 4.0)
+        .px(theme::ROW_PADDING)
         .gap(theme::ROW_GAP + 4.0)
         .center_y()
         .child(leading(state, theme, reduced_motion, overlays))
         .child(editor(state, &suggestions, theme));
 
+    let bookmarks = state.omnibox.scope == Scope::Bookmarks;
+    // Only something worth saying takes a line under the input; the keys speak for themselves.
+    let status = match suggestions.len() {
+        0 if bookmarks => Some("No matching bookmarks"),
+        0 => state.address_error.as_deref(),
+        _ => None,
+    }
+    .map(|message| {
+        row()
+            .key("omnibox-status")
+            .w_full()
+            .h(theme::OMNIBOX_ROW_HEIGHT)
+            .px(theme::ROW_PADDING)
+            .center_y()
+            .child(text(message).font(type_::LABEL).color(theme.text_muted))
+    });
     let available =
         (height - theme::OMNIBOX_TOP_OFFSET - theme::FIELD_PADDING).min(theme::OMNIBOX_MAX_HEIGHT);
-    let results_limit = available - theme::OMNIBOX_INPUT_HEIGHT - theme::OMNIBOX_FOOTER_HEIGHT;
+    let results_limit = available - theme::OMNIBOX_INPUT_HEIGHT - 2.0 * theme::OMNIBOX_PADDING;
     let results = results(state, &suggestions, theme, results_limit);
-    let bookmarks = state.omnibox.scope == Scope::Bookmarks;
-    let hints = match suggestions.len() {
-        0 if bookmarks => "No matching bookmarks     ⇥  Search     Esc  Close",
-        0 => state
-            .address_error
-            .as_deref()
-            .unwrap_or("⇥  Bookmarks     Esc  Close"),
-        _ if bookmarks => "↑↓  Navigate     ↵  Open     ⇥  Search     Esc  Close",
-        // Tab accepts a completion rather than switching to bookmarks.
-        _ if state.omnibox.completion().is_some() => {
-            "↑↓  Navigate     ↵  Open     ⇥  Complete     Esc  Close"
-        }
-        1 if state.omnibox.armed() => "↵  Open     ⇥  Bookmarks     Esc  Close",
-        _ => "↑↓  Navigate     ↵  Open     ⇥  Bookmarks     Esc  Close",
-    };
-    let footer = row()
-        .key("omnibox-hints")
-        .w_full()
-        .h(theme::OMNIBOX_FOOTER_HEIGHT)
-        .px(theme::FIELD_PADDING + 4.0)
-        .center_y()
-        .justify_end()
-        .child(text(hints).font(type_::LABEL).color(theme.text_muted));
+    let glass = state.settings.glass_enabled;
 
     let panel = col()
         .key("omnibox-panel")
@@ -67,7 +62,9 @@ pub(crate) fn view(
         .max_w(theme::OMNIBOX_WIDTH)
         .radius(theme::OMNIBOX_RADIUS)
         .continuous_corners()
+        .padding(theme::OMNIBOX_PADDING)
         .fill(theme.overlay_panel)
+        .frosted(glass, theme.overlay_glass, theme::OMNIBOX_BACKDROP_BLUR)
         .border(theme::OMNIBOX_BORDER_WIDTH, theme.overlay_border)
         .shadow(
             theme::OMNIBOX_SHADOW_Y,
@@ -94,7 +91,7 @@ pub(crate) fn view(
         .transition(Transition::none())
         .child(input)
         .child(results)
-        .child(footer);
+        .children(status);
 
     Some(
         col()
@@ -203,11 +200,6 @@ fn results(state: &AppState, suggestions: &[Suggestion], theme: &Theme, results_
         .key("omnibox-results")
         .w_full()
         .max_h(results_limit.max(0.0))
-        .px(if state.toolbar_address_bar() {
-            0.0
-        } else {
-            theme::ROW_PADDING
-        })
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
@@ -265,7 +257,7 @@ fn results(state: &AppState, suggestions: &[Suggestion], theme: &Theme, results_
             "omnibox-result-highlight",
             y,
             height,
-            theme::ROW_RADIUS,
+            theme::OMNIBOX_ROW_RADIUS,
             theme,
             state.sidebar.hover.reduced.get(),
         ));
@@ -336,10 +328,15 @@ pub(in crate::ui) fn address_bar(
                     .key("address-suggestions")
                     .absolute(x, top)
                     .w(width)
-                    .padding(theme::ROW_PADDING)
-                    .radius(theme::FIELD_RADIUS)
+                    .padding(theme::OMNIBOX_PADDING)
+                    .radius(theme::OMNIBOX_RADIUS)
                     .continuous_corners()
                     .fill(theme.overlay_panel)
+                    .frosted(
+                        state.settings.glass_enabled,
+                        theme.overlay_glass,
+                        theme::OMNIBOX_BACKDROP_BLUR,
+                    )
                     .border(theme::OMNIBOX_BORDER_WIDTH, theme.overlay_border)
                     .shadow(
                         theme::OMNIBOX_SHADOW_Y,
@@ -356,7 +353,7 @@ pub(in crate::ui) fn address_bar(
                         state,
                         &suggestions,
                         theme,
-                        available - 2.0 * theme::ROW_PADDING,
+                        available - 2.0 * theme::OMNIBOX_PADDING,
                     ));
                 overlays.push(if let Some(error) = &state.address_error {
                     panel.child(
@@ -507,7 +504,7 @@ fn result_row(
         .px(theme::ROW_PADDING)
         .gap(theme::ROW_GAP)
         .center_y()
-        .radius(theme::ROW_RADIUS)
+        .radius(theme::OMNIBOX_ROW_RADIUS)
         .continuous_corners()
         .label(if suggestion.detail.is_empty() {
             suggestion.title.clone()
@@ -528,13 +525,7 @@ fn result_row(
             state.choose_suggestion(choice.clone(), tx);
         });
     row = row
-        .child(
-            el().size(theme::CLOSE_BUTTON, theme::CLOSE_BUTTON)
-                .center()
-                .radius(theme::ICON_BUTTON_RADIUS)
-                .fill(theme.hover)
-                .child(glyph),
-        )
+        .child(el().size(theme::ICON, theme::ICON).center().child(glyph))
         .child(
             text(&suggestion.title)
                 .font(type_::BODY)
