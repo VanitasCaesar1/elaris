@@ -78,6 +78,39 @@ fn input_goes_only_to_the_active_tab_in_device_pixels() {
 }
 
 #[test]
+fn mouse_side_buttons_reach_the_page_for_ladybird_to_traverse() {
+    use elaris::ladybird::button;
+
+    let (mut browser, fake) = ready();
+    let tab = browser.open_tab("example.com").unwrap();
+    browser.poll();
+    sent(&fake);
+
+    for (side, bit) in [
+        (PointerButton::Back, button::BACKWARD),
+        (PointerButton::Forward, button::FORWARD),
+    ] {
+        for kind in [MouseKind::Down, MouseKind::Up] {
+            browser.drag_pointer(kind, [1.0, 2.0], side, Mods::default(), 1);
+        }
+        let sent = sent(&fake);
+        let [
+            Command::View(down_tab, ViewCommand::Mouse(down)),
+            Command::View(up_tab, ViewCommand::Mouse(up)),
+        ] = sent.as_slice()
+        else {
+            panic!("{side:?} sent {sent:?}");
+        };
+        assert_eq!((*down_tab, *up_tab), (tab, tab));
+        assert_eq!(
+            (down.kind, down.button, down.buttons),
+            (MouseKind::Down, bit, bit)
+        );
+        assert_eq!((up.kind, up.button, up.buttons), (MouseKind::Up, bit, 0));
+    }
+}
+
+#[test]
 fn moves_tabs_in_both_directions_without_replacing_their_pages() {
     let (mut browser, fake) = connected();
     let [a, b, c, d] = ["a.example", "b.example", "c.example", "d.example"]

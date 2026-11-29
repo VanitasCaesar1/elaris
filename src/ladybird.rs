@@ -338,6 +338,10 @@ pub mod button {
     pub const PRIMARY: i32 = 1;
     pub const SECONDARY: i32 = 2;
     pub const MIDDLE: i32 = 4;
+    /// A mouse's back and forward buttons: Ladybird traverses history on their release unless
+    /// the page cancels it.
+    pub const BACKWARD: i32 = 8;
+    pub const FORWARD: i32 = 16;
 }
 
 /// Modifier bit flags, as the C ABI defines them. `SUPER` is Command on macOS.

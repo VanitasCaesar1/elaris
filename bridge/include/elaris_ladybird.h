@@ -208,6 +208,10 @@ typedef enum {
 #define ELARIS_LADYBIRD_BUTTON_PRIMARY 1
 #define ELARIS_LADYBIRD_BUTTON_SECONDARY 2
 #define ELARIS_LADYBIRD_BUTTON_MIDDLE 4
+/* A mouse's back and forward buttons. Releasing one traverses the view's history unless the page
+ * cancels the mouseup, as in Ladybird's own views. */
+#define ELARIS_LADYBIRD_BUTTON_BACKWARD 8
+#define ELARIS_LADYBIRD_BUTTON_FORWARD 16
 
 /* Bit flags for modifiers. SUPER is Command on macOS. */
 #define ELARIS_LADYBIRD_MOD_ALT 1

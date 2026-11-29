@@ -144,7 +144,11 @@ pub(super) fn page(
         .focusable(true)
         .no_focus_ring()
         .label("Web page")
-        .pointer_buttons([PointerButton::Middle])
+        .pointer_buttons([
+            PointerButton::Middle,
+            PointerButton::Back,
+            PointerButton::Forward,
+        ])
         .on_secondary_press_local(move |state: &mut AppState, p, tx| {
             let Some(id) = id else { return };
             state.activate(id);
@@ -174,6 +178,8 @@ pub(super) fn page(
                 }
                 tx.focus(pane_key(side), false);
             }
+            // A mouse's back and forward buttons reach the page like any other, and Ladybird
+            // traverses history on their release unless the page cancels it.
             if !internal {
                 state.browser.drag_pointer(
                     mouse_kind(drag.phase, drag.cancelled()),
