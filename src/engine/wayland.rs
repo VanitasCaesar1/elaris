@@ -171,6 +171,7 @@ struct Held {
 /// The buffer on screen, and how its frame lies in it.
 struct Current {
     key: BufferKey,
+    serial: u64,
     buffer: WlBuffer,
     size: [u32; 2],
     scale: f64,
@@ -317,6 +318,7 @@ impl PageSurface {
         held.newest = frame.serial;
         let current = Current {
             key: frame.key,
+            serial: frame.serial,
             buffer: wl_buffer.clone(),
             size: [frame.width, frame.height],
             scale: frame.scale,
@@ -362,8 +364,8 @@ impl PageSurface {
 
     /// Cuts the frame on screen to the page's new place and commits it, for Rune's window commit
     /// to apply (`WaylandSurface::on_resize`). Hyprland applies a viewport only together with a
-    /// buffer, so this attaches the frame again; the compositor holds it already, so it releases
-    /// nothing.
+    /// buffer, so this attaches the frame again. Rune unmaps a page it stops showing, so a page
+    /// shown again gets its last frame back here, instead of nothing until the next paint.
     fn resize(&self, place: (i32, i32)) {
         let mut held = self
             .page
@@ -371,10 +373,10 @@ impl PageSurface {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         held.place = Some(place);
-        if let Some(current) = &held.current
-            && held.buffers.contains_key(&current.key)
-        {
-            self.show(current, Some(place));
+        if let Some(current) = held.current.take() {
+            self.show(&current, Some(place));
+            held.buffers.entry(current.key).or_insert(current.serial);
+            held.current = Some(current);
         }
         self.surface.commit();
         drop(held);
@@ -383,15 +385,16 @@ impl PageSurface {
         }
     }
 
-    /// Lets go of the buffers the compositor no longer holds.
+    /// Lets go of the buffers the compositor no longer holds, but the last one shown.
     fn forget_unheld(&self, buffers: &mut HashMap<BufferKey, Arc<Buffer>>) {
         let held = self
             .page
             .held
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
+        let current = held.current.as_ref().map(|current| current.key);
         buffers.retain(|key, buffer| {
-            let keep = held.buffers.contains_key(key);
+            let keep = held.buffers.contains_key(key) || current == Some(*key);
             if !keep
                 && let Made::Ready(wl_buffer) =
                     &*buffer.made.lock().unwrap_or_else(PoisonError::into_inner)
