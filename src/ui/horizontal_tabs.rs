@@ -713,11 +713,7 @@ fn tab_view(state: &AppState, tab: &Tab, theme: &Theme) -> El {
         .checked(active)
         .focusable(true)
         .on_press_tx(move |state: &mut AppState, tx| {
-            state.activate(id);
-            tx.color_motion(theme::SELECTION_MOTION);
-            if state.browser.split.is_some() {
-                tx.focus(super::viewport::focus_key(&state.browser), false);
-            }
+            super::sidebar::tabs::activate_pressed(state, id, tx);
         })
         .on_middle_press(move |state: &mut AppState, _| state.close(id))
         .on_secondary_press(move |state: &mut AppState, press, _| {
