@@ -65,14 +65,21 @@ pub(crate) fn section(cx: &mut PageContext) -> El {
 
 /// The card, or the space it leaves while the share dialog's card stands in for it.
 fn preview(cx: &PageContext, card: &Card, fresh: &[&'static str]) -> El {
+    // As the Share button, which waits for an image being made.
+    let share: fn(&mut AppState) = |state| {
+        if !state.passport.exporting() {
+            state.open_passport_share();
+        }
+    };
     if cx.reduced_motion {
-        return card::card(card, CARD_WIDTH, fresh);
+        return card::card(card, CARD_WIDTH, fresh)
+            .cursor(rune::Cursor::Pointer)
+            .on_press(share);
     }
     if cx.state.passport.sharing {
         return el().size(CARD_WIDTH, CARD_WIDTH * card::ASPECT);
     }
-    let card = card::card(card, CARD_WIDTH, fresh);
-    tilt::tilting(&cx.state.passport.tilt, card, CARD_WIDTH).matched(MATCHED_CARD)
+    tilt::tilting(&cx.state.passport.tilt, card, CARD_WIDTH, fresh, share).matched(MATCHED_CARD)
 }
 
 /// What the card records, as label and value rows divided by hairlines.
