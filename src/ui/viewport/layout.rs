@@ -87,7 +87,10 @@ pub(crate) fn view(
             .h_full()
             .min_h(0.0)
             .fill(theme.page)
-            .radius(radius);
+            .radius(radius)
+            // A page replaces another at once, as in a tab switch. An animated update, such as
+            // the sidebar rows closing, must not fade the old pane out and the new one in.
+            .transition(rune::Transition::none());
         let surface = id
             .and_then(|id| state.browser.tab(id))
             .filter(|tab| !tab.is_internal())
