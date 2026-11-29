@@ -396,8 +396,14 @@ fn stamp_placement_is_deterministic_and_restrained() {
     for stamp in stamps::CATALOGUE {
         let placement = Placement::of(stamp.id);
         assert_eq!(placement, Placement::of(stamp.id));
-        assert!(placement.rotate.abs() <= 0.16);
-        assert!(placement.dx.abs() <= 4.0 && placement.dy.abs() <= 4.0);
+        let tilt = placement.rotate.abs();
+        assert!(
+            (card::MIN_TILT..=card::MAX_TILT).contains(&tilt),
+            "{}",
+            stamp.id
+        );
+        assert!(placement.dx.abs() <= card::MAX_NUDGE_X);
+        assert!(placement.dy.abs() <= card::MAX_NUDGE_Y);
     }
     assert_eq!(
         Placement::of(THE_ORBIT),

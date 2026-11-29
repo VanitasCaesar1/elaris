@@ -28,9 +28,11 @@ const ART_FOOT_CORNER: f32 = 10.0;
 const HORIZON_CORNER: f32 = 16.0;
 const NAME_GAP: f32 = 22.0;
 const DESIGNATION_GAP: f32 = 6.0;
-const STAMP: f32 = 84.0;
+const STAMP: f32 = 70.0;
 /// How far each stamp tucks under the one before, as stamps pressed by hand overlap.
-const STAMP_OVERLAP: f32 = 22.0;
+const STAMP_OVERLAP: f32 = 26.0;
+/// Earlier stamps' ink, a little faded beside the newest.
+const FADED_INK: f32 = 0.72;
 const FOOTER_GAP: f32 = 14.0;
 const PILL_HEIGHT: f32 = 24.0;
 const PILL_CORNER: f32 = 6.0;
@@ -181,7 +183,9 @@ fn stamps(card: &Card, style: &PassportStyle, k: f32, fresh: &[&str]) -> El {
     for (index, held) in card.featured().iter().enumerate() {
         let definition = held.definition;
         let placement = held.placement;
+        let newest = index + 1 == card.featured().len();
         let mut stamp = stamp(definition, size, None)
+            .opacity(if newest { 1.0 } else { FADED_INK })
             .rotate(placement.rotate)
             .offset(
                 (placement.dx - STAMP_OVERLAP * index as f32) * k,

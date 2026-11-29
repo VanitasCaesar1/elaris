@@ -55,8 +55,13 @@ pub struct Placement {
     pub dy: f32,
 }
 
-const MAX_TILT: f32 = 0.16;
-const MAX_NUDGE: f32 = 4.0;
+/// Every stamp leans at least this far, and at most [`MAX_TILT`], either way: a hand-pressed stamp is
+/// never straight.
+pub const MIN_TILT: f32 = 0.12;
+pub const MAX_TILT: f32 = 0.38;
+pub const MAX_NUDGE_X: f32 = 3.0;
+/// Stamps sit at uneven heights, as successive impressions do.
+pub const MAX_NUDGE_Y: f32 = 7.0;
 
 impl Placement {
     pub fn of(id: &str) -> Self {
@@ -67,9 +72,12 @@ impl Placement {
         // Three independent values in -1..=1 from the hash's bits.
         let unit = |shift: u32| ((hash >> shift) & 0xffff) as f32 / 32_767.5 - 1.0;
         Self {
-            rotate: unit(0) * MAX_TILT,
-            dx: unit(16) * MAX_NUDGE,
-            dy: unit(32) * MAX_NUDGE,
+            rotate: {
+                let lean = unit(0);
+                lean.signum() * (MIN_TILT + lean.abs() * (MAX_TILT - MIN_TILT))
+            },
+            dx: unit(16) * MAX_NUDGE_X,
+            dy: unit(32) * MAX_NUDGE_Y,
         }
     }
 }
