@@ -26,6 +26,10 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let native_preview_changed = crate::platform::macos::drag_overlay::poll(state, tx);
     #[cfg(not(target_os = "macos"))]
     let native_preview_changed = false;
+    #[cfg(elaris_ui = "macos")]
+    let customize_changed = crate::platform::macos::customize::poll(state);
+    #[cfg(not(elaris_ui = "macos"))]
+    let customize_changed = false;
     super::super::detach::poll(state, tx);
     let focused = tx.focused() == Some(crate::ui::viewport::page_focus_key(&state.browser));
     let focus_changed = state.browser.set_viewport_focus(focused);
@@ -58,7 +62,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     // Wayland subsurfaces are rectangular. Opaque chrome hides their pixels outside Rune's
     // rounded cutout. With translucent chrome those pixels would show through the corners.
     let rounded_pages = state.browser.fullscreen_tab().is_none() && state.page_radius() > 0.0;
-    let translucent_chrome = state.settings.glass_enabled && state.settings.tint_opacity < 100;
+    let translucent_chrome = crate::ui::theme::window_alpha(&state.settings) < 1.0;
     state.browser.set_hosted_pages_allowed(
         cfg!(target_os = "macos") || !rounded_pages || !translucent_chrome,
     );
@@ -123,6 +127,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let changed = deactivated_drag
         || mini_changed
         || native_preview_changed
+        || customize_changed
         || incoming_drag
         || transferred
         || polled.changed

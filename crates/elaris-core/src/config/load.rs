@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use toml_edit::{DocumentMut, Item};
 
 use crate::address::{CustomSearchEngine, SearchEngine};
-use crate::appearance::{AccentColor, Appearance, GlassStyle};
+use crate::appearance::{AccentColor, Appearance, BackgroundColor, GlassStyle};
 use crate::keybindings::{Chord, KeyBindings};
 use crate::permissions::{AutoplayPolicy, PermissionKind, PermissionState, PermissionStore};
 use crate::settings::{
@@ -195,6 +195,27 @@ pub fn parse(contents: &str) -> Result<ConfigLoad, String> {
         } else {
             issues.push(format!(
                 "Invalid value for [appearance].tint_opacity: {value}; expected 0 through 100"
+            ));
+        }
+    }
+    if let Some(value) = string_value(&document, "appearance", "background_color", &mut issues) {
+        settings.background_color = if value == "default" {
+            None
+        } else {
+            BackgroundColor::from_hex(&value).or_else(|| {
+                issues.push(format!(
+                    "Invalid value for [appearance].background_color: {value:?}; expected default or #rrggbb"
+                ));
+                defaults.background_color
+            })
+        };
+    }
+    if let Some(value) = integer_value(&document, "appearance", "background_opacity", &mut issues) {
+        if (0..=100).contains(&value) {
+            settings.background_opacity = value as u8;
+        } else {
+            issues.push(format!(
+                "Invalid value for [appearance].background_opacity: {value}; expected 0 through 100"
             ));
         }
     }

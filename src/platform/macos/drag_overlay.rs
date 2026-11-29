@@ -62,12 +62,7 @@ fn view(preview: &Option<Preview>, cx: &mut Cx<Option<Preview>>) -> El {
         return rune::el();
     };
     let settings = &preview.settings;
-    let palette = theme::palette(
-        settings.appearance.is_dark(cx.system_dark()),
-        settings.glass_enabled,
-        settings.tint_opacity,
-        settings.accent_color,
-    );
+    let palette = theme::for_settings(settings, cx.system_dark());
     crate::ui::floating_drag_preview(&preview.appearance, preview.visual, &palette, true)
 }
 

@@ -35,6 +35,12 @@ impl Browser {
         self.send_color_scheme();
     }
 
+    /// Whether the interface drew dark last, once it has drawn.
+    #[cfg(elaris_ui = "macos")]
+    pub(crate) fn interface_dark(&self) -> Option<bool> {
+        self.window.dark.get()
+    }
+
     pub(crate) fn set_viewport(&mut self, size: [f32; 2]) {
         self.window.viewport = size;
     }

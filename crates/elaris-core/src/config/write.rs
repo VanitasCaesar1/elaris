@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use toml_edit::{DocumentMut, Item, Table, Value};
 
 use crate::address::CustomSearchEngine;
-use crate::appearance::Appearance;
+use crate::appearance::{Appearance, BackgroundColor};
 use crate::keybindings::KeyBindings;
 use crate::permissions::{AutoplayPolicy, PermissionKind, PermissionState, PermissionStore};
 use crate::settings::{DownloadDirectory, SettingsChange, StartupMode};
@@ -201,6 +201,14 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
             ("appearance", "glass_style", value.config_key().to_owned())
         }
         SettingsChange::TintOpacity(value) => ("appearance", "tint_opacity", value.to_string()),
+        SettingsChange::BackgroundColor(value) => (
+            "appearance",
+            "background_color",
+            value.map_or_else(|| "default".to_owned(), BackgroundColor::hex),
+        ),
+        SettingsChange::BackgroundOpacity(value) => {
+            ("appearance", "background_opacity", value.to_string())
+        }
         SettingsChange::GrainEnabled(value) => ("appearance", "grain_enabled", value.to_string()),
         SettingsChange::Grain(value) => ("appearance", "grain", value.to_string()),
         SettingsChange::ForceDark(value) => ("pages", "force_dark", value.to_string()),
@@ -229,7 +237,10 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
         || key == "show_tab_markers"
     {
         Value::from(value == "true")
-    } else if matches!(key, "tint_opacity" | "grain" | "max_panes" | "zoom") {
+    } else if matches!(
+        key,
+        "tint_opacity" | "background_opacity" | "grain" | "max_panes" | "zoom"
+    ) {
         Value::from(
             value
                 .parse::<i64>()
