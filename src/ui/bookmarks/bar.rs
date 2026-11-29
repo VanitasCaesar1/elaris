@@ -87,6 +87,7 @@ pub(in crate::ui) fn bar(
                 Some(point),
                 window_height,
             )
+            .native()
             .on_close(|state: &mut AppState| state.bookmarks.bar_menu = None);
             if is_folder {
                 menu = menu.item(MenuItem::new("Open All").on_select(
@@ -132,6 +133,7 @@ pub(in crate::ui) fn bar(
                 Some(point),
                 window_height,
             )
+            .native()
             .on_close(|state: &mut AppState| state.bookmarks.bar_menu = None)
             .item(
                 MenuItem::new("Bookmark This Page").on_select_tx(|state: &mut AppState, tx| {
