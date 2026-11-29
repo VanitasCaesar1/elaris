@@ -107,6 +107,21 @@ class SetupTests(unittest.TestCase):
             self.assertIn("--no-modify-path", run.call_args.args)
             ensure.assert_called_once_with("stable")
 
+    def test_new_stamp_cannot_hide_an_old_executable(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(project, "ROOT", Path(temporary)):
+            with patch.dict(os.environ, {"CARGO_TARGET_DIR": "target", "ELARIS_CHANNEL": "alpha"}):
+                source = project.ROOT / "Cargo.toml"
+                executable = project._executable("release")
+                stamp = project._build_stamp(True, "release")
+                executable.parent.mkdir(parents=True)
+                for path, timestamp in [(executable, 10), (source, 20), (stamp, 30)]:
+                    path.write_text("alpha")
+                    os.utime(path, (timestamp, timestamp))
+
+                self.assertFalse(project._run_artifacts_are_current(True, "release"))
+                os.utime(executable, (25, 25))
+                self.assertTrue(project._run_artifacts_are_current(True, "release"))
+
     def test_build_and_launch_use_the_same_custom_target_directory(self):
         with patch.dict(os.environ, {"CARGO_TARGET_DIR": "alternate-target"}):
             self.assertEqual(project._executable("debug").parent, project.ROOT / "alternate-target" / "debug")

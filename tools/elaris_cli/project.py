@@ -88,7 +88,8 @@ def _build_stamp(ui_only: bool, profile: str) -> Path:
 def _run_artifacts_are_current(ui_only: bool, profile: str = "debug") -> bool:
     """Return whether a previous build's executable and (when enabled) bridge are current."""
     stamp = _build_stamp(ui_only, profile)
-    if not (_executable(profile).is_file() and stamp.is_file()):
+    executable = _executable(profile)
+    if not (executable.is_file() and stamp.is_file()):
         return False
     if stamp.read_text() != os.environ.get("ELARIS_CHANNEL", ""):
         return False
@@ -108,7 +109,7 @@ def _run_artifacts_are_current(ui_only: bool, profile: str = "debug") -> bool:
         inputs.extend((ROOT / "bridge" / "CMakeLists.txt", ROOT / "bridge" / "Peek.cmake"))
 
     newest_input = max((path.stat().st_mtime_ns for path in inputs if path.is_file()), default=0)
-    return stamp.stat().st_mtime_ns >= newest_input
+    return min(stamp.stat().st_mtime_ns, executable.stat().st_mtime_ns) >= newest_input
 
 
 def setup(args: argparse.Namespace) -> None:
