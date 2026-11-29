@@ -8,6 +8,7 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use elaris_core::config::{self, ConfigLoad};
+use elaris_core::passport::{Passport, PassportId};
 use elaris_core::paths::{Paths, display_path};
 use elaris_core::permissions::{PermissionKind, PermissionState};
 use elaris_core::settings::SettingsChange;
@@ -29,6 +30,7 @@ pub(crate) struct Storage {
     session: Mutex<Option<Vec<Session>>>,
     download_history: Mutex<Option<Vec<elaris_core::downloads::Download>>>,
     bookmarks: Mutex<Option<elaris_core::bookmarks::Bookmarks>>,
+    passport: Mutex<Option<LoadedPassport>>,
     config_load: Mutex<Option<Result<ConfigLoad, String>>>,
     commands: Sender<Command>,
     metrics: Arc<QueueMetrics>,
@@ -37,6 +39,13 @@ pub(crate) struct Storage {
     browsing_data_size: Arc<Mutex<Option<u64>>>,
     browsing_data_requested_at: Mutex<Option<std::time::Instant>>,
     browsing_data_measurement_pending: Arc<AtomicBool>,
+}
+
+/// The profile's Passport as launch found it.
+pub(crate) struct LoadedPassport {
+    pub(crate) passport: Passport,
+    /// False when the file is from a newer Elaris, which this one must not overwrite.
+    pub(crate) writable: bool,
 }
 
 pub(crate) enum ConfigEvent {
@@ -93,6 +102,7 @@ impl Storage {
                 Vec::new()
             });
         let bookmarks = load_bookmarks(&paths.bookmarks_file);
+        let passport = load_passport(&paths.passport_file);
         let worker = std::thread::Builder::new()
             .name("elaris-storage".to_owned())
             .spawn(move || {
@@ -111,6 +121,7 @@ impl Storage {
             session: Mutex::new(session),
             download_history: Mutex::new(Some(download_history)),
             bookmarks: Mutex::new(Some(bookmarks)),
+            passport: Mutex::new(Some(passport)),
             config_load: Mutex::new(config_load),
             commands: commands.clone(),
             metrics: Arc::clone(&metrics),
@@ -152,6 +163,17 @@ impl Storage {
         self.metrics
             .enqueue(&self.commands, Command::SaveBookmarks(encoded))
             .map_err(|_| "bookmarks storage worker has stopped".to_owned())
+    }
+
+    /// The Passport read or created at launch, once.
+    pub(crate) fn take_passport(&self) -> Option<LoadedPassport> {
+        self.passport.lock().expect("passport lock poisoned").take()
+    }
+
+    pub(crate) fn save_passport(&self, encoded: String) -> Result<(), String> {
+        self.metrics
+            .enqueue(&self.commands, Command::SavePassport(encoded))
+            .map_err(|_| "passport storage worker has stopped".to_owned())
     }
 
     pub(crate) fn take_sessions(&self) -> Option<Vec<Session>> {
@@ -341,4 +363,60 @@ fn load_bookmarks(path: &std::path::Path) -> elaris_core::bookmarks::Bookmarks {
         }
         elaris_core::bookmarks::Bookmarks::default()
     })
+}
+
+/// Reads the Passport, or creates and saves one on first launch. Nothing here stops the browser
+/// from starting: an unreadable file is kept aside and replaced, and a file from a newer Elaris is
+/// left untouched while this run uses a Passport it doesn't save.
+fn load_passport(path: &std::path::Path) -> LoadedPassport {
+    let create = || {
+        Passport::new(
+            PassportId::generate(),
+            elaris_core::passport::now(),
+            env!("CARGO_PKG_VERSION"),
+        )
+    };
+    let passport = match Passport::load(path) {
+        Ok(Some(passport)) => {
+            return LoadedPassport {
+                passport,
+                writable: true,
+            };
+        }
+        Ok(None) => create(),
+        Err(error) if error.kind() == io::ErrorKind::Unsupported => {
+            eprintln!(
+                "Elaris: Passport {} is from a newer Elaris ({error}); it is left as it is",
+                display_path(path)
+            );
+            return LoadedPassport {
+                passport: create(),
+                writable: false,
+            };
+        }
+        Err(error) => {
+            let aside = path.with_file_name("passport.unreadable.json");
+            match std::fs::rename(path, &aside) {
+                Ok(()) => eprintln!(
+                    "Elaris: Passport {} could not be read ({error}); kept as {}",
+                    display_path(path),
+                    display_path(&aside)
+                ),
+                Err(rename) => eprintln!(
+                    "Elaris: Passport {} could not be read ({error}) or kept aside ({rename})",
+                    display_path(path)
+                ),
+            }
+            create()
+        }
+    };
+    if let Err(error) =
+        super::session::write_private_atomic(path, passport.encode().as_bytes(), "passport")
+    {
+        eprintln!("Elaris: could not save the new Passport: {error}");
+    }
+    LoadedPassport {
+        passport,
+        writable: true,
+    }
 }

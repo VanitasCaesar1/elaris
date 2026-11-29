@@ -44,6 +44,8 @@ pub(super) enum Command {
     SaveDownloads(String),
     /// The bookmarks as `Bookmarks::encode` wrote them.
     SaveBookmarks(String),
+    /// The Passport as `Passport::encode` wrote it.
+    SavePassport(String),
     MeasureBrowsingData,
     ReloadConfig,
     Flush(Sender<()>),
@@ -111,6 +113,7 @@ pub(super) fn run_worker(
         config_file,
         download_history_file,
         bookmarks_file,
+        passport_file,
         ..
     } = paths;
     let mut history = match History::open(&history_file) {
@@ -266,6 +269,13 @@ pub(super) fn run_worker(
                     session::write_private_atomic(&bookmarks_file, encoded.as_bytes(), "bookmarks")
                 {
                     eprintln!("Elaris: could not save bookmarks: {error}");
+                }
+            }
+            Command::SavePassport(encoded) => {
+                if let Err(error) =
+                    session::write_private_atomic(&passport_file, encoded.as_bytes(), "passport")
+                {
+                    eprintln!("Elaris: could not save the Passport: {error}");
                 }
             }
             Command::SaveDownloads(encoded) => {
