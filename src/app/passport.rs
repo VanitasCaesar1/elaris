@@ -143,7 +143,7 @@ impl AppState {
 
     /// The offline card, shared by the About page and image export.
     pub(crate) fn passport_card(&self) -> Card {
-        self.shared_passport().passport.offline_card()
+        self.shared_passport().passport.card()
     }
 
     /// The card with the editor's unsaved changes, for its preview.
@@ -152,7 +152,7 @@ impl AppState {
         let mut passport = self.shared_passport().passport.clone();
         passport.set_display_name(editor.name.text.as_str(), 0);
         passport.set_appearance(editor.appearance, 0);
-        Some(passport.offline_card())
+        Some(passport.card())
     }
 
     /// Stamps still to be pressed on when they show.

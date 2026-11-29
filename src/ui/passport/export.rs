@@ -3,8 +3,7 @@
 //! The Passport as an image to share. The card is laid out and drawn off screen by the same code
 //! the page uses, at several times its on-screen size, so the image matches the browser's card.
 //!
-//! Only a [`Card`] goes in, so the image can't carry the Passport's identifier or
-//! entitlements.
+//! Only a [`Card`] goes in, so the image can't carry the Passport's identifier.
 
 use elaris_core::passport::card::Card;
 use rune::render::{Gpu, OFFSCREEN_FORMAT, Offscreen, Renderer};
@@ -102,7 +101,7 @@ mod tests {
                 closes: YEAR + 86_400,
             }],
         );
-        let card = passport.offline_card();
+        let card = passport.card();
         assert_eq!(card.stamps.len(), 2);
         let rendered = super::render(card, elaris_core::settings::DEFAULT_FONT).unwrap();
         assert!(rendered.width >= 1200 && rendered.height > rendered.width);
