@@ -18,6 +18,8 @@ pub(crate) struct Polled {
     pub(crate) changed: bool,
     /// This window's download list changed, so the kept history may need saving.
     pub(crate) downloads_changed: bool,
+    /// File names of downloads that started in this poll.
+    pub(crate) started_downloads: Vec<String>,
     pub(crate) permission_choices: Vec<(
         String,
         elaris_core::permissions::PermissionKind,

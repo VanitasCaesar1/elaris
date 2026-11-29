@@ -231,7 +231,12 @@ impl Browser {
         Ok(())
     }
 
-    pub(super) fn apply_download_update(&mut self, id: DownloadId, update: downloads::Update) {
+    /// Applies a download's progress. Returns its file name when this is a transfer just started.
+    pub(super) fn apply_download_update(
+        &mut self,
+        id: DownloadId,
+        update: downloads::Update,
+    ) -> Option<String> {
         let mut downloads = self
             .downloads
             .lock()
@@ -243,14 +248,22 @@ impl Browser {
                     update.status,
                     DownloadStatus::Pending | DownloadStatus::Downloading
                 );
-            if !finished_private {
-                downloads.push(update.into_download(id));
+            if finished_private {
+                return None;
             }
-            return;
+            let download = update.into_download(id);
+            let started = matches!(
+                download.status,
+                DownloadStatus::Pending | DownloadStatus::Downloading
+            )
+            .then(|| download.filename.clone());
+            downloads.push(download);
+            return started;
         };
         let started_at = download.started_at;
         *download = update.into_download(id);
         download.started_at = started_at;
+        None
     }
 
     /// Forgets finished downloads that started at or after `since`, or all of them.

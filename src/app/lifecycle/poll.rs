@@ -74,6 +74,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         state.browser.add_saved_file(tab, path);
         state.downloads_open = true;
     }
+    announce_downloads(state, &mut polled, tx);
     state.poll_tab_close(&polled, tx);
     crate::ui::form_picker::poll(state, &mut polled, tx);
     let peek_changed = update_peek(state, previous_peek, clock, tx);
@@ -124,13 +125,6 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let task_manager_changed = state.poll_task_manager(&mut polled, tx);
     state.poll_memory_saver(tx);
     let bookmarks_changed = state.poll_bookmarks() | state.poll_bookmark_details(&polled, tx);
-    #[cfg(feature = "experimental-accounts")]
-    let account_changed = state.account.as_ref().is_some_and(|account| {
-        let revision = account.view().revision;
-        std::mem::replace(&mut state.account_revision, revision) != revision
-    });
-    #[cfg(not(feature = "experimental-accounts"))]
-    let account_changed = false;
     let passport_changed = state.poll_passport(clock, tx);
     let fonts_changed = state.poll_installed_fonts();
     apply_page_updates(state, &mut polled, tx);
@@ -152,7 +146,6 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         || task_manager_changed
         || bookmarks_changed
         || passport_changed
-        || account_changed
         || fonts_changed
         || settling
         || link_copy_settled
@@ -197,6 +190,22 @@ fn update_browsing_data_size(state: &mut AppState, clock: f64, tx: &mut Tx) -> b
     }
     state.browsing_data_size_bytes = size;
     true
+}
+
+/// Confirms a started download with a toast when the downloads button is out of sight.
+fn announce_downloads(state: &mut AppState, polled: &mut crate::browser::Polled, tx: &mut Tx) {
+    let started = std::mem::take(&mut polled.started_downloads);
+    if state.horizontal_tabs() || !state.sidebar.collapsed {
+        return;
+    }
+    for filename in started {
+        state.toasts.show(
+            tx,
+            crate::toast::Toast::new("Downloading")
+                .icon(&crate::ui::icons::DOWNLOAD)
+                .detail(filename),
+        );
+    }
 }
 
 /// Gives each popup a mini window. Headless tooling opens no windows, so a popup is a tab there.

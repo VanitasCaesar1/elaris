@@ -226,7 +226,9 @@ impl Browser {
                     polled.changed = true;
                 }
                 Update::Download(id, update) => {
-                    self.apply_download_update(id, update);
+                    polled
+                        .started_downloads
+                        .extend(self.apply_download_update(id, update));
                     polled.changed = true;
                 }
                 Update::DownloadStartFailed(id, error) => {

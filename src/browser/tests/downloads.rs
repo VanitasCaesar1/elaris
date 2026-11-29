@@ -261,3 +261,36 @@ fn screenshots_are_listed_among_the_downloads() {
     assert_eq!(downloads[1].status, DownloadStatus::Failed);
     assert_eq!(downloads[1].error.as_deref(), Some("No space left"));
 }
+
+#[test]
+fn only_a_newly_started_download_is_announced() {
+    let mut browser = Browser::default();
+    let id = downloads::DownloadId::next().unwrap();
+    let update = |status| downloads::Update {
+        filename: "file.zip".into(),
+        source_url: "https://example.com/file.zip".into(),
+        destination: None,
+        status,
+        bytes_downloaded: 0,
+        total_bytes: None,
+        error: None,
+        private: false,
+        can_resume: false,
+        retrying: false,
+        native_id: 1,
+    };
+    assert_eq!(
+        browser.apply_download_update(id, update(DownloadStatus::Downloading)),
+        Some("file.zip".into())
+    );
+    assert_eq!(
+        browser.apply_download_update(id, update(DownloadStatus::Completed)),
+        None
+    );
+    // A paused download a previous run restored is not a new transfer.
+    let restored = downloads::DownloadId::next().unwrap();
+    assert_eq!(
+        browser.apply_download_update(restored, update(DownloadStatus::Paused)),
+        None
+    );
+}
