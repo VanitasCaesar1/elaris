@@ -264,17 +264,6 @@ impl Browser {
         polled
     }
 
-    /// Whether every shown page sits in a native layer of its own rather than in Rune's drawing,
-    /// so a native material over the viewport has the pages beneath it to refract.
-    pub(crate) fn pages_in_native_layers(&self) -> bool {
-        let mut shown = self.visible_tabs().into_iter().flatten().peekable();
-        shown.peek().is_some()
-            && shown.all(|id| {
-                self.tab(id)
-                    .is_some_and(|tab| !tab.is_internal() && tab.engine.hosted)
-            })
-    }
-
     pub(crate) fn set_hosted_pages_allowed(&mut self, allowed: bool) {
         self.hosted_pages_allowed = allowed;
     }
