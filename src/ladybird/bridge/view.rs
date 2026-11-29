@@ -448,6 +448,18 @@ impl WebView {
         status_result(unsafe { elaris_ladybird_discard_prepared(self.raw.as_ptr(), request) })
     }
 
+    /// Keeps the link the context menu `request` was opened on, for `load_prepared` in another view.
+    pub fn prepare_context_target(&mut self, request: u64) -> Result<(), String> {
+        // SAFETY: The bridge checks that this request is still current.
+        status_result(unsafe { elaris_ladybird_prepare_context_target(self.raw.as_ptr(), request) })
+    }
+
+    /// Opens the link the context menu `request` was opened on in Peek, as a Shift click would.
+    pub fn peek_context_target(&mut self, request: u64) -> Result<(), String> {
+        // SAFETY: The bridge checks that this request is still current.
+        status_result(unsafe { elaris_ladybird_peek_context_target(self.raw.as_ptr(), request) })
+    }
+
     pub fn open_context_target(&mut self, request: u64, new_tab: bool) -> Result<(), String> {
         // SAFETY: The bridge checks that this request is still current.
         status_result(unsafe {

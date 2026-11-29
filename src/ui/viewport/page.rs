@@ -159,6 +159,7 @@ pub(super) fn page(
                 return;
             }
             state.page_menu.anchor = Some((id, p.window()));
+            state.page_menu.point_in_page = [p.x, p.y];
             for kind in [MouseKind::Down, MouseKind::Up] {
                 state.browser.drag_pointer(
                     kind,

@@ -420,6 +420,11 @@ int32_t elaris_ladybird_edit(ElarisLadybirdView*, ElarisEdit, const uint8_t* tex
 int32_t elaris_ladybird_discard_prepared(ElarisLadybirdView*, uint64_t request);
 int32_t elaris_ladybird_load_prepared(ElarisLadybirdView*, uint64_t source, uint64_t request);
 int32_t elaris_ladybird_open_context_target(ElarisLadybirdView*, uint64_t request, int32_t new_tab);
+/* Keeps the link a context menu was opened on as a prepared navigation under the menu's request, for
+ * elaris_ladybird_load_prepared to load in another view. */
+int32_t elaris_ladybird_prepare_context_target(ElarisLadybirdView*, uint64_t request);
+/* Opens the link a context menu was opened on in Peek, as a Shift click on it would. */
+int32_t elaris_ladybird_peek_context_target(ElarisLadybirdView*, uint64_t request);
 /* Applies a media context menu action to the media the menu was opened on. */
 typedef enum {
     ELARIS_LADYBIRD_MEDIA_TOGGLE_PLAY = 1,

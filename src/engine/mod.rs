@@ -262,6 +262,11 @@ pub(crate) enum ViewCommand {
         request: u64,
         new_tab: bool,
     },
+    /// Keeps the link a page menu was opened on as a prepared navigation under its request, so
+    /// another view can load it with `LoadPrepared`, as a middle click's would.
+    PrepareContext(u64),
+    /// Opens the link a page menu was opened on in Peek, as a Shift click on it would.
+    PeekContext(u64),
     MediaAction(MediaAction),
     /// Mutes or unmutes the whole page, as the tab's speaker button does.
     SetMuted(bool),

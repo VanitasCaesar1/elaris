@@ -114,6 +114,17 @@ impl super::AppState {
         self.refresh_active_page();
     }
 
+    /// Opens the link a page menu was opened on in tab `source` beside it in split view.
+    pub(crate) fn split_context_link(&mut self, source: TabId, url: String, request: u64) {
+        if self
+            .browser
+            .split_context_link(source, url, request)
+            .is_some()
+        {
+            self.refresh_active_page();
+        }
+    }
+
     pub(crate) fn begin_split_picker(&mut self, tab: TabId, side: usize) {
         self.cancel_tab_drag();
         self.dismiss_find();

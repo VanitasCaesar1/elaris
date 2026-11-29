@@ -183,6 +183,11 @@ pub(crate) fn open_browser_window_with_url(url: String) {
     queue_browser_window(app::AppState::new_window_with_url(&url), None);
 }
 
+/// Queues a private browser window showing `url`.
+pub(crate) fn open_private_browser_window_with_url(url: String) {
+    queue_browser_window(app::AppState::new_private_window_with_url(&url), None);
+}
+
 /// Queues a compact window for a link from another app or a page's popup.
 pub(crate) fn open_mini_window(start: app::MiniStart) {
     queue_browser_window(app::AppState::new_mini_window(start), None);

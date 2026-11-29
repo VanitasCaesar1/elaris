@@ -2559,6 +2559,23 @@ extern "C" int32_t elaris_ladybird_open_context_target(ElarisLadybirdView* handl
     return succeed();
 }
 
+extern "C" int32_t elaris_ladybird_prepare_context_target(ElarisLadybirdView* handle, uint64_t request) {
+    if (!handle || !on_owner_thread(handle->bridge))
+        return fail("invalid input view");
+    if (handle->menu_request != request || !handle->menu_target.has_value())
+        return fail("the context menu's link is no longer available");
+    handle->pending_tabs.insert_or_assign(request, handle->menu_target.release_value());
+    return succeed();
+}
+
+extern "C" int32_t elaris_ladybird_peek_context_target(ElarisLadybirdView* handle, uint64_t request) {
+    if (!handle || !on_owner_thread(handle->bridge))
+        return fail("invalid input view");
+    if (handle->menu_request == request && handle->menu_target.has_value())
+        handle->view->open_navigation_in_new_tab(handle->menu_target.release_value(), Elaris::peek_disposition);
+    return succeed();
+}
+
 extern "C" int32_t elaris_ladybird_media_action(ElarisLadybirdView* handle, int32_t action) {
     if (!handle || !on_owner_thread(handle->bridge))
         return fail("invalid input view");

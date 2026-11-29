@@ -272,6 +272,18 @@ impl AppState {
         state
     }
 
+    /// A private window that opens `url` in its first tab.
+    pub(crate) fn new_private_window_with_url(url: &str) -> Self {
+        let mut state = Self::build(None, false);
+        state.omnibox.close();
+        state.make_private();
+        if let Err(error) = state.browser.open_tab(url) {
+            state.open_omnibox(omnibox::Mode::New);
+            state.address_error = Some(error.to_string());
+        }
+        state
+    }
+
     /// Marks an empty window as private before any page opens in it.
     pub(crate) fn make_private(&mut self) {
         debug_assert!(self.browser.tabs().is_empty());
