@@ -25,6 +25,13 @@ pub(in crate::ui) fn activate_pressed(state: &mut AppState, id: TabId, tx: &mut 
     }
 }
 
+/// Closes the tab. The commit is instant, as a pressed tab's is: the neighbour that takes over
+/// would otherwise wait for its pane's entrance, and its page would show black meanwhile.
+pub(in crate::ui) fn close_pressed(state: &mut AppState, id: TabId, tx: &mut rune::Tx) {
+    tx.instant();
+    state.close(id);
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn favourite_tile(
     state: &AppState,
@@ -55,7 +62,7 @@ pub(super) fn favourite_tile(
         )
         .position_in_set(index + 1, count)
         .on_press_tx(move |state: &mut AppState, tx| activate_pressed(state, id, tx))
-        .on_middle_press(move |state: &mut AppState, _| state.close(id))
+        .on_middle_press(move |state: &mut AppState, tx| close_pressed(state, id, tx))
         .on_secondary_press(move |state: &mut AppState, press, _| {
             state.open_context_menu(Some(id), press);
         })
@@ -111,7 +118,7 @@ pub(super) fn tab_row(
         theme,
     )
     .hover(theme.hover)
-    .on_press(move |state: &mut AppState| state.close(id));
+    .on_press_tx(move |state: &mut AppState, tx| close_pressed(state, id, tx));
     let close = if active {
         close
     } else {
@@ -123,7 +130,7 @@ pub(super) fn tab_row(
         .position_in_set(index + 1, count);
     row = row
         .on_press_tx(move |state: &mut AppState, tx| activate_pressed(state, id, tx))
-        .on_middle_press(move |state: &mut AppState, _| state.close(id))
+        .on_middle_press(move |state: &mut AppState, tx| close_pressed(state, id, tx))
         .on_secondary_press(move |state: &mut AppState, press, _| {
             state.open_context_menu(Some(id), press);
         });

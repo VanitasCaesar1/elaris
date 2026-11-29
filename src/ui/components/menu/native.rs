@@ -85,6 +85,8 @@ pub(crate) fn present(tx: &mut Tx, open: bool) {
         at,
         move |state: &mut AppState, picked, tx: &mut Tx| {
             SHOWING.set(false);
+            // As a shortcut does: a tab that takes over after a close must not wait for an entrance.
+            tx.instant();
             let select = picked
                 .and_then(|id| id.parse::<usize>().ok())
                 .and_then(|index| picks.get(index).cloned().flatten());
@@ -95,7 +97,6 @@ pub(crate) fn present(tx: &mut Tx, open: bool) {
             if let Some(close) = close {
                 close(state);
             }
-            tx.animated();
         },
     );
 }

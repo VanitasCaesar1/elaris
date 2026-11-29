@@ -24,7 +24,7 @@ pub(in crate::ui) use icon::{dim_if_asleep, tab_icon};
 pub(in crate::ui) use overlay::drag_overlay;
 #[cfg(target_os = "macos")]
 pub(crate) use overlay::floating_drag_preview;
-pub(in crate::ui) use row::activate_pressed;
+pub(in crate::ui) use row::{activate_pressed, close_pressed};
 use sections::{divider, favourites, new_tab_button, presence_motion, regular_rows};
 
 pub(super) fn view(

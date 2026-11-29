@@ -638,7 +638,9 @@ fn tab_view(state: &AppState, tab: &Tab, theme: &Theme) -> El {
             theme,
         )
         .hover(theme.hover)
-        .on_press(move |state: &mut AppState| state.close(id));
+        .on_press_tx(move |state: &mut AppState, tx| {
+            super::sidebar::tabs::close_pressed(state, id, tx);
+        });
         row_button(
             &key(id),
             icon,
@@ -715,7 +717,9 @@ fn tab_view(state: &AppState, tab: &Tab, theme: &Theme) -> El {
         .on_press_tx(move |state: &mut AppState, tx| {
             super::sidebar::tabs::activate_pressed(state, id, tx);
         })
-        .on_middle_press(move |state: &mut AppState, _| state.close(id))
+        .on_middle_press(move |state: &mut AppState, tx| {
+            super::sidebar::tabs::close_pressed(state, id, tx);
+        })
         .on_secondary_press(move |state: &mut AppState, press, _| {
             state.open_context_menu(Some(id), press)
         })
