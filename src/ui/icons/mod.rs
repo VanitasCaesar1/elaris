@@ -50,6 +50,7 @@ mod resume;
 mod search;
 mod sidebar;
 mod site_controls;
+#[cfg(not(elaris_ui = "macos"))]
 mod site_popover_arrow;
 mod split_view;
 mod star;
@@ -105,6 +106,7 @@ pub(crate) use search::SEARCH;
 pub(crate) use search_engines::search_engine;
 pub(crate) use sidebar::SIDEBAR;
 pub(crate) use site_controls::SITE_CONTROLS;
+#[cfg(not(elaris_ui = "macos"))]
 pub(crate) use site_popover_arrow::SITE_POPOVER_ARROW;
 pub(crate) use split_view::SPLIT_VIEW;
 pub(crate) use star::{STAR, STAR_FILLED};

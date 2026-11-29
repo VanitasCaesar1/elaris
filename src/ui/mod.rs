@@ -197,6 +197,7 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         window_size[0],
         reduced_motion,
     ));
+    #[cfg(not(elaris_ui = "macos"))]
     site_permissions::view(state, cx, &theme, &mut overlays, reduced_motion);
     overlays.extend(permission_prompt::view(
         state,

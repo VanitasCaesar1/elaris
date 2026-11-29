@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use rune::tok::type_;
-use rune::{El, PointerPress, Spring, Transition, Tx, el, icon, row, text};
+use rune::{El, Shape, Transition, Tx, el, icon, row, text};
 
-use crate::app::{self, AppState};
-use crate::platform::haptics::{self, Haptic};
-use crate::site_controls::{SiteControlAction, SiteControlPresentation, SiteControlsPage};
+use crate::app::AppState;
+use crate::site_controls::{
+    SiteControlAction, SiteControlEvent, SiteControlPresentation, SiteControlsPage,
+};
 use crate::ui::components::controls;
 use crate::ui::components::rule::hairline;
 use crate::ui::icons;
@@ -13,20 +14,24 @@ use crate::ui::site_control_style as design;
 use crate::ui::theme::{self, Theme};
 use elaris_core::permissions::{AutoplayPolicy, PermissionKind, PermissionState};
 
-use super::menus::permission_label;
+/// Where the controls send their edits, so the same panel drives the app's state or a native
+/// popover's copy of it.
+pub(crate) type Apply<S> = fn(&mut S, SiteControlEvent, &mut Tx);
 
-pub(super) fn popover(
-    state: &AppState,
-    theme: &Theme,
-    presentation: &SiteControlPresentation,
-    reduced_motion: bool,
-) -> El {
-    let page_transition = if reduced_motion {
-        Transition::none()
-    } else {
-        Transition::opacity()
-    };
-    let shell = rune::col()
+/// What the panel draws.
+pub(crate) struct Panel<'a> {
+    pub(crate) site: &'a SiteControlPresentation,
+    pub(crate) page: SiteControlsPage,
+    /// The action showing its confirmation.
+    pub(crate) done: Option<SiteControlAction>,
+    pub(crate) theme: &'a Theme,
+    pub(crate) reduced: bool,
+}
+
+/// `child` on the panel the Rune popover draws; a native popover draws its own.
+#[cfg(not(elaris_ui = "macos"))]
+pub(super) fn shell(theme: &Theme, reduced_motion: bool, child: El) -> El {
+    rune::col()
         .key("site-controls-popover")
         .w(design::WIDTH)
         .padding(design::PADDING)
@@ -42,33 +47,56 @@ pub(super) fn popover(
         )
         .transition(theme::overlay_reveal(reduced_motion))
         .token_motion(if reduced_motion {
-            Spring::NONE
+            rune::Spring::NONE
         } else {
             theme::OMNIBOX_MOTION
-        });
+        })
+        .child(child)
+}
 
-    if state.site_controls_page == SiteControlsPage::Security {
-        return shell.child(
-            security_page(theme, presentation)
-                .key("site-controls-security-page")
-                .transition(page_transition),
-        );
+/// The page the panel is on. Its width is the popover's less its padding.
+pub(crate) fn content<S: 'static>(panel: &Panel, apply: Apply<S>) -> El {
+    let Panel {
+        site, page, theme, ..
+    } = *panel;
+    let transition = if panel.reduced {
+        Transition::none()
+    } else {
+        Transition::opacity()
+    };
+    match page {
+        SiteControlsPage::Main => main_page(panel, apply),
+        SiteControlsPage::Security => security_page(theme, site, apply),
+        SiteControlsPage::Permission(kind) => permission_page(theme, site, kind, apply),
+        SiteControlsPage::Autoplay => autoplay_page(theme, site, apply),
+        SiteControlsPage::More => more_page(theme, site, apply),
     }
+    .key(format!("site-controls-page-{}", page_key(page)))
+    .transition(transition)
+}
 
-    let mut main = rune::col()
-        .key("site-controls-main-page")
-        .w_full()
-        .gap(0.0)
-        .transition(page_transition);
-    main = main.child(action_tiles(state, presentation, theme, reduced_motion));
+fn page_key(page: SiteControlsPage) -> &'static str {
+    match page {
+        SiteControlsPage::Main => "main",
+        SiteControlsPage::Security => "security",
+        SiteControlsPage::Permission(_) => "permission",
+        SiteControlsPage::Autoplay => "autoplay",
+        SiteControlsPage::More => "more",
+    }
+}
 
-    if presentation.origin.is_none() {
-        let message = if presentation.url.is_some() {
+fn main_page<S: 'static>(panel: &Panel, apply: Apply<S>) -> El {
+    let Panel { site, theme, .. } = *panel;
+    let mut main = rune::col().w_full().gap(0.0);
+    main = main.child(action_tiles(panel, apply));
+
+    if site.origin.is_none() {
+        let message = if site.url.is_some() {
             "Elaris pages do not use website permissions."
         } else {
             "Open a website to manage its permissions."
         };
-        return shell.child(main.child(note(message, theme).mt(design::SECTION_GAP)));
+        return main.child(note(message, theme).mt(design::SECTION_GAP));
     }
 
     main = main.child(
@@ -85,10 +113,11 @@ pub(super) fn popover(
                     .role("heading"),
             ),
     );
-    if presentation.permissions_ready {
-        for (kind, permission) in presentation.permissions {
-            if !presentation.private || crate::engine::PRIVATE_PERMISSION_KINDS.contains(&kind) {
-                main = main.child(permission_row(theme, kind, permission).mb(design::ROW_GAP));
+    if site.permissions_ready {
+        for (kind, permission) in site.permissions {
+            if !site.private || crate::engine::PRIVATE_PERMISSION_KINDS.contains(&kind) {
+                main =
+                    main.child(permission_row(theme, kind, permission, apply).mb(design::ROW_GAP));
             }
         }
     } else {
@@ -97,140 +126,299 @@ pub(super) fn popover(
             theme,
         ));
     }
-    if !presentation.private {
-        main = main.child(autoplay_row(theme, presentation));
+    if !site.private {
+        main = main.child(autoplay_row(theme, site, apply));
     }
-    main = main
-        .child(separator(theme).my(design::SECTION_GAP / 2.0))
-        .child(site_footer(theme, presentation));
-    shell.child(main)
+    main.child(separator(theme).my(design::SECTION_GAP / 2.0))
+        .child(site_footer(theme, site, apply))
+}
+
+/// `button` sending `event` when pressed.
+fn press<S: 'static>(button: El, apply: Apply<S>, event: SiteControlEvent) -> El {
+    button.on_press_tx(move |state: &mut S, tx: &mut Tx| apply(state, event, tx))
 }
 
 /// The site's host and connection status at the bottom of its controls.
-fn site_footer(theme: &Theme, presentation: &SiteControlPresentation) -> El {
+fn site_footer<S: 'static>(
+    theme: &Theme,
+    presentation: &SiteControlPresentation,
+    apply: Apply<S>,
+) -> El {
     let (status, glyph) = connection(presentation);
+    let chip = row()
+        .key("site-security-chip")
+        .h_full()
+        .grow(1.0)
+        .min_w(0.0)
+        .px(design::INSET)
+        .gap(design::ICON_GAP)
+        .center_y()
+        .radius(design::INNER_RADIUS)
+        .hover(theme.hover)
+        .press(theme.press)
+        .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)
+        .label(format!("{}, {status}", hostname(presentation)))
+        .help("Show connection security details")
+        .help_side(rune::Side::Top)
+        .role("button")
+        .focusable(true)
+        .child(icon(glyph, design::ROW_GLYPH).color(theme.icon))
+        .child(title_stack(hostname(presentation), status, theme))
+        .child(icon(&icons::CHEVRON_RIGHT, 11.0).color(theme.text_muted));
+    let more = controls::icon_button_style(
+        "site-controls-overflow",
+        "More site actions",
+        &icons::MORE,
+        design::HEADER_HEIGHT,
+        theme,
+    )
+    .hover(theme.overlay_control_hover)
+    .role("button")
+    .focusable(true);
     row()
         .key("site-controls-footer")
         .w_full()
         .h(design::HEADER_HEIGHT)
         .gap(design::ROW_GAP)
         .center_y()
-        .child(
-            row()
-                .key("site-security-chip")
-                .h_full()
-                .grow(1.0)
-                .min_w(0.0)
-                .px(design::INSET)
-                .gap(design::ICON_GAP)
-                .center_y()
-                .radius(design::INNER_RADIUS)
-                .hover(theme.hover)
-                .press(theme.press)
-                .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)
-                .label(format!("{}, {status}", hostname(presentation)))
-                .help("Show connection security details")
-                .help_side(rune::Side::Top)
-                .role("button")
-                .focusable(true)
-                .child(icon(glyph, design::ROW_GLYPH).color(theme.icon))
-                .child(title_stack(hostname(presentation), status, theme))
-                .child(icon(&icons::CHEVRON_RIGHT, 11.0).color(theme.text_muted))
-                .on_press(|state: &mut AppState| {
-                    state.site_controls_page = SiteControlsPage::Security;
-                    state.site_overflow_open = false;
-                }),
-        )
-        .child(
-            controls::icon_button_style(
-                "site-controls-overflow",
-                "More site actions",
-                &icons::MORE,
-                design::HEADER_HEIGHT,
-                theme,
-            )
-            .hover(theme.overlay_control_hover)
-            .role("button")
-            .focusable(true)
-            .on_press(|state: &mut AppState| state.site_overflow_open = true)
-            .on_layout_tx(|state: &mut AppState, rect, tx| {
-                state.site_overflow_anchor = Some(PointerPress {
-                    x: rect[0] + rect[2] / 2.0,
-                    y: rect[1] + rect[3] / 2.0,
-                });
-                tx.live_only();
-            }),
-        )
+        .child(press(
+            chip,
+            apply,
+            SiteControlEvent::Page(SiteControlsPage::Security),
+        ))
+        .child(press(
+            more,
+            apply,
+            SiteControlEvent::Page(SiteControlsPage::More),
+        ))
 }
 
-fn security_page(theme: &Theme, presentation: &SiteControlPresentation) -> El {
+/// A subpage's header: a way back, the title and the site, and a way to close the controls.
+fn page_header<S: 'static>(theme: &Theme, title: &str, subtitle: &str, apply: Apply<S>) -> El {
+    let back = controls::icon_button(
+        "site-controls-back",
+        "Back to site settings",
+        &icons::BACK,
+        theme::ICON_BUTTON,
+        theme,
+    );
+    let close = controls::icon_button(
+        "site-controls-close",
+        "Close site controls",
+        &icons::CLOSE,
+        theme::ICON_BUTTON,
+        theme,
+    );
+    row()
+        .key("site-controls-header")
+        .w_full()
+        .h(design::HEADER_HEIGHT)
+        .gap(design::ROW_GAP)
+        .center_y()
+        .child(press(
+            back,
+            apply,
+            SiteControlEvent::Page(SiteControlsPage::Main),
+        ))
+        .child(title_stack(title, subtitle, theme).px(design::ROW_GAP))
+        .child(press(close, apply, SiteControlEvent::Close))
+}
+
+/// A subpage: its header, then `body` beneath a separator.
+fn subpage<S: 'static>(
+    theme: &Theme,
+    presentation: &SiteControlPresentation,
+    title: &str,
+    apply: Apply<S>,
+    body: El,
+) -> El {
+    rune::col()
+        .w_full()
+        .gap(0.0)
+        .child(page_header(theme, title, hostname(presentation), apply))
+        .child(separator(theme).my(design::SECTION_GAP / 2.0))
+        .child(body)
+}
+
+fn security_page<S: 'static>(
+    theme: &Theme,
+    presentation: &SiteControlPresentation,
+    apply: Apply<S>,
+) -> El {
     let (status, glyph) = connection(presentation);
     let description = if presentation.https_scheme {
         "Your information, such as passwords and payment details, is encrypted when sent to this site."
     } else {
         "Avoid sending passwords or payment information to this site."
     };
-    let header = row()
-        .key("site-security-header")
+    let body = row()
+        .key("site-security-status")
         .w_full()
-        .h(design::HEADER_HEIGHT)
-        .gap(design::ROW_GAP)
-        .center_y()
+        .px(design::INSET)
+        .py(design::SECTION_GAP)
+        .gap(design::ICON_GAP)
+        .items_start()
+        .child(icon(glyph, design::ROW_GLYPH).color(theme.icon))
         .child(
-            controls::icon_button(
-                "site-security-back",
-                "Back to site settings",
-                &icons::BACK,
-                theme::ICON_BUTTON,
-                theme,
-            )
-            .on_press(|state: &mut AppState| {
-                state.site_controls_page = SiteControlsPage::Main;
-            }),
-        )
-        .child(title_stack("Security", hostname(presentation), theme).px(design::ROW_GAP))
-        .child(
-            controls::icon_button(
-                "site-security-close",
-                "Close site controls",
-                &icons::CLOSE,
-                theme::ICON_BUTTON,
-                theme,
-            )
-            .on_press(|state: &mut AppState| {
-                state.site_permissions_open = false;
-                state.site_controls_page = SiteControlsPage::Main;
-            }),
+            rune::col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(design::ROW_GAP * 2.0)
+                .child(text(status).font(design::TITLE).color(theme.text))
+                .child(
+                    text(description)
+                        .font(design::SUBTITLE.lh(16.0))
+                        .color(theme.text_muted)
+                        .wrap(),
+                ),
         );
+    subpage(theme, presentation, "Security", apply, body)
+}
 
+fn permission_page<S: 'static>(
+    theme: &Theme,
+    presentation: &SiteControlPresentation,
+    kind: PermissionKind,
+    apply: Apply<S>,
+) -> El {
+    let selected = presentation.permissions[kind.index()].1;
+    let choices = [
+        (PermissionState::Ask, "Ask"),
+        (PermissionState::Allow, "Allow"),
+        (PermissionState::Block, "Block"),
+    ]
+    .map(|(permission, label)| {
+        (
+            label.to_owned(),
+            permission == selected,
+            SiteControlEvent::Permission(kind, permission),
+        )
+    });
+    subpage(
+        theme,
+        presentation,
+        kind.label(),
+        apply,
+        choices_list(theme, "site-permission-choice", choices, apply),
+    )
+}
+
+fn autoplay_page<S: 'static>(
+    theme: &Theme,
+    presentation: &SiteControlPresentation,
+    apply: Apply<S>,
+) -> El {
+    let default = format!("Default ({})", presentation.autoplay_default.label());
+    let choices = std::iter::once((None, default))
+        .chain(
+            AutoplayPolicy::ALL
+                .into_iter()
+                .map(|policy| (Some(policy), policy.label().to_owned())),
+        )
+        .map(|(policy, label)| {
+            (
+                label,
+                policy == presentation.autoplay,
+                SiteControlEvent::Autoplay(policy),
+            )
+        });
+    subpage(
+        theme,
+        presentation,
+        "Autoplay",
+        apply,
+        choices_list(theme, "site-autoplay-choice", choices, apply),
+    )
+}
+
+fn more_page<S: 'static>(
+    theme: &Theme,
+    presentation: &SiteControlPresentation,
+    apply: Apply<S>,
+) -> El {
+    let mut actions = Vec::new();
+    if !presentation.private || presentation.permissions_ready {
+        let label = if presentation.private {
+            "Reset private permissions for this site"
+        } else {
+            "Reset settings for this site"
+        };
+        actions.push((label.to_owned(), false, SiteControlEvent::Reset));
+    }
+    if presentation.url.is_some() {
+        actions.push((
+            "Copy page address".to_owned(),
+            false,
+            SiteControlEvent::CopyAddress,
+        ));
+    }
+    subpage(
+        theme,
+        presentation,
+        "More",
+        apply,
+        choices_list(theme, "site-more-action", actions, apply),
+    )
+}
+
+/// One row for each choice, with a tick beside the selected one.
+fn choices_list<S: 'static>(
+    theme: &Theme,
+    key: &str,
+    choices: impl IntoIterator<Item = (String, bool, SiteControlEvent)>,
+    apply: Apply<S>,
+) -> El {
     rune::col()
         .w_full()
-        .gap(0.0)
-        .child(header)
-        .child(separator(theme).my(design::SECTION_GAP / 2.0))
-        .child(
-            row()
-                .key("site-security-status")
-                .w_full()
-                .px(design::INSET)
-                .py(design::SECTION_GAP)
-                .gap(design::ICON_GAP)
-                .items_start()
-                .child(icon(glyph, design::ROW_GLYPH).color(theme.icon))
-                .child(
-                    rune::col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .gap(design::ROW_GAP * 2.0)
-                        .child(text(status).font(design::TITLE).color(theme.text))
-                        .child(
-                            text(description)
-                                .font(design::SUBTITLE.lh(16.0))
-                                .color(theme.text_muted)
-                                .wrap(),
-                        ),
-                ),
+        .gap(design::ROW_GAP)
+        .children(
+            choices
+                .into_iter()
+                .enumerate()
+                .map(|(index, (label, selected, event))| {
+                    press(
+                        choice_row(theme, format!("{key}-{index}"), &label, selected),
+                        apply,
+                        event,
+                    )
+                }),
         )
+}
+
+fn choice_row(theme: &Theme, key: String, label: &str, selected: bool) -> El {
+    let mut choice = row()
+        .key(key)
+        .w_full()
+        .h(design::ROW_HEIGHT)
+        .px(design::INSET)
+        .center_y()
+        .radius(design::INNER_RADIUS)
+        .hover(theme.hover)
+        .press(theme.press)
+        .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)
+        .role("button")
+        .label(label.to_owned())
+        .focusable(true)
+        .child(
+            text(label.to_owned())
+                .font(design::ROW_TITLE)
+                .color(theme.text)
+                .grow(1.0)
+                .min_w(0.0)
+                .single_line()
+                .truncate(),
+        );
+    if selected {
+        choice = choice.child(
+            rune::canvas(
+                Shape::new()
+                    .stroke(icons::TICK.to_vec(), theme::TICK_STROKE, theme.accent)
+                    .view_box(theme::ICON, theme::ICON),
+            )
+            .size(design::ROW_GLYPH, design::ROW_GLYPH),
+        );
+    }
+    choice
 }
 
 /// A bold line above a muted one, truncated to the space beside them.
@@ -281,20 +469,19 @@ fn connection(presentation: &SiteControlPresentation) -> (&'static str, &'static
     }
 }
 
-fn action_tiles(
-    state: &AppState,
-    presentation: &SiteControlPresentation,
-    theme: &Theme,
-    reduced: bool,
-) -> El {
+fn action_tiles<S: 'static>(panel: &Panel, apply: Apply<S>) -> El {
+    let Panel {
+        done,
+        theme,
+        reduced,
+        ..
+    } = *panel;
     let mut actions = row()
         .key("site-control-actions")
         .w_full()
         .gap(design::ACTION_GAP);
     for action in SiteControlAction::ALL {
-        let confirmed = state
-            .site_action_done
-            .is_some_and(|(done, _)| done == action);
+        let confirmed = done == Some(action);
         let glyph = match action {
             SiteControlAction::CopyUrl => controls::confirm_glyph(
                 "site-action-copy",
@@ -312,8 +499,6 @@ fn action_tiles(
                 icon(&icons::SITE_CONTROLS, design::GLYPH).color(theme.text)
             }
         };
-        let url = presentation.url.clone();
-        let tab = presentation.tab;
         let tile = el()
             .key(format!("site-action-{}", action as usize))
             .w((design::WIDTH - design::PADDING * 2.0 - design::ACTION_GAP * 3.0) / 4.0)
@@ -335,34 +520,8 @@ fn action_tiles(
             .help_open(confirmed)
             .role("button")
             .focusable(true)
-            .child(glyph)
-            .on_press_tx(move |state: &mut AppState, tx: &mut Tx| {
-                match action {
-                    SiteControlAction::CopyUrl => {
-                        if let Some(url) = url.as_deref() {
-                            state.toasts.copy_url(tx, url);
-                        }
-                    }
-                    SiteControlAction::Reload => {
-                        if let Some(tab) = tab {
-                            state.browser.reload(tab);
-                        }
-                    }
-                    SiteControlAction::DuplicateTab => {
-                        if let Some(tab) = tab {
-                            state.duplicate(tab);
-                        }
-                    }
-                    SiteControlAction::Settings => app::open_settings(state, tx),
-                }
-                if action.confirmation().is_some() {
-                    haptics::play(Haptic::Tap);
-                    state.site_action_done = Some((action, tx.clock() + theme::COPY_LINK_CONFIRM));
-                    tx.wake_after(std::time::Duration::from_secs_f64(theme::COPY_LINK_CONFIRM));
-                }
-                tx.animated();
-            });
-        actions = actions.child(tile);
+            .child(glyph);
+        actions = actions.child(press(tile, apply, SiteControlEvent::Action(action)));
     }
     actions
 }
@@ -378,14 +537,19 @@ pub(crate) fn settle_site_action(state: &mut AppState, clock: f64) -> bool {
     }
 }
 
-fn permission_row(theme: &Theme, kind: PermissionKind, permission: PermissionState) -> El {
+fn permission_row<S: 'static>(
+    theme: &Theme,
+    kind: PermissionKind,
+    permission: PermissionState,
+    apply: Apply<S>,
+) -> El {
     let glyph = match kind {
         PermissionKind::Microphone => &icons::MICROPHONE,
         PermissionKind::Camera => &icons::CAMERA,
         PermissionKind::Location => &icons::LOCATION,
         PermissionKind::Notifications => &icons::NOTIFICATIONS,
     };
-    setting_row(
+    let row = setting_row(
         theme,
         format!("site-permission-{}", kind.key()),
         glyph,
@@ -394,15 +558,27 @@ fn permission_row(theme: &Theme, kind: PermissionKind, permission: PermissionSta
         permission == PermissionState::Allow,
     )
     .help("Choose Ask, Allow or Block")
-    .help_side(rune::Side::Right)
-    .on_press(move |state: &mut AppState| state.permission_menu = Some(kind))
-    .on_layout_tx(move |state: &mut AppState, rect, tx| {
-        state.permission_row_anchors[kind.index()] = Some(rect);
-        tx.live_only();
-    })
+    .help_side(rune::Side::Right);
+    press(
+        row,
+        apply,
+        SiteControlEvent::Page(SiteControlsPage::Permission(kind)),
+    )
 }
 
-fn autoplay_row(theme: &Theme, presentation: &SiteControlPresentation) -> El {
+fn permission_label(permission: PermissionState) -> &'static str {
+    match permission {
+        PermissionState::Ask => "Ask",
+        PermissionState::Allow => "Allowed",
+        PermissionState::Block => "Blocked for this site",
+    }
+}
+
+fn autoplay_row<S: 'static>(
+    theme: &Theme,
+    presentation: &SiteControlPresentation,
+    apply: Apply<S>,
+) -> El {
     let policy = presentation
         .autoplay
         .unwrap_or(presentation.autoplay_default);
@@ -410,7 +586,7 @@ fn autoplay_row(theme: &Theme, presentation: &SiteControlPresentation) -> El {
         Some(policy) => policy.label().to_owned(),
         None => format!("{} (default)", presentation.autoplay_default.label()),
     };
-    setting_row(
+    let row = setting_row(
         theme,
         "site-autoplay".to_owned(),
         &icons::AUTOPLAY,
@@ -419,12 +595,12 @@ fn autoplay_row(theme: &Theme, presentation: &SiteControlPresentation) -> El {
         policy == AutoplayPolicy::Allow,
     )
     .help("Choose whether this site may start media on its own")
-    .help_side(rune::Side::Right)
-    .on_press(|state: &mut AppState| state.autoplay_menu_open = true)
-    .on_layout_tx(|state: &mut AppState, rect, tx| {
-        state.autoplay_row_anchor = Some(rect);
-        tx.live_only();
-    })
+    .help_side(rune::Side::Right);
+    press(
+        row,
+        apply,
+        SiteControlEvent::Page(SiteControlsPage::Autoplay),
+    )
 }
 
 /// A site setting row: an icon, its name and current value, and a cue that it can be changed.

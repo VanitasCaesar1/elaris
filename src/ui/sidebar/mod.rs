@@ -545,17 +545,13 @@ pub(crate) fn settle_copy_link(state: &mut AppState, clock: f64) -> bool {
 }
 
 pub(super) fn site_controls(theme: &Theme, size: f32) -> El {
-    crate::ui::components::controls::icon_button(
+    let button = crate::ui::components::controls::icon_button(
         "site-controls",
         "Site permissions and page information",
         &icons::SITE_CONTROLS,
         size,
         theme,
     )
-    .on_layout_tx(|state: &mut AppState, rect, tx| {
-        state.site_controls_anchor = Some(rect);
-        tx.live_only();
-    })
     .on_press_tx(move |state: &mut AppState, tx| {
         if state.toolbar_address_bar() && state.omnibox.open {
             state.omnibox.close();
@@ -567,8 +563,18 @@ pub(super) fn site_controls(theme: &Theme, size: f32) -> El {
             state.refresh_private_site_permissions();
         }
         state.site_controls_page = crate::site_controls::SiteControlsPage::Main;
-        state.permission_menu = None;
-        state.autoplay_menu_open = false;
-        state.site_overflow_open = false;
-    })
+    });
+    #[cfg(elaris_ui = "macos")]
+    let button = button.on_screen_layout(|state: &mut AppState, rect| {
+        if state.site_controls_anchor != Some(rect) {
+            state.site_controls_anchor = Some(rect);
+            crate::engine::wake_all_windows();
+        }
+    });
+    #[cfg(not(elaris_ui = "macos"))]
+    let button = button.on_layout_tx(|state: &mut AppState, rect, tx| {
+        state.site_controls_anchor = Some(rect);
+        tx.live_only();
+    });
+    button
 }

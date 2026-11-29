@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The presentation data shared by native and Rune site controls.
+//! The presentation data and edits shared by the native and Rune site controls.
 
-use crate::app::AppState;
+use rune::Tx;
+
+use crate::app::{self, AppState};
+use crate::platform::haptics::{self, Haptic};
 use crate::tab::TabId;
+use crate::ui::theme;
 use elaris_core::permissions::{
     AutoplayPolicy, PermissionDecision, PermissionKind, PermissionState, PermissionStore,
 };
@@ -13,6 +17,39 @@ pub(crate) enum SiteControlsPage {
     #[default]
     Main,
     Security,
+    /// The choices for one permission.
+    Permission(PermissionKind),
+    Autoplay,
+    /// The site's less common actions.
+    More,
+}
+
+/// One edit from the site controls.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SiteControlEvent {
+    Page(SiteControlsPage),
+    Action(SiteControlAction),
+    Permission(PermissionKind, PermissionState),
+    Autoplay(Option<AutoplayPolicy>),
+    /// Returns the site's permissions and autoplay to their defaults.
+    Reset,
+    CopyAddress,
+    Close,
+}
+
+impl SiteControlEvent {
+    /// The page the controls show after the event: choosing returns to the main page.
+    pub(crate) fn page(self, current: SiteControlsPage) -> SiteControlsPage {
+        match self {
+            Self::Page(page) => page,
+            Self::Permission(..)
+            | Self::Autoplay(_)
+            | Self::Reset
+            | Self::CopyAddress
+            | Self::Close => SiteControlsPage::Main,
+            Self::Action(_) => current,
+        }
+    }
 }
 
 /// A useful action available from the site controls action strip.
@@ -123,5 +160,69 @@ impl SiteControlPresentation {
             private,
             permissions_ready,
         }
+    }
+}
+
+impl AppState {
+    /// Applies an edit from the site controls. `site` is the page they showed, so a private
+    /// site's permissions aren't changed on whichever tab became active since.
+    pub(crate) fn apply_site_control(
+        &mut self,
+        event: SiteControlEvent,
+        site: &SiteControlPresentation,
+        tx: &mut Tx,
+    ) {
+        self.site_controls_page = event.page(self.site_controls_page);
+        let current = !site.private || site.matches_active_site(self);
+        match event {
+            SiteControlEvent::Page(_) => {}
+            SiteControlEvent::Close => self.site_permissions_open = false,
+            SiteControlEvent::Permission(kind, permission) if current => {
+                self.set_site_permission(kind, permission);
+            }
+            SiteControlEvent::Reset if current => self.reset_site_permissions(),
+            SiteControlEvent::Permission(..) | SiteControlEvent::Reset => {}
+            SiteControlEvent::Autoplay(policy) => self.set_site_autoplay(policy),
+            SiteControlEvent::CopyAddress => {
+                if let Some(url) = &site.url {
+                    tx.copy(url);
+                }
+            }
+            SiteControlEvent::Action(action) => {
+                self.run_site_action(action, site, tx);
+            }
+        }
+    }
+
+    fn run_site_action(
+        &mut self,
+        action: SiteControlAction,
+        site: &SiteControlPresentation,
+        tx: &mut Tx,
+    ) {
+        match action {
+            SiteControlAction::CopyUrl => {
+                if let Some(url) = site.url.as_deref() {
+                    self.toasts.copy_url(tx, url);
+                }
+            }
+            SiteControlAction::Reload => {
+                if let Some(tab) = site.tab {
+                    self.browser.reload(tab);
+                }
+            }
+            SiteControlAction::DuplicateTab => {
+                if let Some(tab) = site.tab {
+                    self.duplicate(tab);
+                }
+            }
+            SiteControlAction::Settings => app::open_settings(self, tx),
+        }
+        if action.confirmation().is_some() {
+            haptics::play(Haptic::Tap);
+            self.site_action_done = Some((action, tx.clock() + theme::COPY_LINK_CONFIRM));
+            tx.wake_after(std::time::Duration::from_secs_f64(theme::COPY_LINK_CONFIRM));
+        }
+        tx.animated();
     }
 }

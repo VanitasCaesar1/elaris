@@ -14,7 +14,7 @@ use crate::omnibox;
 use crate::storage::{Session, Storage};
 use crate::tab::{Tab, TabId, TabSection};
 use crate::ui::SidebarState;
-use elaris_core::permissions::{PermissionKind, PermissionStore};
+use elaris_core::permissions::PermissionStore;
 use elaris_core::settings::Settings;
 use rune::{PointerPress, TextEdit};
 use std::collections::HashMap;
@@ -76,25 +76,15 @@ pub(crate) struct AppState {
     pub(crate) downloads_open: bool,
     /// Whether the site controls popover is mounted.
     pub(crate) site_permissions_open: bool,
-    /// Rune-space bounds of the URL-bar control, used as AppKit's popover anchor.
+    /// Bounds of the site controls button: in window points for the Rune popover, in global
+    /// screen points for the native one.
     pub(crate) site_controls_anchor: Option<[f32; 4]>,
     /// The Customize popover, while open.
     pub(crate) customize: Option<crate::ui::customize::Customize>,
     /// The page currently shown inside the site controls popover.
     pub(crate) site_controls_page: crate::site_controls::SiteControlsPage,
-    /// Layout bounds for each Rune permission row, in `PermissionKind::index()` order.
-    pub(crate) permission_row_anchors: [Option<[f32; 4]>; 4],
-    /// The open permission choice menu, if any.
-    pub(crate) permission_menu: Option<PermissionKind>,
-    /// Whether the site controls autoplay menu is open, and where its row sits.
-    pub(crate) autoplay_menu_open: bool,
-    pub(crate) autoplay_row_anchor: Option<[f32; 4]>,
-    /// Whether the compact site overflow menu is open.
-    pub(crate) site_overflow_open: bool,
     /// The site action showing its confirmation, and when it returns to its glyph on the window clock.
     pub(crate) site_action_done: Option<(crate::site_controls::SiteControlAction, f64)>,
-    /// The site footer's overflow-button position for the Rune menu host.
-    pub(crate) site_overflow_anchor: Option<PointerPress>,
     /// Per-origin permission choices loaded from config.toml.
     pub(crate) permission_store: PermissionStore,
     pub(crate) page_menu: crate::ui::PageMenuState,
