@@ -929,7 +929,8 @@ fn the_vertical_layout_can_hold_its_address_bar_in_a_toolbar() {
 
 #[test]
 fn hiding_the_sidebar_moves_its_address_bar_into_the_toolbar() {
-    let state = AppState::new(Some("https://example.com/"));
+    let mut state = AppState::new(Some("https://example.com/"));
+    state.settings.collapsed_toolbar = true;
     let mut runtime = runtime(state, 1000.0);
     // With the sidebar open, its launcher holds the address.
     assert!(runtime.presented("horizontal-address-bar").is_none());

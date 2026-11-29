@@ -586,6 +586,7 @@ fn peeking_runtime(state: AppState) -> rune::Runtime<AppState> {
 #[test]
 fn a_collapsed_sidebar_floats_over_the_page_while_the_pointer_is_on_its_edge() {
     let mut state = AppState::new(Some("one.example"));
+    state.settings.collapsed_toolbar = true;
     state.sidebar.collapsed = true;
     let tab = state.browser.active_tab().unwrap().id();
     let row = format!("tab-{}", tab.raw());
