@@ -155,14 +155,22 @@ pub(crate) fn omnibox_input_key(state: &mut AppState, event: &KeyEvent, tx: &mut
     if crate::ui::tab_switcher::cycle_key(state, event, tx) {
         return true;
     }
+    state.omnibox.settle_completion();
+    let plain = event.mods == Default::default();
     match &event.key {
         Key::Escape => {
             state.omnibox.close();
             tx.focus(focus_key(&state.browser), false);
             true
         }
+        // Tab, → and End accept an inline completion as typed.
+        Key::Tab | Key::Right | Key::End if plain && state.omnibox.accept_completion() => {
+            state.request_history_search();
+            tx.animated();
+            true
+        }
         // Tab switches between searching everything and searching bookmarks.
-        Key::Tab if event.mods == Default::default() => {
+        Key::Tab if plain => {
             let scope = state.omnibox.scope.toggled();
             state.omnibox.set_scope(scope);
             tx.animated();

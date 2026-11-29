@@ -127,6 +127,12 @@ suggestions. Matching considers title and URL/domain, then favors stronger text 
 count and recency. Query work runs on the storage worker; the UI reads a small in-memory result
 snapshot and never waits for SQLite.
 
+Typing the start of a site's address completes it inline, with the rest selected: the most visited
+site in history, bookmarks or open tabs whose host starts with at least two typed characters.
+The completed site leads the suggestions, so Enter opens it; Tab, → or End accept it as typed.
+Completion reads only the in-memory snapshots, so a site completes once it has been visited,
+bookmarked or opened, and no server is asked.
+
 ### Native History
 
 `elaris://history` is a Rune page. Command+Y on macOS and Control+H on Linux activate an existing

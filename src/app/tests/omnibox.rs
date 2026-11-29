@@ -4,6 +4,7 @@ use super::*;
 use crate::omnibox;
 use crate::omnibox::Action;
 use crate::omnibox::Suggestion;
+use elaris_core::bookmarks::BookmarkId;
 use rune::Mods;
 
 #[test]
@@ -317,4 +318,119 @@ fn an_empty_new_tab_field_highlights_nothing_until_a_result_is_picked() {
     runtime.frame(0.0);
     assert!(highlighted(&runtime));
     assert_eq!(runtime.state.omnibox.selected, 0);
+}
+
+#[test]
+fn typing_a_site_start_completes_it_inline_and_enter_opens_the_site() {
+    let mut state = AppState::new(None);
+    state
+        .bookmarks()
+        .add_link(BookmarkId::BAR, "YouTube", "https://www.youtube.com/", 0)
+        .unwrap();
+    state.open_omnibox(omnibox::Mode::New);
+    let mut runtime = rune::Runtime::new(
+        state,
+        crate::ui::view,
+        (960.0, 640.0),
+        rune::Env::new(false, 1.0),
+    );
+    runtime.frame(0.0);
+    let press = |runtime: &mut rune::Runtime<AppState>, key| {
+        runtime.key(KeyEvent {
+            key,
+            mods: Mods::default(),
+        });
+        runtime.frame(0.0);
+    };
+    for letter in ["y", "o", "u"] {
+        press(&mut runtime, Key::Text(letter.into()));
+    }
+    assert_eq!(runtime.state.omnibox.input.text, "youtube.com/");
+    assert_eq!(runtime.state.omnibox.query(), "you");
+    assert_eq!(
+        runtime.state.suggestions()[0].action,
+        Action::Navigate("https://www.youtube.com/".into())
+    );
+
+    // Backspace removes the completion without filling it back in.
+    press(&mut runtime, Key::Backspace);
+    assert_eq!(runtime.state.omnibox.input.text, "you");
+
+    press(&mut runtime, Key::Text("t".into()));
+    assert_eq!(runtime.state.omnibox.input.text, "youtube.com/");
+    press(&mut runtime, Key::Enter);
+    assert_eq!(active_url(&runtime.state), "https://www.youtube.com/");
+    assert!(!runtime.state.omnibox.open);
+}
+
+#[test]
+fn tab_and_right_accept_a_completion_and_backspace_then_edits_it() {
+    let mut state = AppState::new(None);
+    state
+        .bookmarks()
+        .add_link(BookmarkId::BAR, "YouTube", "https://www.youtube.com/", 0)
+        .unwrap();
+    state.open_omnibox(omnibox::Mode::New);
+    let mut runtime = rune::Runtime::new(
+        state,
+        crate::ui::view,
+        (960.0, 640.0),
+        rune::Env::new(false, 1.0),
+    );
+    runtime.frame(0.0);
+    let press = |runtime: &mut rune::Runtime<AppState>, key| {
+        runtime.key(KeyEvent {
+            key,
+            mods: Mods::default(),
+        });
+        runtime.frame(0.0);
+    };
+    let footer = |runtime: &rune::Runtime<AppState>| {
+        runtime
+            .elements()
+            .iter()
+            .filter_map(|el| el.text.as_deref())
+            .any(|text| text.contains("⇥  Complete"))
+    };
+    for accept in [Key::Tab, Key::Right] {
+        runtime.update(|state, _| {
+            state.omnibox.input.replace_text(String::new());
+            state.omnibox_edited();
+        });
+        press(&mut runtime, Key::Text("you".into()));
+        assert_eq!(runtime.state.omnibox.input.text, "youtube.com/");
+        assert!(footer(&runtime), "the footer says Tab completes");
+        press(&mut runtime, accept.clone());
+        let omnibox = &runtime.state.omnibox;
+        assert_eq!(
+            omnibox.scope,
+            omnibox::Scope::All,
+            "{accept:?} stays in All"
+        );
+        assert_eq!(omnibox.input.text, "youtube.com/");
+        assert_eq!(omnibox.input.range(), (12, 12));
+        assert_eq!(omnibox.completion(), None);
+        assert!(!footer(&runtime), "the footer drops the hint once accepted");
+    }
+
+    press(&mut runtime, Key::Backspace);
+    assert_eq!(runtime.state.omnibox.input.text, "youtube.com");
+    // The bookmarked site is still the top hit for what is left.
+    press(&mut runtime, Key::Enter);
+    assert_eq!(active_url(&runtime.state), "https://www.youtube.com/");
+}
+
+#[test]
+fn tab_still_switches_to_bookmarks_without_a_completion() {
+    let mut state = AppState::new(None);
+    state.open_omnibox(omnibox::Mode::New);
+    state.omnibox.input.insert("zq");
+    state.omnibox_edited();
+    let mut tx = rune::Tx::default();
+    let tab = KeyEvent {
+        key: Key::Tab,
+        mods: Mods::default(),
+    };
+    assert!(crate::app::omnibox_input_key(&mut state, &tab, &mut tx));
+    assert_eq!(state.omnibox.scope, omnibox::Scope::Bookmarks);
 }

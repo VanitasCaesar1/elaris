@@ -11,6 +11,9 @@ use elaris_core::address::{self, Destination};
 use elaris_core::internal::InternalRoute;
 use elaris_core::settings::NewTabPosition;
 
+/// How many matching history entries the omnibox reads from a search.
+const HISTORY_SEARCH_LIMIT: usize = 100;
+
 impl super::AppState {
     /// Loads what the omnibox holds in the active tab.
     pub(crate) fn submit_omnibox(&mut self) {
@@ -57,8 +60,51 @@ impl super::AppState {
         }
     }
 
+    /// Completes what was just typed to a site, when the edit allows it (`omnibox::State::note_edit`).
+    pub(crate) fn omnibox_edited(&mut self) {
+        if self.omnibox.note_edit() {
+            self.complete_omnibox();
+        }
+    }
+
+    /// Completes what was typed once a history search that was still running arrives.
+    pub(crate) fn complete_pending_omnibox(&mut self) {
+        if self.omnibox.completion_pending() {
+            self.complete_omnibox();
+        }
+    }
+
+    /// Completes from history already in memory, the most visited sites with the search for what
+    /// was typed (or while that runs, an earlier search it extends), with bookmarks and open tabs.
+    fn complete_omnibox(&mut self) {
+        let typed = self.omnibox.query();
+        if !omnibox::completes(typed) {
+            return;
+        }
+        let (completion, pending) = match &self.storage {
+            Some(storage) => {
+                let history = storage.history();
+                let pending = !history.has_search(typed);
+                let searched = history.search(typed, HISTORY_SEARCH_LIMIT);
+                let frequent = history.frequent(HISTORY_SEARCH_LIMIT);
+                let completion = omnibox::site_completion(
+                    typed,
+                    self.browser.tabs(),
+                    &self.bookmark_hints(),
+                    searched.iter().chain(&frequent),
+                );
+                (completion, pending)
+            }
+            None => (
+                omnibox::site_completion(typed, self.browser.tabs(), &self.bookmark_hints(), []),
+                false,
+            ),
+        };
+        self.omnibox.complete(completion, pending);
+    }
+
     pub(crate) fn suggestions(&self) -> Vec<Suggestion> {
-        let query = self.omnibox.input.text.trim();
+        let query = self.omnibox.query().trim();
         let history = self.storage.as_ref().map_or_else(Vec::new, |storage| {
             let history = storage.history();
             if query.is_empty() {
@@ -75,27 +121,10 @@ impl super::AppState {
                 }
                 entries
             } else {
-                history.search(query, 100)
+                history.search(query, HISTORY_SEARCH_LIMIT)
             }
         });
-        let bookmarks: Vec<omnibox::BookmarkHint> = {
-            let bookmarks = self.bookmarks();
-            bookmarks
-                .links()
-                .filter_map(|link| {
-                    Some(omnibox::BookmarkHint {
-                        title: link.title.clone(),
-                        url: link.url()?.to_owned(),
-                        folders: bookmarks
-                            .path(link.id)
-                            .iter()
-                            .map(|folder| folder.label())
-                            .collect::<Vec<_>>()
-                            .join(" "),
-                    })
-                })
-                .collect()
-        };
+        let bookmarks = self.bookmark_hints();
         if self.omnibox.scope == omnibox::Scope::Bookmarks {
             return omnibox::bookmark_suggestions(query, self.browser.tabs(), &bookmarks, &history);
         }
@@ -104,6 +133,7 @@ impl super::AppState {
             self.browser.tabs(),
             &bookmarks,
             &history,
+            self.omnibox.completion(),
             self.sidebar.collapsed,
             self.settings
                 .search_engine_label(self.settings.search_engine),
@@ -114,9 +144,28 @@ impl super::AppState {
         suggestions
     }
 
+    fn bookmark_hints(&self) -> Vec<omnibox::BookmarkHint> {
+        let bookmarks = self.bookmarks();
+        bookmarks
+            .links()
+            .filter_map(|link| {
+                Some(omnibox::BookmarkHint {
+                    title: link.title.clone(),
+                    url: link.url()?.to_owned(),
+                    folders: bookmarks
+                        .path(link.id)
+                        .iter()
+                        .map(|folder| folder.label())
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                })
+            })
+            .collect()
+    }
+
     pub(crate) fn request_history_search(&self) {
         if let Some(storage) = &self.storage
-            && let Err(error) = storage.history().request_search(&self.omnibox.input.text)
+            && let Err(error) = storage.history().request_search(self.omnibox.query())
         {
             eprintln!("Elaris: {error}");
         }
