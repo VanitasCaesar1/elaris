@@ -251,10 +251,15 @@ Browser, so cycling leaves the page, session, and lazy loads untouched.
 
 ### Site Permissions
 
-The site controls button opens the same Rune Site Control Centre on macOS and Linux. The overlay
-uses the current button bounds, presentation data and semantic theme; clicking outside or pressing
-Escape closes it. Private permission changes go through the engine's private session, not the
-ordinary configuration store.
+The site controls button opens the same Rune Site Control Centre panel on macOS and Linux. On
+macOS it fills a native `NSPopover` below the button (`platform::macos::site_controls`), which
+AppKit draws, sizes to the panel and dismisses on a click outside; the popover keeps its own copy
+of the page's presentation and queues each edit for the window that opened it. On Linux it is a
+Rune popover that uses the button's bounds and the semantic theme. Permission and autoplay
+choices, the security details and the less common actions are pages inside the panel, with a way
+back, rather than menus, since a native popover can't draw outside itself. Escape steps back to
+the main page, then closes it. Private permission changes go through the engine's private
+session, not the ordinary configuration store.
 `PermissionStore` keys overrides by normalized HTTP(S) origin; Ask removes an override, while
 Allow and Block are persisted under `[permissions."https://example.com"]` in `config.toml`.
 `AppState::permission_decision` is the request-facing boundary and returns Prompt for Ask. Saved

@@ -9,6 +9,8 @@ pub(crate) mod dock_tag;
 pub(crate) mod drag_overlay;
 pub(crate) mod haptics;
 pub(crate) mod menu;
+#[cfg(elaris_ui = "macos")]
+pub(crate) mod site_controls;
 pub(crate) mod titlebar;
 pub(crate) mod trackpad;
 pub(crate) mod window;

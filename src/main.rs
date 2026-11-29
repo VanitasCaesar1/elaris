@@ -34,7 +34,10 @@ fn main() {
         let mut app = app.keep_running().release_gpu_when_closed();
         drag_overlay::install(&mut app);
         #[cfg(elaris_ui = "macos")]
-        platform::macos::customize::install(&mut app);
+        {
+            platform::macos::customize::install(&mut app);
+            platform::macos::site_controls::install(&mut app);
+        }
         app
     };
     let app_handle = app.handle();

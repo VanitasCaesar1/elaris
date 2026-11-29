@@ -561,6 +561,8 @@ pub(super) fn site_controls(theme: &Theme, size: f32) -> El {
         state.site_permissions_open = open;
         if open {
             state.refresh_private_site_permissions();
+            #[cfg(elaris_ui = "macos")]
+            crate::platform::macos::site_controls::claim(state.window_id);
         }
         state.site_controls_page = crate::site_controls::SiteControlsPage::Main;
     });
