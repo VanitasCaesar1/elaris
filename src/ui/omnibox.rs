@@ -66,7 +66,8 @@ pub(crate) fn view(
         .max_w(theme::OMNIBOX_WIDTH)
         .radius(theme::OMNIBOX_RADIUS)
         .continuous_corners()
-        .fill(theme.overlay_panel)
+        .backdrop_blur(theme::OMNIBOX_BACKDROP_BLUR)
+        .fill(theme.overlay_glass)
         .border(theme::OMNIBOX_BORDER_WIDTH, theme.overlay_border)
         .shadow(
             theme::OMNIBOX_SHADOW_Y,
@@ -335,7 +336,8 @@ pub(in crate::ui) fn address_bar(
                     .padding(theme::ROW_PADDING)
                     .radius(theme::FIELD_RADIUS)
                     .continuous_corners()
-                    .fill(theme.overlay_panel)
+                    .backdrop_blur(theme::OMNIBOX_BACKDROP_BLUR)
+                    .fill(theme.overlay_glass)
                     .border(theme::OMNIBOX_BORDER_WIDTH, theme.overlay_border)
                     .shadow(
                         theme::OMNIBOX_SHADOW_Y,
