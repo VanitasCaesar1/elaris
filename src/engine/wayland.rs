@@ -3,9 +3,9 @@
 //! Page frames shown in a Wayland subsurface, as Ladybird's own Linux UI shows them
 //! (`UI/Qt/WaylandPageSurface.cpp`): each frame's dmabuf, the backing store Ladybird's Compositor
 //! painted it into, is attached to a `wl_surface` of the tab's, which Rune puts under its window
-//! (`NativeSurface::set_wayland_surface`). Each frame shows at its own size from the place's
-//! top-left corner, cut to the place, with white under it: a frame drawn for an older size leaves
-//! a white strip or loses its edge until the next one comes, and never stretches. The desktop's
+//! (`NativeSurface::set_wayland_surface`). Each frame fills its place from the top-left corner: a
+//! frame drawn for an older size loses its edge where it is too big and stretches where it is too
+//! small, until the next one comes, so a growing window never shows a strip. The desktop's
 //! compositor shows each frame as it is committed, or scans it out, with no copy and no frame of
 //! the window's.
 //!
@@ -178,13 +178,13 @@ struct Current {
 }
 
 /// The part of a `size` frame at `scale` that shows in a place: the source rectangle's size in
-/// buffer pixels, and the size it shows at, in logical pixels. The frame shows at its own size,
-/// cut to the place.
+/// buffer pixels, and the size it shows at, in logical pixels. The frame fills the place: cut
+/// where it is bigger, stretched where it is smaller, until the page paints at the new size.
 fn crop([width, height]: [u32; 2], scale: f64, place: Option<(i32, i32)>) -> ([f64; 2], [i32; 2]) {
     let scale = scale.max(f64::EPSILON);
     let fit = |pixels: u32, room: Option<i32>| {
         let logical = ((f64::from(pixels) / scale).round() as i32).max(1);
-        let shown = room.map_or(logical, |room| logical.min(room.max(1)));
+        let shown = room.map_or(logical, |room| room.max(1));
         ((f64::from(shown) * scale).min(f64::from(pixels)), shown)
     };
     let (source_width, shown_width) = fit(width, place.map(|(w, _)| w));
@@ -550,16 +550,21 @@ mod tests {
     use super::crop;
 
     #[test]
-    fn frames_show_at_their_own_size_cut_to_the_place() {
+    fn frames_fill_their_place() {
         // A frame wider than its place loses its right edge, inside the buffer.
         assert_eq!(
             crop([1600, 900], 2.0, Some((600, 450))),
             ([1200.0, 900.0], [600, 450])
         );
-        // A frame smaller than its place shows at its own size.
+        // A frame smaller than its place stretches over it, so no gap shows.
         assert_eq!(
             crop([1000, 900], 2.0, Some((800, 600))),
-            ([1000.0, 900.0], [500, 450])
+            ([1000.0, 900.0], [800, 600])
+        );
+        // Each side on its own: cut across, stretched down.
+        assert_eq!(
+            crop([1600, 900], 2.0, Some((600, 600))),
+            ([1200.0, 900.0], [600, 600])
         );
         // At a fractional scale the source never runs past the buffer.
         let ([width, _], _) = crop([1001, 10], 1.25, Some((2000, 10)));
