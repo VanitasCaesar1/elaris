@@ -33,8 +33,8 @@ fn only_the_active_tab_is_shown_resized_and_focused() {
     browser.poll();
     assert_eq!(sent(&fake), [view(first, resize(120, 50, 1.0))]);
 
+    // Switching reaches the engine at once, without waiting for the next poll.
     browser.activate_tab(second);
-    browser.poll();
     assert_eq!(
         sent(&fake),
         [

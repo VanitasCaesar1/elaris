@@ -58,5 +58,8 @@ impl Browser {
         if let Some(tab) = self.tab_mut(id) {
             tab.engine.deferred_load = false;
         }
+        // Tell the engine now: the frame's poll has already run, and an idle window may not
+        // poll again until something else wakes it, leaving the page hidden meanwhile.
+        self.sync_engine();
     }
 }
