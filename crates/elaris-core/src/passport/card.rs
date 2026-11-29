@@ -3,12 +3,10 @@
 //! The public face of a Passport: what the card shows and what an exported image contains, and the
 //! collection the expanded view lists.
 //!
-//! The interface draws only a [`Card`], so the identifier and entitlement payloads
-//! can't reach the screen or a shared image. A card shows The Orbit and stamps whose entitlement
-//! verifies; local records of exclusive stamps are kept but never drawn.
+//! The interface draws only a [`Card`], so the identifier can't reach the screen or a shared image.
 
 use super::stamps::{self, Availability, StampDefinition};
-use super::{Appearance, Passport, TrustedKey};
+use super::{Appearance, Passport};
 
 /// The most stamps the compact card shows; the expanded view lists them all.
 pub const CARD_STAMPS: usize = 3;
@@ -16,7 +14,7 @@ pub const CARD_STAMPS: usize = 3;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Card {
     pub name: String,
-    /// Small capitals under the name, earned from verified stamps and never chosen.
+    /// Small capitals under the name, earned from its stamps and never chosen.
     pub designation: &'static str,
     /// The release the Passport was created in, such as `ALPHA`.
     pub edition: String,
@@ -26,21 +24,11 @@ pub struct Card {
     pub stamps: Vec<CardStamp>,
 }
 
-/// Why a stamp is on the card.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Authenticity {
-    /// Recorded by this browser. Proof of nothing.
-    Local,
-    /// Granted by an entitlement that verified against a trusted authority key.
-    Verified,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CardStamp {
     pub definition: &'static StampDefinition,
     /// When it was recorded or issued.
     pub earned: Date,
-    pub authenticity: Authenticity,
     pub placement: Placement,
 }
 
@@ -104,41 +92,25 @@ pub enum Collected {
 }
 
 impl Passport {
-    /// The offline card used by alpha, including only its local collectible stamps.
-    pub fn offline_card(&self) -> Card {
-        let mut card = self.card(&[]);
-        card.stamps
-            .extend(self.anniversaries.iter().filter_map(|held| {
+    /// The card: The Orbit and the other stamps this browser awarded. Exclusive stamps can't be
+    /// held, so a record of one in the file is never drawn.
+    pub fn card(&self) -> Card {
+        let awarded = self
+            .stamps
+            .iter()
+            .filter_map(|stamp| {
+                let definition = stamps::find(&stamp.id).filter(|stamp| !stamp.exclusive())?;
+                Some((definition, stamp.awarded))
+            })
+            .chain(self.anniversaries.iter().filter_map(|held| {
                 let definition = stamps::find(&held.id)?;
-                if !matches!(definition.category, stamps::Category::Anniversary(_)) {
-                    return None;
-                }
-                Some(CardStamp {
-                    definition,
-                    earned: Date::from_unix(held.awarded),
-                    authenticity: Authenticity::Local,
-                    placement: Placement::of(definition.id),
-                })
+                matches!(definition.category, stamps::Category::Anniversary(_))
+                    .then_some((definition, held.awarded))
             }));
-        card
-    }
-
-    /// The card, with the stamps that verify against `trust`.
-    pub fn card(&self, trust: &[TrustedKey]) -> Card {
-        let local = self.stamps.iter().filter_map(|stamp| {
-            let definition = stamps::find(&stamp.id).filter(|stamp| !stamp.exclusive())?;
-            Some((definition, stamp.awarded, Authenticity::Local))
-        });
-        let verified = self
-            .verified(trust)
-            .into_iter()
-            .map(|(entitlement, stamp)| (stamp, entitlement.issued_at, Authenticity::Verified));
-        let mut held: Vec<CardStamp> = local
-            .chain(verified)
-            .map(|(definition, at, authenticity)| CardStamp {
+        let mut held: Vec<CardStamp> = awarded
+            .map(|(definition, at)| CardStamp {
                 definition,
                 earned: Date::from_unix(at),
-                authenticity,
                 placement: Placement::of(definition.id),
             })
             .collect();
@@ -166,8 +138,8 @@ impl Passport {
     }
 
     /// Every catalogue stamp and whether this Passport holds it.
-    pub fn collection(&self, trust: &[TrustedKey]) -> Vec<(&'static StampDefinition, Collected)> {
-        let card = self.card(trust);
+    pub fn collection(&self) -> Vec<(&'static StampDefinition, Collected)> {
+        let card = self.card();
         stamps::CATALOGUE
             .iter()
             .map(|definition| {

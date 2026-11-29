@@ -2,12 +2,12 @@
 
 //! The stamp catalogue: every stamp a Passport can hold, its artwork, and how it is earned.
 //!
-//! A stamp's `id` is stored in Passport files and in signed entitlements, so it never changes once
+//! A stamp's `id` is stored in Passport files, so it never changes once
 //! released. Stamps a newer Elaris defines stay in a Passport an older one reads, but only
 //! catalogued stamps are drawn.
 //!
-//! Only The Orbit is issued by the browser. Every other stamp is exclusive: it counts only with an
-//! entitlement an Elaris stamp authority signed (see [`super::entitlement`]).
+//! Only The Orbit is issued by the browser. Every other stamp is exclusive: the browser has no way
+//! to add it to a Passport.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Category {
@@ -28,11 +28,11 @@ pub enum Category {
 pub enum Issuance {
     /// The browser adds it when it creates the Passport.
     OnCreation,
-    /// An Elaris stamp authority signs an entitlement for it; nothing local can award it.
-    Entitlement,
+    /// Not obtainable in the browser: nothing local can award it, so it is listed but never held.
+    Exclusive,
 }
 
-/// Whether a stamp can be earned yet. Eligibility itself is decided by the authority, server side.
+/// Whether a stamp can be earned yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Availability {
     Open,
@@ -56,9 +56,9 @@ pub struct StampDefinition {
 }
 
 impl StampDefinition {
-    /// Whether the stamp counts only with a signed entitlement.
+    /// Whether the browser can never add the stamp.
     pub fn exclusive(&self) -> bool {
-        self.issuance == Issuance::Entitlement
+        self.issuance == Issuance::Exclusive
     }
 }
 
@@ -115,7 +115,7 @@ pub static CATALOGUE: &[StampDefinition] = &[
         eligibility: "For the first 100 verified waitlist supporters.",
         artwork: artwork!("04-founding-100.png"),
         category: Category::Membership,
-        issuance: Issuance::Entitlement,
+        issuance: Issuance::Exclusive,
         availability: Availability::Open,
     },
     StampDefinition {
@@ -125,7 +125,7 @@ pub static CATALOGUE: &[StampDefinition] = &[
         eligibility: "For verified waitlist members who joined before public release.",
         artwork: artwork!("01-early-supporter.png"),
         category: Category::Membership,
-        issuance: Issuance::Entitlement,
+        issuance: Issuance::Exclusive,
         availability: Availability::Open,
     },
     StampDefinition {
@@ -135,7 +135,7 @@ pub static CATALOGUE: &[StampDefinition] = &[
         eligibility: "For verified private alpha participants.",
         artwork: artwork!("03-first-light.png"),
         category: Category::Milestone,
-        issuance: Issuance::Entitlement,
+        issuance: Issuance::Exclusive,
         availability: Availability::Open,
     },
     StampDefinition {
@@ -145,7 +145,7 @@ pub static CATALOGUE: &[StampDefinition] = &[
         eligibility: "Awarded by the Elaris team for meaningful contributions.",
         artwork: artwork!("07-contributor.png"),
         category: Category::Community,
-        issuance: Issuance::Entitlement,
+        issuance: Issuance::Exclusive,
         availability: Availability::Open,
     },
     StampDefinition {
@@ -155,7 +155,7 @@ pub static CATALOGUE: &[StampDefinition] = &[
         eligibility: "Available during the official public launch.",
         artwork: artwork!("05-first-orbit.png"),
         category: Category::Milestone,
-        issuance: Issuance::Entitlement,
+        issuance: Issuance::Exclusive,
         availability: Availability::NotYet,
     },
     StampDefinition {
@@ -165,7 +165,7 @@ pub static CATALOGUE: &[StampDefinition] = &[
         eligibility: "Available on the first anniversary of the public release.",
         artwork: artwork!("06-anniversary-1.png"),
         category: Category::Anniversary(1),
-        issuance: Issuance::Entitlement,
+        issuance: Issuance::Exclusive,
         availability: Availability::NotYet,
     },
     StampDefinition {

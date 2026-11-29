@@ -4,22 +4,17 @@
 //!
 //! A Passport is created on first launch with a random identifier and needs no network or
 //! personal details. Local data is not a security boundary: Elaris is open source, and someone who
-//! edits their own Passport to show unofficial stamps only changes what their browser shows. So
-//! the model keeps two things apart:
-//!
-//! - **Local stamps** the browser recorded, such as The Orbit at creation. They're never proof of
-//!   anything and never become official stamps.
-//! - **Entitlements** an Elaris stamp authority signed. Only those that verify count as official,
-//!   and are validated again by whatever consumes them.
+//! edits their own Passport only changes what their browser shows. The browser records The Orbit at
+//! creation and anniversary stamps; exclusive stamps are catalogued but can't be added.
 //!
 //! - [`stamps`]: the catalogue and its artwork.
-//! - [`entitlement`]: the signed entitlement format and its verification.
 //! - [`card`]: the public face of a Passport, which is all the interface draws or exports.
 //!
 //! See `docs/passport.md` for the security boundary.
 
+mod appearance;
 pub mod card;
-pub mod entitlement;
+mod id;
 pub mod stamps;
 
 use std::io;
@@ -27,7 +22,8 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-pub use entitlement::{Entitlement, EntitlementError, TrustedKey};
+pub use appearance::{Appearance, Artwork, Palette};
+pub use id::{PassportId, now};
 
 /// The file's format. A newer one is not read, so it is never overwritten with less.
 pub const SCHEMA_VERSION: u32 = 2;
@@ -35,117 +31,6 @@ pub const SCHEMA_VERSION: u32 = 2;
 pub const DEFAULT_NAME: &str = "Explorer";
 /// The longest display name, in characters.
 pub const NAME_LIMIT: usize = 32;
-
-/// A Passport's identifier: a random version 4 UUID, generated once and kept for good. It's
-/// independent of anything else.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
-pub struct PassportId(String);
-
-impl PassportId {
-    pub fn generate() -> Self {
-        let mut bytes = random_bytes::<16>();
-        bytes[6] = (bytes[6] & 0x0f) | 0x40;
-        bytes[8] = (bytes[8] & 0x3f) | 0x80;
-        let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
-        Self(format!(
-            "{}-{}-{}-{}-{}",
-            &hex[0..8],
-            &hex[8..12],
-            &hex[12..16],
-            &hex[16..20],
-            &hex[20..32]
-        ))
-    }
-
-    /// A canonical lowercase hyphenated UUID, or none.
-    pub fn parse(text: &str) -> Option<Self> {
-        let groups: Vec<&str> = text.split('-').collect();
-        let canonical = groups.iter().map(|group| group.len()).eq([8, 4, 4, 4, 12])
-            && groups.iter().all(|group| {
-                group
-                    .bytes()
-                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-            });
-        canonical.then(|| Self(text.to_owned()))
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl TryFrom<String> for PassportId {
-    type Error = String;
-
-    fn try_from(text: String) -> Result<Self, String> {
-        Self::parse(&text).ok_or_else(|| format!("invalid passport id {text:?}"))
-    }
-}
-
-impl From<PassportId> for String {
-    fn from(id: PassportId) -> Self {
-        id.0
-    }
-}
-
-/// Random bytes from the operating system, or from the standard library's randomly seeded hasher
-/// if that can't be read.
-fn random_bytes<const N: usize>() -> [u8; N] {
-    use std::io::Read;
-    let mut bytes = [0; N];
-    if std::fs::File::open("/dev/urandom")
-        .and_then(|mut source| source.read_exact(&mut bytes))
-        .is_ok()
-    {
-        return bytes;
-    }
-    use std::hash::{BuildHasher, RandomState};
-    for (index, chunk) in bytes.chunks_mut(8).enumerate() {
-        let word = RandomState::new().hash_one((now_nanos(), std::process::id(), index));
-        chunk.copy_from_slice(&word.to_le_bytes()[..chunk.len()]);
-    }
-    bytes
-}
-
-fn now_nanos() -> u128 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_nanos())
-}
-
-/// Seconds since the Unix epoch, by this device's clock.
-pub fn now() -> u64 {
-    (now_nanos() / 1_000_000_000) as u64
-}
-
-/// Fixed-size byte arrays as lowercase hex in the JSON.
-pub(crate) mod hex {
-    use serde::{Deserialize, Deserializer, Serializer, de::Error};
-
-    pub(crate) fn serialize<S: Serializer, const N: usize>(
-        bytes: &[u8; N],
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
-        let text: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
-        serializer.serialize_str(&text)
-    }
-
-    pub(crate) fn deserialize<'de, D: Deserializer<'de>, const N: usize>(
-        deserializer: D,
-    ) -> Result<[u8; N], D::Error> {
-        let text = String::deserialize(deserializer)?;
-        if text.len() != N * 2 || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err(D::Error::custom(format!("expected {} hex digits", N * 2)));
-        }
-        let mut bytes = [0; N];
-        for (index, byte) in bytes.iter_mut().enumerate() {
-            *byte = u8::from_str_radix(&text[index * 2..index * 2 + 2], 16)
-                .map_err(D::Error::custom)?;
-        }
-        Ok(bytes)
-    }
-}
 
 /// Where a Passport began. Recorded once and kept, so the original date and what vouches for it
 /// survive any later change.
@@ -163,71 +48,6 @@ pub struct Origin {
 pub enum OriginSource {
     /// This device's clock, which nothing checks.
     Local,
-}
-
-/// The artwork's colours.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Palette {
-    #[default]
-    Lagoon,
-    Dusk,
-    Ember,
-    Glacier,
-    Meadow,
-    Nocturne,
-}
-
-impl Palette {
-    pub const ALL: [Self; 6] = [
-        Self::Lagoon,
-        Self::Dusk,
-        Self::Ember,
-        Self::Glacier,
-        Self::Meadow,
-        Self::Nocturne,
-    ];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Lagoon => "Lagoon",
-            Self::Dusk => "Dusk",
-            Self::Ember => "Ember",
-            Self::Glacier => "Glacier",
-            Self::Meadow => "Meadow",
-            Self::Nocturne => "Nocturne",
-        }
-    }
-}
-
-/// The artwork's shape.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Artwork {
-    #[default]
-    Arch,
-    Orbit,
-    Horizon,
-}
-
-impl Artwork {
-    pub const ALL: [Self; 3] = [Self::Arch, Self::Orbit, Self::Horizon];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Arch => "Arch",
-            Self::Orbit => "Orbit",
-            Self::Horizon => "Horizon",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct Appearance {
-    #[serde(default)]
-    pub palette: Palette,
-    #[serde(default)]
-    pub artwork: Artwork,
 }
 
 /// A stamp the browser recorded itself. Unofficial by nature: proof of nothing.
@@ -255,9 +75,6 @@ pub struct Passport {
     /// Offline anniversary awards, separate from legacy stamp records and signed grants.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     anniversaries: Vec<LocalStamp>,
-    /// Signed grants, stored exactly as issued.
-    #[serde(default)]
-    entitlements: Vec<Entitlement>,
 }
 
 impl Passport {
@@ -276,7 +93,6 @@ impl Passport {
             appearance: Appearance::default(),
             stamps: Vec::new(),
             anniversaries: Vec::new(),
-            entitlements: Vec::new(),
         };
         passport.normalize();
         passport
@@ -344,10 +160,6 @@ impl Passport {
         &self.stamps
     }
 
-    pub fn entitlements(&self) -> &[Entitlement] {
-        &self.entitlements
-    }
-
     /// Sets the display name; an empty one restores the default. Reports whether it changed.
     pub fn set_display_name(&mut self, name: &str, now: u64) -> bool {
         let name = clean_name(name);
@@ -367,47 +179,6 @@ impl Passport {
         self.appearance = appearance;
         self.modified = now;
         true
-    }
-
-    /// The entitlements that verify against `trust`, one per stamp (the earliest issued), with the
-    /// stamps they grant.
-    pub fn verified(
-        &self,
-        trust: &[TrustedKey],
-    ) -> Vec<(&Entitlement, &'static stamps::StampDefinition)> {
-        let mut verified: Vec<(&Entitlement, &'static stamps::StampDefinition)> = Vec::new();
-        for entitlement in &self.entitlements {
-            let Ok(stamp) = entitlement.verify(&self.id, trust) else {
-                continue;
-            };
-            match verified.iter_mut().find(|(_, held)| held.id == stamp.id) {
-                Some(held) if entitlement.issued_at < held.0.issued_at => {
-                    *held = (entitlement, stamp)
-                }
-                Some(_) => {}
-                None => verified.push((entitlement, stamp)),
-            }
-        }
-        verified
-    }
-
-    /// Stores an entitlement that verifies against `trust`, unchanged. One already held (by its
-    /// identifier) is not stored twice. Reports whether it was new.
-    pub fn add_entitlement(
-        &mut self,
-        entitlement: Entitlement,
-        trust: &[TrustedKey],
-    ) -> Result<bool, EntitlementError> {
-        entitlement.verify(&self.id, trust)?;
-        if self
-            .entitlements
-            .iter()
-            .any(|held| held.id == entitlement.id)
-        {
-            return Ok(false);
-        }
-        self.entitlements.push(entitlement);
-        Ok(true)
     }
 
     /// The file's contents.
@@ -433,7 +204,7 @@ impl Passport {
     }
 
     /// Restores what every Passport has and repairs what a hand-edited file could get wrong: The
-    /// Orbit from its creation, a name that breaks the rules, a stamp or entitlement listed twice.
+    /// Orbit from its creation, a name that breaks the rules, a stamp listed twice.
     fn normalize(&mut self) {
         self.display_name = self.display_name.as_deref().and_then(clean_name);
         if !self
@@ -452,9 +223,6 @@ impl Passport {
         seen.clear();
         self.anniversaries
             .retain(|stamp| seen.insert(stamp.id.clone()));
-        let mut seen = std::collections::HashSet::new();
-        self.entitlements
-            .retain(|entitlement| seen.insert(entitlement.id.clone()));
     }
 }
 
@@ -494,8 +262,7 @@ fn migrate(mut value: serde_json::Value) -> io::Result<serde_json::Value> {
 }
 
 /// Format 1, from development builds: stamps used hyphenated ids, carried a source and an opaque
-/// entitlement. Every record becomes a local stamp:
-/// nothing from format 1 was signed, so nothing becomes official.
+/// entitlement. Every record becomes a plain local record.
 fn migrate_from_1(value: &mut serde_json::Value) {
     if let Some(stamps) = value
         .get_mut("stamps")

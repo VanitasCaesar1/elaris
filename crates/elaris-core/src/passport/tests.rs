@@ -2,54 +2,17 @@
 
 use std::io;
 
-use ed25519_dalek::{Signer, SigningKey};
-
-use super::card::{Authenticity, Collected, Date, Placement};
-use super::entitlement::{FORMAT_VERSION, PRODUCTION_KEYS};
+use super::card::{Collected, Date, Placement};
 use super::stamps::THE_ORBIT;
 use super::*;
-
-/// A signing key that exists only in this test fixture, never in a trust list the browser ships.
-const TEST_SECRET: [u8; 32] = [7; 32];
-const OTHER_SECRET: [u8; 32] = [9; 32];
-const ISSUER: &str = "test.authority.elaris";
-
-fn trusted(secret: [u8; 32], key_id: &'static str) -> TrustedKey {
-    TrustedKey {
-        issuer: ISSUER,
-        key_id,
-        public_key: SigningKey::from_bytes(&secret).verifying_key().to_bytes(),
-    }
-}
-
-fn trust() -> [TrustedKey; 1] {
-    [trusted(TEST_SECRET, "test-1")]
-}
 
 fn passport(created: u64) -> Passport {
     Passport::new(PassportId::generate(), created, "0.1.0-alpha.2")
 }
 
-fn signed(passport: &Passport, id: &str, stamp: &str, issued_at: u64) -> Entitlement {
-    let mut entitlement = Entitlement {
-        version: FORMAT_VERSION,
-        id: id.into(),
-        stamp: stamp.into(),
-        passport: passport.id().clone(),
-        issued_at,
-        key_id: "test-1".into(),
-        issuer: ISSUER.into(),
-        signature: [0; 64],
-    };
-    entitlement.signature = SigningKey::from_bytes(&TEST_SECRET)
-        .sign(&entitlement.signed_payload())
-        .to_bytes();
-    entitlement
-}
-
-fn drawn(passport: &Passport, trust: &[TrustedKey]) -> Vec<&'static str> {
+fn drawn(passport: &Passport) -> Vec<&'static str> {
     passport
-        .card(trust)
+        .card()
         .stamps
         .iter()
         .map(|stamp| stamp.definition.id)
@@ -65,10 +28,8 @@ fn a_new_passport_is_anonymous_and_holds_the_orbit() {
     assert_eq!(passport.local_stamps().len(), 1);
     assert_eq!(passport.local_stamps()[0].id, THE_ORBIT);
     assert_eq!(passport.local_stamps()[0].awarded, 100);
-    assert!(passport.entitlements().is_empty());
-    let card = passport.card(&[]);
-    assert_eq!(drawn(&passport, &[]), [THE_ORBIT]);
-    assert_eq!(card.stamps[0].authenticity, Authenticity::Local);
+    let card = passport.card();
+    assert_eq!(drawn(&passport), [THE_ORBIT]);
     assert_eq!(card.designation, "Member");
 }
 
@@ -102,13 +63,10 @@ fn a_passport_survives_a_round_trip_through_its_file() {
         },
         300,
     );
-    let grant = signed(&original, "ent-1", "contributor", 400);
-    original.add_entitlement(grant.clone(), &trust()).unwrap();
     std::fs::write(&path, original.encode()).unwrap();
 
     let restored = Passport::load(&path).unwrap().unwrap();
     assert_eq!(restored, original);
-    assert_eq!(restored.entitlements(), [grant], "stored exactly as issued");
     std::fs::remove_dir_all(directory).unwrap();
 }
 
@@ -137,156 +95,24 @@ fn appearance_changes_are_recorded() {
     assert!(passport.set_appearance(appearance, 9));
     assert!(!passport.set_appearance(appearance, 10));
     assert_eq!(passport.modified(), 9);
-    assert_eq!(passport.card(&[]).appearance, appearance);
+    assert_eq!(passport.card().appearance, appearance);
 }
 
 #[test]
-fn local_records_of_exclusive_stamps_are_never_official() {
-    // Someone edits their own file to claim exclusive stamps: accepted, but they stay unofficial.
+fn records_of_exclusive_stamps_are_never_drawn() {
+    // Someone edits their own file to claim exclusive stamps: accepted, but never drawn.
     let mut text: serde_json::Value = serde_json::from_str(&passport(1).encode()).unwrap();
     text["stamps"] = serde_json::json!([
         { "id": "founding_100", "awarded": 1 },
         { "id": "first_light", "awarded": 1 },
     ]);
     let edited = Passport::decode(&text.to_string()).unwrap();
-    assert_eq!(drawn(&edited, &trust()), [THE_ORBIT]);
-    assert_eq!(edited.card(&trust()).designation, "Member");
-    assert!(edited.entitlements().is_empty());
+    assert_eq!(drawn(&edited), [THE_ORBIT]);
+    assert_eq!(edited.card().designation, "Member");
 }
 
 #[test]
-fn a_valid_entitlement_grants_a_verified_stamp() {
-    let mut passport = passport(1);
-    let grant = signed(&passport, "ent-1", "founding_100", 50);
-    assert_eq!(
-        grant.verify(passport.id(), &trust()).unwrap().id,
-        "founding_100"
-    );
-    assert_eq!(passport.add_entitlement(grant, &trust()), Ok(true));
-    let card = passport.card(&trust());
-    assert_eq!(drawn(&passport, &trust()), ["founding_100", THE_ORBIT]);
-    assert_eq!(card.stamps[0].authenticity, Authenticity::Verified);
-    assert_eq!(card.stamps[0].earned, Date::from_unix(50));
-    assert_eq!(card.designation, "Founding member");
-}
-
-#[test]
-fn exclusive_stamps_fail_closed_without_production_keys() {
-    assert!(
-        PRODUCTION_KEYS.is_empty(),
-        "no authority keys are provisioned yet"
-    );
-    let mut passport = passport(1);
-    let grant = signed(&passport, "ent-1", "early_supporter", 2);
-    assert_eq!(
-        grant.verify(passport.id(), PRODUCTION_KEYS),
-        Err(EntitlementError::UntrustedIssuer)
-    );
-    assert!(
-        passport
-            .add_entitlement(grant.clone(), PRODUCTION_KEYS)
-            .is_err()
-    );
-    // Even stored, it doesn't verify against the shipped trust list.
-    passport.add_entitlement(grant, &trust()).unwrap();
-    assert_eq!(drawn(&passport, PRODUCTION_KEYS), [THE_ORBIT]);
-}
-
-#[test]
-fn tampered_or_misdirected_entitlements_are_rejected() {
-    let passport = passport(1);
-    let other = self::passport(1);
-    let grant = signed(&passport, "ent-1", "contributor", 2);
-    let check = |entitlement: &Entitlement| entitlement.verify(passport.id(), &trust());
-    assert!(check(&grant).is_ok());
-
-    let mut forged = grant.clone();
-    forged.signature[0] ^= 1;
-    assert_eq!(check(&forged), Err(EntitlementError::BadSignature));
-
-    for change in [
-        |e: &mut Entitlement| e.stamp = "founding_100".into(),
-        |e: &mut Entitlement| e.issued_at += 1,
-        |e: &mut Entitlement| e.id = "ent-2".into(),
-    ] {
-        let mut modified = grant.clone();
-        change(&mut modified);
-        assert_eq!(check(&modified), Err(EntitlementError::BadSignature));
-    }
-
-    let mut unknown_key = grant.clone();
-    unknown_key.key_id = "test-2".into();
-    assert_eq!(check(&unknown_key), Err(EntitlementError::UnknownKey));
-
-    let mut untrusted = grant.clone();
-    untrusted.issuer = "someone.else".into();
-    assert_eq!(check(&untrusted), Err(EntitlementError::UntrustedIssuer));
-
-    assert_eq!(
-        grant.verify(other.id(), &trust()),
-        Err(EntitlementError::WrongPassport)
-    );
-
-    // A trust list whose key under that id is a different key.
-    let impostor = [trusted(OTHER_SECRET, "test-1")];
-    assert_eq!(
-        grant.verify(passport.id(), &impostor),
-        Err(EntitlementError::BadSignature)
-    );
-
-    let mut newer = grant.clone();
-    newer.version = FORMAT_VERSION + 1;
-    assert_eq!(check(&newer), Err(EntitlementError::UnsupportedVersion));
-
-    let mut empty = grant.clone();
-    empty.id.clear();
-    assert_eq!(check(&empty), Err(EntitlementError::InvalidEncoding));
-
-    let unknown = signed(&passport, "ent-3", "made_up", 2);
-    assert_eq!(check(&unknown), Err(EntitlementError::UnknownStamp));
-    let local = signed(&passport, "ent-4", THE_ORBIT, 2);
-    assert_eq!(check(&local), Err(EntitlementError::NotExclusive));
-}
-
-#[test]
-fn the_signed_payload_is_unambiguous() {
-    let passport = passport(1);
-    let a = signed(&passport, "ab", "contributor", 2);
-    let mut b = a.clone();
-    // Moving bytes between neighbouring fields must change what is signed.
-    b.id = "a".into();
-    b.stamp = "bcontributor".into();
-    assert_ne!(a.signed_payload(), b.signed_payload());
-    assert_eq!(a.signed_payload(), a.clone().signed_payload());
-}
-
-#[test]
-fn duplicate_entitlements_are_stored_once() {
-    let mut passport = passport(1);
-    let first = signed(&passport, "ent-1", "contributor", 20);
-    let reissued = signed(&passport, "ent-2", "contributor", 10);
-    assert_eq!(passport.add_entitlement(first.clone(), &trust()), Ok(true));
-    assert_eq!(passport.add_entitlement(first, &trust()), Ok(false));
-    assert_eq!(passport.add_entitlement(reissued, &trust()), Ok(true));
-    assert_eq!(passport.entitlements().len(), 2);
-    let card = passport.card(&trust());
-    assert_eq!(drawn(&passport, &trust()), ["contributor", THE_ORBIT]);
-    assert_eq!(card.stamps[0].earned, Date::from_unix(10), "earliest grant");
-
-    let mut text: serde_json::Value = serde_json::from_str(&passport.encode()).unwrap();
-    let copy = text["entitlements"][0].clone();
-    text["entitlements"].as_array_mut().unwrap().push(copy);
-    assert_eq!(
-        Passport::decode(&text.to_string())
-            .unwrap()
-            .entitlements()
-            .len(),
-        2
-    );
-}
-
-#[test]
-fn format_1_passports_migrate_without_becoming_official() {
+fn format_1_passports_migrate_as_plain_records() {
     let id = PassportId::generate();
     let legacy = format!(
         r#"{{"version":1,"id":"{}","display_name":"Ada","created":{{"at":5,"source":"local","app_version":"0.1.0-alpha.2"}},
@@ -310,8 +136,7 @@ fn format_1_passports_migrate_without_becoming_official() {
         [THE_ORBIT, "first_light", "early_supporter"],
         "kept as local records"
     );
-    assert!(passport.entitlements().is_empty(), "nothing was signed");
-    assert_eq!(drawn(&passport, &trust()), [THE_ORBIT]);
+    assert_eq!(drawn(&passport), [THE_ORBIT]);
     assert!(passport.encode().contains("\"version\": 2"));
 }
 
@@ -342,8 +167,8 @@ fn unknown_stamps_are_kept_and_the_orbit_is_restored() {
             .iter()
             .any(|stamp| stamp.id == "from_the_future")
     );
-    assert_eq!(drawn(&passport, &[]), [THE_ORBIT]);
-    assert_eq!(passport.card(&[]).edition, "EDITION 1");
+    assert_eq!(drawn(&passport), [THE_ORBIT]);
+    assert_eq!(passport.card().edition, "EDITION 1");
 }
 
 #[test]
@@ -366,21 +191,13 @@ fn corrupted_files_are_errors_not_panics() {
 fn the_card_carries_nothing_private() {
     let mut passport = passport(1_780_000_000);
     passport.set_display_name("Ada", 2);
-    let grant = signed(&passport, "ent-secret-id", "early_supporter", 3);
-    passport.add_entitlement(grant.clone(), &trust()).unwrap();
 
-    let card = passport.card(&trust());
+    let card = passport.card();
     let shown = format!("{card:?}");
-    let signature: String = grant.signature.iter().map(|b| format!("{b:02x}")).collect();
-    for secret in [
-        passport.id().as_str(),
-        "ent-secret-id",
-        ISSUER,
-        "test-1",
-        signature.as_str(),
-    ] {
-        assert!(!shown.contains(secret), "the card leaks {secret}");
-    }
+    assert!(
+        !shown.contains(passport.id().as_str()),
+        "the card leaks the identifier"
+    );
     assert_eq!(card.name, "Ada");
     assert_eq!(card.edition, "ALPHA");
     assert_eq!(card.joined.year, 2026);
@@ -402,7 +219,7 @@ fn stamp_placement_is_deterministic_and_restrained() {
     }
     assert_eq!(
         Placement::of(THE_ORBIT),
-        passport(1).card(&[]).stamps[0].placement
+        passport(1).card().stamps[0].placement
     );
     let distinct: std::collections::HashSet<u32> = stamps::CATALOGUE
         .iter()
@@ -417,15 +234,9 @@ fn stamp_placement_is_deterministic_and_restrained() {
 
 #[test]
 fn the_compact_card_features_a_few_stamps() {
-    let mut passport = passport(1);
-    for (index, id) in ["founding_100", "early_supporter", "contributor"]
-        .iter()
-        .enumerate()
-    {
-        let grant = signed(&passport, &format!("ent-{index}"), id, 2);
-        passport.add_entitlement(grant, &trust()).unwrap();
-    }
-    let card = passport.card(&trust());
+    let mut card = passport(1).card();
+    let stamp = card.stamps[0];
+    card.stamps = vec![stamp; card::CARD_STAMPS + 1];
     assert_eq!(card.featured().len(), card::CARD_STAMPS);
     assert_eq!(card.more(), 1);
 }
@@ -433,7 +244,7 @@ fn the_compact_card_features_a_few_stamps() {
 #[test]
 fn the_collection_reports_every_stamps_state() {
     let passport = passport(1);
-    for (definition, state) in passport.collection(&[]) {
+    for (definition, state) in passport.collection() {
         let expected = match definition.id {
             THE_ORBIT => "collected",
             "first_orbit" | "anniversary_1" => "not yet",
@@ -506,24 +317,15 @@ fn offline_anniversaries_require_a_release_and_a_valid_window() {
             .award_anniversaries(YEAR + 1, Some(0), &[window])
             .is_empty()
     );
-    assert!(passport.entitlements().is_empty());
 }
 
 #[test]
-fn offline_card_ignores_legacy_anniversaries_and_signed_exclusives() {
+fn the_card_ignores_legacy_anniversaries_and_exclusive_stamps() {
     let mut value = serde_json::to_value(passport(0)).unwrap();
-    value["stamps"] = serde_json::json!([{"id":"anniversary_1","awarded":0}]);
-    let mut passport = Passport::decode(&value.to_string()).unwrap();
-    let grant = signed(&passport, "fixture", "contributor", 0);
-    passport.add_entitlement(grant, &trust()).unwrap();
-    assert_eq!(
-        passport
-            .offline_card()
-            .stamps
-            .iter()
-            .map(|s| s.definition.id)
-            .collect::<Vec<_>>(),
-        [THE_ORBIT]
-    );
-    assert_eq!(passport.entitlements().len(), 1);
+    value["stamps"] = serde_json::json!([
+        {"id":"anniversary_1","awarded":0},
+        {"id":"contributor","awarded":0},
+    ]);
+    let passport = Passport::decode(&value.to_string()).unwrap();
+    assert_eq!(drawn(&passport), [THE_ORBIT]);
 }
