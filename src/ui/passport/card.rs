@@ -14,7 +14,7 @@ use rune::{
     row, text,
 };
 
-use crate::ui::theme::{PassportStyle, passport_style};
+use super::style::{PassportStyle, passport_style};
 
 /// The width every measurement below is drawn at; a card of another width scales them all.
 pub(crate) const BASE_WIDTH: f32 = 360.0;

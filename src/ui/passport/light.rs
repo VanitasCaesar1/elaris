@@ -7,9 +7,8 @@ use std::f32::consts::PI;
 
 use rune::{Color, El, Live, PointerEvent, el};
 
-use super::card;
+use super::{card, style};
 use crate::app::AppState;
-use crate::ui::theme;
 
 /// The sheen band's size, and how far it slides at the card's edge, as shares of its width.
 const SHEEN_SIZE: f32 = 2.4;
@@ -74,7 +73,7 @@ pub(crate) fn lit(light: &Light, card: El, width: f32) -> El {
 
 /// A diagonal foil band and a glint, clipped to the card.
 fn foil(light: &Light, width: f32) -> El {
-    let motion = theme::PASSPORT_LIGHT_MOTION;
+    let motion = style::PASSPORT_LIGHT_MOTION;
     let height = width * card::ASPECT;
     let color = |hex: &str, alpha: f32| {
         rune::color::hex(hex)
@@ -86,7 +85,7 @@ fn foil(light: &Light, width: f32) -> El {
         .size(band, band)
         .linear_gradient(
             3.0 * PI / 4.0,
-            theme::PASSPORT_SHEEN.map(|(at, hex, alpha)| (at, color(hex, alpha))),
+            style::PASSPORT_SHEEN.map(|(at, hex, alpha)| (at, color(hex, alpha))),
         )
         .offset((width - band) / 2.0, (height - band) / 2.0)
         .live_offset(light.sheen.smooth(motion));
@@ -98,7 +97,7 @@ fn foil(light: &Light, width: f32) -> El {
             [0.5, 0.5],
             [glint_size / 2.0, glint_size / 2.0],
             [
-                (0.0, Color::WHITE.alpha(theme::PASSPORT_GLINT_ALPHA)),
+                (0.0, Color::WHITE.alpha(style::PASSPORT_GLINT_ALPHA)),
                 (1.0, Color::WHITE.alpha(0.0)),
             ],
         )

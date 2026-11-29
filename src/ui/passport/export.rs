@@ -3,7 +3,7 @@
 //! The Passport as an image to share. The card is laid out and drawn off screen by the same code
 //! the page uses, at several times its on-screen size, so the image matches the browser's card.
 //!
-//! Only a [`Card`] goes in, so the image can't carry the Passport's identifier, account or
+//! Only a [`Card`] goes in, so the image can't carry the Passport's identifier or
 //! entitlements.
 
 use elaris_core::passport::card::Card;
@@ -11,7 +11,7 @@ use rune::render::{Gpu, OFFSCREEN_FORMAT, Offscreen, Renderer};
 use rune::{Cx, El, Env, Runtime, row};
 
 use super::card::{ASPECT, BASE_WIDTH, card};
-use crate::ui::theme::passport_style;
+use super::style::passport_style;
 
 /// Device pixels per point in the exported image.
 const SCALE: f32 = 3.0;

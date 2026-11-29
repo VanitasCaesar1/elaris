@@ -8,6 +8,7 @@ pub(crate) mod export;
 mod light;
 mod section;
 mod share;
+mod style;
 
 pub(crate) use light::Light;
 
