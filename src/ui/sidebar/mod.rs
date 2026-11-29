@@ -222,6 +222,7 @@ pub(crate) fn peek(
         .fill(theme.window.alpha(1.0))
         .frosted(
             state.settings.glass_enabled,
+            crate::ui::components::frosted::Beneath::of(&state.browser),
             theme.window.alpha(theme::SIDEBAR_PEEK_TINT_ALPHA),
             theme::SIDEBAR_PEEK_BLUR,
         )

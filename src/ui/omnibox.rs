@@ -63,7 +63,12 @@ pub(crate) fn view(
         .continuous_corners()
         .padding(theme::OMNIBOX_PADDING)
         .fill(theme.overlay_panel)
-        .frosted(glass, theme.overlay_glass, theme::OMNIBOX_BACKDROP_BLUR)
+        .frosted(
+            glass,
+            crate::ui::components::frosted::Beneath::of(&state.browser),
+            theme.overlay_glass,
+            theme::OMNIBOX_BACKDROP_BLUR,
+        )
         .border(theme::OMNIBOX_BORDER_WIDTH, theme.overlay_border)
         .shadow(
             theme::OMNIBOX_SHADOW_Y,
@@ -330,6 +335,7 @@ pub(in crate::ui) fn address_bar(
                     .fill(theme.overlay_panel)
                     .frosted(
                         state.settings.glass_enabled,
+                        crate::ui::components::frosted::Beneath::of(&state.browser),
                         theme.overlay_glass,
                         theme::OMNIBOX_BACKDROP_BLUR,
                     )
