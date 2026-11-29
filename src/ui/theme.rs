@@ -124,13 +124,13 @@ pub(crate) fn palette(
     tinted(dark, alpha, Neutral::default(), accent_choice)
 }
 
-/// The theme the interface draws with. Without a colour of the user's own it follows the
-/// appearance setting. With one, the window takes the colour as strongly as
+/// The theme the interface draws with. Without a colour of the user's own it follows the system.
+/// With one, the window takes the colour as strongly as
 /// `background_opacity` says, the interface turns dark or light with the result, and its
 /// neutrals lean toward the colour's hue. Either way the glass shows through as `tint_opacity`
 /// lets it.
 pub(crate) fn for_settings(settings: &Settings, system_dark: bool) -> Theme {
-    let appearance_dark = settings.appearance.is_dark(system_dark);
+    let appearance_dark = system_dark;
     let alpha = window_alpha(settings);
     let Some(picked) = settings.background_color else {
         return tinted(
@@ -191,15 +191,6 @@ pub(crate) fn frosts(settings: &Settings) -> bool {
 pub(crate) fn background_color(color: BackgroundColor) -> Color {
     let (hue, saturation, value) = color.hsv();
     rune_kit::Hsv::new(hue, saturation, value).to_color()
-}
-
-/// The colour picker starts at the window colour when no custom colour is set.
-pub(crate) fn background_picker_default(theme: &Theme) -> BackgroundColor {
-    BackgroundColor::from_srgb([
-        rune::color::srgb_encode(theme.window.r),
-        rune::color::srgb_encode(theme.window.g),
-        rune::color::srgb_encode(theme.window.b),
-    ])
 }
 
 /// The hue every neutral leans toward, and how far beyond its own chroma.
@@ -905,15 +896,10 @@ mod tests {
     }
 
     #[test]
-    fn default_picker_color_matches_the_window_in_both_appearances() {
-        for dark in [false, true] {
-            let theme = palette(dark, false, 100, AccentColor::Blue);
-            let picked = background_color(background_picker_default(&theme));
-            let picked = [picked.r, picked.g, picked.b];
-            let window = [theme.window.r, theme.window.g, theme.window.b];
-            for (picked, window) in picked.into_iter().zip(window) {
-                assert!((picked - window).abs() < 0.002);
-            }
+    fn default_theme_follows_the_system_appearance() {
+        let settings = Settings::default();
+        for system_dark in [false, true] {
+            assert_eq!(for_settings(&settings, system_dark).dark, system_dark);
         }
     }
 }

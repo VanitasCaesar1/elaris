@@ -246,10 +246,7 @@ fn configuration_reload_runs_on_storage_worker_and_returns_typed_values() {
             "storage worker reloads config"
         );
     };
-    assert_eq!(
-        loaded.settings.appearance,
-        elaris_core::appearance::Appearance::Dark
-    );
+    assert!(loaded.issues.is_empty());
     assert_eq!(
         loaded.settings.search_engine,
         elaris_core::address::SearchEngine::Brave

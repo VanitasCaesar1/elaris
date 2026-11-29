@@ -53,8 +53,8 @@ pub(crate) enum Change {
     Blur(u8),
     /// The window's colour, or `None` for the default theme.
     Color(Option<BackgroundColor>),
-    /// How strongly the colour shows, retaining the picker colour if there isn't a saved one.
-    Opacity { color: BackgroundColor, opacity: u8 },
+    /// How strongly the colour shows. Picks the default picker colour if there's none yet.
+    Opacity(u8),
 }
 
 impl Change {
@@ -64,8 +64,8 @@ impl Change {
             Change::Page(_) => {}
             Change::Blur(blur) => settings.set_tint_opacity(blur),
             Change::Color(color) => settings.set_background_color(color),
-            Change::Opacity { color, opacity } => {
-                let color = settings.background_color.unwrap_or(color);
+            Change::Opacity(opacity) => {
+                let color = settings.background_color.unwrap_or_default();
                 settings.set_background_color(Some(color));
                 settings.set_background_opacity(opacity);
             }
@@ -364,9 +364,7 @@ fn glass<S: 'static>(settings: &Settings, theme: &Theme, apply: fn(&mut S, Chang
 }
 
 fn color<S: 'static>(settings: &Settings, theme: &Theme, apply: fn(&mut S, Change, &mut Tx)) -> El {
-    let picked = settings
-        .background_color
-        .unwrap_or_else(|| theme::background_picker_default(theme));
+    let picked = settings.background_color.unwrap_or_default();
     let (hue, saturation, value) = picked.hsv();
     let shown = theme::background_color(picked);
     let pure = theme::background_color(BackgroundColor::from_hsv(hue, 1.0, 1.0));
@@ -406,14 +404,7 @@ fn color<S: 'static>(settings: &Settings, theme: &Theme, apply: fn(&mut S, Chang
                     .linear_gradient(FRAC_PI_2, [(0.0, shown.alpha(0.0)), (1.0, shown)]),
                 shown,
                 move |state: &mut S, fraction, tx| {
-                    apply(
-                        state,
-                        Change::Opacity {
-                            color: picked,
-                            opacity: to_percent(fraction),
-                        },
-                        tx,
-                    );
+                    apply(state, Change::Opacity(to_percent(fraction)), tx);
                 },
             ),
             "Opacity",
@@ -433,34 +424,12 @@ mod tests {
         Change::Page(Page::Color).apply(&mut settings);
         assert_eq!(settings.tint_opacity, 30);
         assert_eq!(settings.background_color, None);
-        Change::Opacity {
-            color: BackgroundColor::default(),
-            opacity: 40,
-        }
-        .apply(&mut settings);
+        Change::Opacity(40).apply(&mut settings);
         assert_eq!(settings.background_color, Some(BackgroundColor::default()));
         assert_eq!(settings.background_opacity, 40);
         assert_eq!(settings.tint_opacity, 30);
         Change::Color(None).apply(&mut settings);
         assert_eq!(settings.background_color, None);
-    }
-
-    #[test]
-    fn opacity_uses_the_default_theme_color_when_none_is_saved() {
-        for system_dark in [false, true] {
-            let mut settings = Settings::default();
-            let theme = theme::for_settings(&settings, system_dark);
-            let picked = theme::background_picker_default(&theme);
-
-            Change::Opacity {
-                color: picked,
-                opacity: 40,
-            }
-            .apply(&mut settings);
-
-            assert_eq!(settings.background_color, Some(picked));
-            assert_eq!(settings.background_opacity, 40);
-        }
     }
 
     #[test]

@@ -1,14 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Whether the interface is light or dark: following the system, or fixed either way.
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Appearance {
-    #[default]
-    System,
-    Light,
-    Dark,
-}
+//! Colour and material choices that shape the browser window.
 
 /// The material behind the window when glass is on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -60,9 +52,9 @@ pub struct BackgroundColor {
 impl Default for BackgroundColor {
     fn default() -> Self {
         Self {
-            hue: 2280,
-            saturation: 620,
-            value: 780,
+            hue: 2570,
+            saturation: 275,
+            value: 287,
         }
     }
 }
@@ -100,25 +92,6 @@ impl BackgroundColor {
         [channel(5.0), channel(3.0), channel(1.0)]
     }
 
-    /// Converts sRGB channels from 0 to 1 into this colour's HSV representation.
-    pub fn from_srgb([r, g, b]: [f32; 3]) -> Self {
-        let [r, g, b] = [r, g, b].map(|channel| channel.clamp(0.0, 1.0));
-        let max = r.max(g).max(b);
-        let min = r.min(g).min(b);
-        let delta = max - min;
-        let hue = if delta == 0.0 {
-            0.0
-        } else if max == r {
-            60.0 * ((g - b) / delta).rem_euclid(6.0)
-        } else if max == g {
-            60.0 * ((b - r) / delta + 2.0)
-        } else {
-            60.0 * ((r - g) / delta + 4.0)
-        };
-        let saturation = if max == 0.0 { 0.0 } else { delta / max };
-        Self::from_hsv(hue, saturation, max)
-    }
-
     /// `#rrggbb`, as the config file stores it.
     pub fn hex(self) -> String {
         let [r, g, b] = self.to_srgb().map(|c| (c * 255.0).round() as u8);
@@ -132,8 +105,20 @@ impl BackgroundColor {
             return None;
         }
         let byte = |i: usize| u8::from_str_radix(&digits[i..i + 2], 16).ok();
-        let channels = [byte(0)?, byte(2)?, byte(4)?].map(|c| f32::from(c) / 255.0);
-        Some(Self::from_srgb(channels))
+        let [r, g, b] = [byte(0)?, byte(2)?, byte(4)?].map(|c| f32::from(c) / 255.0);
+        let max = r.max(g).max(b);
+        let delta = max - r.min(g).min(b);
+        let hue = if delta == 0.0 {
+            0.0
+        } else if max == r {
+            60.0 * ((g - b) / delta).rem_euclid(6.0)
+        } else if max == g {
+            60.0 * ((b - r) / delta + 2.0)
+        } else {
+            60.0 * ((r - g) / delta + 4.0)
+        };
+        let saturation = if max == 0.0 { 0.0 } else { delta / max };
+        Some(Self::from_hsv(hue, saturation, max))
     }
 }
 
@@ -195,63 +180,9 @@ impl AccentColor {
     }
 }
 
-impl Appearance {
-    /// Every choice, in the order the picker shows them.
-    /// The appearance after this one, for a control that cycles through them.
-    pub fn next(self) -> Self {
-        match self {
-            Self::System => Self::Light,
-            Self::Light => Self::Dark,
-            Self::Dark => Self::System,
-        }
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::System => "System",
-            Self::Light => "Light",
-            Self::Dark => "Dark",
-        }
-    }
-
-    /// Whether to draw dark, given whether the system is dark.
-    pub fn is_dark(self, system_dark: bool) -> bool {
-        match self {
-            Self::System => system_dark,
-            Self::Light => false,
-            Self::Dark => true,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn cycles_through_every_appearance() {
-        let mut seen = vec![Appearance::System];
-        while seen.len() < 4 {
-            seen.push(seen.last().unwrap().next());
-        }
-        assert_eq!(
-            seen,
-            [
-                Appearance::System,
-                Appearance::Light,
-                Appearance::Dark,
-                Appearance::System
-            ]
-        );
-    }
-
-    #[test]
-    fn system_follows_the_system_and_the_others_do_not() {
-        assert!(Appearance::System.is_dark(true));
-        assert!(!Appearance::System.is_dark(false));
-        assert!(!Appearance::Light.is_dark(true));
-        assert!(Appearance::Dark.is_dark(false));
-    }
 
     #[test]
     fn glass_styles_round_trip_through_config_keys() {
@@ -264,10 +195,10 @@ mod tests {
 
     #[test]
     fn background_colors_round_trip_through_hex() {
-        let blue = BackgroundColor::default();
+        let purple = BackgroundColor::default();
         assert_eq!(
-            BackgroundColor::from_hex(&blue.hex()).unwrap().hex(),
-            blue.hex()
+            BackgroundColor::from_hex(&purple.hex()).unwrap().hex(),
+            purple.hex()
         );
         assert_eq!(
             BackgroundColor::from_hex("#ff0000").unwrap().hsv(),
@@ -281,19 +212,11 @@ mod tests {
     }
 
     #[test]
-    fn background_colors_round_trip_through_srgb() {
-        let channels = [0.24, 0.47, 0.83];
-        let actual = BackgroundColor::from_srgb(channels).to_srgb();
-        for (actual, expected) in actual.into_iter().zip(channels) {
-            assert!((actual - expected).abs() < 0.001);
-        }
-        for (actual, expected) in BackgroundColor::from_srgb([1.2, -0.2, 0.4])
-            .to_srgb()
-            .into_iter()
-            .zip([1.0, 0.0, 0.4])
-        {
-            assert!((actual - expected).abs() < 0.001);
-        }
+    fn default_background_color_matches_the_customize_preset() {
+        assert_eq!(
+            BackgroundColor::default(),
+            BackgroundColor::from_hsv(257.0, 0.275, 0.287)
+        );
     }
 
     #[test]

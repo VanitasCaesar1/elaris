@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use toml_edit::{DocumentMut, Item, Table, Value};
 
 use crate::address::CustomSearchEngine;
-use crate::appearance::{Appearance, BackgroundColor};
+use crate::appearance::BackgroundColor;
 use crate::keybindings::KeyBindings;
 use crate::permissions::{AutoplayPolicy, PermissionKind, PermissionState, PermissionStore};
 use crate::settings::{DownloadDirectory, SettingsChange, StartupMode};
@@ -168,15 +168,6 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
         SettingsChange::SplitViewLimit(value) => {
             ("split_view", "max_panes", (*value).clamp(2, 64).to_string())
         }
-        SettingsChange::Appearance(value) => (
-            "appearance",
-            "theme",
-            match value {
-                Appearance::System => "system".to_owned(),
-                Appearance::Light => "light".to_owned(),
-                Appearance::Dark => "dark".to_owned(),
-            },
-        ),
         SettingsChange::AccentColor(value) => {
             ("appearance", "accent", value.config_key().to_owned())
         }

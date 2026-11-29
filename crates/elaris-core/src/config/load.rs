@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use toml_edit::{DocumentMut, Item};
 
 use crate::address::{CustomSearchEngine, SearchEngine};
-use crate::appearance::{AccentColor, Appearance, BackgroundColor, GlassStyle};
+use crate::appearance::{AccentColor, BackgroundColor, GlassStyle};
 use crate::keybindings::{Chord, KeyBindings};
 use crate::permissions::{AutoplayPolicy, PermissionKind, PermissionState, PermissionStore};
 use crate::settings::{
@@ -176,19 +176,6 @@ pub fn parse(contents: &str) -> Result<ConfigLoad, String> {
                 "Invalid value for [split_view].max_panes: {value}; expected 2 through 64"
             ));
         }
-    }
-    if let Some(value) = string_value(&document, "appearance", "theme", &mut issues) {
-        settings.appearance = match value.as_str() {
-            "system" => Appearance::System,
-            "light" => Appearance::Light,
-            "dark" => Appearance::Dark,
-            _ => {
-                issues.push(format!(
-                    "Invalid value for [appearance].theme: {value:?}; expected system, light or dark"
-                ));
-                defaults.appearance
-            }
-        };
     }
     if let Some(value) = string_value(&document, "appearance", "accent", &mut issues) {
         settings.accent_color = AccentColor::from_config_key(&value).unwrap_or_else(|| {

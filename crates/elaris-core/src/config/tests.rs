@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
 use crate::address::SearchEngine;
-use crate::appearance::{AccentColor, Appearance, BackgroundColor, GlassStyle};
+use crate::appearance::{AccentColor, BackgroundColor, GlassStyle};
 use crate::keybindings::Chord;
 use crate::permissions::{AutoplayPolicy, PermissionKind, PermissionState, PermissionStore};
 use crate::settings::{
@@ -376,7 +376,7 @@ fn parses_defaults_and_known_settings() {
         "[appearance]\ntheme = \"dark\"\n[search]\nengine = \"brave\"\n[downloads]\ndirectory = \"/tmp/files\"\n[startup]\nmode = \"blank\"\n",
     )
     .expect("valid config parses");
-    assert_eq!(config.settings.appearance, Appearance::Dark);
+    assert!(config.issues.is_empty());
     assert_eq!(config.settings.search_engine, SearchEngine::Brave);
     assert_eq!(
         config.settings.download_directory,
@@ -488,7 +488,7 @@ fn invalid_values_fall_back_with_key_specific_messages() {
     )
     .expect("valid TOML with invalid values is recoverable");
     assert_eq!(config.settings, Settings::default());
-    assert_eq!(config.issues.len(), 4);
+    assert_eq!(config.issues.len(), 3);
     assert!(
         config
             .issues
@@ -673,14 +673,14 @@ fn one_setting_write_preserves_comments_and_unknown_keys() {
         "# keep this note\n[appearance]\n# keep this theme comment\ntheme = \"system\" # inline note\ncustom = \"kept\"\n",
     )
     .expect("write test config");
-    write_change(&path, &SettingsChange::Appearance(Appearance::Dark))
+    write_change(&path, &SettingsChange::AccentColor(AccentColor::Purple))
         .expect("update a single setting");
     let contents = fs::read_to_string(&path).expect("read updated config");
     assert!(contents.contains("# keep this note"));
     assert!(contents.contains("# keep this theme comment"));
     assert!(contents.contains("# inline note"));
     assert!(contents.contains("custom = \"kept\""));
-    assert!(contents.contains("theme = \"dark\""));
+    assert!(contents.contains("theme = \"system\""));
     fs::remove_file(path).expect("remove test config");
 }
 
@@ -694,7 +694,6 @@ fn every_setting_change_round_trips_through_the_shared_model() {
     fs::write(&path, DEFAULT_CONFIG).expect("write initial config");
     for change in [
         SettingsChange::PageZoom(125),
-        SettingsChange::Appearance(Appearance::Dark),
         SettingsChange::AccentColor(AccentColor::Pink),
         SettingsChange::SearchEngine("brave".to_owned()),
         SettingsChange::DownloadDirectory(DownloadDirectory::Custom(PathBuf::from(
@@ -707,7 +706,6 @@ fn every_setting_change_round_trips_through_the_shared_model() {
 
     let loaded = load_or_create(&path).expect("reload changed config");
     assert_eq!(loaded.settings.page_zoom, 125);
-    assert_eq!(loaded.settings.appearance, Appearance::Dark);
     assert_eq!(loaded.settings.accent_color, AccentColor::Pink);
     assert_eq!(loaded.settings.search_engine, SearchEngine::Brave);
     assert_eq!(
@@ -784,7 +782,7 @@ fn a_malformed_file_is_never_overwritten() {
         NEXT_TEMP_FILE.fetch_add(1, Ordering::Relaxed)
     ));
     fs::write(&path, "[appearance\nthis is broken").expect("write malformed config");
-    assert!(write_change(&path, &SettingsChange::Appearance(Appearance::Dark)).is_err());
+    assert!(write_change(&path, &SettingsChange::AccentColor(AccentColor::Pink)).is_err());
     assert_eq!(
         fs::read_to_string(&path).unwrap(),
         "[appearance\nthis is broken"

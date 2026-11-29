@@ -75,9 +75,8 @@ the browser to verify their order. Capture each surface in both forced appearanc
 | Downloads | Empty, active, completed and failed rows | Empty popover in both themes. macOS C++ download smoke covers transfer behaviour. |
 | Native pages | Settings and unknown route, expanded and collapsed sidebar | Both themes, with collapsed layout inspected in dark mode. |
 
-For the switcher's fleeting preview, use a restored session and Rune's CLI renderer. Set
-`[appearance].theme` to `"system"` in the isolated config. Replay the following script with
-`--script FILE --at 0.6 --size 800x560 --scale 1 --theme light --snap light.png`. Repeat with
+For the switcher's fleeting preview, use a restored session and Rune's CLI renderer. Replay the
+following script with `--script FILE --at 0.6 --size 800x560 --scale 1 --theme light --snap light.png`. Repeat with
 `--theme dark`. Use `--tree` when checking that selected rows remain visible. Compare the
 screenshots visually because text rasterization varies by display and platform.
 

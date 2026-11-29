@@ -3,7 +3,6 @@
 use super::*;
 use crate::omnibox;
 use elaris_core::address::SearchEngine;
-use elaris_core::appearance::Appearance;
 use elaris_core::settings::{ContentBlockList, DownloadDirectory};
 use rune::Mods;
 use std::collections::BTreeSet;
@@ -136,13 +135,11 @@ fn settings_navigation_highlights_glide_to_the_hovered_and_chosen_items() {
 #[test]
 fn settings_updates_drive_search_download_and_startup_preferences() {
     let mut state = AppState::new(Some("example.com"));
-    state.set_appearance(Appearance::Dark);
     state.set_search_engine(SearchEngine::Brave);
     state.set_startup(StartupMode::BlankWindow);
     let download_path = PathBuf::from("/tmp/elaris-test-downloads");
     state.set_download_directory(DownloadDirectory::Custom(download_path.clone()));
 
-    assert_eq!(state.settings.appearance, Appearance::Dark);
     assert_eq!(state.settings.search_engine, SearchEngine::Brave);
     assert_eq!(state.settings.startup, StartupMode::BlankWindow);
     assert_eq!(state.download_directory(), download_path);

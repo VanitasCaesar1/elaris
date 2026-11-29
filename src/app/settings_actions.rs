@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use crate::engine::{Command, PRIVATE_PERMISSION_KINDS, PrivatePermissionChange};
 use crate::tab::TabId;
 use elaris_core::address::SearchEngine;
-use elaris_core::appearance::{AccentColor, Appearance, GlassStyle};
+use elaris_core::appearance::{AccentColor, GlassStyle};
 use elaris_core::config::ConfigLoad;
 use elaris_core::internal::InternalPage;
 use elaris_core::permissions::{
@@ -284,14 +284,6 @@ impl super::AppState {
         crate::ui::dismiss_tab_preview(self);
         self.site_controls_anchor = None;
         self.site_permissions_open = false;
-    }
-
-    pub(crate) fn set_appearance(&mut self, appearance: Appearance) {
-        if self.settings.appearance == appearance {
-            return;
-        }
-        self.settings.set_appearance(appearance);
-        self.save_setting(SettingsChange::Appearance(appearance));
     }
 
     pub(crate) fn set_accent_color(&mut self, accent_color: AccentColor) {

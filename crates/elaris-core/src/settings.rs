@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use crate::address::{CustomSearchEngine, SearchEngine};
-use crate::appearance::{AccentColor, Appearance, BackgroundColor, GlassStyle};
+use crate::appearance::{AccentColor, BackgroundColor, GlassStyle};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum StartupMode {
@@ -328,7 +328,6 @@ pub struct Settings {
     pub split_view_limit: usize,
     /// Marks split tabs that sit outside the joined sidebar row.
     pub split_tab_markers: bool,
-    pub appearance: Appearance,
     pub accent_color: AccentColor,
     pub search_engine: SearchEngine,
     /// The user's own providers from `[search.engines]`, in config order.
@@ -380,7 +379,6 @@ impl Default for Settings {
             show_dock_tag: true,
             split_view_limit: 2,
             split_tab_markers: false,
-            appearance: Appearance::System,
             accent_color: AccentColor::Blue,
             search_engine: SearchEngine::DuckDuckGo,
             custom_search_engines: Vec::new(),
@@ -403,10 +401,6 @@ impl Default for Settings {
 }
 
 impl Settings {
-    pub fn set_appearance(&mut self, appearance: Appearance) {
-        self.appearance = appearance;
-    }
-
     pub fn set_accent_color(&mut self, accent_color: AccentColor) {
         self.accent_color = accent_color;
     }
@@ -564,7 +558,6 @@ pub enum SettingsChange {
     SidebarCollapsed(bool),
     WindowDecorations(WindowDecorations),
     ShowDockTag(bool),
-    Appearance(Appearance),
     AccentColor(AccentColor),
     /// The provider's `[search].engine` key.
     SearchEngine(String),
@@ -630,7 +623,6 @@ mod tests {
     #[test]
     fn defaults_are_sensible_and_download_paths_are_validated() {
         let settings = Settings::default();
-        assert_eq!(settings.appearance, Appearance::System);
         assert_eq!(settings.accent_color, AccentColor::Blue);
         assert_eq!(settings.search_engine, SearchEngine::DuckDuckGo);
         assert_eq!(settings.download_directory, DownloadDirectory::Default);

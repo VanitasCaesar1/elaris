@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Look & layout: theme, tabs, accent, glass, Split View, and performance: Memory Saver and motion.
+//! Look & layout: tabs, accent, glass, Split View, and performance: Memory Saver and motion.
 
 use rune::tok::type_;
 use rune::{Drag, El, Key, Phase, col, el, row, text, text_input};
@@ -12,7 +12,7 @@ use crate::ui::components::widgets::{setting, setting_icon, switch_kit};
 use crate::ui::icons;
 use crate::ui::internal::PageContext;
 use crate::ui::theme::{self, Theme};
-use elaris_core::appearance::{AccentColor, Appearance, GlassStyle};
+use elaris_core::appearance::{AccentColor, GlassStyle};
 use elaris_core::settings::{
     AddressBarPosition, NewTabPosition, PageStyle, SidebarSide, TabLayout,
 };
@@ -51,25 +51,6 @@ pub(super) fn sections(cx: &mut PageContext) -> Vec<El> {
 
 fn appearance(cx: &mut PageContext) -> El {
     let state = cx.state;
-    let theme_control = SegmentedControl::new(
-        &["System", "Light", "Dark"],
-        Some(match state.settings.appearance {
-            Appearance::System => 0,
-            Appearance::Light => 1,
-            Appearance::Dark => 2,
-        }),
-    )
-    .width(Some(theme::PAGE_CONTROL_WIDTH))
-    .label("Appearance")
-    .on_pick(|state: &mut AppState, index, _| {
-        let appearance = match index {
-            0 => Appearance::System,
-            1 => Appearance::Light,
-            _ => Appearance::Dark,
-        };
-        state.set_appearance(appearance);
-    })
-    .build(&cx.kit);
     let force_dark = rune_kit::Switch::new(state.settings.force_dark)
         .standard()
         .label("Force dark mode")
@@ -177,12 +158,6 @@ fn appearance(cx: &mut PageContext) -> El {
     })
     .build(&cx.kit);
     let mut rows = vec![
-        setting(
-            cx,
-            "Theme",
-            "Choose how Elaris and webpages look.",
-            theme_control,
-        ),
         setting(
             cx,
             "Force dark mode",
