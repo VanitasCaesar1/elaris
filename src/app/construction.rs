@@ -103,6 +103,7 @@ impl AppState {
         };
         #[cfg(not(test))]
         let settings = shared_settings(settings);
+        let sidebar = SidebarState::remembered(&settings);
         let keybinding_issues = crate::shortcuts::apply_keybindings(&settings.keybindings);
         if !keybinding_issues.is_empty() {
             configuration_issue = Some(
@@ -167,7 +168,7 @@ impl AppState {
             permission_store,
             page_menu: Default::default(),
             form_picker: None,
-            sidebar: SidebarState::default(),
+            sidebar,
             hover_highlight: None,
             animated_icon_hover: None,
             animated_icon_runs: Default::default(),

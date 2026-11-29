@@ -42,6 +42,7 @@ pub(crate) fn handle(state: &AppState, window_width: f32) -> El {
             rune::Phase::Up => {
                 state.sidebar.width = stretched(drag.data + grow * drag.dx);
                 state.sidebar.settling = settled(state.sidebar.width) != state.sidebar.width;
+                state.remember_sidebar_width(settled(state.sidebar.width));
                 if state.sidebar.settling {
                     tx.wake_after(std::time::Duration::ZERO);
                 }

@@ -81,6 +81,21 @@ impl Default for SidebarState {
     }
 }
 
+impl SidebarState {
+    /// The sidebar as the user last left it.
+    pub(crate) fn remembered(settings: &elaris_core::settings::Settings) -> Self {
+        Self {
+            width: settings
+                .sidebar_width
+                .map_or(theme::SIDEBAR_WIDTH, |width| {
+                    resize::settled(f32::from(width))
+                }),
+            collapsed: settings.sidebar_collapsed,
+            ..Self::default()
+        }
+    }
+}
+
 /// Shows or hides the sidebar, snapping hover promotions and springing other toggles.
 pub(crate) fn toggle(state: &mut AppState, tx: &mut Tx) {
     if state.horizontal_tabs() || state.is_mini() {
@@ -99,6 +114,7 @@ pub(crate) fn toggle(state: &mut AppState, tx: &mut Tx) {
     state.sidebar.collapsed = !was_collapsed;
     state.sidebar.peeking = false;
     state.sidebar.peek_hide_at = None;
+    state.remember_sidebar_collapsed();
     // The address bar moves between the toolbar and the sidebar's overlay, so close it mid-edit.
     if state.toolbar_address_bar() != inline && state.omnibox.open {
         state.omnibox.close();
