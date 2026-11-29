@@ -5,7 +5,7 @@
 use rune::{El, Spring, el};
 
 use super::drag_handler::tab_drag_handler;
-use super::icon::{dim_if_asleep, tab_icon};
+use super::icon::{dim_if_asleep, tab_icon, with_audio};
 use super::split::{self, TabRowStyle, members as split_group_members};
 use crate::app::AppState;
 use crate::tab::{Tab, TabId, TabSection};
@@ -109,7 +109,12 @@ pub(super) fn tab_row(
     let label = tab.label();
     let hidden = state.tab_drag.is_hidden(id);
     let color = if active { theme.text } else { theme.text_muted };
-    let leading = tab_icon(state, tab, active, theme::ICON, theme);
+    let leading = with_audio(
+        tab_icon(state, tab, active, theme::ICON, theme),
+        tab,
+        active,
+        theme,
+    );
     let close = icon_button_style(
         &format!("close-{}", id.raw()),
         "Close tab",

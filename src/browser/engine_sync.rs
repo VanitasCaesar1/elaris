@@ -458,6 +458,9 @@ fn wake(
     if accessibility {
         engine.send(Command::View(id, ViewCommand::SetAccessibility(true)));
     }
+    if tab.muted {
+        engine.send(Command::View(id, ViewCommand::SetMuted(true)));
+    }
     tab.engine.deferred_load = false;
 }
 

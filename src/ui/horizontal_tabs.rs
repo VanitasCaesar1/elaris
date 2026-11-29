@@ -8,7 +8,7 @@ use crate::ui::components::menu::{Menu, MenuItem};
 use rune::{Align, Cx, El, Side, Spring, Transition, Tx, col, el, row};
 
 use super::sidebar::drag::PreviewItem;
-use super::sidebar::tabs::{dim_if_asleep, drag_overlay, tab_drag_handler, tab_icon};
+use super::sidebar::tabs::{dim_if_asleep, drag_overlay, tab_drag_handler, tab_icon, with_audio};
 use super::sidebar::{header, hover};
 use super::theme::{self, Theme};
 use super::{downloads, icons};
@@ -643,7 +643,7 @@ fn tab_view(state: &AppState, tab: &Tab, theme: &Theme) -> El {
         });
         row_button(
             &key(id),
-            icon,
+            with_audio(icon, tab, active, theme),
             label,
             if active { theme.text } else { theme.text_muted },
             theme,
