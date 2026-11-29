@@ -28,6 +28,8 @@ pub(crate) fn button_bit(button: rune::PointerButton) -> i32 {
         rune::PointerButton::Primary => button::PRIMARY,
         rune::PointerButton::Secondary => button::SECONDARY,
         rune::PointerButton::Middle => button::MIDDLE,
+        rune::PointerButton::Back => button::BACKWARD,
+        rune::PointerButton::Forward => button::FORWARD,
         _ => 0,
     }
 }

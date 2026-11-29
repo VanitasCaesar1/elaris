@@ -451,11 +451,25 @@ fn horizontal_drag_area_keeps_primary_drag_and_secondary_tab_menu() {
     let strip = rect(&window, horizontal_tabs::SCROLL);
     let first = rect(&window, &horizontal_tabs::key(ids[0]));
     let second = rect(&window, &horizontal_tabs::key(ids[1]));
+    let drag_window = |window: &mut Runtime<AppState>, [x, y]: [f32; 2]| {
+        window.pointer_down(x, y);
+        let release_x = if cfg!(target_os = "linux") {
+            // Rune waits for motion on Linux so a click does not start a native drag.
+            assert_eq!(window.take_titlebar_action(), None);
+            window.pointer_move(x + 4.0, y);
+            assert_eq!(window.take_titlebar_action(), None);
+            window.pointer_move(x + 12.0, y);
+            x + 12.0
+        } else {
+            x
+        };
+        let action = window.take_titlebar_action();
+        assert_eq!(action, Some(rune::TitlebarAction::Drag));
+        window.pointer_up(release_x, y);
+    };
     // The gap between two tabs is empty strip, so it drags the window.
     let gap = [(first[0] + first[2] + second[0]) / 2.0, center(strip)[1]];
-    window.pointer_down(gap[0], gap[1]);
-    assert!(window.take_titlebar_action().is_some());
-    window.pointer_up(gap[0], gap[1]);
+    drag_window(&mut window, gap);
     window.frame(0.0);
 
     // A tab keeps its press, so it selects the tab rather than dragging.
@@ -470,9 +484,7 @@ fn horizontal_drag_area_keeps_primary_drag_and_secondary_tab_menu() {
     let drag_area = rect(&window, "horizontal-window-drag");
     assert!(drag_area[2] > strip[2]);
     let [x, y] = center(drag_area);
-    window.pointer_down(x, y);
-    assert!(window.take_titlebar_action().is_some());
-    window.pointer_up(x, y);
+    drag_window(&mut window, [x, y]);
     window.frame(0.0);
 
     window.secondary_down(x, y);
@@ -482,6 +494,7 @@ fn horizontal_drag_area_keeps_primary_drag_and_secondary_tab_menu() {
     assert_eq!(window.take_titlebar_action(), None);
 
     window.update(|state, _| state.dismiss_context_menu());
+    settle(&mut window);
     let strip = rect(&window, "horizontal-tab-strip");
     let empty_space = [strip[0] + strip[2] - 2.0, center(strip)[1]];
     window.secondary_down(empty_space[0], empty_space[1]);
@@ -561,7 +574,7 @@ fn traffic_light_placeholders_follow_the_native_titlebar_position() {
     ] {
         window.update(|state, _| state.set_tab_layout(layout));
         settle(&mut window);
-        let (_, native_y) = theme::native_titlebar(height)
+        let (_, native_y) = theme::native_titlebar(height, 0.0)
             .traffic_lights_origin()
             .unwrap();
         assert_eq!(rect(&window, "window-controls")[1], native_y);
@@ -639,6 +652,9 @@ fn omnibox_selection_slides_between_hovered_results() {
     let mut window = runtime(state, 960.0);
     window.update(|state, _| state.open_omnibox(crate::omnibox::Mode::New));
     settle(&mut window);
+    let [x, y] = center(rect(&window, "omnibox-result-0"));
+    window.pointer_move(x, y);
+    settle(&mut window);
     let from = rect(&window, "omnibox-result-highlight")[1];
     let second = rect(&window, "omnibox-result-1");
     let [x, y] = center(second);
@@ -677,8 +693,14 @@ fn context_menu_highlight_slides_between_items() {
     window.pointer_move(x, y);
     window.frame(1.0 / 60.0);
     window.frame(1.0 / 60.0);
+    window.frame(1.0 / 60.0);
     let moving = rect(&window, indicator)[1];
-    assert!((first[1]..second[1]).contains(&moving), "{moving}");
+    assert!(
+        moving > first[1] && moving < second[1],
+        "{} -> {moving} -> {}",
+        first[1],
+        second[1]
+    );
     settle(&mut window);
     assert_eq!(rect(&window, indicator)[1], second[1]);
 

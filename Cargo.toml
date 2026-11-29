@@ -18,13 +18,13 @@ rust-version = "1.89"
 
 [dependencies.rune]
 git = "https://github.com/elarisbrowser/rune"
-rev = "1dbfdcb8a078dd4b06c3185c69a6431d849ff75d"
+rev = "ac13873382631aa0d10c51d53d501a67f50edee8"
 default-features = false
 features = ["accessibility", "embedded-fonts", "metal-backend", "native-file-dialog", "svg", "tooling"]
 
 [dependencies.rune-kit]
 git = "https://github.com/elarisbrowser/rune"
-rev = "1dbfdcb8a078dd4b06c3185c69a6431d849ff75d"
+rev = "ac13873382631aa0d10c51d53d501a67f50edee8"
 
 [dependencies.elaris-core]
 path = "crates/elaris-core"
@@ -42,6 +42,12 @@ features = ["derive", "rc"]
 
 [dependencies.serde_json]
 version = "1"
+
+# Installed font families for the interface font picker; Rune already builds it.
+[dependencies.fontique]
+version = "0.12"
+default-features = false
+features = ["std", "system", "fontconfig-dlopen"]
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.5.1"
@@ -113,26 +119,26 @@ opt-level = 1
 # Rune needs its matching graphics, platform, accessibility, and text patches outside its workspace.
 [patch.crates-io.wgpu-hal]
 git = "https://github.com/elarisbrowser/rune"
-rev = "1dbfdcb8a078dd4b06c3185c69a6431d849ff75d"
+rev = "ac13873382631aa0d10c51d53d501a67f50edee8"
 
 [patch.crates-io.parley_engine]
 git = "https://github.com/elarisbrowser/rune"
-rev = "1dbfdcb8a078dd4b06c3185c69a6431d849ff75d"
+rev = "ac13873382631aa0d10c51d53d501a67f50edee8"
 package = "parley_engine"
 
 [patch.crates-io.sctk-adwaita]
 git = "https://github.com/elarisbrowser/rune"
-rev = "1dbfdcb8a078dd4b06c3185c69a6431d849ff75d"
+rev = "ac13873382631aa0d10c51d53d501a67f50edee8"
 
 [patch.crates-io.accesskit_windows]
 git = "https://github.com/elarisbrowser/rune"
-rev = "1dbfdcb8a078dd4b06c3185c69a6431d849ff75d"
+rev = "ac13873382631aa0d10c51d53d501a67f50edee8"
 
 [patch.crates-io.accesskit_macos]
 git = "https://github.com/elarisbrowser/rune"
-rev = "1dbfdcb8a078dd4b06c3185c69a6431d849ff75d"
+rev = "ac13873382631aa0d10c51d53d501a67f50edee8"
 
 [patch.crates-io.winit]
 git = "https://github.com/elarisbrowser/rune"
-rev = "1dbfdcb8a078dd4b06c3185c69a6431d849ff75d"
+rev = "ac13873382631aa0d10c51d53d501a67f50edee8"
 package = "winit"

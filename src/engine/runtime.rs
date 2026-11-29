@@ -66,12 +66,22 @@ pub(super) struct Runtime {
     // Oldest hidden view first. Absent when the experiment is disabled.
     hidden_order: Option<Vec<TabId>>,
     hidden_frames_dirty: bool,
+    /// The force-dark setting and whether pages see a dark scheme. Force dark only applies while
+    /// the scheme is dark, so pages follow a light interface even with the setting on.
+    force_dark: bool,
+    dark: bool,
     /// Wakes the engine thread when Rune's GPU finishes a frame.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     gpu_waker: Option<std::sync::Arc<Waker>>,
 }
 
 impl Runtime {
+    fn apply_force_dark(&mut self) -> Option<String> {
+        self.ladybird
+            .set_force_dark(self.force_dark && self.dark)
+            .err()
+    }
+
     pub(super) fn start(
         profile: PathBuf,
         download_directory: Option<PathBuf>,
@@ -113,6 +123,8 @@ impl Runtime {
                 )
                 .then(Vec::new),
                 hidden_frames_dirty: false,
+                force_dark: false,
+                dark: false,
                 #[cfg(any(target_os = "macos", target_os = "linux"))]
                 gpu_waker: None,
             },
@@ -160,11 +172,10 @@ impl Runtime {
                     .err()
                     .map(Update::Failed)
             }
-            Command::SetForceDark(enabled) => self
-                .ladybird
-                .set_force_dark(enabled)
-                .err()
-                .map(Update::Failed),
+            Command::SetForceDark(enabled) => {
+                self.force_dark = enabled;
+                self.apply_force_dark().map(Update::Failed)
+            }
             Command::SetContentBlocking(enabled, lists) => self
                 .ladybird
                 .set_content_blocking(enabled, &lists)
@@ -237,11 +248,16 @@ impl Runtime {
                     .err()
                     .map(Update::DownloadDirectoryFailed)
             }
-            Command::SetDisplay(tabs, display) => tabs
-                .iter()
-                .filter_map(|tab| self.views.get(tab))
-                .find_map(|view| view.view.set_display_metadata(display).err())
-                .map(Update::Failed),
+            Command::SetDisplay(tabs, display) => {
+                // Update every view even if one fails, reporting only the first error.
+                let mut failed = None;
+                for view in tabs.iter().filter_map(|tab| self.views.get(tab)) {
+                    if let Err(error) = view.view.set_display_metadata(display) {
+                        failed.get_or_insert(error);
+                    }
+                }
+                failed.map(Update::Failed)
+            }
             other => self.apply_tab_command(other),
         };
         if report_surfaces {
@@ -362,10 +378,12 @@ impl Runtime {
                 (tab, result)
             }
             Command::ColorScheme(dark) => {
+                self.dark = dark;
                 return self
                     .ladybird
                     .set_color_scheme(dark)
                     .err()
+                    .or_else(|| self.apply_force_dark())
                     .map(Update::Failed);
             }
             Command::Shutdown

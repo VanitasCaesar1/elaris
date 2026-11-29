@@ -65,6 +65,17 @@ impl Scope {
     }
 }
 
+/// A site whose address starts with what was typed, completed inline after it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Completion {
+    /// The rest of the site's address, such as "ube.com/" after "yout".
+    pub(crate) rest: String,
+    /// The site's root, which Enter opens.
+    pub(crate) url: String,
+    /// Its home page's title, or else its address.
+    pub(crate) title: String,
+}
+
 #[derive(Default)]
 pub(crate) struct State {
     pub(crate) open: bool,
@@ -74,6 +85,15 @@ pub(crate) struct State {
     pub(crate) selected: usize,
     pub(crate) selection_moved: bool,
     pub(crate) search_engine_menu_open: bool,
+    /// How many bytes of the input were typed, before any completion.
+    typed_len: usize,
+    /// The site completing what was typed, its rest selected after the caret.
+    completion: Option<Completion>,
+    /// A completion taken as typed: Enter still opens its site until the text changes.
+    accepted: Option<Completion>,
+    /// The history search for what was typed is still running and may complete it, or complete
+    /// it with a more visited site than the one shown.
+    completion_pending: bool,
 }
 
 impl State {
@@ -87,19 +107,132 @@ impl State {
             self.input.focus = self.input.text.len();
         }
         self.selected = 0;
+        self.typed_len = query.len();
+        self.completion = None;
+        self.accepted = None;
+        self.completion_pending = false;
     }
 
     pub(crate) fn close(&mut self) {
         self.open = false;
         self.search_engine_menu_open = false;
+        self.completion = None;
+        self.accepted = None;
+        self.completion_pending = false;
     }
 
     /// Switches between searching everything and searching bookmarks, from the top result.
+    /// Bookmarks are searched for what was typed, without its completion.
     pub(crate) fn set_scope(&mut self, scope: Scope) {
+        if self.completion().is_some() {
+            self.input.insert("");
+        }
+        self.completion = None;
+        self.accepted = None;
+        self.completion_pending = false;
         self.scope = scope;
         self.selected = 0;
         self.selection_moved = false;
         self.search_engine_menu_open = false;
+    }
+
+    /// Whether Enter opens the selected result: once something is typed or the selection moved.
+    /// An empty field's first result only suggests, so the highlight waits for this too.
+    pub(crate) fn armed(&self) -> bool {
+        !self.input.text.trim().is_empty() || self.selection_moved
+    }
+
+    /// The inline completion, while its rest is still selected after what was typed. Moving the
+    /// caret accepts it as typed text.
+    pub(crate) fn completion(&self) -> Option<&Completion> {
+        let len = self.input.text.len();
+        self.completion
+            .as_ref()
+            .filter(|_| self.input.range() == (self.typed_len, len))
+    }
+
+    /// Takes a completion whose selection has moved, as a click or arrow key does, as typed, so
+    /// deleting from it afterwards doesn't complete it again. Runs before each key the field takes.
+    pub(crate) fn settle_completion(&mut self) {
+        if self.completion.is_some() && self.completion().is_none() {
+            self.accepted = self.completion.take();
+            self.completion_pending = false;
+            self.typed_len = self.input.text.len();
+        }
+    }
+
+    /// The site Enter opens for the text: the completion offered, or one accepted as typed, until
+    /// the text changes. Its own address keeps the scheme and host history has, which retyping
+    /// it as an address would not.
+    pub(crate) fn site(&self) -> Option<&Completion> {
+        // Any edit clears both, so a completion whose selection moved still matches the text.
+        self.completion.as_ref().or(self.accepted.as_ref())
+    }
+
+    /// Accepts the inline completion as typed, with the caret after it, as Tab and → do.
+    /// Reports whether there was one.
+    pub(crate) fn accept_completion(&mut self) -> bool {
+        if self.completion().is_none() {
+            return false;
+        }
+        let len = self.input.text.len();
+        self.input.set_caret(len);
+        self.settle_completion();
+        true
+    }
+
+    /// What the suggestions answer: what was typed, without its completion.
+    pub(crate) fn query(&self) -> &str {
+        match self.completion() {
+            Some(_) => &self.input.text[..self.typed_len],
+            None => &self.input.text,
+        }
+    }
+
+    /// Notes an edit of the input and reports whether it may complete: only typing that leaves
+    /// the caret at the end does. Deleting never does, so a completion can be removed.
+    pub(crate) fn note_edit(&mut self) -> bool {
+        let len = self.input.text.len();
+        let grew = len > self.typed_len;
+        self.typed_len = len;
+        self.completion = None;
+        self.accepted = None;
+        self.completion_pending = false;
+        grew && self.scope == Scope::All
+            && self.input.range() == (len, len)
+            && !self.input.is_composing()
+    }
+
+    /// Whether completion is waiting for a history search, with the input as it was: still as
+    /// typed, or with its completion still selected. Once a result is picked with the keyboard or
+    /// pointer, a late completion would move the rows under it, so none arrives.
+    pub(crate) fn completion_pending(&self) -> bool {
+        let len = self.input.text.len();
+        self.completion_pending
+            && !self.selection_moved
+            && (self.completion().is_some()
+                || (len == self.typed_len && self.input.range() == (len, len)))
+    }
+
+    /// Completes the typed input with `completion`, selecting its rest so typing on replaces
+    /// it. While `pending`, the history search for what was typed is still running: when it
+    /// arrives with a more visited site, that replaces the completion shown. Finding none keeps
+    /// the one shown.
+    pub(crate) fn complete(&mut self, completion: Option<Completion>, pending: bool) {
+        self.completion_pending = pending;
+        let Some(completion) = completion else {
+            return;
+        };
+        if self.completion().is_some() {
+            if self.completion.as_ref() == Some(&completion) {
+                return;
+            }
+            self.input.insert("");
+        }
+        let typed = self.typed_len;
+        self.input.insert(&completion.rest);
+        self.input.set_selection(typed, self.input.text.len());
+        self.completion = Some(completion);
     }
 
     pub(crate) fn move_selection(&mut self, count: usize, direction: isize) {
@@ -107,8 +240,14 @@ impl State {
             self.selected = 0;
             return;
         }
+        // Unarmed, nothing is highlighted yet, so Down lands on the first result.
+        let from = if self.armed() || direction < 0 {
+            self.selected as isize
+        } else {
+            -1
+        };
         self.selection_moved = true;
-        self.selected = (self.selected as isize + direction).rem_euclid(count as isize) as usize;
+        self.selected = (from + direction).rem_euclid(count as isize) as usize;
     }
 }
 
@@ -161,6 +300,7 @@ pub(crate) fn suggestions(
     tabs: &[Tab],
     bookmarks: &[BookmarkHint],
     history: &[HistoryEntry],
+    completion: Option<&Completion>,
     sidebar_collapsed: bool,
     search_engine: &str,
 ) -> Vec<Suggestion> {
@@ -342,6 +482,24 @@ pub(crate) fn suggestions(
     if query.is_empty() {
         suggestions.sort_by_key(|item| item.section != Section::Recent);
     }
+    // The site completing what was typed leads, so Enter opens it; the search for what was
+    // typed follows.
+    if let Some(completion) = completion {
+        suggestions.retain(|existing| {
+            !matches!(&existing.action, Action::Navigate(url) | Action::VisitRecent(url)
+                if same_page(url, &completion.url))
+        });
+        suggestions.insert(
+            0,
+            Suggestion {
+                section: Section::Navigate,
+                title: completion.title.clone(),
+                detail: site_detail(&completion.title, &completion.url),
+                glyph: Glyph::Page,
+                action: Action::Navigate(completion.url.clone()),
+            },
+        );
+    }
     suggestions.truncate(8);
     suggestions
 }
@@ -449,6 +607,102 @@ fn match_score(query: &str, title: &str, url: &str) -> Option<u8> {
     }
 }
 
+/// Whether `typed` could be the start of a site's address, long enough to complete.
+pub(crate) fn completes(typed: &str) -> bool {
+    typed.len() >= MIN_TOP_HIT_LENGTH
+        && typed
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'.' || byte == b'-')
+}
+
+/// The site to complete `typed` to, inline: the most visited site in local history, bookmarks or
+/// open tabs whose address starts with it, as "youtube.com/" completes "yout". Only the start of a site's
+/// address completes, once [`MIN_TOP_HIT_LENGTH`] characters are typed, so one letter never takes
+/// over Enter. A leading "www." is skipped unless typed.
+pub(crate) fn site_completion<'a>(
+    typed: &str,
+    tabs: &[Tab],
+    bookmarks: &[BookmarkHint],
+    history: impl IntoIterator<Item = &'a HistoryEntry>,
+) -> Option<Completion> {
+    if !completes(typed) {
+        return None;
+    }
+    let www = typed.len() >= 4 && typed.as_bytes()[..4].eq_ignore_ascii_case(b"www.");
+    // Each site's origin, its visits across its pages, whether it is bookmarked or open in a
+    // tab, and its home page's title.
+    struct Site<'a> {
+        origin: &'a str,
+        visits: u64,
+        saved: bool,
+        title: Option<&'a str>,
+    }
+    let mut sites: HashMap<&str, Site> = HashMap::new();
+    let mut seen = HashSet::new();
+    let pages = history
+        .into_iter()
+        .map(|entry| {
+            (
+                entry.url.as_str(),
+                entry.title.as_str(),
+                entry.visit_count,
+                false,
+            )
+        })
+        .chain(
+            bookmarks
+                .iter()
+                .map(|bookmark| (bookmark.url.as_str(), bookmark.title.as_str(), 0, true)),
+        )
+        .chain(
+            tabs.iter()
+                .map(|tab| (tab.url.as_str(), tab.title.as_str(), 0, true)),
+        );
+    for (url, title, visits, saved) in pages {
+        let Some((scheme, rest)) = url.split_once("://") else {
+            continue;
+        };
+        if !matches!(scheme, "http" | "https") || (!saved && !seen.insert(url)) {
+            continue;
+        }
+        let path_at = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+        let authority = &rest[..path_at];
+        let shown = if www {
+            authority
+        } else {
+            authority.strip_prefix("www.").unwrap_or(authority)
+        };
+        if authority.contains('@')
+            || shown.len() < typed.len()
+            || !shown.as_bytes()[..typed.len()].eq_ignore_ascii_case(typed.as_bytes())
+        {
+            continue;
+        }
+        let site = sites.entry(shown).or_insert(Site {
+            origin: &url[..scheme.len() + 3 + path_at],
+            visits: 0,
+            saved: false,
+            title: None,
+        });
+        site.visits += visits;
+        site.saved |= saved;
+        if site.title.is_none() && !title.is_empty() && matches!(&rest[path_at..], "" | "/") {
+            site.title = Some(title);
+        }
+    }
+    let (shown, site) = sites.into_iter().max_by(|(left, a), (right, b)| {
+        (a.visits, a.saved)
+            .cmp(&(b.visits, b.saved))
+            .then_with(|| right.len().cmp(&left.len()))
+            .then_with(|| right.cmp(left))
+    })?;
+    Some(Completion {
+        rest: format!("{}/", &shown[typed.len()..]),
+        url: format!("{}/", site.origin),
+        title: site.title.unwrap_or(shown).to_owned(),
+    })
+}
+
 /// Whether two addresses differ only by scheme, a leading "www." or a trailing slash.
 fn same_page(left: &str, right: &str) -> bool {
     let page = |url: &str| {
@@ -514,7 +768,7 @@ mod tests {
             ),
             tab(3, "Rust blog", "https://blog.example.org"),
         ];
-        let suggestions = suggestions("rust", &tabs, &[], &[], false, "DuckDuckGo");
+        let suggestions = suggestions("rust", &tabs, &[], &[], None, false, "DuckDuckGo");
         let tabs: Vec<_> = suggestions
             .iter()
             .filter(|suggestion| suggestion.section == Section::OpenTabs)
@@ -527,7 +781,7 @@ mod tests {
     #[test]
     fn matches_open_tabs_by_domain_and_url_and_selects_the_existing_tab() {
         let tabs = [tab(7, "Elaris", "https://github.com/theo/elaris/issues")];
-        let suggestions = suggestions("github.com", &tabs, &[], &[], false, "DuckDuckGo");
+        let suggestions = suggestions("github.com", &tabs, &[], &[], None, false, "DuckDuckGo");
         assert!(suggestions.iter().any(|suggestion| {
             suggestion.title == "Elaris"
                 && suggestion.action == Action::SwitchTab(TabId::from_raw(7))
@@ -550,7 +804,7 @@ mod tests {
                 visit_count: 1,
             },
         ];
-        let suggestions = suggestions("rust", &[], &[], &history, false, "DuckDuckGo");
+        let suggestions = suggestions("rust", &[], &[], &history, None, false, "DuckDuckGo");
         let recent: Vec<_> = suggestions
             .iter()
             .filter(|suggestion| suggestion.section == Section::Recent)
@@ -577,7 +831,7 @@ mod tests {
     }
 
     fn find(query: &str, bookmarks: &[BookmarkHint], history: &[HistoryEntry]) -> Vec<Suggestion> {
-        suggestions(query, &[], bookmarks, history, false, "DuckDuckGo")
+        suggestions(query, &[], bookmarks, history, None, false, "DuckDuckGo")
     }
 
     #[test]
@@ -712,7 +966,7 @@ mod tests {
             },
         ];
 
-        let rust = suggestions("rust", &[], &[], &history, false, "DuckDuckGo");
+        let rust = suggestions("rust", &[], &[], &history, None, false, "DuckDuckGo");
         let recent: Vec<_> = rust
             .iter()
             .filter(|suggestion| suggestion.section == Section::Recent)
@@ -720,7 +974,7 @@ mod tests {
         assert_eq!(recent[0].title, "Rust Book");
         assert_eq!(recent[1].title, "Source repository");
 
-        let github = suggestions("github", &[], &[], &history, false, "DuckDuckGo");
+        let github = suggestions("github", &[], &[], &history, None, false, "DuckDuckGo");
         assert!(github.iter().any(|suggestion| {
             suggestion.section == Section::Recent
                 && suggestion.action
@@ -741,5 +995,275 @@ mod tests {
         assert_eq!(state.selected, 0);
         state.close();
         assert!(!state.open);
+    }
+
+    fn youtube_history() -> [HistoryEntry; 3] {
+        [
+            visit("A video", "https://www.youtube.com/watch?v=1", 40),
+            visit("YouTube", "https://www.youtube.com/", 9),
+            visit("Your bank", "https://yourbank.example/", 3),
+        ]
+    }
+
+    #[test]
+    fn a_typed_site_start_completes_to_its_most_visited_site() {
+        let history = youtube_history();
+        let completion = site_completion("yout", &[], &[], &history).unwrap();
+        assert_eq!(completion.rest, "ube.com/");
+        assert_eq!(completion.url, "https://www.youtube.com/");
+        assert_eq!(completion.title, "YouTube");
+
+        // Visits add up across a site's pages, so the busier site wins a shared start.
+        let completion = site_completion("you", &[], &[], &history).unwrap();
+        assert_eq!(completion.rest, "tube.com/");
+
+        // Typing the leading "www." completes the address with it.
+        let completion = site_completion("www.y", &[], &[], &history).unwrap();
+        assert_eq!(completion.rest, "outube.com/");
+
+        // A whole site still gains the slash that marks it as an address.
+        let completion = site_completion("YouTube.com", &[], &[], &history).unwrap();
+        assert_eq!(completion.rest, "/");
+    }
+
+    #[test]
+    fn completion_needs_two_characters_of_a_site_address() {
+        let history = youtube_history();
+        for typed in [
+            "y",
+            "you tube",
+            "youtube.com/watch",
+            "https://you",
+            "ü",
+            "tube",
+        ] {
+            assert_eq!(site_completion(typed, &[], &[], &history), None, "{typed}");
+        }
+        let elsewhere = [visit("Files", "file:///home/youtube", 50)];
+        assert_eq!(site_completion("you", &[], &[], &elsewhere), None);
+    }
+
+    #[test]
+    fn bookmarks_and_local_ports_complete_too() {
+        let bookmarks = [hint("Docs", "https://docs.rs/rune", "")];
+        let completion = site_completion("doc", &[], &bookmarks, &[]).unwrap();
+        assert_eq!(completion.rest, "s.rs/");
+        assert_eq!(completion.url, "https://docs.rs/");
+        // Only a home page names the site.
+        assert_eq!(completion.title, "docs.rs");
+
+        let history = [visit("Dev", "http://localhost:8080/app", 2)];
+        let completion = site_completion("local", &[], &[], &history).unwrap();
+        assert_eq!(completion.rest, "host:8080/");
+        assert_eq!(completion.url, "http://localhost:8080/");
+    }
+
+    #[test]
+    fn a_completed_site_leads_the_suggestions_before_the_search() {
+        let history = youtube_history();
+        let completion = site_completion("yout", &[], &[], &history).unwrap();
+        let found = suggestions(
+            "yout",
+            &[],
+            &[],
+            &history,
+            Some(&completion),
+            false,
+            "DuckDuckGo",
+        );
+        assert_eq!(
+            found[0].action,
+            Action::Navigate("https://www.youtube.com/".into())
+        );
+        assert_eq!(found[1].action, Action::Search("yout".into()));
+        // The home page's own history row would only repeat the first.
+        assert_eq!(
+            found
+                .iter()
+                .filter(|suggestion| matches!(&suggestion.action,
+                    Action::Navigate(url) | Action::VisitRecent(url)
+                        if same_page(url, "https://www.youtube.com/")))
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn open_tabs_complete_like_bookmarks() {
+        let tabs = [tab(1, "Discord", "https://discord.com/channels/@me")];
+        let completion = site_completion("dis", &tabs, &[], &[]).unwrap();
+        assert_eq!(completion.rest, "cord.com/");
+        assert_eq!(completion.url, "https://discord.com/");
+        // Visits still outrank a site that is only open.
+        let history = [visit("Disco", "https://disco.example/", 2)];
+        let completion = site_completion("dis", &tabs, &[], &history).unwrap();
+        assert_eq!(completion.url, "https://disco.example/");
+    }
+
+    #[test]
+    fn an_accepted_completion_is_typed_text_and_deleting_from_it_never_refills() {
+        let history = youtube_history();
+        let mut state = State::default();
+        state.open("", false);
+        state.input.insert("yo");
+        assert!(state.note_edit());
+        state.complete(site_completion("yo", &[], &[], &history), false);
+
+        assert!(state.accept_completion());
+        assert_eq!(state.input.text, "youtube.com/");
+        assert_eq!(state.input.range(), (12, 12));
+        assert_eq!(state.query(), "youtube.com/");
+        assert!(!state.accept_completion());
+
+        // Backspace from the end deletes a character and completes nothing.
+        state.input.set_selection(11, 12);
+        state.input.insert("");
+        assert!(!state.note_edit());
+        assert_eq!(state.input.text, "youtube.com");
+
+        // A click into a completion accepts it too, once the next key settles it.
+        state.input.replace_text("yo".to_owned());
+        state.input.set_caret(2);
+        state.note_edit();
+        state.input.insert("u");
+        assert!(state.note_edit());
+        state.complete(site_completion("you", &[], &[], &history), false);
+        state.input.set_caret(5);
+        state.settle_completion();
+        state.input.set_selection(4, 5);
+        state.input.insert("");
+        assert!(!state.note_edit());
+        assert_eq!(state.input.text, "youtbe.com/");
+    }
+
+    /// "dis" typed, completed with `first` while the history search may still change it.
+    fn completing_dis(first: Option<Completion>, pending: bool) -> State {
+        let mut state = State::default();
+        state.open("", false);
+        state.input.insert("dis");
+        assert!(state.note_edit());
+        state.complete(first, pending);
+        state
+    }
+
+    #[test]
+    fn a_more_visited_site_from_a_late_history_search_replaces_the_completion() {
+        let bookmarks = [hint("Disco", "https://disco.example/", "")];
+        let first = site_completion("dis", &[], &bookmarks, &[]);
+        let mut state = completing_dis(first.clone(), true);
+        assert_eq!(state.input.text, "disco.example/");
+        assert!(state.completion_pending());
+
+        // The same site again changes nothing.
+        state.complete(first, true);
+        assert_eq!(state.input.text, "disco.example/");
+
+        let history = [visit("Discord", "https://discord.com/app", 30)];
+        state.complete(site_completion("dis", &[], &bookmarks, &history), false);
+        assert_eq!(state.input.text, "discord.com/");
+        assert_eq!(state.input.range(), (3, 12));
+        assert_eq!(state.query(), "dis");
+        assert!(!state.completion_pending());
+
+        // A search that finds nothing better keeps the completion shown.
+        let mut state = completing_dis(site_completion("dis", &[], &bookmarks, &[]), true);
+        state.complete(None, false);
+        assert_eq!(state.input.text, "disco.example/");
+    }
+
+    #[test]
+    fn a_late_completion_never_moves_the_rows_under_a_picked_result() {
+        let mut state = completing_dis(None, true);
+        assert!(state.completion_pending());
+        state.move_selection(3, 1);
+        assert!(!state.completion_pending());
+
+        let bookmarks = [hint("Disco", "https://disco.example/", "")];
+        let mut state = completing_dis(site_completion("dis", &[], &bookmarks, &[]), true);
+        state.move_selection(3, 1);
+        assert!(!state.completion_pending());
+    }
+
+    #[test]
+    fn an_accepted_completion_keeps_its_site_until_the_text_changes() {
+        let history = [visit("Router", "http://router.example/", 5)];
+        let mut state = State::default();
+        state.open("", false);
+        state.input.insert("rou");
+        assert!(state.note_edit());
+        state.complete(site_completion("rou", &[], &[], &history), false);
+        assert!(state.accept_completion());
+        assert_eq!(state.query(), "router.example/");
+        assert_eq!(state.site().unwrap().url, "http://router.example/");
+
+        // The site leads the suggestions in place of retyping its address as https.
+        let found = suggestions(
+            state.query(),
+            &[],
+            &[],
+            &history,
+            state.site(),
+            false,
+            "DuckDuckGo",
+        );
+        assert_eq!(
+            found[0].action,
+            Action::Navigate("http://router.example/".into())
+        );
+        assert!(!found.iter().any(|suggestion| matches!(&suggestion.action,
+            Action::Navigate(url) if url.starts_with("https://router"))));
+
+        state.input.set_selection(14, 15);
+        state.input.insert("");
+        state.note_edit();
+        assert_eq!(state.site(), None);
+    }
+
+    #[test]
+    fn typing_through_a_completion_keeps_it_and_deleting_removes_it() {
+        let history = youtube_history();
+        let mut state = State::default();
+        state.open("", false);
+        let type_text = |state: &mut State, text: &str| {
+            state.input.insert(text);
+            if state.note_edit() {
+                let completion = site_completion(state.query(), &[], &[], &history);
+                state.complete(completion, false);
+            }
+        };
+
+        type_text(&mut state, "y");
+        assert_eq!(state.input.text, "y");
+        type_text(&mut state, "o");
+        assert_eq!(state.input.text, "youtube.com/");
+        assert_eq!(state.input.range(), (2, 12));
+        assert_eq!(state.query(), "yo");
+
+        // A matching letter replaces the selection and completes again.
+        type_text(&mut state, "u");
+        assert_eq!(state.input.text, "youtube.com/");
+        assert_eq!(state.query(), "you");
+
+        // Deleting removes the completion and doesn't bring it back.
+        state.input.insert("");
+        assert!(!state.note_edit());
+        assert_eq!(state.input.text, "you");
+        assert_eq!(state.completion(), None);
+
+        // Moving the caret accepts a completion as typed.
+        type_text(&mut state, "t");
+        let end = state.input.text.len();
+        state.input.set_caret(end);
+        assert_eq!(state.completion(), None);
+        assert_eq!(state.query(), "youtube.com/");
+
+        // Searching bookmarks searches what was typed.
+        state.input.replace_text("");
+        state.open("", false);
+        type_text(&mut state, "yo");
+        assert!(state.completion().is_some());
+        state.set_scope(Scope::Bookmarks);
+        assert_eq!(state.input.text, "yo");
+        assert_eq!(state.completion(), None);
     }
 }

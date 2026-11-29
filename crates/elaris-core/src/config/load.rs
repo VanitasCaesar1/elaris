@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use toml_edit::{DocumentMut, Item};
 
 use crate::address::{CustomSearchEngine, SearchEngine};
-use crate::appearance::{AccentColor, Appearance, GlassStyle};
+use crate::appearance::{AccentColor, Appearance, BackgroundColor, GlassStyle};
 use crate::keybindings::{Chord, KeyBindings};
 use crate::permissions::{AutoplayPolicy, PermissionKind, PermissionState, PermissionStore};
 use crate::settings::{
@@ -82,6 +82,15 @@ pub fn parse(contents: &str) -> Result<ConfigLoad, String> {
     if let Some(value) = bool_value(&document, "appearance", "compact_tabs", &mut issues) {
         settings.compact_tabs = value;
     }
+    if let Some(value) = string_value(&document, "appearance", "font", &mut issues) {
+        let value = value.trim();
+        if !value.is_empty() {
+            settings.font = value.to_owned();
+        }
+    }
+    if let Some(value) = bool_value(&document, "appearance", "collapsed_toolbar", &mut issues) {
+        settings.collapsed_toolbar = value;
+    }
     if let Some(value) = bool_value(&document, "appearance", "open_tab_on_startup", &mut issues) {
         settings.open_tab_on_startup = value;
     }
@@ -144,6 +153,9 @@ pub fn parse(contents: &str) -> Result<ConfigLoad, String> {
     if let Some(value) = bool_value(&document, "macos", "show_dock_tag", &mut issues) {
         settings.show_dock_tag = value;
     }
+    if let Some(value) = bool_value(&document, "split_view", "show_tab_markers", &mut issues) {
+        settings.split_tab_markers = value;
+    }
     if let Some(value) = integer_value(&document, "split_view", "max_panes", &mut issues) {
         if (2..=64).contains(&value) {
             settings.split_view_limit = value as usize;
@@ -183,6 +195,27 @@ pub fn parse(contents: &str) -> Result<ConfigLoad, String> {
         } else {
             issues.push(format!(
                 "Invalid value for [appearance].tint_opacity: {value}; expected 0 through 100"
+            ));
+        }
+    }
+    if let Some(value) = string_value(&document, "appearance", "background_color", &mut issues) {
+        settings.background_color = if value == "default" {
+            None
+        } else {
+            BackgroundColor::from_hex(&value).or_else(|| {
+                issues.push(format!(
+                    "Invalid value for [appearance].background_color: {value:?}; expected default or #rrggbb"
+                ));
+                defaults.background_color
+            })
+        };
+    }
+    if let Some(value) = integer_value(&document, "appearance", "background_opacity", &mut issues) {
+        if (0..=100).contains(&value) {
+            settings.background_opacity = value as u8;
+        } else {
+            issues.push(format!(
+                "Invalid value for [appearance].background_opacity: {value}; expected 0 through 100"
             ));
         }
     }

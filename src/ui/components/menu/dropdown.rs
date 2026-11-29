@@ -16,12 +16,13 @@ pub(crate) struct Dropdown<T> {
     current: Option<T>,
     options: Vec<(T, String)>,
     open: bool,
-    toggle: Option<fn(&mut AppState)>,
+    toggle: Option<fn(&mut AppState, &mut rune::Tx)>,
     close: Option<fn(&mut AppState)>,
     choose: Option<fn(&mut AppState, T)>,
+    search: Option<El>,
 }
 
-impl<T: Copy + PartialEq + 'static> Dropdown<T> {
+impl<T: Clone + PartialEq + 'static> Dropdown<T> {
     pub(crate) fn new(key: impl Into<String>, label: impl Into<String>) -> Self {
         Self {
             key: key.into(),
@@ -33,6 +34,7 @@ impl<T: Copy + PartialEq + 'static> Dropdown<T> {
             toggle: None,
             close: None,
             choose: None,
+            search: None,
         }
     }
 
@@ -57,13 +59,18 @@ impl<T: Copy + PartialEq + 'static> Dropdown<T> {
         self
     }
 
-    pub(crate) fn on_toggle(mut self, toggle: fn(&mut AppState)) -> Self {
+    pub(crate) fn on_toggle(mut self, toggle: fn(&mut AppState, &mut rune::Tx)) -> Self {
         self.toggle = Some(toggle);
         self
     }
 
     pub(crate) fn on_close(mut self, close: fn(&mut AppState)) -> Self {
         self.close = Some(close);
+        self
+    }
+
+    pub(crate) fn search(mut self, field: El) -> Self {
+        self.search = Some(field);
         self
     }
 
@@ -76,7 +83,7 @@ impl<T: Copy + PartialEq + 'static> Dropdown<T> {
         let shown = self
             .options
             .iter()
-            .find(|(value, _)| Some(*value) == self.current)
+            .find(|(value, _)| Some(value) == self.current.as_ref())
             .map_or("", |(_, label)| label.as_str());
         let field = row()
             .key(format!("{}-field", self.key))
@@ -110,7 +117,7 @@ impl<T: Copy + PartialEq + 'static> Dropdown<T> {
                     .a11y_hidden(),
             );
         let field = match self.toggle {
-            Some(toggle) => field.on_press(toggle),
+            Some(toggle) => field.on_press_tx(toggle),
             None => field,
         };
 
@@ -121,10 +128,13 @@ impl<T: Copy + PartialEq + 'static> Dropdown<T> {
         if let Some(close) = self.close {
             menu = menu.on_close(close);
         }
+        if let Some(field) = self.search {
+            menu = menu.search(field);
+        }
         for (value, label) in self.options {
-            let mut item = MenuItem::new(label).checked(Some(value) == self.current);
+            let mut item = MenuItem::new(label).checked(Some(&value) == self.current.as_ref());
             if let Some(choose) = self.choose {
-                item = item.on_select(move |state: &mut AppState| choose(state, value));
+                item = item.on_select(move |state: &mut AppState| choose(state, value.clone()));
             }
             menu = menu.item(item);
         }

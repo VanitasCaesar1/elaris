@@ -505,3 +505,251 @@ fn new_tab_at_top_lands_below_the_button_and_pushes_tabs_down() {
         "the existing tab settles below the new one"
     );
 }
+
+#[test]
+fn split_markers_only_appear_when_enabled() {
+    use rune::{Env, Runtime};
+
+    let mut state = AppState::new(Some("one.example"));
+    let favourite = state.browser.active_tab().unwrap().id();
+    let regular = state.browser.open_tab("two.example").unwrap();
+    let other = state.browser.open_tab("three.example").unwrap();
+    state
+        .browser
+        .move_tab_to(favourite, TabSection::Favourite, 0)
+        .unwrap();
+    state.activate(favourite);
+    state.place_split_tab(regular, 1);
+    let mut runtime = Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::new(false, 1.0));
+    runtime.frame(0.0);
+    let marker = |id: crate::tab::TabId| format!("split-tab-marker-{}", id.raw());
+    let shown = |runtime: &Runtime<AppState>, key: &str| {
+        runtime
+            .elements()
+            .iter()
+            .any(|element| element.key.as_deref() == Some(key))
+    };
+    assert!(!shown(&runtime, "split-tab-group"));
+    assert!(!shown(&runtime, &marker(favourite)));
+    assert!(!shown(&runtime, &marker(regular)));
+
+    runtime.update(|state, _| state.settings.split_tab_markers = true);
+    runtime.frame(1.0);
+    assert!(!shown(&runtime, "split-tab-group"));
+    assert!(shown(&runtime, &marker(favourite)));
+    assert!(shown(&runtime, &marker(regular)));
+    assert!(!shown(&runtime, &marker(other)));
+
+    runtime.update(|state, _| {
+        state
+            .browser
+            .move_tab_to(favourite, TabSection::Regular, 0)
+            .unwrap();
+    });
+    runtime.frame(1.0);
+    assert!(shown(&runtime, "split-tab-group"));
+    assert!(!shown(&runtime, &marker(favourite)));
+    assert!(!shown(&runtime, &marker(regular)));
+}
+
+fn element_rect(runtime: &rune::Runtime<AppState>, key: &str) -> Option<[f32; 4]> {
+    runtime
+        .elements()
+        .into_iter()
+        .find(|element| element.key.as_deref() == Some(key))
+        .map(|element| element.rect)
+}
+
+/// Runs the frame hook's peek timer, as `poll` does, `seconds` after the last frame.
+fn settle_peek(runtime: &mut rune::Runtime<AppState>, seconds: f64) {
+    runtime.frame(seconds);
+    runtime.update_if(|state, tx| crate::ui::settle_sidebar_peek(state, tx.clock(), tx));
+    // Long enough for a leaving sidebar to finish its exit.
+    runtime.frame(0.0);
+    runtime.frame(1.0);
+}
+
+fn peeking_runtime(state: AppState) -> rune::Runtime<AppState> {
+    let mut runtime = rune::Runtime::new(
+        state,
+        crate::ui::view,
+        (960.0, 640.0),
+        rune::Env::new(false, 1.0),
+    );
+    runtime.frame(0.0);
+    runtime.pointer_move(2.0, 320.0);
+    runtime.frame(1.0);
+    runtime.frame(1.0);
+    runtime
+}
+
+#[test]
+fn a_collapsed_sidebar_floats_over_the_page_while_the_pointer_is_on_its_edge() {
+    let mut state = AppState::new(Some("one.example"));
+    state.sidebar.collapsed = true;
+    let tab = state.browser.active_tab().unwrap().id();
+    let row = format!("tab-{}", tab.raw());
+    let mut runtime = peeking_runtime(state);
+
+    let panel = element_rect(&runtime, "sidebar-peek").expect("the sidebar floats in");
+    let inset = crate::ui::theme::SIDEBAR_PEEK_INSET;
+    assert_eq!(
+        [panel[0], panel[1]],
+        [inset, crate::ui::theme::HEADER_HEIGHT + inset]
+    );
+    let row_rect = element_rect(&runtime, &row).expect("its tabs float with it");
+    assert!(row_rect[0] >= panel[0] && row_rect[0] + row_rect[2] <= panel[0] + panel[2]);
+
+    runtime.pointer_move(800.0, 320.0);
+    runtime.frame(0.05);
+    runtime.update_if(|state, tx| crate::ui::settle_sidebar_peek(state, tx.clock(), tx));
+    runtime.frame(0.0);
+    assert!(
+        element_rect(&runtime, "sidebar-peek").is_some(),
+        "a slip off its edge keeps it"
+    );
+    settle_peek(&mut runtime, 0.2);
+    assert!(element_rect(&runtime, "sidebar-peek").is_none());
+    assert!(element_rect(&runtime, "sidebar-peek-zone").is_some());
+}
+
+#[test]
+fn a_floating_sidebar_stays_while_something_it_opened_is_open() {
+    let mut state = AppState::new(Some("one.example"));
+    state.sidebar.collapsed = true;
+    let mut runtime = peeking_runtime(state);
+    runtime.update(|state, _| state.downloads_open = true);
+    runtime.pointer_move(800.0, 320.0);
+    settle_peek(&mut runtime, 1.0);
+    settle_peek(&mut runtime, 1.0);
+    assert!(element_rect(&runtime, "sidebar-peek").is_some());
+
+    runtime.update(|state, _| state.downloads_open = false);
+    settle_peek(&mut runtime, 0.0);
+    settle_peek(&mut runtime, 0.2);
+    assert!(element_rect(&runtime, "sidebar-peek").is_none());
+}
+
+#[test]
+fn clicking_a_floating_sidebar_snaps_it_into_the_open_sidebar() {
+    let mut state = AppState::new(Some("one.example"));
+    state.sidebar.collapsed = true;
+    state.settings.collapsed_toolbar = false;
+    let mut runtime = peeking_runtime(state);
+    assert!(element_rect(&runtime, "sidebar-peek").is_some());
+    let toggle = element_rect(&runtime, "toggle-sidebar").expect("the floating toggle is shown");
+    let (x, y) = (toggle[0] + toggle[2] / 2.0, toggle[1] + toggle[3] / 2.0);
+
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.frame(0.0);
+    runtime.pointer_up(x, y);
+    runtime.frame(1.0 / 60.0);
+
+    assert!(!runtime.state.sidebar.collapsed);
+    assert!(element_rect(&runtime, "sidebar-peek").is_none());
+    let target_y = crate::ui::theme::HEADER_HEIGHT;
+    let opened = runtime
+        .presented("sidebar-surface")
+        .expect("the pinned surface is presented")
+        .0;
+    assert_eq!(opened[1], target_y, "the pinned surface opens in place");
+    let sidebar_width = runtime
+        .presented("sidebar")
+        .expect("the sidebar is presented")
+        .0[2];
+    assert_eq!(
+        sidebar_width, runtime.state.sidebar.width,
+        "the sidebar opens fully"
+    );
+
+    runtime.frame(0.1);
+    let settled = runtime
+        .presented("sidebar-surface")
+        .expect("the pinned surface remains presented")
+        .0;
+    assert_eq!(settled[1], target_y, "the sidebar does not keep moving");
+}
+
+#[test]
+fn a_floating_sidebar_takes_no_split_drop() {
+    let mut state = AppState::new(Some("one.example"));
+    let first = state.browser.active_tab().unwrap().id();
+    let second = state.browser.open_tab("two.example").unwrap();
+    let third = state.browser.open_tab("three.example").unwrap();
+    state.activate(first);
+    state.place_split_tab(second, 1);
+    state.sidebar.collapsed = true;
+    let mut runtime = peeking_runtime(state);
+    let panel = element_rect(&runtime, "sidebar-peek").unwrap();
+    let on_panel = [panel[0] + panel[2] - 4.0, 320.0];
+    assert_eq!(
+        crate::ui::viewport::drop_side(&runtime.state, third, on_panel),
+        None
+    );
+
+    runtime.pointer_move(800.0, 320.0);
+    settle_peek(&mut runtime, 0.0);
+    settle_peek(&mut runtime, 0.2);
+    assert_eq!(
+        crate::ui::viewport::drop_side(&runtime.state, third, on_panel),
+        Some(0),
+        "the same point takes the drop once the sidebar leaves"
+    );
+}
+
+#[test]
+fn a_hidden_sidebar_can_take_the_toolbar_along() {
+    let mut state = AppState::new(Some("one.example"));
+    state.sidebar.collapsed = true;
+    state.settings.collapsed_toolbar = false;
+    assert!(state.toolbar_hidden() && !state.toolbar_address_bar());
+    let runtime = peeking_runtime(state);
+
+    let panel = element_rect(&runtime, "sidebar-peek").expect("the sidebar floats in");
+    let inset = crate::ui::theme::SIDEBAR_PEEK_INSET;
+    assert_eq!(
+        [panel[0], panel[1], panel[3]],
+        [inset, inset, 640.0 - 2.0 * inset]
+    );
+    assert!(
+        element_rect(&runtime, "header").is_none(),
+        "no toolbar over the page"
+    );
+    for key in ["sidebar-peek-header", "toggle-sidebar", "omnibox-launcher"] {
+        let rect = element_rect(&runtime, key).unwrap_or_else(|| panic!("{key} floats in"));
+        assert!(rect[0] >= panel[0] && rect[0] + rect[2] <= panel[0] + panel[2]);
+    }
+}
+
+#[cfg(elaris_ui = "macos")]
+#[test]
+fn a_floating_toolbar_reserves_the_native_traffic_light_slot() {
+    let mut state = AppState::new(Some("one.example"));
+    state.sidebar.collapsed = true;
+    state.settings.collapsed_toolbar = false;
+    let mut runtime = peeking_runtime(state);
+    let inset = crate::ui::theme::TRAFFIC_LIGHTS.0
+        + 2.0 * rune::Chrome::TRAFFIC_PITCH
+        + rune::Chrome::TRAFFIC_LIGHT;
+    runtime.set_titlebar_inset(inset);
+    for _ in 0..35 {
+        runtime.frame(1.0 / 60.0);
+    }
+
+    let controls = element_rect(&runtime, "window-controls").expect("traffic-light placeholders");
+    let (_, native_y) = crate::ui::theme::native_titlebar(
+        crate::ui::theme::HEADER_HEIGHT,
+        crate::ui::theme::SIDEBAR_PEEK_INSET,
+    )
+    .traffic_lights_origin()
+    .expect("the macOS titlebar places its traffic lights");
+    assert_eq!(
+        controls[1],
+        native_y,
+        "traffic-light placeholders {controls:?}, header {:?}",
+        element_rect(&runtime, "sidebar-peek-header")
+    );
+    let toggle = element_rect(&runtime, "toggle-sidebar").expect("the sidebar toggle");
+    assert!(toggle[0] >= controls[0] + controls[2] + crate::ui::theme::NAV_GAP);
+}

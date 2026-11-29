@@ -37,7 +37,20 @@ impl super::AppState {
     pub(crate) fn toolbar_address_bar(&self) -> bool {
         self.horizontal_tabs()
             || self.settings.address_bar == AddressBarPosition::Toolbar
-            || (self.sidebar.collapsed && !self.is_mini())
+            || (self.sidebar.collapsed && !self.is_mini() && self.settings.collapsed_toolbar)
+    }
+
+    /// Whether the hidden sidebar takes the toolbar with it, leaving the page the whole window.
+    pub(crate) fn toolbar_hidden(&self) -> bool {
+        self.sidebar.collapsed && !self.is_mini() && !self.toolbar_address_bar()
+    }
+
+    pub(crate) fn set_collapsed_toolbar(&mut self, kept: bool) {
+        if self.settings.collapsed_toolbar != kept {
+            self.reset_chrome();
+            self.settings.collapsed_toolbar = kept;
+            self.save_setting(SettingsChange::CollapsedToolbar(kept));
+        }
     }
 
     pub(crate) fn set_address_bar(&mut self, position: AddressBarPosition) {
@@ -59,6 +72,73 @@ impl super::AppState {
             self.settings.compact_tabs = compact;
             self.save_setting(SettingsChange::CompactTabs(compact));
         }
+    }
+
+    /// Gives the interface the font settings name, once per change.
+    pub(crate) fn sync_font(&mut self, tx: &mut rune::Tx) -> bool {
+        if self.applied_font.as_deref() == Some(self.settings.font.as_str()) {
+            return false;
+        }
+        let default = elaris_core::settings::DEFAULT_FONT;
+        let sans = if self.settings.font == default {
+            default.to_owned()
+        } else {
+            format!("{}, {default}", self.settings.font)
+        };
+        tx.set_font_families(sans, default);
+        self.applied_font = Some(self.settings.font.clone());
+        true
+    }
+
+    pub(crate) fn set_font(&mut self, font: &str) {
+        if self.settings.font != font {
+            self.settings.font = font.to_owned();
+            self.save_setting(SettingsChange::Font(font.to_owned()));
+        }
+    }
+
+    /// Opens or closes the font picker, clearing its search.
+    pub(crate) fn toggle_font_picker(&mut self) {
+        self.font_picker_open = !self.font_picker_open;
+        self.font_search = rune::TextEdit::default();
+        if self.font_picker_open {
+            super::fonts::scan();
+            self.poll_installed_fonts();
+        }
+    }
+
+    /// Takes in the installed families once the background scan has listed them, while the
+    /// picker is open. Returns whether the list changed.
+    pub(crate) fn poll_installed_fonts(&mut self) -> bool {
+        if !self.font_picker_open || !self.installed_fonts.is_empty() {
+            return false;
+        }
+        let Some(families) = super::fonts::installed() else {
+            return false;
+        };
+        self.installed_fonts = families.to_vec();
+        !self.installed_fonts.is_empty()
+    }
+
+    /// The families the font picker offers for its search: the current font first, then the
+    /// bundled one, then installed families containing the search text, ignoring case.
+    pub(crate) fn font_choices(&self) -> Vec<String> {
+        let needle = self.font_search.text.trim().to_lowercase();
+        let current = self.settings.font.as_str();
+        let default = elaris_core::settings::DEFAULT_FONT;
+        let matches = |family: &str| needle.is_empty() || contains_ignoring_case(family, &needle);
+        let mut choices = vec![current.to_owned()];
+        if default != current && matches(default) {
+            choices.push(default.to_owned());
+        }
+        choices.extend(
+            self.installed_fonts
+                .iter()
+                .filter(|family| family.as_str() != current && family.as_str() != default)
+                .filter(|family| matches(family))
+                .cloned(),
+        );
+        choices
     }
 
     pub(crate) fn set_open_tab_on_startup(&mut self, enabled: bool) {
@@ -161,6 +241,7 @@ impl super::AppState {
                 settings.tab_layout,
                 settings.address_bar,
                 settings.compact_tabs,
+                settings.collapsed_toolbar,
                 settings.horizontal_address_bar_full_width,
             )
         };
@@ -296,6 +377,53 @@ impl super::AppState {
         }
         self.settings.set_tint_opacity(opacity);
         self.save_setting(SettingsChange::TintOpacity(opacity));
+    }
+
+    /// Opens the Customize popover beside the sidebar, or where a context menu was when there's
+    /// no sidebar to sit beside.
+    pub(crate) fn open_customize(&mut self, point: [f32; 2]) {
+        use crate::ui::customize::{Customize, Origin, Page};
+        let origin = if self.horizontal_tabs() || self.sidebar.collapsed {
+            Origin::Point(point)
+        } else {
+            Origin::Sidebar
+        };
+        self.customize = Some(Customize {
+            origin,
+            page: Page::default(),
+            screen_anchor: None,
+        });
+        #[cfg(elaris_ui = "macos")]
+        crate::platform::macos::customize::claim(self.window_id);
+    }
+
+    /// Applies and saves an edit from the Customize popover.
+    pub(crate) fn apply_customize(&mut self, change: crate::ui::customize::Change) {
+        if let crate::ui::customize::Change::Page(page) = change
+            && let Some(open) = &mut self.customize
+        {
+            open.page = page;
+        }
+        // Only these settings change here: compare them, not a clone of every setting, as a
+        // drag sends an edit each frame.
+        let watched = |settings: &elaris_core::settings::Settings| {
+            (
+                settings.background_color,
+                settings.background_opacity,
+                settings.tint_opacity,
+            )
+        };
+        let before = watched(&self.settings);
+        change.apply(&mut self.settings);
+        let after = watched(&self.settings);
+        let changes = [
+            (before.0 != after.0).then_some(SettingsChange::BackgroundColor(after.0)),
+            (before.1 != after.1).then_some(SettingsChange::BackgroundOpacity(after.1)),
+            (before.2 != after.2).then_some(SettingsChange::TintOpacity(after.2)),
+        ];
+        for change in changes.into_iter().flatten() {
+            self.save_setting(change);
+        }
     }
 
     pub(crate) fn set_grain_enabled(&mut self, enabled: bool) {
@@ -442,6 +570,13 @@ impl super::AppState {
                 self.settings.autoplay,
                 sites,
             ));
+    }
+
+    pub(crate) fn set_split_tab_markers(&mut self, enabled: bool) {
+        if self.settings.split_tab_markers != enabled {
+            self.settings.split_tab_markers = enabled;
+            self.save_setting(SettingsChange::SplitTabMarkers(enabled));
+        }
     }
 
     pub(crate) fn set_split_view_limit(&mut self, limit: usize) {
@@ -656,5 +791,19 @@ impl super::AppState {
                 self.configuration_issue = Some(error);
             }
         }
+    }
+}
+
+/// Every installed font family, sorted and without duplicates.
+/// Whether `haystack` contains the already-lowercased `needle`, allocating only for non-ASCII
+/// text since the font picker runs this over every installed family each frame.
+fn contains_ignoring_case(haystack: &str, needle: &str) -> bool {
+    if haystack.is_ascii() && needle.is_ascii() {
+        haystack
+            .as_bytes()
+            .windows(needle.len())
+            .any(|window| window.eq_ignore_ascii_case(needle.as_bytes()))
+    } else {
+        haystack.to_lowercase().contains(needle)
     }
 }

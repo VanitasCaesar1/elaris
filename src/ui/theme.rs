@@ -9,12 +9,26 @@ use rune::{Anim, Curve, Easing, Spring, SpringPair, Transition};
 use rune::{Color, oklch, oklcha};
 use rune_kit::{Kit, PaletteFocus, PaletteSeed};
 
-use elaris_core::appearance::AccentColor;
+use elaris_core::appearance::{AccentColor, BackgroundColor, GlassStyle};
+use elaris_core::settings::Settings;
 
 /// The hue every neutral leans toward, a cool grey.
 const HUE: f32 = 265.0;
+/// The most a glass window's tint covers, at full blur: nearly opaque, with the blur still
+/// showing through.
+const GLASS_MAX_TINT: f32 = 0.9;
+/// With a colour of the user's own, the interface turns dark below this OKLab lightness of the
+/// window it makes.
+const DARK_BELOW_LIGHTNESS: f32 = 0.62;
+/// How much of the window colour's chroma its neutrals take on, and the most they take.
+const COLOR_NEUTRAL_CHROMA: f32 = 0.3;
+const COLOR_NEUTRAL_CHROMA_MAX: f32 = 0.04;
+/// How much of that copy and icons take on.
+const INK_TINT: f32 = 0.35;
 
 pub(crate) struct Theme {
+    /// Whether the interface draws dark: the appearance setting, or the window colour's call.
+    pub(crate) dark: bool,
     /// The window behind the sidebar and around the page.
     pub(crate) window: Color,
     /// The page's container, seen before a page draws.
@@ -59,6 +73,8 @@ pub(crate) struct Theme {
     /// The dim layer and raised surface of the omnibox.
     pub(crate) overlay_scrim: Color,
     pub(crate) overlay_panel: Color,
+    /// The omnibox panel's translucent tint over its backdrop blur.
+    pub(crate) overlay_glass: Color,
     pub(crate) overlay_border: Color,
     pub(crate) overlay_shadow: Color,
     pub(crate) overlay_selected: Color,
@@ -92,13 +108,108 @@ impl Theme {
     }
 }
 
-/// The palette for a dark or light interface.
+/// The palette for a dark or light interface, as the appearance setting alone makes it.
+#[cfg(test)]
 pub(crate) fn palette(
     dark: bool,
     glass_enabled: bool,
     tint_opacity: u8,
     accent_choice: AccentColor,
 ) -> Theme {
+    let alpha = if glass_enabled {
+        f32::from(tint_opacity.min(100)) / 100.0
+    } else {
+        1.0
+    };
+    tinted(dark, alpha, Neutral::default(), accent_choice)
+}
+
+/// The theme the interface draws with. Without a colour of the user's own it follows the
+/// appearance setting. With one, the window takes the colour as strongly as
+/// `background_opacity` says, the interface turns dark or light with the result, and its
+/// neutrals lean toward the colour's hue. Either way the glass shows through as `tint_opacity`
+/// lets it.
+pub(crate) fn for_settings(settings: &Settings, system_dark: bool) -> Theme {
+    let appearance_dark = settings.appearance.is_dark(system_dark);
+    let alpha = window_alpha(settings);
+    let Some(picked) = settings.background_color else {
+        return tinted(
+            appearance_dark,
+            alpha,
+            Neutral::default(),
+            settings.accent_color,
+        );
+    };
+    let strength = f32::from(settings.background_opacity.min(100)) / 100.0;
+    let base = tinted(
+        appearance_dark,
+        1.0,
+        Neutral::default(),
+        settings.accent_color,
+    );
+    let window = base.window.mix(background_color(picked), strength);
+    let [lightness, a, b, _] = window.to_oklab();
+    let neutral = Neutral {
+        hue: b.atan2(a).to_degrees().rem_euclid(360.0),
+        chroma: (a.hypot(b) * COLOR_NEUTRAL_CHROMA).min(COLOR_NEUTRAL_CHROMA_MAX),
+    };
+    let mut theme = tinted(
+        lightness < DARK_BELOW_LIGHTNESS,
+        alpha,
+        neutral,
+        settings.accent_color,
+    );
+    theme.window = window.alpha(alpha);
+    theme
+}
+
+/// How much of the window's tint covers the glass behind it.
+pub(crate) fn window_alpha(settings: &Settings) -> f32 {
+    if !settings.glass_enabled {
+        return 1.0;
+    }
+    let tint = f32::from(settings.tint_opacity.min(100)) / 100.0;
+    if frosts(settings) {
+        tint * GLASS_MAX_TINT
+    } else {
+        tint
+    }
+}
+
+/// Whether a frosted layer thickens Liquid Glass as the tint rises, so the glass blurs more the
+/// more opaque it gets.
+pub(crate) fn frosts(settings: &Settings) -> bool {
+    cfg!(elaris_ui = "macos")
+        && settings.glass_enabled
+        && settings.glass_style == GlassStyle::Liquid
+}
+
+pub(crate) fn background_color(color: BackgroundColor) -> Color {
+    let (hue, saturation, value) = color.hsv();
+    rune_kit::Hsv::new(hue, saturation, value).to_color()
+}
+
+/// The hue every neutral leans toward, and how far beyond its own chroma.
+#[derive(Clone, Copy)]
+struct Neutral {
+    hue: f32,
+    chroma: f32,
+}
+
+impl Default for Neutral {
+    fn default() -> Self {
+        Self {
+            hue: HUE,
+            chroma: 0.0,
+        }
+    }
+}
+
+fn tinted(dark: bool, alpha: f32, tint: Neutral, accent_choice: AccentColor) -> Theme {
+    let neutral = |lightness: f32, chroma: f32| oklch(lightness, chroma + tint.chroma, tint.hue);
+    // Copy keeps nearly neutral, so it reads the same over any colour.
+    let ink =
+        |lightness: f32, chroma: f32| oklch(lightness, chroma + tint.chroma * INK_TINT, tint.hue);
     let accent_swatch = accent_color(accent_choice);
     let accent = accent_focus_color(accent_choice, dark);
     let selection = if dark {
@@ -106,88 +217,87 @@ pub(crate) fn palette(
     } else {
         accent_swatch.mix(Color::WHITE, 0.55)
     };
-    let alpha = if glass_enabled {
-        f32::from(tint_opacity.min(100)) / 100.0
-    } else {
-        1.0
-    };
     // Keep the field and selected tab distinguishable even with the window tint turned off.
     const MIN_CHROME_ALPHA: f32 = 0.25;
     let chrome_alpha = MIN_CHROME_ALPHA + (1.0 - MIN_CHROME_ALPHA) * alpha;
     if dark {
         Theme {
-            window: oklch(0.185, 0.004, HUE).alpha(alpha),
-            page: oklch(0.232, 0.005, HUE),
-            settings_surface: oklch(0.255, 0.006, HUE),
+            dark,
+            window: neutral(0.185, 0.004).alpha(alpha),
+            page: neutral(0.232, 0.005),
+            settings_surface: neutral(0.255, 0.006),
             separator: oklcha(1.0, 0.0, 0.0, 0.07),
-            text: oklch(0.955, 0.003, HUE),
-            text_muted: oklch(0.81, 0.008, HUE),
-            icon: oklch(0.82, 0.006, HUE),
+            text: ink(0.955, 0.003),
+            text_muted: ink(0.81, 0.008),
+            icon: ink(0.82, 0.006),
             accent,
             build_badge_dev_fill: oklch(0.85, 0.18, 90.0),
-            build_badge_dev_text: oklch(0.24, 0.012, HUE),
+            build_badge_dev_text: neutral(0.24, 0.012),
             build_badge_alpha_fill: oklch(0.74, 0.14, 255.0),
             build_badge_alpha_text: oklch(0.22, 0.06, 255.0),
             build_badge_edge: oklch(1.0, 0.0, 0.0).alpha(0.5),
             #[cfg(not(elaris_ui = "linux"))]
             window_control: oklcha(1.0, 0.0, 0.0, 0.16),
-            address_field: oklch(0.24, 0.006, HUE).alpha(chrome_alpha),
-            control_border: oklch(0.56, 0.015, HUE),
+            address_field: neutral(0.24, 0.006).alpha(chrome_alpha),
+            control_border: neutral(0.56, 0.015),
             focus: accent,
             danger: oklch(0.72, 0.16, 25.0),
             selection,
-            hover: oklcha(0.66, 0.008, HUE, 0.08),
-            press: oklcha(0.66, 0.008, HUE, 0.13),
-            tab_active: oklch(0.36, 0.009, HUE).alpha(chrome_alpha),
+            hover: neutral(0.66, 0.008).alpha(0.08),
+            press: neutral(0.66, 0.008).alpha(0.13),
+            tab_active: neutral(0.36, 0.009).alpha(chrome_alpha),
             tab_active_shadow: oklcha(0.0, 0.0, 0.0, 0.3),
-            tab_drag: oklch(0.32, 0.009, HUE).alpha(chrome_alpha),
+            tab_drag: neutral(0.32, 0.009).alpha(chrome_alpha),
             tab_drop_indicator: accent,
             overlay_scrim: oklcha(0.0, 0.0, 0.0, 0.16),
-            overlay_panel: oklch(0.255, 0.006, HUE),
+            overlay_panel: neutral(0.255, 0.006),
+            overlay_glass: neutral(0.255, 0.006).alpha(OVERLAY_GLASS_ALPHA),
             overlay_border: oklcha(1.0, 0.0, 0.0, 0.11),
             overlay_shadow: oklcha(0.0, 0.0, 0.0, 0.55),
-            overlay_selected: oklch(0.33, 0.016, HUE),
-            overlay_header: oklch(0.215, 0.005, HUE),
+            overlay_selected: neutral(0.33, 0.016),
+            overlay_header: neutral(0.215, 0.005),
             overlay_control: oklcha(1.0, 0.0, 0.0, 0.055),
             overlay_control_hover: oklcha(1.0, 0.0, 0.0, 0.1),
             disabled_opacity: 0.35,
         }
     } else {
         Theme {
-            window: oklch(0.947, 0.008, HUE).alpha(alpha),
+            dark,
+            window: neutral(0.947, 0.008).alpha(alpha),
             page: oklch(1.0, 0.0, 0.0),
-            settings_surface: oklch(0.975, 0.004, HUE),
-            separator: oklcha(0.2, 0.02, HUE, 0.08),
-            text: oklch(0.2, 0.008, HUE),
-            text_muted: oklch(0.38, 0.016, HUE),
-            icon: oklch(0.32, 0.01, HUE),
+            settings_surface: neutral(0.975, 0.004),
+            separator: neutral(0.2, 0.02).alpha(0.08),
+            text: ink(0.2, 0.008),
+            text_muted: ink(0.38, 0.016),
+            icon: ink(0.32, 0.01),
             accent,
             build_badge_dev_fill: oklch(0.85, 0.18, 90.0),
-            build_badge_dev_text: oklch(0.24, 0.012, HUE),
+            build_badge_dev_text: neutral(0.24, 0.012),
             build_badge_alpha_fill: oklch(0.74, 0.14, 255.0),
             build_badge_alpha_text: oklch(0.22, 0.06, 255.0),
             build_badge_edge: oklch(1.0, 0.0, 0.0).alpha(0.5),
             #[cfg(not(elaris_ui = "linux"))]
-            window_control: oklcha(0.2, 0.02, HUE, 0.16),
-            address_field: oklch(0.985, 0.004, HUE).alpha(chrome_alpha),
-            control_border: oklch(0.55, 0.015, HUE),
+            window_control: neutral(0.2, 0.02).alpha(0.16),
+            address_field: neutral(0.985, 0.004).alpha(chrome_alpha),
+            control_border: neutral(0.55, 0.015),
             focus: accent,
             danger: oklch(0.55, 0.2, 27.0),
             selection,
-            hover: oklcha(0.2, 0.02, HUE, 0.06),
-            press: oklcha(0.2, 0.02, HUE, 0.1),
+            hover: neutral(0.2, 0.02).alpha(0.06),
+            press: neutral(0.2, 0.02).alpha(0.1),
             tab_active: oklch(1.0, 0.0, 0.0).alpha(chrome_alpha),
-            tab_active_shadow: oklcha(0.2, 0.02, HUE, 0.18),
-            tab_drag: oklch(0.968, 0.009, HUE).alpha(chrome_alpha),
+            tab_active_shadow: neutral(0.2, 0.02).alpha(0.18),
+            tab_drag: neutral(0.968, 0.009).alpha(chrome_alpha),
             tab_drop_indicator: accent,
-            overlay_scrim: oklcha(0.2, 0.02, HUE, 0.12),
-            overlay_panel: oklch(0.995, 0.002, HUE),
-            overlay_border: oklcha(0.2, 0.02, HUE, 0.12),
-            overlay_shadow: oklcha(0.2, 0.02, HUE, 0.2),
-            overlay_selected: oklcha(0.2, 0.02, HUE, 0.07),
-            overlay_header: oklch(0.955, 0.005, HUE),
-            overlay_control: oklcha(0.2, 0.02, HUE, 0.05),
-            overlay_control_hover: oklcha(0.2, 0.02, HUE, 0.09),
+            overlay_scrim: neutral(0.2, 0.02).alpha(0.12),
+            overlay_panel: neutral(0.995, 0.002),
+            overlay_glass: neutral(0.995, 0.002).alpha(OVERLAY_GLASS_ALPHA),
+            overlay_border: neutral(0.2, 0.02).alpha(0.12),
+            overlay_shadow: neutral(0.2, 0.02).alpha(0.2),
+            overlay_selected: neutral(0.2, 0.02).alpha(0.07),
+            overlay_header: neutral(0.955, 0.005),
+            overlay_control: neutral(0.2, 0.02).alpha(0.05),
+            overlay_control_hover: neutral(0.2, 0.02).alpha(0.09),
             disabled_opacity: 0.3,
         }
     }
@@ -219,10 +329,12 @@ fn accent_values(accent: AccentColor) -> (f32, f32, f32) {
 /// The sidebar left of the page: its width at launch, and the range dragging its edge keeps it
 /// in.
 pub(crate) const SIDEBAR_WIDTH: f32 = 260.0;
+/// The sidebar opens, closes, and glides at its edge on one smooth, bounce-free spring.
+pub(crate) const SIDEBAR_PEEK_MOTION: SpringPair = SpringPair::new(SIDEBAR_TOGGLE, SIDEBAR_TOGGLE);
 /// Never narrower than the header, whose buttons must all fit.
 pub(crate) const SIDEBAR_MIN_WIDTH: f32 = HEADER_MIN_WIDTH;
 pub(crate) const SIDEBAR_MAX_WIDTH: f32 = 400.0;
-/// How the sidebar slides away and back: short, without bounce, so the page settles quickly.
+/// How the sidebar slides away and back: quick, smooth and without bounce.
 pub(crate) const SIDEBAR_TOGGLE: Spring = Spring::new(0.25, 0.0);
 /// The header's narrowest: room for the window controls, the sidebar toggle and the navigation
 /// buttons.
@@ -290,6 +402,10 @@ pub(crate) const BOOKMARKS_TREE_INDENT: f32 = space::S3;
 pub(crate) const HORIZONTAL_SPLIT_MARKER_HEIGHT: f32 = 2.0;
 pub(crate) const HORIZONTAL_EMPTY_SECTION: f32 = space::S2;
 pub(crate) const HEADER_HEIGHT: f32 = 38.0;
+/// The window-edge target that floats a collapsed sidebar over the page.
+pub(crate) const SIDEBAR_HOT_ZONE: f32 = 6.0;
+/// Seconds a floating sidebar stays after the pointer leaves it, so a slip off its edge keeps it.
+pub(crate) const SIDEBAR_PEEK_KEEP: f64 = 0.15;
 /// The top-edge target that reveals the Linux toolbar while it is hidden.
 #[cfg(elaris_ui = "linux")]
 pub(crate) const TITLEBAR_HOT_ZONE: f32 = 6.0;
@@ -303,10 +419,10 @@ pub(crate) const TRAFFIC_LIGHTS: (f32, f32) = (
 );
 
 #[cfg(elaris_ui = "macos")]
-pub(crate) const fn native_titlebar(height: f32) -> rune::Titlebar {
+pub(crate) const fn native_titlebar(height: f32, inset: f32) -> rune::Titlebar {
     rune::Titlebar::new(height).traffic_lights(
-        TRAFFIC_LIGHTS.0,
-        (height - rune::Chrome::TRAFFIC_LIGHT) / 2.0,
+        TRAFFIC_LIGHTS.0 + inset,
+        (height - rune::Chrome::TRAFFIC_LIGHT) / 2.0 + inset,
     )
 }
 
@@ -451,15 +567,22 @@ pub(crate) const SHORTCUT_FIELD_HEIGHT: f32 = FIELD_HEIGHT - 8.0;
 pub(crate) const OMNIBOX_WIDTH: f32 = 680.0;
 pub(crate) const OMNIBOX_MAX_HEIGHT: f32 = 500.0;
 pub(crate) const OMNIBOX_MOTION: Spring = Spring::new(0.24, 0.0);
-pub(crate) const OMNIBOX_FOOTER_HEIGHT: f32 = 32.0;
 pub(crate) const OMNIBOX_LABEL_HEIGHT: f32 = 22.0;
-pub(crate) const OMNIBOX_RADIUS: f32 = radius::LG + 4.0;
-pub(crate) const OMNIBOX_INPUT_HEIGHT: f32 = 60.0;
-pub(crate) const OMNIBOX_ROW_HEIGHT: f32 = 46.0;
+/// The gap between the panel's edge and the rows inside it; the panel's corners are the rows'
+/// plus this gap, so the two stay concentric.
+pub(crate) const OMNIBOX_PADDING: f32 = space::S1 + space::S1 / 2.0;
+pub(crate) const OMNIBOX_ROW_RADIUS: f32 = radius::LG;
+pub(crate) const OMNIBOX_RADIUS: f32 = OMNIBOX_ROW_RADIUS + OMNIBOX_PADDING;
+pub(crate) const OMNIBOX_INPUT_HEIGHT: f32 = 52.0;
+pub(crate) const OMNIBOX_ROW_HEIGHT: f32 = 40.0;
 pub(crate) const OMNIBOX_INPUT_TEXT: rune::TextStyle = rune::TextStyle::new(18.0, 400.0);
 pub(crate) const OMNIBOX_BORDER_WIDTH: f32 = 1.0;
 pub(crate) const OMNIBOX_SHADOW_Y: f32 = 16.0;
 pub(crate) const OMNIBOX_SHADOW_BLUR: f32 = 22.0;
+/// How strongly the omnibox blurs what lies behind it, and how much of its tint shows over that.
+pub(crate) const OMNIBOX_BACKDROP_BLUR: f32 = 24.0;
+/// Light, so the glass shows; Liquid Glass adapts its own contrast to what lies beneath.
+const OVERLAY_GLASS_ALPHA: f32 = 0.45;
 pub(crate) const OMNIBOX_SEARCH_ICON: f32 = 16.0;
 pub(crate) const OMNIBOX_SEARCH_CHEVRON: f32 = 12.0;
 pub(crate) const OMNIBOX_SEARCH_BUTTON_HEIGHT: f32 = 28.0;
@@ -472,6 +595,36 @@ pub(crate) const OMNIBOX_ROW_STAGGER_MAX: f32 = 0.2;
 pub(crate) const OMNIBOX_ROW_ENTER_OFFSET: f32 = 6.0;
 /// The scope chip's scale as it swaps with the search engine picker.
 pub(crate) const OMNIBOX_SCOPE_SCALE: f32 = 0.92;
+
+/// The Customize popover: its width and the space inside it, the background tiles, and the
+/// colour square and sliders below them.
+pub(crate) const CUSTOMIZE_WIDTH: f32 = 248.0;
+pub(crate) const CUSTOMIZE_PADDING: f32 = space::S3 + space::S1;
+pub(crate) const CUSTOMIZE_GAP: f32 = space::S3;
+/// Between a slider and the label row under it.
+pub(crate) const CUSTOMIZE_LABEL_GAP: f32 = space::S1 + space::S1 / 2.0;
+pub(crate) const CUSTOMIZE_LABEL_HEIGHT: f32 = 16.0;
+pub(crate) const CUSTOMIZE_TILE_HEIGHT: f32 = 56.0;
+pub(crate) const CUSTOMIZE_TILE_RADIUS: f32 = radius::LG;
+pub(crate) const CUSTOMIZE_TILE_ICON: f32 = 18.0;
+pub(crate) const CUSTOMIZE_TILE_GAP: f32 = space::S2;
+pub(crate) const CUSTOMIZE_SQUARE_RADIUS: f32 = radius::LG;
+pub(crate) const CUSTOMIZE_TRACK_HEIGHT: f32 = 10.0;
+pub(crate) const CUSTOMIZE_THUMB: f32 = 20.0;
+pub(crate) const CUSTOMIZE_THUMB_RING: f32 = 2.5;
+/// The thumb's ring, and its shadow, which lift it off any colour it sits on.
+pub(crate) const CUSTOMIZE_THUMB_RING_COLOR: Color = Color::WHITE;
+pub(crate) const CUSTOMIZE_THUMB_SHADOW_ALPHA: f32 = 0.35;
+pub(crate) const CUSTOMIZE_THUMB_SHADOW_BLUR: f32 = 3.0;
+/// How far an arrow key moves a slider, and with Shift.
+pub(crate) const CUSTOMIZE_STEP: f32 = 0.01;
+pub(crate) const CUSTOMIZE_BIG_STEP: f32 = 0.1;
+/// The gap between the popover and what it points at, where Rune draws it.
+#[cfg(not(elaris_ui = "macos"))]
+pub(crate) const CUSTOMIZE_ANCHOR_GAP: f32 = space::S2;
+/// How the background sections cross-fade as the tiles change: in a little slower than out.
+pub(crate) const CUSTOMIZE_SWAP: SpringPair =
+    SpringPair::new(Spring::new(0.24, 0.0), Spring::new(0.14, 0.0));
 
 /// The compact floating Find in Page bar.
 pub(crate) const FIND_WIDTH: f32 = 344.0;
@@ -512,6 +665,17 @@ pub(crate) const TOAST_ICON: f32 = 14.0;
 pub(crate) const TOAST_PAD_X: f32 = 14.0;
 pub(crate) const TOAST_SHADOW_Y: f32 = 4.0;
 pub(crate) const TOAST_SHADOW_BLUR: f32 = 14.0;
+
+/// Shadow under the hidden sidebar while it floats over the page.
+pub(crate) const SIDEBAR_PEEK_SHADOW_Y: f32 = 0.0;
+pub(crate) const SIDEBAR_PEEK_SHADOW_BLUR: f32 = 18.0;
+/// The floating sidebar's gap from the window's edges, and its corners, concentric with the
+/// rows inside it.
+pub(crate) const SIDEBAR_PEEK_INSET: f32 = VIEWPORT_INSET;
+pub(crate) const SIDEBAR_PEEK_RADIUS: f32 = ROW_RADIUS + SIDEBAR_PADDING;
+/// How strongly the floating sidebar blurs the page behind it, and how opaque its tint is.
+pub(crate) const SIDEBAR_PEEK_BLUR: f32 = 30.0;
+pub(crate) const SIDEBAR_PEEK_TINT_ALPHA: f32 = 0.5;
 /// How far a toast starts below its place and how much it shrinks, as it rises in and falls out.
 pub(crate) const TOAST_RISE: f32 = 12.0;
 pub(crate) const TOAST_SCALE: f32 = 0.97;
@@ -533,6 +697,8 @@ pub(crate) const MENU_GAP: f32 = 6.0;
 /// Keep point-anchored menus inside Rune's anchored-overlay window margin when choosing a side.
 pub(crate) const MENU_WINDOW_MARGIN: f32 = 8.0;
 pub(crate) const MENU_ROW_HEIGHT: f32 = 28.0;
+/// The rows a menu with a search field shows before it scrolls.
+pub(crate) const MENU_SEARCH_ROWS: f32 = 10.0;
 pub(crate) const MENU_ROW_PADDING: f32 = space::S2 + space::S1 / 2.0;
 pub(crate) const MENU_ICON: f32 = 14.0;
 pub(crate) const MENU_ICON_GAP: f32 = space::S2;

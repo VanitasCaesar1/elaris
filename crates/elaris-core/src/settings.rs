@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use crate::address::{CustomSearchEngine, SearchEngine};
-use crate::appearance::{AccentColor, Appearance, GlassStyle};
+use crate::appearance::{AccentColor, Appearance, BackgroundColor, GlassStyle};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum StartupMode {
@@ -291,6 +291,9 @@ impl Default for ContentBlocking {
     }
 }
 
+/// The bundled interface font.
+pub const DEFAULT_FONT: &str = "Inter";
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub page_zoom: u16,
@@ -301,6 +304,11 @@ pub struct Settings {
     pub address_bar: AddressBarPosition,
     /// The horizontal layout puts its tabs, navigation and address bar in a single row.
     pub compact_tabs: bool,
+    /// The interface's font family: a CSS family list naming installed or bundled fonts.
+    pub font: String,
+    /// A hidden vertical sidebar leaves a toolbar above the page. Off, with the address bar in the
+    /// sidebar, the page fills the window and the sidebar floats in with the address bar.
+    pub collapsed_toolbar: bool,
     /// Opens a blank tab when a horizontal window starts without an explicit page.
     pub open_tab_on_startup: bool,
     /// Lets the horizontal layout's address field use the full width in an empty window.
@@ -314,6 +322,8 @@ pub struct Settings {
     /// Whether development and alpha builds show their channel tag on the macOS Dock icon.
     pub show_dock_tag: bool,
     pub split_view_limit: usize,
+    /// Marks split tabs that sit outside the joined sidebar row.
+    pub split_tab_markers: bool,
     pub appearance: Appearance,
     pub accent_color: AccentColor,
     pub search_engine: SearchEngine,
@@ -326,6 +336,10 @@ pub struct Settings {
     /// How much of the window's colour tints the glass, 0 through 100. The settings page shows
     /// the inverse as transparency.
     pub tint_opacity: u8,
+    /// The window's own colour over the glass; `None` keeps the default theme.
+    pub background_color: Option<BackgroundColor>,
+    /// How much of `background_color` shows in the window, 0 through 100.
+    pub background_opacity: u8,
     /// Whether the still noise over the window is shown. It works with or without glass.
     pub grain_enabled: bool,
     /// How strong the still noise is, 0 through 100.
@@ -348,6 +362,8 @@ impl Default for Settings {
             tab_layout: TabLayout::default(),
             address_bar: AddressBarPosition::default(),
             compact_tabs: false,
+            font: DEFAULT_FONT.to_owned(),
+            collapsed_toolbar: true,
             open_tab_on_startup: false,
             horizontal_address_bar_full_width: true,
             sidebar_side: SidebarSide::default(),
@@ -357,6 +373,7 @@ impl Default for Settings {
             window_decorations: WindowDecorations::default(),
             show_dock_tag: true,
             split_view_limit: 2,
+            split_tab_markers: false,
             appearance: Appearance::System,
             accent_color: AccentColor::Blue,
             search_engine: SearchEngine::DuckDuckGo,
@@ -366,6 +383,8 @@ impl Default for Settings {
             glass_enabled: true,
             glass_style: GlassStyle::default(),
             tint_opacity: 100,
+            background_color: None,
+            background_opacity: 85,
             grain_enabled: false,
             grain: 40,
             reduce_motion: false,
@@ -495,6 +514,14 @@ impl Settings {
         self.tint_opacity = opacity.min(100);
     }
 
+    pub fn set_background_color(&mut self, color: Option<BackgroundColor>) {
+        self.background_color = color;
+    }
+
+    pub fn set_background_opacity(&mut self, opacity: u8) {
+        self.background_opacity = opacity.min(100);
+    }
+
     pub fn set_grain_enabled(&mut self, enabled: bool) {
         self.grain_enabled = enabled;
     }
@@ -519,6 +546,8 @@ pub enum SettingsChange {
     TabLayout(TabLayout),
     AddressBar(AddressBarPosition),
     CompactTabs(bool),
+    Font(String),
+    CollapsedToolbar(bool),
     OpenTabOnStartup(bool),
     HorizontalAddressBarFullWidth(bool),
     SidebarSide(SidebarSide),
@@ -540,6 +569,8 @@ pub enum SettingsChange {
     GlassEnabled(bool),
     GlassStyle(GlassStyle),
     TintOpacity(u8),
+    BackgroundColor(Option<BackgroundColor>),
+    BackgroundOpacity(u8),
     GrainEnabled(bool),
     Grain(u8),
     ReduceMotion(bool),
@@ -547,6 +578,7 @@ pub enum SettingsChange {
     MemorySaver(elaris_memory_saver::MemorySaver),
     KeepAwakeSites(Vec<String>),
     SplitViewLimit(usize),
+    SplitTabMarkers(bool),
     ContentBlocking(bool),
     ContentBlockingList(ContentBlockList, bool),
 }

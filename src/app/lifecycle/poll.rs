@@ -26,11 +26,17 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let native_preview_changed = crate::platform::macos::drag_overlay::poll(state, tx);
     #[cfg(not(target_os = "macos"))]
     let native_preview_changed = false;
+    #[cfg(elaris_ui = "macos")]
+    let customize_changed = crate::platform::macos::customize::poll(state);
+    #[cfg(not(elaris_ui = "macos"))]
+    let customize_changed = false;
     super::super::detach::poll(state, tx);
     let focused = tx.focused() == Some(crate::ui::viewport::page_focus_key(&state.browser));
     let focus_changed = state.browser.set_viewport_focus(focused);
     let settling = crate::ui::settle_sidebar(state, tx);
     let link_copy_settled = crate::ui::settle_copy_link(state, clock);
+    let font_changed = state.sync_font(tx);
+    let peek_settled = crate::ui::settle_sidebar_peek(state, clock, tx);
     let site_action_settled = crate::ui::settle_site_action(state, clock);
     let zoom_chip_settled = crate::ui::settle_zoom_chip(state, clock);
     let animated_icons_settled = crate::ui::components::animated_icon::settle(state, clock, tx);
@@ -56,7 +62,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     // Wayland subsurfaces are rectangular. Opaque chrome hides their pixels outside Rune's
     // rounded cutout. With translucent chrome those pixels would show through the corners.
     let rounded_pages = state.browser.fullscreen_tab().is_none() && state.page_radius() > 0.0;
-    let translucent_chrome = state.settings.glass_enabled && state.settings.tint_opacity < 100;
+    let translucent_chrome = crate::ui::theme::window_alpha(&state.settings) < 1.0;
     state.browser.set_hosted_pages_allowed(
         cfg!(target_os = "macos") || !rounded_pages || !translucent_chrome,
     );
@@ -106,10 +112,14 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     refresh_find_after_navigation(state, &polled);
     state.persist_session_if_changed();
     let (history_page_changed, history_changed) = poll_history(state, &polled, tx);
+    if history_changed {
+        state.complete_pending_omnibox();
+    }
     state.note_tab_memory(&polled);
     let task_manager_changed = state.poll_task_manager(&mut polled, tx);
     state.poll_memory_saver(tx);
     let bookmarks_changed = state.poll_bookmarks() | state.poll_bookmark_details(&polled, tx);
+    let fonts_changed = state.poll_installed_fonts();
     apply_page_updates(state, &mut polled, tx);
     let preview_changed = crate::ui::poll_tab_preview(state, clock, tx)
         || crate::ui::displayed_tab_preview(state)
@@ -117,6 +127,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let changed = deactivated_drag
         || mini_changed
         || native_preview_changed
+        || customize_changed
         || incoming_drag
         || transferred
         || polled.changed
@@ -127,8 +138,11 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         || history_page_changed
         || task_manager_changed
         || bookmarks_changed
+        || fonts_changed
         || settling
         || link_copy_settled
+        || font_changed
+        || peek_settled
         || site_action_settled
         || zoom_chip_settled
         || zoom_chip_shown

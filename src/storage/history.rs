@@ -11,8 +11,6 @@ use super::history_cache::SharedHistory;
 use super::queue::QueueMetrics;
 use super::worker::Command;
 
-const HISTORY_SEARCH_CACHE_LIMIT: usize = 32;
-
 #[derive(Debug)]
 pub(crate) enum HistoryEvent {
     Page(u64, u64, Result<Page, String>),
@@ -48,18 +46,6 @@ impl HistoryHandle {
         if query.is_empty() {
             return Ok(());
         }
-        let mut snapshot = self
-            .shared
-            .snapshot
-            .write()
-            .expect("history snapshot lock poisoned");
-        if snapshot.searches.len() >= HISTORY_SEARCH_CACHE_LIMIT
-            && !snapshot.searches.contains_key(query)
-            && let Some(oldest) = snapshot.searches.keys().next().cloned()
-        {
-            snapshot.searches.remove(&oldest);
-        }
-        drop(snapshot);
         self.send(Command::Search(query.to_owned()))
     }
 
@@ -87,20 +73,48 @@ impl HistoryHandle {
             .collect()
     }
 
+    /// The cached results for `query`. Until its own search returns, the results of the longest
+    /// earlier query it extends, narrowed to `query`, so the list doesn't empty on each keystroke.
+    /// Matching folds ASCII case only, like SQLite's `lower` and `LIKE` in the real search.
     pub(crate) fn search(&self, query: &str, limit: usize) -> Vec<Entry> {
+        let query = query.trim();
         let snapshot = self
             .shared
             .snapshot
             .read()
             .expect("history snapshot lock poisoned");
-        snapshot
+        if let Some(entries) = snapshot.searches.get(query) {
+            return entries.iter().take(limit).cloned().collect();
+        }
+        let needle = query.to_ascii_lowercase();
+        let Some((_, entries)) = snapshot
             .searches
-            .get(query.trim())
-            .into_iter()
-            .flatten()
+            .iter()
+            .filter(|(earlier, _)| needle.starts_with(&earlier.to_ascii_lowercase()))
+            .max_by_key(|(earlier, _)| earlier.len())
+        else {
+            return Vec::new();
+        };
+        entries
+            .iter()
+            .filter(|entry| {
+                entry.url.to_ascii_lowercase().contains(&needle)
+                    || entry.title.to_ascii_lowercase().contains(&needle)
+            })
             .take(limit)
             .cloned()
             .collect()
+    }
+
+    /// Whether the worker has answered `query` itself, so `search` holds its own results rather
+    /// than an earlier query's narrowed to it.
+    pub(crate) fn has_search(&self, query: &str) -> bool {
+        self.shared
+            .snapshot
+            .read()
+            .expect("history snapshot lock poisoned")
+            .searches
+            .contains_key(query.trim())
     }
 
     pub(crate) fn revision(&self) -> u64 {

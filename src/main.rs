@@ -33,6 +33,8 @@ fn main() {
     let app = {
         let mut app = app.keep_running().release_gpu_when_closed();
         drag_overlay::install(&mut app);
+        #[cfg(elaris_ui = "macos")]
+        platform::macos::customize::install(&mut app);
         app
     };
     let app_handle = app.handle();
@@ -87,7 +89,7 @@ fn configure_app(app: App<app::AppState>) -> App<app::AppState> {
             ..Chrome::DEFAULT
         });
     #[cfg(elaris_ui = "macos")]
-    let app = app.titlebar(ui::theme::native_titlebar(ui::theme::HEADER_HEIGHT));
+    let app = app.titlebar(ui::theme::native_titlebar(ui::theme::HEADER_HEIGHT, 0.0));
     #[cfg(elaris_ui = "linux")]
     let app = {
         let app_handle = app.handle();

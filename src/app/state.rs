@@ -58,6 +58,8 @@ pub(crate) struct AppState {
     pub(crate) tab_switcher: Option<crate::ui::tab_switcher::Switcher>,
     /// The active tab's find input. Each tab separately remembers its last query.
     pub(crate) find_input: TextEdit,
+    /// The font family the interface was last given, so a change applies once.
+    pub(crate) applied_font: Option<String>,
     /// The tab whose query currently backs the floating bar.
     pub(crate) find_tab: Option<TabId>,
     /// Identifies asynchronous selected-text reads so previous tabs cannot seed this query.
@@ -76,6 +78,8 @@ pub(crate) struct AppState {
     pub(crate) site_permissions_open: bool,
     /// Rune-space bounds of the URL-bar control, used as AppKit's popover anchor.
     pub(crate) site_controls_anchor: Option<[f32; 4]>,
+    /// The Customize popover, while open.
+    pub(crate) customize: Option<crate::ui::customize::Customize>,
     /// The page currently shown inside the site controls popover.
     pub(crate) site_controls_page: crate::site_controls::SiteControlsPage,
     /// Layout bounds for each Rune permission row, in `PermissionKind::index()` order.
@@ -102,12 +106,11 @@ pub(crate) struct AppState {
     /// Motion glyphs stay mounted until their current SMIL run has finished.
     pub(crate) animated_icon_runs: HashMap<String, crate::ui::components::animated_icon::Run>,
     pub(crate) animated_icon_sequence: u64,
+    /// A pointer row and deadline; waits for pointer-driven focus changes to commit first.
+    pub(crate) context_menu_hover: Option<(String, f64)>,
     pub(crate) context_menu_highlight: Option<String>,
-    /// The menu row keyboard focus was last seen on, so a poll only moves the highlight when
-    /// focus itself moves.
+    /// The menu row focus was last seen on, so polls only follow focus changes.
     pub(crate) context_menu_focus: Option<String>,
-    /// The row the pointer entered, applied by the next poll so the highlight glides there.
-    pub(crate) context_menu_hover: Option<String>,
     pub(crate) split_rect: [f32; 4],
     pub(crate) peek_presentation: crate::ui::peek::Presentation,
     pub(crate) split_preview: Option<usize>,
@@ -119,6 +122,11 @@ pub(crate) struct AppState {
     pub(crate) page_nav_hover: Option<usize>,
     pub(crate) settings_picker_open: bool,
     pub(crate) startup_picker_open: bool,
+    /// The interface font picker: open, its search text, and the installed families it lists,
+    /// read from the system the first time it opens.
+    pub(crate) font_picker_open: bool,
+    pub(crate) font_search: TextEdit,
+    pub(crate) installed_fonts: Vec<String>,
     #[cfg(elaris_ui = "linux")]
     pub(crate) decorations_picker_open: bool,
     /// The window frame setting changed and applies the next time Elaris opens.

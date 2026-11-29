@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
 use crate::address::SearchEngine;
-use crate::appearance::{AccentColor, Appearance, GlassStyle};
+use crate::appearance::{AccentColor, Appearance, BackgroundColor, GlassStyle};
 use crate::keybindings::Chord;
 use crate::permissions::{AutoplayPolicy, PermissionKind, PermissionState, PermissionStore};
 use crate::settings::{
@@ -54,6 +54,7 @@ fn address_bar_and_compact_tabs_default_and_round_trip() {
     let defaults = parse("").unwrap().settings;
     assert_eq!(defaults.address_bar, AddressBarPosition::Sidebar);
     assert!(!defaults.compact_tabs);
+    assert!(defaults.collapsed_toolbar);
     assert!(!defaults.open_tab_on_startup);
     assert!(defaults.horizontal_address_bar_full_width);
     for position in [AddressBarPosition::Toolbar, AddressBarPosition::Sidebar] {
@@ -65,6 +66,17 @@ fn address_bar_and_compact_tabs_default_and_round_trip() {
         write_change(&path, &SettingsChange::CompactTabs(compact)).unwrap();
         let settings = parse(&fs::read_to_string(&path).unwrap()).unwrap().settings;
         assert_eq!(settings.compact_tabs, compact);
+    }
+    assert_eq!(defaults.font, "Inter");
+    for font in ["IBM Plex Sans, sans-serif", "Inter"] {
+        write_change(&path, &SettingsChange::Font(font.to_owned())).unwrap();
+        let settings = parse(&fs::read_to_string(&path).unwrap()).unwrap().settings;
+        assert_eq!(settings.font, font);
+    }
+    for kept in [false, true] {
+        write_change(&path, &SettingsChange::CollapsedToolbar(kept)).unwrap();
+        let settings = parse(&fs::read_to_string(&path).unwrap()).unwrap().settings;
+        assert_eq!(settings.collapsed_toolbar, kept);
     }
     for enabled in [false, true] {
         write_change(&path, &SettingsChange::OpenTabOnStartup(enabled)).unwrap();
@@ -299,6 +311,24 @@ fn new_tab_position_defaults_to_top_and_round_trips() {
     let invalid = parse("[appearance]\nnew_tab_position = 'middle'").unwrap();
     assert_eq!(invalid.settings.new_tab_position, NewTabPosition::Top);
     assert_eq!(invalid.issues.len(), 1);
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn split_tab_markers_default_to_off_and_round_trip() {
+    let directory = std::env::temp_dir().join(format!(
+        "elaris-config-split-markers-{}-{}",
+        std::process::id(),
+        NEXT_TEMP_FILE.fetch_add(1, Ordering::Relaxed)
+    ));
+    let path = directory.join("config.toml");
+    assert!(!parse("").unwrap().settings.split_tab_markers);
+    for enabled in [true, false] {
+        write_change(&path, &SettingsChange::SplitTabMarkers(enabled)).unwrap();
+        let loaded = parse(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(loaded.settings.split_tab_markers, enabled);
+        assert!(loaded.issues.is_empty());
+    }
     fs::remove_dir_all(directory).unwrap();
 }
 
@@ -691,6 +721,36 @@ fn glass_style_and_grain_default_round_trip_and_reject_bad_values() {
     let invalid = parse("[appearance]\nglass_style = 'clear'\ngrain = 101").unwrap();
     assert_eq!(invalid.settings.glass_style, GlassStyle::Liquid);
     assert_eq!(invalid.settings.grain, 40);
+    assert_eq!(invalid.issues.len(), 2);
+}
+
+#[test]
+fn background_color_round_trips_and_rejects_bad_values() {
+    let defaults = parse("").unwrap().settings;
+    assert_eq!(defaults.background_color, None);
+    assert_eq!(defaults.background_opacity, 85);
+
+    let path = std::env::temp_dir().join(format!(
+        "elaris-config-background-{}-{}.toml",
+        std::process::id(),
+        NEXT_TEMP_FILE.fetch_add(1, Ordering::Relaxed)
+    ));
+    fs::write(&path, DEFAULT_CONFIG).expect("write initial config");
+    let color = BackgroundColor::from_hex("#3355cc");
+    write_change(&path, &SettingsChange::BackgroundColor(color)).unwrap();
+    write_change(&path, &SettingsChange::BackgroundOpacity(40)).unwrap();
+    let loaded = load_or_create(&path).expect("reload changed config");
+    assert_eq!(loaded.settings.background_color, color);
+    assert_eq!(loaded.settings.background_opacity, 40);
+    write_change(&path, &SettingsChange::BackgroundColor(None)).unwrap();
+    let reset = load_or_create(&path).expect("reload reset config");
+    assert_eq!(reset.settings.background_color, None);
+    fs::remove_file(path).expect("remove background config");
+
+    let invalid =
+        parse("[appearance]\nbackground_color = 'blue'\nbackground_opacity = 101").unwrap();
+    assert_eq!(invalid.settings.background_color, None);
+    assert_eq!(invalid.settings.background_opacity, 85);
     assert_eq!(invalid.issues.len(), 2);
 }
 

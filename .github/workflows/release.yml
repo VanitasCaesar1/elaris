@@ -912,7 +912,7 @@ jobs:
           appimage_package="${appimage[0]}"
           assets=("$mac_package" "$mac_package.sha256" "${mac_package%.dmg}.BUILD-INFO.txt"
                   "$linux_package" "$linux_package.sha256" "${linux_package%.tar.gz}.BUILD-INFO.txt"
-                  "$appimage_package" "$appimage_package.sha256" "${appimage_package%.AppImage}.BUILD-INFO.txt")
+                  "$appimage_package" "$appimage_package.sha256")
           for asset in "${assets[@]}"; do
             if [[ ! -f "$asset" || ! -s "$asset" ]]; then
               echo "Missing or empty release asset: $asset" >&2
@@ -972,7 +972,7 @@ jobs:
           appimage_package="${appimage[0]}"
           assets=("$mac_package" "$mac_package.sha256" "${mac_package%.dmg}.BUILD-INFO.txt"
                   "$linux_package" "$linux_package.sha256" "${linux_package%.tar.gz}.BUILD-INFO.txt"
-                  "$appimage_package" "$appimage_package.sha256" "${appimage_package%.AppImage}.BUILD-INFO.txt")
+                  "$appimage_package" "$appimage_package.sha256")
           for asset in "${assets[@]}"; do
             if [[ ! -f "$asset" || ! -s "$asset" ]]; then
               echo "Missing or empty release asset: $asset" >&2

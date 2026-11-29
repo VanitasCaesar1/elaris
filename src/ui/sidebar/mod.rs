@@ -22,10 +22,8 @@ use super::permission_prompt;
 use super::theme::{self, Theme};
 use crate::app::{self, AppState};
 use crate::platform::haptics::{self, Haptic};
-use crate::ui::components::animated_icon;
 use crate::ui::components::controls::row_button;
-use crate::ui::components::hover_highlight;
-use elaris_core::appearance::Appearance;
+use crate::ui::components::frosted::Frosted;
 
 /// How the sidebar is laid out: what the window shows of it, not of the browser.
 pub(crate) struct SidebarState {
@@ -35,6 +33,16 @@ pub(crate) struct SidebarState {
     pub(crate) settling: bool,
     /// Hidden, leaving the page the window's width.
     pub(crate) collapsed: bool,
+    /// Collapsed, but floating over the page while the pointer is on it.
+    pub(in crate::ui) peeking: bool,
+    /// A hovered panel being pinned into the expanded sidebar.
+    pub(in crate::ui) promoting_peek: bool,
+    /// The pointer is on the floating sidebar.
+    pub(in crate::ui) peek_inside: bool,
+    /// When the floating sidebar leaves, on the window clock, once the pointer has left it.
+    pub(in crate::ui) peek_hide_at: Option<f64>,
+    /// Where the floating sidebar sits in the window.
+    pub(in crate::ui) peek_rect: [f32; 4],
     pub(in crate::ui) revealed_tab: Option<(crate::tab::TabId, crate::tab::TabSection, usize)>,
     pub(in crate::ui) horizontal_strip_width: Option<f32>,
     pub(in crate::ui) overflow_menu_open: bool,
@@ -56,6 +64,11 @@ impl Default for SidebarState {
             width: theme::SIDEBAR_WIDTH,
             settling: false,
             collapsed: false,
+            peeking: false,
+            promoting_peek: false,
+            peek_inside: false,
+            peek_hide_at: None,
+            peek_rect: [0.0; 4],
             revealed_tab: None,
             horizontal_strip_width: None,
             overflow_menu_open: false,
@@ -68,7 +81,7 @@ impl Default for SidebarState {
     }
 }
 
-/// Shows or hides the sidebar, springing the page to its new width.
+/// Shows or hides the sidebar, snapping hover promotions and springing other toggles.
 pub(crate) fn toggle(state: &mut AppState, tx: &mut Tx) {
     if state.horizontal_tabs() || state.is_mini() {
         return;
@@ -80,14 +93,23 @@ pub(crate) fn toggle(state: &mut AppState, tx: &mut Tx) {
         tx.motion(theme::TAB_REORDER_MOTION);
     }
     let inline = state.toolbar_address_bar();
-    state.sidebar.collapsed = !state.sidebar.collapsed;
+    let was_collapsed = state.sidebar.collapsed;
+    let promoting_peek = was_collapsed && state.sidebar.peeking;
+    state.sidebar.promoting_peek = promoting_peek;
+    state.sidebar.collapsed = !was_collapsed;
+    state.sidebar.peeking = false;
+    state.sidebar.peek_hide_at = None;
     // The address bar moves between the toolbar and the sidebar's overlay, so close it mid-edit.
     if state.toolbar_address_bar() != inline && state.omnibox.open {
         state.omnibox.close();
         tx.focus(super::viewport::focus_key(&state.browser), false);
     }
-    tx.animated();
-    tx.motion(theme::SIDEBAR_TOGGLE);
+    if promoting_peek {
+        tx.instant();
+    } else {
+        tx.animated();
+        tx.motion(theme::SIDEBAR_TOGGLE);
+    }
 }
 
 /// The sidebar below the header's room. Collapsing springs its width to zero; its contents
@@ -99,6 +121,20 @@ pub(crate) fn view(
     reduced_motion: bool,
 ) -> El {
     let collapsed = state.sidebar.collapsed;
+    let surface = (!state.sidebar.peeking).then(|| {
+        let mut surface = col()
+            .key("sidebar-surface")
+            .w_full()
+            .grow(1.0)
+            .clip_soft(0.0)
+            .child(body(state, theme, overlays, reduced_motion));
+        if state.sidebar.promoting_peek {
+            surface = surface
+                .matched("sidebar-surface")
+                .matched_motion(theme::SIDEBAR_TOGGLE);
+        }
+        surface
+    });
     let sidebar = col()
         .key("sidebar")
         .w(if collapsed { 0.0 } else { state.sidebar.width })
@@ -115,11 +151,179 @@ pub(crate) fn view(
                 tx.animated();
             }
         })
-        .child(body(state, theme, overlays, reduced_motion));
+        // While it peeks, the floating panel holds the body.
+        .children(surface);
     if collapsed {
         sidebar.a11y_hidden()
     } else {
         sidebar
+    }
+}
+
+/// A collapsed sidebar's edge of the window, which floats the sidebar over the page while the
+/// pointer is on it. It sits flush against the window's edge and the toolbar, or, with the toolbar
+/// hidden, spans the window's height and brings the toolbar's buttons along.
+pub(crate) fn peek(
+    state: &AppState,
+    theme: &Theme,
+    window_size: [f32; 2],
+    titlebar_inset: f32,
+    overlays: &mut Vec<El>,
+    reduced_motion: bool,
+) -> El {
+    let right = state.sidebar_on_right();
+    let [window_width, window_height] = window_size;
+    let top = if state.toolbar_hidden() {
+        0.0
+    } else {
+        theme::HEADER_HEIGHT
+    };
+    let height = (window_height - top).max(0.0);
+    if !state.sidebar.peeking {
+        let x = if right {
+            window_width - theme::SIDEBAR_HOT_ZONE
+        } else {
+            0.0
+        };
+        return rune::el()
+            .key("sidebar-peek-zone")
+            .absolute(x, top)
+            .w(theme::SIDEBAR_HOT_ZONE)
+            .h(height)
+            .on_hover_change(|state: &mut AppState, inside, tx| {
+                if inside && !state.sidebar.peeking {
+                    state.sidebar.peeking = true;
+                    state.sidebar.peek_inside = true;
+                    state.sidebar.peek_hide_at = None;
+                    tx.animated();
+                }
+            });
+    }
+    let inset = theme::SIDEBAR_PEEK_INSET;
+    let width = state.sidebar.width;
+    let area_width = width + 2.0 * inset;
+    let x = if right {
+        window_width - area_width
+    } else {
+        0.0
+    };
+    let slide = if right { area_width } else { -area_width };
+    let mut panel = col()
+        .key("sidebar-peek")
+        .w_full()
+        .h_full()
+        .radius(theme::SIDEBAR_PEEK_RADIUS)
+        .continuous_corners()
+        .clip_rounded(theme::SIDEBAR_PEEK_RADIUS)
+        // Opaque without glass, so the page never shows through a translucent window tint.
+        .fill(theme.window.alpha(1.0))
+        .frosted(
+            state.settings.glass_enabled,
+            theme.window.alpha(theme::SIDEBAR_PEEK_TINT_ALPHA),
+            theme::SIDEBAR_PEEK_BLUR,
+        )
+        .border(theme::OMNIBOX_BORDER_WIDTH, theme.overlay_border)
+        .shadow(
+            theme::SIDEBAR_PEEK_SHADOW_Y,
+            theme::SIDEBAR_PEEK_SHADOW_BLUR,
+            theme.overlay_shadow,
+        )
+        .matched("sidebar-surface")
+        .matched_motion(theme::SIDEBAR_TOGGLE);
+    if state.toolbar_hidden() {
+        // The native controls move in with the panel, so their placeholders start at its edge.
+        let controls = (titlebar_inset - peek_controls_inset(state)).max(0.0);
+        panel = panel.child(header::peek_row(state, theme, controls));
+    }
+    // The padded area around the panel, from the window's edge, holds it while the pointer is on
+    // any of it, so the gap that brought it in doesn't count as leaving.
+    col()
+        .key("sidebar-peek-area")
+        .absolute(x, top)
+        .w(area_width)
+        .h(height)
+        .padding(inset)
+        .transition(if reduced_motion {
+            Transition::none()
+        } else {
+            Transition::offset(slide, 0.0).springs(theme::SIDEBAR_PEEK_MOTION)
+        })
+        .on_layout_tx(|state: &mut AppState, rect, tx| {
+            state.sidebar.peek_rect = rect;
+            tx.live_only();
+        })
+        .on_hover_change(|state: &mut AppState, inside, tx| {
+            state.sidebar.peek_inside = inside;
+            if inside {
+                state.sidebar.peek_hide_at = None;
+            } else if state.sidebar.peeking {
+                state.sidebar.peek_hide_at = Some(tx.clock() + theme::SIDEBAR_PEEK_KEEP);
+                tx.wake_after(std::time::Duration::from_secs_f64(theme::SIDEBAR_PEEK_KEEP));
+            }
+        })
+        .child(panel.child(body(state, theme, overlays, reduced_motion)))
+}
+
+/// How far the native window controls move in to sit on the floating sidebar's header, which
+/// holds them while the toolbar is hidden.
+pub(crate) fn peek_controls_inset(state: &AppState) -> f32 {
+    if floating(state)
+        && state.toolbar_hidden()
+        && !state.sidebar_on_right()
+        && !state.horizontal_tabs()
+    {
+        theme::SIDEBAR_PEEK_INSET
+    } else {
+        0.0
+    }
+}
+
+/// Whether the sidebar floats over the page.
+pub(in crate::ui) fn floating(state: &AppState) -> bool {
+    state.sidebar.collapsed && state.sidebar.peeking
+}
+
+/// Whether `point` in the window lands on the floating sidebar, so the page under it takes no drop.
+pub(in crate::ui) fn covers(state: &AppState, point: [f32; 2]) -> bool {
+    let [x, y, width, height] = state.sidebar.peek_rect;
+    state.sidebar.peeking
+        && point[0] >= x
+        && point[0] < x + width
+        && point[1] >= y
+        && point[1] < y + height
+}
+
+/// Something the floating sidebar opened, or a tab dragged from it, keeps it over the page.
+fn peek_held(state: &AppState) -> bool {
+    state.tab_drag.is_dragging()
+        || state.context_menu().is_some()
+        || state.sidebar.overflow_menu_open
+        || state.downloads_open
+        || state.omnibox.open
+        || state.site_permissions_open
+        || state.navigation_menu.is_some()
+        || state.zoom_menu.is_some()
+}
+
+/// Hides the floating sidebar a moment after the pointer leaves it, once nothing holds it open.
+pub(crate) fn settle_peek(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
+    if !state.sidebar.peeking || state.sidebar.peek_inside || peek_held(state) {
+        state.sidebar.peek_hide_at = None;
+        return false;
+    }
+    match state.sidebar.peek_hide_at {
+        Some(at) if clock >= at => {
+            state.sidebar.peeking = false;
+            state.sidebar.peek_hide_at = None;
+            tx.animated();
+            true
+        }
+        Some(_) => false,
+        None => {
+            state.sidebar.peek_hide_at = Some(clock + theme::SIDEBAR_PEEK_KEEP);
+            tx.wake_after(std::time::Duration::from_secs_f64(theme::SIDEBAR_PEEK_KEEP));
+            false
+        }
     }
 }
 
@@ -154,9 +358,7 @@ fn body(state: &AppState, theme: &Theme, overlays: &mut Vec<El>, reduced_motion:
                 .w_full()
                 .center_y()
                 .child(super::downloads::trigger(state, theme, overlays))
-                .child(super::bookmarks::sidebar_button(state, theme, overlays))
-                .child(rune::el().grow(1.0))
-                .child(appearance(state, theme)),
+                .child(super::bookmarks::sidebar_button(state, theme, overlays)),
         )
 }
 
@@ -324,43 +526,5 @@ pub(super) fn site_controls(theme: &Theme, size: f32) -> El {
         state.permission_menu = None;
         state.autoplay_menu_open = false;
         state.site_overflow_open = false;
-    })
-}
-
-/// A quiet button at the foot of the sidebar that steps through System, Light and Dark.
-fn appearance(state: &AppState, theme: &Theme) -> El {
-    let current = state.settings.appearance;
-    let glyph = match current {
-        Appearance::System => &animated_icon::SYSTEM,
-        Appearance::Light => &animated_icon::LIGHT,
-        Appearance::Dark => &animated_icon::DARK,
-    };
-    let label = format!("Appearance: {}", current.label());
-    let frame = crate::ui::components::controls::icon_button_frame(
-        "appearance",
-        &label,
-        theme::ICON_BUTTON,
-        theme,
-    );
-    hover_highlight::attach_with(
-        frame,
-        "appearance",
-        hover_highlight::Group::Controls,
-        animated_icon::hover_change("appearance", glyph),
-    )
-    .child(animated_icon::glyph(
-        state,
-        glyph,
-        "appearance",
-        "appearance-glyph",
-        theme::ICON,
-        theme.icon,
-        state.sidebar.hover.reduced.get(),
-    ))
-    .label(label.clone())
-    .help(format!("{label}. Click to change."))
-    .on_press_tx(move |state: &mut AppState, tx| {
-        animated_icon::press(state, "appearance", glyph, tx);
-        state.set_appearance(state.settings.appearance.next());
     })
 }

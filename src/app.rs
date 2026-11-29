@@ -56,6 +56,7 @@ mod keyboard;
 mod lifecycle;
 mod memory_saver;
 pub(crate) use memory_saver::freed as memory_saver_freed;
+mod fonts;
 mod mini;
 mod omnibox_actions;
 mod search_engines;

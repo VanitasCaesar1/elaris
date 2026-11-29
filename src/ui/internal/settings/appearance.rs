@@ -3,10 +3,11 @@
 //! Look & layout: theme, tabs, accent, glass, Split View, and performance: Memory Saver and motion.
 
 use rune::tok::type_;
-use rune::{Drag, El, Phase, col, el, row, text};
+use rune::{Drag, El, Key, Phase, col, el, row, text, text_input};
 use rune_kit::SegmentedControl;
 
 use crate::app::AppState;
+use crate::ui::components::menu::Dropdown;
 use crate::ui::components::widgets::{setting, setting_icon, switch_kit};
 use crate::ui::icons;
 use crate::ui::internal::PageContext;
@@ -41,6 +42,7 @@ pub(super) fn sections(cx: &mut PageContext) -> Vec<El> {
     if !cfg!(elaris_ui = "linux") {
         sections.push(glass(cx));
     }
+    sections.push(fonts(cx));
     sections.push(grain(cx));
     sections.push(split_view(cx));
     sections.push(motion(cx));
@@ -98,6 +100,18 @@ fn appearance(cx: &mut PageContext) -> El {
     .label("Address Bar")
     .on_pick(|state: &mut AppState, index, tx| {
         state.set_address_bar(AddressBarPosition::ALL[index]);
+        tx.animated();
+        tx.motion(theme::SIDEBAR_TOGGLE);
+    })
+    .build(&cx.kit);
+    let collapsed_toolbar = SegmentedControl::new(
+        &["Keep toolbar", "Fill window"],
+        Some(usize::from(!state.settings.collapsed_toolbar)),
+    )
+    .width(Some(theme::PAGE_CONTROL_WIDTH))
+    .label("When the sidebar is hidden")
+    .on_pick(|state: &mut AppState, index, tx| {
+        state.set_collapsed_toolbar(index == 0);
         tx.animated();
         tx.motion(theme::SIDEBAR_TOGGLE);
     })
@@ -209,6 +223,18 @@ fn appearance(cx: &mut PageContext) -> El {
             "Choose whether the address bar sits in the sidebar or in a toolbar above the page.",
             address_bar,
         ));
+        if state.settings.address_bar == AddressBarPosition::Sidebar {
+            // Indented: it only refines the Sidebar choice above.
+            rows.push(
+                setting(
+                    cx,
+                    "When the sidebar is hidden",
+                    "Keep a toolbar with the address bar above the page, or let the page fill the window.",
+                    collapsed_toolbar,
+                )
+                .pl(theme::PAGE_ROW_GAP),
+            );
+        }
         rows.push(setting(
             cx,
             "New Tab button",
@@ -294,6 +320,72 @@ fn glass(cx: &mut PageContext) -> El {
     section("Glass", cx.theme, rows)
 }
 
+const FONT_SEARCH: &str = "settings-font-search";
+
+fn fonts(cx: &mut PageContext) -> El {
+    let state = cx.state;
+    let input = text_input(&state.font_search, type_::BODY)
+        .key(FONT_SEARCH)
+        .single_line()
+        .grow(1.0)
+        .min_w(0.0)
+        .color(cx.theme.text)
+        .caret(cx.theme.text, cx.theme.selection)
+        .no_focus_ring()
+        .placeholder("Search fonts", cx.theme.text_muted)
+        .label("Search fonts")
+        .on_edit(|state: &mut AppState| &mut state.font_search)
+        .on_input_key(|state: &mut AppState, event, _| {
+            if event.key == Key::Escape {
+                state.font_picker_open = false;
+                true
+            } else {
+                false
+            }
+        });
+    let search = row()
+        .h(theme::FIELD_HEIGHT)
+        .min_h(theme::FIELD_HEIGHT)
+        .center_y()
+        .px(theme::FIELD_PADDING)
+        .radius(theme::FIELD_RADIUS)
+        .continuous_corners()
+        .fill(cx.theme.overlay_control)
+        .child(input);
+    let families = if state.font_picker_open {
+        state.font_choices()
+    } else {
+        vec![state.settings.font.clone()]
+    };
+    let font = Dropdown::new("settings-font", "Interface font")
+        .options(families.into_iter().map(|family| (family.clone(), family)))
+        .current(state.settings.font.clone())
+        .open(state.font_picker_open)
+        .search(search)
+        .on_toggle(|state, tx| {
+            state.toggle_font_picker();
+            if state.font_picker_open {
+                tx.focus_when_shown(FONT_SEARCH, false);
+            }
+        })
+        .on_close(|state| state.font_picker_open = false)
+        .on_choose(|state, family: String| {
+            state.set_font(&family);
+            state.font_picker_open = false;
+        })
+        .build(state, cx.theme, cx.overlays);
+    section(
+        "Fonts",
+        cx.theme,
+        [setting(
+            cx,
+            "Interface font",
+            "Used for tabs, menus, and settings.",
+            font,
+        )],
+    )
+}
+
 fn grain(cx: &mut PageContext) -> El {
     let state = cx.state;
     let grain = rune_kit::Switch::new(state.settings.grain_enabled)
@@ -336,21 +428,37 @@ fn split_view(cx: &mut PageContext) -> El {
     const OPTIONS: [usize; 3] = [2, 3, 4];
     let selected = OPTIONS
         .iter()
-        .position(|limit| *limit == cx.state.settings.split_view_limit.min(4));
+        .position(|limit| *limit == cx.state.settings.split_view_limit);
     let control = SegmentedControl::new(&["2", "3", "4"], selected)
         .width(Some(theme::PAGE_CONTROL_WIDTH))
         .label("Maximum split panes")
         .on_pick(|state: &mut AppState, index, _| state.set_split_view_limit(OPTIONS[index]))
         .build(&cx.kit);
+    let markers = rune_kit::Switch::new(cx.state.settings.split_tab_markers)
+        .standard()
+        .label("Show split-tab markers")
+        .hide_label()
+        .on_toggle(|state: &mut AppState| {
+            state.set_split_tab_markers(!state.settings.split_tab_markers);
+        })
+        .build(&switch_kit(&cx.kit));
     section(
         "Split View",
         cx.theme,
-        [setting(
-            cx,
-            "Maximum panes",
-            "Choose how many pages can appear in the split view grid. Higher limits are available in config.toml.",
-            control,
-        )],
+        [
+            setting(
+                cx,
+                "Maximum panes",
+                "Choose how many pages can appear in the split view grid. Higher limits are available in config.toml.",
+                control,
+            ),
+            setting(
+                cx,
+                "Show split-tab markers",
+                "Mark split tabs that sit outside a joined row in the sidebar.",
+                markers,
+            ),
+        ],
     )
 }
 

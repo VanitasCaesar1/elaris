@@ -21,6 +21,8 @@ pub(crate) fn start_workers(state: &mut AppState, waker: rune::Waker) {
     if let Some(storage) = &state.storage {
         storage.set_notify(std::sync::Arc::new(crate::engine::wake_all_windows));
     }
+    // List fonts after the first frame so the picker usually opens with them ready.
+    super::fonts::scan();
     #[cfg(feature = "ladybird-bridge")]
     start_engine(state);
 }
@@ -67,9 +69,7 @@ pub(crate) fn setup_headless(state: &mut AppState, waker: rune::Waker) {
 
 /// A query was submitted from the focused omnibox.
 pub(crate) fn submit_omnibox(state: &mut AppState, tx: &mut Tx) {
-    if !state.omnibox.open
-        || (state.omnibox.input.text.trim().is_empty() && !state.omnibox.selection_moved)
-    {
+    if !state.omnibox.open || !state.omnibox.armed() {
         return;
     }
     let suggestions = state.suggestions();
@@ -157,14 +157,22 @@ pub(crate) fn omnibox_input_key(state: &mut AppState, event: &KeyEvent, tx: &mut
     if crate::ui::tab_switcher::cycle_key(state, event, tx) {
         return true;
     }
+    state.omnibox.settle_completion();
+    let plain = event.mods == Default::default();
     match &event.key {
         Key::Escape => {
             state.omnibox.close();
             tx.focus(focus_key(&state.browser), false);
             true
         }
+        // Tab, → and End accept an inline completion as typed.
+        Key::Tab | Key::Right | Key::End if plain && state.omnibox.accept_completion() => {
+            state.request_history_search();
+            tx.animated();
+            true
+        }
         // Tab switches between searching everything and searching bookmarks.
-        Key::Tab if event.mods == Default::default() => {
+        Key::Tab if plain => {
             let scope = state.omnibox.scope.toggled();
             state.omnibox.set_scope(scope);
             tx.animated();

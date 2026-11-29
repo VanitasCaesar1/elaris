@@ -6,13 +6,24 @@ use rune::{El, Spring, el};
 
 use super::drag_handler::tab_drag_handler;
 use super::icon::{dim_if_asleep, tab_icon};
-use super::split::{TabRowStyle, members as split_group_members};
+use super::split::{self, TabRowStyle, members as split_group_members};
 use crate::app::AppState;
-use crate::tab::{Tab, TabSection};
+use crate::tab::{Tab, TabId, TabSection};
 use crate::ui::components::controls::{icon_button_style, row_button};
 use crate::ui::icons;
 use crate::ui::sidebar::hover;
 use crate::ui::theme::{self, Theme};
+
+/// Shows the pressed tab. The commit is instant, as a shortcut's is: a press animates by
+/// default, and the new page's pane would wait for its entrance before the page appears.
+pub(in crate::ui) fn activate_pressed(state: &mut AppState, id: TabId, tx: &mut rune::Tx) {
+    tx.instant();
+    tx.color_motion(theme::SELECTION_MOTION);
+    state.activate(id);
+    if state.browser.split.is_some() {
+        tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
+    }
+}
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn favourite_tile(
@@ -43,13 +54,7 @@ pub(super) fn favourite_tile(
                 .key(format!("favourite-icon-{}", id.raw())),
         )
         .position_in_set(index + 1, count)
-        .on_press_tx(move |state: &mut AppState, tx| {
-            tx.color_motion(theme::SELECTION_MOTION);
-            state.activate(id);
-            if state.browser.split.is_some() {
-                tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
-            }
-        })
+        .on_press_tx(move |state: &mut AppState, tx| activate_pressed(state, id, tx))
         .on_middle_press(move |state: &mut AppState, _| state.close(id))
         .on_secondary_press(move |state: &mut AppState, press, _| {
             state.open_context_menu(Some(id), press);
@@ -71,6 +76,9 @@ pub(super) fn favourite_tile(
         tile = tile.fill(theme.tab_active);
     } else {
         tile = tile.fill(theme.address_field);
+    }
+    if split::marked(state, id) {
+        tile = tile.child(split::marker(id, active, true, theme));
     }
     tile = dim_if_asleep(tile, tab);
     if hidden {
@@ -114,13 +122,7 @@ pub(super) fn tab_row(
         .child(close)
         .position_in_set(index + 1, count);
     row = row
-        .on_press_tx(move |state: &mut AppState, tx| {
-            tx.color_motion(theme::SELECTION_MOTION);
-            state.activate(id);
-            if state.browser.split.is_some() {
-                tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
-            }
-        })
+        .on_press_tx(move |state: &mut AppState, tx| activate_pressed(state, id, tx))
         .on_middle_press(move |state: &mut AppState, _| state.close(id))
         .on_secondary_press(move |state: &mut AppState, press, _| {
             state.open_context_menu(Some(id), press);
@@ -145,6 +147,9 @@ pub(super) fn tab_row(
             theme::ACTIVE_SHADOW_BLUR,
             theme.tab_active_shadow,
         );
+    }
+    if matches!(style, TabRowStyle::Standalone) && split::marked(state, id) {
+        row = row.child(split::marker(id, active, false, theme));
     }
     row = dim_if_asleep(row, tab);
     if hidden {
