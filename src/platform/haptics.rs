@@ -6,7 +6,6 @@
 
 /// What a haptic signals. The values are AppKit's `NSHapticFeedbackPattern`s.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[allow(dead_code, reason = "a kind may have no caller yet on this platform")]
 pub(crate) enum Haptic {
     /// A general tap, such as confirming an action.
     Tap = 0,
