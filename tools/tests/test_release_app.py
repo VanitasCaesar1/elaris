@@ -56,6 +56,8 @@ class ExactReleaseApp(unittest.TestCase):
             initial = release_app.key(ENGINE_KEY, "alpha")
             self.assertEqual(initial, release_app.key(ENGINE_KEY, "alpha"))
             self.assertNotEqual(initial, release_app.key(ENGINE_KEY, "canary"))
+            with patch.dict(os.environ, {"ELARIS_CLERK_CLIENT_ID": "different-public-client"}):
+                self.assertNotEqual(initial, release_app.key(ENGINE_KEY, "alpha"))
             self.assertNotEqual(initial, release_app.key(ENGINE_KEY[:-1] + "0", "alpha"))
             commit = "d" * 40
             self.assertNotEqual(initial, release_app.key(ENGINE_KEY, "alpha"))
