@@ -162,16 +162,13 @@ fn site_footer<S: 'static>(
         .child(icon(glyph, design::ROW_GLYPH).color(theme.icon))
         .child(title_stack(hostname(presentation), status, theme))
         .child(icon(&icons::CHEVRON_RIGHT, 11.0).color(theme.text_muted));
-    let more = controls::icon_button_style(
+    let more = header_button(
         "site-controls-overflow",
         "More site actions",
         &icons::MORE,
         design::HEADER_HEIGHT,
         theme,
-    )
-    .hover(theme.overlay_control_hover)
-    .role("button")
-    .focusable(true);
+    );
     row()
         .key("site-controls-footer")
         .w_full()
@@ -190,16 +187,31 @@ fn site_footer<S: 'static>(
         ))
 }
 
+/// An icon button for the panel. The panel also runs in the native popover, whose state is not the
+/// app's, so it can't take the shared hover highlight, whose handler needs the app's state.
+fn header_button(
+    key: &str,
+    label: &str,
+    glyph: &'static rune::Icon,
+    size: f32,
+    theme: &Theme,
+) -> El {
+    controls::icon_button_style(key, label, glyph, size, theme)
+        .hover(theme.overlay_control_hover)
+        .role("button")
+        .focusable(true)
+}
+
 /// A subpage's header: a way back, the title and the site, and a way to close the controls.
 fn page_header<S: 'static>(theme: &Theme, title: &str, subtitle: &str, apply: Apply<S>) -> El {
-    let back = controls::icon_button(
+    let back = header_button(
         "site-controls-back",
         "Back to site settings",
         &icons::BACK,
         theme::ICON_BUTTON,
         theme,
     );
-    let close = controls::icon_button(
+    let close = header_button(
         "site-controls-close",
         "Close site controls",
         &icons::CLOSE,
