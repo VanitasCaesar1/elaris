@@ -113,7 +113,7 @@ impl super::AppState {
         let needle = self.font_search.text.trim().to_lowercase();
         let current = self.settings.font.as_str();
         let default = elaris_core::settings::DEFAULT_FONT;
-        let matches = |family: &str| family.to_lowercase().contains(&needle);
+        let matches = |family: &str| needle.is_empty() || contains_ignoring_case(family, &needle);
         let mut choices = vec![current.to_owned()];
         if default != current && matches(default) {
             choices.push(default.to_owned());
@@ -735,6 +735,19 @@ impl super::AppState {
 }
 
 /// Every installed font family, sorted and without duplicates.
+/// Whether `haystack` contains the already-lowercased `needle`, allocating only for non-ASCII
+/// text since the font picker runs this over every installed family each frame.
+fn contains_ignoring_case(haystack: &str, needle: &str) -> bool {
+    if haystack.is_ascii() && needle.is_ascii() {
+        haystack
+            .as_bytes()
+            .windows(needle.len())
+            .any(|window| window.eq_ignore_ascii_case(needle.as_bytes()))
+    } else {
+        haystack.to_lowercase().contains(needle)
+    }
+}
+
 fn installed_font_families() -> Vec<String> {
     let mut collection = fontique::Collection::new(fontique::CollectionOptions {
         shared: false,
