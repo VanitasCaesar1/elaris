@@ -1,86 +1,76 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The stamp catalogue: every stamp a Passport can hold, its artwork, and who may earn it.
+//! The stamp catalogue: every stamp a Passport can hold, its artwork, and how it is earned.
 //!
-//! A stamp's `id` is stored in Passport files and, later, by an account service, so it never
-//! changes once released. Stamps a newer Elaris defines stay in a Passport an older one reads,
-//! but only catalogued stamps are drawn.
-
-/// When a stamp can be earned, in seconds since the Unix epoch: `start` inclusive, `end` exclusive.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Window {
-    pub start: u64,
-    pub end: u64,
-}
-
-impl Window {
-    pub fn contains(self, at: u64) -> bool {
-        (self.start..self.end).contains(&at)
-    }
-}
-
-/// The public release period that earns First Orbit. Unset until the release date is announced, so
-/// the stamp stays inactive.
-pub const PUBLIC_RELEASE: Option<Window> = None;
-/// The first anniversary of the public release, which earns Anniversary I. Unset until then.
-pub const FIRST_ANNIVERSARY: Option<Window> = None;
+//! A stamp's `id` is stored in Passport files and in signed entitlements, so it never changes once
+//! released. Stamps a newer Elaris defines stay in a Passport an older one reads, but only
+//! catalogued stamps are drawn.
+//!
+//! Only The Orbit is issued by the browser. Every other stamp is exclusive: it counts only with an
+//! entitlement an Elaris stamp authority signed (see [`super::entitlement`]).
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Category {
+    /// The start of someone's Elaris journey.
+    Journey,
+    /// Standing with the project before release.
+    Membership,
     /// A moment in Elaris's history the user was there for.
     Milestone,
-    /// Standing with the project before release, which only the project can confirm.
-    Membership,
+    /// The yearly anniversary of Elaris's public release (not of an installation), numbered from 1.
+    /// Each year adds a catalogue entry.
+    Anniversary(u32),
     Community,
 }
 
-/// What this installation can check on its own to award a stamp.
+/// How a stamp reaches a Passport.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Eligibility {
-    /// Running a pre-release build whose version carries this tag, such as `alpha`.
-    Prerelease(&'static str),
-    /// Using Elaris during the stamp's [`StampDefinition::window`].
-    During,
-    /// Never awarded locally: it arrives with a signed entitlement from an Elaris account.
-    Granted,
+pub enum Issuance {
+    /// The browser adds it when it creates the Passport.
+    OnCreation,
+    /// An Elaris stamp authority signs an entitlement for it; nothing local can award it.
+    Entitlement,
 }
 
-/// What proves a stamp was earned.
+/// Whether a stamp can be earned yet. Eligibility itself is decided by the authority, server side.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Verification {
-    /// Nothing: the installation awards it, and it claims no more than that.
-    Local,
-    /// A server-signed entitlement, checked when an account syncs it.
-    Entitlement,
+pub enum Availability {
+    Open,
+    /// Its moment hasn't come, such as a launch or anniversary still ahead.
+    NotYet,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct StampDefinition {
     pub id: &'static str,
     pub name: &'static str,
+    /// What the stamp marks.
     pub description: &'static str,
-    /// One-colour SVG; the card inks it in its palette.
-    pub artwork: &'static str,
+    /// Who can earn it, shown while it is uncollected.
+    pub eligibility: &'static str,
+    /// A square PNG with transparency, drawn in its own ink.
+    pub artwork: &'static [u8],
     pub category: Category,
-    pub eligibility: Eligibility,
-    pub window: Option<Window>,
-    pub verification: Verification,
+    pub issuance: Issuance,
+    pub availability: Availability,
 }
 
 impl StampDefinition {
-    /// Whether a stamp must come with a verified entitlement.
-    pub fn restricted(&self) -> bool {
-        self.verification == Verification::Entitlement
+    /// Whether the stamp counts only with a signed entitlement.
+    pub fn exclusive(&self) -> bool {
+        self.issuance == Issuance::Entitlement
     }
 }
 
+/// The stamp every Passport starts with.
+pub const THE_ORBIT: &str = "the_orbit";
+
 macro_rules! artwork {
-    ($name:literal) => {
-        include_str!(concat!(
+    ($file:literal) => {
+        include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../assets/passport/stamps/",
-            $name,
-            ".svg"
+            "/../../assets/elaris-passport-stamps/",
+            $file
         ))
     };
 }
@@ -88,64 +78,74 @@ macro_rules! artwork {
 /// Every stamp, in the order the Passport shows them.
 pub static CATALOGUE: &[StampDefinition] = &[
     StampDefinition {
-        id: "founding-100",
+        id: "founding_100",
         name: "Founding 100",
-        description: "One of the first hundred people on the Elaris waitlist.",
-        artwork: artwork!("founding-100"),
+        description: "One of the first hundred supporters on the Elaris waitlist.",
+        eligibility: "For the first 100 verified waitlist supporters.",
+        artwork: artwork!("04-founding-100.png"),
         category: Category::Membership,
-        eligibility: Eligibility::Granted,
-        window: None,
-        verification: Verification::Entitlement,
+        issuance: Issuance::Entitlement,
+        availability: Availability::Open,
     },
     StampDefinition {
-        id: "early-supporter",
+        id: "early_supporter",
         name: "Early Supporter",
-        description: "Joined the Elaris waitlist before its first release.",
-        artwork: artwork!("early-supporter"),
+        description: "Joined the Elaris waitlist before its public release.",
+        eligibility: "For verified waitlist members who joined before public release.",
+        artwork: artwork!("01-early-supporter.png"),
         category: Category::Membership,
-        eligibility: Eligibility::Granted,
-        window: None,
-        verification: Verification::Entitlement,
+        issuance: Issuance::Entitlement,
+        availability: Availability::Open,
+    },
+    StampDefinition {
+        id: "first_light",
+        name: "First Light",
+        description: "Took part in the Elaris private alpha.",
+        eligibility: "For verified private alpha participants.",
+        artwork: artwork!("03-first-light.png"),
+        category: Category::Milestone,
+        issuance: Issuance::Entitlement,
+        availability: Availability::Open,
     },
     StampDefinition {
         id: "contributor",
         name: "Contributor",
-        description: "Helped build Elaris with a contribution to the project.",
-        artwork: artwork!("contributor"),
+        description: "Made a meaningful contribution to Elaris.",
+        eligibility: "Awarded by the Elaris team for meaningful contributions.",
+        artwork: artwork!("07-contributor.png"),
         category: Category::Community,
-        eligibility: Eligibility::Granted,
-        window: None,
-        verification: Verification::Entitlement,
+        issuance: Issuance::Entitlement,
+        availability: Availability::Open,
     },
     StampDefinition {
-        id: "first-light",
-        name: "First Light",
-        description: "Used an Elaris alpha, before its public release.",
-        artwork: artwork!("first-light"),
-        category: Category::Milestone,
-        eligibility: Eligibility::Prerelease("alpha"),
-        window: None,
-        verification: Verification::Local,
-    },
-    StampDefinition {
-        id: "first-orbit",
+        id: "first_orbit",
         name: "First Orbit",
-        description: "Used Elaris in the days of its public release.",
-        artwork: artwork!("first-orbit"),
+        description: "Joined Elaris during its public launch.",
+        eligibility: "Available during the official public launch.",
+        artwork: artwork!("05-first-orbit.png"),
         category: Category::Milestone,
-        eligibility: Eligibility::During,
-        window: PUBLIC_RELEASE,
-        verification: Verification::Local,
+        issuance: Issuance::Entitlement,
+        availability: Availability::NotYet,
     },
     StampDefinition {
-        id: "anniversary-1",
+        id: "anniversary_1",
         name: "Anniversary I",
-        description: "Used Elaris on the first anniversary of its public release.",
-        artwork: artwork!("anniversary-1"),
-        category: Category::Milestone,
-        eligibility: Eligibility::During,
-        window: FIRST_ANNIVERSARY,
-        verification: Verification::Local,
+        description: "Celebrated the first anniversary of Elaris's public release.",
+        eligibility: "Available on the first anniversary of the public release.",
+        artwork: artwork!("06-anniversary-1.png"),
+        category: Category::Anniversary(1),
+        issuance: Issuance::Entitlement,
+        availability: Availability::NotYet,
+    },
+    StampDefinition {
+        id: THE_ORBIT,
+        name: "The Orbit",
+        description: "The beginning of your Elaris journey.",
+        eligibility: "Every Passport starts with it.",
+        artwork: artwork!("02-the-orbit.png"),
+        category: Category::Journey,
+        issuance: Issuance::OnCreation,
+        availability: Availability::Open,
     },
 ];
 
@@ -165,8 +165,16 @@ pub(super) fn rank(id: &str) -> usize {
 mod tests {
     use super::*;
 
+    /// The width, height, bit depth and colour type a PNG's header declares.
+    fn png_header(bytes: &[u8]) -> (u32, u32, u8, u8) {
+        assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n", "a PNG signature");
+        assert_eq!(&bytes[12..16], b"IHDR");
+        let word = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
+        (word(16), word(20), bytes[24], bytes[25])
+    }
+
     #[test]
-    fn ids_are_unique_and_artwork_is_one_colour_svg() {
+    fn every_stamp_bundles_square_transparent_artwork() {
         for (index, stamp) in CATALOGUE.iter().enumerate() {
             assert!(
                 CATALOGUE[index + 1..]
@@ -175,20 +183,25 @@ mod tests {
                 "{} is listed twice",
                 stamp.id
             );
-            assert!(stamp.artwork.starts_with("<svg"), "{}", stamp.id);
-            assert!(!stamp.artwork.contains("<text"), "{} needs fonts", stamp.id);
-            assert!(!stamp.artwork.contains("href"), "{} links out", stamp.id);
+            let (width, height, depth, colour) = png_header(stamp.artwork);
+            assert_eq!(width, height, "{} is square", stamp.id);
+            assert!(width >= 512, "{} is sharp at export size", stamp.id);
+            assert_eq!((depth, colour), (8, 6), "{} is 8-bit RGBA", stamp.id);
         }
     }
 
     #[test]
-    fn membership_and_community_stamps_need_an_entitlement() {
+    fn only_the_orbit_is_issued_locally() {
         for stamp in CATALOGUE {
-            let granted = stamp.eligibility == Eligibility::Granted;
-            assert_eq!(granted, stamp.restricted(), "{}", stamp.id);
-            if stamp.category != Category::Milestone {
-                assert!(stamp.restricted(), "{}", stamp.id);
-            }
+            assert_eq!(stamp.exclusive(), stamp.id != THE_ORBIT, "{}", stamp.id);
+            assert!(
+                stamp
+                    .id
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'),
+                "{} is a stable snake_case id",
+                stamp.id
+            );
         }
     }
 }

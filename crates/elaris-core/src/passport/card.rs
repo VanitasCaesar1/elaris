@@ -1,35 +1,77 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The public face of a Passport: what the card shows and what an exported image contains.
+//! The public face of a Passport: what the card shows and what an exported image contains, and the
+//! collection the expanded view lists.
 //!
-//! The interface draws only a [`Card`], so the identifier, account link and entitlements can't
-//! reach the screen or a shared image.
+//! The interface draws only a [`Card`], so the identifier, account link and entitlement payloads
+//! can't reach the screen or a shared image. A card shows The Orbit and stamps whose entitlement
+//! verifies; local records of exclusive stamps are kept but never drawn.
 
-use super::stamps::{self, StampDefinition};
-use super::{Appearance, AwardSource, Passport};
+use super::stamps::{self, Availability, StampDefinition};
+use super::{Appearance, Passport, TrustedKey};
 
-/// The most stamps the compact card shows; the expanded view shows them all.
+/// The most stamps the compact card shows; the expanded view lists them all.
 pub const CARD_STAMPS: usize = 3;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Card {
     pub name: String,
-    /// Small capitals under the name, earned from stamps and never chosen.
+    /// Small capitals under the name, earned from verified stamps and never chosen.
     pub designation: &'static str,
     /// The release the Passport was created in, such as `ALPHA`.
     pub edition: String,
     pub joined: Date,
     pub appearance: Appearance,
-    /// Catalogued stamps in catalogue order.
+    /// In catalogue order.
     pub stamps: Vec<CardStamp>,
 }
 
-/// A stamp the card holds.
+/// Why a stamp is on the card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Authenticity {
+    /// Recorded by this browser. Proof of nothing.
+    Local,
+    /// Granted by an entitlement that verified against a trusted authority key.
+    Verified,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CardStamp {
     pub definition: &'static StampDefinition,
-    /// When it was awarded, by the clock that awarded it.
+    /// When it was recorded or issued.
     pub earned: Date,
+    pub authenticity: Authenticity,
+    pub placement: Placement,
+}
+
+/// Where a stamp sits, as if pressed by hand: a tilt and a nudge from its slot. Derived from the
+/// stamp's id alone, so it's the same on every redraw, in exports and after restarts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Placement {
+    /// Clockwise radians.
+    pub rotate: f32,
+    /// Points at the card's base width, scaled with it.
+    pub dx: f32,
+    pub dy: f32,
+}
+
+const MAX_TILT: f32 = 0.16;
+const MAX_NUDGE: f32 = 4.0;
+
+impl Placement {
+    pub fn of(id: &str) -> Self {
+        // FNV-1a: stable across runs and platforms, unlike the standard library's hashers.
+        let hash = id.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+        });
+        // Three independent values in -1..=1 from the hash's bits.
+        let unit = |shift: u32| ((hash >> shift) & 0xffff) as f32 / 32_767.5 - 1.0;
+        Self {
+            rotate: unit(0) * MAX_TILT,
+            dx: unit(16) * MAX_NUDGE,
+            dy: unit(32) * MAX_NUDGE,
+        }
+    }
 }
 
 impl Card {
@@ -44,22 +86,51 @@ impl Card {
     }
 }
 
+/// A catalogue stamp's place in someone's collection.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Collected {
+    Yes(CardStamp),
+    No,
+    /// Its moment hasn't come.
+    NotYetAvailable,
+}
+
 impl Passport {
-    pub fn card(&self) -> Card {
-        let mut held: Vec<CardStamp> = self
-            .stamps
-            .iter()
-            .filter_map(|stamp| {
-                Some(CardStamp {
-                    definition: stamps::find(&stamp.id)?,
-                    earned: Date::from_unix(stamp.awarded),
-                })
+    /// The card, with the stamps that verify against `trust`.
+    pub fn card(&self, trust: &[TrustedKey]) -> Card {
+        let local = self.stamps.iter().filter_map(|stamp| {
+            let definition = stamps::find(&stamp.id).filter(|stamp| !stamp.exclusive())?;
+            Some((definition, stamp.awarded, Authenticity::Local))
+        });
+        let verified = self
+            .verified(trust)
+            .into_iter()
+            .map(|(entitlement, stamp)| (stamp, entitlement.issued_at, Authenticity::Verified));
+        let mut held: Vec<CardStamp> = local
+            .chain(verified)
+            .map(|(definition, at, authenticity)| CardStamp {
+                definition,
+                earned: Date::from_unix(at),
+                authenticity,
+                placement: Placement::of(definition.id),
             })
             .collect();
         held.sort_by_key(|stamp| stamps::rank(stamp.definition.id));
+        let has = |id: &str| held.iter().any(|stamp| stamp.definition.id == id);
+        let designation = if has("founding_100") {
+            "Founding member"
+        } else if has("early_supporter") {
+            "Early supporter"
+        } else if has("contributor") {
+            "Contributor"
+        } else if has("first_light") {
+            "Alpha member"
+        } else {
+            "Member"
+        };
         Card {
             name: self.display_name().to_owned(),
-            designation: self.designation(),
+            designation,
             edition: edition(&self.created.app_version),
             joined: Date::from_unix(self.created.at),
             appearance: self.appearance,
@@ -67,38 +138,38 @@ impl Passport {
         }
     }
 
-    /// The highest standing the stamps confirm. Restricted designations need a stamp an account
-    /// verified, so a hand-edited file can't claim one.
-    fn designation(&self) -> &'static str {
-        let verified = |id: &str| {
-            self.stamps.iter().any(|stamp| {
-                stamp.id == id
-                    && stamp.source == AwardSource::Account
-                    && stamp.entitlement.is_some()
+    /// Every catalogue stamp and whether this Passport holds it.
+    pub fn collection(&self, trust: &[TrustedKey]) -> Vec<(&'static StampDefinition, Collected)> {
+        let card = self.card(trust);
+        stamps::CATALOGUE
+            .iter()
+            .map(|definition| {
+                let held = card
+                    .stamps
+                    .iter()
+                    .find(|stamp| stamp.definition.id == definition.id);
+                let state = match held {
+                    Some(stamp) => Collected::Yes(*stamp),
+                    None if definition.availability == Availability::NotYet => {
+                        Collected::NotYetAvailable
+                    }
+                    None => Collected::No,
+                };
+                (definition, state)
             })
-        };
-        if verified("founding-100") {
-            "Founding member"
-        } else if verified("early-supporter") {
-            "Early supporter"
-        } else if verified("contributor") {
-            "Contributor"
-        } else if self.has_stamp("first-light") {
-            "Alpha member"
-        } else {
-            "Member"
-        }
+            .collect()
     }
 }
 
 /// The release a version belongs to, for the card's edition label.
 fn edition(version: &str) -> String {
-    match super::award::prerelease(version) {
+    let prerelease = version
+        .split_once('-')
+        .and_then(|(_, tag)| tag.split(['.', '+']).next())
+        .filter(|tag| !tag.is_empty());
+    match prerelease {
         Some(tag) => tag.to_uppercase(),
-        None => {
-            let major = version.split('.').next().unwrap_or("1");
-            format!("EDITION {major}")
-        }
+        None => format!("EDITION {}", version.split('.').next().unwrap_or("1")),
     }
 }
 

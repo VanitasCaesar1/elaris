@@ -32,6 +32,12 @@ path = "crates/elaris-core"
 [dependencies.elaris-memory-saver]
 path = "crates/elaris-memory-saver"
 
+# Signs Passport entitlements with fixture keys in tests.
+[dev-dependencies.ed25519-dalek]
+version = "2.2"
+default-features = false
+features = ["std"]
+
 [dev-dependencies.rusqlite]
 version = "0.41"
 features = ["bundled"]
