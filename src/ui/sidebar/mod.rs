@@ -231,7 +231,7 @@ pub(crate) fn peek(
         .radius(theme::SIDEBAR_PEEK_RADIUS)
         .continuous_corners()
         .clip_rounded(theme::SIDEBAR_PEEK_RADIUS)
-        // Opaque without glass, so the page never shows through a translucent window tint.
+        // Keep the page covered even when glass blur is enabled.
         .fill(theme.window.alpha(1.0))
         .frosted(
             theme::glass(&state.settings),

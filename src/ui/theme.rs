@@ -587,11 +587,11 @@ pub(crate) const OMNIBOX_MAX_HEIGHT: f32 = 500.0;
 pub(crate) const OMNIBOX_TOP_OFFSET: f32 = 96.0;
 pub(crate) const OMNIBOX_MOTION: Spring = Spring::new(0.24, 0.0);
 pub(crate) const OMNIBOX_LABEL_HEIGHT: f32 = 22.0;
-/// The gap between the panel's edge and the rows inside it; the panel's corners are the rows'
-/// plus this gap, so the two stay concentric.
+/// The gap between the panel's edge and the rows inside it.
 pub(crate) const OMNIBOX_PADDING: f32 = space::S1 + space::S1 / 2.0;
 pub(crate) const OMNIBOX_ROW_RADIUS: f32 = radius::LG;
-pub(crate) const OMNIBOX_RADIUS: f32 = OMNIBOX_ROW_RADIUS + OMNIBOX_PADDING;
+/// The omnibox panel shares the web page's corner radius.
+pub(crate) const OMNIBOX_RADIUS: f32 = VIEWPORT_RADIUS;
 pub(crate) const OMNIBOX_INPUT_HEIGHT: f32 = 52.0;
 pub(crate) const OMNIBOX_ROW_HEIGHT: f32 = 40.0;
 pub(crate) const OMNIBOX_INPUT_TEXT: rune::TextStyle = rune::TextStyle::new(18.0, 400.0);
@@ -694,7 +694,7 @@ pub(crate) const SIDEBAR_PEEK_INSET: f32 = VIEWPORT_INSET;
 pub(crate) const SIDEBAR_PEEK_RADIUS: f32 = ROW_RADIUS + SIDEBAR_PADDING;
 /// How strongly the floating sidebar blurs the page behind it, and how opaque its tint is.
 pub(crate) const SIDEBAR_PEEK_BLUR: f32 = 30.0;
-pub(crate) const SIDEBAR_PEEK_TINT_ALPHA: f32 = 0.5;
+pub(crate) const SIDEBAR_PEEK_TINT_ALPHA: f32 = 1.0;
 /// How far a toast starts below its place and how much it shrinks, as it rises in and falls out.
 pub(crate) const TOAST_RISE: f32 = 12.0;
 pub(crate) const TOAST_SCALE: f32 = 0.97;
