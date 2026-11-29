@@ -179,7 +179,7 @@ pub(crate) fn peek(
     }
     let width = state.sidebar.width;
     let x = if right { window_width - width } else { 0.0 };
-    let slide = if right { 12.0 } else { -12.0 };
+    let slide = if right { width } else { -width };
     // A hairline on the edge that faces the page, as the toolbar meets it.
     let edge = rune::el()
         .key("sidebar-peek-edge")
@@ -201,7 +201,9 @@ pub(crate) fn peek(
         .transition(if reduced_motion {
             Transition::none()
         } else {
-            Transition::offset(slide, 0.0).combined(Transition::opacity())
+            Transition::offset(slide, 0.0)
+                .combined(Transition::opacity())
+                .springs(theme::SIDEBAR_PEEK_MOTION)
         })
         .on_layout_tx(|state: &mut AppState, rect, tx| {
             state.sidebar.peek_rect = rect;

@@ -219,6 +219,9 @@ fn accent_values(accent: AccentColor) -> (f32, f32, f32) {
 /// The sidebar left of the page: its width at launch, and the range dragging its edge keeps it
 /// in.
 pub(crate) const SIDEBAR_WIDTH: f32 = 260.0;
+/// The floating sidebar glides fully through its width, easing to a stop without bouncing.
+pub(crate) const SIDEBAR_PEEK_MOTION: SpringPair =
+    SpringPair::new(Spring::new(0.4, 0.0), Spring::new(0.35, 0.0));
 /// Never narrower than the header, whose buttons must all fit.
 pub(crate) const SIDEBAR_MIN_WIDTH: f32 = HEADER_MIN_WIDTH;
 pub(crate) const SIDEBAR_MAX_WIDTH: f32 = 400.0;
