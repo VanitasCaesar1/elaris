@@ -46,6 +46,8 @@ pub(crate) struct LoadedPassport {
     pub(crate) passport: Passport,
     /// False when the file is from a newer Elaris, which this one must not overwrite.
     pub(crate) writable: bool,
+    /// Made this launch, so its first stamp is newly awarded.
+    pub(crate) created: bool,
 }
 
 pub(crate) enum ConfigEvent {
@@ -381,6 +383,7 @@ fn load_passport(path: &std::path::Path) -> LoadedPassport {
             return LoadedPassport {
                 passport,
                 writable: true,
+                created: false,
             };
         }
         Ok(None) => create(),
@@ -392,6 +395,7 @@ fn load_passport(path: &std::path::Path) -> LoadedPassport {
             return LoadedPassport {
                 passport: create(),
                 writable: false,
+                created: false,
             };
         }
         Err(error) => {
@@ -418,5 +422,6 @@ fn load_passport(path: &std::path::Path) -> LoadedPassport {
     LoadedPassport {
         passport,
         writable: true,
+        created: true,
     }
 }

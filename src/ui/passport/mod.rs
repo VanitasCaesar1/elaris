@@ -7,7 +7,8 @@ pub(crate) mod card;
 pub(crate) mod export;
 
 use elaris_core::passport::card::Card;
-use elaris_core::passport::stamps::CATALOGUE;
+use elaris_core::passport::card::{Authenticity, Collected};
+use elaris_core::passport::stamps::StampDefinition;
 use elaris_core::passport::{Artwork, DEFAULT_NAME, Palette};
 use rune::tok::{space, type_};
 use rune::{El, col, el, row, text};
@@ -16,7 +17,7 @@ use rune_kit::{Button, ButtonVariant, Dialog, SegmentedControl};
 use crate::app::AppState;
 use crate::ui::components::widgets;
 use crate::ui::internal::PageContext;
-use crate::ui::theme::{self, Theme, passport_style};
+use crate::ui::theme::{self, Theme};
 
 pub(crate) use card::impression_seconds;
 
@@ -32,6 +33,8 @@ const EDITOR_WIDTH: f32 = 600.0;
 /// Stamps in the expanded view's collection, and the palette swatches in the editor.
 const COLLECTION_STAMP: f32 = 52.0;
 const SWATCH: f32 = 28.0;
+/// How strongly an uncollected stamp's silhouette shows.
+const MUTED_STAMP_ALPHA: f32 = 0.28;
 const SWATCH_RING: f32 = 2.0;
 /// The id the compact and expanded cards share, so opening the view flies the card into it.
 const MATCHED_CARD: &str = "passport-card";
@@ -159,7 +162,6 @@ fn dialogs(cx: &mut PageContext, card: &Card, fresh: &[&'static str]) {
 fn expanded(cx: &mut PageContext, card: &Card, fresh: &[&'static str]) {
     let theme = cx.theme;
     let kit = theme.kit(theme.overlay_panel);
-    let ink = passport_style(card.appearance.palette).stamp;
     let width = if cx.compact {
         EXPANDED_COMPACT_WIDTH
     } else {
@@ -167,59 +169,10 @@ fn expanded(cx: &mut PageContext, card: &Card, fresh: &[&'static str]) {
     };
     let big = card::card(card, width, fresh).matched(MATCHED_CARD);
 
+    let selected = cx.state.passport.selected;
     let mut collection = col().w_full().gap(space::S3);
-    for definition in CATALOGUE {
-        let held = card
-            .stamps
-            .iter()
-            .find(|stamp| stamp.definition.id == definition.id);
-        let detail = match held {
-            Some(stamp) => format!("Collected {}", stamp.earned.long()),
-            None if definition.restricted() => "Confirmed by an Elaris account".to_owned(),
-            None => "Not collected yet".to_owned(),
-        };
-        let artwork = card::stamp(
-            definition,
-            if held.is_some() {
-                ink
-            } else {
-                theme.text_muted.alpha(0.3)
-            },
-            COLLECTION_STAMP,
-        )
-        .key(format!("passport-collection-{}", definition.id));
-        collection = collection.child(
-            row()
-                .w_full()
-                .gap(space::S3)
-                .center_y()
-                .child(artwork)
-                .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .gap(2.0)
-                        .child(text(definition.name).font(theme::PAGE_ROW_TITLE).color(
-                            if held.is_some() {
-                                theme.text
-                            } else {
-                                theme.text_muted
-                            },
-                        ))
-                        .child(
-                            text(definition.description)
-                                .font(type_::BODY)
-                                .color(theme.text_muted)
-                                .wrap(),
-                        )
-                        .child(
-                            text(detail)
-                                .font(theme::PAGE_FOOTNOTE)
-                                .color(theme.text_muted)
-                                .wrap(),
-                        ),
-                ),
-        );
+    for (definition, state) in cx.state.passport_collection() {
+        collection = collection.child(collection_row(definition, state, selected, theme));
     }
     let stamps = col()
         .grow(1.0)
@@ -289,6 +242,78 @@ fn expanded(cx: &mut PageContext, card: &Card, fresh: &[&'static str]) {
                 .child(actions),
         )
         .build(&kit, cx.overlays);
+}
+
+/// One stamp in the expanded view's collection. A collected stamp can be selected to show when it
+/// was awarded and what vouches for it.
+fn collection_row(
+    definition: &'static StampDefinition,
+    state: Collected,
+    selected: Option<&'static str>,
+    theme: &Theme,
+) -> El {
+    let muted = theme.text_muted.alpha(MUTED_STAMP_ALPHA);
+    let (artwork, status) = match state {
+        Collected::Yes(_) => (card::stamp(definition, COLLECTION_STAMP, None), None),
+        Collected::No => (
+            card::stamp(definition, COLLECTION_STAMP, Some(muted)),
+            Some(definition.eligibility.to_owned()),
+        ),
+        Collected::NotYetAvailable => (
+            card::stamp(definition, COLLECTION_STAMP, Some(muted)),
+            Some(format!("Not yet available. {}", definition.eligibility)),
+        ),
+    };
+    let collected = matches!(state, Collected::Yes(_));
+    let mut copy = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(2.0)
+        .child(
+            text(definition.name)
+                .font(theme::PAGE_ROW_TITLE)
+                .color(if collected {
+                    theme.text
+                } else {
+                    theme.text_muted
+                }),
+        )
+        .child(
+            text(status.unwrap_or_else(|| definition.description.to_owned()))
+                .font(type_::BODY)
+                .color(theme.text_muted)
+                .wrap(),
+        );
+    if let Collected::Yes(stamp) = state
+        && selected == Some(definition.id)
+    {
+        let authenticity = match stamp.authenticity {
+            Authenticity::Local => "Recorded by this browser",
+            Authenticity::Verified => "Verified by Elaris",
+        };
+        copy = copy.child(
+            text(format!("Awarded {} · {authenticity}", stamp.earned.long()))
+                .key(format!("passport-stamp-detail-{}", definition.id))
+                .font(theme::PAGE_FOOTNOTE)
+                .color(theme.text_muted)
+                .wrap(),
+        );
+    }
+    let row = row()
+        .key(format!("passport-collection-{}", definition.id))
+        .w_full()
+        .gap(space::S3)
+        .center_y()
+        .child(artwork.key(format!("passport-collection-art-{}", definition.id)))
+        .child(copy);
+    if collected {
+        row.role("button")
+            .label(format!("{}, show details", definition.name))
+            .cursor(rune::Cursor::Pointer)
+            .on_press(move |state: &mut AppState| state.select_passport_stamp(definition.id))
+    } else {
+        row
+    }
 }
 
 /// Name, palette and artwork, previewed on the card as they change and saved together.

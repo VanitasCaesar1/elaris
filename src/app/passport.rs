@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The profile's Passport for every window: one copy the process shares and saves, the editor, the
-//! expanded view, sharing it as an image, and the stamps this installation awards.
+//! expanded view and sharing it as an image.
+//!
+//! Exclusive stamps count only through entitlements that verify against
+//! [`PRODUCTION_KEYS`](elaris_core::passport::entitlement::PRODUCTION_KEYS); The Orbit, given at
+//! creation, is the only stamp the browser awards.
 //!
 //! Private windows show the Passport but never change it or earn stamps for it.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use elaris_core::passport::card::Card;
-use elaris_core::passport::{Appearance, Artwork, Palette, Passport, award};
+use elaris_core::passport::card::Collected;
+use elaris_core::passport::entitlement::PRODUCTION_KEYS;
+use elaris_core::passport::stamps::{StampDefinition, THE_ORBIT};
+use elaris_core::passport::{Appearance, Artwork, Palette, Passport};
 use rune::{FileDialogOptions, TextEdit, Tx};
 
 use super::AppState;
@@ -28,11 +35,12 @@ pub(crate) struct Shared {
 }
 
 impl Shared {
-    fn new(passport: Passport, writable: bool) -> Self {
+    /// A Passport made this launch has just been given The Orbit, which is pressed on when first seen.
+    fn new(passport: Passport, writable: bool, created: bool) -> Self {
         Self {
             passport,
             writable,
-            fresh: Vec::new(),
+            fresh: if created { vec![THE_ORBIT] } else { Vec::new() },
         }
     }
 }
@@ -45,9 +53,9 @@ pub(super) fn shared(storage: Option<&crate::storage::Storage>) -> SharedPasspor
     static SHARED: std::sync::OnceLock<SharedPassport> = std::sync::OnceLock::new();
     Arc::clone(SHARED.get_or_init(|| {
         let shared = match storage.and_then(crate::storage::Storage::take_passport) {
-            Some(loaded) => Shared::new(loaded.passport, loaded.writable),
+            Some(loaded) => Shared::new(loaded.passport, loaded.writable, loaded.created),
             // Without storage the Passport lives for this run only.
-            None => Shared::new(unsaved_passport(), false),
+            None => Shared::new(unsaved_passport(), false, false),
         };
         Arc::new(Mutex::new(shared))
     }))
@@ -86,6 +94,8 @@ pub(crate) struct PassportState {
     pub(crate) editor: Option<Editor>,
     /// The larger view with every stamp.
     pub(crate) expanded: bool,
+    /// The collected stamp whose details the expanded view shows.
+    pub(crate) selected: Option<&'static str>,
     export: Option<Export>,
     /// When the fresh stamps on show in this window finish being pressed on.
     impressions_end: Option<f64>,
@@ -94,7 +104,11 @@ pub(crate) struct PassportState {
 impl Default for PassportState {
     /// A Passport of its own that is never saved, for tests and windows without storage.
     fn default() -> Self {
-        Self::with_shared(Arc::new(Mutex::new(Shared::new(unsaved_passport(), true))))
+        Self::with_shared(Arc::new(Mutex::new(Shared::new(
+            unsaved_passport(),
+            true,
+            false,
+        ))))
     }
 }
 
@@ -105,6 +119,7 @@ impl PassportState {
             seen: REVISION.load(Ordering::Relaxed),
             editor: None,
             expanded: false,
+            selected: None,
             export: None,
             impressions_end: None,
         }
@@ -125,7 +140,7 @@ impl AppState {
 
     /// The card as it stands, which is all the interface draws.
     pub(crate) fn passport_card(&self) -> Card {
-        self.shared_passport().passport.card()
+        self.shared_passport().passport.card(PRODUCTION_KEYS)
     }
 
     /// The card with the editor's unsaved changes, for its preview.
@@ -134,7 +149,12 @@ impl AppState {
         let mut passport = self.shared_passport().passport.clone();
         passport.set_display_name(editor.name.text.as_str(), 0);
         passport.set_appearance(editor.appearance, 0);
-        Some(passport.card())
+        Some(passport.card(PRODUCTION_KEYS))
+    }
+
+    /// Every catalogue stamp and whether this Passport holds it, for the collection view.
+    pub(crate) fn passport_collection(&self) -> Vec<(&'static StampDefinition, Collected)> {
+        self.shared_passport().passport.collection(PRODUCTION_KEYS)
     }
 
     /// Stamps still to be pressed on when they show.
@@ -169,36 +189,10 @@ impl AppState {
         true
     }
 
-    /// Awards the stamps this installation has earned, once a run, from the first regular window.
-    /// Reports whether any were new.
-    pub(super) fn award_passport_stamps(&mut self) -> bool {
-        static CHECKED: AtomicBool = AtomicBool::new(false);
-        if self.browser.private || CHECKED.swap(true, Ordering::Relaxed) {
-            return false;
-        }
-        self.award_passport_stamps_now()
-    }
-
-    fn award_passport_stamps_now(&mut self) -> bool {
-        let context = award::Context {
-            app_version: env!("CARGO_PKG_VERSION"),
-            now: elaris_core::passport::now(),
-        };
-        let mut earned = Vec::new();
-        let changed = self.change_passport(|passport| {
-            earned = passport.award_eligible(&context);
-            !earned.is_empty()
-        });
-        if changed {
-            self.shared_passport().fresh.extend(earned);
-        }
-        changed
-    }
-
     /// Notices other windows' changes, finished exports, and fresh stamps that have now been
     /// pressed on. Reports whether the window should redraw.
     pub(super) fn poll_passport(&mut self, clock: f64, tx: &mut Tx) -> bool {
-        let mut changed = self.award_passport_stamps();
+        let mut changed = false;
         let revision = REVISION.load(Ordering::Relaxed);
         changed |= std::mem::replace(&mut self.passport.seen, revision) != revision;
         changed |= self.finish_export(tx);
@@ -246,6 +240,12 @@ impl AppState {
 
     pub(crate) fn close_passport_view(&mut self) {
         self.passport.expanded = false;
+        self.passport.selected = None;
+    }
+
+    /// Shows a collected stamp's details in the expanded view, or hides them if already shown.
+    pub(crate) fn select_passport_stamp(&mut self, id: &'static str) {
+        self.passport.selected = (self.passport.selected != Some(id)).then_some(id);
     }
 
     pub(crate) fn open_passport_editor(&mut self) {
@@ -406,14 +406,6 @@ impl AppState {
         self.shared_passport().passport.clone()
     }
 
-    /// Awards eligible stamps as the first regular window of a run does.
-    pub(crate) fn award_passport_stamps_for_test(&mut self) -> bool {
-        if self.browser.private {
-            return false;
-        }
-        self.award_passport_stamps_now()
-    }
-
     /// Uses the Passport this window's storage read at launch, as the first window of a run does.
     pub(crate) fn load_passport_from_storage(&mut self) {
         let loaded = self
@@ -424,6 +416,7 @@ impl AppState {
         self.passport = PassportState::with_shared(Arc::new(Mutex::new(Shared::new(
             loaded.passport,
             loaded.writable,
+            loaded.created,
         ))));
     }
 

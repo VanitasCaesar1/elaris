@@ -770,44 +770,30 @@ const PASSPORT_PAPER: &str = "#fbf7ec";
 /// What an exported Passport image frames the card on.
 const PASSPORT_BACKDROP: &str = "#17181d";
 
-/// Each Passport palette: the artwork's gradient from its top-left corner, the card's lettering,
-/// and the ink its stamps are pressed in.
-const PASSPORT_PALETTES: [(Palette, [&str; 3], &str, &str); 6] = [
+/// Each Passport palette: the artwork's gradient from its top-left corner and the card's lettering.
+/// Stamps keep their own ink.
+const PASSPORT_PALETTES: [(Palette, [&str; 3], &str); 6] = [
     (
         Palette::Lagoon,
         ["#45c9b8", "#86e1d1", "#bdf7cb"],
         "#0f7d66",
-        "#6262e8",
     ),
-    (
-        Palette::Dusk,
-        ["#8a7cf0", "#c69be6", "#ffcdb0"],
-        "#5a3fb2",
-        "#c9577d",
-    ),
-    (
-        Palette::Ember,
-        ["#ff8a5c", "#ffb46e", "#ffe4a1"],
-        "#b3441d",
-        "#4f5bd5",
-    ),
+    (Palette::Dusk, ["#8a7cf0", "#c69be6", "#ffcdb0"], "#5a3fb2"),
+    (Palette::Ember, ["#ff8a5c", "#ffb46e", "#ffe4a1"], "#b3441d"),
     (
         Palette::Glacier,
         ["#5f9ef8", "#94c6fc", "#d9eeff"],
         "#2a4fc4",
-        "#d9705f",
     ),
     (
         Palette::Meadow,
         ["#86c95a", "#c0e47c", "#f2f5b4"],
         "#3c7a22",
-        "#c25e3a",
     ),
     (
         Palette::Nocturne,
         ["#28337a", "#4d4ac6", "#a194f2"],
         "#2b2e7a",
-        "#b9832a",
     ),
 ];
 
@@ -818,12 +804,11 @@ pub(crate) struct PassportStyle {
     pub(crate) backdrop: Color,
     pub(crate) art: [Color; 3],
     pub(crate) ink: Color,
-    pub(crate) stamp: Color,
 }
 
 pub(crate) fn passport_style(palette: Palette) -> PassportStyle {
     let color = |value: &str| rune::color::hex(value).expect("Passport colours are valid hex");
-    let (_, art, ink, stamp) = PASSPORT_PALETTES
+    let (_, art, ink) = PASSPORT_PALETTES
         .iter()
         .find(|(candidate, ..)| *candidate == palette)
         .expect("every palette has colours");
@@ -832,7 +817,6 @@ pub(crate) fn passport_style(palette: Palette) -> PassportStyle {
         backdrop: color(PASSPORT_BACKDROP),
         art: art.map(color),
         ink: color(ink),
-        stamp: color(stamp),
     }
 }
 

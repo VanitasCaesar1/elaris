@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::storage::{Paths, Storage};
+use elaris_core::passport::stamps::THE_ORBIT;
 use elaris_core::passport::{Artwork, DEFAULT_NAME, Palette, Passport, PassportId};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -158,7 +159,6 @@ fn a_passport_from_a_newer_elaris_is_left_untouched() {
     assert!(!state.passport_editable());
     state.open_passport_editor();
     assert!(state.passport.editor.is_none());
-    assert!(!state.award_passport_stamps_for_test());
     quit(state);
     assert_eq!(std::fs::read_to_string(profile.file()).unwrap(), text);
 }
@@ -173,7 +173,6 @@ fn private_windows_neither_change_the_passport_nor_earn_stamps() {
     assert!(!private.passport_editable());
     private.open_passport_editor();
     assert!(private.passport.editor.is_none());
-    assert!(!private.award_passport_stamps_for_test());
     private.save_passport_editor();
     assert_eq!(regular.passport_snapshot(), before);
 
@@ -182,24 +181,66 @@ fn private_windows_neither_change_the_passport_nor_earn_stamps() {
 }
 
 #[test]
-fn regular_windows_award_eligible_stamps_once_and_share_them() {
-    let mut first = AppState::new(None);
-    let mut second = AppState::new(None);
-    second.share_passport_with(&first);
-    let alpha = env!("CARGO_PKG_VERSION").contains("-alpha");
+fn the_orbit_is_pressed_on_only_when_the_passport_is_new() {
+    let profile = Profile::new();
+    let first = profile.launch();
+    assert_eq!(first.fresh_stamps(), [THE_ORBIT], "new this launch");
+    let card = first.passport_card();
+    let drawn: Vec<&str> = card
+        .stamps
+        .iter()
+        .map(|stamp| stamp.definition.id)
+        .collect();
+    assert_eq!(drawn, [THE_ORBIT], "the only stamp a new Passport has");
+    quit(first);
 
-    assert_eq!(first.award_passport_stamps_for_test(), alpha);
-    assert!(!first.award_passport_stamps_for_test(), "idempotent");
-    assert!(!second.award_passport_stamps_for_test());
-    let stamps = second.passport_snapshot();
-    assert_eq!(stamps.has_stamp("first-light"), alpha);
-    assert_eq!(stamps.stamps().len(), usize::from(alpha));
-    for restricted in ["founding-100", "early-supporter", "contributor"] {
-        assert!(!stamps.has_stamp(restricted));
-    }
-    if alpha {
-        assert_eq!(first.fresh_stamps(), ["first-light"]);
-    }
+    let second = profile.launch();
+    assert!(
+        second.fresh_stamps().is_empty(),
+        "not replayed on later launches"
+    );
+    assert_eq!(second.passport_card().stamps.len(), 1);
+    quit(second);
+}
+
+#[test]
+fn exclusive_stamps_in_the_file_never_reach_the_card() {
+    let profile = Profile::new();
+    let first = profile.launch();
+    quit(first);
+    let mut text: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(profile.file()).unwrap()).unwrap();
+    text["stamps"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({ "id": "founding_100", "awarded": 1 }));
+    std::fs::write(profile.file(), text.to_string()).unwrap();
+
+    let state = profile.launch();
+    let drawn: Vec<&str> = state
+        .passport_card()
+        .stamps
+        .iter()
+        .map(|stamp| stamp.definition.id)
+        .collect();
+    assert_eq!(drawn, [THE_ORBIT]);
+    quit(state);
+}
+
+#[test]
+fn selecting_a_collected_stamp_toggles_its_details() {
+    let mut state = AppState::new(None);
+    state.open_passport_view();
+    state.select_passport_stamp(THE_ORBIT);
+    assert_eq!(state.passport.selected, Some(THE_ORBIT));
+    state.select_passport_stamp(THE_ORBIT);
+    assert_eq!(state.passport.selected, None);
+    state.select_passport_stamp(THE_ORBIT);
+    state.close_passport_view();
+    assert_eq!(
+        state.passport.selected, None,
+        "closing forgets the selection"
+    );
 }
 
 #[test]

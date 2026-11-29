@@ -10,7 +10,8 @@ use elaris_core::passport::card::Card;
 use elaris_core::passport::stamps::{CATALOGUE, StampDefinition};
 use elaris_core::passport::{Artwork, Palette};
 use rune::{
-    Beat, Color, Easing, El, Image, ImageCache, Pixels, Sequence, TextStyle, col, el, row, text,
+    Beat, Color, Easing, El, Image, ImageCache, Pixels, Sequence, SurfaceFit, TextStyle, col, el,
+    row, text,
 };
 
 use crate::ui::theme::{PassportStyle, passport_style};
@@ -27,11 +28,9 @@ const ART_FOOT_CORNER: f32 = 10.0;
 const HORIZON_CORNER: f32 = 16.0;
 const NAME_GAP: f32 = 22.0;
 const DESIGNATION_GAP: f32 = 6.0;
-const STAMP: f32 = 72.0;
+const STAMP: f32 = 84.0;
 /// How far each stamp tucks under the one before, as stamps pressed by hand overlap.
-const STAMP_OVERLAP: f32 = 10.0;
-/// Each featured stamp's resting tilt, in radians, so they look pressed rather than placed.
-const STAMP_TILT: [f32; 3] = [-0.10, 0.07, -0.04];
+const STAMP_OVERLAP: f32 = 22.0;
 const FOOTER_GAP: f32 = 14.0;
 const PILL_HEIGHT: f32 = 24.0;
 const PILL_CORNER: f32 = 6.0;
@@ -181,9 +180,13 @@ fn stamps(card: &Card, style: &PassportStyle, k: f32, fresh: &[&str]) -> El {
     let mut stamps = row().key("passport-stamps").h(size).w_full().center_y();
     for (index, held) in card.featured().iter().enumerate() {
         let definition = held.definition;
-        let mut stamp = stamp(definition, style.stamp, size)
-            .rotate(STAMP_TILT[index % STAMP_TILT.len()])
-            .offset(-STAMP_OVERLAP * k * index as f32, 0.0);
+        let placement = held.placement;
+        let mut stamp = stamp(definition, size, None)
+            .rotate(placement.rotate)
+            .offset(
+                (placement.dx - STAMP_OVERLAP * index as f32) * k,
+                placement.dy * k,
+            );
         if let Some(order) = landing.iter().position(|id| *id == definition.id) {
             stamp = stamp.sequence(
                 Sequence::new(IMPRESSION)
@@ -203,14 +206,19 @@ fn stamps(card: &Card, style: &PassportStyle, k: f32, fresh: &[&str]) -> El {
     stamps
 }
 
-/// One stamp in `ink`, `size` points across.
-pub(crate) fn stamp(definition: &StampDefinition, ink: Color, size: f32) -> El {
-    el().key(format!("passport-stamp-{}", definition.id))
+/// One stamp, `size` points across, in its own ink; `muted` draws it as a faint silhouette in that
+/// colour instead, for stamps not collected.
+pub(crate) fn stamp(definition: &StampDefinition, size: f32, muted: Option<Color>) -> El {
+    let stamp = el()
+        .key(format!("passport-stamp-{}", definition.id))
         .size(size, size)
-        .pixels(stamp_pixels(definition))
-        .pixels_tint(ink.alpha(0.92))
+        .pixels_fit(stamp_pixels(definition), SurfaceFit::Fit)
         .role("img")
-        .label(definition.name)
+        .label(definition.name);
+    match muted {
+        Some(color) => stamp.pixels_tint(color),
+        None => stamp,
+    }
 }
 
 fn footer(card: &Card, ink: Color, k: f32) -> El {
@@ -258,11 +266,12 @@ const HATCH: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="32" heigh
 
 fn hatch_pixels() -> &'static Pixels {
     static HATCH_IMAGE: OnceLock<Image> = OnceLock::new();
-    HATCH_IMAGE.get_or_init(|| load(HATCH)).pixels()
+    HATCH_IMAGE.get_or_init(|| load(HATCH.as_bytes())).pixels()
 }
 
 fn stamp_pixels(definition: &StampDefinition) -> &'static Pixels {
     static STAMPS: OnceLock<Vec<Image>> = OnceLock::new();
+    // Decoded once, on first use; the renderer keeps prefiltered mips for smooth scaling.
     let images = STAMPS.get_or_init(|| CATALOGUE.iter().map(|stamp| load(stamp.artwork)).collect());
     let index = CATALOGUE
         .iter()
@@ -271,9 +280,9 @@ fn stamp_pixels(definition: &StampDefinition) -> &'static Pixels {
     images[index].pixels()
 }
 
-fn load(svg: &str) -> Image {
+fn load(bytes: &[u8]) -> Image {
     let cache = ImageCache::new(Arc::new(|| {}));
-    let image = cache.load(svg.as_bytes().to_vec());
+    let image = cache.load(bytes.to_vec());
     image.wait().expect("bundled Passport artwork must decode");
     image
 }
