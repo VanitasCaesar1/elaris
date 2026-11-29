@@ -105,7 +105,11 @@ pub(crate) fn view(
                 theme::ICON_BUTTON_RADIUS,
             )
         }
-        Group::Tabs => ("tabs-hover".into(), Some("tabs-scroll"), theme::ROW_RADIUS),
+        Group::Tabs => (
+            "tabs-hover".into(),
+            Some("tabs-scroll"),
+            state.page_radius(),
+        ),
         Group::Favourites => (
             "favourite-hover".into(),
             Some("sidebar"),

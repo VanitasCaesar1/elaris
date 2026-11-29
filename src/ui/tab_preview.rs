@@ -13,7 +13,6 @@ use elaris_core::internal::{InternalPage, InternalRoute};
 
 const WIDTH: f32 = 266.0;
 const MIN_WIDTH: f32 = 250.0;
-const CORNER: f32 = 14.0;
 const LABELS: f32 = 34.0;
 const PADDING: f32 = space::S2;
 const EDGE: f32 = space::S3;
@@ -181,7 +180,7 @@ pub(super) fn view(
                 el().key("tab-preview")
                     .absolute(x, y)
                     .w(width)
-                    .radius(CORNER)
+                    .radius(state.page_radius())
                     .continuous_corners()
                     .fill(theme.overlay_panel)
                     .border(1.0, theme.overlay_border)
