@@ -61,22 +61,6 @@ impl super::AppState {
         }
     }
 
-    /// Applies the font field: an empty field restores the bundled font.
-    pub(crate) fn apply_font_input(&mut self) {
-        let typed = self.font_input.text.trim();
-        let font = if typed.is_empty() {
-            elaris_core::settings::DEFAULT_FONT
-        } else {
-            typed
-        }
-        .to_owned();
-        self.font_input = rune::TextEdit::default();
-        if self.settings.font != font {
-            self.settings.font = font.clone();
-            self.save_setting(SettingsChange::Font(font));
-        }
-    }
-
     /// Gives the interface the font settings name, once per change.
     pub(crate) fn sync_font(&mut self, tx: &mut rune::Tx) -> bool {
         if self.applied_font.as_deref() == Some(self.settings.font.as_str()) {

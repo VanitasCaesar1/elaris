@@ -58,8 +58,6 @@ pub(crate) struct AppState {
     pub(crate) tab_switcher: Option<crate::ui::tab_switcher::Switcher>,
     /// The active tab's find input. Each tab separately remembers its last query.
     pub(crate) find_input: TextEdit,
-    /// The Appearance settings' font field, before it is applied.
-    pub(crate) font_input: TextEdit,
     /// The font family the interface was last given, so a change applies once.
     pub(crate) applied_font: Option<String>,
     /// The tab whose query currently backs the floating bar.

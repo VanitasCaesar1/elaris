@@ -350,7 +350,7 @@ fn private_site_controls_use_the_view_without_changing_saved_site_settings() {
 }
 
 #[test]
-fn the_font_field_names_the_interface_font_and_empty_restores_inter() {
+fn the_interface_font_is_applied_once_per_change() {
     let mut runtime = rune::Runtime::new(
         AppState::new(Some("example.com")),
         crate::ui::view,
@@ -359,18 +359,6 @@ fn the_font_field_names_the_interface_font_and_empty_restores_inter() {
     );
     assert!(runtime.update_if(|state, tx| state.sync_font(tx)));
     assert!(!runtime.update_if(|state, tx| state.sync_font(tx)));
-
-    runtime.update(|state, _| {
-        state.font_input.replace_text("  IBM Plex Sans ".to_owned());
-        state.apply_font_input();
-    });
-    assert_eq!(runtime.state.settings.font, "IBM Plex Sans");
-    assert!(runtime.state.font_input.text.is_empty());
+    runtime.update(|state, _| state.settings.font = "IBM Plex Sans".to_owned());
     assert!(runtime.update_if(|state, tx| state.sync_font(tx)));
-
-    runtime.update(|state, _| state.apply_font_input());
-    assert_eq!(
-        runtime.state.settings.font,
-        elaris_core::settings::DEFAULT_FONT
-    );
 }

@@ -3,8 +3,8 @@
 //! Look & layout: theme, tabs, accent, glass, Split View, and performance: Memory Saver and motion.
 
 use rune::tok::type_;
-use rune::{Drag, El, Key, Phase, col, el, row, text, text_input};
-use rune_kit::{Button, SegmentedControl};
+use rune::{Drag, El, Phase, col, el, row, text};
+use rune_kit::SegmentedControl;
 
 use crate::app::AppState;
 use crate::ui::components::widgets::{setting, setting_icon, switch_kit};
@@ -235,58 +235,8 @@ fn appearance(cx: &mut PageContext) -> El {
             "Choose the colour used for interactive emphasis.",
             accent_color_control(state.settings.accent_color, cx.theme),
         ),
-        setting(
-            cx,
-            "Interface font",
-            "Name an installed font family for the browser's own text. Leave it empty for Inter.",
-            font_control(cx),
-        ),
     ]);
     section("Appearance", cx.theme, rows)
-}
-
-/// A font family field that applies on Enter or Apply.
-fn font_control(cx: &PageContext) -> El {
-    let theme = cx.theme;
-    let field = text_input(&cx.state.font_input, type_::BODY)
-        .key("interface-font")
-        .single_line()
-        .grow(1.0)
-        .min_w(0.0)
-        .color(theme.text)
-        .caret(theme.text, theme.selection)
-        .no_focus_ring()
-        .placeholder(cx.state.settings.font.clone(), theme.text_muted)
-        .label("Interface font")
-        .on_edit(|state: &mut AppState| &mut state.font_input)
-        .on_input_key(|state: &mut AppState, event, _| {
-            if event.key == Key::Enter {
-                state.apply_font_input();
-                true
-            } else {
-                false
-            }
-        });
-    let field = row()
-        .grow(1.0)
-        .min_w(0.0)
-        .h(theme::FIELD_HEIGHT)
-        .center_y()
-        .px(theme::FIELD_PADDING)
-        .radius(theme::FIELD_RADIUS)
-        .fill(theme.address_field)
-        .border(1.0, theme.control_border)
-        .focus_within_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)
-        .child(field);
-    let apply = Button::new("Apply")
-        .on_press(|state: &mut AppState| state.apply_font_input())
-        .build(&cx.kit);
-    row()
-        .w(theme::PAGE_CONTROL_WIDTH)
-        .gap(rune::tok::space::S2)
-        .center_y()
-        .child(field)
-        .child(apply)
 }
 
 fn glass(cx: &mut PageContext) -> El {
