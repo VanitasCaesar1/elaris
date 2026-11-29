@@ -600,9 +600,8 @@ pub(crate) const OMNIBOX_PANEL_RADIUS: f32 = radius::LG + space::S1;
 pub(crate) const OMNIBOX_MAX_HEIGHT: f32 = 500.0;
 /// Gap above the omnibox panel, which is anchored to the top of the window.
 pub(crate) const OMNIBOX_TOP_OFFSET: f32 = 96.0;
-/// The Passport card's layers shifting, its sheen sliding and its shadow deepening under the
-/// pointer.
-pub(crate) const PASSPORT_TILT_MOTION: Spring = Spring::new(0.3, 0.0);
+/// The light on a hovered Passport following the pointer.
+pub(crate) const PASSPORT_LIGHT_MOTION: Spring = Spring::new(0.3, 0.0);
 /// The reflective band across a hovered Passport: a faint iridescent edge either side of a white
 /// highlight, as foil catches light. Hex colours with the alpha each stop draws at.
 pub(crate) const PASSPORT_SHEEN: [(f32, &str, f32); 5] = [
@@ -614,8 +613,6 @@ pub(crate) const PASSPORT_SHEEN: [(f32, &str, f32); 5] = [
 ];
 /// The spot of light under the pointer on a hovered Passport.
 pub(crate) const PASSPORT_GLINT_ALPHA: f32 = 0.22;
-/// The shadow a hovered Passport casts as it lifts: offset, blur and alpha.
-pub(crate) const PASSPORT_SHADOW: (f32, f32, f32) = (14.0, 36.0, 0.38);
 
 pub(crate) const OMNIBOX_MOTION: Spring = Spring::new(0.24, 0.0);
 pub(crate) const OMNIBOX_LABEL_HEIGHT: f32 = 22.0;

@@ -80,28 +80,9 @@ pub(crate) fn corner(width: f32) -> f32 {
     CORNER * width / BASE_WIDTH
 }
 
-/// The card's parts, from the back to the front, which a hover can shift by different depths.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Layer {
-    Art,
-    Title,
-    Stamps,
-    Footer,
-}
-
 /// The card at `width` points, with the few stamps it has room for. Stamps in `fresh` are pressed on
 /// as it shows.
 pub(crate) fn card(card: &Card, width: f32, fresh: &[&str]) -> El {
-    layered(card, width, fresh, |_, part| part)
-}
-
-/// [`card`] with each [`Layer`] passed through `layer`, which may bind it to a hover.
-pub(crate) fn layered(
-    card: &Card,
-    width: f32,
-    fresh: &[&str],
-    layer: impl Fn(Layer, El) -> El,
-) -> El {
     let k = width / BASE_WIDTH;
     let style = passport_style(card.appearance.palette);
     let ink = style.ink;
@@ -114,14 +95,11 @@ pub(crate) fn layered(
         .continuous_corners()
         .role("img")
         .label(description(card))
-        .child(layer(
-            Layer::Art,
-            artwork(&style, card.appearance.artwork, k),
-        ))
-        .child(layer(Layer::Title, title(card, ink, k)))
+        .child(artwork(&style, card.appearance.artwork, k))
+        .child(title(card, ink, k))
         .child(el().grow(1.0))
-        .child(layer(Layer::Stamps, stamps(card, k, fresh)))
-        .child(layer(Layer::Footer, footer(card, ink, k)).mt(FOOTER_GAP * k))
+        .child(stamps(card, k, fresh))
+        .child(footer(card, ink, k).mt(FOOTER_GAP * k))
 }
 
 fn title(card: &Card, ink: Color, k: f32) -> El {

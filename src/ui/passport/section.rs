@@ -7,7 +7,7 @@ use rune::tok::{space, type_};
 use rune::{El, col, el, row, text};
 use rune_kit::{Button, ButtonVariant};
 
-use super::{MATCHED_CARD, card, editor, share, tilt};
+use super::{MATCHED_CARD, card, editor, light, share};
 use crate::app::AppState;
 use crate::ui::components::widgets;
 use crate::ui::internal::PageContext;
@@ -79,7 +79,13 @@ fn preview(cx: &PageContext, card: &Card, fresh: &[&'static str]) -> El {
     if cx.state.passport.sharing {
         return el().size(CARD_WIDTH, CARD_WIDTH * card::ASPECT);
     }
-    tilt::tilting(&cx.state.passport.tilt, card, CARD_WIDTH, fresh, share).matched(MATCHED_CARD)
+    light::lit(
+        &cx.state.passport.light,
+        card::card(card, CARD_WIDTH, fresh),
+        CARD_WIDTH,
+    )
+    .on_press(share)
+    .matched(MATCHED_CARD)
 }
 
 /// What the card records, as label and value rows divided by hairlines.

@@ -5,11 +5,11 @@
 pub(crate) mod card;
 mod editor;
 pub(crate) mod export;
+mod light;
 mod section;
 mod share;
-mod tilt;
 
-pub(crate) use tilt::Tilt;
+pub(crate) use light::Light;
 
 pub(crate) use card::impression_seconds;
 pub(crate) use section::section;

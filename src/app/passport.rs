@@ -90,8 +90,8 @@ pub(crate) struct PassportState {
     pub(crate) editor: Option<Editor>,
     /// The larger card in the share dialog.
     pub(crate) sharing: bool,
-    /// The About page card's hover tilt.
-    pub(crate) tilt: crate::ui::passport::Tilt,
+    /// The light on the About page card, following the pointer.
+    pub(crate) light: crate::ui::passport::Light,
     next_anniversary_check: f64,
     export: Option<Export>,
     /// When the fresh stamps on show in this window finish being pressed on.
@@ -116,7 +116,7 @@ impl PassportState {
             seen: REVISION.load(Ordering::Relaxed),
             editor: None,
             sharing: false,
-            tilt: Default::default(),
+            light: Default::default(),
             next_anniversary_check: 0.0,
             export: None,
             impressions_end: None,
@@ -264,7 +264,7 @@ impl AppState {
     pub(crate) fn open_passport_share(&mut self) {
         self.passport.editor = None;
         self.passport.sharing = true;
-        self.passport.tilt.rest();
+        self.passport.light.rest();
     }
 
     pub(crate) fn close_passport_share(&mut self) {
