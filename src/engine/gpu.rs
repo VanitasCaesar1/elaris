@@ -15,8 +15,6 @@
 //! then tells the engine it has read it. Ladybird paints into a store again only after that.
 
 use std::sync::Arc;
-#[cfg(target_os = "linux")]
-use std::sync::atomic::AtomicBool;
 use std::sync::atomic::{AtomicU64, Ordering};
 #[cfg(target_os = "linux")]
 use std::sync::{Mutex, OnceLock};
@@ -114,18 +112,35 @@ struct Linux {
     buffers: Mutex<std::collections::HashMap<BufferKey, Arc<DmabufBuffer>>>,
 }
 
-/// Tracks which renderer has finished with each Linux dmabuf frame.
+/// Tracks which renderer has finished with each Linux dmabuf frame. A frame is done with once
+/// every renderer it went to has finished it, whichever renderer shows the page now: a frame
+/// Rune drew while a subsurface buffer was still being made must not wait for Wayland, which
+/// never saw it.
 #[cfg(target_os = "linux")]
 #[derive(Default)]
 pub(super) struct Completion {
     completed: AtomicU64,
-    rune: AtomicU64,
-    wayland: AtomicU64,
-    last_rune: AtomicU64,
-    last_wayland: AtomicU64,
-    /// The frame shown by both renderers while a layer changes hands.
-    handoff: AtomicU64,
-    hosted: AtomicBool,
+    rune: Renderer,
+    wayland: Renderer,
+}
+
+/// The newest frame a renderer was given, and the newest it has finished with.
+#[cfg(target_os = "linux")]
+#[derive(Default)]
+struct Renderer {
+    submitted: AtomicU64,
+    finished: AtomicU64,
+}
+
+#[cfg(target_os = "linux")]
+impl Renderer {
+    /// The newest frame this renderer still holds back, if it holds any, and the newest it was
+    /// given. `finished` is read first, so a frame submitted meanwhile is never taken as done.
+    fn state(&self) -> (Option<u64>, u64) {
+        let finished = self.finished.load(Ordering::Acquire);
+        let submitted = self.submitted.load(Ordering::Acquire);
+        ((finished < submitted).then_some(finished), submitted)
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -135,66 +150,32 @@ impl Completion {
     }
 
     pub(super) fn rune_submitted(&self, serial: u64) {
-        self.last_rune.fetch_max(serial, Ordering::AcqRel);
+        self.rune.submitted.fetch_max(serial, Ordering::AcqRel);
     }
 
     pub(super) fn wayland_submitted(&self, serial: u64) {
-        self.last_wayland.fetch_max(serial, Ordering::AcqRel);
+        self.wayland.submitted.fetch_max(serial, Ordering::AcqRel);
     }
 
     pub(super) fn rune_finished(&self, serial: u64) {
-        self.rune.fetch_max(serial, Ordering::AcqRel);
+        self.rune.finished.fetch_max(serial, Ordering::AcqRel);
         self.advance();
     }
 
     pub(super) fn wayland_finished(&self, serial: u64) {
-        self.wayland.fetch_max(serial, Ordering::AcqRel);
-        self.advance();
-    }
-
-    fn set_hosted(&self, hosted: bool) {
-        if self.hosted.load(Ordering::Acquire) == hosted {
-            return;
-        }
-        let handoff = self
-            .last_rune
-            .load(Ordering::Acquire)
-            .max(self.last_wayland.load(Ordering::Acquire));
-        self.handoff.store(handoff, Ordering::Release);
-        self.hosted.store(hosted, Ordering::Release);
+        self.wayland.finished.fetch_max(serial, Ordering::AcqRel);
         self.advance();
     }
 
     fn advance(&self) {
-        loop {
-            let completed = self.completed.load(Ordering::Acquire);
-            let handoff = self.handoff.load(Ordering::Acquire);
-            let next = if handoff > completed {
-                self.rune
-                    .load(Ordering::Acquire)
-                    .min(self.wayland.load(Ordering::Acquire))
-                    .min(handoff)
-            } else if self.hosted.load(Ordering::Acquire) {
-                self.wayland.load(Ordering::Acquire)
-            } else {
-                self.rune.load(Ordering::Acquire)
-            };
-
-            if next > completed {
-                self.completed.fetch_max(next, Ordering::AcqRel);
-                continue;
-            }
-            if handoff != 0
-                && completed >= handoff
-                && self
-                    .handoff
-                    .compare_exchange(handoff, 0, Ordering::AcqRel, Ordering::Acquire)
-                    .is_ok()
-            {
-                continue;
-            }
-            break;
-        }
+        let (rune_held, rune_newest) = self.rune.state();
+        let (wayland_held, wayland_newest) = self.wayland.state();
+        let done = match (rune_held, wayland_held) {
+            (Some(rune), Some(wayland)) => rune.min(wayland),
+            (Some(held), None) | (None, Some(held)) => held,
+            (None, None) => rune_newest.max(wayland_newest),
+        };
+        self.completed.fetch_max(done, Ordering::AcqRel);
     }
 }
 
@@ -290,7 +271,6 @@ impl GpuSurface {
     pub(super) fn set_hosted(&self, hosted: bool) {
         let page = (hosted && self.can_host()).then(|| self.page()).flatten();
         let handle = page.as_ref().and_then(super::wayland::PageSurface::handle);
-        self.linux.completion.set_hosted(handle.is_some());
         if handle.is_none()
             && let Some(Some(page)) = self.linux.page.get()
         {
@@ -460,9 +440,7 @@ mod completion_tests {
     #[test]
     fn switching_from_a_layer_waits_for_both_renderers() {
         let completion = Completion::default();
-        completion.set_hosted(true);
         completion.wayland_submitted(7);
-        completion.set_hosted(false);
         completion.rune_submitted(7);
         completion.rune_finished(7);
         assert_eq!(completion.completed(), 0);
@@ -483,12 +461,30 @@ mod completion_tests {
         assert_eq!(completion.completed(), 4);
 
         completion.rune_submitted(5);
-        completion.set_hosted(true);
         completion.wayland_submitted(5);
         completion.wayland_finished(5);
         assert_eq!(completion.completed(), 4);
         completion.rune_finished(5);
         assert_eq!(completion.completed(), 5);
+    }
+
+    /// While a subsurface buffer is being made, Rune draws the page's frames; Wayland never sees
+    /// them, so it must not hold them back.
+    #[test]
+    fn frames_rune_drew_alone_complete_without_wayland() {
+        let completion = Completion::default();
+        for serial in 1..=3 {
+            completion.rune_submitted(serial);
+            completion.rune_finished(serial);
+            assert_eq!(completion.completed(), serial);
+        }
+
+        completion.wayland_submitted(4);
+        completion.wayland_finished(3);
+        assert_eq!(completion.completed(), 3);
+        completion.wayland_submitted(5);
+        completion.wayland_finished(4);
+        assert_eq!(completion.completed(), 4);
     }
 }
 
