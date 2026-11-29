@@ -113,7 +113,7 @@ mod tests {
         let image =
             rune::ClipboardImage::from_rgba(rendered.width, rendered.height, &rendered.rgba)
                 .expect("the exported card fits the clipboard image format");
-        let clipboard = rune::clipboard::MemoryClipboard::default();
+        let clipboard = rune::clipboard::memory();
         clipboard.set_content(rune::ClipboardContent::default().with_image(image));
         assert!(clipboard.content().is_some());
         if let Some(path) = std::env::var_os("ELARIS_PASSPORT_EXPORT") {
