@@ -152,6 +152,8 @@ struct Held {
     buffers: HashMap<BufferKey, u64>,
     /// The newest frame attached.
     newest: u64,
+    /// The buffer attached last, while the surface shows it.
+    current: Option<(BufferKey, WlBuffer)>,
 }
 
 /// What the page's buffers report to: shared by the surface and the buffers' events.
@@ -222,9 +224,14 @@ impl PageSurface {
         }
         let pointer = NonNull::new(self.surface.id().as_ptr().cast::<c_void>())?;
         let keep: Arc<dyn std::any::Any + Send + Sync> = self.clone();
+        let this = Arc::downgrade(self);
         // SAFETY: the pointer is this surface's live `wl_surface` proxy, on the windows'
         // connection, and `keep` keeps it alive.
-        let handle = unsafe { WaylandSurface::new(pointer, keep) };
+        let handle = unsafe { WaylandSurface::new(pointer, keep) }.on_resize(move || {
+            if let Some(this) = this.upgrade() {
+                this.reattach();
+            }
+        });
         Some(self.shown.get_or_init(|| handle).clone())
     }
 
@@ -258,19 +265,20 @@ impl PageSurface {
             Made::Failed => return Presented::Failed,
             Made::Ready(wl_buffer) => wl_buffer,
         };
-        {
-            let mut held = self
-                .page
-                .held
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            held.buffers.insert(frame.key, frame.serial);
-            held.newest = frame.serial;
-        }
+        // Held until the commit, so `reattach` can't attach between this attach and its commit.
+        let mut held = self
+            .page
+            .held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        held.buffers.insert(frame.key, frame.serial);
+        held.newest = frame.serial;
+        held.current = Some((frame.key, wl_buffer.clone()));
         let (width, height) = (frame.width as i32, frame.height as i32);
         self.surface.attach(Some(wl_buffer), 0, 0);
         self.surface.damage_buffer(0, 0, width, height);
         self.surface.commit();
+        drop(held);
         drop(made);
         if presenter.conn.flush().is_err() {
             return Presented::Failed;
@@ -280,10 +288,34 @@ impl PageSurface {
 
     /// Shows nothing, so the compositor lets go of the buffer on show: the frames go to Rune now.
     pub(super) fn detach(&self) {
+        let mut held = self
+            .page
+            .held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        held.current = None;
         self.surface.attach(None, 0, 0);
         self.surface.commit();
+        drop(held);
         if let Some(presenter) = PRESENTER.get().and_then(Option::as_ref) {
             let _ = presenter.conn.flush();
+        }
+    }
+
+    /// Attaches the buffer on screen again, uncommitted, so the size Rune just gave the surface
+    /// takes effect with Rune's commit (`WaylandSurface::on_resize`). The compositor holds the
+    /// buffer already, so it releases nothing.
+    fn reattach(&self) {
+        let held = self
+            .page
+            .held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some((key, wl_buffer)) = &held.current
+            && held.buffers.contains_key(key)
+        {
+            self.surface.attach(Some(wl_buffer), 0, 0);
+            self.surface.damage_buffer(0, 0, i32::MAX, i32::MAX);
         }
     }
 
