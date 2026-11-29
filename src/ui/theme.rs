@@ -676,10 +676,8 @@ pub(crate) const TOAST_SHADOW_BLUR: f32 = 14.0;
 /// Shadow under the hidden sidebar while it floats over the page.
 pub(crate) const SIDEBAR_PEEK_SHADOW_Y: f32 = 0.0;
 pub(crate) const SIDEBAR_PEEK_SHADOW_BLUR: f32 = 18.0;
-/// The floating sidebar's gap from the window's edges, and its corners, concentric with the
-/// rows inside it.
+/// The floating sidebar's gap from the window's edges.
 pub(crate) const SIDEBAR_PEEK_INSET: f32 = VIEWPORT_INSET;
-pub(crate) const SIDEBAR_PEEK_RADIUS: f32 = ROW_RADIUS + SIDEBAR_PADDING;
 /// How strongly the floating sidebar blurs the page behind it, and how opaque its tint is.
 pub(crate) const SIDEBAR_PEEK_BLUR: f32 = 30.0;
 pub(crate) const SIDEBAR_PEEK_TINT_ALPHA: f32 = 1.0;
