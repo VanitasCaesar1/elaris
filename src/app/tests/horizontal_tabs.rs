@@ -639,6 +639,9 @@ fn omnibox_selection_slides_between_hovered_results() {
     let mut window = runtime(state, 960.0);
     window.update(|state, _| state.open_omnibox(crate::omnibox::Mode::New));
     settle(&mut window);
+    let [x, y] = center(rect(&window, "omnibox-result-0"));
+    window.pointer_move(x, y);
+    settle(&mut window);
     let from = rect(&window, "omnibox-result-highlight")[1];
     let second = rect(&window, "omnibox-result-1");
     let [x, y] = center(second);

@@ -67,9 +67,7 @@ pub(crate) fn setup_headless(state: &mut AppState, waker: rune::Waker) {
 
 /// A query was submitted from the focused omnibox.
 pub(crate) fn submit_omnibox(state: &mut AppState, tx: &mut Tx) {
-    if !state.omnibox.open
-        || (state.omnibox.input.text.trim().is_empty() && !state.omnibox.selection_moved)
-    {
+    if !state.omnibox.open || !state.omnibox.armed() {
         return;
     }
     let suggestions = state.suggestions();

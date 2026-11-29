@@ -102,6 +102,12 @@ impl State {
         self.search_engine_menu_open = false;
     }
 
+    /// Whether Enter opens the selected result: once something is typed or the selection moved.
+    /// An empty field's first result only suggests, so the highlight waits for this too.
+    pub(crate) fn armed(&self) -> bool {
+        !self.input.text.trim().is_empty() || self.selection_moved
+    }
+
     pub(crate) fn move_selection(&mut self, count: usize, direction: isize) {
         if count == 0 {
             self.selected = 0;
