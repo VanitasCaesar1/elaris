@@ -163,9 +163,15 @@ pub(crate) fn for_settings(settings: &Settings, system_dark: bool) -> Theme {
     theme
 }
 
+/// Whether the interface draws glass. Only macOS has a system material to show through, so Linux
+/// stays opaque whatever the setting says.
+pub(crate) fn glass(settings: &Settings) -> bool {
+    cfg!(elaris_ui = "macos") && settings.glass_enabled
+}
+
 /// How much of the window's tint covers the glass behind it.
 pub(crate) fn window_alpha(settings: &Settings) -> f32 {
-    if !settings.glass_enabled {
+    if !glass(settings) {
         return 1.0;
     }
     let tint = f32::from(settings.tint_opacity.min(100)) / 100.0;
@@ -179,9 +185,7 @@ pub(crate) fn window_alpha(settings: &Settings) -> f32 {
 /// Whether a frosted layer thickens Liquid Glass as the tint rises, so the glass blurs more the
 /// more opaque it gets.
 pub(crate) fn frosts(settings: &Settings) -> bool {
-    cfg!(elaris_ui = "macos")
-        && settings.glass_enabled
-        && settings.glass_style == GlassStyle::Liquid
+    glass(settings) && settings.glass_style == GlassStyle::Liquid
 }
 
 pub(crate) fn background_color(color: BackgroundColor) -> Color {
@@ -882,5 +886,15 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn only_macos_windows_show_glass_through_the_tint() {
+        let mut settings = Settings::default();
+        settings.glass_enabled = true;
+        settings.tint_opacity = 20;
+        let mac = cfg!(elaris_ui = "macos");
+        assert_eq!(glass(&settings), mac);
+        assert_eq!(for_settings(&settings, true).window.a == 1.0, !mac);
     }
 }
