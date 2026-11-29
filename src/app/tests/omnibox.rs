@@ -316,4 +316,5 @@ fn an_empty_new_tab_field_highlights_nothing_until_a_result_is_picked() {
     });
     runtime.frame(0.0);
     assert!(highlighted(&runtime));
+    assert_eq!(runtime.state.omnibox.selected, 0);
 }

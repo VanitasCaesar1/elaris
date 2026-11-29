@@ -113,8 +113,14 @@ impl State {
             self.selected = 0;
             return;
         }
+        // Unarmed, nothing is highlighted yet, so Down lands on the first result.
+        let from = if self.armed() || direction < 0 {
+            self.selected as isize
+        } else {
+            -1
+        };
         self.selection_moved = true;
-        self.selected = (self.selected as isize + direction).rem_euclid(count as isize) as usize;
+        self.selected = (from + direction).rem_euclid(count as isize) as usize;
     }
 }
 
