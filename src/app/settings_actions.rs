@@ -74,6 +74,41 @@ impl super::AppState {
         true
     }
 
+    pub(crate) fn set_font(&mut self, font: &str) {
+        if self.settings.font != font {
+            self.settings.font = font.to_owned();
+            self.save_setting(SettingsChange::Font(font.to_owned()));
+        }
+    }
+
+    /// Opens or closes the font picker, clearing its search, and lists the installed families
+    /// the first time.
+    pub(crate) fn toggle_font_picker(&mut self) {
+        self.font_picker_open = !self.font_picker_open;
+        self.font_search = rune::TextEdit::default();
+        if self.font_picker_open && self.installed_fonts.is_empty() {
+            self.installed_fonts = installed_font_families();
+        }
+    }
+
+    /// The families the font picker offers for its search: the current font first, then the
+    /// bundled one, then installed families containing the search text, ignoring case.
+    pub(crate) fn font_choices(&self, limit: usize) -> Vec<String> {
+        let needle = self.font_search.text.trim().to_lowercase();
+        let mut choices = vec![self.settings.font.clone()];
+        let candidates = std::iter::once(elaris_core::settings::DEFAULT_FONT)
+            .chain(self.installed_fonts.iter().map(String::as_str));
+        for family in candidates {
+            if choices.len() >= limit {
+                break;
+            }
+            if family.to_lowercase().contains(&needle) && !choices.iter().any(|c| c == family) {
+                choices.push(family.to_owned());
+            }
+        }
+        choices
+    }
+
     pub(crate) fn set_open_tab_on_startup(&mut self, enabled: bool) {
         if self.settings.open_tab_on_startup != enabled {
             self.settings.open_tab_on_startup = enabled;
@@ -670,4 +705,20 @@ impl super::AppState {
             }
         }
     }
+}
+
+/// Every installed font family, sorted and without duplicates.
+fn installed_font_families() -> Vec<String> {
+    let mut collection = fontique::Collection::new(fontique::CollectionOptions {
+        shared: false,
+        system_fonts: true,
+    });
+    let mut families: Vec<String> = collection
+        .family_names()
+        .filter(|name| !name.starts_with('.'))
+        .map(str::to_owned)
+        .collect();
+    families.sort_by_key(|name| name.to_lowercase());
+    families.dedup();
+    families
 }

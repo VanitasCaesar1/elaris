@@ -362,3 +362,19 @@ fn the_interface_font_is_applied_once_per_change() {
     runtime.update(|state, _| state.settings.font = "IBM Plex Sans".to_owned());
     assert!(runtime.update_if(|state, tx| state.sync_font(tx)));
 }
+
+#[test]
+fn the_font_picker_lists_the_current_font_then_matching_families() {
+    let mut state = AppState::new(Some("example.com"));
+    state.settings.font = "Geist".to_owned();
+    state.installed_fonts = ["Adwaita Sans", "Geist", "IBM Plex Sans", "Inter"]
+        .map(str::to_owned)
+        .to_vec();
+    assert_eq!(
+        state.font_choices(10),
+        ["Geist", "Inter", "Adwaita Sans", "IBM Plex Sans"]
+    );
+    assert_eq!(state.font_choices(2), ["Geist", "Inter"]);
+    state.font_search = rune::TextEdit::new("plex");
+    assert_eq!(state.font_choices(10), ["Geist", "IBM Plex Sans"]);
+}

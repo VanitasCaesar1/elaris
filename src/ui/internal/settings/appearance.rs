@@ -3,10 +3,11 @@
 //! Look & layout: theme, tabs, accent, glass, Split View, and performance: Memory Saver and motion.
 
 use rune::tok::type_;
-use rune::{Drag, El, Phase, col, el, row, text};
+use rune::{Drag, El, Key, Phase, col, el, row, text, text_input};
 use rune_kit::SegmentedControl;
 
 use crate::app::AppState;
+use crate::ui::components::menu::Dropdown;
 use crate::ui::components::widgets::{setting, setting_icon, switch_kit};
 use crate::ui::icons;
 use crate::ui::internal::PageContext;
@@ -41,6 +42,7 @@ pub(super) fn sections(cx: &mut PageContext) -> Vec<El> {
     if !cfg!(elaris_ui = "linux") {
         sections.push(glass(cx));
     }
+    sections.push(fonts(cx));
     sections.push(grain(cx));
     sections.push(split_view(cx));
     sections.push(motion(cx));
@@ -292,6 +294,68 @@ fn glass(cx: &mut PageContext) -> El {
         ));
     }
     section("Glass", cx.theme, rows)
+}
+
+/// The most families the font picker lists at once; the search narrows the rest.
+const FONT_CHOICES: usize = 80;
+const FONT_SEARCH: &str = "settings-font-search";
+
+fn fonts(cx: &mut PageContext) -> El {
+    let state = cx.state;
+    let search = text_input(&state.font_search, type_::BODY)
+        .key(FONT_SEARCH)
+        .single_line()
+        .h(theme::FIELD_HEIGHT)
+        .px(theme::FIELD_PADDING)
+        .radius(theme::FIELD_RADIUS)
+        .continuous_corners()
+        .fill(cx.theme.overlay_control)
+        .color(cx.theme.text)
+        .caret(cx.theme.text, cx.theme.selection)
+        .no_focus_ring()
+        .placeholder("Search fonts", cx.theme.text_muted)
+        .label("Search fonts")
+        .on_edit(|state: &mut AppState| &mut state.font_search)
+        .on_input_key(|state: &mut AppState, event, _| {
+            if event.key == Key::Escape {
+                state.font_picker_open = false;
+                true
+            } else {
+                false
+            }
+        });
+    let font = Dropdown::new("settings-font", "Interface font")
+        .options(
+            state
+                .font_choices(FONT_CHOICES)
+                .into_iter()
+                .map(|family| (family.clone(), family)),
+        )
+        .current(state.settings.font.clone())
+        .open(state.font_picker_open)
+        .search(search)
+        .on_toggle(|state, tx| {
+            state.toggle_font_picker();
+            if state.font_picker_open {
+                tx.focus_when_shown(FONT_SEARCH, false);
+            }
+        })
+        .on_close(|state| state.font_picker_open = false)
+        .on_choose(|state, family: String| {
+            state.set_font(&family);
+            state.font_picker_open = false;
+        })
+        .build(state, cx.theme, cx.overlays);
+    section(
+        "Fonts",
+        cx.theme,
+        [setting(
+            cx,
+            "Interface font",
+            "Used for tabs, menus, and settings.",
+            font,
+        )],
+    )
 }
 
 fn grain(cx: &mut PageContext) -> El {
