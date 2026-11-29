@@ -3,7 +3,8 @@
 //! Page frames shown in a Wayland subsurface, as Ladybird's own Linux UI shows them
 //! (`UI/Qt/WaylandPageSurface.cpp`): each frame's dmabuf, the backing store Ladybird's Compositor
 //! painted it into, is attached to a `wl_surface` of the tab's, which Rune puts under its window
-//! (`NativeSurface::set_wayland_surface`). The desktop's compositor shows each frame as it is
+//! (`NativeSurface::set_wayland_surface`) and sizes to the page's place, stretching a frame drawn
+//! for an older size until the next one comes. The desktop's compositor shows each frame as it is
 //! committed, or scans it out, with no copy and no frame of the window's.
 //!
 //! The surfaces live on the windows' own display connection, in a queue of their own that a
@@ -31,8 +32,6 @@ use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_buffer_params_v1
     self, ZwpLinuxBufferParamsV1,
 };
 use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
-use wayland_protocols::wp::viewporter::client::wp_viewport::WpViewport;
-use wayland_protocols::wp::viewporter::client::wp_viewporter::WpViewporter;
 
 // Only the engine thread, which a build without the bridge lacks, asks for the device.
 #[cfg(feature = "ladybird-bridge")]
@@ -48,7 +47,6 @@ struct Presenter {
     conn: Connection,
     queue: QueueHandle<State>,
     compositor: WlCompositor,
-    viewporter: WpViewporter,
     dmabuf: ZwpLinuxDmabufV1,
 }
 
@@ -75,9 +73,6 @@ unsafe fn start(display: NonNull<c_void>) {
         let compositor = globals
             .bind::<WlCompositor, _, _>(&handle, 4..=6, ())
             .ok()?;
-        let viewporter = globals
-            .bind::<WpViewporter, _, _>(&handle, 1..=1, ())
-            .ok()?;
         let dmabuf = globals
             .bind::<ZwpLinuxDmabufV1, _, _>(&handle, 3..=3, ())
             .ok()?;
@@ -89,7 +84,6 @@ unsafe fn start(display: NonNull<c_void>) {
             conn,
             queue: handle,
             compositor,
-            viewporter,
             dmabuf,
         })
     });
@@ -148,7 +142,6 @@ pub(super) struct Frame<'a> {
     pub(super) format: u32,
     pub(super) width: u32,
     pub(super) height: u32,
-    pub(super) scale: f64,
     pub(super) serial: u64,
 }
 
@@ -191,7 +184,6 @@ impl Page {
 /// A tab's surface for its frames, with the buffers made for its backing stores.
 pub(super) struct PageSurface {
     surface: WlSurface,
-    viewport: WpViewport,
     buffers: Mutex<HashMap<BufferKey, Arc<Buffer>>>,
     page: Arc<Page>,
     /// The handle Rune shows the surface by, which keeps this alive while Rune uses it.
@@ -206,9 +198,6 @@ impl PageSurface {
     ) -> Option<Arc<Self>> {
         let presenter = PRESENTER.get()?.as_ref()?;
         let surface = presenter.compositor.create_surface(&presenter.queue, ());
-        let viewport = presenter
-            .viewporter
-            .get_viewport(&surface, &presenter.queue, ());
         // The page takes no input itself: Rune's window, above it, routes it.
         let region = presenter.compositor.create_region(&presenter.queue, ());
         surface.set_input_region(Some(&region));
@@ -220,7 +209,6 @@ impl PageSurface {
         });
         Some(Arc::new(Self {
             surface,
-            viewport,
             buffers: Mutex::default(),
             page,
             shown: OnceLock::new(),
@@ -280,15 +268,8 @@ impl PageSurface {
             held.newest = frame.serial;
         }
         let (width, height) = (frame.width as i32, frame.height as i32);
-        let logical = |pixels: u32| {
-            ((f64::from(pixels) / frame.scale.max(f64::EPSILON)).round() as i32).max(1)
-        };
         self.surface.attach(Some(wl_buffer), 0, 0);
         self.surface.damage_buffer(0, 0, width, height);
-        self.viewport
-            .set_source(0.0, 0.0, f64::from(frame.width), f64::from(frame.height));
-        self.viewport
-            .set_destination(logical(frame.width), logical(frame.height));
         self.surface.commit();
         drop(made);
         if presenter.conn.flush().is_err() {
@@ -340,7 +321,6 @@ impl Drop for PageSurface {
                 wl_buffer.destroy();
             }
         }
-        self.viewport.destroy();
         self.surface.destroy();
         if let Some(presenter) = PRESENTER.get().and_then(Option::as_ref) {
             let _ = presenter.conn.flush();
@@ -447,8 +427,6 @@ macro_rules! ignore_events {
 ignore_events!(
     WlCompositor,
     WlSurface,
-    WpViewporter,
-    WpViewport,
     ZwpLinuxDmabufV1,
     wayland_client::protocol::wl_region::WlRegion
 );
