@@ -589,9 +589,6 @@ pub(crate) const OMNIBOX_MOTION: Spring = Spring::new(0.24, 0.0);
 pub(crate) const OMNIBOX_LABEL_HEIGHT: f32 = 22.0;
 /// The gap between the panel's edge and the rows inside it.
 pub(crate) const OMNIBOX_PADDING: f32 = space::S1 + space::S1 / 2.0;
-pub(crate) const OMNIBOX_ROW_RADIUS: f32 = radius::LG;
-/// The omnibox panel shares the web page's corner radius.
-pub(crate) const OMNIBOX_RADIUS: f32 = VIEWPORT_RADIUS;
 pub(crate) const OMNIBOX_INPUT_HEIGHT: f32 = 52.0;
 pub(crate) const OMNIBOX_ROW_HEIGHT: f32 = 40.0;
 pub(crate) const OMNIBOX_INPUT_TEXT: rune::TextStyle = rune::TextStyle::new(18.0, 400.0);

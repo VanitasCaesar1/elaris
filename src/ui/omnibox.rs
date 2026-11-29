@@ -35,6 +35,7 @@ pub(crate) fn view(
         .child(editor(state, &suggestions, theme));
 
     let bookmarks = state.omnibox.scope == Scope::Bookmarks;
+    let page_radius = state.page_radius();
     // Only something worth saying takes a line under the input; the keys speak for themselves.
     let status = match suggestions.len() {
         0 if bookmarks => Some("No matching bookmarks"),
@@ -60,7 +61,7 @@ pub(crate) fn view(
         .key("omnibox-panel")
         .w_full()
         .max_w(theme::OMNIBOX_WIDTH)
-        .radius(theme::OMNIBOX_RADIUS)
+        .radius(page_radius)
         .continuous_corners()
         .padding(theme::OMNIBOX_PADDING)
         .fill(theme.overlay_panel)
@@ -71,7 +72,7 @@ pub(crate) fn view(
             theme::OMNIBOX_SHADOW_BLUR,
             theme.overlay_shadow,
         )
-        .clip_rounded(theme::OMNIBOX_RADIUS)
+        .clip_rounded(page_radius)
         .preserve_focus_on_press(true)
         .modal_tx(true, |state: &mut AppState, tx| {
             state.omnibox.close();
@@ -257,7 +258,7 @@ fn results(state: &AppState, suggestions: &[Suggestion], theme: &Theme, results_
             "omnibox-result-highlight",
             y,
             height,
-            theme::OMNIBOX_ROW_RADIUS,
+            state.page_radius(),
             theme,
             state.sidebar.hover.reduced.get(),
         ));
@@ -329,7 +330,7 @@ pub(in crate::ui) fn address_bar(
                     .absolute(x, top)
                     .w(width)
                     .padding(theme::OMNIBOX_PADDING)
-                    .radius(theme::OMNIBOX_RADIUS)
+                    .radius(state.page_radius())
                     .continuous_corners()
                     .fill(theme.overlay_panel)
                     .frosted(
@@ -504,7 +505,7 @@ fn result_row(
         .px(theme::ROW_PADDING)
         .gap(theme::ROW_GAP)
         .center_y()
-        .radius(theme::OMNIBOX_ROW_RADIUS)
+        .radius(state.page_radius())
         .continuous_corners()
         .label(if suggestion.detail.is_empty() {
             suggestion.title.clone()
