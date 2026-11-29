@@ -11,7 +11,7 @@ use super::history_cache::SharedHistory;
 use super::queue::QueueMetrics;
 use super::worker::Command;
 
-const HISTORY_SEARCH_CACHE_LIMIT: usize = 32;
+pub(super) const HISTORY_SEARCH_CACHE_LIMIT: usize = 32;
 
 #[derive(Debug)]
 pub(crate) enum HistoryEvent {
@@ -53,9 +53,15 @@ impl HistoryHandle {
             .snapshot
             .write()
             .expect("history snapshot lock poisoned");
+        // Keep the queries this one extends: `search` shows their rows until this one returns.
+        let needle = query.to_ascii_lowercase();
         if snapshot.searches.len() >= HISTORY_SEARCH_CACHE_LIMIT
             && !snapshot.searches.contains_key(query)
-            && let Some(oldest) = snapshot.searches.keys().next().cloned()
+            && let Some(oldest) = snapshot
+                .searches
+                .keys()
+                .find(|earlier| !needle.starts_with(&earlier.to_ascii_lowercase()))
+                .cloned()
         {
             snapshot.searches.remove(&oldest);
         }
@@ -89,6 +95,7 @@ impl HistoryHandle {
 
     /// The cached results for `query`. Until its own search returns, the results of the longest
     /// earlier query it extends, narrowed to `query`, so the list doesn't empty on each keystroke.
+    /// Matching folds ASCII case only, like SQLite's `lower` and `LIKE` in the real search.
     pub(crate) fn search(&self, query: &str, limit: usize) -> Vec<Entry> {
         let query = query.trim();
         let snapshot = self
@@ -99,11 +106,11 @@ impl HistoryHandle {
         if let Some(entries) = snapshot.searches.get(query) {
             return entries.iter().take(limit).cloned().collect();
         }
-        let needle = query.to_lowercase();
+        let needle = query.to_ascii_lowercase();
         let Some((_, entries)) = snapshot
             .searches
             .iter()
-            .filter(|(earlier, _)| needle.starts_with(&earlier.to_lowercase()))
+            .filter(|(earlier, _)| needle.starts_with(&earlier.to_ascii_lowercase()))
             .max_by_key(|(earlier, _)| earlier.len())
         else {
             return Vec::new();
@@ -111,8 +118,8 @@ impl HistoryHandle {
         entries
             .iter()
             .filter(|entry| {
-                entry.url.to_lowercase().contains(&needle)
-                    || entry.title.to_lowercase().contains(&needle)
+                entry.url.to_ascii_lowercase().contains(&needle)
+                    || entry.title.to_ascii_lowercase().contains(&needle)
             })
             .take(limit)
             .cloned()

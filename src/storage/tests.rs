@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+use super::history::HISTORY_SEARCH_CACHE_LIMIT;
 use super::session::{load_session, load_sessions, write_session_atomic, write_sessions_atomic};
 use super::*;
 use elaris_core::history::History;
@@ -609,4 +610,16 @@ fn a_longer_query_narrows_the_last_search_until_its_own_returns() {
     assert_eq!(narrowed[0].url, "https://github.com/");
     assert!(history.search("gitea", 10).is_empty());
     assert!(history.search("hub", 10).is_empty());
+
+    for n in 1..HISTORY_SEARCH_CACHE_LIMIT {
+        history.request_search(&format!("other {n}")).unwrap();
+    }
+    storage.flush_on_close().unwrap();
+    history.request_search("gith").unwrap();
+    storage.flush_on_close().unwrap();
+    assert_eq!(
+        history.search("git", 10).len(),
+        2,
+        "a full cache kept the prefix"
+    );
 }
