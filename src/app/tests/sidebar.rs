@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
+use elaris_core::settings::SidebarSide;
 use rune::Mods;
 
 #[test]
@@ -784,4 +785,32 @@ fn new_windows_open_the_sidebar_as_it_was_last_left() {
     let sidebar = crate::ui::SidebarState::remembered(settings);
     assert_eq!(sidebar.width, 300.0);
     assert!(sidebar.collapsed);
+}
+
+#[test]
+fn the_gap_beside_the_page_matches_the_gap_below_it() {
+    for side in [SidebarSide::Left, SidebarSide::Right] {
+        let mut state = AppState::new(Some("one.example"));
+        state.settings.sidebar_side = side;
+        let tab = state.browser.active_tab().unwrap().id();
+        let mut runtime = rune::Runtime::new(
+            state,
+            crate::ui::view,
+            (960.0, 640.0),
+            rune::Env::new(false, 1.0),
+        );
+        runtime.frame(0.0);
+        runtime.frame(1.0);
+        let page = element_rect(&runtime, &format!("web-pane-{}", tab.raw())).expect("page");
+        let row = element_rect(&runtime, &format!("tab-{}", tab.raw())).expect("tab row");
+        let below = 640.0 - (page[1] + page[3]);
+        let beside = match side {
+            SidebarSide::Left => page[0] - (row[0] + row[2]),
+            SidebarSide::Right => row[0] - (page[0] + page[2]),
+        };
+        assert!(
+            (beside - below).abs() < 0.5,
+            "{side:?}: beside {beside}, below {below}"
+        );
+    }
 }

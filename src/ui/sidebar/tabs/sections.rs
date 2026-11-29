@@ -31,7 +31,10 @@ pub(super) fn favourites(
     } else {
         theme::TAB_REORDER_MOTION
     };
-    let content_width = (state.sidebar.width - 2.0 * theme::SIDEBAR_PADDING).max(0.0);
+    let content_width = (state.sidebar.width
+        - crate::ui::sidebar::leading_padding(state)
+        - crate::ui::sidebar::trailing_padding(state))
+    .max(0.0);
     let columns = favourite_columns(content_width);
     let ranges = favourite_row_ranges(items.len(), columns);
     let mut grid = col()

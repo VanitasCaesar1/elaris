@@ -246,7 +246,7 @@ fn header_content(
         lead.child(el().w(theme::HEADER_GROUP_GAP))
     } else {
         lead.w(state.sidebar.width)
-            .pr(theme::SIDEBAR_PADDING)
+            .pr(super::trailing_padding(state))
             .child(spacer())
     };
     lead = lead.children(navigation(state, theme));
