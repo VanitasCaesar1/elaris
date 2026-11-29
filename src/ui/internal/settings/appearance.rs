@@ -88,24 +88,28 @@ fn appearance(cx: &mut PageContext) -> El {
         tx.motion(theme::SIDEBAR_TOGGLE);
     })
     .build(&cx.kit);
-    // Floating is the sidebar address bar with the toolbar gone while the sidebar is hidden.
     let address_bar = SegmentedControl::new(
-        &["Toolbar", "Sidebar", "Floating"],
-        Some(match state.settings.address_bar {
-            AddressBarPosition::Toolbar => 0,
-            AddressBarPosition::Sidebar if state.settings.collapsed_toolbar => 1,
-            AddressBarPosition::Sidebar => 2,
-        }),
+        &AddressBarPosition::ALL.map(AddressBarPosition::label),
+        AddressBarPosition::ALL
+            .iter()
+            .position(|position| *position == state.settings.address_bar),
     )
     .width(Some(theme::PAGE_CONTROL_WIDTH))
     .label("Address Bar")
     .on_pick(|state: &mut AppState, index, tx| {
-        if index == 0 {
-            state.set_address_bar(AddressBarPosition::Toolbar);
-        } else {
-            state.set_address_bar(AddressBarPosition::Sidebar);
-            state.set_collapsed_toolbar(index == 1);
-        }
+        state.set_address_bar(AddressBarPosition::ALL[index]);
+        tx.animated();
+        tx.motion(theme::SIDEBAR_TOGGLE);
+    })
+    .build(&cx.kit);
+    let collapsed_toolbar = SegmentedControl::new(
+        &["Keep toolbar", "Fill window"],
+        Some(usize::from(!state.settings.collapsed_toolbar)),
+    )
+    .width(Some(theme::PAGE_CONTROL_WIDTH))
+    .label("When the sidebar is hidden")
+    .on_pick(|state: &mut AppState, index, tx| {
+        state.set_collapsed_toolbar(index == 0);
         tx.animated();
         tx.motion(theme::SIDEBAR_TOGGLE);
     })
@@ -214,9 +218,21 @@ fn appearance(cx: &mut PageContext) -> El {
         rows.push(setting(
             cx,
             "Address bar",
-            "Toolbar keeps it above the page. Sidebar keeps it in the sidebar, with a toolbar while the sidebar is hidden. Floating lets the page fill the window while the sidebar is hidden.",
+            "Choose whether the address bar sits in the sidebar or in a toolbar above the page.",
             address_bar,
         ));
+        if state.settings.address_bar == AddressBarPosition::Sidebar {
+            // Indented: it only refines the Sidebar choice above.
+            rows.push(
+                setting(
+                    cx,
+                    "When the sidebar is hidden",
+                    "Keep a toolbar with the address bar above the page, or let the page fill the window.",
+                    collapsed_toolbar,
+                )
+                .pl(theme::PAGE_ROW_GAP),
+            );
+        }
         rows.push(setting(
             cx,
             "New Tab button",
