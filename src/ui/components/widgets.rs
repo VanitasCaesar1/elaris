@@ -199,11 +199,17 @@ pub(crate) fn section(key: impl Into<String>, title: &str, theme: &Theme, conten
 
 /// The rounded surface that groups a native page's rows.
 pub(crate) fn group(theme: &Theme) -> El {
+    surface(theme).clip_rounded(theme::PAGE_GROUP_RADIUS)
+}
+
+/// A [`group`]'s rounded surface without its clip, for content that flies out of it, such as a
+/// matched element returning from a dialog.
+pub(crate) fn surface(theme: &Theme) -> El {
     col()
         .w_full()
         .fill(theme.settings_surface)
+        .radius(theme::PAGE_GROUP_RADIUS)
         .continuous_corners()
-        .clip_rounded(theme::PAGE_GROUP_RADIUS)
 }
 
 /// A [`group`] of padded rows divided by inset hairlines. The group's height eases as rows come
