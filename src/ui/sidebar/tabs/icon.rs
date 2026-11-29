@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The mark at the leading edge of a tab: its favicon, a static page glyph, a spinner, or a bed
-//! while it sleeps.
+//! while it sleeps, and the speaker button beside it while the tab plays sound.
 
-use rune::{El, el, icon};
+use rune::{El, el, icon, row};
 
 use crate::app::AppState;
 use crate::tab::Tab;
+use crate::ui::components::controls::icon_button_frame;
 use crate::ui::icons;
 use crate::ui::theme::{self, Theme};
 use elaris_core::internal::{InternalPage, InternalRoute};
@@ -40,6 +41,35 @@ pub(in crate::ui) fn tab_icon(
         _ => &icons::PAGE,
     };
     icon(glyph, size).color(color)
+}
+
+/// `leading`, followed by a speaker button while the tab plays sound or is muted. Pressing it mutes
+/// or unmutes the tab.
+pub(in crate::ui) fn with_audio(leading: El, tab: &Tab, active: bool, theme: &Theme) -> El {
+    if !tab.playing_audio && !tab.muted {
+        return leading;
+    }
+    let id = tab.id();
+    let (glyph, label) = if tab.muted {
+        (&icons::MUTED, "Unmute tab")
+    } else {
+        (&icons::AUTOPLAY, "Mute tab")
+    };
+    let color = if active { theme.text } else { theme.text_muted };
+    let button = icon_button_frame(
+        &format!("audio-{}", id.raw()),
+        label,
+        theme::AUDIO_BUTTON,
+        theme,
+    )
+    .hover(theme.hover)
+    .child(icon(glyph, theme::AUDIO_ICON).color(color))
+    .on_press(move |state: &mut AppState| state.browser.toggle_muted(id));
+    row()
+        .center_y()
+        .gap(theme::AUDIO_GAP)
+        .child(leading)
+        .child(button)
 }
 
 /// Fades a sleeping tab, so the tabs still holding memory stand out.

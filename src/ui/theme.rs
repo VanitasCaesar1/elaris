@@ -436,6 +436,10 @@ pub(crate) const ASLEEP_OPACITY: f32 = 0.5;
 /// The bed beside a tab preview's Memory Saver status.
 pub(crate) const PREVIEW_STATUS_ICON: f32 = 12.0;
 pub(crate) const CLOSE_BUTTON: f32 = 24.0;
+/// The speaker button beside a tab's icon while the tab plays sound or is muted, and its glyph.
+pub(crate) const AUDIO_BUTTON: f32 = 20.0;
+pub(crate) const AUDIO_ICON: f32 = 14.0;
+pub(crate) const AUDIO_GAP: f32 = space::S1;
 /// The space between the navigation buttons, and between them and the sidebar toggle while the
 /// sidebar is hidden.
 pub(crate) const NAV_GAP: f32 = space::S1;
