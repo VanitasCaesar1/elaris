@@ -124,7 +124,8 @@ pub(super) struct Completion {
     wayland: Renderer,
 }
 
-/// The newest frame a renderer was given, and the newest it has finished with.
+/// The newest frame a renderer was given, and the newest below every frame it still holds. Each
+/// renderer finishes its frames in order.
 #[cfg(target_os = "linux")]
 #[derive(Default)]
 struct Renderer {
@@ -134,6 +135,16 @@ struct Renderer {
 
 #[cfg(target_os = "linux")]
 impl Renderer {
+    /// Called from the engine thread only. A renderer that held nothing holds no frame older
+    /// than this one, including frames it was never given.
+    fn submit(&self, serial: u64) {
+        let previous = self.submitted.fetch_max(serial, Ordering::AcqRel);
+        if self.finished.load(Ordering::Acquire) >= previous {
+            self.finished
+                .fetch_max(serial.saturating_sub(1), Ordering::AcqRel);
+        }
+    }
+
     /// The newest frame this renderer still holds back, if it holds any, and the newest it was
     /// given. `finished` is read first, so a frame submitted meanwhile is never taken as done.
     fn state(&self) -> (Option<u64>, u64) {
@@ -150,11 +161,13 @@ impl Completion {
     }
 
     pub(super) fn rune_submitted(&self, serial: u64) {
-        self.rune.submitted.fetch_max(serial, Ordering::AcqRel);
+        self.rune.submit(serial);
+        self.advance();
     }
 
     pub(super) fn wayland_submitted(&self, serial: u64) {
-        self.wayland.submitted.fetch_max(serial, Ordering::AcqRel);
+        self.wayland.submit(serial);
+        self.advance();
     }
 
     pub(super) fn rune_finished(&self, serial: u64) {
@@ -176,6 +189,30 @@ impl Completion {
             (None, None) => rune_newest.max(wayland_newest),
         };
         self.completed.fetch_max(done, Ordering::AcqRel);
+    }
+}
+
+/// Tells `completion` Rune is done with frame `serial` when dropped. The frame's read callback owns
+/// it, so it runs whether Rune reads the frame or replaces it unread, which drops the callback.
+#[cfg(target_os = "linux")]
+struct RuneFrame {
+    linux: Arc<Linux>,
+    serial: u64,
+}
+
+#[cfg(target_os = "linux")]
+impl Drop for RuneFrame {
+    fn drop(&mut self) {
+        self.linux.completion.rune_finished(self.serial);
+        if let Some(wake) = self
+            .linux
+            .wake
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+        {
+            wake();
+        }
     }
 }
 
@@ -410,23 +447,17 @@ impl GpuSurface {
                 }
             }
         };
-        let completion = Arc::clone(&self.linux.completion);
-        let linux = Arc::clone(&self.linux);
-        completion.rune_submitted(serial);
+        self.linux.completion.rune_submitted(serial);
+        let frame = RuneFrame {
+            linux: Arc::clone(&self.linux),
+            serial,
+        };
         let read = Dmabuf::new(buffer).on_read(move |result| {
             if let Err(error) = result {
                 // The frame never shows, but the store must still go back to Ladybird.
                 eprintln!("Elaris: a GPU frame could not be shown: {error}");
             }
-            completion.rune_finished(serial);
-            if let Some(wake) = linux
-                .wake
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .clone()
-            {
-                wake();
-            }
+            drop(frame);
         });
         self.native.push_dmabuf(read, serial)?;
         Ok(Shown::Rune)
@@ -443,11 +474,11 @@ mod completion_tests {
         completion.wayland_submitted(7);
         completion.rune_submitted(7);
         completion.rune_finished(7);
-        assert_eq!(completion.completed(), 0);
+        assert_eq!(completion.completed(), 6);
 
         completion.rune_submitted(8);
         completion.rune_finished(8);
-        assert_eq!(completion.completed(), 0);
+        assert_eq!(completion.completed(), 6);
 
         completion.wayland_finished(7);
         assert_eq!(completion.completed(), 8);
@@ -466,6 +497,19 @@ mod completion_tests {
         assert_eq!(completion.completed(), 4);
         completion.rune_finished(5);
         assert_eq!(completion.completed(), 5);
+    }
+
+    /// The subsurface's first frame is the only one Wayland holds, so it must not hold back the
+    /// frames before it, which Rune drew.
+    #[test]
+    fn a_layer_holding_its_first_frame_holds_none_older() {
+        let completion = Completion::default();
+        completion.rune_submitted(1);
+        completion.rune_finished(1);
+        completion.rune_submitted(2);
+        completion.wayland_submitted(3);
+        completion.rune_finished(2);
+        assert_eq!(completion.completed(), 2);
     }
 
     /// While a subsurface buffer is being made, Rune draws the page's frames; Wayland never sees
