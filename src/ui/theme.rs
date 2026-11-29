@@ -579,6 +579,9 @@ pub(crate) const OMNIBOX_PANEL_RADIUS: f32 = radius::LG + space::S1;
 pub(crate) const OMNIBOX_MAX_HEIGHT: f32 = 500.0;
 /// Gap above the omnibox panel, which is anchored to the top of the window.
 pub(crate) const OMNIBOX_TOP_OFFSET: f32 = 96.0;
+/// The Passport card leaning and lifting under the pointer.
+pub(crate) const PASSPORT_TILT_MOTION: Spring = Spring::new(0.3, 0.0);
+
 pub(crate) const OMNIBOX_MOTION: Spring = Spring::new(0.24, 0.0);
 pub(crate) const OMNIBOX_LABEL_HEIGHT: f32 = 22.0;
 /// The gap between the panel's edge and the rows inside it.

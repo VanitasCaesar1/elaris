@@ -75,6 +75,11 @@ fn scaled(size: f32, weight: f32, k: f32) -> TextStyle {
     TextStyle::new(size * k, weight)
 }
 
+/// The card's corner radius at `width` points.
+pub(crate) fn corner(width: f32) -> f32 {
+    CORNER * width / BASE_WIDTH
+}
+
 /// The card at `width` points, with the few stamps it has room for. Stamps in `fresh` are pressed on
 /// as it shows.
 pub(crate) fn card(card: &Card, width: f32, fresh: &[&str]) -> El {
@@ -86,7 +91,7 @@ pub(crate) fn card(card: &Card, width: f32, fresh: &[&str]) -> El {
         .size(width, width * ASPECT)
         .padding(PADDING * k)
         .fill(style.paper)
-        .radius(CORNER * k)
+        .radius(corner(width))
         .continuous_corners()
         .role("img")
         .label(description(card))
