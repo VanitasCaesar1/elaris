@@ -250,6 +250,7 @@ fn an_anniversary_is_saved_once_and_private_windows_cannot_award_it() {
     }];
     let profile = Profile::new();
     let mut state = profile.launch();
+    let passport_id = state.local_passport_id();
     let mut private = AppState::new_private_window();
     private.share_passport_with(&state);
     assert!(!private.award_passport_anniversaries(YEAR, 0, &windows));
@@ -259,6 +260,7 @@ fn an_anniversary_is_saved_once_and_private_windows_cannot_award_it() {
     quit(state);
 
     let mut restarted = profile.launch();
+    assert_eq!(restarted.local_passport_id(), passport_id);
     assert_eq!(
         restarted.passport_card().stamps[1].definition.id,
         "anniversary_1"
