@@ -11,7 +11,7 @@ no account. Open it from **Settings → About → Your Passport**.
 | Stamp catalogue | `crates/elaris-core/src/passport/stamps.rs` |
 | Stamp artwork (bundled into the binary) | `assets/elaris-passport-stamps/0*.png` |
 | Signed entitlements and verification | `crates/elaris-core/src/passport/entitlement.rs` |
-| Account linking (future Clerk accounts) | `crates/elaris-core/src/passport/account.rs` |
+| Account session and authenticated linking | `src/account/` |
 | Card, placement and collection model | `crates/elaris-core/src/passport/card.rs` |
 | Persistence (`passport.json` in the profile) | `src/storage/store.rs`, `src/storage/worker.rs` |
 | Shared state, editor, export jobs | `src/app/passport.rs` |
@@ -35,7 +35,7 @@ model keeps two kinds of record apart:
 | Record | Where | What it proves |
 |---|---|---|
 | **Local stamps** (`stamps`) | Recorded by the browser. The Orbit is added at creation. | Nothing. Never carried to an account. |
-| **Entitlements** (`entitlements`) | Signed by an Elaris stamp authority, stored exactly as issued. | Official, once verified. The account service validates them again itself. |
+| **Entitlements** (`entitlements`) | Signed by an Elaris stamp authority, stored exactly as issued. | Official once verified. The server maintains account ownership independently. |
 
 - The card draws The Orbit and stamps whose entitlement verifies. Local records of exclusive stamps
   (for example from older development builds) are kept in the file but never drawn.
@@ -86,46 +86,19 @@ in `passport.json` or exports. Redemption will use it to prove possession of the
 recovery must not depend on copying that private key between devices: the server reissues
 entitlements to a recovered Passport.
 
-## Future accounts (Clerk)
+## Optional Clerk accounts
 
-V1 has no authentication, network requests, backend or sync. When optional accounts arrive:
+Settings → Account opens Clerk in the system browser. Linking sends only the local Passport UUID
+to the authenticated website API. The server identifies the user from the Clerk OAuth token and
+owns the association. Appearance, name, artwork, local membership date and stamps stay in the
+local Passport. The local creation date is unverified.
 
-| Part | Responsibility |
-|---|---|
-| Clerk | Authentication, verified identity, account management. |
-| Elaris API | The **authority** for account-owned stamps: eligibility, entitlement issuance, Passport association, revocation. |
-| Database | Official stamp records, supporter eligibility, future sync data. |
-| Elaris Browser | Local Passport storage, presentation and entitlement verification. |
+Account-issued entitlements are kept in the active account cache and added only to the displayed
+card and collection when they verify for the associated local UUID. Signing out clears the cache
+from view. Local Passport data and PNG export continue independently.
 
-Rules the backend enforces:
-
-- All official stamp grants come from trusted server-side operations. Clients can never create or
-  modify official stamp ownership.
-- Linking a Passport (`Passport::account_import`) offers only the display name, appearance, the
-  **unverified** creation date, and entitlements as *candidates*. Local stamp records are never
-  sent, so they can't become account stamps.
-- The server validates every imported entitlement independently: signature, that it was issued to
-  this Passport and account, and that it hasn't already been redeemed.
-- Account stamp sync fetches the server's authoritative records. It never merges client
-  collections.
-- Supporter eligibility and administrator awards are checked server side.
-- Accounts are keyed by the stable Clerk user ID (`AccountLink::user_id`), never an email address.
-  The Passport UUID stays independent of it.
-- An account may have several local Passports. The server decides which grants each one receives,
-  and moving an entitlement to another Passport requires the server to reissue it.
-- Revocation is server side. Entitlement IDs let a future revocation list name them.
-
-### Proposed stamp redemption (not implemented)
-
-1. The user signs in to the Elaris website with Clerk.
-2. The backend checks their eligibility against waitlist and contribution records.
-3. The site shows a short-lived, single-use redemption code.
-4. The user enters the code in Elaris. No browser sign-in is needed.
-5. Elaris proves possession of its Passport (with the ownership key from a later format).
-6. The backend issues entitlements bound to that Passport, enforcing expiry, single use and
-   deduplication.
-7. Elaris verifies them (`Passport::add_entitlement`) and stores them unchanged.
-8. The new stamps are pressed onto the card.
+The website currently needs durable storage for account associations and official stamp ownership.
+See [Optional Elaris accounts](accounts.md) for the API contract, setup and future manual redemption.
 
 ## Storage and privacy
 
@@ -139,4 +112,4 @@ Rules the backend enforces:
 - Format 1 files from development builds migrate on load: IDs are renamed and every old stamp
   record becomes an unofficial local stamp. Nothing becomes official.
 - Private windows show the Passport but can't change it.
-- Elaris adds no analytics, fingerprinting, activity tracking or network requests.
+- The local Passport works without network access. Optional account operations use the Elaris API.
