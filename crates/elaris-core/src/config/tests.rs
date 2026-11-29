@@ -54,6 +54,7 @@ fn address_bar_and_compact_tabs_default_and_round_trip() {
     let defaults = parse("").unwrap().settings;
     assert_eq!(defaults.address_bar, AddressBarPosition::Sidebar);
     assert!(!defaults.compact_tabs);
+    assert!(defaults.collapsed_toolbar);
     assert!(!defaults.open_tab_on_startup);
     assert!(defaults.horizontal_address_bar_full_width);
     for position in [AddressBarPosition::Toolbar, AddressBarPosition::Sidebar] {
@@ -71,6 +72,11 @@ fn address_bar_and_compact_tabs_default_and_round_trip() {
         write_change(&path, &SettingsChange::Font(font.to_owned())).unwrap();
         let settings = parse(&fs::read_to_string(&path).unwrap()).unwrap().settings;
         assert_eq!(settings.font, font);
+    }
+    for kept in [false, true] {
+        write_change(&path, &SettingsChange::CollapsedToolbar(kept)).unwrap();
+        let settings = parse(&fs::read_to_string(&path).unwrap()).unwrap().settings;
+        assert_eq!(settings.collapsed_toolbar, kept);
     }
     for enabled in [false, true] {
         write_change(&path, &SettingsChange::OpenTabOnStartup(enabled)).unwrap();

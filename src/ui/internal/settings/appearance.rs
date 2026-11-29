@@ -104,6 +104,18 @@ fn appearance(cx: &mut PageContext) -> El {
         tx.motion(theme::SIDEBAR_TOGGLE);
     })
     .build(&cx.kit);
+    let collapsed_toolbar = SegmentedControl::new(
+        &["Keep toolbar", "Fill window"],
+        Some(usize::from(!state.settings.collapsed_toolbar)),
+    )
+    .width(Some(theme::PAGE_CONTROL_WIDTH))
+    .label("When the sidebar is hidden")
+    .on_pick(|state: &mut AppState, index, tx| {
+        state.set_collapsed_toolbar(index == 0);
+        tx.animated();
+        tx.motion(theme::SIDEBAR_TOGGLE);
+    })
+    .build(&cx.kit);
     let compact_tabs = rune_kit::Switch::new(state.settings.compact_tabs)
         .standard()
         .label("Compact tabs")
@@ -211,6 +223,18 @@ fn appearance(cx: &mut PageContext) -> El {
             "Choose whether the address bar sits in the sidebar or in a toolbar above the page.",
             address_bar,
         ));
+        if state.settings.address_bar == AddressBarPosition::Sidebar {
+            // Indented: it only refines the Sidebar choice above.
+            rows.push(
+                setting(
+                    cx,
+                    "When the sidebar is hidden",
+                    "Keep a toolbar with the address bar above the page, or let the page fill the window.",
+                    collapsed_toolbar,
+                )
+                .pl(theme::PAGE_ROW_GAP),
+            );
+        }
         rows.push(setting(
             cx,
             "New Tab button",

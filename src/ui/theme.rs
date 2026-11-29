@@ -290,6 +290,10 @@ pub(crate) const BOOKMARKS_TREE_INDENT: f32 = space::S3;
 pub(crate) const HORIZONTAL_SPLIT_MARKER_HEIGHT: f32 = 2.0;
 pub(crate) const HORIZONTAL_EMPTY_SECTION: f32 = space::S2;
 pub(crate) const HEADER_HEIGHT: f32 = 38.0;
+/// The window-edge target that floats a collapsed sidebar over the page.
+pub(crate) const SIDEBAR_HOT_ZONE: f32 = 6.0;
+/// Seconds a floating sidebar stays after the pointer leaves it, so a slip off its edge keeps it.
+pub(crate) const SIDEBAR_PEEK_KEEP: f64 = 0.15;
 /// The top-edge target that reveals the Linux toolbar while it is hidden.
 #[cfg(elaris_ui = "linux")]
 pub(crate) const TITLEBAR_HOT_ZONE: f32 = 6.0;

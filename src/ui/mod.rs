@@ -36,8 +36,8 @@ pub(crate) use sidebar::drag::{
 };
 pub(crate) use sidebar::header::settle_zoom_chip;
 pub(crate) use sidebar::resize::settle as settle_sidebar;
-pub(crate) use sidebar::settle_copy_link;
 pub(crate) use sidebar::{SidebarState, toggle as toggle_sidebar};
+pub(crate) use sidebar::{settle_copy_link, settle_peek as settle_sidebar_peek};
 pub(crate) use site_permissions::settle_site_action;
 pub(crate) use theme::{TAB_REORDER_MOTION, TRAFFIC_LIGHTS, WINDOW_MIN_SIZE};
 
@@ -96,6 +96,10 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     let window_size = cx
         .layout_size("window")
         .unwrap_or([WINDOW_MIN_SIZE.0, WINDOW_MIN_SIZE.1]);
+    #[cfg(not(elaris_ui = "linux"))]
+    let titlebar_inset = cx.titlebar_inset();
+    #[cfg(elaris_ui = "linux")]
+    let titlebar_inset = 0.0;
     let mut window = window_surface(state, &theme, horizontal, window_size, cx.env().scale);
     if fullscreen {
         window = window.child(viewport::view(state, &theme, &mut overlays, reduced_motion));
@@ -118,14 +122,20 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         } else {
             window.child(sidebar).child(page)
         }
-        .child(sidebar::header::view(
-            state,
-            &theme,
-            cx,
-            &mut overlays,
-            reduced_motion,
-        ));
-        if !state.sidebar.collapsed {
+        .children(
+            sidebar::header::shown(state)
+                .then(|| sidebar::header::view(state, &theme, cx, &mut overlays, reduced_motion)),
+        );
+        if state.sidebar.collapsed {
+            window = window.child(sidebar::peek(
+                state,
+                &theme,
+                window_size,
+                titlebar_inset,
+                &mut overlays,
+                reduced_motion,
+            ));
+        } else {
             let window_width = cx.layout_size("window").map_or(0.0, |size| size[0]);
             window = window.child(sidebar::resize::handle(state, window_width));
         }

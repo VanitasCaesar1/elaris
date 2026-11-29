@@ -306,6 +306,9 @@ pub struct Settings {
     pub compact_tabs: bool,
     /// The interface's font family: a CSS family list naming installed or bundled fonts.
     pub font: String,
+    /// A hidden vertical sidebar leaves a toolbar above the page. Off, with the address bar in the
+    /// sidebar, the page fills the window and the sidebar floats in with the address bar.
+    pub collapsed_toolbar: bool,
     /// Opens a blank tab when a horizontal window starts without an explicit page.
     pub open_tab_on_startup: bool,
     /// Lets the horizontal layout's address field use the full width in an empty window.
@@ -356,6 +359,7 @@ impl Default for Settings {
             address_bar: AddressBarPosition::default(),
             compact_tabs: false,
             font: DEFAULT_FONT.to_owned(),
+            collapsed_toolbar: true,
             open_tab_on_startup: false,
             horizontal_address_bar_full_width: true,
             sidebar_side: SidebarSide::default(),
@@ -529,6 +533,7 @@ pub enum SettingsChange {
     AddressBar(AddressBarPosition),
     CompactTabs(bool),
     Font(String),
+    CollapsedToolbar(bool),
     OpenTabOnStartup(bool),
     HorizontalAddressBarFullWidth(bool),
     SidebarSide(SidebarSide),

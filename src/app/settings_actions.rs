@@ -37,7 +37,20 @@ impl super::AppState {
     pub(crate) fn toolbar_address_bar(&self) -> bool {
         self.horizontal_tabs()
             || self.settings.address_bar == AddressBarPosition::Toolbar
-            || (self.sidebar.collapsed && !self.is_mini())
+            || (self.sidebar.collapsed && !self.is_mini() && self.settings.collapsed_toolbar)
+    }
+
+    /// Whether the hidden sidebar takes the toolbar with it, leaving the page the whole window.
+    pub(crate) fn toolbar_hidden(&self) -> bool {
+        self.sidebar.collapsed && !self.is_mini() && !self.toolbar_address_bar()
+    }
+
+    pub(crate) fn set_collapsed_toolbar(&mut self, kept: bool) {
+        if self.settings.collapsed_toolbar != kept {
+            self.reset_chrome();
+            self.settings.collapsed_toolbar = kept;
+            self.save_setting(SettingsChange::CollapsedToolbar(kept));
+        }
     }
 
     pub(crate) fn set_address_bar(&mut self, position: AddressBarPosition) {
@@ -215,6 +228,7 @@ impl super::AppState {
                 settings.tab_layout,
                 settings.address_bar,
                 settings.compact_tabs,
+                settings.collapsed_toolbar,
                 settings.horizontal_address_bar_full_width,
             )
         };

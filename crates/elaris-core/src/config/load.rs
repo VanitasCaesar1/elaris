@@ -88,6 +88,9 @@ pub fn parse(contents: &str) -> Result<ConfigLoad, String> {
             settings.font = value.to_owned();
         }
     }
+    if let Some(value) = bool_value(&document, "appearance", "collapsed_toolbar", &mut issues) {
+        settings.collapsed_toolbar = value;
+    }
     if let Some(value) = bool_value(&document, "appearance", "open_tab_on_startup", &mut issues) {
         settings.open_tab_on_startup = value;
     }

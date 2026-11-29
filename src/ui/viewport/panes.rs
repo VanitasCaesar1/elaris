@@ -94,6 +94,9 @@ const PANE_KEYS: [&str; 64] = [
 ];
 
 pub(crate) fn drop_side(state: &AppState, id: TabId, point: [f32; 2]) -> Option<usize> {
+    if crate::ui::sidebar::covers(state, point) {
+        return None;
+    }
     let panes = state.browser.visible_tabs();
     if let Some(current) = state.browser.displayed_split()
         && panes.len() < state.browser.split_view_limit.min(split::MAX_PANES)

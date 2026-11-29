@@ -59,6 +59,65 @@ pub(crate) fn view(
     }
 }
 
+/// Whether the window draws the toolbar row: not while the hidden sidebar took it along, unless
+/// the Linux top edge reveals it.
+pub(crate) fn shown(state: &AppState) -> bool {
+    #[cfg(elaris_ui = "linux")]
+    {
+        !state.toolbar_hidden() || header_revealed(state)
+    }
+    #[cfg(not(elaris_ui = "linux"))]
+    {
+        !state.toolbar_hidden()
+    }
+}
+
+/// The toolbar's buttons atop the floating sidebar, while the hidden sidebar took the toolbar along.
+pub(in crate::ui) fn peek_row(state: &AppState, theme: &Theme, titlebar_inset: f32) -> El {
+    let mut lead = row().w_full().h_full().gap(theme::NAV_GAP).center_y();
+    #[cfg(not(elaris_ui = "linux"))]
+    {
+        if state.sidebar_on_right() {
+            lead = lead.pl(theme::SIDEBAR_PADDING);
+        } else {
+            lead = lead.child(window_controls(titlebar_inset, theme));
+        }
+    }
+    #[cfg(elaris_ui = "linux")]
+    {
+        let _ = titlebar_inset;
+        lead = lead.pl(theme::SIDEBAR_PADDING);
+    }
+    lead = lead
+        .child(toggle_button(state, theme))
+        .child(spacer())
+        .children(navigation(state, theme));
+    row()
+        .key("sidebar-peek-header")
+        .w_full()
+        .h(theme::HEADER_HEIGHT)
+        .center_y()
+        .window_drag()
+        .child(lead)
+}
+
+fn toggle_button(state: &AppState, theme: &Theme) -> El {
+    let label = if state.sidebar.collapsed {
+        "Show sidebar"
+    } else {
+        "Hide sidebar"
+    };
+    icon_button(
+        "toggle-sidebar",
+        label,
+        &icons::SIDEBAR,
+        theme::ICON_BUTTON,
+        theme,
+    )
+    .shortcut_hint("cmd+s")
+    .on_press_tx(super::toggle)
+}
+
 /// Whether the Linux row shows its window controls and holds the page below it: always with the
 /// sidebar closed, otherwise while the pointer is at the top edge or in the row. With a system
 /// frame, only while the row sits over the page: the sidebar closed, or the row holding the
@@ -73,10 +132,11 @@ fn header_revealed_with_decorations(
     state: &AppState,
     decorations: crate::app::LinuxDecorations,
 ) -> bool {
+    let collapsed = state.sidebar.collapsed && !state.toolbar_hidden();
     if decorations == crate::app::LinuxDecorations::System {
-        return state.sidebar.collapsed || state.toolbar_address_bar();
+        return collapsed || state.toolbar_address_bar();
     }
-    state.sidebar.collapsed
+    collapsed
         || state.toolbar_address_bar()
         || state.titlebar.is_visible()
         || state.zoom_menu.is_some()
@@ -145,20 +205,7 @@ fn header_content(
     reduced: bool,
 ) -> El {
     let collapsed = state.sidebar.collapsed;
-    let toggle_label = if collapsed {
-        "Show sidebar"
-    } else {
-        "Hide sidebar"
-    };
-    let toggle = icon_button(
-        "toggle-sidebar",
-        toggle_label,
-        &icons::SIDEBAR,
-        theme::ICON_BUTTON,
-        theme,
-    )
-    .shortcut_hint("cmd+s")
-    .on_press_tx(super::toggle);
+    let toggle = toggle_button(state, theme);
     // The toggle and navigation keep their place whether or not the Linux window controls show:
     // with the sidebar open they span its width, and the controls take the rest of the row.
     let mut lead = row()

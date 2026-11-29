@@ -35,6 +35,14 @@ pub(crate) struct SidebarState {
     pub(crate) settling: bool,
     /// Hidden, leaving the page the window's width.
     pub(crate) collapsed: bool,
+    /// Collapsed, but floating over the page while the pointer is on it.
+    pub(in crate::ui) peeking: bool,
+    /// The pointer is on the floating sidebar.
+    pub(in crate::ui) peek_inside: bool,
+    /// When the floating sidebar leaves, on the window clock, once the pointer has left it.
+    pub(in crate::ui) peek_hide_at: Option<f64>,
+    /// Where the floating sidebar sits in the window.
+    pub(in crate::ui) peek_rect: [f32; 4],
     pub(in crate::ui) revealed_tab: Option<(crate::tab::TabId, crate::tab::TabSection, usize)>,
     pub(in crate::ui) horizontal_strip_width: Option<f32>,
     pub(in crate::ui) overflow_menu_open: bool,
@@ -56,6 +64,10 @@ impl Default for SidebarState {
             width: theme::SIDEBAR_WIDTH,
             settling: false,
             collapsed: false,
+            peeking: false,
+            peek_inside: false,
+            peek_hide_at: None,
+            peek_rect: [0.0; 4],
             revealed_tab: None,
             horizontal_strip_width: None,
             overflow_menu_open: false,
@@ -81,6 +93,8 @@ pub(crate) fn toggle(state: &mut AppState, tx: &mut Tx) {
     }
     let inline = state.toolbar_address_bar();
     state.sidebar.collapsed = !state.sidebar.collapsed;
+    state.sidebar.peeking = false;
+    state.sidebar.peek_hide_at = None;
     // The address bar moves between the toolbar and the sidebar's overlay, so close it mid-edit.
     if state.toolbar_address_bar() != inline && state.omnibox.open {
         state.omnibox.close();
@@ -115,11 +129,142 @@ pub(crate) fn view(
                 tx.animated();
             }
         })
-        .child(body(state, theme, overlays, reduced_motion));
+        // While it peeks, the floating panel holds the body.
+        .children((!state.sidebar.peeking).then(|| body(state, theme, overlays, reduced_motion)));
     if collapsed {
         sidebar.a11y_hidden()
     } else {
         sidebar
+    }
+}
+
+/// A collapsed sidebar's edge of the window, which floats the sidebar over the page while the
+/// pointer is on it. It sits flush against the window's edge and the toolbar, or, with the toolbar
+/// hidden, spans the window's height and brings the toolbar's buttons along.
+pub(crate) fn peek(
+    state: &AppState,
+    theme: &Theme,
+    window_size: [f32; 2],
+    titlebar_inset: f32,
+    overlays: &mut Vec<El>,
+    reduced_motion: bool,
+) -> El {
+    let right = state.sidebar_on_right();
+    let [window_width, window_height] = window_size;
+    let top = if state.toolbar_hidden() {
+        0.0
+    } else {
+        theme::HEADER_HEIGHT
+    };
+    let height = (window_height - top).max(0.0);
+    if !state.sidebar.peeking {
+        let x = if right {
+            window_width - theme::SIDEBAR_HOT_ZONE
+        } else {
+            0.0
+        };
+        return rune::el()
+            .key("sidebar-peek-zone")
+            .absolute(x, top)
+            .w(theme::SIDEBAR_HOT_ZONE)
+            .h(height)
+            .on_hover_change(|state: &mut AppState, inside, tx| {
+                if inside && !state.sidebar.peeking {
+                    state.sidebar.peeking = true;
+                    state.sidebar.peek_inside = true;
+                    state.sidebar.peek_hide_at = None;
+                    tx.animated();
+                }
+            });
+    }
+    let width = state.sidebar.width;
+    let x = if right { window_width - width } else { 0.0 };
+    let slide = if right { 12.0 } else { -12.0 };
+    // A hairline on the edge that faces the page, as the toolbar meets it.
+    let edge = rune::el()
+        .key("sidebar-peek-edge")
+        .absolute(if right { 0.0 } else { width - 1.0 }, 0.0)
+        .w(1.0)
+        .h_full()
+        .fill(theme.separator)
+        .inert()
+        .a11y_hidden();
+    let mut panel = col()
+        .key("sidebar-peek")
+        .absolute(x, top)
+        .w(width)
+        .h(height)
+        .clip_soft(0.0)
+        // Opaque, so the page under it never shows through a translucent window tint.
+        .fill(theme.window.alpha(1.0))
+        .shadow(0.0, 18.0, theme.overlay_shadow)
+        .transition(if reduced_motion {
+            Transition::none()
+        } else {
+            Transition::offset(slide, 0.0).combined(Transition::opacity())
+        })
+        .on_layout_tx(|state: &mut AppState, rect, tx| {
+            state.sidebar.peek_rect = rect;
+            tx.live_only();
+        })
+        .on_hover_change(|state: &mut AppState, inside, tx| {
+            state.sidebar.peek_inside = inside;
+            if inside {
+                state.sidebar.peek_hide_at = None;
+            } else if state.sidebar.peeking {
+                state.sidebar.peek_hide_at = Some(tx.clock() + theme::SIDEBAR_PEEK_KEEP);
+                tx.wake_after(std::time::Duration::from_secs_f64(theme::SIDEBAR_PEEK_KEEP));
+            }
+        });
+    if state.toolbar_hidden() {
+        panel = panel.child(header::peek_row(state, theme, titlebar_inset));
+    }
+    panel
+        .child(body(state, theme, overlays, reduced_motion))
+        .child(edge)
+}
+
+/// Whether `point` in the window lands on the floating sidebar, so the page under it takes no drop.
+pub(in crate::ui) fn covers(state: &AppState, point: [f32; 2]) -> bool {
+    let [x, y, width, height] = state.sidebar.peek_rect;
+    state.sidebar.peeking
+        && point[0] >= x
+        && point[0] < x + width
+        && point[1] >= y
+        && point[1] < y + height
+}
+
+/// Something the floating sidebar opened, or a tab dragged from it, keeps it over the page.
+fn peek_held(state: &AppState) -> bool {
+    state.tab_drag.is_dragging()
+        || state.context_menu().is_some()
+        || state.sidebar.overflow_menu_open
+        || state.downloads_open
+        || state.omnibox.open
+        || state.site_permissions_open
+        || state.navigation_menu.is_some()
+        || state.zoom_menu.is_some()
+}
+
+/// Hides the floating sidebar a moment after the pointer leaves it, once nothing holds it open.
+pub(crate) fn settle_peek(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
+    if !state.sidebar.peeking || state.sidebar.peek_inside || peek_held(state) {
+        state.sidebar.peek_hide_at = None;
+        return false;
+    }
+    match state.sidebar.peek_hide_at {
+        Some(at) if clock >= at => {
+            state.sidebar.peeking = false;
+            state.sidebar.peek_hide_at = None;
+            tx.animated();
+            true
+        }
+        Some(_) => false,
+        None => {
+            state.sidebar.peek_hide_at = Some(clock + theme::SIDEBAR_PEEK_KEEP);
+            tx.wake_after(std::time::Duration::from_secs_f64(theme::SIDEBAR_PEEK_KEEP));
+            false
+        }
     }
 }
 
