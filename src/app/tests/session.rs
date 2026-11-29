@@ -257,11 +257,12 @@ fn split_picker_can_cancel_and_select_an_existing_tab_by_keyboard() {
     assert_eq!(runtime.state.browser.tabs().len(), 3);
 }
 #[test]
-fn dragging_the_current_tab_opens_a_picker_and_escape_cancels_a_preview() {
+fn dragging_the_current_tab_splits_it_with_the_last_used_tab_and_escape_cancels_a_preview() {
     use rune::{Env, Runtime};
 
-    let state = AppState::new(Some("one.example"));
+    let mut state = AppState::new(Some("one.example"));
     let tab = state.browser.active_tab().unwrap().id();
+    let other = state.browser.open_tab("two.example").unwrap();
     let mut runtime = Runtime::new(
         state,
         crate::ui::view,
@@ -315,8 +316,12 @@ fn dragging_the_current_tab_opens_a_picker_and_escape_cancels_a_preview() {
     runtime.frame(1.0 + 1.0 / 60.0);
     runtime.pointer_up(target[0], target[1]);
     runtime.frame(1.0 + 2.0 / 60.0);
-    assert_eq!(runtime.state.browser.visible_tabs(), [None, Some(tab)]);
-    assert_eq!(runtime.state.browser.tabs().len(), 1);
+    assert_eq!(
+        runtime.state.browser.visible_tabs(),
+        [Some(other), Some(tab)]
+    );
+    assert!(!runtime.state.has_split_picker());
+    assert_eq!(runtime.state.browser.tabs().len(), 2);
 }
 #[test]
 fn sidebar_drag_retargets_the_preview_and_commits_without_reordering() {
