@@ -195,6 +195,7 @@ pub(crate) fn peek(
         theme::HEADER_HEIGHT
     };
     let height = (window_height - top).max(0.0);
+    let radius = state.page_radius();
     if !state.sidebar.peeking {
         let x = if right {
             window_width - theme::SIDEBAR_HOT_ZONE
@@ -228,9 +229,9 @@ pub(crate) fn peek(
         .key("sidebar-peek")
         .w_full()
         .h_full()
-        .radius(theme::SIDEBAR_PEEK_RADIUS)
+        .radius(radius)
         .continuous_corners()
-        .clip_rounded(theme::SIDEBAR_PEEK_RADIUS)
+        .clip_rounded(radius)
         // Keep the page covered even when glass blur is enabled.
         .fill(theme.window.alpha(1.0))
         .frosted(
