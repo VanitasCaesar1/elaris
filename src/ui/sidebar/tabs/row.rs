@@ -14,15 +14,13 @@ use crate::ui::icons;
 use crate::ui::sidebar::hover;
 use crate::ui::theme::{self, Theme};
 
-/// Shows the pressed tab. The commit is instant, as a shortcut's is: a press animates by
-/// default, and the new page's pane would wait for its entrance before the page appears.
+/// Shows the pressed tab, or toggles it in the selection under Ctrl (Cmd on macOS). The
+/// commit is instant, as a shortcut's is: a press animates by default, and the new page's
+/// pane would wait for its entrance before the page appears.
 pub(in crate::ui) fn activate_pressed(state: &mut AppState, id: TabId, tx: &mut rune::Tx) {
     tx.instant();
     tx.color_motion(theme::SELECTION_MOTION);
-    state.activate(id);
-    if state.browser.split.is_some() {
-        tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
-    }
+    state.press_tab(id, tx);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -74,6 +72,8 @@ pub(super) fn favourite_tile(
     tile = tab_drag_handler(tile, id, vec![id]);
     if active {
         tile = tile.fill(theme.tab_active);
+    } else if state.tab_selected(id) {
+        tile = tile.fill(theme.tab_drag);
     } else {
         tile = tile.fill(theme.address_field);
     }
@@ -129,7 +129,7 @@ pub(super) fn tab_row(
         });
     match style {
         TabRowStyle::Standalone if active => row = row.fill(theme.tab_active),
-        TabRowStyle::Standalone if state.tab_drag.is_hidden(id) => {
+        TabRowStyle::Standalone if state.tab_drag.is_hidden(id) || state.tab_selected(id) => {
             row = row.fill(theme.tab_drag);
         }
         TabRowStyle::Grouped { selected } => {

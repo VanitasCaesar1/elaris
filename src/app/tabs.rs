@@ -40,7 +40,64 @@ impl super::AppState {
         }
         crate::ui::dismiss_tab_preview(self);
         self.cancel_tab_drag();
+        self.tab_selection.clear();
         self.browser.activate_tab(tab);
+        self.refresh_active_page();
+    }
+
+    /// A click on a tab: Ctrl (Cmd on macOS) adds it to or drops it from the selection, which
+    /// starts with the active tab; a plain click shows it.
+    pub(crate) fn press_tab(&mut self, tab: TabId, tx: &mut Tx) {
+        if tx.mods().cmd {
+            if self.tab_selection.is_empty() {
+                self.tab_selection
+                    .extend(self.browser.active_tab().map(Tab::id));
+            }
+            if let Some(index) = self.tab_selection.iter().position(|id| *id == tab) {
+                self.tab_selection.remove(index);
+            } else {
+                self.tab_selection.push(tab);
+            }
+            return;
+        }
+        self.activate(tab);
+        if self.browser.split.is_some() {
+            tx.focus(focus_key(&self.browser), false);
+        }
+    }
+
+    pub(crate) fn tab_selected(&self, tab: TabId) -> bool {
+        self.tab_selection.contains(&tab)
+    }
+
+    /// The selected tabs in tab order, when there are at least two and the split view fits them.
+    pub(crate) fn splittable_selection(&self) -> Option<Vec<TabId>> {
+        let tabs: Vec<_> = self
+            .browser
+            .tabs()
+            .iter()
+            .map(Tab::id)
+            .filter(|id| self.tab_selected(*id))
+            .collect();
+        let limit = self
+            .browser
+            .split_view_limit
+            .min(crate::browser::split::MAX_PANES);
+        (2..=limit).contains(&tabs.len()).then_some(tabs)
+    }
+
+    pub(crate) fn split_selected_tabs(&mut self) {
+        let Some(tabs) = self.splittable_selection() else {
+            return;
+        };
+        self.tab_selection.clear();
+        self.cancel_tab_drag();
+        self.dismiss_find();
+        self.browser.begin_split(tabs[0], 0);
+        for (side, tab) in tabs.iter().enumerate().skip(1) {
+            self.browser.place_split(*tab, side);
+        }
+        self.browser.activate_tab(tabs[0]);
         self.refresh_active_page();
     }
 

@@ -179,6 +179,7 @@ impl AppState {
             peek_presentation: Default::default(),
             split_preview: None,
             split_selection: 0,
+            tab_selection: Vec::new(),
             tab_drag: crate::ui::TabDragState::default(),
             page_category: None,
             page_nav_hover: None,

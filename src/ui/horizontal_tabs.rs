@@ -671,6 +671,8 @@ fn tab_view(state: &AppState, tab: &Tab, theme: &Theme) -> El {
             theme::ACTIVE_SHADOW_BLUR,
             theme.tab_active_shadow,
         );
+    } else if state.tab_selected(id) {
+        tile = tile.fill(theme.tab_drag);
     } else if section == TabSection::Favourite {
         tile = tile.fill(theme.address_field);
     }

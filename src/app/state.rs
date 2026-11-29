@@ -115,6 +115,8 @@ pub(crate) struct AppState {
     pub(crate) peek_presentation: crate::ui::peek::Presentation,
     pub(crate) split_preview: Option<usize>,
     pub(crate) split_selection: usize,
+    /// Tabs picked with Ctrl-click (Cmd-click on macOS), cleared by the next plain activation.
+    pub(crate) tab_selection: Vec<TabId>,
     pub(crate) tab_drag: crate::ui::TabDragState,
     /// The category a native page with side navigation shows; its first when unset.
     pub(crate) page_category: Option<&'static str>,

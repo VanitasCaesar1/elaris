@@ -98,6 +98,22 @@ pub(crate) fn context_menu(
                     state.move_tab_to_section_animated(tab, section_action.1, tx);
                 }),
         );
+        if state
+            .splittable_selection()
+            .is_some_and(|tabs| tabs.contains(&tab))
+        {
+            menu = menu.item(
+                MenuItem::new("Split Tabs")
+                    .animated(&animated_icon::SPLIT)
+                    .on_select_tx(|state: &mut AppState, tx| {
+                        state.dismiss_context_menu();
+                        state.split_selected_tabs();
+                        tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
+                        tx.animated();
+                        tx.motion(theme::TAB_REORDER_MOTION);
+                    }),
+            );
+        }
         for (side, label) in ["Split Left", "Split Right"].into_iter().enumerate() {
             menu = menu.item(
                 MenuItem::new(label)
