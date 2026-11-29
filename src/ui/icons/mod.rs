@@ -37,6 +37,7 @@ mod microphone;
 #[cfg(elaris_ui = "linux")]
 mod minimize;
 mod more;
+mod muted;
 mod notifications;
 mod open;
 mod open_tab;
@@ -90,6 +91,7 @@ pub(crate) use microphone::MICROPHONE;
 #[cfg(elaris_ui = "linux")]
 pub(crate) use minimize::MINIMIZE;
 pub(crate) use more::MORE;
+pub(crate) use muted::MUTED;
 pub(crate) use notifications::NOTIFICATIONS;
 pub(crate) use open::OPEN;
 pub(crate) use open_tab::OPEN_TAB;

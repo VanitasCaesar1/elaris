@@ -318,6 +318,10 @@ pub struct Settings {
     pub page_style: PageStyle,
     /// The horizontal layout shows its bookmarks bar, when it holds bookmarks.
     pub bookmarks_bar: bool,
+    /// The vertical sidebar's width in points, as last dragged; none keeps the built-in width.
+    pub sidebar_width: Option<u16>,
+    /// The vertical sidebar was last left hidden, so new windows open with it hidden.
+    pub sidebar_collapsed: bool,
     pub window_decorations: WindowDecorations,
     /// Whether development and alpha builds show their channel tag on the macOS Dock icon.
     pub show_dock_tag: bool,
@@ -370,6 +374,8 @@ impl Default for Settings {
             new_tab_position: NewTabPosition::default(),
             page_style: PageStyle::default(),
             bookmarks_bar: true,
+            sidebar_width: None,
+            sidebar_collapsed: false,
             window_decorations: WindowDecorations::default(),
             show_dock_tag: true,
             split_view_limit: 2,
@@ -554,6 +560,8 @@ pub enum SettingsChange {
     NewTabPosition(NewTabPosition),
     PageStyle(PageStyle),
     BookmarksBar(bool),
+    SidebarWidth(u16),
+    SidebarCollapsed(bool),
     WindowDecorations(WindowDecorations),
     ShowDockTag(bool),
     Appearance(Appearance),

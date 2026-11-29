@@ -8,7 +8,6 @@ use std::time::{Duration, Instant};
 use super::Browser;
 use crate::engine::{Command, Surface, TabUpdate, ViewCommand};
 use crate::tab::TabId;
-use elaris::ladybird::MediaAction;
 use elaris_core::bookmarks::Favicon;
 
 /// How many pages load at once, so fetching never crowds out the user's tabs.
@@ -66,7 +65,7 @@ impl Browser {
         let id = TabId::next();
         let send = |command| engine.send(Command::View(id, command));
         engine.send(Command::Open(id, Surface::default(), false, self.display));
-        send(ViewCommand::MediaAction(MediaAction::ToggleMute));
+        send(ViewCommand::SetMuted(true));
         send(ViewCommand::Visible(false));
         send(ViewCommand::Resize {
             width: FETCH_VIEWPORT.0,

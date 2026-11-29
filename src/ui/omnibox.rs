@@ -50,7 +50,8 @@ pub(crate) fn view(
             .center_y()
             .child(text(message).font(type_::LABEL).color(theme.text_muted))
     });
-    let available = (height - 2.0 * theme::FIELD_PADDING).min(theme::OMNIBOX_MAX_HEIGHT);
+    let available =
+        (height - theme::OMNIBOX_TOP_OFFSET - theme::FIELD_PADDING).min(theme::OMNIBOX_MAX_HEIGHT);
     let results_limit = available - theme::OMNIBOX_INPUT_HEIGHT - 2.0 * theme::OMNIBOX_PADDING;
     let results = results(state, &suggestions, theme, results_limit);
     let glass = state.settings.glass_enabled;
@@ -99,8 +100,11 @@ pub(crate) fn view(
             .w_full()
             .h_full()
             .px(theme::FIELD_PADDING + 4.0)
-            .py(theme::FIELD_PADDING)
-            .center()
+            .pt(theme::OMNIBOX_TOP_OFFSET)
+            .pb(theme::FIELD_PADDING)
+            // Anchored to the top so the input stays put as results come and go.
+            .items_center()
+            .justify_start()
             .fill(theme.overlay_scrim)
             .child(panel),
     )

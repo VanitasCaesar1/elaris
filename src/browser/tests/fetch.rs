@@ -2,7 +2,6 @@
 
 use super::*;
 use crate::engine::{TabUpdate, Update};
-use elaris::ladybird::MediaAction;
 
 fn opened(commands: &[Command]) -> Vec<TabId> {
     commands
@@ -26,7 +25,7 @@ fn a_page_is_fetched_in_a_hidden_muted_view_that_closes_once_it_reported() {
     let id = opened(&commands)[0];
     assert!(browser.tab(id).is_none(), "the view is no tab");
     for command in [
-        view(id, ViewCommand::MediaAction(MediaAction::ToggleMute)),
+        view(id, ViewCommand::SetMuted(true)),
         view(id, ViewCommand::Visible(false)),
         view(id, ViewCommand::Load("https://example.com/".into())),
     ] {

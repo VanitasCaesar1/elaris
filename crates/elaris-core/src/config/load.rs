@@ -129,6 +129,18 @@ pub fn parse(contents: &str) -> Result<ConfigLoad, String> {
     if let Some(value) = bool_value(&document, "appearance", "bookmarks_bar", &mut issues) {
         settings.bookmarks_bar = value;
     }
+    if let Some(value) = integer_value(&document, "appearance", "sidebar_width", &mut issues) {
+        if let Ok(width) = u16::try_from(value) {
+            settings.sidebar_width = Some(width);
+        } else {
+            issues.push(format!(
+                "Invalid value for [appearance].sidebar_width: {value}; expected a width in points"
+            ));
+        }
+    }
+    if let Some(value) = bool_value(&document, "appearance", "sidebar_collapsed", &mut issues) {
+        settings.sidebar_collapsed = value;
+    }
     if let Some(value) = string_value(&document, "appearance", "page_style", &mut issues) {
         if let Some(style) = PageStyle::ALL
             .into_iter()

@@ -60,6 +60,7 @@ pub(crate) fn context_menu(
     };
     let mut menu = with_header(
         menu(KEY, el(), Some(point), window_height)
+            .native()
             .on_close(|state: &mut AppState| state.page_menu = Default::default()),
         state,
         tab,

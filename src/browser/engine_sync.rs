@@ -117,7 +117,7 @@ impl Browser {
                         if matches!(
                             update,
                             crate::engine::TabUpdate::LoadError(_)
-                                | crate::engine::TabUpdate::Crashed(Some(_))
+                                | crate::engine::TabUpdate::Crashed(_)
                         ) {
                             tab.awaiting_close = false;
                         }
@@ -457,6 +457,9 @@ fn wake(
     }
     if accessibility {
         engine.send(Command::View(id, ViewCommand::SetAccessibility(true)));
+    }
+    if tab.muted {
+        engine.send(Command::View(id, ViewCommand::SetMuted(true)));
     }
     tab.engine.deferred_load = false;
 }

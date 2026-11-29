@@ -8,7 +8,7 @@ use crate::ui::components::menu::{Menu, MenuItem};
 use rune::{Align, Cx, El, Side, Spring, Transition, Tx, col, el, row};
 
 use super::sidebar::drag::PreviewItem;
-use super::sidebar::tabs::{dim_if_asleep, drag_overlay, tab_drag_handler, tab_icon};
+use super::sidebar::tabs::{dim_if_asleep, drag_overlay, tab_drag_handler, tab_icon, with_audio};
 use super::sidebar::{header, hover};
 use super::theme::{self, Theme};
 use super::{downloads, icons};
@@ -638,10 +638,12 @@ fn tab_view(state: &AppState, tab: &Tab, theme: &Theme) -> El {
             theme,
         )
         .hover(theme.hover)
-        .on_press(move |state: &mut AppState| state.close(id));
+        .on_press_tx(move |state: &mut AppState, tx| {
+            super::sidebar::tabs::close_pressed(state, id, tx);
+        });
         row_button(
             &key(id),
-            icon,
+            with_audio(icon, tab, active, theme),
             label,
             if active { theme.text } else { theme.text_muted },
             theme,
@@ -715,7 +717,9 @@ fn tab_view(state: &AppState, tab: &Tab, theme: &Theme) -> El {
         .on_press_tx(move |state: &mut AppState, tx| {
             super::sidebar::tabs::activate_pressed(state, id, tx);
         })
-        .on_middle_press(move |state: &mut AppState, _| state.close(id))
+        .on_middle_press(move |state: &mut AppState, tx| {
+            super::sidebar::tabs::close_pressed(state, id, tx);
+        })
         .on_secondary_press(move |state: &mut AppState, press, _| {
             state.open_context_menu(Some(id), press)
         })

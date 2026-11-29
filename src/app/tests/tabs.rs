@@ -193,3 +193,62 @@ fn window_resize_asks_for_a_frame_that_sends_the_page_its_size() {
     runtime.frame(1.0 / 60.0);
     assert!(runtime.wake_deadline().is_some_and(|at| at < rest));
 }
+
+#[test]
+fn window_closes_when_a_page_never_answers_its_unload_check() {
+    use crate::engine::Engine;
+
+    let mut state = AppState::new(Some("hung.example"));
+    let hung = state.browser.active_tab().unwrap().id();
+    let (engine, _fake) = Engine::fake();
+    state.browser.connect(engine);
+    state.browser.tab_mut(hung).unwrap().engine.pending_load = None;
+
+    assert!(!state.close_requested(&mut Tx::default()));
+    let polled = state.browser.poll();
+    state.poll_tab_close(&polled, &mut Tx::default());
+    assert!(state.closing_tabs.is_some(), "a fresh check still waits");
+
+    state.closing_tabs.as_mut().unwrap().asked -= std::time::Duration::from_secs(10);
+    let polled = state.browser.poll();
+    let mut tx = Tx::default();
+    state.poll_tab_close(&polled, &mut tx);
+    assert!(state.closing_tabs.is_none());
+    assert!(!state.browser.tab(hung).unwrap().awaiting_close);
+
+    // A later close request is not swallowed by the earlier check.
+    assert!(!state.close_requested(&mut Tx::default()));
+    assert!(state.closing_tabs.is_some());
+}
+
+#[test]
+fn tab_menu_mutes_and_unmutes_the_tab() {
+    let state = AppState::new(Some("example.com"));
+    let tab = state.browser.active_tab().unwrap().id();
+    let mut runtime = rune::Runtime::new(
+        state,
+        crate::ui::view,
+        (1280.0, 800.0),
+        rune::Env::new(false, 1.0),
+    );
+    runtime.poll = Some(crate::app::poll);
+    runtime.frame(0.0);
+    for (label, muted) in [("Mute Tab", true), ("Unmute Tab", false)] {
+        runtime
+            .state
+            .open_context_menu(Some(tab), rune::PointerPress { x: 120.0, y: 160.0 });
+        for _ in 0..35 {
+            runtime.frame(1.0 / 60.0);
+        }
+        let [x, y, width, height] = runtime
+            .elements()
+            .into_iter()
+            .find(|element| element.label.as_deref() == Some(label) && !element.exiting)
+            .unwrap_or_else(|| panic!("the tab menu offers {label}"))
+            .rect;
+        runtime.pointer_down(x + width / 2.0, y + height / 2.0);
+        runtime.pointer_up(x + width / 2.0, y + height / 2.0);
+        runtime.frame(1.0 / 60.0);
+        assert_eq!(runtime.state.browser.tab(tab).unwrap().muted, muted);
+    }
+}

@@ -2,15 +2,19 @@
 
 //! One menu row: its icon slot, label, tick, hover and press.
 
-use rune::tok::type_;
-use rune::{Color, El, Icon, Side, Tx, el, icon, row, text};
+use std::rc::Rc;
 
-use super::Apply;
+use rune::tok::type_;
+use rune::{Color, El, Icon, PopupItem, Side, Tx, el, icon, row, text};
+
 use super::highlight;
 use super::surface::item_transition;
 use crate::app::AppState;
 use crate::ui::components::animated_icon::{self, AnimatedIcon};
 use crate::ui::theme::{self, Theme};
+
+/// What choosing a row does. Shared so a native menu can run it after the platform reports the pick.
+pub(crate) type Select = Rc<dyn Fn(&mut AppState, &mut Tx)>;
 
 pub(crate) struct MenuItem {
     label: String,
@@ -21,7 +25,7 @@ pub(crate) struct MenuItem {
     disabled: bool,
     /// The keys that do the same, shown at the trailing edge, such as "⌘D".
     shortcut: Option<String>,
-    press: Option<Apply>,
+    select: Option<Select>,
 }
 
 impl MenuItem {
@@ -34,7 +38,7 @@ impl MenuItem {
             checked: None,
             disabled: false,
             shortcut: None,
-            press: None,
+            select: None,
         }
     }
 
@@ -74,17 +78,29 @@ impl MenuItem {
         self
     }
 
-    pub(crate) fn on_select<S: 'static>(mut self, select: impl Fn(&mut S) + 'static) -> Self {
-        self.press = Some(Box::new(move |row: El| row.on_press(select)));
+    pub(crate) fn on_select(mut self, select: impl Fn(&mut AppState) + 'static) -> Self {
+        self.select = Some(Rc::new(move |state, _| select(state)));
         self
     }
 
-    pub(crate) fn on_select_tx<S: 'static>(
+    pub(crate) fn on_select_tx(
         mut self,
-        select: impl Fn(&mut S, &mut Tx) + 'static,
+        select: impl Fn(&mut AppState, &mut Tx) + 'static,
     ) -> Self {
-        self.press = Some(Box::new(move |row: El| row.on_press_tx(select)));
+        self.select = Some(Rc::new(select));
         self
+    }
+
+    /// The row as a platform menu shows it, under `id`.
+    pub(super) fn popup_item(&self, id: String) -> PopupItem {
+        PopupItem::new(id, self.label.clone())
+            .enabled(!self.disabled)
+            .checked(self.checked == Some(true))
+    }
+
+    /// What choosing the row does, unless it is disabled.
+    pub(super) fn selection(&self) -> Option<Select> {
+        self.select.clone().filter(|_| !self.disabled)
     }
 
     pub(super) fn has_icon(&self) -> bool {
@@ -209,8 +225,10 @@ impl MenuItem {
                     ),
             );
         }
-        match self.press {
-            Some(press) if !disabled => press(entry),
+        match self.select {
+            Some(select) if !disabled => {
+                entry.on_press_tx(move |state: &mut AppState, tx: &mut Tx| select(state, tx))
+            }
             _ => entry,
         }
     }

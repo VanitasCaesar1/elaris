@@ -256,6 +256,8 @@ pub(crate) enum ViewCommand {
         new_tab: bool,
     },
     MediaAction(MediaAction),
+    /// Mutes or unmutes the whole page, as the tab's speaker button does.
+    SetMuted(bool),
     /// Searches the page asynchronously and highlights every result.
     Find {
         query: String,

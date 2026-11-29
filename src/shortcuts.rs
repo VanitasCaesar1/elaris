@@ -482,6 +482,10 @@ pub(crate) fn dispatch(state: &mut AppState, shortcut: Shortcut, tx: &mut Tx) {
     match shortcut {
         Shortcut::NewWindow => crate::open_browser_window(),
         Shortcut::NewPrivateWindow => crate::open_private_browser_window(),
+        Shortcut::NewTab if state.omnibox.open => {
+            state.omnibox.close();
+            tx.focus(ui::viewport::focus_key(&state.browser), false);
+        }
         Shortcut::NewTab => app::new_tab(state, tx),
         Shortcut::OpenFile => open_file(tx),
         Shortcut::ReopenClosedTab => {
@@ -827,6 +831,11 @@ mod tests {
         let original = state.browser.active_tab().unwrap().id();
         dispatch(&mut state, Shortcut::NewTab, &mut Tx::default());
         assert_eq!(state.browser.tabs().len(), 1);
+        assert!(state.omnibox.open);
+
+        dispatch(&mut state, Shortcut::NewTab, &mut Tx::default());
+        assert!(!state.omnibox.open);
+        dispatch(&mut state, Shortcut::NewTab, &mut Tx::default());
         assert!(state.omnibox.open);
 
         dispatch(&mut state, Shortcut::Close, &mut Tx::default());

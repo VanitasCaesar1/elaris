@@ -15,7 +15,7 @@ RUN set -eu; \
     apt-get update -o APT::Update::Error-Mode=any; \
     apt-get install -y --no-install-recommends \
         clang-tidy-22 libxkbcommon-dev libxkbcommon-x11-0 mesa-vulkan-drivers libvulkan1 passwd patchelf sudo \
-        util-linux x11-utils x11vnc xvfb openbox novnc websockify; \
+        util-linux x11-utils x11vnc xvfb openbox novnc websockify sway wayvnc; \
     rm -rf /var/lib/apt/lists/* /tmp/llvm-snapshot.gpg.key
 
 RUN groupadd --non-unique --gid "${USER_GID}" vscode \
@@ -33,6 +33,7 @@ ENV HOME=/home/vscode \
 # Display for `./elaris linux-ui`: a virtual screen, a window manager and a VNC server that noVNC serves to a browser.
 COPY entrypoint.sh /usr/local/bin/elaris-desktop-entrypoint
 COPY openbox.xml /etc/elaris-desktop/openbox.xml
+COPY sway.conf /etc/elaris-desktop/sway.conf
 RUN chmod 0755 /usr/local/bin/elaris-desktop-entrypoint
 
 USER vscode
