@@ -82,46 +82,40 @@ pub(crate) fn render(card: Card, font: &str) -> Result<Rendered, String> {
 
 #[cfg(test)]
 mod tests {
-    use ed25519_dalek::{Signer, SigningKey};
-    use elaris_core::passport::entitlement::FORMAT_VERSION;
-    use elaris_core::passport::{Entitlement, Passport, PassportId, TrustedKey};
+    use elaris_core::passport::stamps::AnniversaryWindow;
+    use elaris_core::passport::{Passport, PassportId};
 
     /// Needs a GPU, so it runs on request: `cargo test -- --ignored passport_export`.
     /// Set `ELARIS_PASSPORT_EXPORT` to a path to keep the image for inspection.
     #[test]
     #[ignore = "needs a GPU adapter"]
     fn passport_export_draws_the_card_at_high_resolution() {
-        // A fixture key, trusted only by this test.
-        let signer = SigningKey::from_bytes(&[3; 32]);
-        let trust = [TrustedKey {
-            issuer: "test",
-            key_id: "test-1",
-            public_key: signer.verifying_key().to_bytes(),
-        }];
-        let mut passport = Passport::new(PassportId::generate(), 1_795_910_400, "0.1.0-alpha.2");
+        const YEAR: u64 = 365 * 86_400;
+        let mut passport = Passport::new(PassportId::generate(), 0, "0.1.0-alpha.2");
         passport.set_display_name("Wolfeschlegelsteinhausen Bergerdorff", 1);
-        for (index, stamp) in ["early_supporter", "first_light"].iter().enumerate() {
-            let mut grant = Entitlement {
-                version: FORMAT_VERSION,
-                id: format!("ent-{index}"),
-                stamp: (*stamp).into(),
-                passport: passport.id().clone(),
-                issued_at: 1_795_910_400,
-                key_id: "test-1".into(),
-                issuer: "test".into(),
-                signature: [0; 64],
-            };
-            grant.signature = signer.sign(&grant.signed_payload()).to_bytes();
-            passport.add_entitlement(grant, &trust).unwrap();
-        }
-        let card = passport.card(&trust);
-        assert_eq!(card.stamps.len(), 3);
+        passport.award_anniversaries(
+            YEAR,
+            Some(0),
+            &[AnniversaryWindow {
+                year: 1,
+                opens: YEAR,
+                closes: YEAR + 86_400,
+            }],
+        );
+        let card = passport.offline_card();
+        assert_eq!(card.stamps.len(), 2);
         let rendered = super::render(card, elaris_core::settings::DEFAULT_FONT).unwrap();
         assert!(rendered.width >= 1200 && rendered.height > rendered.width);
         assert_eq!(
             rendered.rgba.len(),
             (rendered.width * rendered.height * 4) as usize
         );
+        let image =
+            rune::ClipboardImage::from_rgba(rendered.width, rendered.height, &rendered.rgba)
+                .expect("the exported card fits the clipboard image format");
+        let clipboard = rune::MemoryClipboard::default();
+        clipboard.set_content(rune::ClipboardContent::default().with_image(image));
+        assert!(clipboard.content().is_some());
         if let Some(path) = std::env::var_os("ELARIS_PASSPORT_EXPORT") {
             rendered.save(std::path::Path::new(&path)).unwrap();
         }

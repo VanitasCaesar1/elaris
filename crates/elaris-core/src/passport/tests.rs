@@ -494,3 +494,69 @@ fn dates() {
     assert_eq!(Date::from_unix(1_795_910_400).long(), "29 November 2026");
     assert_eq!(Date::from_unix(951_782_400).long(), "29 February 2000");
 }
+
+#[test]
+fn offline_anniversaries_require_a_release_and_a_valid_window() {
+    use stamps::AnniversaryWindow;
+    const YEAR: u64 = 365 * 86_400;
+    let mut passport = passport(0);
+    let window = AnniversaryWindow {
+        year: 1,
+        opens: YEAR,
+        closes: YEAR + 86_400,
+    };
+    let early = AnniversaryWindow {
+        opens: YEAR - 1,
+        ..window
+    };
+    assert!(
+        passport
+            .award_anniversaries(YEAR, None, &[window])
+            .is_empty()
+    );
+    assert!(passport.award_anniversaries(YEAR, Some(0), &[]).is_empty());
+    assert!(
+        passport
+            .award_anniversaries(YEAR, Some(0), &[early])
+            .is_empty()
+    );
+    assert!(
+        passport
+            .award_anniversaries(YEAR - 1, Some(0), &[window])
+            .is_empty()
+    );
+    assert!(
+        passport
+            .award_anniversaries(window.closes, Some(0), &[window])
+            .is_empty()
+    );
+    assert_eq!(
+        passport.award_anniversaries(YEAR, Some(0), &[window, window]),
+        ["anniversary_1"]
+    );
+    assert!(
+        passport
+            .award_anniversaries(YEAR + 1, Some(0), &[window])
+            .is_empty()
+    );
+    assert!(passport.entitlements().is_empty());
+}
+
+#[test]
+fn offline_card_ignores_legacy_anniversaries_and_signed_exclusives() {
+    let mut value = serde_json::to_value(passport(0)).unwrap();
+    value["stamps"] = serde_json::json!([{"id":"anniversary_1","awarded":0}]);
+    let mut passport = Passport::decode(&value.to_string()).unwrap();
+    let grant = signed(&passport, "fixture", "contributor", 0);
+    passport.add_entitlement(grant, &trust()).unwrap();
+    assert_eq!(
+        passport
+            .offline_card()
+            .stamps
+            .iter()
+            .map(|s| s.definition.id)
+            .collect::<Vec<_>>(),
+        [THE_ORBIT]
+    );
+    assert_eq!(passport.entitlements().len(), 1);
+}

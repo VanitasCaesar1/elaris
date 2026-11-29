@@ -65,6 +65,37 @@ impl StampDefinition {
 /// The stamp every Passport starts with.
 pub const THE_ORBIT: &str = "the_orbit";
 
+/// Alpha awards remain disabled until the public release and its anniversary windows are set.
+pub const PUBLIC_RELEASE: Option<u64> = None;
+pub const ANNIVERSARY_WINDOWS: &[AnniversaryWindow] = &[];
+
+/// A UTC eligibility window, inclusive at the start and exclusive at the end.
+#[derive(Clone, Copy)]
+pub struct AnniversaryWindow {
+    pub year: u32,
+    pub opens: u64,
+    pub closes: u64,
+}
+
+impl AnniversaryWindow {
+    pub(super) fn includes(self, release: u64, now: u64) -> bool {
+        use super::card::Date;
+        let release = Date::from_unix(release);
+        let anniversary = Date {
+            year: release.year + i64::from(self.year),
+            ..release
+        };
+        self.year > 0
+            && Date::from_unix(self.opens) >= anniversary
+            && Date::from_unix(now)
+                < Date {
+                    year: anniversary.year + 1,
+                    ..anniversary
+                }
+            && (self.opens..self.closes).contains(&now)
+    }
+}
+
 macro_rules! artwork {
     ($file:literal) => {
         include_bytes!(concat!(

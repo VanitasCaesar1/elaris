@@ -256,6 +256,9 @@ pub struct Passport {
     appearance: Appearance,
     #[serde(default)]
     stamps: Vec<LocalStamp>,
+    /// Offline anniversary awards, separate from legacy stamp records and signed grants.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    anniversaries: Vec<LocalStamp>,
     /// Signed grants, stored exactly as issued.
     #[serde(default)]
     entitlements: Vec<Entitlement>,
@@ -278,6 +281,7 @@ impl Passport {
             modified: now,
             appearance: Appearance::default(),
             stamps: Vec::new(),
+            anniversaries: Vec::new(),
             entitlements: Vec::new(),
             account: None,
         };
@@ -309,6 +313,38 @@ impl Passport {
 
     pub fn appearance(&self) -> Appearance {
         self.appearance
+    }
+
+    /// Records the configured anniversaries eligible on this device, once per stamp.
+    pub fn award_anniversaries(
+        &mut self,
+        now: u64,
+        release: Option<u64>,
+        windows: &[stamps::AnniversaryWindow],
+    ) -> Vec<&'static str> {
+        let Some(release) = release else {
+            return Vec::new();
+        };
+        let mut awarded = Vec::new();
+        for window in windows
+            .iter()
+            .filter(|window| window.includes(release, now))
+        {
+            let Some(stamp) = stamps::CATALOGUE
+                .iter()
+                .find(|stamp| stamp.category == stamps::Category::Anniversary(window.year))
+            else {
+                continue;
+            };
+            if !self.anniversaries.iter().any(|held| held.id == stamp.id) {
+                self.anniversaries.push(LocalStamp {
+                    id: stamp.id.into(),
+                    awarded: now,
+                });
+                awarded.push(stamp.id);
+            }
+        }
+        awarded
     }
 
     pub fn local_stamps(&self) -> &[LocalStamp] {
@@ -424,6 +460,9 @@ impl Passport {
         self.stamps.sort_by_key(|stamp| stamp.awarded);
         let mut seen = std::collections::HashSet::new();
         self.stamps.retain(|stamp| seen.insert(stamp.id.clone()));
+        seen.clear();
+        self.anniversaries
+            .retain(|stamp| seen.insert(stamp.id.clone()));
         let mut seen = std::collections::HashSet::new();
         self.entitlements
             .retain(|entitlement| seen.insert(entitlement.id.clone()));

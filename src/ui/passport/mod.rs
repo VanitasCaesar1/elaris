@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Elaris Passport in the interface: the section on the About page, the expanded view with every
-//! stamp, and the editor. The card itself is drawn in [`card`]; [`export`] draws it as an image.
+//! The Passport on the About page, its share dialog, and its editor.
 
 pub(crate) mod card;
 pub(crate) mod export;
 
 use elaris_core::passport::card::Card;
-use elaris_core::passport::card::{Authenticity, Collected};
-use elaris_core::passport::stamps::StampDefinition;
 use elaris_core::passport::{Artwork, DEFAULT_NAME, Palette};
 use rune::tok::{space, type_};
 use rune::{El, col, el, row, text};
@@ -17,7 +14,7 @@ use rune_kit::{Button, ButtonVariant, Dialog, SegmentedControl};
 use crate::app::AppState;
 use crate::ui::components::widgets;
 use crate::ui::internal::PageContext;
-use crate::ui::theme::{self, Theme};
+use crate::ui::theme::{self};
 
 pub(crate) use card::impression_seconds;
 
@@ -26,15 +23,11 @@ const PREVIEW_WIDTH: f32 = 232.0;
 const EXPANDED_WIDTH: f32 = 320.0;
 const EXPANDED_COMPACT_WIDTH: f32 = 248.0;
 const EDITOR_PREVIEW_WIDTH: f32 = 216.0;
-/// The expanded view and the editor, side by side and stacked.
-const VIEW_WIDTH: f32 = 720.0;
+/// Dialog widths for wide and compact settings layouts.
+const VIEW_WIDTH: f32 = 416.0;
 const VIEW_COMPACT_WIDTH: f32 = 380.0;
 const EDITOR_WIDTH: f32 = 600.0;
-/// Stamps in the expanded view's collection, and the palette swatches in the editor.
-const COLLECTION_STAMP: f32 = 52.0;
 const SWATCH: f32 = 28.0;
-/// How strongly an uncollected stamp's silhouette shows.
-const MUTED_STAMP_ALPHA: f32 = 0.28;
 const SWATCH_RING: f32 = 2.0;
 /// The id the compact and expanded cards share, so opening the view flies the card into it.
 const MATCHED_CARD: &str = "passport-card";
@@ -44,18 +37,23 @@ pub(crate) fn section(cx: &mut PageContext) -> El {
     let state = cx.state;
     let theme = cx.theme;
     let card = state.passport_card();
-    let fresh = state.fresh_stamps();
+    let fresh = if cx.reduced_motion {
+        Vec::new()
+    } else {
+        state.fresh_stamps()
+    };
     dialogs(cx, &card, &fresh);
 
     // While the expanded view is open its card stands in for this one, which leaves a space.
-    let preview = if state.passport.expanded {
+    let preview = if state.passport.sharing && !cx.reduced_motion {
         el().size(PREVIEW_WIDTH, PREVIEW_WIDTH * card::ASPECT)
     } else {
-        card::card(&card, PREVIEW_WIDTH, &fresh)
-            .matched(MATCHED_CARD)
-            .cursor(rune::Cursor::Pointer)
-            .help("View your Passport")
-            .on_press(AppState::open_passport_view)
+        let preview = card::card(&card, PREVIEW_WIDTH, &fresh);
+        if cx.reduced_motion {
+            preview
+        } else {
+            preview.matched(MATCHED_CARD)
+        }
     };
     let editable = state.passport_editable();
     let actions = col()
@@ -70,33 +68,14 @@ pub(crate) fn section(cx: &mut PageContext) -> El {
                 .key("passport-edit"),
         )
         .child(
-            Button::new("View Stamps")
-                .variant(ButtonVariant::Neutral)
-                .on_press(AppState::open_passport_view)
-                .build(&cx.kit)
-                .key("passport-view"),
-        )
-        .child(
             Button::new("Share Passport")
                 .variant(ButtonVariant::Neutral)
                 .disabled(state.passport.exporting())
-                .help("Copy an image of your Passport")
-                .on_press(AppState::copy_passport_image)
+                .on_press(AppState::open_passport_share)
                 .build(&cx.kit)
                 .key("passport-share"),
         );
-    let mut copy = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(space::S3)
-        .child(
-            text("A little piece of your Elaris journey.")
-                .font(type_::BODY)
-                .color(theme.text_muted)
-                .wrap(),
-        )
-        .child(summary(&card, theme))
-        .child(actions);
+    let mut copy = col().grow(1.0).min_w(0.0).gap(space::S3).child(actions);
     if !editable {
         copy = copy.child(
             text(if state.browser.private {
@@ -132,34 +111,17 @@ pub(crate) fn section(cx: &mut PageContext) -> El {
     )
 }
 
-/// The designation, stamps and join date in a line, for the page and the expanded view.
-fn summary(card: &Card, theme: &Theme) -> El {
-    let stamps = match card.stamps.len() {
-        0 => "No stamps yet".to_owned(),
-        1 => "1 stamp".to_owned(),
-        count => format!("{count} stamps"),
-    };
-    text(format!(
-        "{} · {stamps} · Joined {}",
-        card.designation,
-        card.joined.long()
-    ))
-    .font(theme::PAGE_ROW_TITLE)
-    .color(theme.text)
-    .wrap()
-}
-
 fn dialogs(cx: &mut PageContext, card: &Card, fresh: &[&'static str]) {
-    if cx.state.passport.expanded {
-        expanded(cx, card, fresh);
+    if cx.state.passport.sharing {
+        share_dialog(cx, card, fresh);
     }
     if let Some(preview) = cx.state.passport_preview() {
         editor(cx, &preview);
     }
 }
 
-/// The larger card beside every stamp in the catalogue, collected or not.
-fn expanded(cx: &mut PageContext, card: &Card, fresh: &[&'static str]) {
+/// A larger presentation of the same card with the two image destinations.
+fn share_dialog(cx: &mut PageContext, card: &Card, fresh: &[&'static str]) {
     let theme = cx.theme;
     let kit = theme.kit(theme.overlay_panel);
     let width = if cx.compact {
@@ -167,33 +129,17 @@ fn expanded(cx: &mut PageContext, card: &Card, fresh: &[&'static str]) {
     } else {
         EXPANDED_WIDTH
     };
-    let big = card::card(card, width, fresh).matched(MATCHED_CARD);
-
-    let selected = cx.state.passport.selected;
-    let mut collection = col().w_full().gap(space::S3);
-    for (definition, state) in cx.state.passport_collection() {
-        collection = collection.child(collection_row(definition, state, selected, theme));
-    }
-    let stamps = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(space::S3 + space::S1)
-        .child(summary(card, theme))
-        .child(collection);
-
-    let editable = cx.state.passport_editable();
+    let big = card::card(card, width, fresh);
+    let big = if cx.reduced_motion {
+        big
+    } else {
+        big.matched(MATCHED_CARD)
+    };
     let exporting = cx.state.passport.exporting();
     let actions = row()
         .w_full()
         .gap(space::S2)
         .justify_end()
-        .child(
-            Button::new("Edit")
-                .variant(ButtonVariant::Neutral)
-                .disabled(!editable)
-                .on_press(AppState::open_passport_editor)
-                .build(&kit),
-        )
         .child(
             Button::new("Copy Image")
                 .variant(ButtonVariant::Neutral)
@@ -206,24 +152,9 @@ fn expanded(cx: &mut PageContext, card: &Card, fresh: &[&'static str]) {
                 .variant(ButtonVariant::Submit)
                 .disabled(exporting)
                 .on_press_tx(AppState::save_passport_image)
-                .build(&kit)
-                .autofocus(),
+                .build(&kit),
         );
-    let body = if cx.compact {
-        col()
-            .w_full()
-            .gap(theme::PAGE_SECTION_GAP)
-            .items_center()
-            .child(big)
-            .child(stamps)
-    } else {
-        row()
-            .w_full()
-            .gap(theme::PAGE_SECTION_GAP)
-            .child(big)
-            .child(stamps)
-    };
-    Dialog::new("passport-expanded", "Your Passport")
+    Dialog::new("passport-share-dialog", "Share Passport")
         .open(true)
         .fit()
         .width(if cx.compact {
@@ -231,89 +162,18 @@ fn expanded(cx: &mut PageContext, card: &Card, fresh: &[&'static str]) {
         } else {
             VIEW_WIDTH
         })
-        .on_close(AppState::close_passport_view)
+        .on_close(AppState::close_passport_share)
         .child(
             col()
                 .w_full()
+                .items_center()
                 .px(theme::PAGE_SECTION_GAP)
                 .pb(theme::PAGE_SECTION_GAP)
                 .gap(theme::PAGE_SECTION_GAP)
-                .child(body)
+                .child(big)
                 .child(actions),
         )
         .build(&kit, cx.overlays);
-}
-
-/// One stamp in the expanded view's collection. A collected stamp can be selected to show when it
-/// was awarded and what vouches for it.
-fn collection_row(
-    definition: &'static StampDefinition,
-    state: Collected,
-    selected: Option<&'static str>,
-    theme: &Theme,
-) -> El {
-    let muted = theme.text_muted.alpha(MUTED_STAMP_ALPHA);
-    let (artwork, status) = match state {
-        Collected::Yes(_) => (card::stamp(definition, COLLECTION_STAMP, None), None),
-        Collected::No => (
-            card::stamp(definition, COLLECTION_STAMP, Some(muted)),
-            Some(definition.eligibility.to_owned()),
-        ),
-        Collected::NotYetAvailable => (
-            card::stamp(definition, COLLECTION_STAMP, Some(muted)),
-            Some(format!("Not yet available. {}", definition.eligibility)),
-        ),
-    };
-    let collected = matches!(state, Collected::Yes(_));
-    let mut copy = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(2.0)
-        .child(
-            text(definition.name)
-                .font(theme::PAGE_ROW_TITLE)
-                .color(if collected {
-                    theme.text
-                } else {
-                    theme.text_muted
-                }),
-        )
-        .child(
-            text(status.unwrap_or_else(|| definition.description.to_owned()))
-                .font(type_::BODY)
-                .color(theme.text_muted)
-                .wrap(),
-        );
-    if let Collected::Yes(stamp) = state
-        && selected == Some(definition.id)
-    {
-        let authenticity = match stamp.authenticity {
-            Authenticity::Local => "Recorded by this browser",
-            Authenticity::Verified => "Verified by Elaris",
-        };
-        copy = copy.child(
-            text(format!("Awarded {} · {authenticity}", stamp.earned.long()))
-                .key(format!("passport-stamp-detail-{}", definition.id))
-                .font(theme::PAGE_FOOTNOTE)
-                .color(theme.text_muted)
-                .wrap(),
-        );
-    }
-    let row = row()
-        .key(format!("passport-collection-{}", definition.id))
-        .w_full()
-        .gap(space::S3)
-        .center_y()
-        .child(artwork.key(format!("passport-collection-art-{}", definition.id)))
-        .child(copy);
-    if collected {
-        row.role("button")
-            .label(format!("{}, show details", definition.name))
-            .cursor(rune::Cursor::Pointer)
-            .on_press(move |state: &mut AppState| state.select_passport_stamp(definition.id))
-    } else {
-        row
-    }
 }
 
 /// Name, palette and artwork, previewed on the card as they change and saved together.
@@ -384,15 +244,7 @@ fn editor(cx: &mut PageContext, preview: &Card) {
                 .child(name),
         )
         .child(col().gap(space::S2).child(label("Colour")).child(swatches))
-        .child(col().gap(space::S2).child(label("Artwork")).child(artwork))
-        .child(
-            text(
-                "Your designation and stamps come from your time with Elaris and can't be edited.",
-            )
-            .font(type_::BODY)
-            .color(theme.text_muted)
-            .wrap(),
-        );
+        .child(col().gap(space::S2).child(label("Artwork")).child(artwork));
     let body = if cx.compact {
         col()
             .w_full()

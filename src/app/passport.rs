@@ -3,19 +3,15 @@
 //! The profile's Passport for every window: one copy the process shares and saves, the editor, the
 //! expanded view and sharing it as an image.
 //!
-//! Exclusive stamps count only through entitlements that verify against
-//! [`PRODUCTION_KEYS`](elaris_core::passport::entitlement::PRODUCTION_KEYS); The Orbit, given at
-//! creation, is the only stamp the browser awards.
-//!
 //! Private windows show the Passport but never change it or earn stamps for it.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use elaris_core::passport::card::Card;
-use elaris_core::passport::card::Collected;
-use elaris_core::passport::entitlement::PRODUCTION_KEYS;
-use elaris_core::passport::stamps::{StampDefinition, THE_ORBIT};
+use elaris_core::passport::stamps::{
+    ANNIVERSARY_WINDOWS, AnniversaryWindow, PUBLIC_RELEASE, THE_ORBIT,
+};
 use elaris_core::passport::{Appearance, Artwork, Palette, Passport};
 use rune::{FileDialogOptions, TextEdit, Tx};
 
@@ -92,10 +88,9 @@ pub(crate) struct PassportState {
     /// The last change this window drew.
     seen: u64,
     pub(crate) editor: Option<Editor>,
-    /// The larger view with every stamp.
-    pub(crate) expanded: bool,
-    /// The collected stamp whose details the expanded view shows.
-    pub(crate) selected: Option<&'static str>,
+    /// The larger card in the share dialog.
+    pub(crate) sharing: bool,
+    next_anniversary_check: f64,
     export: Option<Export>,
     /// When the fresh stamps on show in this window finish being pressed on.
     impressions_end: Option<f64>,
@@ -118,8 +113,8 @@ impl PassportState {
             shared,
             seen: REVISION.load(Ordering::Relaxed),
             editor: None,
-            expanded: false,
-            selected: None,
+            sharing: false,
+            next_anniversary_check: 0.0,
             export: None,
             impressions_end: None,
         }
@@ -138,47 +133,23 @@ impl AppState {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    #[cfg(any(test, feature = "experimental-accounts"))]
     pub(crate) fn local_passport_id(&self) -> elaris_core::passport::PassportId {
         self.shared_passport().passport.id().clone()
     }
 
-    fn passport_for_display(&self) -> Passport {
-        let mut passport = self.shared_passport().passport.clone();
-        if !self.browser.private
-            && let Some(account) = &self.account
-        {
-            let view = account.view();
-            if view
-                .profile
-                .as_ref()
-                .and_then(|profile| profile.passport_id.as_deref())
-                == Some(passport.id().as_str())
-            {
-                for entitlement in view.entitlements {
-                    let _ = passport.add_entitlement(entitlement, PRODUCTION_KEYS);
-                }
-            }
-        }
-        passport
-    }
-
-    /// The card as it stands, which is all the interface draws.
+    /// The offline card, shared by the About page and image export.
     pub(crate) fn passport_card(&self) -> Card {
-        self.passport_for_display().card(PRODUCTION_KEYS)
+        self.shared_passport().passport.offline_card()
     }
 
     /// The card with the editor's unsaved changes, for its preview.
     pub(crate) fn passport_preview(&self) -> Option<Card> {
         let editor = self.passport.editor.as_ref()?;
-        let mut passport = self.passport_for_display();
+        let mut passport = self.shared_passport().passport.clone();
         passport.set_display_name(editor.name.text.as_str(), 0);
         passport.set_appearance(editor.appearance, 0);
-        Some(passport.card(PRODUCTION_KEYS))
-    }
-
-    /// Every catalogue stamp and whether this Passport holds it, for the collection view.
-    pub(crate) fn passport_collection(&self) -> Vec<(&'static StampDefinition, Collected)> {
-        self.passport_for_display().collection(PRODUCTION_KEYS)
+        Some(passport.offline_card())
     }
 
     /// Stamps still to be pressed on when they show.
@@ -220,7 +191,37 @@ impl AppState {
         let revision = REVISION.load(Ordering::Relaxed);
         changed |= std::mem::replace(&mut self.passport.seen, revision) != revision;
         changed |= self.finish_export(tx);
+        if let Some(release) = PUBLIC_RELEASE
+            && self.passport_editable()
+            && clock >= self.passport.next_anniversary_check
+        {
+            self.passport.next_anniversary_check = clock + 60.0;
+            tx.wake_at(self.passport.next_anniversary_check);
+            changed |= self.award_passport_anniversaries(
+                elaris_core::passport::now(),
+                release,
+                ANNIVERSARY_WINDOWS,
+            );
+        }
         changed | self.settle_impressions(clock, tx)
+    }
+
+    pub(super) fn award_passport_anniversaries(
+        &mut self,
+        now: u64,
+        release: u64,
+        windows: &[AnniversaryWindow],
+    ) -> bool {
+        let mut fresh = Vec::new();
+        let changed = self.change_passport(|passport| {
+            fresh = passport.award_anniversaries(now, Some(release), windows);
+            !fresh.is_empty()
+        });
+        if changed {
+            self.shared_passport().fresh.extend(fresh);
+            self.passport.impressions_end = None;
+        }
+        changed
     }
 
     /// Fresh stamps play once while the Passport is on show, then stop being fresh.
@@ -249,7 +250,7 @@ impl AppState {
     /// Whether the Passport is on screen: the About settings or its expanded view.
     fn passport_on_show(&self) -> bool {
         use elaris_core::internal::{InternalPage, InternalRoute};
-        self.passport.expanded
+        self.passport.sharing
             || self.passport.editor.is_some()
             || self.browser.active_tab().is_some_and(|tab| {
                 tab.internal == Some(InternalRoute::Page(InternalPage::Settings))
@@ -257,19 +258,13 @@ impl AppState {
             })
     }
 
-    pub(crate) fn open_passport_view(&mut self) {
+    pub(crate) fn open_passport_share(&mut self) {
         self.passport.editor = None;
-        self.passport.expanded = true;
+        self.passport.sharing = true;
     }
 
-    pub(crate) fn close_passport_view(&mut self) {
-        self.passport.expanded = false;
-        self.passport.selected = None;
-    }
-
-    /// Shows a collected stamp's details in the expanded view, or hides them if already shown.
-    pub(crate) fn select_passport_stamp(&mut self, id: &'static str) {
-        self.passport.selected = (self.passport.selected != Some(id)).then_some(id);
+    pub(crate) fn close_passport_share(&mut self) {
+        self.passport.sharing = false;
     }
 
     pub(crate) fn open_passport_editor(&mut self) {
@@ -285,7 +280,7 @@ impl AppState {
             };
             (name, passport.appearance())
         };
-        self.passport.expanded = false;
+        self.passport.sharing = false;
         self.passport.editor = Some(Editor {
             name: TextEdit::new(name),
             appearance,

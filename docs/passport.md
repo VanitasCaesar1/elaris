@@ -11,7 +11,6 @@ no account. Open it from **Settings → About → Your Passport**.
 | Stamp catalogue | `crates/elaris-core/src/passport/stamps.rs` |
 | Stamp artwork (bundled into the binary) | `assets/elaris-passport-stamps/0*.png` |
 | Signed entitlements and verification | `crates/elaris-core/src/passport/entitlement.rs` |
-| Account session and authenticated linking | `src/account/` |
 | Card, placement and collection model | `crates/elaris-core/src/passport/card.rs` |
 | Persistence (`passport.json` in the profile) | `src/storage/store.rs`, `src/storage/worker.rs` |
 | Shared state, editor, export jobs | `src/app/passport.rs` |
@@ -24,38 +23,24 @@ on-screen card and the exported image are drawn by the same function from the sa
 
 ## Security boundary
 
-**Local Passport data is not a trusted security boundary.** Elaris is open source. Anyone can edit
-their own `passport.json` or build to show stamps they weren't given, and that only changes what
-their own browser shows. This is an accepted limitation, and Elaris doesn't encrypt or obfuscate
-the file to prevent it.
+**Edit Passport** changes the display name, colour and artwork. **Share Passport** shows a
+larger card with actions to copy or save a high-resolution PNG. Hover over the ink to see the
+stamp's description and collection date.
 
-**What must never happen** is an unofficial stamp reaching an authenticated Elaris account. So the
-model keeps two kinds of record apart:
+| Stamp | How it is collected |
+|---|---|
+| The Orbit | Added when a Passport is created. |
+| Anniversary | Recorded locally while Elaris is running during an explicitly configured public-release anniversary window. |
 
-| Record | Where | What it proves |
-|---|---|---|
-| **Local stamps** (`stamps`) | Recorded by the browser. The Orbit is added at creation. | Nothing. Never carried to an account. |
-| **Entitlements** (`entitlements`) | Signed by an Elaris stamp authority, stored exactly as issued. | Official once verified. The server maintains account ownership independently. |
+Alpha ships without a public release date or anniversary window. To enable a future anniversary,
+set the official public release timestamp and an inclusive-start, exclusive-end UTC window in
+`stamps.rs`. Each year uses its own catalogue entry. The browser records each award once and
+keeps it across restarts. The clock is the device's clock. Private windows cannot earn awards.
 
-- The card draws The Orbit and stamps whose entitlement verifies. Local records of exclusive stamps
-  (for example from older development builds) are kept in the file but never drawn.
-- Verification status is always derived from the entitlement and never stored as a flag.
-- The browser never holds a signing key. `entitlement::PRODUCTION_KEYS` is empty until production
-  keys are provisioned, so every exclusive stamp fails closed. Test keys exist only in test code.
-- An exported PNG is a souvenir, not proof. It contains only the public `Card`: never the Passport
-  UUID, account identifiers, entitlement payloads or credentials.
-
-## Stamps
-
-| Stamp | ID | Issued |
-|---|---|---|
-| The Orbit | `the_orbit` | By the browser, when the Passport is created. The only local stamp. |
-| Early Supporter | `early_supporter` | Signed entitlement for verified waitlist members who joined before public release. |
-| First Light | `first_light` | Signed entitlement for verified private alpha participants. Never awarded for running an alpha build. |
-| Founding 100 | `founding_100` | Signed entitlement for the first 100 verified waitlist supporters. |
-| First Orbit | `first_orbit` | Signed entitlement during the public launch window (server-defined). |
-| Anniversary I | `anniversary_1` | Signed entitlement on the first anniversary of the public release, not of an installation. Later years add `anniversary_2` and so on as catalogue entries with `Category::Anniversary(n)`. |
-| Contributor | `contributor` | Signed entitlement, awarded manually by the Elaris team. |
+The alpha card draws the local Orbit and earned local anniversary stamps. Other catalogue assets
+and signed records are preserved for future versions. Local records do not grant official
+ownership. Ed25519 remains available for future official awards, and the browser has no stamp
+signing key.
 
 ## Entitlement format (version 1)
 
@@ -86,19 +71,11 @@ in `passport.json` or exports. Redemption will use it to prove possession of the
 recovery must not depend on copying that private key between devices: the server reissues
 entitlements to a recovered Passport.
 
-## Optional Clerk accounts
+## Future accounts and signed awards
 
-Settings → Account opens Clerk in the system browser. Linking sends only the local Passport UUID
-to the authenticated website API. The server identifies the user from the Clerk OAuth token and
-owns the association. Appearance, name, artwork, local membership date and stamps stay in the
-local Passport. The local creation date is unverified.
-
-Account-issued entitlements are kept in the active account cache and added only to the displayed
-card and collection when they verify for the associated local UUID. Signing out clears the cache
-from view. Local Passport data and PNG export continue independently.
-
-The website currently needs durable storage for account associations and official stamp ownership.
-See [Optional Elaris accounts](accounts.md) for the API contract, setup and future manual redemption.
+The account feature is excluded from default alpha builds. The browser can create, personalise
+and share a Passport offline. The [account architecture](accounts.md) describes the experimental
+Clerk setup and future authoritative ownership.
 
 ## Storage and privacy
 
@@ -112,4 +89,4 @@ See [Optional Elaris accounts](accounts.md) for the API contract, setup and futu
 - Format 1 files from development builds migrate on load: IDs are renamed and every old stamp
   record becomes an unofficial local stamp. Nothing becomes official.
 - Private windows show the Passport but can't change it.
-- The local Passport works without network access. Optional account operations use the Elaris API.
+- The Passport makes no network requests in standard alpha builds.

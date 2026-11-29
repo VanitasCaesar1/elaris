@@ -228,29 +228,71 @@ fn exclusive_stamps_in_the_file_never_reach_the_card() {
 }
 
 #[test]
-fn selecting_a_collected_stamp_toggles_its_details() {
+fn opening_the_editor_closes_the_share_dialog() {
     let mut state = AppState::new(None);
-    state.open_passport_view();
-    state.select_passport_stamp(THE_ORBIT);
-    assert_eq!(state.passport.selected, Some(THE_ORBIT));
-    state.select_passport_stamp(THE_ORBIT);
-    assert_eq!(state.passport.selected, None);
-    state.select_passport_stamp(THE_ORBIT);
-    state.close_passport_view();
-    assert_eq!(
-        state.passport.selected, None,
-        "closing forgets the selection"
-    );
+    state.open_passport_share();
+    assert!(state.passport.sharing);
+    state.open_passport_editor();
+    assert!(!state.passport.sharing);
+    assert!(state.passport.editor.is_some());
+    state.open_passport_share();
+    assert!(state.passport.editor.is_none());
 }
 
 #[test]
-fn opening_the_editor_closes_the_expanded_view() {
-    let mut state = AppState::new(None);
-    state.open_passport_view();
-    assert!(state.passport.expanded);
-    state.open_passport_editor();
-    assert!(!state.passport.expanded);
-    assert!(state.passport.editor.is_some());
-    state.open_passport_view();
-    assert!(state.passport.editor.is_none());
+fn an_anniversary_is_saved_once_and_private_windows_cannot_award_it() {
+    use elaris_core::passport::stamps::AnniversaryWindow;
+    const YEAR: u64 = 365 * 86_400;
+    let windows = [AnniversaryWindow {
+        year: 1,
+        opens: YEAR,
+        closes: YEAR + 86_400,
+    }];
+    let profile = Profile::new();
+    let mut state = profile.launch();
+    let mut private = AppState::new_private_window();
+    private.share_passport_with(&state);
+    assert!(!private.award_passport_anniversaries(YEAR, 0, &windows));
+    assert_eq!(state.passport_card().stamps.len(), 1);
+    assert!(state.award_passport_anniversaries(YEAR, 0, &windows));
+    assert!(state.fresh_stamps().contains(&"anniversary_1"));
+    quit(state);
+
+    let mut restarted = profile.launch();
+    assert_eq!(
+        restarted.passport_card().stamps[1].definition.id,
+        "anniversary_1"
+    );
+    assert!(!restarted.award_passport_anniversaries(YEAR + 1, 0, &windows));
+    assert!(restarted.fresh_stamps().is_empty());
+}
+
+#[test]
+fn the_alpha_settings_offer_only_edit_and_share_with_a_stamp_tooltip() {
+    let mut state = AppState::new(Some("elaris://settings"));
+    state.page_category = Some(crate::ui::internal::SETTINGS_ABOUT);
+    let mut runtime = rune::Runtime::new(
+        state,
+        crate::ui::view,
+        (1120.0, 800.0),
+        rune::Env::new(false, 1.0),
+    );
+    runtime.frame(0.0);
+    let elements = runtime.elements();
+    let get = |key| {
+        elements
+            .iter()
+            .find(|element| element.key.as_deref() == Some(key))
+    };
+    assert!(get("passport-edit").is_some());
+    assert!(get("passport-share").is_some());
+    assert!(get("passport-view").is_none());
+    #[cfg(not(feature = "experimental-accounts"))]
+    assert!(get("settings-account-nav").is_none());
+    let tooltip = get("passport-stamp-the_orbit")
+        .unwrap()
+        .help
+        .as_deref()
+        .unwrap();
+    assert!(tooltip.contains("The Orbit") && tooltip.contains("Collected"));
 }

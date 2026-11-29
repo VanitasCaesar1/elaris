@@ -108,7 +108,7 @@ pub(crate) fn card(card: &Card, width: f32, fresh: &[&str]) -> El {
                 .mt(DESIGNATION_GAP * k),
         )
         .child(el().grow(1.0))
-        .child(stamps(card, &style, k, fresh))
+        .child(stamps(card, k, fresh))
         .child(footer(card, ink, k).mt(FOOTER_GAP * k))
 }
 
@@ -171,7 +171,7 @@ fn artwork(style: &PassportStyle, artwork: Artwork, k: f32) -> El {
         .child(shape)
 }
 
-fn stamps(card: &Card, style: &PassportStyle, k: f32, fresh: &[&str]) -> El {
+fn stamps(card: &Card, k: f32, fresh: &[&str]) -> El {
     let size = STAMP * k;
     let landing: Vec<&str> = card
         .featured()
@@ -184,7 +184,13 @@ fn stamps(card: &Card, style: &PassportStyle, k: f32, fresh: &[&str]) -> El {
         let definition = held.definition;
         let placement = held.placement;
         let newest = index + 1 == card.featured().len();
-        let mut stamp = stamp(definition, size, None)
+        let mut stamp = stamp(definition, size)
+            .help(format!(
+                "{} · {} · Collected {}",
+                definition.name,
+                definition.description,
+                held.earned.long()
+            ))
             .opacity(if newest { 1.0 } else { FADED_INK })
             .rotate(placement.rotate)
             .offset(
@@ -199,30 +205,16 @@ fn stamps(card: &Card, style: &PassportStyle, k: f32, fresh: &[&str]) -> El {
         }
         stamps = stamps.child(stamp);
     }
-    if card.more() > 0 {
-        stamps = stamps.child(
-            text(format!("+{}", card.more()))
-                .font(scaled(12.0, 600.0, k))
-                .color(style.ink.alpha(0.7))
-                .ml(STAMP_OVERLAP * k * (1.0 - card.featured().len() as f32) + 4.0 * k),
-        );
-    }
     stamps
 }
 
-/// One stamp, `size` points across, in its own ink; `muted` draws it as a faint silhouette in that
-/// colour instead, for stamps not collected.
-pub(crate) fn stamp(definition: &StampDefinition, size: f32, muted: Option<Color>) -> El {
-    let stamp = el()
-        .key(format!("passport-stamp-{}", definition.id))
+/// One stamp in its original ink.
+fn stamp(definition: &StampDefinition, size: f32) -> El {
+    el().key(format!("passport-stamp-{}", definition.id))
         .size(size, size)
         .pixels_fit(stamp_pixels(definition), SurfaceFit::Fit)
         .role("img")
-        .label(definition.name);
-    match muted {
-        Some(color) => stamp.pixels_tint(color),
-        None => stamp,
-    }
+        .label(definition.name)
 }
 
 fn footer(card: &Card, ink: Color, k: f32) -> El {

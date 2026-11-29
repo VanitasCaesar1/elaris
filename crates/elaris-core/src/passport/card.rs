@@ -104,6 +104,25 @@ pub enum Collected {
 }
 
 impl Passport {
+    /// The offline card used by alpha, including only its local collectible stamps.
+    pub fn offline_card(&self) -> Card {
+        let mut card = self.card(&[]);
+        card.stamps
+            .extend(self.anniversaries.iter().filter_map(|held| {
+                let definition = stamps::find(&held.id)?;
+                if !matches!(definition.category, stamps::Category::Anniversary(_)) {
+                    return None;
+                }
+                Some(CardStamp {
+                    definition,
+                    earned: Date::from_unix(held.awarded),
+                    authenticity: Authenticity::Local,
+                    placement: Placement::of(definition.id),
+                })
+            }));
+        card
+    }
+
     /// The card, with the stamps that verify against `trust`.
     pub fn card(&self, trust: &[TrustedKey]) -> Card {
         let local = self.stamps.iter().filter_map(|stamp| {
@@ -182,7 +201,7 @@ fn edition(version: &str) -> String {
 }
 
 /// A calendar date in UTC.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Date {
     pub year: i64,
     pub month: u32,
