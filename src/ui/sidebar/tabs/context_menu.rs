@@ -20,6 +20,7 @@ pub(crate) fn context_menu(
         return;
     };
     let mut menu = menu_at("sidebar-context-menu", el(), Some(point), window_height)
+        .native()
         .on_close(|state: &mut AppState| state.dismiss_context_menu());
     if let Some(tab) = tab {
         let section = state

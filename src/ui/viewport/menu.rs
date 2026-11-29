@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use crate::ui::components::animated_icon::{self, AnimatedIcon};
-use crate::ui::components::menu::{Menu, MenuItem, context_menu};
+use crate::ui::components::menu::{Menu, MenuItem, context_menu, native_menus};
 use crate::ui::icons;
 use crate::ui::tab_switcher::{tab_labels, tab_symbol};
 use crate::ui::theme;
@@ -80,8 +80,19 @@ fn item(id: TabId, label: &str, action: impl Fn(&mut AppState, &mut Tx) + 'stati
 }
 
 /// Adds the page's mark, title and host above `menu`'s rows, and Back, Forward and Reload
-/// buttons leading them.
+/// buttons leading them. A platform menu has no band, so it leads with the three as rows.
 pub(crate) fn with_header(menu: Menu, state: &AppState, tab: &Tab, theme: &Theme) -> Menu {
+    if native_menus() {
+        let id = tab.id();
+        return menu
+            .item(item(id, "Back", move |s, _| s.browser.go_back(id)).disabled(!tab.can_go_back))
+            .item(
+                item(id, "Forward", move |s, _| s.browser.go_forward(id))
+                    .disabled(!tab.can_go_forward),
+            )
+            .item(item(id, "Reload", move |s, _| s.browser.reload(id)))
+            .separator();
+    }
     menu.header(identity(tab, theme), navigation(state, tab, theme))
 }
 
@@ -222,6 +233,7 @@ pub(crate) fn view(state: &AppState, theme: &Theme, layer: &mut Vec<El>, window_
     let id = *id;
     let request = info.request;
     let mut menu = context_menu(KEY, el(), Some(*point), window_height)
+        .native()
         .on_close(|s: &mut AppState| s.page_menu = Default::default());
     if let Some(media) = info.media {
         menu = menu.item(

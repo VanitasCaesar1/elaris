@@ -79,6 +79,8 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     state.sidebar.hover.reduced.set(reduced_motion);
     state.browser.note_scale(cx.env().scale);
     state.browser.note_dark(dark);
+    #[cfg(target_os = "linux")]
+    crate::engine::wayland::note_chrome(theme.window);
     let mut overlays = Vec::new();
 
     let fullscreen = state.browser.fullscreen_tab().is_some();

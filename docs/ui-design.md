@@ -187,6 +187,13 @@ nearest the trigger, one after another at `MENU_ROW_STAGGER`. Point-anchored con
 the side that fits, or the side with more room when the menu must scroll. Reduced motion removes
 the movement and stagger.
 
+On macOS the tab, bookmarks bar, web page and internal page context menus are the system's own
+`NSMenu`, through Rune's `Tx::popup_menu`. A menu opts in with `.native()` and keeps one builder: the
+rows become native items, the page header's Back, Forward and Reload become rows, group labels
+become disabled rows, and icons and shortcut hints are left out. Dismissing it runs `on_close`.
+Tests and the `linux-ui` preview keep the in-window panel described here, as do Linux and the
+other menus, popovers and dropdowns.
+
 Rows take a `.animated(..)` icon that plays its motion while hovered, such as copy, plus,
 history, back and forward from `animated_icon.rs`. An item with an icon reserves the same icon
 slot as its siblings, so labels stay aligned. Use `.icon(..)` for a static glyph and `.lead(..)`

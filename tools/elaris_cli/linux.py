@@ -41,17 +41,30 @@ def linux_test(args: argparse.Namespace) -> None:
 
 
 def linux_ui(args: argparse.Namespace) -> None:
-    """Run Elaris in the container's virtual display. Open the printed noVNC address in a browser to see it."""
+    """Run Elaris in the container's virtual display. Open the printed noVNC address in a browser to see it.
+
+    `--wayland` runs it on a Wayland desktop rather than X11. `--bundled` runs the packaged prefix the AppImage is made
+    from, with only the libraries it bundles, rather than the build tree.
+    """
     port = _free_local_port(NOVNC_PORT)
+    launch = (
+        './elaris bundle && ELARIS_LADYBIRD_RESOURCE_DIR="$PWD/build/linux/Elaris/share/Lagom" '
+        'build/linux/Elaris/bin/elaris "$ELARIS_URL"'
+        if args.bundled
+        else './elaris run "$ELARIS_URL"'
+    )
     _run_in_container(
         args,
         [
             DISPLAY_ENTRYPOINT,
             "/bin/sh",
             "-c",
-            './elaris setup --skip-system-deps && ./elaris run "$ELARIS_URL"',
+            f"./elaris setup --skip-system-deps && {launch}",
         ],
-        extra_env={"ELARIS_URL": args.url},
+        extra_env={
+            "ELARIS_URL": args.url,
+            "ELARIS_DESKTOP_SESSION": "wayland" if args.wayland else "x11",
+        },
         publish=[f"127.0.0.1:{port}:{NOVNC_PORT}"],
         announce=f"Open http://127.0.0.1:{port}/vnc.html?autoconnect=1&resize=scale in a browser.",
         name=f"elaris-ui-{os.getpid()}",
@@ -245,3 +258,7 @@ def register_commands(commands) -> None:
         command.set_defaults(handler=handler)
         if handler is linux_ui:
             command.add_argument("url", nargs="?", default="https://example.com", help="Address to open")
+            command.add_argument("--wayland", action="store_true", help="Use a Wayland desktop instead of X11")
+            command.add_argument(
+                "--bundled", action="store_true", help="Run the packaged build the AppImage ships, not the build tree"
+            )
