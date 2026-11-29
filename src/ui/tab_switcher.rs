@@ -482,6 +482,10 @@ mod tests {
         let (mut runtime, ids) = runtime();
         cycle(&mut runtime, false);
         runtime.update(|state, tx| {
+            state
+                .browser
+                .move_tab_to(ids[1], TabSection::Regular, 0)
+                .unwrap();
             state.close(ids[1]);
             assert!(reconcile(state, tx));
         });

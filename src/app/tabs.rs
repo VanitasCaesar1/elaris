@@ -78,11 +78,37 @@ impl super::AppState {
         self.address_error = None;
     }
 
-    /// Closes the tab and opens the omnibox when the window becomes empty.
+    /// Closes the tab and opens the omnibox when the window becomes empty. A favourite stays in
+    /// the sidebar instead: closing it moves to a neighbour and puts its page to sleep.
     pub(crate) fn close(&mut self, tab: TabId) {
-        if self.browser.tab(tab).is_some() {
-            self.begin_close(vec![tab], CloseAction::Tabs { keep: None });
+        match self.browser.tab(tab).map(Tab::section) {
+            Some(TabSection::Favourite) => self.unload_favourite(tab),
+            Some(TabSection::Regular) => {
+                self.begin_close(vec![tab], CloseAction::Tabs { keep: None });
+            }
+            None => {}
         }
+    }
+
+    fn unload_favourite(&mut self, tab: TabId) {
+        if self.browser.visible_tabs().contains(&Some(tab)) {
+            let tabs = self.browser.tabs();
+            let index = tabs.iter().position(|candidate| candidate.id() == tab);
+            let neighbour = index
+                .and_then(|index| tabs.get(index + 1).or_else(|| tabs[..index].last()))
+                .map(Tab::id);
+            match neighbour {
+                Some(next) => {
+                    self.browser.exit_split(None);
+                    self.activate(next);
+                }
+                None => {
+                    self.open_omnibox(omnibox::Mode::New);
+                    return;
+                }
+            }
+        }
+        self.browser.sleep_tab(tab, false);
     }
 
     /// Elaris's own Linux close button: closes the window once every page has agreed to unload.
@@ -279,8 +305,8 @@ impl super::AppState {
             .browser
             .tabs()
             .iter()
+            .filter(|other| other.id() != tab && other.section() == TabSection::Regular)
             .map(Tab::id)
-            .filter(|&id| id != tab)
             .collect();
         self.begin_close(targets, CloseAction::Tabs { keep: Some(tab) });
     }
