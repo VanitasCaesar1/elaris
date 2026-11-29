@@ -97,14 +97,27 @@ impl super::AppState {
         }
     }
 
-    /// Opens or closes the font picker, clearing its search, and lists the installed families
-    /// the first time.
+    /// Opens or closes the font picker, clearing its search.
     pub(crate) fn toggle_font_picker(&mut self) {
         self.font_picker_open = !self.font_picker_open;
         self.font_search = rune::TextEdit::default();
-        if self.font_picker_open && self.installed_fonts.is_empty() {
-            self.installed_fonts = installed_font_families();
+        if self.font_picker_open {
+            super::fonts::scan();
+            self.poll_installed_fonts();
         }
+    }
+
+    /// Takes in the installed families once the background scan has listed them, while the
+    /// picker is open. Returns whether the list changed.
+    pub(crate) fn poll_installed_fonts(&mut self) -> bool {
+        if !self.font_picker_open || !self.installed_fonts.is_empty() {
+            return false;
+        }
+        let Some(families) = super::fonts::installed() else {
+            return false;
+        };
+        self.installed_fonts = families.to_vec();
+        !self.installed_fonts.is_empty()
     }
 
     /// The families the font picker offers for its search: the current font first, then the
@@ -746,19 +759,4 @@ fn contains_ignoring_case(haystack: &str, needle: &str) -> bool {
     } else {
         haystack.to_lowercase().contains(needle)
     }
-}
-
-fn installed_font_families() -> Vec<String> {
-    let mut collection = fontique::Collection::new(fontique::CollectionOptions {
-        shared: false,
-        system_fonts: true,
-    });
-    let mut families: Vec<String> = collection
-        .family_names()
-        .filter(|name| !name.starts_with('.'))
-        .map(str::to_owned)
-        .collect();
-    families.sort_by_key(|name| name.to_lowercase());
-    families.dedup();
-    families
 }
