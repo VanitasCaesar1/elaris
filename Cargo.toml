@@ -43,6 +43,12 @@ features = ["derive", "rc"]
 [dependencies.serde_json]
 version = "1"
 
+# Installed font families for the interface font picker; Rune already builds it.
+[dependencies.fontique]
+version = "0.12"
+default-features = false
+features = ["std", "system", "fontconfig-dlopen"]
+
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.5.1"
 objc2_05 = { package = "objc2", version = "0.5.3" }

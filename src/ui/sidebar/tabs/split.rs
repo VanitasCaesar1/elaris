@@ -85,3 +85,41 @@ pub(super) fn view(
     }
     group
 }
+
+/// Whether the optional marker should appear on a tab outside the joined split row.
+pub(super) fn marked(state: &AppState, id: TabId) -> bool {
+    if !state.settings.split_tab_markers {
+        return false;
+    }
+    let in_split = state.browser.displayed_split().is_some_and(|split| {
+        let panes = split.panes(state.browser.split_view_limit);
+        panes.iter().all(Option::is_some) && panes.contains(&Some(id))
+    });
+    in_split && !members(state, TabSection::Regular).is_some_and(|members| members.contains(&id))
+}
+
+/// A short bar along a favourite tile's foot, or down a tab row's leading edge, that marks a tab
+/// shown in the split.
+pub(super) fn marker(id: TabId, active: bool, tile: bool, theme: &Theme) -> El {
+    let bar = theme::HORIZONTAL_SPLIT_MARKER_HEIGHT;
+    let mark = rune::el()
+        .key(format!("split-tab-marker-{}", id.raw()))
+        .radius(bar / 2.0)
+        .fill(if active {
+            theme.accent
+        } else {
+            theme.text_muted
+        });
+    let lane = if tile {
+        row()
+            .pin(Some(0.0), None, Some(0.0), Some(bar))
+            .justify_center()
+            .child(mark.size(theme::ICON, bar))
+    } else {
+        rune::col()
+            .pin(Some(bar), Some(0.0), None, Some(0.0))
+            .center_y()
+            .child(mark.size(bar, theme::ICON))
+    };
+    lane.inert().a11y_hidden()
+}

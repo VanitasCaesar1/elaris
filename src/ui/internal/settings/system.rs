@@ -56,7 +56,7 @@ fn window_frame(cx: &mut PageContext) -> El {
         .options(WindowDecorations::ALL.map(|mode| (mode, mode.label())))
         .current(cx.state.settings.window_decorations)
         .open(cx.state.decorations_picker_open)
-        .on_toggle(|state| state.decorations_picker_open = !state.decorations_picker_open)
+        .on_toggle(|state, _| state.decorations_picker_open = !state.decorations_picker_open)
         .on_close(|state| state.decorations_picker_open = false)
         .on_choose(|state, mode| {
             state.set_window_decorations(mode);
@@ -125,7 +125,7 @@ fn startup(cx: &mut PageContext) -> El {
         .options(OPTIONS.map(|option| (option, option.label())))
         .current(cx.state.settings.startup)
         .open(cx.state.startup_picker_open)
-        .on_toggle(|state| state.startup_picker_open = !state.startup_picker_open)
+        .on_toggle(|state, _| state.startup_picker_open = !state.startup_picker_open)
         .on_close(|state| state.startup_picker_open = false)
         .on_choose(|state, startup| {
             state.set_startup(startup);

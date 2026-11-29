@@ -130,6 +130,7 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
             ("appearance", "address_bar", value.config_key().to_owned())
         }
         SettingsChange::CompactTabs(value) => ("appearance", "compact_tabs", value.to_string()),
+        SettingsChange::Font(value) => ("appearance", "font", value.clone()),
         SettingsChange::OpenTabOnStartup(value) => {
             ("appearance", "open_tab_on_startup", value.to_string())
         }
@@ -154,6 +155,9 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
             ("linux", "decorations", value.config_key().to_owned())
         }
         SettingsChange::ShowDockTag(value) => ("macos", "show_dock_tag", value.to_string()),
+        SettingsChange::SplitTabMarkers(value) => {
+            ("split_view", "show_tab_markers", value.to_string())
+        }
         SettingsChange::SplitViewLimit(value) => {
             ("split_view", "max_panes", (*value).clamp(2, 64).to_string())
         }

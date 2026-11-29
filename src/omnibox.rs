@@ -102,13 +102,25 @@ impl State {
         self.search_engine_menu_open = false;
     }
 
+    /// Whether Enter opens the selected result: once something is typed or the selection moved.
+    /// An empty field's first result only suggests, so the highlight waits for this too.
+    pub(crate) fn armed(&self) -> bool {
+        !self.input.text.trim().is_empty() || self.selection_moved
+    }
+
     pub(crate) fn move_selection(&mut self, count: usize, direction: isize) {
         if count == 0 {
             self.selected = 0;
             return;
         }
+        // Unarmed, nothing is highlighted yet, so Down lands on the first result.
+        let from = if self.armed() || direction < 0 {
+            self.selected as isize
+        } else {
+            -1
+        };
         self.selection_moved = true;
-        self.selected = (self.selected as isize + direction).rem_euclid(count as isize) as usize;
+        self.selected = (from + direction).rem_euclid(count as isize) as usize;
     }
 }
 

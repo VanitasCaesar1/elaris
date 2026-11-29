@@ -6,7 +6,7 @@ use rune::{El, Spring, el};
 
 use super::drag_handler::tab_drag_handler;
 use super::icon::{dim_if_asleep, tab_icon};
-use super::split::{TabRowStyle, members as split_group_members};
+use super::split::{self, TabRowStyle, members as split_group_members};
 use crate::app::AppState;
 use crate::tab::{Tab, TabSection};
 use crate::ui::components::controls::{icon_button_style, row_button};
@@ -71,6 +71,9 @@ pub(super) fn favourite_tile(
         tile = tile.fill(theme.tab_active);
     } else {
         tile = tile.fill(theme.address_field);
+    }
+    if split::marked(state, id) {
+        tile = tile.child(split::marker(id, active, true, theme));
     }
     tile = dim_if_asleep(tile, tab);
     if hidden {
@@ -145,6 +148,9 @@ pub(super) fn tab_row(
             theme::ACTIVE_SHADOW_BLUR,
             theme.tab_active_shadow,
         );
+    }
+    if matches!(style, TabRowStyle::Standalone) && split::marked(state, id) {
+        row = row.child(split::marker(id, active, false, theme));
     }
     row = dim_if_asleep(row, tab);
     if hidden {

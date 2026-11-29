@@ -66,6 +66,12 @@ fn address_bar_and_compact_tabs_default_and_round_trip() {
         let settings = parse(&fs::read_to_string(&path).unwrap()).unwrap().settings;
         assert_eq!(settings.compact_tabs, compact);
     }
+    assert_eq!(defaults.font, "Inter");
+    for font in ["IBM Plex Sans, sans-serif", "Inter"] {
+        write_change(&path, &SettingsChange::Font(font.to_owned())).unwrap();
+        let settings = parse(&fs::read_to_string(&path).unwrap()).unwrap().settings;
+        assert_eq!(settings.font, font);
+    }
     for enabled in [false, true] {
         write_change(&path, &SettingsChange::OpenTabOnStartup(enabled)).unwrap();
         let settings = parse(&fs::read_to_string(&path).unwrap()).unwrap().settings;
@@ -299,6 +305,24 @@ fn new_tab_position_defaults_to_top_and_round_trips() {
     let invalid = parse("[appearance]\nnew_tab_position = 'middle'").unwrap();
     assert_eq!(invalid.settings.new_tab_position, NewTabPosition::Top);
     assert_eq!(invalid.issues.len(), 1);
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn split_tab_markers_default_to_off_and_round_trip() {
+    let directory = std::env::temp_dir().join(format!(
+        "elaris-config-split-markers-{}-{}",
+        std::process::id(),
+        NEXT_TEMP_FILE.fetch_add(1, Ordering::Relaxed)
+    ));
+    let path = directory.join("config.toml");
+    assert!(!parse("").unwrap().settings.split_tab_markers);
+    for enabled in [true, false] {
+        write_change(&path, &SettingsChange::SplitTabMarkers(enabled)).unwrap();
+        let loaded = parse(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(loaded.settings.split_tab_markers, enabled);
+        assert!(loaded.issues.is_empty());
+    }
     fs::remove_dir_all(directory).unwrap();
 }
 

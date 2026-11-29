@@ -291,6 +291,9 @@ impl Default for ContentBlocking {
     }
 }
 
+/// The bundled interface font.
+pub const DEFAULT_FONT: &str = "Inter";
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub page_zoom: u16,
@@ -301,6 +304,8 @@ pub struct Settings {
     pub address_bar: AddressBarPosition,
     /// The horizontal layout puts its tabs, navigation and address bar in a single row.
     pub compact_tabs: bool,
+    /// The interface's font family: a CSS family list naming installed or bundled fonts.
+    pub font: String,
     /// Opens a blank tab when a horizontal window starts without an explicit page.
     pub open_tab_on_startup: bool,
     /// Lets the horizontal layout's address field use the full width in an empty window.
@@ -314,6 +319,8 @@ pub struct Settings {
     /// Whether development and alpha builds show their channel tag on the macOS Dock icon.
     pub show_dock_tag: bool,
     pub split_view_limit: usize,
+    /// Marks split tabs that sit outside the joined sidebar row.
+    pub split_tab_markers: bool,
     pub appearance: Appearance,
     pub accent_color: AccentColor,
     pub search_engine: SearchEngine,
@@ -348,6 +355,7 @@ impl Default for Settings {
             tab_layout: TabLayout::default(),
             address_bar: AddressBarPosition::default(),
             compact_tabs: false,
+            font: DEFAULT_FONT.to_owned(),
             open_tab_on_startup: false,
             horizontal_address_bar_full_width: true,
             sidebar_side: SidebarSide::default(),
@@ -357,6 +365,7 @@ impl Default for Settings {
             window_decorations: WindowDecorations::default(),
             show_dock_tag: true,
             split_view_limit: 2,
+            split_tab_markers: false,
             appearance: Appearance::System,
             accent_color: AccentColor::Blue,
             search_engine: SearchEngine::DuckDuckGo,
@@ -519,6 +528,7 @@ pub enum SettingsChange {
     TabLayout(TabLayout),
     AddressBar(AddressBarPosition),
     CompactTabs(bool),
+    Font(String),
     OpenTabOnStartup(bool),
     HorizontalAddressBarFullWidth(bool),
     SidebarSide(SidebarSide),
@@ -547,6 +557,7 @@ pub enum SettingsChange {
     MemorySaver(elaris_memory_saver::MemorySaver),
     KeepAwakeSites(Vec<String>),
     SplitViewLimit(usize),
+    SplitTabMarkers(bool),
     ContentBlocking(bool),
     ContentBlockingList(ContentBlockList, bool),
 }

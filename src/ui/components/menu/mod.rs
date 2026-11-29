@@ -54,6 +54,8 @@ pub(crate) struct Menu {
     dismiss: Option<(El, Apply)>,
     /// The band above the rows, and what leads the rows inside the body card below it.
     header: Option<(El, El)>,
+    /// A field above the rows that stays put while they scroll, such as a search field.
+    search: Option<El>,
 }
 
 pub(crate) enum Entry {
@@ -94,6 +96,7 @@ impl Menu {
             min_width: theme::MENU_MIN_WIDTH,
             dismiss: None,
             header: None,
+            search: None,
         }
     }
 
@@ -121,6 +124,11 @@ impl Menu {
     /// `lead`, as the page menu's title and navigation buttons are.
     pub(crate) fn header(mut self, band: El, lead: El) -> Self {
         self.header = Some((band, lead));
+        self
+    }
+
+    pub(crate) fn search(mut self, field: El) -> Self {
+        self.search = Some(field);
         self
     }
 
@@ -168,10 +176,11 @@ impl Menu {
         let min_width = self.min_width;
         let side = self.side;
         let header = self.header.take();
+        let search = self.search.take();
         self.anchored().attach(layer, |origin| {
             highlight::track(panel(
                 entries,
-                header,
+                (header, search),
                 &key,
                 min_width,
                 state,
@@ -201,7 +210,15 @@ impl Menu {
         } else {
             0.0
         };
-        let height = rows_height + header_height + 2.0 * theme::MENU_INSET;
+        let (rows_height, search_height) = if self.search.is_some() {
+            (
+                rows_height.min(theme::MENU_SEARCH_ROWS * theme::MENU_ROW_HEIGHT),
+                theme::FIELD_HEIGHT + theme::MENU_INSET,
+            )
+        } else {
+            (rows_height, 0.0)
+        };
+        let height = rows_height + header_height + search_height + 2.0 * theme::MENU_INSET;
         let above = (y - theme::MENU_WINDOW_MARGIN).max(0.0);
         let below = (window_height - y - theme::MENU_WINDOW_MARGIN).max(0.0);
         if height <= below || (height > above && below >= above) {
@@ -224,10 +241,11 @@ impl Menu {
     }
 }
 
-/// The rows' panel: a rounded container whose content sits inset inside it.
+/// The rows' panel: a rounded container whose content sits inset inside it, under the header
+/// and the search field when the menu has them.
 pub(crate) fn panel(
     entries: Vec<Entry>,
-    header: Option<(El, El)>,
+    (header, search): (Option<(El, El)>, Option<El>),
     key: &str,
     min_width: f32,
     state: &AppState,
@@ -296,6 +314,17 @@ pub(crate) fn panel(
             .children(highlight_top.map(|top| highlight::view(key, top, reduced, theme)))
             .children(rows),
     );
+    let rows = match search {
+        // A searchable list can be long, so it scrolls past a few rows.
+        Some(field) => col()
+            .items_stretch()
+            .shrink()
+            .min_h(0.0)
+            .gap(theme::MENU_INSET)
+            .child(field)
+            .child(rows.max_h(theme::MENU_SEARCH_ROWS * theme::MENU_ROW_HEIGHT)),
+        None => rows,
+    };
     let (fill, content) = match header {
         None => (theme.overlay_panel, rows),
         Some((band, lead)) => (

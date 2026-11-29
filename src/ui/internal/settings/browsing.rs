@@ -84,7 +84,7 @@ fn search(cx: &mut PageContext) -> El {
         .options(options)
         .current(cx.state.settings.search_engine)
         .open(cx.state.settings_picker_open)
-        .on_toggle(|state| state.settings_picker_open = !state.settings_picker_open)
+        .on_toggle(|state, _| state.settings_picker_open = !state.settings_picker_open)
         .on_close(|state| state.settings_picker_open = false)
         .on_choose(|state, engine| {
             state.set_search_engine(engine);

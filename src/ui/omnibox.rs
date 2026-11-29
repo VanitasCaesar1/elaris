@@ -44,9 +44,7 @@ pub(crate) fn view(
             .as_deref()
             .unwrap_or("⇥  Bookmarks     Esc  Close"),
         _ if bookmarks => "↑↓  Navigate     ↵  Open     ⇥  Search     Esc  Close",
-        1 if !state.omnibox.input.text.trim().is_empty() || state.omnibox.selection_moved => {
-            "↵  Open     ⇥  Bookmarks     Esc  Close"
-        }
+        1 if state.omnibox.armed() => "↵  Open     ⇥  Bookmarks     Esc  Close",
         _ => "↑↓  Navigate     ↵  Open     ⇥  Bookmarks     Esc  Close",
     };
     let footer = row()
@@ -167,7 +165,7 @@ fn editor(state: &AppState, suggestions: &[Suggestion], theme: &Theme) -> El {
         Scope::Bookmarks => "Search bookmarks",
     };
     let mut field = text_input(&state.omnibox.input, style);
-    if !suggestions.is_empty() {
+    if !suggestions.is_empty() && state.omnibox.armed() {
         field = field.active_descendant(format!("omnibox-result-{}", state.omnibox.selected));
     }
     field
@@ -239,7 +237,7 @@ fn results(state: &AppState, suggestions: &[Suggestion], theme: &Theme, results_
             }
         }
         previous = Some(suggestion.section);
-        if index == state.omnibox.selected {
+        if index == state.omnibox.selected && state.omnibox.armed() {
             selected_y = Some(y);
         }
         rows.push(result_row(state, suggestion, index, height, theme));
@@ -509,8 +507,9 @@ fn result_row(
         })
         .role("option")
         .on_hover_change(move |state: &mut AppState, inside, tx| {
-            if inside && state.omnibox.selected != index {
+            if inside && (state.omnibox.selected != index || !state.omnibox.armed()) {
                 state.omnibox.selected = index;
+                state.omnibox.selection_moved = true;
                 tx.animated();
             } else {
                 tx.live_only();

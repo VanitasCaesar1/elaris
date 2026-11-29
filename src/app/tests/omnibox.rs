@@ -281,3 +281,40 @@ fn omnibox_keys_stay_in_the_input_and_escape_restores_page_focus() {
             .any(|element| element.focused && element.key.as_deref() == Some(VIEWPORT))
     );
 }
+
+#[test]
+fn an_empty_new_tab_field_highlights_nothing_until_a_result_is_picked() {
+    let mut state = AppState::new(Some("example.com"));
+    state.browser.open_tab("example.org").unwrap();
+    state.open_omnibox(omnibox::Mode::New);
+    assert!(!state.suggestions().is_empty());
+    let mut runtime = rune::Runtime::new(
+        state,
+        crate::ui::view,
+        (960.0, 640.0),
+        rune::Env::new(false, 1.0),
+    );
+    runtime.frame(0.0);
+    let highlighted = |runtime: &rune::Runtime<AppState>| {
+        runtime
+            .elements()
+            .iter()
+            .any(|el| el.key.as_deref() == Some("omnibox-result-highlight"))
+    };
+    assert!(!highlighted(&runtime));
+    runtime.key(KeyEvent {
+        key: Key::Enter,
+        mods: Mods::default(),
+    });
+    runtime.frame(0.0);
+    assert!(runtime.state.omnibox.open);
+    assert_eq!(runtime.state.browser.tabs().len(), 2);
+
+    runtime.key(KeyEvent {
+        key: Key::Down,
+        mods: Mods::default(),
+    });
+    runtime.frame(0.0);
+    assert!(highlighted(&runtime));
+    assert_eq!(runtime.state.omnibox.selected, 0);
+}
