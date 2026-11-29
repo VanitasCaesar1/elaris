@@ -47,8 +47,27 @@ pub(crate) fn context_menu(
                         state.dismiss_context_menu();
                         state.duplicate(tab);
                     }),
-            )
-            .separator();
+            );
+        if let Some(muted) = state
+            .browser
+            .tab(tab)
+            .filter(|candidate| !candidate.is_internal())
+            .map(|candidate| candidate.muted)
+        {
+            menu = menu.item(
+                MenuItem::new(if muted { "Unmute Tab" } else { "Mute Tab" })
+                    .icon(if muted {
+                        &icons::AUTOPLAY
+                    } else {
+                        &icons::MUTED
+                    })
+                    .on_select(move |state: &mut AppState| {
+                        state.dismiss_context_menu();
+                        state.browser.toggle_muted(tab);
+                    }),
+            );
+        }
+        menu = menu.separator();
         if let Some(sleepable) = state
             .browser
             .tab(tab)

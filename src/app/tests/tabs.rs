@@ -199,3 +199,35 @@ fn window_closes_when_a_page_never_answers_its_unload_check() {
     assert!(!state.close_requested(&mut Tx::default()));
     assert!(state.closing_tabs.is_some());
 }
+
+#[test]
+fn tab_menu_mutes_and_unmutes_the_tab() {
+    let state = AppState::new(Some("example.com"));
+    let tab = state.browser.active_tab().unwrap().id();
+    let mut runtime = rune::Runtime::new(
+        state,
+        crate::ui::view,
+        (1280.0, 800.0),
+        rune::Env::new(false, 1.0),
+    );
+    runtime.poll = Some(crate::app::poll);
+    runtime.frame(0.0);
+    for (label, muted) in [("Mute Tab", true), ("Unmute Tab", false)] {
+        runtime
+            .state
+            .open_context_menu(Some(tab), rune::PointerPress { x: 120.0, y: 160.0 });
+        for _ in 0..35 {
+            runtime.frame(1.0 / 60.0);
+        }
+        let [x, y, width, height] = runtime
+            .elements()
+            .into_iter()
+            .find(|element| element.label.as_deref() == Some(label) && !element.exiting)
+            .unwrap_or_else(|| panic!("the tab menu offers {label}"))
+            .rect;
+        runtime.pointer_down(x + width / 2.0, y + height / 2.0);
+        runtime.pointer_up(x + width / 2.0, y + height / 2.0);
+        runtime.frame(1.0 / 60.0);
+        assert_eq!(runtime.state.browser.tab(tab).unwrap().muted, muted);
+    }
+}
