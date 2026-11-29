@@ -75,7 +75,10 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     close_site_controls_after_navigation(state, &polled);
 
     let context_menu_changed = crate::ui::components::menu::poll_highlight(state, tx);
-    crate::ui::components::menu::present_native(tx);
+    let context_menu_open = state.context_menu().is_some()
+        || state.page_menu.open()
+        || state.bookmarks.bar_menu.is_some();
+    crate::ui::components::menu::present_native(tx, context_menu_open);
     let switcher_changed = crate::ui::tab_switcher::reconcile(state, tx);
     state.sync_find_tab();
     update_find_selection(state, &polled);

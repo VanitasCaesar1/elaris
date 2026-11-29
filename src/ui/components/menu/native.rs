@@ -36,7 +36,13 @@ thread_local! {
     static PENDING: RefCell<Option<Request>> = const { RefCell::new(None) };
     /// The platform menu tracks the pointer until it closes, and the view draws meanwhile.
     static SHOWING: Cell<bool> = const { Cell::new(false) };
+    /// Polls spent waiting for the view to queue the menu of an open context menu.
+    static WAITS: Cell<u8> = const { Cell::new(0) };
 }
+
+/// How many polls wait for the view to queue a menu, in case it never does, such as for a tab
+/// that is no longer shown.
+const MAX_WAITS: u8 = 3;
 
 /// Queues the menu for [`present`], unless one is already showing.
 pub(super) fn request(entries: &[Entry], at: (f32, f32), close: Option<Close>) {
@@ -53,10 +59,20 @@ pub(super) fn request(entries: &[Entry], at: (f32, f32), close: Option<Close>) {
 }
 
 /// Shows the queued menu. Rows lead to their handlers; dismissing the menu closes it.
-pub(crate) fn present(tx: &mut Tx) {
+///
+/// A menu opens from state, and the view only queues it after this poll. `open` says one is
+/// waiting, so the poll asks to run again once the view has drawn, rather than on the next input.
+pub(crate) fn present(tx: &mut Tx, open: bool) {
     let Some(request) = PENDING.take() else {
+        if !open {
+            WAITS.set(0);
+        } else if !SHOWING.get() && WAITS.get() < MAX_WAITS {
+            WAITS.set(WAITS.get() + 1);
+            tx.wake_after(std::time::Duration::ZERO);
+        }
         return;
     };
+    WAITS.set(0);
     SHOWING.set(true);
     let Request {
         at,
