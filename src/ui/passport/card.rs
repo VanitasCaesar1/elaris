@@ -31,6 +31,9 @@ const DESIGNATION_GAP: f32 = 6.0;
 const STAMP: f32 = 70.0;
 /// How far each stamp tucks under the one before, as stamps pressed by hand overlap.
 const STAMP_OVERLAP: f32 = 26.0;
+/// The clear margin around each stamp's ink, as a share of its artwork, pulled back so the first
+/// stamp's ink lines up with the name and footer.
+const STAMP_INSET: f32 = 0.11;
 /// Earlier stamps' ink, a little faded beside the newest.
 const FADED_INK: f32 = 0.72;
 const FOOTER_GAP: f32 = 14.0;
@@ -184,6 +187,8 @@ fn stamps(card: &Card, k: f32, fresh: &[&str]) -> El {
         let definition = held.definition;
         let placement = held.placement;
         let newest = index + 1 == card.featured().len();
+        // The first stamp sits on the text edge; later ones keep their hand-pressed nudge.
+        let nudge = if index == 0 { 0.0 } else { placement.dx };
         let mut stamp = stamp(definition, size)
             .help(format!(
                 "{} · {} · Collected {}",
@@ -194,7 +199,7 @@ fn stamps(card: &Card, k: f32, fresh: &[&str]) -> El {
             .opacity(if newest { 1.0 } else { FADED_INK })
             .rotate(placement.rotate)
             .offset(
-                (placement.dx - STAMP_OVERLAP * index as f32) * k,
+                (nudge - STAMP_OVERLAP * index as f32 - STAMP_INSET * STAMP) * k,
                 placement.dy * k,
             );
         if let Some(order) = landing.iter().position(|id| *id == definition.id) {
