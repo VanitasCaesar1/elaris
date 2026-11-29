@@ -104,12 +104,11 @@ pub(crate) struct AppState {
     /// Motion glyphs stay mounted until their current SMIL run has finished.
     pub(crate) animated_icon_runs: HashMap<String, crate::ui::components::animated_icon::Run>,
     pub(crate) animated_icon_sequence: u64,
+    /// A pointer row and deadline; waits for pointer-driven focus changes to commit first.
+    pub(crate) context_menu_hover: Option<(String, f64)>,
     pub(crate) context_menu_highlight: Option<String>,
-    /// The menu row keyboard focus was last seen on, so a poll only moves the highlight when
-    /// focus itself moves.
+    /// The menu row focus was last seen on, so polls only follow focus changes.
     pub(crate) context_menu_focus: Option<String>,
-    /// The row the pointer entered, applied by the next poll so the highlight glides there.
-    pub(crate) context_menu_hover: Option<String>,
     pub(crate) split_rect: [f32; 4],
     pub(crate) peek_presentation: crate::ui::peek::Presentation,
     pub(crate) split_preview: Option<usize>,
