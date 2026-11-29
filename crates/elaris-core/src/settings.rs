@@ -368,7 +368,7 @@ impl Default for Settings {
             address_bar: AddressBarPosition::default(),
             compact_tabs: false,
             font: DEFAULT_FONT.to_owned(),
-            collapsed_toolbar: true,
+            collapsed_toolbar: false,
             open_tab_on_startup: false,
             horizontal_address_bar_full_width: true,
             sidebar_side: SidebarSide::default(),
