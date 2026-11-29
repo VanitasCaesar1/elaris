@@ -461,18 +461,22 @@ pub(crate) const SHORTCUT_FIELD_HEIGHT: f32 = FIELD_HEIGHT - 8.0;
 pub(crate) const OMNIBOX_WIDTH: f32 = 680.0;
 pub(crate) const OMNIBOX_MAX_HEIGHT: f32 = 500.0;
 pub(crate) const OMNIBOX_MOTION: Spring = Spring::new(0.24, 0.0);
-pub(crate) const OMNIBOX_FOOTER_HEIGHT: f32 = 32.0;
 pub(crate) const OMNIBOX_LABEL_HEIGHT: f32 = 22.0;
-pub(crate) const OMNIBOX_RADIUS: f32 = radius::LG + 4.0;
-pub(crate) const OMNIBOX_INPUT_HEIGHT: f32 = 60.0;
-pub(crate) const OMNIBOX_ROW_HEIGHT: f32 = 46.0;
+/// The gap between the panel's edge and the rows inside it; the panel's corners are the rows'
+/// plus this gap, so the two stay concentric.
+pub(crate) const OMNIBOX_PADDING: f32 = space::S1 + space::S1 / 2.0;
+pub(crate) const OMNIBOX_ROW_RADIUS: f32 = radius::LG;
+pub(crate) const OMNIBOX_RADIUS: f32 = OMNIBOX_ROW_RADIUS + OMNIBOX_PADDING;
+pub(crate) const OMNIBOX_INPUT_HEIGHT: f32 = 52.0;
+pub(crate) const OMNIBOX_ROW_HEIGHT: f32 = 40.0;
 pub(crate) const OMNIBOX_INPUT_TEXT: rune::TextStyle = rune::TextStyle::new(18.0, 400.0);
 pub(crate) const OMNIBOX_BORDER_WIDTH: f32 = 1.0;
 pub(crate) const OMNIBOX_SHADOW_Y: f32 = 16.0;
 pub(crate) const OMNIBOX_SHADOW_BLUR: f32 = 22.0;
 /// How strongly the omnibox blurs what lies behind it, and how much of its tint shows over that.
 pub(crate) const OMNIBOX_BACKDROP_BLUR: f32 = 24.0;
-const OVERLAY_GLASS_ALPHA: f32 = 0.78;
+/// Light, so the glass shows; Liquid Glass adapts its own contrast to what lies beneath.
+const OVERLAY_GLASS_ALPHA: f32 = 0.45;
 pub(crate) const OMNIBOX_SEARCH_ICON: f32 = 16.0;
 pub(crate) const OMNIBOX_SEARCH_CHEVRON: f32 = 12.0;
 pub(crate) const OMNIBOX_SEARCH_BUTTON_HEIGHT: f32 = 28.0;
@@ -535,7 +539,7 @@ pub(crate) const SIDEBAR_PEEK_INSET: f32 = VIEWPORT_INSET;
 pub(crate) const SIDEBAR_PEEK_RADIUS: f32 = ROW_RADIUS + SIDEBAR_PADDING;
 /// How strongly the floating sidebar blurs the page behind it, and how opaque its tint is.
 pub(crate) const SIDEBAR_PEEK_BLUR: f32 = 30.0;
-pub(crate) const SIDEBAR_PEEK_TINT_ALPHA: f32 = 0.72;
+pub(crate) const SIDEBAR_PEEK_TINT_ALPHA: f32 = 0.5;
 /// How far a toast starts below its place and how much it shrinks, as it rises in and falls out.
 pub(crate) const TOAST_RISE: f32 = 12.0;
 pub(crate) const TOAST_SCALE: f32 = 0.97;

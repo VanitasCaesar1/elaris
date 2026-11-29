@@ -27,7 +27,11 @@ fn two_suggestions_fit_a_compact_panel() {
         .iter()
         .find(|el| el.key.as_deref() == Some("omnibox-panel"))
         .unwrap();
-    assert!((190.0..=240.0).contains(&panel.target[3]));
+    assert!(
+        (150.0..=200.0).contains(&panel.target[3]),
+        "{}",
+        panel.target[3]
+    );
 }
 #[test]
 fn startup_omnibox_accepts_typing_and_opens_the_first_tab_on_enter() {
@@ -385,13 +389,6 @@ fn tab_and_right_accept_a_completion_and_backspace_then_edits_it() {
         });
         runtime.frame(0.0);
     };
-    let footer = |runtime: &rune::Runtime<AppState>| {
-        runtime
-            .elements()
-            .iter()
-            .filter_map(|el| el.text.as_deref())
-            .any(|text| text.contains("⇥  Complete"))
-    };
     for accept in [Key::Tab, Key::Right] {
         runtime.update(|state, _| {
             state.omnibox.input.replace_text(String::new());
@@ -399,7 +396,6 @@ fn tab_and_right_accept_a_completion_and_backspace_then_edits_it() {
         });
         press(&mut runtime, Key::Text("you".into()));
         assert_eq!(runtime.state.omnibox.input.text, "youtube.com/");
-        assert!(footer(&runtime), "the footer says Tab completes");
         press(&mut runtime, accept.clone());
         let omnibox = &runtime.state.omnibox;
         assert_eq!(
@@ -410,7 +406,6 @@ fn tab_and_right_accept_a_completion_and_backspace_then_edits_it() {
         assert_eq!(omnibox.input.text, "youtube.com/");
         assert_eq!(omnibox.input.range(), (12, 12));
         assert_eq!(omnibox.completion(), None);
-        assert!(!footer(&runtime), "the footer drops the hint once accepted");
     }
 
     press(&mut runtime, Key::Backspace);
