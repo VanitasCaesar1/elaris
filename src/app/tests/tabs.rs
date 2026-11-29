@@ -174,6 +174,70 @@ fn bulk_close_waits_for_every_page_and_cancels_without_removing_tabs() {
 }
 
 #[test]
+fn ctrl_clicked_tabs_split_from_the_context_menu() {
+    use rune::PhysicalInput;
+
+    let mut state = AppState::new(Some("one.example"));
+    let first = state.browser.active_tab().unwrap().id();
+    let second = state.browser.open_tab("two.example").unwrap();
+    let third = state.browser.open_tab("three.example").unwrap();
+    let mut runtime = rune::Runtime::new(
+        state,
+        crate::ui::view,
+        (1040.0, 640.0),
+        rune::Env::new(false, 1.0),
+    );
+    runtime.frame(0.0);
+    let center = |runtime: &rune::Runtime<AppState>, pick: &dyn Fn(&rune::ElementInfo) -> bool| {
+        let [x, y, w, h] = runtime.elements().into_iter().find(pick).unwrap().rect;
+        [x + w / 2.0, y + h / 2.0]
+    };
+    let row = |tab: TabId| {
+        let key = format!("tab-{}", tab.raw());
+        move |node: &rune::ElementInfo| node.key.as_deref() == Some(key.as_str())
+    };
+
+    runtime.physical_input(PhysicalInput::Modifiers(Mods {
+        cmd: true,
+        ctrl: !cfg!(target_os = "macos"),
+        logo: cfg!(target_os = "macos"),
+        ..Mods::default()
+    }));
+    runtime.frame(0.0);
+    let [x, y] = center(&runtime, &row(third));
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    runtime.frame(0.0);
+    runtime.physical_input(PhysicalInput::Modifiers(Mods::default()));
+    runtime.frame(0.0);
+    assert_eq!(runtime.state.browser.active_tab().map(Tab::id), Some(first));
+    assert_eq!(
+        runtime.state.splittable_selection(),
+        Some(vec![first, third])
+    );
+
+    runtime.secondary_down(x, y);
+    runtime.secondary_up(x, y);
+    for frame in 1..30 {
+        runtime.frame(frame as f64 * 0.016);
+    }
+    let [x, y] = center(&runtime, &|node| {
+        node.label.as_deref() == Some("Split Tabs")
+    });
+    runtime.pointer_move(x, y);
+    runtime.frame(0.5);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    runtime.frame(0.52);
+    assert_eq!(
+        runtime.state.browser.visible_tabs(),
+        [Some(first), Some(third)]
+    );
+    assert!(runtime.state.tab_selection.is_empty());
+    assert!(runtime.state.browser.tab(second).is_some());
+}
+
+#[test]
 fn window_resize_asks_for_a_frame_that_sends_the_page_its_size() {
     let mut runtime = rune::Runtime::new(
         AppState::new(Some("example.com")),
