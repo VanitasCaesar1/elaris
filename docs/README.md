@@ -22,4 +22,4 @@
 
 - [Ladybird embedding research](ladybird-embedding.md): initial design and investigation, not the current build guide.
 - [Quality audit](quality-audit.md): earlier findings and verification results.
-- [0.1.0-alpha.1](release-notes/0.1.0-alpha.1.md): release-specific notes. See [Install Elaris](install.md) for current package instructions.
+- [0.1.0-alpha.2](release-notes/0.1.0-alpha.2.md), [0.1.0-alpha.1](release-notes/0.1.0-alpha.1.md): release-specific notes. See [Install Elaris](install.md) for current package instructions.
