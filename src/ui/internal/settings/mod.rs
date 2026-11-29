@@ -6,6 +6,7 @@
 //! [`CATEGORIES`].
 
 mod about;
+#[cfg(feature = "experimental-accounts")]
 mod account;
 mod appearance;
 mod browsing;
@@ -45,7 +46,7 @@ struct Category {
     sections: fn(&mut PageContext) -> Vec<El>,
 }
 
-static CATEGORIES: [Category; 7] = [
+static CATEGORIES: &[Category] = &[
     Category {
         nav: NavItem {
             key: "settings-look",
@@ -55,6 +56,7 @@ static CATEGORIES: [Category; 7] = [
         },
         sections: appearance::sections,
     },
+    #[cfg(feature = "experimental-accounts")]
     Category {
         nav: NavItem {
             key: "settings-account",
@@ -120,7 +122,10 @@ pub(super) fn view(cx: &mut PageContext) -> PageLayout {
     let nav = widgets::nav(
         "Settings categories",
         SCROLL,
-        &CATEGORIES.each_ref().map(|category| &category.nav),
+        &CATEGORIES
+            .iter()
+            .map(|category| &category.nav)
+            .collect::<Vec<_>>(),
         current.nav.key,
         cx,
     );

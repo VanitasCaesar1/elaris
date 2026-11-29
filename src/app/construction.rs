@@ -198,6 +198,7 @@ impl AppState {
             merged_away: false,
             mini: false,
             mini_start: None,
+            #[cfg(any(feature = "ladybird-bridge", feature = "experimental-accounts"))]
             profile_dir: _profile_dir,
             config_file,
             default_download_directory,
@@ -221,7 +222,9 @@ impl AppState {
             translate_menu: None,
             bookmarks: Default::default(),
             passport: Default::default(),
+            #[cfg(feature = "experimental-accounts")]
             account: None,
+            #[cfg(feature = "experimental-accounts")]
             account_revision: 0,
             zoom_chip: None,
             toasts: Default::default(),
@@ -283,7 +286,10 @@ impl AppState {
     pub(crate) fn make_private(&mut self) {
         debug_assert!(self.browser.tabs().is_empty());
         self.browser.private = true;
-        self.account = None;
+        #[cfg(feature = "experimental-accounts")]
+        {
+            self.account = None;
+        }
         mark_private_window(self.window_id);
     }
 

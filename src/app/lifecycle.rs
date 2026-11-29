@@ -21,6 +21,7 @@ pub(crate) fn start_workers(state: &mut AppState, waker: rune::Waker) {
     if let Some(storage) = &state.storage {
         storage.set_notify(std::sync::Arc::new(crate::engine::wake_all_windows));
     }
+    #[cfg(feature = "experimental-accounts")]
     if !state.browser.private {
         state.account = state
             .profile_dir

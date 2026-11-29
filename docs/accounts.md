@@ -1,5 +1,9 @@
 # Optional Elaris accounts
 
+Accounts are disabled in standard alpha builds. This document applies to account development
+builds compiled with `--features experimental-accounts`. Alpha users can use Passport entirely
+offline without configuring Clerk.
+
 Elaris opens the system browser for Clerk sign-in and sign-up. The same Clerk instance serves the
 website and desktop, so an existing user keeps their identity. The stable account key is the Clerk
 user ID. The local browser profile and Passport UUID are independent.
