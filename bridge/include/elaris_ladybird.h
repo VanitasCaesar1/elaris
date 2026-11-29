@@ -72,6 +72,9 @@ typedef enum {
     /* A frame snapshot the host asked for (elaris_ladybird_request_snapshot), in the favicon pixel fields;
      * they are empty when the view had no frame. */
     ELARIS_LADYBIRD_SNAPSHOT = 40,
+    /* The tab holding this page's source (elaris_ladybird_view_source), pending in request_id. The host adopts it
+     * with elaris_ladybird_adopt_popup. */
+    ELARIS_LADYBIRD_SOURCE_TAB = 41,
 } ElarisLadybirdEventKind;
 
 /* Permission event text is the origin and selection is the permission key.
@@ -371,6 +374,8 @@ int32_t elaris_ladybird_navigation_items(ElarisLadybirdView* view, int32_t direc
 int32_t elaris_ladybird_traverse_to_step(ElarisLadybirdView* view, int32_t step);
 int32_t elaris_ladybird_reload(ElarisLadybirdView* view);
 int32_t elaris_ladybird_reload_bypassing_cache(ElarisLadybirdView* view);
+/* Opens the page's highlighted source in a new tab, reported as an ELARIS_LADYBIRD_POPUP. */
+int32_t elaris_ladybird_view_source(ElarisLadybirdView* view);
 int32_t elaris_ladybird_set_zoom(ElarisLadybirdView* view, double zoom);
 int32_t elaris_ladybird_stop_loading(ElarisLadybirdView* view);
 /* Moves through the view's session history: -1 goes back, 1 forward. */

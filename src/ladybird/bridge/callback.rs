@@ -215,6 +215,9 @@ pub(super) unsafe extern "C" fn dispatch(context: *mut c_void, raw: *const RawEv
                 context_id: raw.request_id,
             },
             40 => Event::Snapshot(copy_snapshot(raw)),
+            41 => Event::SourceTab {
+                request: raw.request_id,
+            },
             28 => Event::Popup {
                 request: raw.request_id,
                 activate: raw.value != 0,

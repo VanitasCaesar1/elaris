@@ -355,6 +355,9 @@ pub(crate) fn view(state: &AppState, theme: &Theme, layer: &mut Vec<El>, window_
             .item(item(id, "Reload Without Cache", move |s, _| {
                 s.browser.reload_bypassing_cache(id)
             }))
+            .item(item(id, "View Page Source", move |s, _| {
+                s.browser.view_source(id)
+            }))
             .separator()
             .item(item(id, "Take Screenshot", move |s, _| {
                 s.browser.send(id, ViewCommand::Screenshot { full: false })

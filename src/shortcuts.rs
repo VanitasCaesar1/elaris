@@ -32,6 +32,8 @@ pub(crate) enum Shortcut {
     FindPrevious,
     Reload,
     ReloadBypassingCache,
+    /// Open the active page's source in a new tab.
+    ViewSource,
     ZoomIn,
     ZoomOut,
     ResetZoom,
@@ -91,6 +93,10 @@ const DEFAULTS: &[Binding] = &[
     bind(Shortcut::FindPrevious, 'g', true),
     bind(Shortcut::Reload, 'r', false),
     bind(Shortcut::ReloadBypassingCache, 'r', true),
+    Binding {
+        shortcut: Shortcut::ViewSource,
+        chord: Chord::new('u', false, true),
+    },
     bind(Shortcut::Back, '[', false),
     bind(Shortcut::Forward, ']', false),
     bind(Shortcut::ZoomIn, '=', false),
@@ -178,6 +184,7 @@ const GROUPS: &[(&str, &[(Shortcut, &str)])] = &[
             (Shortcut::ZoomIn, "Zoom in"),
             (Shortcut::ZoomOut, "Zoom out"),
             (Shortcut::ResetZoom, "Reset zoom"),
+            (Shortcut::ViewSource, "View page source"),
         ],
     ),
     (
@@ -219,6 +226,7 @@ const NAMES: &[(Shortcut, &str)] = &[
     (Shortcut::FindPrevious, "find_previous"),
     (Shortcut::Reload, "reload"),
     (Shortcut::ReloadBypassingCache, "reload_bypassing_cache"),
+    (Shortcut::ViewSource, "view_source"),
     (Shortcut::ZoomIn, "zoom_in"),
     (Shortcut::ZoomOut, "zoom_out"),
     (Shortcut::ResetZoom, "reset_zoom"),
@@ -526,6 +534,7 @@ pub(crate) fn dispatch(state: &mut AppState, shortcut: Shortcut, tx: &mut Tx) {
         Shortcut::Forward => state.with_active_tab(Browser::go_forward),
         Shortcut::Reload => state.with_active_tab(Browser::reload),
         Shortcut::ReloadBypassingCache => state.with_active_tab(Browser::reload_bypassing_cache),
+        Shortcut::ViewSource => state.with_active_tab(Browser::view_source),
         Shortcut::ZoomIn => state.with_active_tab(|browser, id| browser.change_zoom(id, 10)),
         Shortcut::ZoomOut => state.with_active_tab(|browser, id| browser.change_zoom(id, -10)),
         Shortcut::ResetZoom => state.with_active_tab(|browser, id| browser.change_zoom(id, 0)),

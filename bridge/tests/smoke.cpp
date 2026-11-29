@@ -55,6 +55,7 @@ struct Events {
     uint64_t selected_text_request{};
     std::string selected_text;
     int discarded{-1};
+    uint64_t source_tab_request{};
 };
 
 // Each view's events, by the id the test gave it.
@@ -143,6 +144,9 @@ static void on_event(void* context, ElarisLadybirdEvent const* event) {
     case ELARIS_LADYBIRD_FIND_RESULT:
         events.find_results.push_back({event->request_id, event->current_match_index, event->total_match_count,
                                        event->has_total_match_count != 0});
+        break;
+    case ELARIS_LADYBIRD_SOURCE_TAB:
+        events.source_tab_request = event->request_id;
         break;
     case ELARIS_LADYBIRD_DISCARD:
         events.discarded = event->value;
@@ -341,6 +345,35 @@ static bool page_find(ElarisLadybird* bridge, ElarisLadybirdView* view, Events& 
         return false;
     }
     return check(elaris_ladybird_find_end(view), "clear find highlights");
+}
+
+// Viewing source opens a tab the host adopts, holding the page's highlighted markup.
+static bool page_source(ElarisLadybird* bridge, ElarisLadybirdView* view, uint64_t view_id, EventsByView& all_events) {
+    constexpr uint64_t source_id = 900;
+    auto& events = all_events[view_id];
+    if (!check(elaris_ladybird_view_source(view), "view source") ||
+        !pump_until(bridge, [&] { return events.source_tab_request != 0; })) {
+        std::cerr << "viewing source should report a pending source tab\n";
+        return false;
+    }
+    ElarisLadybirdView* source = nullptr;
+    if (!check(elaris_ladybird_adopt_popup(bridge, view_id, events.source_tab_request, source_id, &source),
+               "adopt source tab") ||
+        !source) {
+        std::cerr << "the source tab should be adoptable\n";
+        return false;
+    }
+    auto& source_events = all_events[source_id];
+    auto loaded = pump_until(bridge, [&] { return source_events.loading_finished > 0; });
+    elaris_ladybird_destroy_view(source);
+    // A pending tab reports under id 0 until the host adopts it.
+    all_events.erase(0);
+    all_events.erase(source_id);
+    if (!loaded) {
+        std::cerr << "the source tab should finish loading its highlighted markup\n";
+        return false;
+    }
+    return true;
 }
 
 // Whether the displayed frame has the requested size and scale, and the page's background color.
@@ -734,6 +767,8 @@ int main(int argc, char** argv) {
         }
         if (passed && cycle == 0)
             passed = page_find(bridge, view, events);
+        if (passed && cycle == 0)
+            passed = page_source(bridge, view, view_id, events_by_view);
         if (passed && cycle == 0)
             passed = page_input(bridge, view, view_id, events_by_view);
         if (passed && cycle == 0)

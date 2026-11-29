@@ -169,6 +169,10 @@ class ElarisApplication final : public WebView::Application {
         set_spell_checker(Elaris::make_spell_checker_macos());
 #endif
     }
+    // Ladybird opens a page's highlighted source in a blank tab. Elaris adopts it like a popup.
+    Optional<WebView::ViewImplementation&> open_blank_new_tab(Web::HTML::ActivateTab,
+                                                              WebView::ViewImplementation const*) const override;
+
     // The host process is Elaris, not a Ladybird browser, so its own crashes are never captured or reported.
     bool captures_browser_crashes() const override {
         return false;
@@ -554,6 +558,8 @@ struct ElarisLadybirdView {
     ElarisLadybirdView* popup_source{};
     uint64_t popup_request{};
     bool popup_closed{};
+    // The host asked for this page's source, so the blank tab Ladybird opens next holds it.
+    bool source_requested{};
     // Ladybird asks about one external link at a time per view and waits for this reply.
     struct {
         uint64_t id{};
@@ -2172,6 +2178,30 @@ ElarisApplication::create_picture_in_picture_window(WebView::WebContentPage&, We
 }
 #endif
 
+Optional<WebView::ViewImplementation&>
+ElarisApplication::open_blank_new_tab(Web::HTML::ActivateTab, WebView::ViewImplementation const* related) const {
+    if (!host || !host->callback || !related)
+        return {};
+    auto source = std::find_if(host->views.begin(), host->views.end(), [&](auto const* candidate) {
+        return candidate->view.ptr() == related && candidate->source_requested;
+    });
+    if (source == host->views.end() || !(*source)->id)
+        return {};
+    auto* handle = *source;
+    handle->source_requested = false;
+    ElarisLadybirdView* child{};
+    if (create_view(host, 0, handle->view->is_private(), &child) != 0)
+        return {};
+    child->popup_source = handle;
+    child->popup_request = ++handle->next_request;
+    ElarisLadybirdEvent event{};
+    event.kind = ELARIS_LADYBIRD_SOURCE_TAB;
+    event.view_id = handle->id;
+    event.request_id = child->popup_request;
+    host->callback(host->context, &event);
+    return *child->view;
+}
+
 extern "C" int32_t elaris_ladybird_adopt_popup(ElarisLadybird* bridge, uint64_t source, uint64_t request_id,
                                                uint64_t id, ElarisLadybirdView** out_view) {
     if (!bridge || !on_owner_thread(bridge) || !out_view || !id)
@@ -2821,6 +2851,18 @@ extern "C" int32_t elaris_ladybird_reload(ElarisLadybirdView* handle) {
     if (!on_owner_thread(handle->bridge))
         return fail("navigation must run on the initialization thread");
     handle->view->reload();
+    return succeed();
+}
+
+extern "C" int32_t elaris_ladybird_view_source(ElarisLadybirdView* handle) {
+    if (!handle)
+        return fail("view is required");
+    if (!on_owner_thread(handle->bridge))
+        return fail("view source must run on the initialization thread");
+    if (!handle->view->can_view_source())
+        return succeed();
+    handle->source_requested = true;
+    handle->view->get_source();
     return succeed();
 }
 

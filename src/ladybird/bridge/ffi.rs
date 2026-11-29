@@ -152,6 +152,7 @@ unsafe extern "C" {
     pub(super) fn elaris_ladybird_traverse_to_step(view: *mut RawView, step: i32) -> i32;
     pub(super) fn elaris_ladybird_reload(view: *mut RawView) -> i32;
     pub(super) fn elaris_ladybird_reload_bypassing_cache(view: *mut RawView) -> i32;
+    pub(super) fn elaris_ladybird_view_source(view: *mut RawView) -> i32;
     pub(super) fn elaris_ladybird_set_zoom(view: *mut RawView, zoom: f64) -> i32;
     pub(super) fn elaris_ladybird_stop_loading(view: *mut RawView) -> i32;
     pub(super) fn elaris_ladybird_traverse_history(view: *mut RawView, delta: i32) -> i32;

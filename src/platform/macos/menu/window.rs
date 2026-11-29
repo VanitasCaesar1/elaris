@@ -120,6 +120,7 @@ fn menu_command(action: Action) -> Option<MenuCommand> {
         Action::Shortcut(Shortcut::Reload) => MenuCommand::Reload,
         Action::Shortcut(
             Shortcut::ReloadBypassingCache
+            | Shortcut::ViewSource
             | Shortcut::ZoomIn
             | Shortcut::ZoomOut
             | Shortcut::ResetZoom,

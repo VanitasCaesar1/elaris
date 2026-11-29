@@ -173,6 +173,7 @@ pub(super) fn action_from_id(id: isize) -> Option<Action> {
         122 => Action::Shortcut(Shortcut::Forward),
         123 => Action::Shortcut(Shortcut::ToggleBookmarksBar),
         124 => Action::Shortcut(Shortcut::SearchBookmarks),
+        125 => Action::Shortcut(Shortcut::ViewSource),
         _ => return None,
     })
 }
@@ -204,6 +205,7 @@ fn shortcut_id(shortcut: Shortcut) -> isize {
         Shortcut::Forward => 22,
         Shortcut::ToggleBookmarksBar => 23,
         Shortcut::SearchBookmarks => 24,
+        Shortcut::ViewSource => 25,
         _ => -1,
     }
 }

@@ -608,6 +608,10 @@ impl Runtime {
                     updates.push(Update::Popup(tab, request, activate));
                     continue;
                 }
+                Event::SourceTab { request } => {
+                    updates.push(Update::SourceTab(tab, request));
+                    continue;
+                }
                 Event::PopupClosed => {
                     updates.push(Update::PopupClosed(tab));
                     continue;
@@ -803,6 +807,7 @@ fn apply_to_view(view: &mut View, command: ViewCommand, timing: &mut Timing) -> 
         ViewCommand::Load(url) => web.load(&url),
         ViewCommand::Reload => web.reload(),
         ViewCommand::ReloadBypassingCache => web.reload_bypassing_cache(),
+        ViewCommand::ViewSource => web.view_source(),
         ViewCommand::SetZoom(zoom) => web.set_zoom(f64::from(zoom) / 100.0),
         ViewCommand::TraverseToStep(step) => web.traverse_to_step(step),
         ViewCommand::NavigationItems(direction) => web.navigation_items(direction),

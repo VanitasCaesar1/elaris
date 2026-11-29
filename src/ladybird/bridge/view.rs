@@ -252,6 +252,12 @@ impl WebView {
         status_result(unsafe { elaris_ladybird_reload_bypassing_cache(self.raw.as_ptr()) })
     }
 
+    /// Opens the page's highlighted source in a new tab, reported as a source tab event.
+    pub fn view_source(&mut self) -> Result<(), String> {
+        // SAFETY: The view is live on its owner's thread.
+        status_result(unsafe { elaris_ladybird_view_source(self.raw.as_ptr()) })
+    }
+
     /// Sets the page zoom factor.
     pub fn set_zoom(&mut self, zoom: f64) -> Result<(), String> {
         // SAFETY: The view is live on its owner's thread; the bridge validates zoom.

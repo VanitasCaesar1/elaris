@@ -242,6 +242,7 @@ pub(crate) fn install(app: rune::AppHandle<AppState>) {
             shortcut_item("Zoom In", Shortcut::ZoomIn),
             shortcut_item("Zoom Out", Shortcut::ZoomOut),
             shortcut_item("Reset Page Zoom", Shortcut::ResetZoom),
+            shortcut_item("View Page Source", Shortcut::ViewSource),
             shortcut_item("Toggle Sidebar", Shortcut::ToggleSidebar),
             separator(),
             item("Split Left", Action::SplitLeft, "", false),

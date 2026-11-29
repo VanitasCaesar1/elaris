@@ -230,6 +230,8 @@ pub(crate) enum ViewCommand {
     Load(String),
     Reload,
     ReloadBypassingCache,
+    /// Opens the page's highlighted source in a new tab.
+    ViewSource,
     SetZoom(u16),
     TraverseToStep(i32),
     NavigationItems(i32),
@@ -357,6 +359,8 @@ pub(crate) enum Update {
     FindSelection(TabId, u64, String),
     NewTab(TabId, String, u64, bool),
     Popup(TabId, u64, bool),
+    /// The pending tab holding this tab's page source.
+    SourceTab(TabId, u64),
     PopupClosed(TabId),
     /// Where the screenshot this tab asked for was saved, or why it could not be.
     Screenshot(TabId, Result<std::path::PathBuf, String>),
@@ -579,6 +583,7 @@ fn update_tab(update: &Update) -> Option<TabId> {
         | Update::FindSelection(id, _, _)
         | Update::NewTab(id, _, _, _)
         | Update::Popup(id, _, _)
+        | Update::SourceTab(id, _)
         | Update::PopupClosed(id)
         | Update::Screenshot(id, _)
         | Update::Peek(id, _, _)

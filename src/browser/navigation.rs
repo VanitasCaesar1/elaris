@@ -124,6 +124,10 @@ impl Browser {
         self.reload_page(id, ViewCommand::ReloadBypassingCache);
     }
 
+    pub(crate) fn view_source(&mut self, id: TabId) {
+        self.send(id, ViewCommand::ViewSource);
+    }
+
     pub(crate) fn reload(&mut self, id: TabId) {
         self.reload_page(id, ViewCommand::Reload);
     }

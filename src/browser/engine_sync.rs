@@ -173,6 +173,12 @@ impl Browser {
                         polled.popups.push((source, request, activate));
                     }
                 }
+                Update::SourceTab(source, request) => {
+                    if self.page(source).is_some() {
+                        self.insert_popup(source, request, true);
+                        polled.changed = true;
+                    }
+                }
                 Update::Screenshot(id, result) => {
                     polled.screenshots.push((id, result));
                     polled.changed = true;
