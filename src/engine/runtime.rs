@@ -693,6 +693,12 @@ impl Runtime {
                     updates.push(Update::Screenshot(tab, result));
                     continue;
                 }
+                Event::ContextImage(image) => {
+                    if let Some(image) = image {
+                        updates.push(Update::ContextImage(tab, image));
+                    }
+                    continue;
+                }
                 Event::SelectedText { request_id, text } => {
                     updates.push(Update::FindSelection(tab, request_id, text));
                     continue;
@@ -781,6 +787,7 @@ fn apply_to_view(view: &mut View, command: ViewCommand, timing: &mut Timing) -> 
         ViewCommand::OpenContext { request, new_tab } => web.open_context_target(request, new_tab),
         ViewCommand::PrepareContext(request) => web.prepare_context_target(request),
         ViewCommand::PeekContext(request) => web.peek_context_target(request),
+        ViewCommand::CopyContextImage(request) => web.copy_context_image(request),
         ViewCommand::MediaAction(action) => web.media_action(action),
         ViewCommand::SetMuted(muted) => web.set_muted(muted),
         ViewCommand::Find { query, request_id } => web.find(&query, request_id),

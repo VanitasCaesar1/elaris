@@ -88,6 +88,10 @@ pub(crate) struct AppState {
     /// Per-origin permission choices loaded from config.toml.
     pub(crate) permission_store: PermissionStore,
     pub(crate) page_menu: crate::ui::PageMenuState,
+    /// Prepares images the window copies off the UI thread, waking it when one is ready.
+    pub(crate) images: rune::ImageCache,
+    /// An image Copy Image asked for, copied once Rune has prepared it.
+    pub(crate) copying_image: Option<rune::Image>,
     pub(crate) form_picker: Option<crate::ui::form_picker::ActivePicker>,
     pub(crate) sidebar: SidebarState,
     pub(crate) hover_highlight: Option<crate::ui::components::hover_highlight::Target>,

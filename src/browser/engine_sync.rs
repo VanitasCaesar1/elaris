@@ -220,6 +220,11 @@ impl Browser {
                 Update::Clipboard(id, text) if self.input_page() == Some(id) => {
                     polled.clipboard = Some(text)
                 }
+                Update::ContextImage(id, image) if self.page(id).is_some() => {
+                    polled.clipboard_image = Some(image);
+                    polled.changed = true;
+                }
+                Update::ContextImage(..) => {}
                 Update::ContextMenu(..) | Update::Clipboard(..) => {}
                 Update::Failed(error) => {
                     self.fail(error);

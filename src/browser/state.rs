@@ -26,6 +26,8 @@ pub(crate) struct Polled {
         elaris_core::permissions::PermissionState,
     )>,
     pub(crate) clipboard: Option<String>,
+    /// An image a page menu's Copy Image asked for.
+    pub(crate) clipboard_image: Option<elaris::ladybird::Favicon>,
     pub(crate) close_decisions: Vec<(TabId, bool)>,
     pub(crate) form_pickers: Vec<(TabId, Option<(u64, elaris::ladybird::FormPicker)>)>,
     pub(crate) menu: Option<(TabId, elaris::ladybird::PageMenu)>,

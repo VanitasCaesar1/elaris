@@ -379,10 +379,25 @@ fn poll_history(
     (page_changed, history_changed)
 }
 
+/// Copies the image Copy Image asked for once Rune has prepared it, which wakes the window.
+fn copy_ready_image(state: &mut AppState, tx: &mut Tx) {
+    let Some(image) = state.copying_image.take_if(|image| image.is_ready()) else {
+        return;
+    };
+    match image.error() {
+        Some(error) => eprintln!("Elaris: the image could not be copied: {error}"),
+        None => tx.copy_image(&image),
+    }
+}
+
 fn apply_page_updates(state: &mut AppState, polled: &mut crate::browser::Polled, tx: &mut Tx) {
     if let Some(text) = polled.clipboard.take() {
         tx.copy(text);
     }
+    if let Some(image) = polled.clipboard_image.take() {
+        state.copying_image = Some(state.images.rgba(image.width, image.height, image.rgba));
+    }
+    copy_ready_image(state, tx);
     if let Some((id, menu)) = polled.menu.take()
         && !state.omnibox.open
     {

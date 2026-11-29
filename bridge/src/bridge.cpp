@@ -552,6 +552,9 @@ struct ElarisLadybirdView {
     Optional<Web::HTML::CrossProcessId> picker_document;
     std::vector<uint32_t> picker_options;
     bool picker_allows_multiple{};
+    // The image the current context menu was opened on, for Copy Image. It follows the fields the
+    // view's aggregate initializer sets, so that list keeps its order.
+    Optional<Gfx::ShareableBitmap> menu_image{};
     double page_zoom{1.0};
     bool web_fullscreen{};
     std::deque<PendingPermission> permissions{};
@@ -2033,6 +2036,10 @@ static int32_t create_view(ElarisLadybird* bridge, uint64_t view_id, WebView::Is
             return;
         handle->menu_target =
             menu.kind == WebView::ContextMenuKind::Link ? AK::move(menu.link_navigation) : AK::move(menu.navigation);
+        handle->menu_image.clear();
+        if (menu.kind == WebView::ContextMenuKind::Image && menu.image_bitmap.has_value() &&
+            menu.image_bitmap->is_valid())
+            handle->menu_image = AK::move(menu.image_bitmap);
         auto url = handle->menu_target.has_value() ? to_utf8(handle->menu_target->url) : std::string{};
         auto selection = menu.selected_text.value_or(String{}).to_byte_string();
         ElarisLadybirdEvent event{};
@@ -2041,7 +2048,8 @@ static int32_t create_view(ElarisLadybird* bridge, uint64_t view_id, WebView::Is
         event.request_id = handle->menu_request = ++handle->next_request;
         event.text = url.c_str();
         event.selection = selection.characters();
-        event.value = (menu.kind == WebView::ContextMenuKind::Image ? 1 : 0) | (menu.is_editable ? 2 : 0);
+        event.value = (menu.kind == WebView::ContextMenuKind::Image ? 1 : 0) | (menu.is_editable ? 2 : 0) |
+                      (handle->menu_image.has_value() ? 128 : 0);
         if (menu.kind == WebView::ContextMenuKind::Media && menu.media.has_value()) {
             // Bits 4 to 64: the menu is for media, and what state that media is in.
             event.value |= 4;
@@ -2573,6 +2581,15 @@ extern "C" int32_t elaris_ladybird_peek_context_target(ElarisLadybirdView* handl
         return fail("invalid input view");
     if (handle->menu_request == request && handle->menu_target.has_value())
         handle->view->open_navigation_in_new_tab(handle->menu_target.release_value(), Elaris::peek_disposition);
+    return succeed();
+}
+
+extern "C" int32_t elaris_ladybird_copy_context_image(ElarisLadybirdView* handle, uint64_t request) {
+    if (!handle || !on_owner_thread(handle->bridge))
+        return fail("invalid input view");
+    if (handle->menu_request != request || !handle->menu_image.has_value())
+        return fail("the context menu's image is no longer available");
+    emit_bitmap(handle, ELARIS_LADYBIRD_CONTEXT_IMAGE, handle->menu_image->bitmap());
     return succeed();
 }
 

@@ -79,6 +79,7 @@ fn link(url: &str) -> PageMenu {
         request: 7,
         url: url.to_owned(),
         image: false,
+        copyable_image: false,
         editable: false,
         selection: String::new(),
         media: None,
@@ -228,4 +229,53 @@ fn the_page_menu_bookmarks_the_page_and_removes_the_bookmark() {
     open_menu(&mut runtime, &fake, tab, link(""));
     choose(&mut runtime, "Remove Bookmark");
     assert!(runtime.state.bookmarks().find_url(&url).is_none());
+}
+
+#[test]
+fn copy_image_copies_the_image_the_menu_was_opened_on() {
+    let (mut runtime, fake, tab) = window(false);
+    let clipboard = rune::clipboard::memory();
+    runtime.use_clipboard(&clipboard);
+    let mut menu = link("https://target.example/cat.png");
+    menu.image = true;
+    // Without the engine's pixels there is nothing to copy.
+    open_menu(&mut runtime, &fake, tab, menu.clone());
+    assert!(!labels(&runtime).iter().any(|label| label == "Copy Image"));
+    runtime.update(|state, _| state.page_menu = Default::default());
+    for step in 0..20 {
+        runtime.frame(1.0 + f64::from(step) * 0.016);
+    }
+
+    menu.copyable_image = true;
+    open_menu(&mut runtime, &fake, tab, menu);
+    choose(&mut runtime, "Copy Image");
+    assert!(
+        fake.commands
+            .try_iter()
+            .any(|command| command == Command::View(tab, ViewCommand::CopyContextImage(7)))
+    );
+
+    // Two pixels, red then translucent blue, as the engine answers.
+    let image = elaris::ladybird::Favicon {
+        width: 2,
+        height: 1,
+        rgba: vec![255, 0, 0, 255, 0, 0, 255, 128],
+    };
+    fake.updates.send(Update::ContextImage(tab, image)).unwrap();
+    let mut clock = 2.0;
+    for _ in 0..200 {
+        runtime.update_if(|state, tx| crate::app::poll(state, clock, tx));
+        runtime.frame(clock);
+        if clipboard
+            .content()
+            .is_some_and(|content| content.image().is_some())
+        {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        clock += 0.016;
+    }
+    let copied = clipboard.content().expect("the image is on the clipboard");
+    assert_eq!(copied.image().map(rune::ClipboardImage::size), Some((2, 1)));
+    assert!(runtime.state.copying_image.is_none());
 }

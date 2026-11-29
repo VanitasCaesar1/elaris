@@ -75,6 +75,9 @@ typedef enum {
     /* The tab holding this page's source (elaris_ladybird_view_source), pending in request_id. The host adopts it
      * with elaris_ladybird_adopt_popup. */
     ELARIS_LADYBIRD_SOURCE_TAB = 41,
+    /* The image a context menu was opened on, for elaris_ladybird_copy_context_image, in the favicon pixel
+     * fields. */
+    ELARIS_LADYBIRD_CONTEXT_IMAGE = 42,
 } ElarisLadybirdEventKind;
 
 /* Permission event text is the origin and selection is the permission key.
@@ -425,6 +428,9 @@ int32_t elaris_ladybird_open_context_target(ElarisLadybirdView*, uint64_t reques
 int32_t elaris_ladybird_prepare_context_target(ElarisLadybirdView*, uint64_t request);
 /* Opens the link a context menu was opened on in Peek, as a Shift click on it would. */
 int32_t elaris_ladybird_peek_context_target(ElarisLadybirdView*, uint64_t request);
+/* Raises ELARIS_LADYBIRD_CONTEXT_IMAGE with the image the context menu `request` was opened on. A menu
+ * whose CONTEXT_MENU value has bit 128 set has one. */
+int32_t elaris_ladybird_copy_context_image(ElarisLadybirdView*, uint64_t request);
 /* Applies a media context menu action to the media the menu was opened on. */
 typedef enum {
     ELARIS_LADYBIRD_MEDIA_TOGGLE_PLAY = 1,

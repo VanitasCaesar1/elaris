@@ -460,6 +460,13 @@ impl WebView {
         status_result(unsafe { elaris_ladybird_peek_context_target(self.raw.as_ptr(), request) })
     }
 
+    /// Asks for the image the context menu `request` was opened on, which arrives as
+    /// [`Event::ContextImage`](crate::ladybird::Event::ContextImage).
+    pub fn copy_context_image(&mut self, request: u64) -> Result<(), String> {
+        // SAFETY: The bridge checks that this request is still current.
+        status_result(unsafe { elaris_ladybird_copy_context_image(self.raw.as_ptr(), request) })
+    }
+
     pub fn open_context_target(&mut self, request: u64, new_tab: bool) -> Result<(), String> {
         // SAFETY: The bridge checks that this request is still current.
         status_result(unsafe {

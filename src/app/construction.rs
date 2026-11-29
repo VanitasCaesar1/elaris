@@ -161,6 +161,9 @@ impl AppState {
             site_action_done: None,
             permission_store,
             page_menu: Default::default(),
+            // `start_workers` gives it the window's waker.
+            images: rune::ImageCache::new(std::sync::Arc::new(|| {})),
+            copying_image: None,
             form_picker: None,
             sidebar,
             hover_highlight: None,

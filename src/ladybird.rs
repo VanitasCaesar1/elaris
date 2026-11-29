@@ -33,6 +33,8 @@ pub struct PageMenu {
     pub request: u64,
     pub url: String,
     pub image: bool,
+    /// The engine holds the image the menu was opened on, so Copy Image can copy it.
+    pub copyable_image: bool,
     pub editable: bool,
     pub selection: String,
     /// Set when the menu was opened on a video or audio element.
@@ -221,6 +223,8 @@ pub enum Event {
     /// The frame snapshot [`WebView::request_snapshot`] asked for, as favicon-style RGBA pixels;
     /// `None` when the view had no frame.
     Snapshot(Option<Favicon>),
+    /// The image a context menu was opened on, which [`WebView::copy_context_image`] asked for.
+    ContextImage(Option<Favicon>),
     Popup {
         request: u64,
         activate: bool,

@@ -377,6 +377,14 @@ pub(crate) fn view(state: &AppState, theme: &Theme, layer: &mut Vec<El>, window_
                 .icon(&icons::DOWNLOAD),
             );
         }
+        if info.copyable_image {
+            menu = menu.item(
+                item(id, "Copy Image", move |s, _| {
+                    s.browser.send(id, ViewCommand::CopyContextImage(request))
+                })
+                .animated(&animated_icon::COPY),
+            );
+        }
         menu = menu.item(
             item(
                 id,
