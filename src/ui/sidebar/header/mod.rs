@@ -158,6 +158,8 @@ mod tests {
         let mut state = AppState::new(None);
         state.settings.address_bar = AddressBarPosition::Sidebar;
         state.settings.sidebar_side = SidebarSide::Left;
+        // With the toolbar kept, hiding the sidebar leaves its row.
+        state.settings.collapsed_toolbar = true;
         assert!(!header_revealed_with_decorations(
             &state,
             LinuxDecorations::System
