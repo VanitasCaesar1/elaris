@@ -180,3 +180,41 @@ fn account_switch_replaces_cached_identity_and_never_links_another_users_respons
     assert!(view.entitlements.is_empty());
     task.join().unwrap();
 }
+
+#[test]
+fn completing_sign_in_and_sign_out_preserves_the_local_profile() {
+    let (origin, task) = fake_server(vec![
+        ("POST /oauth/token ", "200 OK", TOKEN),
+        ("GET /api/v1/account ", "200 OK", PROFILE),
+        ("POST /api/v1/account/revoke ", "204 No Content", ""),
+    ]);
+    let mut worker = worker(origin);
+    let mut state = crate::app::AppState::new(Some("elaris://settings"));
+    let (commands, receiver) = mpsc::channel();
+    state.account = Some(Arc::new(Account {
+        view: worker.view.clone(),
+        cancel: Arc::default(),
+        commands,
+        manage: Url::parse("https://example.test").unwrap(),
+    }));
+    let local_passport = state.local_passport_id();
+    let tab = state.browser.active_tab().unwrap().id();
+    worker
+        .exchange([
+            ("grant_type", "authorization_code"),
+            ("code", "fixture-code"),
+            ("code_verifier", "fixture-verifier"),
+            ("redirect_uri", "http://127.0.0.1:1234/callback"),
+        ])
+        .ok()
+        .unwrap();
+    worker.check();
+
+    state.account.as_ref().unwrap().sign_out();
+    assert!(state.account.as_ref().unwrap().view().profile.is_none());
+    assert!(matches!(receiver.try_recv(), Ok(Command::SignOut)));
+    worker.sign_out();
+    assert_eq!(state.browser.active_tab().unwrap().id(), tab);
+    assert_eq!(state.local_passport_id(), local_passport);
+    task.join().unwrap();
+}
