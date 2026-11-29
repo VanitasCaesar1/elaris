@@ -83,7 +83,7 @@ impl Default for SidebarState {
     }
 }
 
-/// Shows or hides the sidebar, springing the page to its new width.
+/// Shows or hides the sidebar, snapping hover promotions and springing other toggles.
 pub(crate) fn toggle(state: &mut AppState, tx: &mut Tx) {
     if state.horizontal_tabs() || state.is_mini() {
         return;
@@ -96,7 +96,8 @@ pub(crate) fn toggle(state: &mut AppState, tx: &mut Tx) {
     }
     let inline = state.toolbar_address_bar();
     let was_collapsed = state.sidebar.collapsed;
-    state.sidebar.promoting_peek = was_collapsed && state.sidebar.peeking;
+    let promoting_peek = was_collapsed && state.sidebar.peeking;
+    state.sidebar.promoting_peek = promoting_peek;
     state.sidebar.collapsed = !was_collapsed;
     state.sidebar.peeking = false;
     state.sidebar.peek_hide_at = None;
@@ -105,8 +106,12 @@ pub(crate) fn toggle(state: &mut AppState, tx: &mut Tx) {
         state.omnibox.close();
         tx.focus(super::viewport::focus_key(&state.browser), false);
     }
-    tx.animated();
-    tx.motion(theme::SIDEBAR_TOGGLE);
+    if promoting_peek {
+        tx.instant();
+    } else {
+        tx.animated();
+        tx.motion(theme::SIDEBAR_TOGGLE);
+    }
 }
 
 /// The sidebar below the header's room. Collapsing springs its width to zero; its contents
