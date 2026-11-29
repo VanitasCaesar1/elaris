@@ -52,6 +52,8 @@ impl PageAccessibility {
                     .find(|node| node.focused)
                     .map(|node| node.id);
                 self.scale = scale;
+                let reachable = self.reachable();
+                self.keep_focus_in(&reachable);
                 self.push_whole(tree);
             }
             AccessibilityEvent::Change {
@@ -82,6 +84,7 @@ impl PageAccessibility {
                     return Applied::NeedsWholeTree;
                 }
                 self.seq = Some(seq);
+                self.keep_focus_in(&reachable);
                 // A subtree that just became reachable is new to AccessKit, and its parent may not
                 // be in this update, which AccessKit rejects. Graft the whole tree instead.
                 let grafted = reachable.iter().any(|id| !before.contains(id));
@@ -110,6 +113,12 @@ impl PageAccessibility {
 
     pub(crate) fn take_updates(&mut self) -> Vec<TreeUpdate> {
         std::mem::take(&mut self.pending)
+    }
+
+    /// Forgets a focus the update no longer holds. AccessKit panics on a focus outside the tree,
+    /// which a removed or detached focused node would otherwise leave behind.
+    fn keep_focus_in(&mut self, reachable: &HashSet<i64>) {
+        self.focus = self.focus.filter(|id| reachable.contains(id));
     }
 
     /// Ids of the nodes reached from the root. AccessKit rejects a node no parent in the update
@@ -430,6 +439,40 @@ mod tests {
             page.take_updates()[0].tree.is_some(),
             "a zoom change resends the whole tree"
         );
+    }
+
+    #[test]
+    fn focus_never_names_a_node_outside_the_tree() {
+        let tree = tree_id(7);
+        let mut page = PageAccessibility::default();
+        let mut detached = node(9, "link", &[]);
+        detached.focused = true;
+        let whole = AccessibilityEvent::Tree {
+            seq: 1,
+            nodes: vec![node(1, "document", &[2]), node(2, "button", &[]), detached],
+        };
+        page.apply(tree, whole, 1.0);
+        assert_eq!(page.take_updates()[0].focus, NodeId(1));
+
+        let mut focused = node(2, "button", &[]);
+        focused.focused = true;
+        let focus_button = AccessibilityEvent::Change {
+            base: 1,
+            seq: 2,
+            nodes: vec![focused],
+            removed: Vec::new(),
+        };
+        page.apply(tree, focus_button, 1.0);
+        assert_eq!(page.take_updates()[0].focus, NodeId(2));
+
+        let remove_button = AccessibilityEvent::Change {
+            base: 2,
+            seq: 3,
+            nodes: vec![node(1, "document", &[])],
+            removed: vec![2],
+        };
+        assert_eq!(page.apply(tree, remove_button, 1.0), Applied::Done);
+        assert_eq!(page.take_updates()[0].focus, NodeId(1));
     }
 
     #[test]
