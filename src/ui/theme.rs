@@ -575,7 +575,7 @@ pub(crate) const SHORTCUT_FIELD_HEIGHT: f32 = FIELD_HEIGHT - 8.0;
 /// The floating search palette and its compact result rows.
 pub(crate) const OMNIBOX_WIDTH: f32 = 680.0;
 /// The standalone search panel has a softer silhouette than the URL-bar suggestions.
-pub(crate) const OMNIBOX_PANEL_RADIUS: f32 = radius::XL;
+pub(crate) const OMNIBOX_PANEL_RADIUS: f32 = radius::LG + space::S1;
 pub(crate) const OMNIBOX_MAX_HEIGHT: f32 = 500.0;
 /// Gap above the omnibox panel, which is anchored to the top of the window.
 pub(crate) const OMNIBOX_TOP_OFFSET: f32 = 96.0;
