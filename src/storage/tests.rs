@@ -641,7 +641,9 @@ fn history_search_cache_stays_bounded_when_typing_one_long_query() {
     let storage = Storage::open(paths).unwrap();
     let history = storage.history();
     let title = "a".repeat(HISTORY_SEARCH_CACHE_LIMIT + 2);
-    history.record_visit("https://example.com/", &title).unwrap();
+    history
+        .record_visit("https://example.com/", &title)
+        .unwrap();
 
     // Queue a burst of progressively longer prefixes without waiting on the worker.
     for len in 1..=HISTORY_SEARCH_CACHE_LIMIT {
@@ -657,6 +659,10 @@ fn history_search_cache_stays_bounded_when_typing_one_long_query() {
     let snapshot = history.shared.snapshot.read().unwrap();
     assert_eq!(snapshot.searches.len(), HISTORY_SEARCH_CACHE_LIMIT);
     assert!(!snapshot.searches.contains_key("a"));
-    assert!(snapshot.searches.contains_key(&title[..HISTORY_SEARCH_CACHE_LIMIT]));
+    assert!(
+        snapshot
+            .searches
+            .contains_key(&title[..HISTORY_SEARCH_CACHE_LIMIT])
+    );
     assert!(snapshot.searches.contains_key(query));
 }
