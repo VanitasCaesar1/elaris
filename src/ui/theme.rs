@@ -313,10 +313,10 @@ pub(crate) const TRAFFIC_LIGHTS: (f32, f32) = (
 );
 
 #[cfg(elaris_ui = "macos")]
-pub(crate) const fn native_titlebar(height: f32) -> rune::Titlebar {
+pub(crate) const fn native_titlebar(height: f32, inset: f32) -> rune::Titlebar {
     rune::Titlebar::new(height).traffic_lights(
-        TRAFFIC_LIGHTS.0,
-        (height - rune::Chrome::TRAFFIC_LIGHT) / 2.0,
+        TRAFFIC_LIGHTS.0 + inset,
+        (height - rune::Chrome::TRAFFIC_LIGHT) / 2.0 + inset,
     )
 }
 
@@ -529,6 +529,13 @@ pub(crate) const TOAST_SHADOW_BLUR: f32 = 14.0;
 /// Shadow under the hidden sidebar while it floats over the page.
 pub(crate) const SIDEBAR_PEEK_SHADOW_Y: f32 = 0.0;
 pub(crate) const SIDEBAR_PEEK_SHADOW_BLUR: f32 = 18.0;
+/// The floating sidebar's gap from the window's edges, and its corners, concentric with the
+/// rows inside it.
+pub(crate) const SIDEBAR_PEEK_INSET: f32 = VIEWPORT_INSET;
+pub(crate) const SIDEBAR_PEEK_RADIUS: f32 = ROW_RADIUS + SIDEBAR_PADDING;
+/// How strongly the floating sidebar blurs the page behind it, and how opaque its tint is.
+pub(crate) const SIDEBAR_PEEK_BLUR: f32 = 30.0;
+pub(crate) const SIDEBAR_PEEK_TINT_ALPHA: f32 = 0.72;
 /// How far a toast starts below its place and how much it shrinks, as it rises in and falls out.
 pub(crate) const TOAST_RISE: f32 = 12.0;
 pub(crate) const TOAST_SCALE: f32 = 0.97;

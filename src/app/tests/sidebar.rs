@@ -592,7 +592,11 @@ fn a_collapsed_sidebar_floats_over_the_page_while_the_pointer_is_on_its_edge() {
     let mut runtime = peeking_runtime(state);
 
     let panel = element_rect(&runtime, "sidebar-peek").expect("the sidebar floats in");
-    assert_eq!([panel[0], panel[1]], [0.0, crate::ui::theme::HEADER_HEIGHT]);
+    let inset = crate::ui::theme::SIDEBAR_PEEK_INSET;
+    assert_eq!(
+        [panel[0], panel[1]],
+        [inset, crate::ui::theme::HEADER_HEIGHT + inset]
+    );
     let row_rect = element_rect(&runtime, &row).expect("its tabs float with it");
     assert!(row_rect[0] >= panel[0] && row_rect[0] + row_rect[2] <= panel[0] + panel[2]);
 
@@ -703,7 +707,11 @@ fn a_hidden_sidebar_can_take_the_toolbar_along() {
     let runtime = peeking_runtime(state);
 
     let panel = element_rect(&runtime, "sidebar-peek").expect("the sidebar floats in");
-    assert_eq!([panel[0], panel[1], panel[3]], [0.0, 0.0, 640.0]);
+    let inset = crate::ui::theme::SIDEBAR_PEEK_INSET;
+    assert_eq!(
+        [panel[0], panel[1], panel[3]],
+        [inset, inset, 640.0 - 2.0 * inset]
+    );
     assert!(
         element_rect(&runtime, "header").is_none(),
         "no toolbar over the page"
@@ -730,9 +738,12 @@ fn a_floating_toolbar_reserves_the_native_traffic_light_slot() {
     }
 
     let controls = element_rect(&runtime, "window-controls").expect("traffic-light placeholders");
-    let (_, native_y) = crate::ui::theme::native_titlebar(crate::ui::theme::HEADER_HEIGHT)
-        .traffic_lights_origin()
-        .expect("the macOS titlebar places its traffic lights");
+    let (_, native_y) = crate::ui::theme::native_titlebar(
+        crate::ui::theme::HEADER_HEIGHT,
+        crate::ui::theme::SIDEBAR_PEEK_INSET,
+    )
+    .traffic_lights_origin()
+    .expect("the macOS titlebar places its traffic lights");
     assert_eq!(
         controls[1],
         native_y,

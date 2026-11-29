@@ -87,7 +87,7 @@ fn configure_app(app: App<app::AppState>) -> App<app::AppState> {
             ..Chrome::DEFAULT
         });
     #[cfg(elaris_ui = "macos")]
-    let app = app.titlebar(ui::theme::native_titlebar(ui::theme::HEADER_HEIGHT));
+    let app = app.titlebar(ui::theme::native_titlebar(ui::theme::HEADER_HEIGHT, 0.0));
     #[cfg(elaris_ui = "linux")]
     let app = {
         let app_handle = app.handle();

@@ -88,11 +88,14 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     let fullscreen = state.browser.fullscreen_tab().is_some();
     let horizontal = state.horizontal_tabs();
     #[cfg(elaris_ui = "macos")]
-    cx.set_titlebar(theme::native_titlebar(if horizontal {
-        theme::HORIZONTAL_STRIP_HEIGHT
-    } else {
-        theme::HEADER_HEIGHT
-    }));
+    cx.set_titlebar(theme::native_titlebar(
+        if horizontal {
+            theme::HORIZONTAL_STRIP_HEIGHT
+        } else {
+            theme::HEADER_HEIGHT
+        },
+        sidebar::peek_controls_inset(state),
+    ));
     let window_size = cx
         .layout_size("window")
         .unwrap_or([WINDOW_MIN_SIZE.0, WINDOW_MIN_SIZE.1]);
