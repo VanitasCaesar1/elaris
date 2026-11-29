@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+use std::time::{Duration, Instant};
+
 use rune::{PointerPress, Tx};
 
 use super::{RECENTLY_CLOSED_LIMIT, RecentlyClosedTab};
 use crate::omnibox;
 use crate::tab::{Tab, TabId, TabSection};
 use crate::ui::{TabDropTarget, viewport::focus_key};
+
+/// How long a page may take to answer an unload check before it is closed anyway, so a hung or
+/// crash-looping page can never keep its tab or window open.
+const CLOSE_DECISION_TIMEOUT: Duration = Duration::from_secs(2);
 
 enum CloseAction {
     Tabs {
@@ -24,7 +30,9 @@ pub(super) struct ClosingTabs {
     action: CloseAction,
     checking: usize,
     cancelled: bool,
-    started: std::time::Instant,
+    started: Instant,
+    /// When the page being checked was asked whether it may unload.
+    pub(super) asked: Instant,
 }
 
 impl super::AppState {
@@ -170,7 +178,8 @@ impl super::AppState {
             action,
             checking: 0,
             cancelled: false,
-            started: std::time::Instant::now(),
+            started: Instant::now(),
+            asked: Instant::now(),
         });
         self.advance_close()
     }
@@ -181,13 +190,11 @@ impl super::AppState {
             return false;
         };
         while let Some(&tab) = close.targets.get(close.checking) {
-            let Some(target) = self.browser.tab(tab) else {
-                return false;
-            };
-            if target.awaiting_close {
+            if self.browser.tab(tab).is_none() {
                 return false;
             }
             if self.browser.preflight_close(tab) {
+                close.asked = Instant::now();
                 self.closing_tabs = Some(close);
                 return false;
             }
@@ -241,7 +248,11 @@ impl super::AppState {
         let decision = polled
             .close_decisions
             .iter()
-            .find_map(|&(tab, approved)| (tab == checking).then_some(approved));
+            .find_map(|&(tab, approved)| (tab == checking).then_some(approved))
+            .or_else(|| {
+                close_decision_timed_out(&mut self.browser, checking, close.asked, tx)
+                    .then_some(true)
+            });
         match decision {
             Some(true) if !close.cancelled => {
                 let previous = self.browser.active_tab().map(Tab::id);
@@ -442,4 +453,27 @@ impl super::AppState {
             self.close(tab);
         }
     }
+}
+
+/// Approves a page that has not answered its unload check in time, unless it is showing a
+/// leave-page prompt for the user to decide. Otherwise wakes to check again when time is up.
+fn close_decision_timed_out(
+    browser: &mut crate::browser::Browser,
+    checking: TabId,
+    asked: Instant,
+    tx: &mut Tx,
+) -> bool {
+    let Some(tab) = browser.tab_mut(checking) else {
+        return false;
+    };
+    if !tab.awaiting_close || tab.page_dialog.is_some() {
+        return false;
+    }
+    let remaining = CLOSE_DECISION_TIMEOUT.saturating_sub(asked.elapsed());
+    if !remaining.is_zero() {
+        tx.wake_after(remaining);
+        return false;
+    }
+    tab.awaiting_close = false;
+    true
 }

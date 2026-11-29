@@ -117,7 +117,7 @@ impl Browser {
                         if matches!(
                             update,
                             crate::engine::TabUpdate::LoadError(_)
-                                | crate::engine::TabUpdate::Crashed(Some(_))
+                                | crate::engine::TabUpdate::Crashed(_)
                         ) {
                             tab.awaiting_close = false;
                         }

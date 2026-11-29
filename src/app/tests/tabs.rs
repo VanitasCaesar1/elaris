@@ -172,3 +172,30 @@ fn bulk_close_waits_for_every_page_and_cancels_without_removing_tabs() {
     assert_eq!(state.browser.active_tab().unwrap().id(), kept);
     assert_eq!(state.recently_closed().len(), 2);
 }
+
+#[test]
+fn window_closes_when_a_page_never_answers_its_unload_check() {
+    use crate::engine::Engine;
+
+    let mut state = AppState::new(Some("hung.example"));
+    let hung = state.browser.active_tab().unwrap().id();
+    let (engine, _fake) = Engine::fake();
+    state.browser.connect(engine);
+    state.browser.tab_mut(hung).unwrap().engine.pending_load = None;
+
+    assert!(!state.close_requested(&mut Tx::default()));
+    let polled = state.browser.poll();
+    state.poll_tab_close(&polled, &mut Tx::default());
+    assert!(state.closing_tabs.is_some(), "a fresh check still waits");
+
+    state.closing_tabs.as_mut().unwrap().asked -= std::time::Duration::from_secs(10);
+    let polled = state.browser.poll();
+    let mut tx = Tx::default();
+    state.poll_tab_close(&polled, &mut tx);
+    assert!(state.closing_tabs.is_none());
+    assert!(!state.browser.tab(hung).unwrap().awaiting_close);
+
+    // A later close request is not swallowed by the earlier check.
+    assert!(!state.close_requested(&mut Tx::default()));
+    assert!(state.closing_tabs.is_some());
+}
