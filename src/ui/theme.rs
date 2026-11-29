@@ -219,14 +219,13 @@ fn accent_values(accent: AccentColor) -> (f32, f32, f32) {
 /// The sidebar left of the page: its width at launch, and the range dragging its edge keeps it
 /// in.
 pub(crate) const SIDEBAR_WIDTH: f32 = 260.0;
-/// The floating sidebar glides fully through its width, easing to a stop without bouncing.
-pub(crate) const SIDEBAR_PEEK_MOTION: SpringPair =
-    SpringPair::new(Spring::new(0.4, 0.0), Spring::new(0.35, 0.0));
+/// The sidebar opens, closes, and glides at its edge on one smooth, bounce-free spring.
+pub(crate) const SIDEBAR_PEEK_MOTION: SpringPair = SpringPair::new(SIDEBAR_TOGGLE, SIDEBAR_TOGGLE);
 /// Never narrower than the header, whose buttons must all fit.
 pub(crate) const SIDEBAR_MIN_WIDTH: f32 = HEADER_MIN_WIDTH;
 pub(crate) const SIDEBAR_MAX_WIDTH: f32 = 400.0;
-/// How the sidebar slides away and back: short, without bounce, so the page settles quickly.
-pub(crate) const SIDEBAR_TOGGLE: Spring = Spring::new(0.25, 0.0);
+/// How the sidebar slides away and back: smooth and without bounce.
+pub(crate) const SIDEBAR_TOGGLE: Spring = Spring::new(0.4, 0.0);
 /// The header's narrowest: room for the window controls, the sidebar toggle and the navigation
 /// buttons.
 pub(crate) const HEADER_MIN_WIDTH: f32 = 220.0;

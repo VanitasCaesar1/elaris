@@ -37,6 +37,8 @@ pub(crate) struct SidebarState {
     pub(crate) collapsed: bool,
     /// Collapsed, but floating over the page while the pointer is on it.
     pub(in crate::ui) peeking: bool,
+    /// A hovered panel being pinned into the expanded sidebar.
+    pub(in crate::ui) promoting_peek: bool,
     /// The pointer is on the floating sidebar.
     pub(in crate::ui) peek_inside: bool,
     /// When the floating sidebar leaves, on the window clock, once the pointer has left it.
@@ -65,6 +67,7 @@ impl Default for SidebarState {
             settling: false,
             collapsed: false,
             peeking: false,
+            promoting_peek: false,
             peek_inside: false,
             peek_hide_at: None,
             peek_rect: [0.0; 4],
@@ -92,7 +95,9 @@ pub(crate) fn toggle(state: &mut AppState, tx: &mut Tx) {
         tx.motion(theme::TAB_REORDER_MOTION);
     }
     let inline = state.toolbar_address_bar();
-    state.sidebar.collapsed = !state.sidebar.collapsed;
+    let was_collapsed = state.sidebar.collapsed;
+    state.sidebar.promoting_peek = was_collapsed && state.sidebar.peeking;
+    state.sidebar.collapsed = !was_collapsed;
     state.sidebar.peeking = false;
     state.sidebar.peek_hide_at = None;
     // The address bar moves between the toolbar and the sidebar's overlay, so close it mid-edit.
@@ -113,6 +118,20 @@ pub(crate) fn view(
     reduced_motion: bool,
 ) -> El {
     let collapsed = state.sidebar.collapsed;
+    let surface = (!state.sidebar.peeking).then(|| {
+        let mut surface = col()
+            .key("sidebar-surface")
+            .w_full()
+            .grow(1.0)
+            .clip_soft(0.0)
+            .child(body(state, theme, overlays, reduced_motion));
+        if state.sidebar.promoting_peek {
+            surface = surface
+                .matched("sidebar-surface")
+                .matched_motion(theme::SIDEBAR_TOGGLE);
+        }
+        surface
+    });
     let sidebar = col()
         .key("sidebar")
         .w(if collapsed { 0.0 } else { state.sidebar.width })
@@ -130,7 +149,7 @@ pub(crate) fn view(
             }
         })
         // While it peeks, the floating panel holds the body.
-        .children((!state.sidebar.peeking).then(|| body(state, theme, overlays, reduced_motion)));
+        .children(surface);
     if collapsed {
         sidebar.a11y_hidden()
     } else {
@@ -198,12 +217,12 @@ pub(crate) fn peek(
         // Opaque, so the page under it never shows through a translucent window tint.
         .fill(theme.window.alpha(1.0))
         .shadow(0.0, 18.0, theme.overlay_shadow)
+        .matched("sidebar-surface")
+        .matched_motion(theme::SIDEBAR_TOGGLE)
         .transition(if reduced_motion {
             Transition::none()
         } else {
-            Transition::offset(slide, 0.0)
-                .combined(Transition::opacity())
-                .springs(theme::SIDEBAR_PEEK_MOTION)
+            Transition::offset(slide, 0.0).springs(theme::SIDEBAR_PEEK_MOTION)
         })
         .on_layout_tx(|state: &mut AppState, rect, tx| {
             state.sidebar.peek_rect = rect;
