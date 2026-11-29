@@ -100,6 +100,9 @@ struct Linux {
     page: OnceLock<Option<Arc<super::wayland::PageSurface>>>,
     /// Frames go to `page` rather than to Rune.
     hosted: std::sync::atomic::AtomicBool,
+    /// Rune shows `page` in place of its own drawing. Set only once a frame has been committed
+    /// to it, so the window never cuts a hole for a subsurface the compositor has nothing in.
+    attached: std::sync::atomic::AtomicBool,
     /// The compositor refused the page's frames, which Rune shows from then on.
     refused: std::sync::atomic::AtomicBool,
     /// Each backing store's buffer as Rune imported it, which it does once per buffer.
@@ -196,7 +199,9 @@ impl GpuSurface {
             page.detach();
         }
         self.linux.hosted.store(handle.is_some(), Ordering::Release);
-        self.native.set_wayland_surface(handle);
+        if handle.is_none() && self.linux.attached.swap(false, Ordering::AcqRel) {
+            self.native.set_wayland_surface(None);
+        }
         super::wake_all_windows();
     }
 
@@ -281,9 +286,20 @@ impl GpuSurface {
                 scale,
                 serial,
             });
+            let attached = self.linux.attached.load(Ordering::Acquire);
             match shown {
-                super::wayland::Presented::Shown => return Ok(Shown::Subsurface),
-                super::wayland::Presented::Pending => return Ok(Shown::Waiting),
+                super::wayland::Presented::Shown => {
+                    if !attached && let Some(handle) = page.handle() {
+                        self.linux.attached.store(true, Ordering::Release);
+                        self.native.set_wayland_surface(Some(handle));
+                        super::wake_all_windows();
+                    }
+                    return Ok(Shown::Subsurface);
+                }
+                super::wayland::Presented::Pending if attached => return Ok(Shown::Waiting),
+                // Until the compositor makes the buffer, Rune keeps showing the page, so a
+                // compositor that never answers can't leave it blank or hold its stores.
+                super::wayland::Presented::Pending => {}
                 // Rune shows this frame and those after it.
                 super::wayland::Presented::Failed => {
                     self.linux.refused.store(true, Ordering::Release);
@@ -345,7 +361,8 @@ enum Shown {
     Subsurface,
     /// To Rune, which draws it in the window's next frame.
     Rune,
-    /// Nowhere yet: its subsurface buffer is still being made.
+    /// Nowhere yet: its subsurface buffer is still being made, and the subsurface keeps showing
+    /// the previous frame.
     Waiting,
 }
 
