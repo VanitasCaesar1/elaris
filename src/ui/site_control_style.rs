@@ -25,6 +25,12 @@ pub(crate) const ROW_GAP: f32 = 2.0;
 pub(crate) const ICON_GAP: f32 = space::S3 - 2.0;
 pub(crate) const SECTION_GAP: f32 = space::S2;
 pub(crate) const CAPTION_HEIGHT: f32 = 28.0;
+/// A note takes this many lines of its text, so the popover's height doesn't depend on wrapping.
+pub(crate) const NOTE_LINES: f32 = 2.0;
+pub(crate) const NOTE_LINE_HEIGHT: f32 = 18.0;
+pub(crate) const NOTE_HEIGHT: f32 = NOTE_LINES * NOTE_LINE_HEIGHT + SECTION_GAP;
+/// The security page's explanation takes this many lines, for the same reason.
+pub(crate) const EXPLANATION_HEIGHT: f32 = 3.0 * 16.0;
 pub(crate) const TITLE: TextStyle = TextStyle::new(13.0, 600.0).lh(17.0);
 pub(crate) const ROW_TITLE: TextStyle = TextStyle::new(13.0, 500.0).lh(17.0);
 pub(crate) const SUBTITLE: TextStyle = TextStyle::new(11.5, 400.0).lh(15.0);

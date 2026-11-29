@@ -36,6 +36,7 @@ struct Popover {
 #[derive(Clone, PartialEq)]
 struct Shown {
     popover: NativePopover,
+    size: (f32, f32),
     settings: Settings,
     site: SiteControlPresentation,
     page: SiteControlsPage,
@@ -61,14 +62,17 @@ thread_local! {
 }
 
 pub(crate) fn install(app: &mut App<AppState>) {
-    // Its height is the content's, measured before each show; only the width is given.
-    let spec = OverlaySpec::new("Elaris site controls", (design::WIDTH, 0.0), view)
-        .options(OverlayOptions {
-            input: OverlayInput::All,
-            popover: Some(native([0.0; 4], ColorScheme::System)),
-            ..OverlayOptions::default()
-        })
-        .fit_content_height();
+    // Each show gives it the size of the page it opens on.
+    let spec = OverlaySpec::new(
+        "Elaris site controls",
+        (design::WIDTH, design::ROW_HEIGHT),
+        view,
+    )
+    .options(OverlayOptions {
+        input: OverlayInput::All,
+        popover: Some(native([0.0; 4], ColorScheme::System)),
+        ..OverlayOptions::default()
+    });
     let handle = app.overlay(
         spec,
         Popover {
@@ -155,10 +159,12 @@ pub(crate) fn poll(state: &mut AppState, tx: &mut Tx) -> bool {
                     Some(false) => ColorScheme::Light,
                     None => ColorScheme::System,
                 };
+                let site = SiteControlPresentation::from_state(state);
                 host.show(Shown {
                     popover: native(anchor, scheme),
+                    size: site_permissions::size(&site, state.site_controls_page),
                     settings: state.settings.clone(),
-                    site: SiteControlPresentation::from_state(state),
+                    site,
                     page: state.site_controls_page,
                     done: state.site_action_done.map(|(action, _)| action),
                 });
@@ -178,6 +184,9 @@ impl Host {
         let first = previous.is_none();
         if first || previous.as_ref().is_some_and(|p| p.popover != next.popover) {
             self.handle.set_popover(Some(next.popover));
+        }
+        if first || previous.as_ref().is_some_and(|p| p.size != next.size) {
+            self.handle.resize(next.size);
         }
         self.handle.update(move |popover, tx| {
             popover.settings = next.settings;

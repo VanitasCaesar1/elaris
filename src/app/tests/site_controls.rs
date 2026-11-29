@@ -15,7 +15,7 @@ const ORIGIN: &str = "https://example.com";
 fn panel(state: &AppState, _: &mut Cx<AppState>) -> El {
     let site = SiteControlPresentation::from_state(state);
     let theme = crate::ui::theme::for_settings(&state.settings, false);
-    content(
+    let page = content(
         &Panel {
             site: &site,
             page: state.site_controls_page,
@@ -27,17 +27,27 @@ fn panel(state: &AppState, _: &mut Cx<AppState>) -> El {
             let site = SiteControlPresentation::from_state(state);
             state.apply_site_control(event, &site, tx);
         },
-    )
+    );
+    // Sized by its content, as the popover's root is.
+    rune::row()
+        .w_full()
+        .h_full()
+        .items_start()
+        .child(rune::col().key("measured").w(300.0).child(page))
 }
 
 fn open() -> Runtime<AppState> {
-    let mut state = AppState::new(Some(ORIGIN));
-    let tab = state.browser.active_tab().unwrap().id();
-    state
-        .browser
-        .tab_mut(tab)
-        .unwrap()
-        .update(TabUpdate::NavigationCommitted(ORIGIN.into()));
+    runtime(AppState::new(Some(ORIGIN)))
+}
+
+fn runtime(mut state: AppState) -> Runtime<AppState> {
+    if let Some(tab) = state.browser.active_tab().map(|tab| tab.id()) {
+        state
+            .browser
+            .tab_mut(tab)
+            .unwrap()
+            .update(TabUpdate::NavigationCommitted(ORIGIN.into()));
+    }
     let mut runtime = Runtime::new(state, panel, (300.0, 600.0), Env::new(false, 1.0));
     runtime.frame(0.0);
     runtime
@@ -106,4 +116,46 @@ fn the_security_and_more_pages_lead_back_and_close() {
     press(&mut runtime, "site-controls-close");
     assert_eq!(runtime.state.site_controls_page, SiteControlsPage::Main);
     assert!(!runtime.state.site_permissions_open);
+}
+
+#[test]
+fn every_page_is_as_tall_as_the_native_popover_is_told() {
+    use crate::site_controls::SiteControlsPage::*;
+    let mut private = AppState::new(Some(ORIGIN));
+    private.browser.private = true;
+    let blank = AppState::new(None);
+    // A page with no site has only the main page to show.
+    let sites = [
+        ("a site", AppState::new(Some(ORIGIN)), true),
+        ("a private site", private, true),
+        ("no site", blank, false),
+    ];
+    for (name, state, pages) in sites {
+        let mut runtime = runtime(state);
+        let all = [
+            Main,
+            Security,
+            Permission(PermissionKind::Camera),
+            Autoplay,
+            More,
+        ];
+        for page in all.into_iter().take(if pages { all.len() } else { 1 }) {
+            runtime.update(move |state, _| state.site_controls_page = page);
+            runtime.frame(0.0);
+            runtime.frame(1.0);
+            let site = SiteControlPresentation::from_state(&runtime.state);
+            let shown = runtime
+                .elements()
+                .into_iter()
+                .find(|element| element.key.as_deref() == Some("measured"))
+                .expect("the page")
+                .rect[3];
+            assert_eq!(
+                shown,
+                crate::ui::site_permissions::size(&site, page).1
+                    - 2.0 * crate::ui::site_control_style::PADDING,
+                "{name}, {page:?}"
+            );
+        }
+    }
 }

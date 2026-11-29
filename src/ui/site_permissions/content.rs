@@ -8,7 +8,7 @@ use crate::site_controls::{
     SiteControlAction, SiteControlEvent, SiteControlPresentation, SiteControlsPage,
 };
 use crate::ui::components::controls;
-use crate::ui::components::rule::hairline;
+use crate::ui::components::rule::{HAIRLINE, hairline};
 use crate::ui::icons;
 use crate::ui::site_control_style as design;
 use crate::ui::theme::{self, Theme};
@@ -114,11 +114,8 @@ fn main_page<S: 'static>(panel: &Panel, apply: Apply<S>) -> El {
             ),
     );
     if site.permissions_ready {
-        for (kind, permission) in site.permissions {
-            if !site.private || crate::engine::PRIVATE_PERMISSION_KINDS.contains(&kind) {
-                main =
-                    main.child(permission_row(theme, kind, permission, apply).mb(design::ROW_GAP));
-            }
+        for (kind, permission) in listed_permissions(site) {
+            main = main.child(permission_row(theme, kind, permission, apply).mb(design::ROW_GAP));
         }
     } else {
         main = main.child(note(
@@ -269,11 +266,19 @@ fn security_page<S: 'static>(
                     text(description)
                         .font(design::SUBTITLE.lh(16.0))
                         .color(theme.text_muted)
-                        .wrap(),
+                        .wrap()
+                        .h(design::EXPLANATION_HEIGHT),
                 ),
         );
     subpage(theme, presentation, "Security", apply, body)
 }
+
+/// The choices for a permission, in the order they are listed.
+const PERMISSION_CHOICES: [(PermissionState, &str); 3] = [
+    (PermissionState::Ask, "Ask"),
+    (PermissionState::Allow, "Allow"),
+    (PermissionState::Block, "Block"),
+];
 
 fn permission_page<S: 'static>(
     theme: &Theme,
@@ -282,12 +287,7 @@ fn permission_page<S: 'static>(
     apply: Apply<S>,
 ) -> El {
     let selected = presentation.permissions[kind.index()].1;
-    let choices = [
-        (PermissionState::Ask, "Ask"),
-        (PermissionState::Allow, "Allow"),
-        (PermissionState::Block, "Block"),
-    ]
-    .map(|(permission, label)| {
+    let choices = PERMISSION_CHOICES.map(|(permission, label)| {
         (
             label.to_owned(),
             permission == selected,
@@ -331,27 +331,87 @@ fn autoplay_page<S: 'static>(
     )
 }
 
-fn more_page<S: 'static>(
-    theme: &Theme,
-    presentation: &SiteControlPresentation,
-    apply: Apply<S>,
-) -> El {
+/// The actions on the more page.
+fn more_choices(site: &SiteControlPresentation) -> Vec<(String, bool, SiteControlEvent)> {
     let mut actions = Vec::new();
-    if !presentation.private || presentation.permissions_ready {
-        let label = if presentation.private {
+    if !site.private || site.permissions_ready {
+        let label = if site.private {
             "Reset private permissions for this site"
         } else {
             "Reset settings for this site"
         };
         actions.push((label.to_owned(), false, SiteControlEvent::Reset));
     }
-    if presentation.url.is_some() {
+    if site.url.is_some() {
         actions.push((
             "Copy page address".to_owned(),
             false,
             SiteControlEvent::CopyAddress,
         ));
     }
+    actions
+}
+
+/// The permissions the main page lists: a private window lists only those it can change.
+fn listed_permissions(
+    site: &SiteControlPresentation,
+) -> impl Iterator<Item = (PermissionKind, PermissionState)> {
+    let private = site.private;
+    site.permissions
+        .into_iter()
+        .filter(move |(kind, _)| !private || crate::engine::PRIVATE_PERMISSION_KINDS.contains(kind))
+}
+
+/// The height of `page`'s content, inside the popover's padding: what its elements add up to,
+/// for a native popover that is given its size.
+#[cfg(any(elaris_ui = "macos", test))]
+pub(crate) fn height(site: &SiteControlPresentation, page: SiteControlsPage) -> f32 {
+    let rows = |count: usize| {
+        count as f32 * design::ROW_HEIGHT + count.saturating_sub(1) as f32 * design::ROW_GAP
+    };
+    let rule = HAIRLINE + design::SECTION_GAP;
+    let subpage = |body: f32| design::HEADER_HEIGHT + rule + body;
+    match page {
+        SiteControlsPage::Main if site.origin.is_none() => {
+            design::ACTION_HEIGHT + design::SECTION_GAP + design::NOTE_HEIGHT
+        }
+        SiteControlsPage::Main => {
+            let permissions = if site.permissions_ready {
+                listed_permissions(site).count() as f32 * (design::ROW_HEIGHT + design::ROW_GAP)
+            } else {
+                design::NOTE_HEIGHT
+            };
+            let autoplay = if site.private {
+                0.0
+            } else {
+                design::ROW_HEIGHT
+            };
+            design::ACTION_HEIGHT
+                + design::SECTION_GAP / 2.0
+                + design::CAPTION_HEIGHT
+                + permissions
+                + autoplay
+                + rule
+                + design::HEADER_HEIGHT
+        }
+        SiteControlsPage::Security => subpage(
+            design::SECTION_GAP * 2.0
+                + design::TITLE.line_height
+                + design::ROW_GAP * 2.0
+                + design::EXPLANATION_HEIGHT,
+        ),
+        SiteControlsPage::Permission(_) => subpage(rows(PERMISSION_CHOICES.len())),
+        SiteControlsPage::Autoplay => subpage(rows(1 + AutoplayPolicy::ALL.len())),
+        SiteControlsPage::More => subpage(rows(more_choices(site).len())),
+    }
+}
+
+fn more_page<S: 'static>(
+    theme: &Theme,
+    presentation: &SiteControlPresentation,
+    apply: Apply<S>,
+) -> El {
+    let actions = more_choices(presentation);
     subpage(
         theme,
         presentation,
@@ -446,11 +506,12 @@ fn title_stack(title: &str, subtitle: &str, theme: &Theme) -> El {
 fn note(message: &str, theme: &Theme) -> El {
     text(message.to_owned())
         .w_full()
-        .font(type_::BODY.lh(18.0))
+        .font(type_::BODY.lh(design::NOTE_LINE_HEIGHT))
         .color(theme.text_muted)
         .wrap()
         .px(design::INSET)
         .py(design::SECTION_GAP / 2.0)
+        .h(design::NOTE_HEIGHT)
 }
 
 fn hostname(presentation: &SiteControlPresentation) -> &str {
