@@ -57,6 +57,18 @@ struct Presenter {
 
 static PRESENTER: OnceLock<Option<Presenter>> = OnceLock::new();
 
+/// The windows' chrome colour while it is opaque, which Rune fills each window with under its
+/// pages (`WaylandSurface::backdrop`): where a page leaves its place uncovered, as while Hyprland
+/// animates the window's size, the chrome shows instead of the desktop. Every window has the same
+/// appearance, so one colour serves them all.
+static BACKDROP: Mutex<Option<rune::Color>> = Mutex::new(None);
+
+/// Records the chrome's colour. The view calls it as it builds, because only the view knows the
+/// system's appearance. Translucent chrome gets no backdrop, which would hide what shows through.
+pub(crate) fn note_chrome(color: rune::Color) {
+    *BACKDROP.lock().unwrap_or_else(PoisonError::into_inner) = (color.a >= 1.0).then_some(color);
+}
+
 /// Whether Elaris runs under Wayland, as winit decides it: with a compositor to connect to.
 pub(crate) fn session() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("WAYLAND_SOCKET").is_some()
@@ -274,7 +286,7 @@ impl PageSurface {
                     this.resize((width, height));
                 }
             })
-            .backdrop(rune::Color::WHITE);
+            .backdrop(|| *BACKDROP.lock().unwrap_or_else(PoisonError::into_inner));
         Some(self.shown.get_or_init(|| handle).clone())
     }
 
