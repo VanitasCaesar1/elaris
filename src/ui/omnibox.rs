@@ -54,7 +54,7 @@ pub(crate) fn view(
         (height - theme::OMNIBOX_TOP_OFFSET - theme::FIELD_PADDING).min(theme::OMNIBOX_MAX_HEIGHT);
     let results_limit = available - theme::OMNIBOX_INPUT_HEIGHT - 2.0 * theme::OMNIBOX_PADDING;
     let results = results(state, &suggestions, theme, results_limit);
-    let glass = theme::glass(&state.settings);
+    let glass = glass(state);
 
     let panel = col()
         .key("omnibox-panel")
@@ -333,7 +333,7 @@ pub(in crate::ui) fn address_bar(
                     .continuous_corners()
                     .fill(theme.overlay_panel)
                     .frosted(
-                        theme::glass(&state.settings),
+                        glass(state),
                         theme.overlay_glass,
                         theme::OMNIBOX_BACKDROP_BLUR,
                     )
@@ -563,4 +563,33 @@ fn glyph_for(state: &AppState, suggestion: &Suggestion, theme: &Theme) -> El {
         Glyph::Sidebar => &super::icons::SIDEBAR,
     };
     icon(glyph, theme::ICON).color(theme.icon)
+}
+
+/// Whether the omnibox draws glass. The backdrop blur can't sample a web page's native surface, so
+/// over one the glass would show the page unblurred; the panel stays opaque then.
+fn glass(state: &AppState) -> bool {
+    theme::glass(&state.settings)
+        && !state
+            .browser
+            .visible_tabs()
+            .into_iter()
+            .flatten()
+            .filter_map(|id| state.browser.tab(id))
+            .any(|tab| !tab.is_internal())
+}
+
+#[cfg(all(test, elaris_ui = "macos"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn glass_only_over_internal_pages() {
+        let mut state = AppState::new(None);
+        state.settings.glass_enabled = true;
+        assert!(glass(&state), "the new tab page has no native surface");
+
+        let mut state = AppState::new(Some("example.com"));
+        state.settings.glass_enabled = true;
+        assert!(!glass(&state), "a web page under the panel keeps it opaque");
+    }
 }
