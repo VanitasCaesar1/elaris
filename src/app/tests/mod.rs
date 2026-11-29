@@ -13,6 +13,7 @@ mod history;
 mod horizontal_tabs;
 mod memory_saver;
 mod omnibox;
+mod passport;
 mod session;
 mod settings;
 mod sidebar;

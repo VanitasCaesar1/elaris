@@ -16,6 +16,7 @@ pub(crate) mod internal;
 mod mini;
 mod omnibox;
 mod page_dialog;
+pub(crate) mod passport;
 pub(crate) mod peek;
 pub(crate) mod permission_prompt;
 mod sidebar;

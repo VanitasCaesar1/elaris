@@ -10,6 +10,7 @@ use rune::{Color, oklch, oklcha};
 use rune_kit::{Kit, PaletteFocus, PaletteSeed};
 
 use elaris_core::appearance::{AccentColor, BackgroundColor, GlassStyle};
+use elaris_core::passport::Palette;
 use elaris_core::settings::Settings;
 
 /// The hue every neutral leans toward, a cool grey.
@@ -764,9 +765,92 @@ pub(crate) const HORIZONTAL_VIEWPORT_RADIUS: f32 = radius::MD;
 #[cfg(not(feature = "ladybird-bridge"))]
 pub(crate) const VIEWPORT_BADGE_INSET: f32 = space::S3;
 
+/// The Passport card's paper, the same in light and dark so the card keeps its own look.
+const PASSPORT_PAPER: &str = "#fbf7ec";
+/// What an exported Passport image frames the card on.
+const PASSPORT_BACKDROP: &str = "#17181d";
+
+/// Each Passport palette: the artwork's gradient from its top-left corner, the card's lettering,
+/// and the ink its stamps are pressed in.
+const PASSPORT_PALETTES: [(Palette, [&str; 3], &str, &str); 6] = [
+    (
+        Palette::Lagoon,
+        ["#45c9b8", "#86e1d1", "#bdf7cb"],
+        "#0f7d66",
+        "#6262e8",
+    ),
+    (
+        Palette::Dusk,
+        ["#8a7cf0", "#c69be6", "#ffcdb0"],
+        "#5a3fb2",
+        "#c9577d",
+    ),
+    (
+        Palette::Ember,
+        ["#ff8a5c", "#ffb46e", "#ffe4a1"],
+        "#b3441d",
+        "#4f5bd5",
+    ),
+    (
+        Palette::Glacier,
+        ["#5f9ef8", "#94c6fc", "#d9eeff"],
+        "#2a4fc4",
+        "#d9705f",
+    ),
+    (
+        Palette::Meadow,
+        ["#86c95a", "#c0e47c", "#f2f5b4"],
+        "#3c7a22",
+        "#c25e3a",
+    ),
+    (
+        Palette::Nocturne,
+        ["#28337a", "#4d4ac6", "#a194f2"],
+        "#2b2e7a",
+        "#b9832a",
+    ),
+];
+
+/// The colours a Passport card draws in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct PassportStyle {
+    pub(crate) paper: Color,
+    pub(crate) backdrop: Color,
+    pub(crate) art: [Color; 3],
+    pub(crate) ink: Color,
+    pub(crate) stamp: Color,
+}
+
+pub(crate) fn passport_style(palette: Palette) -> PassportStyle {
+    let color = |value: &str| rune::color::hex(value).expect("Passport colours are valid hex");
+    let (_, art, ink, stamp) = PASSPORT_PALETTES
+        .iter()
+        .find(|(candidate, ..)| *candidate == palette)
+        .expect("every palette has colours");
+    PassportStyle {
+        paper: color(PASSPORT_PAPER),
+        backdrop: color(PASSPORT_BACKDROP),
+        art: art.map(color),
+        ink: color(ink),
+        stamp: color(stamp),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_passport_palette_has_valid_colours() {
+        for palette in Palette::ALL {
+            let style = passport_style(palette);
+            // The lettering must read on the paper.
+            assert!(
+                style.paper.luminance() - style.ink.luminance() > 0.5,
+                "{palette:?}"
+            );
+        }
+    }
 
     fn contrast(foreground: Color, background: Color) -> f32 {
         let foreground = paint(foreground, background).luminance();

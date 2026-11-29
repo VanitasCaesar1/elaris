@@ -24,7 +24,7 @@ use super::widgets::{self, NavItem};
 use super::{PageAction, PageContext};
 
 const SCROLL: &str = "settings-scroll";
-const ABOUT_CATEGORY: &str = "settings-about";
+pub(crate) const ABOUT_CATEGORY: &str = "settings-about";
 
 pub(super) const ACTIONS: &[PageAction] = &[
     PageAction {

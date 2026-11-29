@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Elaris branding, build versions and open source acknowledgements.
+//! Elaris branding, build versions, the Passport and open source acknowledgements.
 
 use std::sync::{Arc, OnceLock};
 
@@ -21,7 +21,11 @@ const BUILD_BADGE_RIGHT_OVERHANG: f32 = 8.0;
 const BUILD_BADGE_BOTTOM_OVERHANG: f32 = 8.0;
 
 pub(super) fn sections(cx: &mut PageContext) -> Vec<El> {
-    vec![identity(cx.theme), acknowledgements(cx.theme)]
+    vec![
+        identity(cx.theme),
+        crate::ui::passport::section(cx),
+        acknowledgements(cx.theme),
+    ]
 }
 
 fn identity(theme: &Theme) -> El {

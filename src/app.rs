@@ -59,6 +59,7 @@ pub(crate) use memory_saver::freed as memory_saver_freed;
 mod fonts;
 mod mini;
 mod omnibox_actions;
+mod passport;
 mod search_engines;
 mod session;
 mod settings_actions;

@@ -1,0 +1,287 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! The Passport card, drawn from a [`Card`] alone. The page, its dialogs and the exported image all
+//! draw it here, so a shared image matches what the browser shows.
+
+use std::f32::consts::PI;
+use std::sync::{Arc, OnceLock};
+
+use elaris_core::passport::card::Card;
+use elaris_core::passport::stamps::{CATALOGUE, StampDefinition};
+use elaris_core::passport::{Artwork, Palette};
+use rune::{
+    Beat, Color, Easing, El, Image, ImageCache, Pixels, Sequence, TextStyle, col, el, row, text,
+};
+
+use crate::ui::theme::{PassportStyle, passport_style};
+
+/// The width every measurement below is drawn at; a card of another width scales them all.
+pub(crate) const BASE_WIDTH: f32 = 360.0;
+/// Height over width, as a printed membership card stands.
+pub(crate) const ASPECT: f32 = 1.38;
+
+const PADDING: f32 = 24.0;
+const CORNER: f32 = 18.0;
+const ART_HEIGHT: f32 = 228.0;
+const ART_FOOT_CORNER: f32 = 10.0;
+const HORIZON_CORNER: f32 = 16.0;
+const NAME_GAP: f32 = 22.0;
+const DESIGNATION_GAP: f32 = 6.0;
+const STAMP: f32 = 72.0;
+/// How far each stamp tucks under the one before, as stamps pressed by hand overlap.
+const STAMP_OVERLAP: f32 = 10.0;
+/// Each featured stamp's resting tilt, in radians, so they look pressed rather than placed.
+const STAMP_TILT: [f32; 3] = [-0.10, 0.07, -0.04];
+const FOOTER_GAP: f32 = 14.0;
+const PILL_HEIGHT: f32 = 24.0;
+const PILL_CORNER: f32 = 6.0;
+const PILL_PADDING: f32 = 9.0;
+const HATCH_WIDTH: f32 = 18.0;
+
+/// A stamp pressed onto the card: dropped from above at an angle, squashed on impact, then settled
+/// with a small spring.
+const IMPRESSION: &[Beat] = &[
+    Beat::new(0.0).opacity(0.0).scale(1.55).rotate(-0.32),
+    Beat::new(0.16)
+        .scale(0.9)
+        .rotate(0.05)
+        .easing(Easing::EASE_IN),
+    Beat::new(0.3)
+        .scale(1.04)
+        .rotate(-0.02)
+        .easing(Easing::EASE_OUT),
+    Beat::new(0.44)
+        .scale(0.99)
+        .rotate(0.006)
+        .easing(Easing::EASE_IN_OUT),
+    Beat::new(0.58).easing(Easing::EASE_OUT),
+];
+/// Before the first stamp lands, and between stamps landing together.
+const IMPRESSION_DELAY: f64 = 0.3;
+const IMPRESSION_STAGGER: f64 = 0.14;
+/// How long the impressions of `count` stamps take to finish.
+pub(crate) fn impression_seconds(count: usize) -> f64 {
+    IMPRESSION_DELAY
+        + IMPRESSION_STAGGER * count.saturating_sub(1) as f64
+        + IMPRESSION[IMPRESSION.len() - 1].at
+}
+
+/// The size the scale factor `k` gives a measurement.
+fn scaled(size: f32, weight: f32, k: f32) -> TextStyle {
+    TextStyle::new(size * k, weight)
+}
+
+/// The card at `width` points, with the few stamps it has room for. Stamps in `fresh` are pressed on
+/// as it shows.
+pub(crate) fn card(card: &Card, width: f32, fresh: &[&str]) -> El {
+    let k = width / BASE_WIDTH;
+    let style = passport_style(card.appearance.palette);
+    let ink = style.ink;
+    col()
+        .key("passport-card")
+        .size(width, width * ASPECT)
+        .padding(PADDING * k)
+        .fill(style.paper)
+        .radius(CORNER * k)
+        .continuous_corners()
+        .role("img")
+        .label(description(card))
+        .child(artwork(&style, card.appearance.artwork, k))
+        .child(
+            text(&card.name)
+                .key("passport-name")
+                .font(scaled(28.0, 700.0, k).lh(32.0 * k).tracking(-0.4 * k))
+                .color(ink)
+                .wrap()
+                .max_lines(2)
+                .truncate()
+                .w_full()
+                .mt(NAME_GAP * k),
+        )
+        .child(
+            text(card.designation.to_uppercase())
+                .key("passport-designation")
+                .font(scaled(10.5, 600.0, k).tracking(2.4 * k))
+                .color(ink)
+                .single_line()
+                .mt(DESIGNATION_GAP * k),
+        )
+        .child(el().grow(1.0))
+        .child(stamps(card, &style, k, fresh))
+        .child(footer(card, ink, k).mt(FOOTER_GAP * k))
+}
+
+/// What a screen reader says for the card.
+fn description(card: &Card) -> String {
+    let stamps = match card.stamps.len() {
+        0 => "no stamps yet".to_owned(),
+        1 => "1 stamp".to_owned(),
+        count => format!("{count} stamps"),
+    };
+    format!(
+        "Elaris Passport of {}, {}, member since {}, {stamps}",
+        card.name, card.designation, card.joined.year
+    )
+}
+
+fn artwork(style: &PassportStyle, artwork: Artwork, k: f32) -> El {
+    let width = (BASE_WIDTH - 2.0 * PADDING) * k;
+    let height = ART_HEIGHT * k;
+    // Rune limits a corner to half the shorter side, so the arch is drawn as a shape as tall as
+    // it is wide, rounded across its top, and the frame clips it to the artwork's height and feet.
+    let foot = ART_FOOT_CORNER * k;
+    let (shape_size, corners, frame) = match artwork {
+        Artwork::Arch => (
+            [width, width.max(height)],
+            [width / 2.0, width / 2.0, 0.0, 0.0],
+            [0.0, 0.0, foot, foot],
+        ),
+        Artwork::Orbit => ([height, height], [height / 2.0; 4], [0.0; 4]),
+        Artwork::Horizon => ([width, height], [HORIZON_CORNER * k; 4], [0.0; 4]),
+    };
+    let [shape_width, shape_height] = shape_size;
+    let [first, middle, last] = style.art;
+    let shape = el()
+        .key("passport-art")
+        .size(shape_width, shape_height)
+        .corners(corners)
+        .linear_gradient(3.0 * PI / 4.0, [(0.0, first), (0.55, middle), (1.0, last)])
+        .animate_layout()
+        .child(
+            // A soft light from the top left gives the colour depth without a second gradient hue.
+            el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .corners(corners)
+                .radial_gradient(
+                    [0.3, 0.18],
+                    [shape_width * 0.75, height * 0.8],
+                    [
+                        (0.0, Color::WHITE.alpha(0.24)),
+                        (1.0, Color::WHITE.alpha(0.0)),
+                    ],
+                ),
+        )
+        .a11y_hidden();
+    row()
+        .w(width)
+        .h(height)
+        .justify_center()
+        .items_start()
+        .clip_corners(frame)
+        .child(shape)
+}
+
+fn stamps(card: &Card, style: &PassportStyle, k: f32, fresh: &[&str]) -> El {
+    let size = STAMP * k;
+    let landing: Vec<&str> = card
+        .featured()
+        .iter()
+        .map(|stamp| stamp.definition.id)
+        .filter(|id| fresh.contains(id))
+        .collect();
+    let mut stamps = row().key("passport-stamps").h(size).w_full().center_y();
+    for (index, held) in card.featured().iter().enumerate() {
+        let definition = held.definition;
+        let mut stamp = stamp(definition, style.stamp, size)
+            .rotate(STAMP_TILT[index % STAMP_TILT.len()])
+            .offset(-STAMP_OVERLAP * k * index as f32, 0.0);
+        if let Some(order) = landing.iter().position(|id| *id == definition.id) {
+            stamp = stamp.sequence(
+                Sequence::new(IMPRESSION)
+                    .delay(IMPRESSION_DELAY + IMPRESSION_STAGGER * order as f64),
+            );
+        }
+        stamps = stamps.child(stamp);
+    }
+    if card.more() > 0 {
+        stamps = stamps.child(
+            text(format!("+{}", card.more()))
+                .font(scaled(12.0, 600.0, k))
+                .color(style.ink.alpha(0.7))
+                .ml(STAMP_OVERLAP * k * (1.0 - card.featured().len() as f32) + 4.0 * k),
+        );
+    }
+    stamps
+}
+
+/// One stamp in `ink`, `size` points across.
+pub(crate) fn stamp(definition: &StampDefinition, ink: Color, size: f32) -> El {
+    el().key(format!("passport-stamp-{}", definition.id))
+        .size(size, size)
+        .pixels(stamp_pixels(definition))
+        .pixels_tint(ink.alpha(0.92))
+        .role("img")
+        .label(definition.name)
+}
+
+fn footer(card: &Card, ink: Color, k: f32) -> El {
+    let label = |copy: String, weight: f32, tracking: f32| {
+        text(copy)
+            .font(scaled(9.5, weight, k).tracking(tracking * k))
+            .color(ink)
+            .single_line()
+    };
+    let rule = k.max(1.0);
+    let pill = row()
+        .key("passport-membership")
+        .h(PILL_HEIGHT * k)
+        .center_y()
+        .radius(PILL_CORNER * k)
+        .border(rule, ink.alpha(0.85))
+        .clip_rounded(PILL_CORNER * k)
+        .child(label(card.edition.clone(), 650.0, 1.4).px(PILL_PADDING * k))
+        .child(
+            el().w(HATCH_WIDTH * k)
+                .h_full()
+                .border_sides([0.0, rule, 0.0, rule], ink.alpha(0.85))
+                .pixels_tile(hatch_pixels(), [8.0 * k, 8.0 * k])
+                .pixels_tint(ink.alpha(0.4))
+                .a11y_hidden(),
+        )
+        .child(
+            label(format!("Member since {}", card.joined.year), 500.0, 0.2).px(PILL_PADDING * k),
+        );
+    row()
+        .w_full()
+        .center_y()
+        .justify_between()
+        .child(pill)
+        .child(
+            col()
+                .items_end()
+                .child(label("ELARIS".into(), 650.0, 1.8))
+                .child(label("BROWSER".into(), 650.0, 1.8)),
+        )
+}
+
+/// A diagonal hatch tile, inked like the stamps.
+const HATCH: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 8 8"><path d="M-2 2L2-2M0 8L8 0M6 10L10 6" stroke="#000" stroke-width="1"/></svg>"##;
+
+fn hatch_pixels() -> &'static Pixels {
+    static HATCH_IMAGE: OnceLock<Image> = OnceLock::new();
+    HATCH_IMAGE.get_or_init(|| load(HATCH)).pixels()
+}
+
+fn stamp_pixels(definition: &StampDefinition) -> &'static Pixels {
+    static STAMPS: OnceLock<Vec<Image>> = OnceLock::new();
+    let images = STAMPS.get_or_init(|| CATALOGUE.iter().map(|stamp| load(stamp.artwork)).collect());
+    let index = CATALOGUE
+        .iter()
+        .position(|stamp| stamp.id == definition.id)
+        .expect("stamps come from the catalogue");
+    images[index].pixels()
+}
+
+fn load(svg: &str) -> Image {
+    let cache = ImageCache::new(Arc::new(|| {}));
+    let image = cache.load(svg.as_bytes().to_vec());
+    image.wait().expect("bundled Passport artwork must decode");
+    image
+}
+
+/// A small swatch of a palette's artwork, for choosing it.
+pub(crate) fn swatch(palette: Palette, size: f32) -> El {
+    let [first, middle, last] = passport_style(palette).art;
+    el().size(size, size)
+        .radius(size / 2.0)
+        .linear_gradient(3.0 * PI / 4.0, [(0.0, first), (0.55, middle), (1.0, last)])
+}

@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+use super::*;
+use crate::storage::{Paths, Storage};
+use elaris_core::passport::{Artwork, DEFAULT_NAME, Palette, Passport, PassportId};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static NEXT_PROFILE: AtomicU64 = AtomicU64::new(1);
+
+/// A temporary profile directory, removed when dropped.
+struct Profile(PathBuf);
+
+impl Profile {
+    fn new() -> Self {
+        let id = NEXT_PROFILE.fetch_add(1, Ordering::Relaxed);
+        let root =
+            std::env::temp_dir().join(format!("elaris-passport-{}-{id}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        Self(root)
+    }
+
+    fn file(&self) -> PathBuf {
+        self.0.join("passport.json")
+    }
+
+    fn paths(&self) -> Paths {
+        let root = &self.0;
+        Paths {
+            application_dir: root.clone(),
+            profile_dir: root.join("profile"),
+            history_file: root.join("history.sqlite"),
+            session_file: root.join("session.json"),
+            download_history_file: root.join("downloads.json"),
+            bookmarks_file: root.join("bookmarks.json"),
+            passport_file: self.file(),
+            config_file: root.join("config.toml"),
+        }
+    }
+
+    /// A window as a launch of this profile opens it.
+    fn launch(&self) -> AppState {
+        let mut state = AppState::new(None);
+        state.storage = Some(Arc::new(Storage::open(self.paths()).unwrap()));
+        state.load_passport_from_storage();
+        state
+    }
+}
+
+impl Drop for Profile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Lets the window's pending saves reach the disk, as quitting does.
+fn quit(state: AppState) {
+    state.storage.as_ref().unwrap().flush_on_close().unwrap();
+}
+
+fn on_disk(path: &Path) -> Passport {
+    Passport::load(path).unwrap().expect("a saved Passport")
+}
+
+#[test]
+fn the_first_launch_creates_a_passport_and_later_launches_keep_it() {
+    let profile = Profile::new();
+    assert!(!profile.file().exists());
+    let first = profile.launch();
+    let created = first.passport_snapshot();
+    assert_eq!(created.display_name(), DEFAULT_NAME);
+    assert_eq!(on_disk(&profile.file()).id(), created.id(), "saved at once");
+    quit(first);
+
+    let second = profile.launch();
+    let reopened = second.passport_snapshot();
+    assert_eq!(reopened.id(), created.id());
+    assert_eq!(reopened.created(), created.created());
+    quit(second);
+}
+
+#[test]
+fn customisation_is_previewed_then_persists_across_restarts() {
+    let profile = Profile::new();
+    let mut state = profile.launch();
+    state.open_passport_editor();
+    state
+        .passport_name_input()
+        .replace_text("  Ada   Lovelace ".to_owned());
+    state.preview_passport_palette(Palette::Nocturne);
+    state.preview_passport_artwork(Artwork::Orbit);
+
+    let preview = state.passport_preview().expect("the editor is open");
+    assert_eq!(preview.name, "Ada Lovelace");
+    assert_eq!(preview.appearance.palette, Palette::Nocturne);
+    assert_eq!(
+        state.passport_card().name,
+        DEFAULT_NAME,
+        "nothing is saved until the editor is"
+    );
+
+    state.save_passport_editor();
+    assert!(state.passport.editor.is_none());
+    assert_eq!(state.passport_card().name, "Ada Lovelace");
+    quit(state);
+
+    let restarted = profile.launch();
+    let card = restarted.passport_card();
+    assert_eq!(card.name, "Ada Lovelace");
+    assert_eq!(card.appearance.palette, Palette::Nocturne);
+    assert_eq!(card.appearance.artwork, Artwork::Orbit);
+    quit(restarted);
+}
+
+#[test]
+fn cancelling_the_editor_discards_its_changes() {
+    let mut state = AppState::new(None);
+    state.open_passport_editor();
+    state
+        .passport_name_input()
+        .replace_text("Someone".to_owned());
+    state.preview_passport_palette(Palette::Ember);
+    state.cancel_passport_editor();
+    let card = state.passport_card();
+    assert_eq!(card.name, DEFAULT_NAME);
+    assert_eq!(card.appearance.palette, Palette::default());
+}
+
+#[test]
+fn an_unreadable_passport_is_kept_aside_and_the_browser_still_starts() {
+    let profile = Profile::new();
+    std::fs::write(profile.file(), "{\"version\": 1, \"id\": ").unwrap();
+    let state = profile.launch();
+    assert!(state.passport_editable());
+    assert_eq!(
+        std::fs::read_to_string(profile.0.join("passport.unreadable.json")).unwrap(),
+        "{\"version\": 1, \"id\": ",
+        "the damaged file is kept for recovery"
+    );
+    assert_eq!(
+        on_disk(&profile.file()).id(),
+        state.passport_snapshot().id()
+    );
+    quit(state);
+}
+
+#[test]
+fn a_passport_from_a_newer_elaris_is_left_untouched() {
+    let profile = Profile::new();
+    let mut newer: serde_json::Value =
+        serde_json::from_str(&Passport::new(PassportId::generate(), 1, "9.0.0").encode()).unwrap();
+    newer["version"] = 99.into();
+    let text = newer.to_string();
+    std::fs::write(profile.file(), &text).unwrap();
+
+    let mut state = profile.launch();
+    assert!(!state.passport_editable());
+    state.open_passport_editor();
+    assert!(state.passport.editor.is_none());
+    assert!(!state.award_passport_stamps_for_test());
+    quit(state);
+    assert_eq!(std::fs::read_to_string(profile.file()).unwrap(), text);
+}
+
+#[test]
+fn private_windows_neither_change_the_passport_nor_earn_stamps() {
+    let regular = AppState::new(None);
+    let mut private = AppState::new_private_window();
+    private.share_passport_with(&regular);
+    let before = regular.passport_snapshot();
+
+    assert!(!private.passport_editable());
+    private.open_passport_editor();
+    assert!(private.passport.editor.is_none());
+    assert!(!private.award_passport_stamps_for_test());
+    private.save_passport_editor();
+    assert_eq!(regular.passport_snapshot(), before);
+
+    // The private window still shows the same Passport.
+    assert_eq!(private.passport_card(), regular.passport_card());
+}
+
+#[test]
+fn regular_windows_award_eligible_stamps_once_and_share_them() {
+    let mut first = AppState::new(None);
+    let mut second = AppState::new(None);
+    second.share_passport_with(&first);
+    let alpha = env!("CARGO_PKG_VERSION").contains("-alpha");
+
+    assert_eq!(first.award_passport_stamps_for_test(), alpha);
+    assert!(!first.award_passport_stamps_for_test(), "idempotent");
+    assert!(!second.award_passport_stamps_for_test());
+    let stamps = second.passport_snapshot();
+    assert_eq!(stamps.has_stamp("first-light"), alpha);
+    assert_eq!(stamps.stamps().len(), usize::from(alpha));
+    for restricted in ["founding-100", "early-supporter", "contributor"] {
+        assert!(!stamps.has_stamp(restricted));
+    }
+    if alpha {
+        assert_eq!(first.fresh_stamps(), ["first-light"]);
+    }
+}
+
+#[test]
+fn opening_the_editor_closes_the_expanded_view() {
+    let mut state = AppState::new(None);
+    state.open_passport_view();
+    assert!(state.passport.expanded);
+    state.open_passport_editor();
+    assert!(!state.passport.expanded);
+    assert!(state.passport.editor.is_some());
+    state.open_passport_view();
+    assert!(state.passport.editor.is_none());
+}
