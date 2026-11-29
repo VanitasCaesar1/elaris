@@ -348,3 +348,42 @@ fn private_site_controls_use_the_view_without_changing_saved_site_settings() {
     assert_eq!(regular.permissions[kind.index()].1, PermissionState::Block);
     assert_eq!(regular.autoplay, Some(AutoplayPolicy::Block));
 }
+
+#[test]
+fn the_interface_font_is_applied_once_per_change() {
+    let mut runtime = rune::Runtime::new(
+        AppState::new(Some("example.com")),
+        crate::ui::view,
+        (960.0, 640.0),
+        rune::Env::new(false, 1.0),
+    );
+    assert!(runtime.update_if(|state, tx| state.sync_font(tx)));
+    assert!(!runtime.update_if(|state, tx| state.sync_font(tx)));
+    runtime.update(|state, _| state.settings.font = "IBM Plex Sans".to_owned());
+    assert!(runtime.update_if(|state, tx| state.sync_font(tx)));
+}
+
+#[test]
+fn the_font_picker_lists_the_current_font_then_matching_families() {
+    let mut state = AppState::new(Some("example.com"));
+    state.settings.font = "Geist".to_owned();
+    state.installed_fonts = ["Adwaita Sans", "Geist", "IBM Plex Sans", "Inter"]
+        .map(str::to_owned)
+        .to_vec();
+    assert_eq!(
+        state.font_choices(),
+        ["Geist", "Inter", "Adwaita Sans", "IBM Plex Sans"]
+    );
+    state.font_search = rune::TextEdit::new("plex");
+    assert_eq!(state.font_choices(), ["Geist", "IBM Plex Sans"]);
+}
+
+#[test]
+fn the_font_picker_can_browse_past_eighty_families() {
+    let mut state = AppState::new(Some("example.com"));
+    state.installed_fonts = (0..100).map(|index| format!("Family {index:03}")).collect();
+
+    let choices = state.font_choices();
+    assert_eq!(choices.len(), 101);
+    assert_eq!(choices.last().map(String::as_str), Some("Family 099"));
+}

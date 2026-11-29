@@ -10,6 +10,7 @@ use elaris_core::history::{Entry, History};
 use super::history::HistoryEvent;
 
 const HISTORY_CACHE_LIMIT: usize = 100;
+pub(super) const HISTORY_SEARCH_CACHE_LIMIT: usize = 32;
 
 #[derive(Default)]
 pub(super) struct HistorySnapshot {
@@ -95,6 +96,23 @@ pub(super) fn update_search_cache(
         .snapshot
         .write()
         .expect("history snapshot lock poisoned");
+    // Evict at insertion, so queued searches cannot overfill the cache. Keep the longest
+    // useful prefixes for suggestions while the next search is still pending.
+    if snapshot.searches.len() >= HISTORY_SEARCH_CACHE_LIMIT
+        && !snapshot.searches.contains_key(&query)
+        && let Some(evicted) = snapshot
+            .searches
+            .keys()
+            .min_by_key(|earlier| {
+                let prefix = query
+                    .get(..earlier.len())
+                    .is_some_and(|head| head.eq_ignore_ascii_case(earlier));
+                (prefix, earlier.len())
+            })
+            .cloned()
+    {
+        snapshot.searches.remove(&evicted);
+    }
     snapshot.searches.insert(query, matches);
     snapshot.revision = snapshot.revision.wrapping_add(1);
     drop(snapshot);

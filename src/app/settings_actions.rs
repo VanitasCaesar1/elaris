@@ -61,6 +61,60 @@ impl super::AppState {
         }
     }
 
+    /// Gives the interface the font settings name, once per change.
+    pub(crate) fn sync_font(&mut self, tx: &mut rune::Tx) -> bool {
+        if self.applied_font.as_deref() == Some(self.settings.font.as_str()) {
+            return false;
+        }
+        let default = elaris_core::settings::DEFAULT_FONT;
+        let sans = if self.settings.font == default {
+            default.to_owned()
+        } else {
+            format!("{}, {default}", self.settings.font)
+        };
+        tx.set_font_families(sans, default);
+        self.applied_font = Some(self.settings.font.clone());
+        true
+    }
+
+    pub(crate) fn set_font(&mut self, font: &str) {
+        if self.settings.font != font {
+            self.settings.font = font.to_owned();
+            self.save_setting(SettingsChange::Font(font.to_owned()));
+        }
+    }
+
+    /// Opens or closes the font picker, clearing its search, and lists the installed families
+    /// the first time.
+    pub(crate) fn toggle_font_picker(&mut self) {
+        self.font_picker_open = !self.font_picker_open;
+        self.font_search = rune::TextEdit::default();
+        if self.font_picker_open && self.installed_fonts.is_empty() {
+            self.installed_fonts = installed_font_families();
+        }
+    }
+
+    /// The families the font picker offers for its search: the current font first, then the
+    /// bundled one, then installed families containing the search text, ignoring case.
+    pub(crate) fn font_choices(&self) -> Vec<String> {
+        let needle = self.font_search.text.trim().to_lowercase();
+        let current = self.settings.font.as_str();
+        let default = elaris_core::settings::DEFAULT_FONT;
+        let matches = |family: &str| family.to_lowercase().contains(&needle);
+        let mut choices = vec![current.to_owned()];
+        if default != current && matches(default) {
+            choices.push(default.to_owned());
+        }
+        choices.extend(
+            self.installed_fonts
+                .iter()
+                .filter(|family| family.as_str() != current && family.as_str() != default)
+                .filter(|family| matches(family))
+                .cloned(),
+        );
+        choices
+    }
+
     pub(crate) fn set_open_tab_on_startup(&mut self, enabled: bool) {
         if self.settings.open_tab_on_startup != enabled {
             self.settings.open_tab_on_startup = enabled;
@@ -444,6 +498,13 @@ impl super::AppState {
             ));
     }
 
+    pub(crate) fn set_split_tab_markers(&mut self, enabled: bool) {
+        if self.settings.split_tab_markers != enabled {
+            self.settings.split_tab_markers = enabled;
+            self.save_setting(SettingsChange::SplitTabMarkers(enabled));
+        }
+    }
+
     pub(crate) fn set_split_view_limit(&mut self, limit: usize) {
         let limit = limit.clamp(2, 4);
         if self.settings.split_view_limit == limit {
@@ -657,4 +718,20 @@ impl super::AppState {
             }
         }
     }
+}
+
+/// Every installed font family, sorted and without duplicates.
+fn installed_font_families() -> Vec<String> {
+    let mut collection = fontique::Collection::new(fontique::CollectionOptions {
+        shared: false,
+        system_fonts: true,
+    });
+    let mut families: Vec<String> = collection
+        .family_names()
+        .filter(|name| !name.starts_with('.'))
+        .map(str::to_owned)
+        .collect();
+    families.sort_by_key(|name| name.to_lowercase());
+    families.dedup();
+    families
 }

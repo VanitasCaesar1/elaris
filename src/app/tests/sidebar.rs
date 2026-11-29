@@ -505,3 +505,49 @@ fn new_tab_at_top_lands_below_the_button_and_pushes_tabs_down() {
         "the existing tab settles below the new one"
     );
 }
+
+#[test]
+fn split_markers_only_appear_when_enabled() {
+    use rune::{Env, Runtime};
+
+    let mut state = AppState::new(Some("one.example"));
+    let favourite = state.browser.active_tab().unwrap().id();
+    let regular = state.browser.open_tab("two.example").unwrap();
+    let other = state.browser.open_tab("three.example").unwrap();
+    state
+        .browser
+        .move_tab_to(favourite, TabSection::Favourite, 0)
+        .unwrap();
+    state.activate(favourite);
+    state.place_split_tab(regular, 1);
+    let mut runtime = Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::new(false, 1.0));
+    runtime.frame(0.0);
+    let marker = |id: crate::tab::TabId| format!("split-tab-marker-{}", id.raw());
+    let shown = |runtime: &Runtime<AppState>, key: &str| {
+        runtime
+            .elements()
+            .iter()
+            .any(|element| element.key.as_deref() == Some(key))
+    };
+    assert!(!shown(&runtime, "split-tab-group"));
+    assert!(!shown(&runtime, &marker(favourite)));
+    assert!(!shown(&runtime, &marker(regular)));
+
+    runtime.update(|state, _| state.settings.split_tab_markers = true);
+    runtime.frame(1.0);
+    assert!(!shown(&runtime, "split-tab-group"));
+    assert!(shown(&runtime, &marker(favourite)));
+    assert!(shown(&runtime, &marker(regular)));
+    assert!(!shown(&runtime, &marker(other)));
+
+    runtime.update(|state, _| {
+        state
+            .browser
+            .move_tab_to(favourite, TabSection::Regular, 0)
+            .unwrap();
+    });
+    runtime.frame(1.0);
+    assert!(shown(&runtime, "split-tab-group"));
+    assert!(!shown(&runtime, &marker(favourite)));
+    assert!(!shown(&runtime, &marker(regular)));
+}
