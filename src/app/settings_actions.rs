@@ -198,6 +198,24 @@ impl super::AppState {
         self.save_setting(SettingsChange::BookmarksBar(shown));
     }
 
+    /// Remembers the sidebar's width for new windows and the next launch.
+    pub(crate) fn remember_sidebar_width(&mut self, width: f32) {
+        let width = width.round() as u16;
+        if !self.is_mini() && self.settings.sidebar_width != Some(width) {
+            self.settings.sidebar_width = Some(width);
+            self.save_setting(SettingsChange::SidebarWidth(width));
+        }
+    }
+
+    /// Remembers whether the sidebar is hidden, for new windows and the next launch.
+    pub(crate) fn remember_sidebar_collapsed(&mut self) {
+        let collapsed = self.sidebar.collapsed;
+        if !self.is_mini() && self.settings.sidebar_collapsed != collapsed {
+            self.settings.sidebar_collapsed = collapsed;
+            self.save_setting(SettingsChange::SidebarCollapsed(collapsed));
+        }
+    }
+
     pub(crate) fn set_page_style(&mut self, style: PageStyle) {
         if self.settings.page_style != style {
             self.settings.page_style = style;

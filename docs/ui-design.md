@@ -29,6 +29,10 @@ as `"top"` or `"bottom"`. It sits at the start or end of the scrollable tab list
 favourites. With New Tab at the top, a tab opened from the omnibox lands directly below the button and
 the tabs under it move down.
 
+Dragging the sidebar's edge and hiding or showing the sidebar are saved as
+`[appearance].sidebar_width` and `[appearance].sidebar_collapsed` in `config.toml`. New windows and
+the next launch open the sidebar that way; windows already open keep their own.
+
 ## Alignment lines
 
 Gridline review, 21 November 2026:
