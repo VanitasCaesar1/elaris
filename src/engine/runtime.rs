@@ -237,11 +237,16 @@ impl Runtime {
                     .err()
                     .map(Update::DownloadDirectoryFailed)
             }
-            Command::SetDisplay(tabs, display) => tabs
-                .iter()
-                .filter_map(|tab| self.views.get(tab))
-                .find_map(|view| view.view.set_display_metadata(display).err())
-                .map(Update::Failed),
+            Command::SetDisplay(tabs, display) => {
+                // Update every view even if one fails, reporting only the first error.
+                let mut failed = None;
+                for view in tabs.iter().filter_map(|tab| self.views.get(tab)) {
+                    if let Err(error) = view.view.set_display_metadata(display) {
+                        failed.get_or_insert(error);
+                    }
+                }
+                failed.map(Update::Failed)
+            }
             other => self.apply_tab_command(other),
         };
         if report_surfaces {
