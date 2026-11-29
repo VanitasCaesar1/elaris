@@ -428,7 +428,7 @@ fn split_view(cx: &mut PageContext) -> El {
     const OPTIONS: [usize; 3] = [2, 3, 4];
     let selected = OPTIONS
         .iter()
-        .position(|limit| *limit == cx.state.settings.split_view_limit.min(4));
+        .position(|limit| *limit == cx.state.settings.split_view_limit);
     let control = SegmentedControl::new(&["2", "3", "4"], selected)
         .width(Some(theme::PAGE_CONTROL_WIDTH))
         .label("Maximum split panes")
