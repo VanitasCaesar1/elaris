@@ -18,13 +18,13 @@ rust-version = "1.89"
 
 [dependencies.rune]
 git = "https://github.com/elarisbrowser/rune"
-rev = "d04d8c25b13f52eb2840e06ab5e79a58edac4978"
+rev = "a8af73a137119c825d0abaf0c8b687e7286b6d5c"
 default-features = false
 features = ["accessibility", "embedded-fonts", "metal-backend", "native-file-dialog", "svg", "tooling"]
 
 [dependencies.rune-kit]
 git = "https://github.com/elarisbrowser/rune"
-rev = "d04d8c25b13f52eb2840e06ab5e79a58edac4978"
+rev = "a8af73a137119c825d0abaf0c8b687e7286b6d5c"
 
 [dependencies.elaris-core]
 path = "crates/elaris-core"
@@ -119,26 +119,26 @@ opt-level = 1
 # Rune needs its matching graphics, platform, accessibility, and text patches outside its workspace.
 [patch.crates-io.wgpu-hal]
 git = "https://github.com/elarisbrowser/rune"
-rev = "d04d8c25b13f52eb2840e06ab5e79a58edac4978"
+rev = "a8af73a137119c825d0abaf0c8b687e7286b6d5c"
 
 [patch.crates-io.parley_engine]
 git = "https://github.com/elarisbrowser/rune"
-rev = "d04d8c25b13f52eb2840e06ab5e79a58edac4978"
+rev = "a8af73a137119c825d0abaf0c8b687e7286b6d5c"
 package = "parley_engine"
 
 [patch.crates-io.sctk-adwaita]
 git = "https://github.com/elarisbrowser/rune"
-rev = "d04d8c25b13f52eb2840e06ab5e79a58edac4978"
+rev = "a8af73a137119c825d0abaf0c8b687e7286b6d5c"
 
 [patch.crates-io.accesskit_windows]
 git = "https://github.com/elarisbrowser/rune"
-rev = "d04d8c25b13f52eb2840e06ab5e79a58edac4978"
+rev = "a8af73a137119c825d0abaf0c8b687e7286b6d5c"
 
 [patch.crates-io.accesskit_macos]
 git = "https://github.com/elarisbrowser/rune"
-rev = "d04d8c25b13f52eb2840e06ab5e79a58edac4978"
+rev = "a8af73a137119c825d0abaf0c8b687e7286b6d5c"
 
 [patch.crates-io.winit]
 git = "https://github.com/elarisbrowser/rune"
-rev = "d04d8c25b13f52eb2840e06ab5e79a58edac4978"
+rev = "a8af73a137119c825d0abaf0c8b687e7286b6d5c"
 package = "winit"
