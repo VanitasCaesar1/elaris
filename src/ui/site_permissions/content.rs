@@ -8,7 +8,7 @@ use crate::site_controls::{
     SiteControlAction, SiteControlEvent, SiteControlPresentation, SiteControlsPage,
 };
 use crate::ui::components::controls;
-use crate::ui::components::rule::{HAIRLINE, hairline};
+use crate::ui::components::rule::hairline;
 use crate::ui::icons;
 use crate::ui::site_control_style as design;
 use crate::ui::theme::{self, Theme};
@@ -366,6 +366,8 @@ fn listed_permissions(
 /// for a native popover that is given its size.
 #[cfg(any(elaris_ui = "macos", test))]
 pub(crate) fn height(site: &SiteControlPresentation, page: SiteControlsPage) -> f32 {
+    use crate::ui::components::rule::HAIRLINE;
+
     let rows = |count: usize| {
         count as f32 * design::ROW_HEIGHT + count.saturating_sub(1) as f32 * design::ROW_GAP
     };
