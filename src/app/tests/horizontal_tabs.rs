@@ -482,6 +482,7 @@ fn horizontal_drag_area_keeps_primary_drag_and_secondary_tab_menu() {
     assert_eq!(window.take_titlebar_action(), None);
 
     window.update(|state, _| state.dismiss_context_menu());
+    settle(&mut window);
     let strip = rect(&window, "horizontal-tab-strip");
     let empty_space = [strip[0] + strip[2] - 2.0, center(strip)[1]];
     window.secondary_down(empty_space[0], empty_space[1]);
@@ -677,8 +678,14 @@ fn context_menu_highlight_slides_between_items() {
     window.pointer_move(x, y);
     window.frame(1.0 / 60.0);
     window.frame(1.0 / 60.0);
+    window.frame(1.0 / 60.0);
     let moving = rect(&window, indicator)[1];
-    assert!((first[1]..second[1]).contains(&moving), "{moving}");
+    assert!(
+        moving > first[1] && moving < second[1],
+        "{} -> {moving} -> {}",
+        first[1],
+        second[1]
+    );
     settle(&mut window);
     assert_eq!(rect(&window, indicator)[1], second[1]);
 
