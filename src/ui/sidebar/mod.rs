@@ -22,11 +22,8 @@ use super::permission_prompt;
 use super::theme::{self, Theme};
 use crate::app::{self, AppState};
 use crate::platform::haptics::{self, Haptic};
-use crate::ui::components::animated_icon;
 use crate::ui::components::controls::row_button;
 use crate::ui::components::frosted::Frosted;
-use crate::ui::components::hover_highlight;
-use elaris_core::appearance::Appearance;
 
 /// How the sidebar is laid out: what the window shows of it, not of the browser.
 pub(crate) struct SidebarState {
@@ -362,9 +359,7 @@ fn body(state: &AppState, theme: &Theme, overlays: &mut Vec<El>, reduced_motion:
                 .w_full()
                 .center_y()
                 .child(super::downloads::trigger(state, theme, overlays))
-                .child(super::bookmarks::sidebar_button(state, theme, overlays))
-                .child(rune::el().grow(1.0))
-                .child(appearance(state, theme)),
+                .child(super::bookmarks::sidebar_button(state, theme, overlays)),
         )
 }
 
@@ -532,43 +527,5 @@ pub(super) fn site_controls(theme: &Theme, size: f32) -> El {
         state.permission_menu = None;
         state.autoplay_menu_open = false;
         state.site_overflow_open = false;
-    })
-}
-
-/// A quiet button at the foot of the sidebar that steps through System, Light and Dark.
-fn appearance(state: &AppState, theme: &Theme) -> El {
-    let current = state.settings.appearance;
-    let glyph = match current {
-        Appearance::System => &animated_icon::SYSTEM,
-        Appearance::Light => &animated_icon::LIGHT,
-        Appearance::Dark => &animated_icon::DARK,
-    };
-    let label = format!("Appearance: {}", current.label());
-    let frame = crate::ui::components::controls::icon_button_frame(
-        "appearance",
-        &label,
-        theme::ICON_BUTTON,
-        theme,
-    );
-    hover_highlight::attach_with(
-        frame,
-        "appearance",
-        hover_highlight::Group::Controls,
-        animated_icon::hover_change("appearance", glyph),
-    )
-    .child(animated_icon::glyph(
-        state,
-        glyph,
-        "appearance",
-        "appearance-glyph",
-        theme::ICON,
-        theme.icon,
-        state.sidebar.hover.reduced.get(),
-    ))
-    .label(label.clone())
-    .help(format!("{label}. Click to change."))
-    .on_press_tx(move |state: &mut AppState, tx| {
-        animated_icon::press(state, "appearance", glyph, tx);
-        state.set_appearance(state.settings.appearance.next());
     })
 }
