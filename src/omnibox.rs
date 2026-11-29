@@ -89,7 +89,10 @@ pub(crate) struct State {
     typed_len: usize,
     /// The site completing what was typed, its rest selected after the caret.
     completion: Option<Completion>,
-    /// What was typed may still complete once its history search arrives.
+    /// A completion taken as typed: Enter still opens its site until the text changes.
+    accepted: Option<Completion>,
+    /// The history search for what was typed is still running and may complete it, or complete
+    /// it with a more visited site than the one shown.
     completion_pending: bool,
 }
 
@@ -106,6 +109,7 @@ impl State {
         self.selected = 0;
         self.typed_len = query.len();
         self.completion = None;
+        self.accepted = None;
         self.completion_pending = false;
     }
 
@@ -113,6 +117,7 @@ impl State {
         self.open = false;
         self.search_engine_menu_open = false;
         self.completion = None;
+        self.accepted = None;
         self.completion_pending = false;
     }
 
@@ -123,6 +128,7 @@ impl State {
             self.input.insert("");
         }
         self.completion = None;
+        self.accepted = None;
         self.completion_pending = false;
         self.scope = scope;
         self.selected = 0;
@@ -149,10 +155,18 @@ impl State {
     /// deleting from it afterwards doesn't complete it again. Runs before each key the field takes.
     pub(crate) fn settle_completion(&mut self) {
         if self.completion.is_some() && self.completion().is_none() {
-            self.completion = None;
+            self.accepted = self.completion.take();
             self.completion_pending = false;
             self.typed_len = self.input.text.len();
         }
+    }
+
+    /// The site Enter opens for the text: the completion offered, or one accepted as typed, until
+    /// the text changes. Its own address keeps the scheme and host history has, which retyping
+    /// it as an address would not.
+    pub(crate) fn site(&self) -> Option<&Completion> {
+        // Any edit clears both, so a completion whose selection moved still matches the text.
+        self.completion.as_ref().or(self.accepted.as_ref())
     }
 
     /// Accepts the inline completion as typed, with the caret after it, as Tab and → do.
@@ -182,25 +196,39 @@ impl State {
         let grew = len > self.typed_len;
         self.typed_len = len;
         self.completion = None;
+        self.accepted = None;
         self.completion_pending = false;
         grew && self.scope == Scope::All
             && self.input.range() == (len, len)
             && !self.input.is_composing()
     }
 
-    /// Whether completion is waiting for a history search, and the input is unchanged since.
+    /// Whether completion is waiting for a history search, with the input as it was: still as
+    /// typed, or with its completion still selected. Once a result is picked with the keyboard or
+    /// pointer, a late completion would move the rows under it, so none arrives.
     pub(crate) fn completion_pending(&self) -> bool {
         let len = self.input.text.len();
-        self.completion_pending && len == self.typed_len && self.input.range() == (len, len)
+        self.completion_pending
+            && !self.selection_moved
+            && (self.completion().is_some()
+                || (len == self.typed_len && self.input.range() == (len, len)))
     }
 
     /// Completes the typed input with `completion`, selecting its rest so typing on replaces
-    /// it; or, with none, waits for a history search that may still find one.
+    /// it. While `pending`, the history search for what was typed is still running: when it
+    /// arrives with a more visited site, that replaces the completion shown. Finding none keeps
+    /// the one shown.
     pub(crate) fn complete(&mut self, completion: Option<Completion>, pending: bool) {
-        self.completion_pending = completion.is_none() && pending;
+        self.completion_pending = pending;
         let Some(completion) = completion else {
             return;
         };
+        if self.completion().is_some() {
+            if self.completion.as_ref() == Some(&completion) {
+                return;
+            }
+            self.input.insert("");
+        }
         let typed = self.typed_len;
         self.input.insert(&completion.rest);
         self.input.set_selection(typed, self.input.text.len());
@@ -1106,6 +1134,89 @@ mod tests {
         state.input.insert("");
         assert!(!state.note_edit());
         assert_eq!(state.input.text, "youtbe.com/");
+    }
+
+    /// "dis" typed, completed with `first` while the history search may still change it.
+    fn completing_dis(first: Option<Completion>, pending: bool) -> State {
+        let mut state = State::default();
+        state.open("", false);
+        state.input.insert("dis");
+        assert!(state.note_edit());
+        state.complete(first, pending);
+        state
+    }
+
+    #[test]
+    fn a_more_visited_site_from_a_late_history_search_replaces_the_completion() {
+        let bookmarks = [hint("Disco", "https://disco.example/", "")];
+        let first = site_completion("dis", &[], &bookmarks, &[]);
+        let mut state = completing_dis(first.clone(), true);
+        assert_eq!(state.input.text, "disco.example/");
+        assert!(state.completion_pending());
+
+        // The same site again changes nothing.
+        state.complete(first, true);
+        assert_eq!(state.input.text, "disco.example/");
+
+        let history = [visit("Discord", "https://discord.com/app", 30)];
+        state.complete(site_completion("dis", &[], &bookmarks, &history), false);
+        assert_eq!(state.input.text, "discord.com/");
+        assert_eq!(state.input.range(), (3, 12));
+        assert_eq!(state.query(), "dis");
+        assert!(!state.completion_pending());
+
+        // A search that finds nothing better keeps the completion shown.
+        let mut state = completing_dis(site_completion("dis", &[], &bookmarks, &[]), true);
+        state.complete(None, false);
+        assert_eq!(state.input.text, "disco.example/");
+    }
+
+    #[test]
+    fn a_late_completion_never_moves_the_rows_under_a_picked_result() {
+        let mut state = completing_dis(None, true);
+        assert!(state.completion_pending());
+        state.move_selection(3, 1);
+        assert!(!state.completion_pending());
+
+        let bookmarks = [hint("Disco", "https://disco.example/", "")];
+        let mut state = completing_dis(site_completion("dis", &[], &bookmarks, &[]), true);
+        state.move_selection(3, 1);
+        assert!(!state.completion_pending());
+    }
+
+    #[test]
+    fn an_accepted_completion_keeps_its_site_until_the_text_changes() {
+        let history = [visit("Router", "http://router.example/", 5)];
+        let mut state = State::default();
+        state.open("", false);
+        state.input.insert("rou");
+        assert!(state.note_edit());
+        state.complete(site_completion("rou", &[], &[], &history), false);
+        assert!(state.accept_completion());
+        assert_eq!(state.query(), "router.example/");
+        assert_eq!(state.site().unwrap().url, "http://router.example/");
+
+        // The site leads the suggestions in place of retyping its address as https.
+        let found = suggestions(
+            state.query(),
+            &[],
+            &[],
+            &history,
+            state.site(),
+            false,
+            "DuckDuckGo",
+        );
+        assert_eq!(
+            found[0].action,
+            Action::Navigate("http://router.example/".into())
+        );
+        assert!(!found.iter().any(|suggestion| matches!(&suggestion.action,
+            Action::Navigate(url) if url.starts_with("https://router"))));
+
+        state.input.set_selection(14, 15);
+        state.input.insert("");
+        state.note_edit();
+        assert_eq!(state.site(), None);
     }
 
     #[test]

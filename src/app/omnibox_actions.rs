@@ -133,7 +133,7 @@ impl super::AppState {
             self.browser.tabs(),
             &bookmarks,
             &history,
-            self.omnibox.completion(),
+            self.omnibox.site(),
             self.sidebar.collapsed,
             self.settings
                 .search_engine_label(self.settings.search_engine),

@@ -434,3 +434,29 @@ fn tab_still_switches_to_bookmarks_without_a_completion() {
     assert!(crate::app::omnibox_input_key(&mut state, &tab, &mut tx));
     assert_eq!(state.omnibox.scope, omnibox::Scope::Bookmarks);
 }
+
+#[test]
+fn enter_after_accepting_opens_the_completed_site_as_history_has_it() {
+    let mut state = AppState::new(None);
+    state
+        .bookmarks()
+        .add_link(BookmarkId::BAR, "Router", "http://router.example/", 0)
+        .unwrap();
+    state.open_omnibox(omnibox::Mode::New);
+    let mut runtime = rune::Runtime::new(
+        state,
+        crate::ui::view,
+        (960.0, 640.0),
+        rune::Env::new(false, 1.0),
+    );
+    runtime.frame(0.0);
+    for key in [Key::Text("rou".into()), Key::Tab, Key::Enter] {
+        runtime.key(KeyEvent {
+            key,
+            mods: Mods::default(),
+        });
+        runtime.frame(0.0);
+    }
+    // Typed out, "router.example/" would open over https.
+    assert_eq!(active_url(&runtime.state), "http://router.example/");
+}
