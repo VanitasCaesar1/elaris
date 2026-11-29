@@ -885,9 +885,11 @@ mod tests {
 
     #[test]
     fn only_macos_windows_show_glass_through_the_tint() {
-        let mut settings = Settings::default();
-        settings.glass_enabled = true;
-        settings.tint_opacity = 20;
+        let settings = Settings {
+            glass_enabled: true,
+            tint_opacity: 20,
+            ..Settings::default()
+        };
         let mac = cfg!(elaris_ui = "macos");
         assert_eq!(glass(&settings), mac);
         assert_eq!(for_settings(&settings, true).window.a == 1.0, !mac);

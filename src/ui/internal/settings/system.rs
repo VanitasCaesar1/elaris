@@ -8,7 +8,7 @@ use rune_kit::{Button, ButtonVariant};
 
 use crate::app::AppState;
 use crate::ui::components::menu::Dropdown;
-#[cfg(elaris_ui = "macos")]
+#[cfg(any(elaris_ui = "macos", elaris_ui = "linux"))]
 use crate::ui::components::widgets::switch_kit;
 use crate::ui::components::widgets::{actions, row_title, setting};
 use crate::ui::internal::PageContext;
@@ -51,6 +51,7 @@ fn dock_icon(cx: &mut PageContext) -> El {
 fn window_frame(cx: &mut PageContext) -> El {
     use crate::app::LinuxDecorations;
     use elaris_core::settings::WindowDecorations;
+    use rune_kit::Switch;
 
     let select = Dropdown::new("settings-window-frame", "Window frame")
         .options(WindowDecorations::ALL.map(|mode| (mode, mode.label())))
@@ -73,13 +74,29 @@ fn window_frame(cx: &mut PageContext) -> El {
                  Changes apply after a restart."
             .to_owned(),
     };
+    let rune_compositor = Switch::new(cx.state.settings.rune_compositor)
+        .standard()
+        .label("Draw pages in Rune")
+        .hide_label()
+        .on_toggle(|state: &mut AppState| {
+            state.set_rune_compositor(!state.settings.rune_compositor)
+        })
+        .build(&switch_kit(&cx.kit));
     if cx.state.restart_notice {
         restart_notice(cx);
     }
     section(
         "Window",
         cx.theme,
-        [setting(cx, "Window frame", &description, select)],
+        [
+            setting(
+                cx,
+                "Draw pages in Rune",
+                "Use Rune's GPU drawing path instead of a separate Wayland page layer. Applies immediately.",
+                rune_compositor,
+            ),
+            setting(cx, "Window frame", &description, select),
+        ],
     )
 }
 

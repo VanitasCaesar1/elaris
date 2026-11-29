@@ -15,6 +15,8 @@
 //! then tells the engine it has read it. Ladybird paints into a store again only after that.
 
 use std::sync::Arc;
+#[cfg(target_os = "linux")]
+use std::sync::atomic::AtomicBool;
 use std::sync::atomic::{AtomicU64, Ordering};
 #[cfg(target_os = "linux")]
 use std::sync::{Mutex, OnceLock};
@@ -83,8 +85,9 @@ type Wake = Arc<dyn Fn() + Send + Sync>;
 #[derive(Clone)]
 pub(crate) struct GpuSurface {
     native: NativeSurface,
-    /// The newest frame serial Rune's GPU has finished with.
+    /// The newest frame serial the host renderer has finished with.
     #[cfg_attr(not(feature = "ladybird-bridge"), allow(dead_code))]
+    #[cfg(target_os = "macos")]
     completed: Arc<AtomicU64>,
     #[cfg(target_os = "linux")]
     linux: Arc<Linux>,
@@ -94,6 +97,8 @@ pub(crate) struct GpuSurface {
 #[cfg(target_os = "linux")]
 #[derive(Default)]
 struct Linux {
+    /// Frame releases from Rune and Wayland, combined across a live handoff.
+    completion: Arc<Completion>,
     /// Wakes the engine thread when Rune or the compositor has read a frame.
     wake: Mutex<Option<Wake>>,
     /// The subsurface the frames show in under Wayland, made the first time the tab is hosted.
@@ -107,6 +112,90 @@ struct Linux {
     refused: std::sync::atomic::AtomicBool,
     /// Each backing store's buffer as Rune imported it, which it does once per buffer.
     buffers: Mutex<std::collections::HashMap<BufferKey, Arc<DmabufBuffer>>>,
+}
+
+/// Tracks which renderer has finished with each Linux dmabuf frame.
+#[cfg(target_os = "linux")]
+#[derive(Default)]
+pub(super) struct Completion {
+    completed: AtomicU64,
+    rune: AtomicU64,
+    wayland: AtomicU64,
+    last_rune: AtomicU64,
+    last_wayland: AtomicU64,
+    /// The frame shown by both renderers while a layer changes hands.
+    handoff: AtomicU64,
+    hosted: AtomicBool,
+}
+
+#[cfg(target_os = "linux")]
+impl Completion {
+    pub(super) fn completed(&self) -> u64 {
+        self.completed.load(Ordering::Acquire)
+    }
+
+    pub(super) fn rune_submitted(&self, serial: u64) {
+        self.last_rune.fetch_max(serial, Ordering::AcqRel);
+    }
+
+    pub(super) fn wayland_submitted(&self, serial: u64) {
+        self.last_wayland.fetch_max(serial, Ordering::AcqRel);
+    }
+
+    pub(super) fn rune_finished(&self, serial: u64) {
+        self.rune.fetch_max(serial, Ordering::AcqRel);
+        self.advance();
+    }
+
+    pub(super) fn wayland_finished(&self, serial: u64) {
+        self.wayland.fetch_max(serial, Ordering::AcqRel);
+        self.advance();
+    }
+
+    fn set_hosted(&self, hosted: bool) {
+        if self.hosted.load(Ordering::Acquire) == hosted {
+            return;
+        }
+        let handoff = self
+            .last_rune
+            .load(Ordering::Acquire)
+            .max(self.last_wayland.load(Ordering::Acquire));
+        self.handoff.store(handoff, Ordering::Release);
+        self.hosted.store(hosted, Ordering::Release);
+        self.advance();
+    }
+
+    fn advance(&self) {
+        loop {
+            let completed = self.completed.load(Ordering::Acquire);
+            let handoff = self.handoff.load(Ordering::Acquire);
+            let next = if handoff > completed {
+                self.rune
+                    .load(Ordering::Acquire)
+                    .min(self.wayland.load(Ordering::Acquire))
+                    .min(handoff)
+            } else if self.hosted.load(Ordering::Acquire) {
+                self.wayland.load(Ordering::Acquire)
+            } else {
+                self.rune.load(Ordering::Acquire)
+            };
+
+            if next > completed {
+                self.completed.fetch_max(next, Ordering::AcqRel);
+                continue;
+            }
+            if handoff != 0
+                && completed >= handoff
+                && self
+                    .handoff
+                    .compare_exchange(handoff, 0, Ordering::AcqRel, Ordering::Acquire)
+                    .is_ok()
+            {
+                continue;
+            }
+            break;
+        }
+    }
 }
 
 /// A backing store's dmabuf and the size of the frame shown from it.
@@ -124,6 +213,7 @@ impl GpuSurface {
     pub(super) fn new() -> Self {
         Self {
             native: NativeSurface::new(),
+            #[cfg(target_os = "macos")]
             completed: Arc::new(AtomicU64::new(0)),
             #[cfg(target_os = "linux")]
             linux: Arc::default(),
@@ -134,10 +224,17 @@ impl GpuSurface {
         &self.native
     }
 
-    /// The newest frame serial Rune's GPU has finished with.
+    /// The newest frame serial the host renderer has finished with.
     #[cfg_attr(not(feature = "ladybird-bridge"), allow(dead_code))]
     pub(super) fn completed(&self) -> u64 {
-        self.completed.load(Ordering::Acquire)
+        #[cfg(target_os = "macos")]
+        {
+            self.completed.load(Ordering::Acquire)
+        }
+        #[cfg(target_os = "linux")]
+        {
+            self.linux.completion.completed()
+        }
     }
 
     /// Runs `wake` whenever the GPU finishes a frame newer than any it finished before.
@@ -193,6 +290,7 @@ impl GpuSurface {
     pub(super) fn set_hosted(&self, hosted: bool) {
         let page = (hosted && self.can_host()).then(|| self.page()).flatten();
         let handle = page.as_ref().and_then(super::wayland::PageSurface::handle);
+        self.linux.completion.set_hosted(handle.is_some());
         if handle.is_none()
             && let Some(Some(page)) = self.linux.page.get()
         {
@@ -221,7 +319,7 @@ impl GpuSurface {
                         wake();
                     }
                 });
-                super::wayland::PageSurface::new(Arc::clone(&self.completed), wake)
+                super::wayland::PageSurface::new(Arc::clone(&self.linux.completion), wake)
             })
             .clone()
     }
@@ -332,14 +430,15 @@ impl GpuSurface {
                 }
             }
         };
-        let completed = Arc::clone(&self.completed);
+        let completion = Arc::clone(&self.linux.completion);
         let linux = Arc::clone(&self.linux);
+        completion.rune_submitted(serial);
         let read = Dmabuf::new(buffer).on_read(move |result| {
             if let Err(error) = result {
                 // The frame never shows, but the store must still go back to Ladybird.
                 eprintln!("Elaris: a GPU frame could not be shown: {error}");
             }
-            completed.fetch_max(serial, Ordering::AcqRel);
+            completion.rune_finished(serial);
             if let Some(wake) = linux
                 .wake
                 .lock()
@@ -351,6 +450,45 @@ impl GpuSurface {
         });
         self.native.push_dmabuf(read, serial)?;
         Ok(Shown::Rune)
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod completion_tests {
+    use super::Completion;
+
+    #[test]
+    fn switching_from_a_layer_waits_for_both_renderers() {
+        let completion = Completion::default();
+        completion.set_hosted(true);
+        completion.wayland_submitted(7);
+        completion.set_hosted(false);
+        completion.rune_submitted(7);
+        completion.rune_finished(7);
+        assert_eq!(completion.completed(), 0);
+
+        completion.rune_submitted(8);
+        completion.rune_finished(8);
+        assert_eq!(completion.completed(), 0);
+
+        completion.wayland_finished(7);
+        assert_eq!(completion.completed(), 8);
+    }
+
+    #[test]
+    fn switching_to_a_layer_waits_for_its_first_frame_release() {
+        let completion = Completion::default();
+        completion.rune_submitted(4);
+        completion.rune_finished(4);
+        assert_eq!(completion.completed(), 4);
+
+        completion.rune_submitted(5);
+        completion.set_hosted(true);
+        completion.wayland_submitted(5);
+        completion.wayland_finished(5);
+        assert_eq!(completion.completed(), 4);
+        completion.rune_finished(5);
+        assert_eq!(completion.completed(), 5);
     }
 }
 

@@ -161,6 +161,7 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
         SettingsChange::WindowDecorations(value) => {
             ("linux", "decorations", value.config_key().to_owned())
         }
+        SettingsChange::RuneCompositor(value) => ("linux", "rune_compositor", value.to_string()),
         SettingsChange::ShowDockTag(value) => ("macos", "show_dock_tag", value.to_string()),
         SettingsChange::SplitTabMarkers(value) => {
             ("split_view", "show_tab_markers", value.to_string())
@@ -230,6 +231,7 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
         || key == "open_tab_on_startup"
         || key == "horizontal_address_bar_full_width"
         || key == "show_dock_tag"
+        || key == "rune_compositor"
         || key == "show_tab_markers"
     {
         Value::from(value == "true")

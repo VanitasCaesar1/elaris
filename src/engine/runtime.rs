@@ -40,7 +40,7 @@ struct View {
     last_thumbnail: Option<Instant>,
     /// Whether the view belongs to the shared private session.
     private: bool,
-    /// The newest GPU frame serial the bridge was told Rune finished drawing.
+    /// The newest GPU frame serial the bridge was told the host renderer finished using.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     released_serial: u64,
     /// A new frame is waiting for Rune's GPU to finish with a surface.
@@ -842,13 +842,28 @@ fn apply_to_view(view: &mut View, command: ViewCommand, timing: &mut Timing) -> 
         ViewCommand::HostLayer(hosted) if hosted == view.hosted => Ok(()),
         ViewCommand::HostLayer(hosted) => {
             #[cfg(target_os = "macos")]
-            web.set_remote_layer(hosted)?;
-            #[cfg(target_os = "linux")]
-            if let Some(gpu) = &view.surface.gpu {
-                gpu.set_hosted(hosted);
+            {
+                web.set_remote_layer(hosted)?;
+                view.hosted = hosted;
+                Ok(())
             }
-            view.hosted = hosted;
-            Ok(())
+            #[cfg(target_os = "linux")]
+            {
+                if let Some(gpu) = &view.surface.gpu {
+                    gpu.set_hosted(hosted);
+                }
+                view.hosted = hosted;
+                // Re-present the current frame immediately; a static page may not paint again
+                // soon enough to make the renderer switch visible.
+                view.gate.replay_current_frame();
+                let _ = show_frame(view, timing, false)?;
+                Ok(())
+            }
+            #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+            {
+                view.hosted = hosted;
+                Ok(())
+            }
         }
     }
 }

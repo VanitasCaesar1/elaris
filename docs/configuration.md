@@ -32,6 +32,19 @@ url = "https://docs.rs/releases/search?query=%s"
 Custom engines follow the built-in ones in menus, in the order they appear in the file. They show a
 generic search glyph instead of a brand mark.
 
+## Linux page rendering
+
+On Wayland, Elaris normally presents each page in a separate compositor layer. To draw pages through
+Rune's GPU path instead, turn on **Draw pages in Rune** in Settings → Browser setup, or set:
+
+```toml
+[linux]
+rune_compositor = true
+```
+
+The setting takes effect immediately. Rune still imports Ladybird's dmabuf frames, so this can
+help with Wayland layer presentation issues; it does not disable GPU sharing.
+
 ## Keyboard shortcuts
 
 Settings → Keyboard shortcuts lists every action with its keys. Click the keys, then press the new

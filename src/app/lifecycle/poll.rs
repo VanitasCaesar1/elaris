@@ -64,7 +64,8 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let rounded_pages = state.browser.fullscreen_tab().is_none() && state.page_radius() > 0.0;
     let translucent_chrome = crate::ui::theme::window_alpha(&state.settings) < 1.0;
     state.browser.set_hosted_pages_allowed(
-        cfg!(target_os = "macos") || !rounded_pages || !translucent_chrome,
+        cfg!(target_os = "macos")
+            || (!state.settings.rune_compositor && (!rounded_pages || !translucent_chrome)),
     );
     let mut polled = state.browser.poll();
     let mini_changed = super::super::mini::poll(state, tx);
@@ -123,6 +124,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let task_manager_changed = state.poll_task_manager(&mut polled, tx);
     state.poll_memory_saver(tx);
     let bookmarks_changed = state.poll_bookmarks() | state.poll_bookmark_details(&polled, tx);
+    let passport_changed = state.poll_passport(clock, tx);
     let fonts_changed = state.poll_installed_fonts();
     apply_page_updates(state, &mut polled, tx);
     let preview_changed = crate::ui::poll_tab_preview(state, clock, tx)
@@ -142,6 +144,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         || history_page_changed
         || task_manager_changed
         || bookmarks_changed
+        || passport_changed
         || fonts_changed
         || settling
         || link_copy_settled

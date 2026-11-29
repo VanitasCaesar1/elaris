@@ -19,7 +19,6 @@ use std::collections::HashMap;
 use std::ffi::c_void;
 use std::os::fd::{AsFd, OwnedFd};
 use std::ptr::NonNull;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use rune::native_surface::linux::WaylandSurface;
@@ -208,7 +207,7 @@ fn crop([width, height]: [u32; 2], scale: f64, place: Option<(i32, i32)>) -> ([f
 struct Page {
     held: Mutex<Held>,
     /// The newest frame serial the compositor has finished with: every older frame is off screen.
-    completed: Arc<AtomicU64>,
+    completion: Arc<super::gpu::Completion>,
     /// Wakes the engine thread when a frame is done with, or a buffer is made.
     wake: Arc<dyn Fn() + Send + Sync>,
 }
@@ -225,7 +224,9 @@ impl Page {
                 None => held.newest,
             }
         };
-        if self.completed.fetch_max(done, Ordering::AcqRel) < done {
+        let completed = self.completion.completed();
+        self.completion.wayland_finished(done);
+        if self.completion.completed() > completed {
             (self.wake)();
         }
     }
@@ -244,7 +245,7 @@ pub(super) struct PageSurface {
 impl PageSurface {
     /// None until `start` found what it needs.
     pub(super) fn new(
-        completed: Arc<AtomicU64>,
+        completion: Arc<super::gpu::Completion>,
         wake: Arc<dyn Fn() + Send + Sync>,
     ) -> Option<Arc<Self>> {
         let presenter = PRESENTER.get()?.as_ref()?;
@@ -258,7 +259,7 @@ impl PageSurface {
         region.destroy();
         let page = Arc::new(Page {
             held: Mutex::default(),
-            completed,
+            completion,
             wake,
         });
         Some(Arc::new(Self {
@@ -328,6 +329,7 @@ impl PageSurface {
             .unwrap_or_else(PoisonError::into_inner);
         held.buffers.insert(frame.key, frame.serial);
         held.newest = frame.serial;
+        self.page.completion.wayland_submitted(frame.serial);
         let current = Current {
             key: frame.key,
             serial: frame.serial,

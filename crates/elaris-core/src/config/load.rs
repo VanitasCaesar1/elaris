@@ -162,6 +162,9 @@ pub fn parse(contents: &str) -> Result<ConfigLoad, String> {
             ));
         }
     }
+    if let Some(value) = bool_value(&document, "linux", "rune_compositor", &mut issues) {
+        settings.rune_compositor = value;
+    }
     if let Some(value) = bool_value(&document, "macos", "show_dock_tag", &mut issues) {
         settings.show_dock_tag = value;
     }

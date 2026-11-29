@@ -109,6 +109,10 @@ compositor releases its buffer. Ladybird's Compositor paints on the GPU the comp
 on: its main device from the default dmabuf feedback, matched to a Vulkan device by its DRM node
 (`presentation_gpu_linux.cpp`).
 
+Settings → Browser setup → **Draw pages in Rune** switches live to Rune's GPU drawing path instead
+of the Wayland layer. This is useful when the layer path misbehaves; both paths still use dmabuf
+frames, so it does not work around a failure to import them into Rune.
+
 **X11**, and Peek cards anywhere (they scale the page, which a subsurface can't follow): the engine
 caches one Rune `DmabufBuffer` per store and pushes a `Dmabuf` per frame. Rune copies it into a
 texture of its own and calls back when it has read it; until then the bridge holds the store,

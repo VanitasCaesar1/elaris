@@ -152,6 +152,31 @@ fn window_decorations_default_to_auto_and_round_trip() {
 }
 
 #[test]
+fn rune_compositor_defaults_to_layered_pages_and_round_trips() {
+    let directory = std::env::temp_dir().join(format!(
+        "elaris-config-rune-compositor-{}-{}",
+        std::process::id(),
+        NEXT_TEMP_FILE.fetch_add(1, Ordering::Relaxed)
+    ));
+    let path = directory.join("config.toml");
+    assert!(!parse("").unwrap().settings.rune_compositor);
+    for enabled in [true, false] {
+        write_change(&path, &SettingsChange::RuneCompositor(enabled)).unwrap();
+        assert_eq!(
+            parse(&fs::read_to_string(&path).unwrap())
+                .unwrap()
+                .settings
+                .rune_compositor,
+            enabled
+        );
+    }
+    let invalid = parse("[linux]\nrune_compositor = 'yes'").unwrap();
+    assert!(!invalid.settings.rune_compositor);
+    assert_eq!(invalid.issues.len(), 1);
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
 fn dock_tag_defaults_to_visible_and_round_trips() {
     let directory = std::env::temp_dir().join(format!(
         "elaris-config-dock-tag-{}-{}",

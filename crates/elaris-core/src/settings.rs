@@ -323,6 +323,8 @@ pub struct Settings {
     /// The vertical sidebar was last left hidden, so new windows open with it hidden.
     pub sidebar_collapsed: bool,
     pub window_decorations: WindowDecorations,
+    /// Draw Linux page frames in Rune instead of a Wayland layer.
+    pub rune_compositor: bool,
     /// Whether development and alpha builds show their channel tag on the macOS Dock icon.
     pub show_dock_tag: bool,
     pub split_view_limit: usize,
@@ -376,6 +378,7 @@ impl Default for Settings {
             sidebar_width: None,
             sidebar_collapsed: false,
             window_decorations: WindowDecorations::default(),
+            rune_compositor: false,
             show_dock_tag: true,
             split_view_limit: 2,
             split_tab_markers: false,
@@ -557,6 +560,7 @@ pub enum SettingsChange {
     SidebarWidth(u16),
     SidebarCollapsed(bool),
     WindowDecorations(WindowDecorations),
+    RuneCompositor(bool),
     ShowDockTag(bool),
     AccentColor(AccentColor),
     /// The provider's `[search].engine` key.

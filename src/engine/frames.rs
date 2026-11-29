@@ -24,6 +24,8 @@ pub(super) struct FrameGate {
     scale: Option<f64>,
     /// The serial of the frame on show.
     serial: Option<u64>,
+    /// A renderer handoff may replay the current frame before the next layout finishes.
+    allow_stale_once: bool,
 }
 
 // Only the engine thread shows frames, which a build without the bridge lacks.
@@ -37,9 +39,10 @@ impl FrameGate {
     pub(super) fn check(&self, serial: u64, scale: f64) -> Verdict {
         if self.serial == Some(serial) {
             Verdict::Duplicate
-        } else if self
-            .scale
-            .is_some_and(|wanted| (scale - wanted).abs() > SCALE_TOLERANCE)
+        } else if !self.allow_stale_once
+            && self
+                .scale
+                .is_some_and(|wanted| (scale - wanted).abs() > SCALE_TOLERANCE)
         {
             Verdict::Stale
         } else {
@@ -53,9 +56,16 @@ impl FrameGate {
         self.serial = None;
     }
 
+    /// Lets a renderer handoff replay the displayed frame even if a resize is still settling.
+    pub(super) fn replay_current_frame(&mut self) {
+        self.serial = None;
+        self.allow_stale_once = true;
+    }
+
     /// Records the frame as on show.
     pub(super) fn shown(&mut self, serial: u64) {
         self.serial = Some(serial);
+        self.allow_stale_once = false;
     }
 }
 
@@ -87,5 +97,17 @@ mod tests {
         gate.shown(2);
         assert_eq!(gate.check(2, 1.0), Verdict::Duplicate);
         assert_eq!(gate.check(3, 1.0), Verdict::Show { skipped: 0 });
+    }
+
+    #[test]
+    fn renderer_handoff_replays_one_frame_at_the_previous_scale() {
+        let mut gate = FrameGate::default();
+        gate.laid_out_at(2.0);
+        gate.shown(1);
+        gate.replay_current_frame();
+
+        assert_eq!(gate.check(1, 1.0), Verdict::Show { skipped: 0 });
+        gate.shown(1);
+        assert_eq!(gate.check(2, 1.0), Verdict::Stale);
     }
 }
