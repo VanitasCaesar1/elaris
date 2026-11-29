@@ -35,7 +35,7 @@ pub(crate) fn view(
         .child(editor(state, &suggestions, theme));
 
     let bookmarks = state.omnibox.scope == Scope::Bookmarks;
-    let page_radius = state.page_radius();
+    let panel_radius = theme::OMNIBOX_PANEL_RADIUS;
     // Only something worth saying takes a line under the input; the keys speak for themselves.
     let status = match suggestions.len() {
         0 if bookmarks => Some("No matching bookmarks"),
@@ -61,7 +61,7 @@ pub(crate) fn view(
         .key("omnibox-panel")
         .w_full()
         .max_w(theme::OMNIBOX_WIDTH)
-        .radius(page_radius)
+        .radius(panel_radius)
         .continuous_corners()
         .padding(theme::OMNIBOX_PADDING)
         .fill(theme.overlay_panel)
@@ -72,7 +72,7 @@ pub(crate) fn view(
             theme::OMNIBOX_SHADOW_BLUR,
             theme.overlay_shadow,
         )
-        .clip_rounded(page_radius)
+        .clip_rounded(panel_radius)
         .preserve_focus_on_press(true)
         .modal_tx(true, |state: &mut AppState, tx| {
             state.omnibox.close();
