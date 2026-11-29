@@ -2543,6 +2543,13 @@ extern "C" int32_t elaris_ladybird_media_action(ElarisLadybirdView* handle, int3
     return succeed();
 }
 
+extern "C" int32_t elaris_ladybird_set_muted(ElarisLadybirdView* handle, int32_t muted) {
+    if (!handle || !on_owner_thread(handle->bridge))
+        return fail("invalid input view");
+    handle->view->set_page_mute_state(muted ? Web::HTML::MuteState::Muted : Web::HTML::MuteState::Unmuted);
+    return succeed();
+}
+
 extern "C" int32_t elaris_ladybird_find(ElarisLadybirdView* handle, char const* query, uint64_t request_id) {
     if (!handle || !query)
         return fail("view and find query are required");

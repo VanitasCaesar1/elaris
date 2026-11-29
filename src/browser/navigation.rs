@@ -145,6 +145,16 @@ impl Browser {
         self.send(id, ViewCommand::StopLoading);
     }
 
+    /// Mutes the tab's page, or plays its sound again. A sleeping tab gets the state when it wakes.
+    pub(crate) fn toggle_muted(&mut self, id: TabId) {
+        let Some(tab) = self.tab_mut(id).filter(|tab| !tab.is_internal()) else {
+            return;
+        };
+        tab.muted = !tab.muted;
+        let muted = tab.muted;
+        self.send(id, ViewCommand::SetMuted(muted));
+    }
+
     pub(crate) fn traverse_to_step(&mut self, id: TabId, step: i32) {
         self.invalidate_find(id);
         self.send(id, ViewCommand::TraverseToStep(step));

@@ -114,6 +114,8 @@ pub(crate) struct Tab {
     pub(crate) accessibility: crate::page_accessibility::PageAccessibility,
     pub(crate) web_fullscreen: bool,
     pub(crate) playing_audio: bool,
+    /// The user muted the tab. The engine forgets it with the view, so each new view gets it again.
+    pub(crate) muted: bool,
     /// The page's process crashed or ran out of memory; a reload recovers it.
     pub(crate) crash: Option<elaris::ladybird::Crash>,
     /// What the page can be translated into.
@@ -191,6 +193,7 @@ impl Tab {
             accessibility: Default::default(),
             web_fullscreen: false,
             playing_audio: false,
+            muted: false,
             crash: None,
             translation: Default::default(),
             asleep: false,
@@ -240,6 +243,7 @@ impl Tab {
             accessibility: Default::default(),
             web_fullscreen: false,
             playing_audio: false,
+            muted: false,
             crash: None,
             translation: Default::default(),
             asleep: false,

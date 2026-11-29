@@ -422,6 +422,8 @@ typedef enum {
     ELARIS_LADYBIRD_MEDIA_TOGGLE_PICTURE_IN_PICTURE = 3,
 } ElarisLadybirdMediaAction;
 int32_t elaris_ladybird_media_action(ElarisLadybirdView*, int32_t action);
+/* Mutes or unmutes every page of the view, including pages it loads later. */
+int32_t elaris_ladybird_set_muted(ElarisLadybirdView*, int32_t muted);
 /* Searches case-insensitively, highlights all matches, and reports the request ID with the result. */
 int32_t elaris_ladybird_find(ElarisLadybirdView*, const char* query, uint64_t request_id);
 int32_t elaris_ladybird_find_next(ElarisLadybirdView*, uint64_t request_id);

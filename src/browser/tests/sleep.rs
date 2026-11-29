@@ -149,3 +149,28 @@ fn a_tab_with_an_open_popup_stays_awake_until_the_popup_closes() {
     browser.close_tab(popup);
     assert!(!busy(&browser));
 }
+
+#[test]
+fn a_muted_tab_stays_muted_after_it_sleeps_and_wakes() {
+    let (mut browser, fake) = ready();
+    let first = browser.open_tab("example.com").unwrap();
+    let second = browser.open_tab("example.org").unwrap();
+    browser.poll();
+    sent(&fake);
+
+    browser.toggle_muted(second);
+    assert_eq!(sent(&fake), [view(second, ViewCommand::SetMuted(true))]);
+    assert!(browser.sleep_tab(second, true));
+    answer(&mut browser, &fake, second, true);
+    sent(&fake);
+
+    browser.activate_tab(second);
+    browser.poll();
+    assert!(sent(&fake).contains(&view(second, ViewCommand::SetMuted(true))));
+    assert!(browser.tab(second).unwrap().muted);
+
+    browser.toggle_muted(second);
+    assert_eq!(sent(&fake), [view(second, ViewCommand::SetMuted(false))]);
+    assert!(!browser.tab(second).unwrap().muted);
+    assert!(!browser.tab(first).unwrap().muted);
+}
