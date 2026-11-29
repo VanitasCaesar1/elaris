@@ -224,8 +224,8 @@ pub(crate) const SIDEBAR_PEEK_MOTION: SpringPair = SpringPair::new(SIDEBAR_TOGGL
 /// Never narrower than the header, whose buttons must all fit.
 pub(crate) const SIDEBAR_MIN_WIDTH: f32 = HEADER_MIN_WIDTH;
 pub(crate) const SIDEBAR_MAX_WIDTH: f32 = 400.0;
-/// How the sidebar slides away and back: smooth and without bounce.
-pub(crate) const SIDEBAR_TOGGLE: Spring = Spring::new(0.4, 0.0);
+/// How the sidebar slides away and back: quick, smooth and without bounce.
+pub(crate) const SIDEBAR_TOGGLE: Spring = Spring::new(0.25, 0.0);
 /// The header's narrowest: room for the window controls, the sidebar toggle and the navigation
 /// buttons.
 pub(crate) const HEADER_MIN_WIDTH: f32 = 220.0;
