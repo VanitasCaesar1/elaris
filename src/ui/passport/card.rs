@@ -266,14 +266,16 @@ fn hatch_pixels() -> &'static Pixels {
 }
 
 fn stamp_pixels(definition: &StampDefinition) -> &'static Pixels {
-    static STAMPS: OnceLock<Vec<Image>> = OnceLock::new();
+    static STAMPS: OnceLock<Vec<OnceLock<Image>>> = OnceLock::new();
     // Decoded once, on first use; the renderer keeps prefiltered mips for smooth scaling.
-    let images = STAMPS.get_or_init(|| CATALOGUE.iter().map(|stamp| load(stamp.artwork)).collect());
+    let images = STAMPS.get_or_init(|| CATALOGUE.iter().map(|_| OnceLock::new()).collect());
     let index = CATALOGUE
         .iter()
         .position(|stamp| stamp.id == definition.id)
         .expect("stamps come from the catalogue");
-    images[index].pixels()
+    images[index]
+        .get_or_init(|| load(definition.artwork))
+        .pixels()
 }
 
 fn load(bytes: &[u8]) -> Image {

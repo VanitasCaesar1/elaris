@@ -145,14 +145,16 @@ fn share_dialog(cx: &mut PageContext, card: &Card, fresh: &[&'static str]) {
                 .variant(ButtonVariant::Neutral)
                 .disabled(exporting)
                 .on_press(AppState::copy_passport_image)
-                .build(&kit),
+                .build(&kit)
+                .key("passport-copy"),
         )
         .child(
             Button::new("Save Image…")
                 .variant(ButtonVariant::Submit)
                 .disabled(exporting)
                 .on_press_tx(AppState::save_passport_image)
-                .build(&kit),
+                .build(&kit)
+                .key("passport-save"),
         );
     Dialog::new("passport-share-dialog", "Share Passport")
         .open(true)
