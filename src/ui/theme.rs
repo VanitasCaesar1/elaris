@@ -518,6 +518,10 @@ pub(crate) const TOAST_ICON: f32 = 14.0;
 pub(crate) const TOAST_PAD_X: f32 = 14.0;
 pub(crate) const TOAST_SHADOW_Y: f32 = 4.0;
 pub(crate) const TOAST_SHADOW_BLUR: f32 = 14.0;
+
+/// Shadow under the hidden sidebar while it floats over the page.
+pub(crate) const SIDEBAR_PEEK_SHADOW_Y: f32 = 0.0;
+pub(crate) const SIDEBAR_PEEK_SHADOW_BLUR: f32 = 18.0;
 /// How far a toast starts below its place and how much it shrinks, as it rises in and falls out.
 pub(crate) const TOAST_RISE: f32 = 12.0;
 pub(crate) const TOAST_SCALE: f32 = 0.97;

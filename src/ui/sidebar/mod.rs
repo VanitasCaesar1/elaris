@@ -216,7 +216,11 @@ pub(crate) fn peek(
         .clip_soft(0.0)
         // Opaque, so the page under it never shows through a translucent window tint.
         .fill(theme.window.alpha(1.0))
-        .shadow(0.0, 18.0, theme.overlay_shadow)
+        .shadow(
+            theme::SIDEBAR_PEEK_SHADOW_Y,
+            theme::SIDEBAR_PEEK_SHADOW_BLUR,
+            theme.overlay_shadow,
+        )
         .matched("sidebar-surface")
         .matched_motion(theme::SIDEBAR_TOGGLE)
         .transition(if reduced_motion {
