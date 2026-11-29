@@ -302,14 +302,11 @@ const FONT_SEARCH: &str = "settings-font-search";
 
 fn fonts(cx: &mut PageContext) -> El {
     let state = cx.state;
-    let search = text_input(&state.font_search, type_::BODY)
+    let input = text_input(&state.font_search, type_::BODY)
         .key(FONT_SEARCH)
         .single_line()
-        .h(theme::FIELD_HEIGHT)
-        .px(theme::FIELD_PADDING)
-        .radius(theme::FIELD_RADIUS)
-        .continuous_corners()
-        .fill(cx.theme.overlay_control)
+        .grow(1.0)
+        .min_w(0.0)
         .color(cx.theme.text)
         .caret(cx.theme.text, cx.theme.selection)
         .no_focus_ring()
@@ -324,6 +321,15 @@ fn fonts(cx: &mut PageContext) -> El {
                 false
             }
         });
+    let search = row()
+        .h(theme::FIELD_HEIGHT)
+        .min_h(theme::FIELD_HEIGHT)
+        .center_y()
+        .px(theme::FIELD_PADDING)
+        .radius(theme::FIELD_RADIUS)
+        .continuous_corners()
+        .fill(cx.theme.overlay_control)
+        .child(input);
     let font = Dropdown::new("settings-font", "Interface font")
         .options(
             state

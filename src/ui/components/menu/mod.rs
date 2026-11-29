@@ -210,10 +210,13 @@ impl Menu {
         } else {
             0.0
         };
-        let search_height = if self.search.is_some() {
-            theme::FIELD_HEIGHT + theme::MENU_INSET
+        let (rows_height, search_height) = if self.search.is_some() {
+            (
+                rows_height.min(theme::MENU_SEARCH_ROWS * theme::MENU_ROW_HEIGHT),
+                theme::FIELD_HEIGHT + theme::MENU_INSET,
+            )
         } else {
-            0.0
+            (rows_height, 0.0)
         };
         let height = rows_height + header_height + search_height + 2.0 * theme::MENU_INSET;
         let above = (y - theme::MENU_WINDOW_MARGIN).max(0.0);
@@ -312,13 +315,14 @@ pub(crate) fn panel(
             .children(rows),
     );
     let rows = match search {
+        // A searchable list can be long, so it scrolls past a few rows.
         Some(field) => col()
             .items_stretch()
             .shrink()
             .min_h(0.0)
             .gap(theme::MENU_INSET)
             .child(field)
-            .child(rows),
+            .child(rows.max_h(theme::MENU_SEARCH_ROWS * theme::MENU_ROW_HEIGHT)),
         None => rows,
     };
     let (fill, content) = match header {

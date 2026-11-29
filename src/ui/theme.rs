@@ -533,6 +533,8 @@ pub(crate) const MENU_GAP: f32 = 6.0;
 /// Keep point-anchored menus inside Rune's anchored-overlay window margin when choosing a side.
 pub(crate) const MENU_WINDOW_MARGIN: f32 = 8.0;
 pub(crate) const MENU_ROW_HEIGHT: f32 = 28.0;
+/// The rows a menu with a search field shows before it scrolls.
+pub(crate) const MENU_SEARCH_ROWS: f32 = 10.0;
 pub(crate) const MENU_ROW_PADDING: f32 = space::S2 + space::S1 / 2.0;
 pub(crate) const MENU_ICON: f32 = 14.0;
 pub(crate) const MENU_ICON_GAP: f32 = space::S2;
