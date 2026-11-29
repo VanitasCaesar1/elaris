@@ -16,15 +16,6 @@ edition = "2024"
 license = "GPL-3.0-only"
 rust-version = "1.89"
 
-[dependencies]
-base64 = { version = "0.22", optional = true }
-getrandom = { version = "0.3", optional = true }
-keyring = { version = "3", features = ["apple-native", "windows-native", "async-secret-service", "async-io", "crypto-rust"], optional = true }
-open = { version = "5", optional = true }
-sha2 = { version = "0.10", optional = true }
-ureq = { version = "3", features = ["json"], optional = true }
-url = { version = "2", optional = true }
-
 [dependencies.rune]
 git = "https://github.com/elarisbrowser/rune"
 rev = "a8af73a137119c825d0abaf0c8b687e7286b6d5c"
@@ -111,8 +102,6 @@ features = [
 ]
 
 [features]
-# Development only. Alpha releases leave this feature disabled.
-experimental-accounts = ["dep:base64", "dep:getrandom", "dep:keyring", "dep:open", "dep:sha2", "dep:ureq", "dep:url"]
 hot = ["rune/hot"]
 # Shows the Linux window layout on any platform, for previewing it on macOS.
 linux-ui = []

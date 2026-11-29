@@ -2,24 +2,22 @@
 
 //! Elaris Passport: a personal membership card kept on this device, with the stamps it collects.
 //!
-//! A Passport is created on first launch with a random identifier and needs no account, network or
+//! A Passport is created on first launch with a random identifier and needs no network or
 //! personal details. Local data is not a security boundary: Elaris is open source, and someone who
 //! edits their own Passport to show unofficial stamps only changes what their browser shows. So
 //! the model keeps two things apart:
 //!
 //! - **Local stamps** the browser recorded, such as The Orbit at creation. They're never proof of
-//!   anything and never become official account stamps.
+//!   anything and never become official stamps.
 //! - **Entitlements** an Elaris stamp authority signed. Only those that verify count as official,
-//!   and an account service validates them again before trusting them.
+//!   and are validated again by whatever consumes them.
 //!
 //! - [`stamps`]: the catalogue and its artwork.
 //! - [`entitlement`]: the signed entitlement format and its verification.
-//! - [`account`]: what linking a Passport to an account may carry.
 //! - [`card`]: the public face of a Passport, which is all the interface draws or exports.
 //!
-//! See `docs/passport.md` for the security boundary and the future account contract.
+//! See `docs/passport.md` for the security boundary.
 
-pub mod account;
 pub mod card;
 pub mod entitlement;
 pub mod stamps;
@@ -29,7 +27,6 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-pub use account::AccountLink;
 pub use entitlement::{Entitlement, EntitlementError, TrustedKey};
 
 /// The file's format. A newer one is not read, so it is never overwritten with less.
@@ -40,7 +37,7 @@ pub const DEFAULT_NAME: &str = "Explorer";
 pub const NAME_LIMIT: usize = 32;
 
 /// A Passport's identifier: a random version 4 UUID, generated once and kept for good. It's
-/// independent of any account identifier.
+/// independent of anything else.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct PassportId(String);
@@ -151,7 +148,7 @@ pub(crate) mod hex {
 }
 
 /// Where a Passport began. Recorded once and kept, so the original date and what vouches for it
-/// survive linking to an account.
+/// survive any later change.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Origin {
     /// Seconds since the Unix epoch.
@@ -233,8 +230,7 @@ pub struct Appearance {
     pub artwork: Artwork,
 }
 
-/// A stamp the browser recorded itself. Unofficial by nature: proof of nothing, and never carried
-/// to an account.
+/// A stamp the browser recorded itself. Unofficial by nature: proof of nothing.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LocalStamp {
     /// A [`stamps::StampDefinition::id`].
@@ -262,8 +258,6 @@ pub struct Passport {
     /// Signed grants, stored exactly as issued.
     #[serde(default)]
     entitlements: Vec<Entitlement>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    account: Option<AccountLink>,
 }
 
 impl Passport {
@@ -283,7 +277,6 @@ impl Passport {
             stamps: Vec::new(),
             anniversaries: Vec::new(),
             entitlements: Vec::new(),
-            account: None,
         };
         passport.normalize();
         passport
@@ -353,10 +346,6 @@ impl Passport {
 
     pub fn entitlements(&self) -> &[Entitlement] {
         &self.entitlements
-    }
-
-    pub fn account(&self) -> Option<&AccountLink> {
-        self.account.as_ref()
     }
 
     /// Sets the display name; an empty one restores the default. Reports whether it changed.
@@ -505,7 +494,7 @@ fn migrate(mut value: serde_json::Value) -> io::Result<serde_json::Value> {
 }
 
 /// Format 1, from development builds: stamps used hyphenated ids, carried a source and an opaque
-/// entitlement, and the account link named its id `account_id`. Every record becomes a local stamp:
+/// entitlement. Every record becomes a local stamp:
 /// nothing from format 1 was signed, so nothing becomes official.
 fn migrate_from_1(value: &mut serde_json::Value) {
     if let Some(stamps) = value
@@ -519,13 +508,6 @@ fn migrate_from_1(value: &mut serde_json::Value) {
                 *stamp = serde_json::json!({ "id": id.replace('-', "_"), "awarded": awarded });
             }
         }
-    }
-    if let Some(account) = value
-        .get_mut("account")
-        .and_then(serde_json::Value::as_object_mut)
-        && let Some(id) = account.remove("account_id")
-    {
-        account.insert("user_id".into(), id);
     }
 }
 

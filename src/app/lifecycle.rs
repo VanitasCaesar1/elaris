@@ -21,13 +21,6 @@ pub(crate) fn start_workers(state: &mut AppState, waker: rune::Waker) {
     if let Some(storage) = &state.storage {
         storage.set_notify(std::sync::Arc::new(crate::engine::wake_all_windows));
     }
-    #[cfg(feature = "experimental-accounts")]
-    if !state.browser.private {
-        state.account = state
-            .profile_dir
-            .as_deref()
-            .and_then(crate::account::Account::for_profile);
-    }
     // List fonts after the first frame so the picker usually opens with them ready.
     super::fonts::scan();
     #[cfg(feature = "ladybird-bridge")]

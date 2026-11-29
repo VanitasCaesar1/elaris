@@ -289,8 +289,6 @@ fn the_alpha_settings_offer_only_edit_and_share_with_a_stamp_tooltip() {
     assert!(get("passport-edit").is_some());
     assert!(get("passport-share").is_some());
     assert!(get("passport-view").is_none());
-    #[cfg(not(feature = "experimental-accounts"))]
-    assert!(get("settings-account-nav").is_none());
     let tooltip = get("passport-stamp-the_orbit")
         .unwrap()
         .help

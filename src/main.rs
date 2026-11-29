@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-#[cfg(feature = "experimental-accounts")]
-mod account;
 mod app;
 mod browser;
 mod engine;

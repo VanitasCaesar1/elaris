@@ -4,9 +4,9 @@
 //!
 //! Elaris is open source, so local Passport data is not a security boundary: anyone can edit their
 //! own file or build to show any stamp, and that is accepted. What matters is that only official
-//! grants reach an Elaris account. An Elaris stamp authority signs an entitlement with Ed25519,
+//! grants count as official. An Elaris stamp authority signs an entitlement with Ed25519,
 //! bound to one Passport, and the browser checks it against the authority keys it trusts. The
-//! browser never holds a signing key, and the account service validates entitlements again itself.
+//! browser never holds a signing key.
 //!
 //! Format 1 binds an entitlement to the Passport's identifier. Proof of possession (an ownership
 //! key) is added by a later format, when stamp redemption needs it.

@@ -136,7 +136,7 @@ impl AppState {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    #[cfg(any(test, feature = "experimental-accounts"))]
+    #[cfg(test)]
     pub(crate) fn local_passport_id(&self) -> elaris_core::passport::PassportId {
         self.shared_passport().passport.id().clone()
     }

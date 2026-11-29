@@ -67,15 +67,7 @@ a trusted issuer, a known key ID for that issuer, the recipient Passport, and th
 **Deferred: ownership keys.** Format 1 binds an entitlement to the Passport UUID only. When stamp
 redemption is built, a later format adds a Passport ownership public key. Its private half will
 live in the platform credential store (Keychain on macOS, Secret Service on Linux) and will never be
-in `passport.json` or exports. Redemption will use it to prove possession of the Passport. Account
-recovery must not depend on copying that private key between devices: the server reissues
-entitlements to a recovered Passport.
-
-## Future accounts and signed awards
-
-The account feature is excluded from default alpha builds. The browser can create, personalise
-and share a Passport offline. The [account architecture](accounts.md) describes the experimental
-Clerk setup and future authoritative ownership.
+in `passport.json` or exports.
 
 ## Storage and privacy
 

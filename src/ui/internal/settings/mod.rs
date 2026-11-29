@@ -6,8 +6,6 @@
 //! [`CATEGORIES`].
 
 mod about;
-#[cfg(feature = "experimental-accounts")]
-mod account;
 mod appearance;
 mod browsing;
 mod keyboard;
@@ -55,16 +53,6 @@ static CATEGORIES: &[Category] = &[
             icon: &icons::SIDEBAR,
         },
         sections: appearance::sections,
-    },
-    #[cfg(feature = "experimental-accounts")]
-    Category {
-        nav: NavItem {
-            key: "settings-account",
-            title: "Account",
-            short: "Account",
-            icon: &icons::LOCK,
-        },
-        sections: account::sections,
     },
     Category {
         nav: NavItem {

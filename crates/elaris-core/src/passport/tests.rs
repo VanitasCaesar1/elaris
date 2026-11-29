@@ -66,7 +66,6 @@ fn a_new_passport_is_anonymous_and_holds_the_orbit() {
     assert_eq!(passport.local_stamps()[0].id, THE_ORBIT);
     assert_eq!(passport.local_stamps()[0].awarded, 100);
     assert!(passport.entitlements().is_empty());
-    assert!(passport.account().is_none());
     let card = passport.card(&[]);
     assert_eq!(drawn(&passport, &[]), [THE_ORBIT]);
     assert_eq!(card.stamps[0].authenticity, Authenticity::Local);
@@ -152,7 +151,7 @@ fn local_records_of_exclusive_stamps_are_never_official() {
     let edited = Passport::decode(&text.to_string()).unwrap();
     assert_eq!(drawn(&edited, &trust()), [THE_ORBIT]);
     assert_eq!(edited.card(&trust()).designation, "Member");
-    assert!(edited.account_import().entitlements.is_empty());
+    assert!(edited.entitlements().is_empty());
 }
 
 #[test]
@@ -293,8 +292,7 @@ fn format_1_passports_migrate_without_becoming_official() {
         r#"{{"version":1,"id":"{}","display_name":"Ada","created":{{"at":5,"source":"local","app_version":"0.1.0-alpha.2"}},
         "modified":9,"appearance":{{"palette":"nocturne","artwork":"orbit"}},
         "stamps":[{{"id":"first-light","awarded":6,"source":"local"}},
-                  {{"id":"early-supporter","awarded":7,"source":"account","entitlement":{{"key_id":"k","payload":"p","signature":"s"}}}}],
-        "account":{{"account_id":"user_123","linked_at":8}}}}"#,
+                  {{"id":"early-supporter","awarded":7,"source":"account","entitlement":{{"key_id":"k","payload":"p","signature":"s"}}}}]}}"#,
         id.as_str()
     );
     let passport = Passport::decode(&legacy).unwrap();
@@ -302,7 +300,6 @@ fn format_1_passports_migrate_without_becoming_official() {
     assert_eq!(passport.display_name(), "Ada");
     assert_eq!(passport.created().at, 5);
     assert_eq!(passport.appearance().palette, Palette::Nocturne);
-    assert_eq!(passport.account().unwrap().user_id, "user_123");
     let ids: Vec<&str> = passport
         .local_stamps()
         .iter()
@@ -371,14 +368,12 @@ fn the_card_carries_nothing_private() {
     passport.set_display_name("Ada", 2);
     let grant = signed(&passport, "ent-secret-id", "early_supporter", 3);
     passport.add_entitlement(grant.clone(), &trust()).unwrap();
-    passport.link_account("user_clerk_123", 4).unwrap();
 
     let card = passport.card(&trust());
     let shown = format!("{card:?}");
     let signature: String = grant.signature.iter().map(|b| format!("{b:02x}")).collect();
     for secret in [
         passport.id().as_str(),
-        "user_clerk_123",
         "ent-secret-id",
         ISSUER,
         "test-1",
@@ -451,34 +446,6 @@ fn the_collection_reports_every_stamps_state() {
         };
         assert_eq!(actual, expected, "{}", definition.id);
     }
-}
-
-#[test]
-fn linking_carries_preferences_and_entitlements_but_never_local_stamps() {
-    let mut passport = passport(7);
-    passport.set_display_name("Ada", 8);
-    let grant = signed(&passport, "ent-1", "contributor", 9);
-    passport.add_entitlement(grant.clone(), &trust()).unwrap();
-    let (id, created) = (passport.id().clone(), passport.created().clone());
-
-    assert_eq!(passport.link_account("user_a", 50), Ok(true));
-    assert_eq!(passport.link_account("user_a", 60), Ok(false));
-    assert_eq!(
-        passport.link_account("user_b", 70),
-        Err(account::LinkError::AlreadyLinked)
-    );
-    assert_eq!(passport.id(), &id);
-    assert_eq!(passport.created(), &created);
-
-    let import = passport.account_import();
-    assert_eq!(import.passport, id);
-    assert_eq!(import.display_name.as_deref(), Some("Ada"));
-    assert_eq!(import.created, created);
-    assert_eq!(import.entitlements, [grant], "candidates, unchanged");
-    assert!(
-        !format!("{import:?}").contains(THE_ORBIT),
-        "local stamps are never carried"
-    );
 }
 
 #[test]

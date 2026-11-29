@@ -3,7 +3,7 @@
 //! The public face of a Passport: what the card shows and what an exported image contains, and the
 //! collection the expanded view lists.
 //!
-//! The interface draws only a [`Card`], so the identifier, account link and entitlement payloads
+//! The interface draws only a [`Card`], so the identifier and entitlement payloads
 //! can't reach the screen or a shared image. A card shows The Orbit and stamps whose entitlement
 //! verifies; local records of exclusive stamps are kept but never drawn.
 
