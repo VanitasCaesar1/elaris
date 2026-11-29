@@ -31,5 +31,27 @@ class RuntimeLoadedLibraries(unittest.TestCase):
             self.assertIn(Path(lagom, "libavutil-ladybird.so.61"), found)
 
 
+class SystemLibraries(unittest.TestCase):
+    def test_fontconfig_is_left_to_the_system(self):
+        with tempfile.TemporaryDirectory() as root:
+            build, bundle = Path(root, "build"), Path(root, "lib")
+            build.mkdir()
+            for name in ("libfontconfig.so.1", "libfreetype.so.6"):
+                Path(build, name).touch()
+            binary = Path(root, "elaris")
+            binary.touch()
+            needed = {binary: ["libfontconfig.so.1", "libfreetype.so.6"]}
+            originals = packaging._linux_search_directories, packaging._elf_needed
+            packaging._linux_search_directories = lambda: [build]
+            packaging._elf_needed = lambda path: needed.get(path, [])
+            try:
+                copied = packaging._copy_linux_libraries([binary], bundle)
+            finally:
+                packaging._linux_search_directories, packaging._elf_needed = originals
+
+            self.assertEqual(copied, ["libfreetype.so.6"])
+            self.assertFalse(Path(bundle, "libfontconfig.so.1").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

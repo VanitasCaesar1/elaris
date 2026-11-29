@@ -7,7 +7,7 @@ ARG USER_GID=1000
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         build-essential ca-certificates curl git pkg-config python3 \
-        libxkbcommon-dev libxkbcommon-x11-0 libvulkan1 mesa-vulkan-drivers \
+        libxkbcommon-dev libxkbcommon-x11-0 libvulkan1 mesa-vulkan-drivers libfontconfig1 \
         xvfb x11-utils x11vnc openbox novnc websockify \
     && rm -rf /var/lib/apt/lists/*
 

@@ -237,6 +237,13 @@ def _linux_search_directories() -> list[Path]:
 LINUX_RUNTIME_LOADED_LIBRARIES = ("*-ladybird.so.*",)
 
 
+# Libraries left to the system although a build directory has them. Fontconfig reads the system's own configuration in
+# /etc/fonts, which only the system's fontconfig is sure to parse: a bundled one of another version warns about every
+# file it does not understand and may miss the fonts the system set up. Every desktop has it, and the engine uses none of
+# its API newer than the oldest supported distribution.
+LINUX_SYSTEM_LIBRARIES = ("libfontconfig.so.1",)
+
+
 def _runtime_loaded_libraries(search_directories: list[Path]) -> list[Path]:
     """The sonames of the dlopen-loaded libraries, as the build directories hold them."""
     found: dict[str, Path] = {}
@@ -268,6 +275,8 @@ def _copy_linux_libraries(binaries: list[Path], library_directory: Path) -> list
     while pending:
         binary = pending.pop()
         for name in _elf_needed(binary):
+            if name in LINUX_SYSTEM_LIBRARIES:
+                continue
             source = next((directory / name for directory in search_directories if (directory / name).is_file()), None)
             if source is None:
                 continue
