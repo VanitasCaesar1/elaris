@@ -125,13 +125,12 @@ impl Browser {
         if self.tab(id).is_none() {
             return;
         }
-        if self.split.is_none() {
-            if let Some(active) = self.active.filter(|active| *active != id) {
-                self.begin_split(active, 1 - side);
-            } else {
+        if self.displayed_split().is_none() {
+            let Some(partner) = self.split_partner(id) else {
                 self.activate_tab(id);
                 return;
-            }
+            };
+            self.begin_split(partner, usize::from(side == 0));
         }
         if let Some(split) = &mut self.split {
             if side >= split.pane_count && side < self.split_view_limit.min(MAX_PANES) {
@@ -145,6 +144,12 @@ impl Browser {
             }
         }
         self.activate_tab(id);
+    }
+
+    /// The tab a new split pairs with `id`: the page on screen, or the last one used when `id`
+    /// is that page.
+    pub(crate) fn split_partner(&self, id: TabId) -> Option<TabId> {
+        self.recent_tabs().into_iter().find(|tab| *tab != id)
     }
 
     pub(crate) fn add_split_pane(&mut self) -> bool {
@@ -281,6 +286,45 @@ mod tests {
             Some(vec![Some(first), Some(second)])
         );
         assert_eq!(browser.visible_tabs(), [Some(first), Some(second)]);
+    }
+
+    #[test]
+    fn placing_the_page_on_screen_pairs_it_with_the_last_used_tab() {
+        let mut browser = Browser::default();
+        let first = browser.open_tab("one.example").unwrap();
+        let second = browser.open_tab("two.example").unwrap();
+        browser.open_tab("three.example").unwrap();
+        browser.activate_tab(second);
+        browser.activate_tab(first);
+        browser.place_split(first, 1);
+        assert_eq!(browser.visible_tabs(), [Some(second), Some(first)]);
+
+        browser.exit_split(Some(first));
+        browser.place_split(first, 0);
+        assert_eq!(browser.visible_tabs(), [Some(first), Some(second)]);
+    }
+
+    #[test]
+    fn placing_beside_another_page_replaces_a_hidden_split() {
+        let mut browser = Browser::default();
+        let first = browser.open_tab("one.example").unwrap();
+        let second = browser.open_tab("two.example").unwrap();
+        let third = browser.open_tab("three.example").unwrap();
+        let fourth = browser.open_tab("four.example").unwrap();
+        browser.place_split(second, 1);
+        browser.activate_tab(third);
+        browser.place_split(fourth, 1);
+        assert_eq!(browser.visible_tabs(), [Some(third), Some(fourth)]);
+        assert!(browser.tab(first).is_some());
+    }
+
+    #[test]
+    fn a_lone_tab_has_nothing_to_split_with() {
+        let mut browser = Browser::default();
+        let only = browser.open_tab("one.example").unwrap();
+        browser.place_split(only, 1);
+        assert!(browser.split.is_none());
+        assert_eq!(browser.visible_tabs(), [Some(only), None]);
     }
 
     #[test]

@@ -151,6 +151,10 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
             value.config_key().to_owned(),
         ),
         SettingsChange::BookmarksBar(value) => ("appearance", "bookmarks_bar", value.to_string()),
+        SettingsChange::SidebarWidth(value) => ("appearance", "sidebar_width", value.to_string()),
+        SettingsChange::SidebarCollapsed(value) => {
+            ("appearance", "sidebar_collapsed", value.to_string())
+        }
         SettingsChange::PageStyle(value) => {
             ("appearance", "page_style", value.config_key().to_owned())
         }
@@ -229,6 +233,7 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
         || key == "reduce_motion"
         || key == "force_dark"
         || key == "bookmarks_bar"
+        || key == "sidebar_collapsed"
         || key == "compact_tabs"
         || key == "collapsed_toolbar"
         || key == "open_tab_on_startup"
@@ -239,7 +244,7 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
         Value::from(value == "true")
     } else if matches!(
         key,
-        "tint_opacity" | "background_opacity" | "grain" | "max_panes" | "zoom"
+        "tint_opacity" | "background_opacity" | "grain" | "max_panes" | "zoom" | "sidebar_width"
     ) {
         Value::from(
             value

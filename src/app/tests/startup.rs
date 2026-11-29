@@ -89,7 +89,7 @@ fn horizontal_startup_can_leave_the_window_without_tabs() {
 }
 
 #[test]
-fn reduced_motion_centers_the_resized_omnibox_immediately() {
+fn reduced_motion_anchors_the_resized_omnibox_immediately() {
     let mut state = AppState::new(None);
     state.open_omnibox(omnibox::Mode::New);
     let mut runtime = rune::Runtime::new(
@@ -111,6 +111,9 @@ fn reduced_motion_centers_the_resized_omnibox_immediately() {
         .find(|el| el.key.as_deref() == Some("omnibox-panel"))
         .unwrap();
     assert_eq!(panel.rect, panel.target);
-    let [x, y, width, height] = panel.rect;
-    assert_eq!((x + width / 2.0, y + height / 2.0), (480.0, 320.0));
+    let [x, y, width, _] = panel.rect;
+    assert_eq!(
+        (x + width / 2.0, y),
+        (480.0, crate::ui::theme::OMNIBOX_TOP_OFFSET)
+    );
 }

@@ -10,10 +10,6 @@ use crate::ui::TabDragMoveResult;
 use crate::ui::sidebar::hover;
 use crate::ui::theme;
 
-fn dragging_single_page(state: &AppState, id: TabId) -> bool {
-    state.browser.displayed_split().is_none() && state.browser.visible_tabs()[0] == Some(id)
-}
-
 pub(in crate::ui) fn tab_drag_handler(row: El, id: TabId, members: Vec<TabId>) -> El {
     row.on_drag(move |state: &mut AppState, drag, tx| match drag.phase {
         rune::Phase::Down => {
@@ -110,13 +106,8 @@ pub(in crate::ui) fn tab_drag_handler(row: El, id: TabId, members: Vec<TabId>) -
                     // animating the floating card back over the newly opened pane.
                     state.tab_drag.cancel();
                 }
-                if dragging_single_page(state, id) {
-                    state.begin_split_picker(id, side);
-                    tx.focus(crate::ui::viewport::PICKER, false);
-                } else {
-                    state.place_split_tab(id, side);
-                    tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
-                }
+                state.place_split_tab(id, side);
+                tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
             }
             if let Some(drop) = drop
                 && let Err(error) =

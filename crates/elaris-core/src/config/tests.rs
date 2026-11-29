@@ -287,6 +287,28 @@ fn bookmarks_bar_defaults_to_shown_and_round_trips() {
 }
 
 #[test]
+fn sidebar_width_and_collapsed_round_trip() {
+    let directory = std::env::temp_dir().join(format!(
+        "elaris-config-sidebar-{}-{}",
+        std::process::id(),
+        NEXT_TEMP_FILE.fetch_add(1, Ordering::Relaxed)
+    ));
+    let path = directory.join("config.toml");
+    let defaults = parse("").unwrap().settings;
+    assert_eq!(defaults.sidebar_width, None);
+    assert!(!defaults.sidebar_collapsed);
+    write_change(&path, &SettingsChange::SidebarWidth(312)).unwrap();
+    write_change(&path, &SettingsChange::SidebarCollapsed(true)).unwrap();
+    let settings = parse(&fs::read_to_string(&path).unwrap()).unwrap().settings;
+    assert_eq!(settings.sidebar_width, Some(312));
+    assert!(settings.sidebar_collapsed);
+    let invalid = parse("[appearance]\nsidebar_width = -4").unwrap();
+    assert_eq!(invalid.settings.sidebar_width, None);
+    assert_eq!(invalid.issues.len(), 1);
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
 fn new_tab_position_defaults_to_top_and_round_trips() {
     let directory = std::env::temp_dir().join(format!(
         "elaris-config-new-tab-{}-{}",

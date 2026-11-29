@@ -118,7 +118,11 @@ pub(crate) fn drop_side(state: &AppState, id: TabId, point: [f32; 2]) -> Option<
         }
         let side =
             usize::from(point[0] >= x + split::widths(width, ratio)[0] + split::DIVIDER / 2.0);
-        return (panes[side] != Some(id)).then_some(side);
+        return if state.browser.displayed_split().is_some() {
+            (panes[side] != Some(id)).then_some(side)
+        } else {
+            state.browser.split_partner(id).map(|_| side)
+        };
     }
     let side = split::target(
         state.split_rect,

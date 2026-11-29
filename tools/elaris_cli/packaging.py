@@ -231,13 +231,39 @@ def _linux_search_directories() -> list[Path]:
     return [directory for directory in directories if directory.is_dir()]
 
 
+# Libraries the engine loads with dlopen rather than links, which no binary names as NEEDED: Ladybird's bundled FFmpeg
+# (libavcodec-ladybird, libswresample-ladybird and the libavutil-ladybird they link). Without them every page process
+# exits at startup and is restarted, so no page ever loads.
+LINUX_RUNTIME_LOADED_LIBRARIES = ("*-ladybird.so.*",)
+
+
+def _runtime_loaded_libraries(search_directories: list[Path]) -> list[Path]:
+    """The sonames of the dlopen-loaded libraries, as the build directories hold them."""
+    found: dict[str, Path] = {}
+    for directory in search_directories:
+        for pattern in LINUX_RUNTIME_LOADED_LIBRARIES:
+            for path in directory.glob(pattern):
+                soname = re.match(r".*?\.so\.\d+", path.name)
+                if soname and soname.group(0) == path.name:
+                    found.setdefault(path.name, path)
+    return list(found.values())
+
+
 def _copy_linux_libraries(binaries: list[Path], library_directory: Path) -> list[str]:
-    """Copy each library the binaries need that a build directory has, transitively. Libraries the system provides
-    (the C library, libstdc++, the graphics stack) are left to the system."""
+    """Copy each library the binaries need that a build directory has, transitively, along with the libraries the
+    engine loads at runtime. Libraries the system provides (the C library, libstdc++, the graphics stack) are left to
+    the system."""
     search_directories = _linux_search_directories()
     library_directory.mkdir(parents=True, exist_ok=True)
     copied: list[str] = []
     pending = list(binaries)
+    for source in _runtime_loaded_libraries(search_directories):
+        destination = library_directory / source.name
+        if not destination.exists():
+            shutil.copyfile(source.resolve(), destination)
+            shutil.copymode(source.resolve(), destination)
+            copied.append(source.name)
+        pending.append(destination)
     seen = {binary.resolve() for binary in pending}
     while pending:
         binary = pending.pop()

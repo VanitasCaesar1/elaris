@@ -753,3 +753,34 @@ fn a_floating_toolbar_reserves_the_native_traffic_light_slot() {
     let toggle = element_rect(&runtime, "toggle-sidebar").expect("the sidebar toggle");
     assert!(toggle[0] >= controls[0] + controls[2] + crate::ui::theme::NAV_GAP);
 }
+
+#[test]
+fn new_windows_open_the_sidebar_as_it_was_last_left() {
+    use rune::{Env, Runtime};
+
+    let state = AppState::new(Some("one.example"));
+    let mut runtime = Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::new(false, 1.0));
+    runtime.frame(0.0);
+    let handle = runtime
+        .elements()
+        .into_iter()
+        .find(|element| element.key.as_deref() == Some("sidebar-resize"))
+        .unwrap()
+        .rect;
+    let (x, y) = (handle[0] + handle[2] / 2.0, handle[1] + handle[3] / 2.0);
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.frame(0.0);
+    runtime.pointer_move(x + 40.0, y);
+    runtime.frame(1.0 / 60.0);
+    runtime.pointer_up(x + 40.0, y);
+    runtime.frame(2.0 / 60.0);
+    runtime.update(crate::ui::toggle_sidebar);
+
+    let settings = &runtime.state.settings;
+    assert_eq!(settings.sidebar_width, Some(300));
+    assert!(settings.sidebar_collapsed);
+    let sidebar = crate::ui::SidebarState::remembered(settings);
+    assert_eq!(sidebar.width, 300.0);
+    assert!(sidebar.collapsed);
+}

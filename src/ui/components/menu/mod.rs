@@ -18,8 +18,11 @@
 mod dropdown;
 mod highlight;
 mod item;
+mod native;
 mod popover;
 mod surface;
+
+use std::rc::Rc;
 
 use rune::tok::type_;
 use rune::{Align, El, PointerPress, Side, Stagger, Vec2, col, el, row, text};
@@ -31,6 +34,7 @@ use crate::ui::theme::{self, Theme};
 pub(crate) use dropdown::Dropdown;
 pub(crate) use highlight::poll as poll_highlight;
 pub(crate) use item::MenuItem;
+pub(crate) use native::{enabled as native_menus, present as present_native};
 pub(crate) use popover::Popover;
 use surface::Anchored;
 #[cfg(not(elaris_ui = "macos"))]
@@ -40,6 +44,9 @@ pub(crate) use surface::{dismissal, reveal, surface};
 /// Applies a stored handler to a row or panel. Keeps the state type out of [`Menu`] and
 /// [`MenuItem`], which take closures over any state.
 pub(crate) type Apply = Box<dyn FnOnce(El) -> El>;
+
+/// Closes a menu, as pressing outside it or choosing a row does.
+type Close = Rc<dyn Fn(&mut AppState)>;
 
 pub(crate) struct Menu {
     key: String,
@@ -55,6 +62,9 @@ pub(crate) struct Menu {
     min_width: f32,
     /// The scrim behind an open menu, and the Escape handler for its panel.
     dismiss: Option<(El, Apply)>,
+    close: Option<Close>,
+    /// Whether the platform draws the menu where it has one. See [`Menu::native`].
+    native: bool,
     /// The band above the rows, and what leads the rows inside the body card below it.
     header: Option<(El, El)>,
     /// A field above the rows that stays put while they scroll, such as a search field.
@@ -98,6 +108,8 @@ impl Menu {
             align: Align::Start,
             min_width: theme::MENU_MIN_WIDTH,
             dismiss: None,
+            close: None,
+            native: false,
             header: None,
             search: None,
         }
@@ -164,13 +176,27 @@ impl Menu {
     }
 
     /// Pressing outside the menu, or pressing Escape while it has focus, calls `close`.
-    pub(crate) fn on_close<S: 'static>(mut self, close: impl Fn(&mut S) + Clone + 'static) -> Self {
-        self.dismiss = Some(dismissal(&self.key, close));
+    pub(crate) fn on_close(mut self, close: impl Fn(&mut AppState) + Clone + 'static) -> Self {
+        self.dismiss = Some(dismissal(&self.key, close.clone()));
+        self.close = Some(Rc::new(close));
+        self
+    }
+
+    /// Lets the platform draw this menu, when it opens at a point and the platform has menus of
+    /// its own. Give it `on_close`, which the platform menu runs when it is dismissed.
+    pub(crate) fn native(mut self) -> Self {
+        self.native = true;
         self
     }
 
     /// Adds the menu to `layer` when open and returns the trigger in its place.
     pub(crate) fn build(mut self, state: &AppState, theme: &Theme, layer: &mut Vec<El>) -> El {
+        if let (true, true, Some(at)) = (self.native, native::enabled(), self.at) {
+            if self.open {
+                native::request(&self.entries, at, self.close.take());
+            }
+            return self.trigger.take().unwrap_or_else(el);
+        }
         if let (Some((_, y)), Some(window_height)) = (self.at, self.window_height) {
             self.side = self.point_side(y, window_height);
         }

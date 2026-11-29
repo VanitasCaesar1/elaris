@@ -454,6 +454,11 @@ impl WebView {
         status_result(unsafe { elaris_ladybird_media_action(self.raw.as_ptr(), action as i32) })
     }
 
+    pub fn set_muted(&mut self, muted: bool) -> Result<(), String> {
+        // SAFETY: The view lives on the calling engine thread.
+        status_result(unsafe { elaris_ladybird_set_muted(self.raw.as_ptr(), muted.into()) })
+    }
+
     pub fn mouse_event(&mut self, event: MouseEvent) -> Result<(), String> {
         let raw = RawMouseEvent {
             kind: event.kind as i32,

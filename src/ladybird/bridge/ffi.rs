@@ -195,6 +195,7 @@ unsafe extern "C" {
         new_tab: i32,
     ) -> i32;
     pub(super) fn elaris_ladybird_media_action(view: *mut RawView, action: i32) -> i32;
+    pub(super) fn elaris_ladybird_set_muted(view: *mut RawView, muted: i32) -> i32;
     pub(super) fn elaris_ladybird_find(
         view: *mut RawView,
         query: *const c_char,

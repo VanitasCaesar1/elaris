@@ -3,8 +3,11 @@
 //! Page frames shown in a Wayland subsurface, as Ladybird's own Linux UI shows them
 //! (`UI/Qt/WaylandPageSurface.cpp`): each frame's dmabuf, the backing store Ladybird's Compositor
 //! painted it into, is attached to a `wl_surface` of the tab's, which Rune puts under its window
-//! (`NativeSurface::set_wayland_surface`). The desktop's compositor shows each frame as it is
-//! committed, or scans it out, with no copy and no frame of the window's.
+//! (`NativeSurface::set_wayland_surface`). Each frame fills its place from the top-left corner: a
+//! frame drawn for an older size loses its edge where it is too big and stretches where it is too
+//! small, until the next one comes, so a growing window never shows a strip. The desktop's
+//! compositor shows each frame as it is committed, or scans it out, with no copy and no frame of
+//! the window's.
 //!
 //! The surfaces live on the windows' own display connection, in a queue of their own that a
 //! thread dispatches. A backing store's buffer is made once, asynchronously, so that a dmabuf the
@@ -53,6 +56,18 @@ struct Presenter {
 }
 
 static PRESENTER: OnceLock<Option<Presenter>> = OnceLock::new();
+
+/// The windows' chrome colour while it is opaque, which Rune fills each window with under its
+/// pages (`WaylandSurface::backdrop`): where a page leaves its place uncovered, as while Hyprland
+/// animates the window's size, the chrome shows instead of the desktop. Every window has the same
+/// appearance, so one colour serves them all.
+static BACKDROP: Mutex<Option<rune::Color>> = Mutex::new(None);
+
+/// Records the chrome's colour. The view calls it as it builds, because only the view knows the
+/// system's appearance. Translucent chrome gets no backdrop, which would hide what shows through.
+pub(crate) fn note_chrome(color: rune::Color) {
+    *BACKDROP.lock().unwrap_or_else(PoisonError::into_inner) = (color.a >= 1.0).then_some(color);
+}
 
 /// Whether Elaris runs under Wayland, as winit decides it: with a compositor to connect to.
 pub(crate) fn session() -> bool {
@@ -159,6 +174,34 @@ struct Held {
     buffers: HashMap<BufferKey, u64>,
     /// The newest frame attached.
     newest: u64,
+    /// The buffer attached last, while the surface shows it.
+    current: Option<Current>,
+    /// The size of the page's place, in the window's logical pixels, once Rune has placed it.
+    place: Option<(i32, i32)>,
+}
+
+/// The buffer on screen, and how its frame lies in it.
+struct Current {
+    key: BufferKey,
+    serial: u64,
+    buffer: WlBuffer,
+    size: [u32; 2],
+    scale: f64,
+}
+
+/// The part of a `size` frame at `scale` that shows in a place: the source rectangle's size in
+/// buffer pixels, and the size it shows at, in logical pixels. The frame fills the place: cut
+/// where it is bigger, stretched where it is smaller, until the page paints at the new size.
+fn crop([width, height]: [u32; 2], scale: f64, place: Option<(i32, i32)>) -> ([f64; 2], [i32; 2]) {
+    let scale = scale.max(f64::EPSILON);
+    let fit = |pixels: u32, room: Option<i32>| {
+        let logical = ((f64::from(pixels) / scale).round() as i32).max(1);
+        let shown = room.map_or(logical, |room| room.max(1));
+        ((f64::from(shown) * scale).min(f64::from(pixels)), shown)
+    };
+    let (source_width, shown_width) = fit(width, place.map(|(w, _)| w));
+    let (source_height, shown_height) = fit(height, place.map(|(_, h)| h));
+    ([source_width, source_height], [shown_width, shown_height])
 }
 
 /// What the page's buffers report to: shared by the surface and the buffers' events.
@@ -234,9 +277,16 @@ impl PageSurface {
         }
         let pointer = NonNull::new(self.surface.id().as_ptr().cast::<c_void>())?;
         let keep: Arc<dyn std::any::Any + Send + Sync> = self.clone();
+        let this = Arc::downgrade(self);
         // SAFETY: the pointer is this surface's live `wl_surface` proxy, on the windows'
         // connection, and `keep` keeps it alive.
-        let handle = unsafe { WaylandSurface::new(pointer, keep) };
+        let handle = unsafe { WaylandSurface::new(pointer, keep) }
+            .on_resize(move |width, height| {
+                if let Some(this) = this.upgrade() {
+                    this.resize((width, height));
+                }
+            })
+            .backdrop(|| *BACKDROP.lock().unwrap_or_else(PoisonError::into_inner));
         Some(self.shown.get_or_init(|| handle).clone())
     }
 
@@ -270,26 +320,25 @@ impl PageSurface {
             Made::Failed => return Presented::Failed,
             Made::Ready(wl_buffer) => wl_buffer,
         };
-        {
-            let mut held = self
-                .page
-                .held
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            held.buffers.insert(frame.key, frame.serial);
-            held.newest = frame.serial;
-        }
-        let (width, height) = (frame.width as i32, frame.height as i32);
-        let logical = |pixels: u32| {
-            ((f64::from(pixels) / frame.scale.max(f64::EPSILON)).round() as i32).max(1)
+        // Held until the commit, so `resize` can't commit this surface halfway through.
+        let mut held = self
+            .page
+            .held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        held.buffers.insert(frame.key, frame.serial);
+        held.newest = frame.serial;
+        let current = Current {
+            key: frame.key,
+            serial: frame.serial,
+            buffer: wl_buffer.clone(),
+            size: [frame.width, frame.height],
+            scale: frame.scale,
         };
-        self.surface.attach(Some(wl_buffer), 0, 0);
-        self.surface.damage_buffer(0, 0, width, height);
-        self.viewport
-            .set_source(0.0, 0.0, f64::from(frame.width), f64::from(frame.height));
-        self.viewport
-            .set_destination(logical(frame.width), logical(frame.height));
+        self.show(&current, held.place);
+        held.current = Some(current);
         self.surface.commit();
+        drop(held);
         drop(made);
         if presenter.conn.flush().is_err() {
             return Presented::Failed;
@@ -299,22 +348,65 @@ impl PageSurface {
 
     /// Shows nothing, so the compositor lets go of the buffer on show: the frames go to Rune now.
     pub(super) fn detach(&self) {
+        let mut held = self
+            .page
+            .held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        held.current = None;
         self.surface.attach(None, 0, 0);
         self.surface.commit();
+        drop(held);
         if let Some(presenter) = PRESENTER.get().and_then(Option::as_ref) {
             let _ = presenter.conn.flush();
         }
     }
 
-    /// Lets go of the buffers the compositor no longer holds.
+    /// Attaches `current` and cuts it to `place`, for the caller to commit.
+    fn show(&self, current: &Current, place: Option<(i32, i32)>) {
+        let ([source_width, source_height], [width, height]) =
+            crop(current.size, current.scale, place);
+        self.surface.attach(Some(&current.buffer), 0, 0);
+        self.surface
+            .damage_buffer(0, 0, current.size[0] as i32, current.size[1] as i32);
+        self.viewport
+            .set_source(0.0, 0.0, source_width, source_height);
+        self.viewport.set_destination(width, height);
+    }
+
+    /// Cuts the frame on screen to the page's new place and commits it, for Rune's window commit
+    /// to apply (`WaylandSurface::on_resize`). Hyprland applies a viewport only together with a
+    /// buffer, so this attaches the frame again. Rune unmaps a page it stops showing, so a page
+    /// shown again gets its last frame back here, instead of nothing until the next paint.
+    fn resize(&self, place: (i32, i32)) {
+        let mut held = self
+            .page
+            .held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        held.place = Some(place);
+        if let Some(current) = held.current.take() {
+            self.show(&current, Some(place));
+            held.buffers.entry(current.key).or_insert(current.serial);
+            held.current = Some(current);
+        }
+        self.surface.commit();
+        drop(held);
+        if let Some(presenter) = PRESENTER.get().and_then(Option::as_ref) {
+            let _ = presenter.conn.flush();
+        }
+    }
+
+    /// Lets go of the buffers the compositor no longer holds, but the last one shown.
     fn forget_unheld(&self, buffers: &mut HashMap<BufferKey, Arc<Buffer>>) {
         let held = self
             .page
             .held
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
+        let current = held.current.as_ref().map(|current| current.key);
         buffers.retain(|key, buffer| {
-            let keep = held.buffers.contains_key(key);
+            let keep = held.buffers.contains_key(key) || current == Some(*key);
             if !keep
                 && let Made::Ready(wl_buffer) =
                     &*buffer.made.lock().unwrap_or_else(PoisonError::into_inner)
@@ -462,5 +554,34 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::crop;
+
+    #[test]
+    fn frames_fill_their_place() {
+        // A frame wider than its place loses its right edge, inside the buffer.
+        assert_eq!(
+            crop([1600, 900], 2.0, Some((600, 450))),
+            ([1200.0, 900.0], [600, 450])
+        );
+        // A frame smaller than its place stretches over it, so no gap shows.
+        assert_eq!(
+            crop([1000, 900], 2.0, Some((800, 600))),
+            ([1000.0, 900.0], [800, 600])
+        );
+        // Each side on its own: cut across, stretched down.
+        assert_eq!(
+            crop([1600, 900], 2.0, Some((600, 600))),
+            ([1200.0, 900.0], [600, 600])
+        );
+        // At a fractional scale the source never runs past the buffer.
+        let ([width, _], _) = crop([1001, 10], 1.25, Some((2000, 10)));
+        assert!(width <= 1001.0);
+        // Before Rune places the page, the whole frame shows.
+        assert_eq!(crop([800, 600], 1.0, None), ([800.0, 600.0], [800, 600]));
     }
 }

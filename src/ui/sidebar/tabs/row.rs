@@ -5,7 +5,7 @@
 use rune::{El, Spring, el};
 
 use super::drag_handler::tab_drag_handler;
-use super::icon::{dim_if_asleep, tab_icon};
+use super::icon::{dim_if_asleep, tab_icon, with_audio};
 use super::split::{self, TabRowStyle, members as split_group_members};
 use crate::app::AppState;
 use crate::tab::{Tab, TabId, TabSection};
@@ -21,6 +21,13 @@ pub(in crate::ui) fn activate_pressed(state: &mut AppState, id: TabId, tx: &mut 
     tx.instant();
     tx.color_motion(theme::SELECTION_MOTION);
     state.press_tab(id, tx);
+}
+
+/// Closes the tab. The commit is instant, as a pressed tab's is: the neighbour that takes over
+/// would otherwise wait for its pane's entrance, and its page would show black meanwhile.
+pub(in crate::ui) fn close_pressed(state: &mut AppState, id: TabId, tx: &mut rune::Tx) {
+    tx.instant();
+    state.close(id);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -53,7 +60,7 @@ pub(super) fn favourite_tile(
         )
         .position_in_set(index + 1, count)
         .on_press_tx(move |state: &mut AppState, tx| activate_pressed(state, id, tx))
-        .on_middle_press(move |state: &mut AppState, _| state.close(id))
+        .on_middle_press(move |state: &mut AppState, tx| close_pressed(state, id, tx))
         .on_secondary_press(move |state: &mut AppState, press, _| {
             state.open_context_menu(Some(id), press);
         })
@@ -102,7 +109,12 @@ pub(super) fn tab_row(
     let label = tab.label();
     let hidden = state.tab_drag.is_hidden(id);
     let color = if active { theme.text } else { theme.text_muted };
-    let leading = tab_icon(state, tab, active, theme::ICON, theme);
+    let leading = with_audio(
+        tab_icon(state, tab, active, theme::ICON, theme),
+        tab,
+        active,
+        theme,
+    );
     let close = icon_button_style(
         &format!("close-{}", id.raw()),
         "Close tab",
@@ -111,7 +123,7 @@ pub(super) fn tab_row(
         theme,
     )
     .hover(theme.hover)
-    .on_press(move |state: &mut AppState| state.close(id));
+    .on_press_tx(move |state: &mut AppState, tx| close_pressed(state, id, tx));
     let close = if active {
         close
     } else {
@@ -123,7 +135,7 @@ pub(super) fn tab_row(
         .position_in_set(index + 1, count);
     row = row
         .on_press_tx(move |state: &mut AppState, tx| activate_pressed(state, id, tx))
-        .on_middle_press(move |state: &mut AppState, _| state.close(id))
+        .on_middle_press(move |state: &mut AppState, tx| close_pressed(state, id, tx))
         .on_secondary_press(move |state: &mut AppState, press, _| {
             state.open_context_menu(Some(id), press);
         });
