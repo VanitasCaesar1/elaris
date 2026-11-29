@@ -2,6 +2,7 @@
 
 //! The shared omnibox editor and results, hosted by the active tab layout.
 
+use crate::ui::components::frosted::Frosted;
 use crate::ui::components::menu::{Menu, MenuItem};
 use rune::tok::type_;
 use rune::{Cx, El, ScrollSpec, Transition, Tx, col, el, icon, row, text, text_input};
@@ -66,8 +67,7 @@ pub(crate) fn view(
         .max_w(theme::OMNIBOX_WIDTH)
         .radius(theme::OMNIBOX_RADIUS)
         .continuous_corners()
-        .backdrop_blur(theme::OMNIBOX_BACKDROP_BLUR)
-        .fill(theme.overlay_glass)
+        .frosted(theme.overlay_glass, theme::OMNIBOX_BACKDROP_BLUR)
         .border(theme::OMNIBOX_BORDER_WIDTH, theme.overlay_border)
         .shadow(
             theme::OMNIBOX_SHADOW_Y,
@@ -336,8 +336,7 @@ pub(in crate::ui) fn address_bar(
                     .padding(theme::ROW_PADDING)
                     .radius(theme::FIELD_RADIUS)
                     .continuous_corners()
-                    .backdrop_blur(theme::OMNIBOX_BACKDROP_BLUR)
-                    .fill(theme.overlay_glass)
+                    .frosted(theme.overlay_glass, theme::OMNIBOX_BACKDROP_BLUR)
                     .border(theme::OMNIBOX_BORDER_WIDTH, theme.overlay_border)
                     .shadow(
                         theme::OMNIBOX_SHADOW_Y,

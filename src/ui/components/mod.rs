@@ -5,6 +5,7 @@
 
 pub(crate) mod animated_icon;
 pub(crate) mod controls;
+pub(crate) mod frosted;
 pub(crate) mod grain;
 pub(crate) mod hover_highlight;
 pub(crate) mod menu;
