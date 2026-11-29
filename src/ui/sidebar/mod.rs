@@ -218,7 +218,10 @@ pub(crate) fn peek(
         .radius(theme::SIDEBAR_PEEK_RADIUS)
         .continuous_corners()
         .clip_rounded(theme::SIDEBAR_PEEK_RADIUS)
+        // Opaque without glass, so the page never shows through a translucent window tint.
+        .fill(theme.window.alpha(1.0))
         .frosted(
+            state.settings.glass_enabled,
             theme.window.alpha(theme::SIDEBAR_PEEK_TINT_ALPHA),
             theme::SIDEBAR_PEEK_BLUR,
         )
