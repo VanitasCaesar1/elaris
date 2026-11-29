@@ -108,6 +108,9 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     refresh_find_after_navigation(state, &polled);
     state.persist_session_if_changed();
     let (history_page_changed, history_changed) = poll_history(state, &polled, tx);
+    if history_changed {
+        state.complete_pending_omnibox();
+    }
     state.note_tab_memory(&polled);
     let task_manager_changed = state.poll_task_manager(&mut polled, tx);
     state.poll_memory_saver(tx);

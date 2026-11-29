@@ -44,6 +44,10 @@ pub(crate) fn view(
             .as_deref()
             .unwrap_or("⇥  Bookmarks     Esc  Close"),
         _ if bookmarks => "↑↓  Navigate     ↵  Open     ⇥  Search     Esc  Close",
+        // Tab accepts a completion rather than switching to bookmarks.
+        _ if state.omnibox.completion().is_some() => {
+            "↑↓  Navigate     ↵  Open     ⇥  Complete     Esc  Close"
+        }
         1 if state.omnibox.armed() => "↵  Open     ⇥  Bookmarks     Esc  Close",
         _ => "↑↓  Navigate     ↵  Open     ⇥  Bookmarks     Esc  Close",
     };
@@ -183,6 +187,7 @@ fn editor(state: &AppState, suggestions: &[Suggestion], theme: &Theme) -> El {
             tx.instant();
             state.omnibox.selected = 0;
             state.omnibox.selection_moved = false;
+            state.omnibox_edited();
             state.request_history_search();
         })
         .on_input_key(app::omnibox_input_key)

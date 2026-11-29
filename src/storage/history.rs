@@ -106,6 +106,17 @@ impl HistoryHandle {
             .collect()
     }
 
+    /// Whether the worker has answered `query` itself, so `search` holds its own results rather
+    /// than an earlier query's narrowed to it.
+    pub(crate) fn has_search(&self, query: &str) -> bool {
+        self.shared
+            .snapshot
+            .read()
+            .expect("history snapshot lock poisoned")
+            .searches
+            .contains_key(query.trim())
+    }
+
     pub(crate) fn revision(&self) -> u64 {
         self.shared
             .snapshot
