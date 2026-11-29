@@ -222,6 +222,7 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
         || key == "open_tab_on_startup"
         || key == "horizontal_address_bar_full_width"
         || key == "show_dock_tag"
+        || key == "show_tab_markers"
     {
         Value::from(value == "true")
     } else if matches!(key, "tint_opacity" | "grain" | "max_panes" | "zoom") {
