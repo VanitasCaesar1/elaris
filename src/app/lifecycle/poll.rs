@@ -124,6 +124,10 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let task_manager_changed = state.poll_task_manager(&mut polled, tx);
     state.poll_memory_saver(tx);
     let bookmarks_changed = state.poll_bookmarks() | state.poll_bookmark_details(&polled, tx);
+    let account_changed = state.account.as_ref().is_some_and(|account| {
+        let revision = account.view().revision;
+        std::mem::replace(&mut state.account_revision, revision) != revision
+    });
     let passport_changed = state.poll_passport(clock, tx);
     let fonts_changed = state.poll_installed_fonts();
     apply_page_updates(state, &mut polled, tx);
@@ -145,6 +149,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         || task_manager_changed
         || bookmarks_changed
         || passport_changed
+        || account_changed
         || fonts_changed
         || settling
         || link_copy_settled

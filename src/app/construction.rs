@@ -198,7 +198,6 @@ impl AppState {
             merged_away: false,
             mini: false,
             mini_start: None,
-            #[cfg(feature = "ladybird-bridge")]
             profile_dir: _profile_dir,
             config_file,
             default_download_directory,
@@ -222,6 +221,8 @@ impl AppState {
             translate_menu: None,
             bookmarks: Default::default(),
             passport: Default::default(),
+            account: None,
+            account_revision: 0,
             zoom_chip: None,
             toasts: Default::default(),
             navigation_menu: None,
@@ -282,6 +283,7 @@ impl AppState {
     pub(crate) fn make_private(&mut self) {
         debug_assert!(self.browser.tabs().is_empty());
         self.browser.private = true;
+        self.account = None;
         mark_private_window(self.window_id);
     }
 

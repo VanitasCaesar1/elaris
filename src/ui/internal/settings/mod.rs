@@ -6,6 +6,7 @@
 //! [`CATEGORIES`].
 
 mod about;
+mod account;
 mod appearance;
 mod browsing;
 mod keyboard;
@@ -44,7 +45,7 @@ struct Category {
     sections: fn(&mut PageContext) -> Vec<El>,
 }
 
-static CATEGORIES: [Category; 6] = [
+static CATEGORIES: [Category; 7] = [
     Category {
         nav: NavItem {
             key: "settings-look",
@@ -53,6 +54,15 @@ static CATEGORIES: [Category; 6] = [
             icon: &icons::SIDEBAR,
         },
         sections: appearance::sections,
+    },
+    Category {
+        nav: NavItem {
+            key: "settings-account",
+            title: "Account",
+            short: "Account",
+            icon: &icons::LOCK,
+        },
+        sections: account::sections,
     },
     Category {
         nav: NavItem {

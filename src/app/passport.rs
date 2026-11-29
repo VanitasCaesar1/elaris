@@ -138,15 +138,39 @@ impl AppState {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    pub(crate) fn local_passport_id(&self) -> elaris_core::passport::PassportId {
+        self.shared_passport().passport.id().clone()
+    }
+
+    fn passport_for_display(&self) -> Passport {
+        let mut passport = self.shared_passport().passport.clone();
+        if !self.browser.private
+            && let Some(account) = &self.account
+        {
+            let view = account.view();
+            if view
+                .profile
+                .as_ref()
+                .and_then(|profile| profile.passport_id.as_deref())
+                == Some(passport.id().as_str())
+            {
+                for entitlement in view.entitlements {
+                    let _ = passport.add_entitlement(entitlement, PRODUCTION_KEYS);
+                }
+            }
+        }
+        passport
+    }
+
     /// The card as it stands, which is all the interface draws.
     pub(crate) fn passport_card(&self) -> Card {
-        self.shared_passport().passport.card(PRODUCTION_KEYS)
+        self.passport_for_display().card(PRODUCTION_KEYS)
     }
 
     /// The card with the editor's unsaved changes, for its preview.
     pub(crate) fn passport_preview(&self) -> Option<Card> {
         let editor = self.passport.editor.as_ref()?;
-        let mut passport = self.shared_passport().passport.clone();
+        let mut passport = self.passport_for_display();
         passport.set_display_name(editor.name.text.as_str(), 0);
         passport.set_appearance(editor.appearance, 0);
         Some(passport.card(PRODUCTION_KEYS))
@@ -154,7 +178,7 @@ impl AppState {
 
     /// Every catalogue stamp and whether this Passport holds it, for the collection view.
     pub(crate) fn passport_collection(&self) -> Vec<(&'static StampDefinition, Collected)> {
-        self.shared_passport().passport.collection(PRODUCTION_KEYS)
+        self.passport_for_display().collection(PRODUCTION_KEYS)
     }
 
     /// Stamps still to be pressed on when they show.

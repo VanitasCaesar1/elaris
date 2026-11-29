@@ -43,6 +43,8 @@ impl RecentlyClosedTab {
 
 /// State for one Rune window. Its Browser owns its tabs; process services are shared separately.
 pub(crate) struct AppState {
+    pub(crate) account: Option<std::sync::Arc<crate::account::Account>>,
+    pub(super) account_revision: u64,
     pub(crate) window_id: u64,
     pub(crate) omnibox: omnibox::State,
     /// The open Clear Browsing Data dialog.
@@ -144,7 +146,6 @@ pub(crate) struct AppState {
     pub(super) mini: bool,
     /// What a mini window opens as soon as it can.
     pub(super) mini_start: Option<MiniStart>,
-    #[cfg(feature = "ladybird-bridge")]
     pub(super) profile_dir: Option<PathBuf>,
     pub(super) config_file: Option<PathBuf>,
     pub(super) default_download_directory: PathBuf,
