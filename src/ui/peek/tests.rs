@@ -46,8 +46,10 @@ fn panel_tracks_content_and_escape_restores_page_focus() {
         .into_iter()
         .find(|el| el.key.as_deref() == Some(key.as_str()))
         .unwrap();
-    assert!(opening.rect[2] > 0.9 * opening.target[2]);
-    assert!(opening.rect[3] > 0.9 * opening.target[3]);
+    assert!(opening.rect[2] > 0.15 * opening.target[2]);
+    assert!(opening.rect[2] < 0.25 * opening.target[2]);
+    assert!(opening.rect[3] > 0.15 * opening.target[3]);
+    assert!(opening.rect[3] < 0.25 * opening.target[3]);
     assert!(opening.opacity < 0.5);
     window.update_if(|state, tx| crate::app::poll(state, 0.09, tx));
     window.frame(0.016);

@@ -18,7 +18,7 @@ use super::{page_status, theme};
 use crate::ui::viewport;
 
 /// The card grows from the link into its settled size.
-const OPEN_START_SCALE: f32 = 0.96;
+const OPEN_START_SCALE: f32 = 0.20;
 const DISMISS_SCALE: f32 = 0.96;
 const OPEN_MOTION: Spring = Spring::new(0.32, 0.0);
 const OPEN_SETTLE: f32 = 0.45;
