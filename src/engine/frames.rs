@@ -57,6 +57,7 @@ impl FrameGate {
     }
 
     /// Lets a renderer handoff replay the displayed frame even if a resize is still settling.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub(super) fn replay_current_frame(&mut self) {
         self.serial = None;
         self.allow_stale_once = true;
