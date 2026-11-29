@@ -87,17 +87,33 @@ impl HistoryHandle {
             .collect()
     }
 
+    /// The cached results for `query`. Until its own search returns, the results of the longest
+    /// earlier query it extends, narrowed to `query`, so the list doesn't empty on each keystroke.
     pub(crate) fn search(&self, query: &str, limit: usize) -> Vec<Entry> {
+        let query = query.trim();
         let snapshot = self
             .shared
             .snapshot
             .read()
             .expect("history snapshot lock poisoned");
-        snapshot
+        if let Some(entries) = snapshot.searches.get(query) {
+            return entries.iter().take(limit).cloned().collect();
+        }
+        let needle = query.to_lowercase();
+        let Some((_, entries)) = snapshot
             .searches
-            .get(query.trim())
-            .into_iter()
-            .flatten()
+            .iter()
+            .filter(|(earlier, _)| needle.starts_with(&earlier.to_lowercase()))
+            .max_by_key(|(earlier, _)| earlier.len())
+        else {
+            return Vec::new();
+        };
+        entries
+            .iter()
+            .filter(|entry| {
+                entry.url.to_lowercase().contains(&needle)
+                    || entry.title.to_lowercase().contains(&needle)
+            })
             .take(limit)
             .cloned()
             .collect()

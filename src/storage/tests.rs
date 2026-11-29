@@ -577,3 +577,36 @@ fn legacy_pins_restore_as_regular_tabs_and_are_omitted_on_save() {
     assert!(saved["windows"][0].get("pinned").is_none());
     assert_eq!(load_session(&path).unwrap(), Some(session));
 }
+
+#[test]
+fn a_longer_query_narrows_the_last_search_until_its_own_returns() {
+    let temp = TempDir::new();
+    let paths = Paths::resolve_with(
+        Platform::MacOs,
+        Some(&temp.0),
+        None,
+        None,
+        None,
+        None,
+        false,
+    )
+    .unwrap();
+    paths.create_directories().unwrap();
+    let storage = Storage::open(paths).unwrap();
+    let history = storage.history();
+    history
+        .record_visit("https://github.com/", "GitHub")
+        .unwrap();
+    history
+        .record_visit("https://gitlab.com/", "GitLab")
+        .unwrap();
+    history.request_search("git").unwrap();
+    storage.flush_on_close().unwrap();
+    assert_eq!(history.search("git", 10).len(), 2);
+
+    let narrowed = history.search("GitH", 10);
+    assert_eq!(narrowed.len(), 1);
+    assert_eq!(narrowed[0].url, "https://github.com/");
+    assert!(history.search("gitea", 10).is_empty());
+    assert!(history.search("hub", 10).is_empty());
+}
