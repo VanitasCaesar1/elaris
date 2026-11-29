@@ -256,6 +256,7 @@ impl GpuSurface {
             bitmap_id,
             width,
             height,
+            scale,
             serial,
             ..
         } = frame;
@@ -277,6 +278,7 @@ impl GpuSurface {
                 format: dmabuf.format,
                 width,
                 height,
+                scale,
                 serial,
             });
             match shown {
