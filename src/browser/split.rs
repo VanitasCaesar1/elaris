@@ -152,6 +152,53 @@ impl Browser {
         self.recent_tabs().into_iter().find(|tab| *tab != id)
     }
 
+    /// Opens the link a page menu was opened on in tab `source` in a new tab beside it in split
+    /// view. The new tab loads the navigation Ladybird prepared, keeping its referrer and origin
+    /// as a middle click does. A page outside the split on screen starts a split of its own.
+    pub(crate) fn split_context_link(
+        &mut self,
+        source: TabId,
+        url: String,
+        request: u64,
+    ) -> Option<TabId> {
+        if !self.tab(source).is_some_and(|tab| !tab.is_internal())
+            || elaris_core::internal::InternalRoute::is_internal_address(&url)
+        {
+            return None;
+        }
+        let limit = self.split_view_limit.min(MAX_PANES);
+        let in_split = self
+            .displayed_split()
+            .is_some_and(|split| split.panes(limit).contains(&Some(source)));
+        if !in_split {
+            self.begin_split(source, 0);
+        }
+        let side = self.split.map_or(1, |split| {
+            let panes = split.panes(limit);
+            let at = panes.iter().position(|pane| *pane == Some(source));
+            if let Some(empty) = panes.iter().position(Option::is_none) {
+                empty
+            } else if split.pane_count < limit {
+                split.pane_count
+            } else {
+                // A full split keeps the page and replaces its neighbour.
+                match at {
+                    Some(at) if at + 1 < panes.len() => at + 1,
+                    Some(at) => at.saturating_sub(1),
+                    None => 1,
+                }
+            }
+        });
+        self.send(source, super::ViewCommand::PrepareContext(request));
+        let tab = self.insert_tab(url);
+        if let Some(page) = self.tab_mut(tab) {
+            page.engine.pending_load = None;
+        }
+        self.send(tab, super::ViewCommand::LoadPrepared { source, request });
+        self.place_split(tab, side);
+        Some(tab)
+    }
+
     pub(crate) fn add_split_pane(&mut self) -> bool {
         let Some(split) = &mut self.split else {
             return false;

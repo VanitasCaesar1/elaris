@@ -84,6 +84,7 @@ pub(super) unsafe extern "C" fn dispatch(context: *mut c_void, raw: *const RawEv
                 request: raw.request_id,
                 url: text,
                 image: raw.value & 1 != 0,
+                copyable_image: raw.value & 128 != 0,
                 editable: raw.value & 2 != 0,
                 media: (raw.value & 4 != 0).then_some(crate::ladybird::MediaMenu {
                     playing: raw.value & 8 != 0,
@@ -219,6 +220,7 @@ pub(super) unsafe extern "C" fn dispatch(context: *mut c_void, raw: *const RawEv
             41 => Event::SourceTab {
                 request: raw.request_id,
             },
+            42 => Event::ContextImage(copy_bitmap(raw, None)),
             28 => Event::Popup {
                 request: raw.request_id,
                 activate: raw.value != 0,

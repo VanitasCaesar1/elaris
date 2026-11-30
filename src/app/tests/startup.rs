@@ -89,6 +89,27 @@ fn horizontal_startup_can_leave_the_window_without_tabs() {
 }
 
 #[test]
+fn url_windows_drop_the_startup_blank_tab() {
+    let mut state = AppState::new(None);
+    state.settings.tab_layout = elaris_core::settings::TabLayout::Horizontal;
+    state.settings.open_tab_on_startup = true;
+    state.open_start_page(None, None);
+    assert_eq!(state.browser.tabs().len(), 1);
+
+    state.discard_startup_tab();
+    assert!(state.browser.tabs().is_empty());
+
+    state.make_private();
+    state.browser.open_tab("https://private.example/").unwrap();
+    assert_eq!(state.browser.tabs().len(), 1);
+    assert_eq!(
+        state.browser.active_tab().unwrap().url,
+        "https://private.example/"
+    );
+    assert!(state.browser.private);
+}
+
+#[test]
 fn reduced_motion_anchors_the_resized_omnibox_immediately() {
     let mut state = AppState::new(None);
     state.open_omnibox(omnibox::Mode::New);

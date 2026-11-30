@@ -262,6 +262,13 @@ pub(crate) enum ViewCommand {
         request: u64,
         new_tab: bool,
     },
+    /// Keeps the link a page menu was opened on as a prepared navigation under its request, so
+    /// another view can load it with `LoadPrepared`, as a middle click's would.
+    PrepareContext(u64),
+    /// Opens the link a page menu was opened on in Peek, as a Shift click on it would.
+    PeekContext(u64),
+    /// Asks for the image a page menu was opened on, to copy it.
+    CopyContextImage(u64),
     MediaAction(MediaAction),
     /// Mutes or unmutes the whole page, as the tab's speaker button does.
     SetMuted(bool),
@@ -369,6 +376,8 @@ pub(crate) enum Update {
     PopupClosed(TabId),
     /// Where the screenshot this tab asked for was saved, or why it could not be.
     Screenshot(TabId, Result<std::path::PathBuf, String>),
+    /// The image a page menu was opened on, to copy to the clipboard.
+    ContextImage(TabId, Favicon),
     Peek(TabId, String, u64),
     ContextMenu(TabId, elaris::ladybird::PageMenu),
     Clipboard(TabId, String),
@@ -595,6 +604,7 @@ fn update_tab(update: &Update) -> Option<TabId> {
         | Update::SourceTab(id, _)
         | Update::PopupClosed(id)
         | Update::Screenshot(id, _)
+        | Update::ContextImage(id, _)
         | Update::Peek(id, _, _)
         | Update::ContextMenu(id, _)
         | Update::Clipboard(id, _)

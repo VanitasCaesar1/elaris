@@ -235,8 +235,16 @@ impl Browser {
                     polled.changed = true;
                 }
                 Update::Clipboard(id, text) if self.input_page() == Some(id) => {
-                    polled.clipboard = Some(text)
+                    polled.clipboard = Some(text);
+                    // A text copy is newer than an image from the same batch, so the older
+                    // image must not replace it. An image arriving later still wins.
+                    polled.clipboard_image = None;
                 }
+                Update::ContextImage(id, image) if self.page(id).is_some() => {
+                    polled.clipboard_image = Some(image);
+                    polled.changed = true;
+                }
+                Update::ContextImage(..) => {}
                 Update::ContextMenu(..) | Update::Clipboard(..) => {}
                 Update::Failed(error) => {
                     self.fail(error);

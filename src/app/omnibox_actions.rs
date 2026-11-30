@@ -6,7 +6,7 @@ use super::bookmarks;
 use super::new_tab;
 use crate::browser::Browser;
 use crate::omnibox::{self, Action, Completion, Scope, Suggestion};
-use crate::tab::{Tab, TabSection};
+use crate::tab::{Tab, TabId, TabSection};
 use crate::ui::viewport::focus_key;
 use elaris_core::address::{self, Destination};
 use elaris_core::internal::InternalRoute;
@@ -277,15 +277,20 @@ impl super::AppState {
             }
             (omnibox::Mode::Current, Some(tab), None) => self.browser.navigate(tab, url)?,
             (_, _, _) => {
-                let tab = self.browser.open_tab(url)?;
-                if !self.horizontal_tabs() && self.settings.new_tab_position == NewTabPosition::Top
-                {
-                    self.browser.move_tab_to(tab, TabSection::Regular, 0)?;
-                }
-                self.browser.activate_tab(tab);
+                self.open_tab_in_front(url)?;
             }
         }
         self.address_error = None;
         Ok(())
+    }
+
+    /// Opens `url` in a new tab where the New Tab setting places it, and shows it.
+    pub(crate) fn open_tab_in_front(&mut self, url: &str) -> Result<TabId, crate::browser::Error> {
+        let tab = self.browser.open_tab(url)?;
+        if !self.horizontal_tabs() && self.settings.new_tab_position == NewTabPosition::Top {
+            self.browser.move_tab_to(tab, TabSection::Regular, 0)?;
+        }
+        self.browser.activate_tab(tab);
+        Ok(tab)
     }
 }

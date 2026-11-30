@@ -158,7 +158,8 @@ impl Browser {
         Some(id)
     }
 
-    pub(super) fn note_peek_origin(&mut self, id: TabId, point: [f32; 2]) {
+    /// Remembers where in tab `id`'s pane a Peek of its link starts, so the card grows from there.
+    pub(crate) fn note_peek_origin(&mut self, id: TabId, point: [f32; 2]) {
         let [x, y] = if self.peek.as_ref().is_some_and(|peek| peek.page.id() == id) {
             let layout = geometry(self.window.viewport);
             [layout.x, layout.y]

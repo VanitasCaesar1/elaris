@@ -244,3 +244,69 @@ fn trackpad_pinches_zoom_the_page_and_ctrl_wheel_stays_a_wheel() {
             if wheel.1 < 0.0
     )));
 }
+
+#[test]
+fn a_menu_link_opens_beside_its_page_and_never_replaces_it_in_a_full_split() {
+    let (mut browser, fake) = ready();
+    let [a, b] = ["a.example", "b.example"].map(|address| browser.open_tab(address).unwrap());
+    browser.activate_tab(a);
+    browser.place_split(b, 1);
+    sent(&fake);
+
+    // A full two-pane split keeps the page and replaces its neighbour.
+    let link = browser
+        .split_context_link(a, "https://link.example/".into(), 3)
+        .unwrap();
+    let panes = browser.split.unwrap();
+    assert_eq!(panes.panes(2), [Some(a), Some(link)]);
+    let sent = sent(&fake);
+    assert!(sent.contains(&view(a, ViewCommand::PrepareContext(3))));
+    assert!(sent.contains(&view(
+        link,
+        ViewCommand::LoadPrepared {
+            source: a,
+            request: 3
+        }
+    )));
+
+    // From the right-hand pane, the link takes the left one.
+    let other = browser
+        .split_context_link(link, "https://other.example/".into(), 4)
+        .unwrap();
+    assert_eq!(browser.split.unwrap().panes(2), [Some(other), Some(link)]);
+}
+
+#[test]
+fn a_menu_link_from_a_page_outside_the_split_starts_a_split_of_its_own() {
+    let (mut browser, fake) = ready();
+    let [a, b, c] =
+        ["a.example", "b.example", "c.example"].map(|address| browser.open_tab(address).unwrap());
+    browser.activate_tab(a);
+    browser.place_split(b, 1);
+    browser.activate_tab(c);
+    sent(&fake);
+
+    let link = browser
+        .split_context_link(c, "https://link.example/".into(), 5)
+        .unwrap();
+    assert_eq!(browser.split.unwrap().panes(2), [Some(c), Some(link)]);
+}
+
+#[test]
+fn a_menu_link_never_opens_a_native_page_in_split_view() {
+    let (mut browser, fake) = ready();
+    let page = browser.open_tab("a.example").unwrap();
+    let settings = browser.open_tab("elaris://settings").unwrap();
+    sent(&fake);
+
+    assert_eq!(
+        browser.split_context_link(page, "elaris://settings".into(), 6),
+        None
+    );
+    assert_eq!(
+        browser.split_context_link(settings, "https://link.example/".into(), 7),
+        None
+    );
+    assert!(browser.split.is_none());
+    assert!(sent(&fake).is_empty());
+}
