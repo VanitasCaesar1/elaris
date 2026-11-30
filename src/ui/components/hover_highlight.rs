@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The shared highlight that follows the pointer between adjacent browser controls.
+//! Shared hover highlights for tabs and sidebar items.
 
 use rune::{Color, Cx, El, Spring, Tx, el};
 
@@ -20,8 +20,8 @@ pub(crate) struct Target {
     group: Group,
 }
 
-/// The shared highlight is the control's background, so the control drops its own press overlay;
-/// otherwise the overlay shrinks with `press_scale` inside the highlight and reads as a second one.
+/// Controls paint hover and press feedback on their own rounded surface. Other groups share a
+/// moving highlight, so they drop their own press overlay.
 pub(crate) fn attach(element: El, key: &str, group: Group) -> El {
     attach_with(element, key, group, |_, _, _| {})
 }
@@ -34,12 +34,17 @@ pub(crate) fn attach_with(
     also: impl Fn(&mut AppState, bool, &mut Tx) + 'static,
 ) -> El {
     let key = key.to_owned();
-    element
-        .press(Color::TRANSPARENT)
-        .on_hover_change(move |state: &mut AppState, inside, tx| {
+    let element = if group == Group::Controls {
+        element
+    } else {
+        element.press(Color::TRANSPARENT)
+    };
+    element.on_hover_change(move |state: &mut AppState, inside, tx| {
+        if group != Group::Controls {
             update(state, &key, group, inside, tx);
-            also(state, inside, tx);
-        })
+        }
+        also(state, inside, tx);
+    })
 }
 
 pub(crate) fn update(
@@ -83,28 +88,8 @@ pub(crate) fn view(
         return None;
     }
     let [mut x, mut y, mut width, mut height] = cx.window_layout(&target.key)?;
-    let (key, clip, radius) = match target.group {
-        Group::Controls => {
-            let band = [
-                "header",
-                "horizontal-navigation",
-                "horizontal-tab-strip",
-                "sidebar-bottom-controls",
-                "find-bar",
-            ]
-            .into_iter()
-            .find(|key| {
-                cx.window_layout(key).is_some_and(|[left, top, w, h]| {
-                    x >= left && x + width <= left + w && y >= top && y + height <= top + h
-                })
-            })
-            .unwrap_or(&target.key);
-            (
-                format!("controls-hover-{band}"),
-                None,
-                theme::ICON_BUTTON_RADIUS,
-            )
-        }
+    let (key, clip, radius): (String, Option<&str>, f32) = match target.group {
+        Group::Controls => return None,
         Group::Tabs => (
             "tabs-hover".into(),
             Some("tabs-scroll"),

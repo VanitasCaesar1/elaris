@@ -41,6 +41,7 @@ pub(crate) fn icon_button_frame(key: &str, label: &str, size: f32, theme: &Theme
         .size(size, size)
         .center()
         .radius(theme::ICON_BUTTON_RADIUS)
+        .hover(theme.hover)
         .press(theme.press)
         .press_scale(theme::PRESS_SCALE)
         .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)

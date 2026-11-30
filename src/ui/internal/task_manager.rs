@@ -494,6 +494,8 @@ fn metrics_row(
         .h(theme::TASK_MANAGER_ROW_HEIGHT)
         .center_y()
         .px(theme::PAGE_GROUP_PADDING)
+        .radius(theme::ROW_RADIUS)
+        .continuous_corners()
         .hover(theme.hover)
         .focus_ring(theme::FOCUS_WIDTH, -1.0, theme.focus)
         .child(name)

@@ -392,6 +392,9 @@ def _privileged_prefix() -> tuple[str, ...]:
         return ()
     if not shutil.which("sudo"):
         raise SystemExit("elaris: sudo is required to install Linux system packages")
+    if os.environ.get("CI", "").lower() == "true":
+        # CI may permit specific package commands without permitting sudo -v.
+        return ("sudo", "-n")
     run("sudo", "-v")
     return ("sudo",)
 

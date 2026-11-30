@@ -456,3 +456,51 @@ fn enter_after_accepting_opens_the_completed_site_as_history_has_it() {
     // Typed out, "router.example/" would open over https.
     assert_eq!(active_url(&runtime.state), "http://router.example/");
 }
+
+#[test]
+fn undo_and_redo_edit_the_omnibox_text() {
+    use rune::{Env, Runtime};
+
+    let mut runtime = Runtime::new(
+        AppState::new(Some("example.com")),
+        crate::ui::view,
+        (960.0, 640.0),
+        Env::new(false, 1.0),
+    );
+    runtime.on_key = Some(crate::shortcuts::on_key);
+    runtime.frame(0.0);
+    runtime.update(|state, tx| {
+        state.open_omnibox(omnibox::Mode::New);
+        tx.focus("omnibox-input", false);
+    });
+    runtime.frame(0.0);
+    let press = |runtime: &mut Runtime<AppState>, key: Key, shift: bool| {
+        runtime.key(KeyEvent {
+            key,
+            mods: Mods {
+                cmd: true,
+                shift,
+                ..Mods::default()
+            },
+        });
+        runtime.frame(0.0);
+    };
+    for ch in ["a", "b", "c"] {
+        runtime.key(KeyEvent {
+            key: Key::Text(ch.into()),
+            mods: Mods::default(),
+        });
+    }
+    runtime.frame(0.0);
+    let text = |runtime: &Runtime<AppState>| runtime.state.omnibox.input.text.clone();
+    assert_eq!(text(&runtime), "abc");
+    press(&mut runtime, Key::Command('z'), false);
+    assert_eq!(text(&runtime), "");
+    press(&mut runtime, Key::Command('z'), true);
+    assert_eq!(text(&runtime), "abc");
+    press(&mut runtime, Key::Command('z'), false);
+    // Command-Y redoes on macOS; elsewhere Control-Y does, in Rune's own text field.
+    press(&mut runtime, Key::Command('y'), false);
+    assert_eq!(text(&runtime), "abc");
+    assert!(runtime.state.omnibox.open);
+}

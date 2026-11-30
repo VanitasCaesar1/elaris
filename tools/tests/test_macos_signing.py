@@ -424,7 +424,7 @@ class ArtifactPublicationTests(unittest.TestCase):
 class ReleaseRouteTests(unittest.TestCase):
     def test_only_opted_in_main_manual_runs_can_sign(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
-        route_step = workflow.split("id: route", 1)[1].split("- uses:", 1)[0]
+        route_step = workflow.split("id: route", 1)[1].split("\n      - ", 1)[0]
         script = textwrap.dedent(route_step.split("run: |\n", 1)[1])
         combinations = (
             ("workflow_dispatch", "refs/heads/main", "", "release", "false", None),

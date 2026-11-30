@@ -1,6 +1,6 @@
 // Checks engine behaviours that Elaris relies on: the bundled site compatibility rules load and override the user agent
-// for the sites they name, a PDF opens in Ladybird's pdf.js viewer instead of downloading, and the bridge's content
-// blocker call reaches the engine's settings.
+// for the sites they name, a PDF opens in Ladybird's pdf.js viewer instead of downloading, and enabling content
+// blocking starts a filter-list download even when background updates are disabled.
 
 #include <elaris_ladybird.h>
 
@@ -110,10 +110,13 @@ bool pdf_opens_in_viewer(ElarisLadybird* bridge, Events& events, std::string con
     return true;
 }
 
-// Turns the content blocker on with two built-in lists, then off, reading the engine's settings back each time.
-// Turning it off again also cancels the list downloads that turning it on starts.
+// Turns the content blocker on with two built-in lists, checks that missing lists start downloading, then turns it off
+// and reads the engine's settings back each time.
 bool content_blocker_settings_apply(ElarisLadybird* bridge) {
     auto& settings = WebView::Application::settings();
+    auto lists_need_download =
+        !WebView::Application::the().content_blocker_list_last_updated_at("easyList"sv).has_value() ||
+        !WebView::Application::the().content_blocker_list_last_updated_at("easyPrivacy"sv).has_value();
     auto enabled_list = [&](StringView identifier) {
         auto list = settings.content_blocker_list(identifier);
         return list.has_value() && list.value().enabled;
@@ -124,6 +127,10 @@ bool content_blocker_settings_apply(ElarisLadybird* bridge) {
     if (!settings.content_blocker_enabled() || !enabled_list("easyList"sv) || !enabled_list("easyPrivacy"sv) ||
         enabled_list("fanboySocial"sv)) {
         std::cerr << "the engine did not apply the enabled content blocker lists\n";
+        return false;
+    }
+    if (lists_need_download && !WebView::Application::the().content_blocker_list_update_in_progress()) {
+        std::cerr << "enabling content blocking did not start downloading missing filter lists\n";
         return false;
     }
     if (elaris_ladybird_set_content_blocking(bridge, 1, "{") == 0) {

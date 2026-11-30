@@ -24,6 +24,21 @@ fn a_tab_opened_before_the_engine_opens_once_it_connects() {
 }
 
 #[test]
+fn a_known_color_scheme_reaches_the_engine_before_views_open() {
+    let mut browser = Browser::default();
+    browser.open_tab("example.com").unwrap();
+    browser.note_dark(true);
+    let (engine, fake) = Engine::fake();
+
+    browser.connect(engine);
+
+    assert!(matches!(
+        sent(&fake).as_slice(),
+        [Command::ColorScheme(true), Command::Open(..)]
+    ));
+}
+
+#[test]
 fn a_private_browser_opens_every_page_in_the_private_session() {
     let (engine, fake) = Engine::fake();
     let mut browser = Browser {

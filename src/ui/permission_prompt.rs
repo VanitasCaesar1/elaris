@@ -1,25 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use rune::tok::{space, type_};
-use rune::{El, Icon, col, row, text};
+use rune::{El, Icon, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant};
 
 use crate::app::AppState;
 use crate::engine::ViewCommand;
 use crate::tab::{Tab, TabId};
+use crate::toast::Toast;
 use crate::ui::icons;
 use crate::ui::theme::{self, Theme};
 use elaris_core::permissions::PermissionKind;
 
 /// Keeps page timing from steering browser UI: prompts ignore clicks until armed, and
-/// entering fullscreen shows who took the screen and how to leave.
+/// entering fullscreen toasts who took the screen and how to leave.
 #[derive(Debug, Default)]
 pub(crate) struct Guards {
     /// The visible prompt and the clock time it accepts answers.
     prompt: Option<(TabId, u64, f64)>,
     prompt_armed: bool,
-    /// The fullscreen tab and the clock time its notice hides.
-    fullscreen: Option<(TabId, f64)>,
+    /// The fullscreen tab whose entry has been announced.
+    fullscreen: Option<TabId>,
 }
 
 impl Guards {
@@ -50,7 +51,7 @@ fn shown_request(tab: &Tab) -> Option<u64> {
 }
 
 /// Advances the guards on Rune's frame clock; returns whether the interface must rebuild.
-pub(crate) fn poll(state: &mut AppState, clock: f64) -> bool {
+pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let prompt = prompt_tab(state).and_then(|tab| Some((tab.id(), shown_request(tab)?)));
     let fullscreen = state.browser.fullscreen_tab().map(Tab::id);
     let guards = &mut state.page_guards;
@@ -67,15 +68,17 @@ pub(crate) fn poll(state: &mut AppState, clock: f64) -> bool {
         guards.prompt_armed = true;
         changed = true;
     }
-    if fullscreen != guards.fullscreen.map(|(tab, _)| tab) {
-        guards.fullscreen = fullscreen.map(|tab| (tab, clock + theme::FULLSCREEN_NOTICE_SECONDS));
+    if fullscreen != guards.fullscreen {
+        guards.fullscreen = fullscreen;
         changed = true;
-    } else if let Some((tab, until)) = guards.fullscreen
-        && until.is_finite()
-        && clock >= until
-    {
-        guards.fullscreen = Some((tab, f64::INFINITY));
-        changed = true;
+        if let Some(tab) = state.browser.fullscreen_tab() {
+            let site = elaris_core::permissions::PermissionStore::origin(&tab.committed_url)
+                .unwrap_or_else(|| tab.committed_url.clone());
+            state.toasts.show(
+                tx,
+                Toast::new(format!("{site} is now full screen")).detail("Press Esc to exit"),
+            );
+        }
     }
     changed
 }
@@ -333,33 +336,4 @@ pub(super) fn address_indicators(tab: &crate::tab::Tab, theme: &Theme) -> Vec<El
             .child(rune::icon(glyph, theme::ICON).color(theme.text_muted))
     })
     .collect()
-}
-
-/// Names the site that took the screen while its fullscreen notice is up.
-pub(super) fn fullscreen_notice(state: &AppState, theme: &Theme) -> Option<El> {
-    let tab = state.browser.fullscreen_tab()?;
-    state
-        .page_guards
-        .fullscreen
-        .filter(|&(id, until)| id == tab.id() && until.is_finite())?;
-    let site = elaris_core::permissions::PermissionStore::origin(&tab.committed_url)
-        .unwrap_or_else(|| tab.committed_url.clone());
-    Some(
-        row()
-            .key("fullscreen-notice")
-            .absolute(theme::FIND_INSET, theme::FIND_INSET)
-            .max_w(theme::FIND_WIDTH)
-            .px(space::S3)
-            .py(space::S2)
-            .radius(theme::FIND_RADIUS)
-            .fill(theme.overlay_panel)
-            .border(theme::OMNIBOX_BORDER_WIDTH, theme.overlay_border)
-            .role("status")
-            .child(
-                text(format!("{site} is now full screen. Press Esc to exit."))
-                    .font(type_::LABEL)
-                    .color(theme.text)
-                    .wrap(),
-            ),
-    )
 }

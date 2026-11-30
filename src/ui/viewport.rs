@@ -15,7 +15,7 @@ mod picker;
 pub(crate) use input::ime;
 pub(crate) use input::paste;
 #[cfg(target_os = "macos")]
-pub(crate) use input::{PageEdit, menu_edit};
+pub(crate) use input::{PageEdit, menu_edit, redo};
 pub(super) use input::{mouse_kind, page_key};
 pub(crate) use layout::view;
 pub(crate) use overlay::page_origin;

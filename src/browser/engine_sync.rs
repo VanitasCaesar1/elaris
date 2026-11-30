@@ -187,7 +187,13 @@ impl Browser {
                 }
                 Update::Popup(source, request, activate) => {
                     if self.page(source).is_some_and(|tab| !tab.is_internal()) {
-                        polled.popups.push((source, request, activate));
+                        // A popup is a tab unless Cmd was held for the press, which asks for a window.
+                        if self.input.cmd_press {
+                            polled.popups.push((source, request, activate));
+                        } else {
+                            self.insert_popup(source, request, activate);
+                            polled.changed = true;
+                        }
                     }
                 }
                 Update::SourceTab(source, request) => {

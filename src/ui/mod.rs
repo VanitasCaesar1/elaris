@@ -204,7 +204,6 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         &theme,
         viewport::page_origin(state),
     ));
-    overlays.extend(permission_prompt::fullscreen_notice(state, &theme));
     form_picker::view(state, &theme, &mut overlays, reduced_motion, window_size[1]);
     page_dialog::view(state, &theme, &mut overlays);
     #[cfg(target_os = "linux")]
@@ -219,12 +218,21 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         rune_kit::Dialog::new("quit-confirmation", "Quit Elaris?")
             .open(true)
             .fit()
+            .width(theme::PAGE_DIALOG_WIDTH)
             .click_outside(false)
             .on_close(|state: &mut AppState| state.quit_confirmation = false)
             .child(
                 col()
+                    .w_full()
                     .gap(rune::tok::space::S3)
-                    .child(rune::text(format!("You have {label} open.")))
+                    .px(rune::tok::space::S3)
+                    .pb(rune::tok::space::S3)
+                    .child(
+                        rune::text(format!("You have {label} open."))
+                            .font(rune::tok::type_::BODY)
+                            .color(theme.text_muted)
+                            .wrap(),
+                    )
                     .child(
                         row()
                             .gap(rune::tok::space::S2)

@@ -60,14 +60,17 @@ pub(in crate::ui) fn page_hover(page: El, tab: &crate::tab::Tab, theme: &Theme) 
     if tab.hovered_link.is_empty() {
         return page;
     }
+    let mut bubble = rune::row().key("page-hovered-link");
+    if tab.hovered_link_right {
+        bubble = bubble.justify_end();
+    }
     page.child(
-        rune::row()
-            .key("page-hovered-link")
+        bubble
             .pin(Some(space::S2), None, Some(space::S2), Some(space::S2))
             .inert()
             .a11y_hidden()
             .child(
-                rune::text(elaris_core::address::compact_address(&tab.hovered_link))
+                rune::text(tab.hovered_link.as_str())
                     .min_w(0.0)
                     .truncate()
                     .font(type_::LABEL)
@@ -196,7 +199,12 @@ pub(super) fn page(
                 state
                     .browser
                     .hover_page(id, MouseKind::Move, [pointer.x, pointer.y], tx.mods());
-                tx.live_only();
+                let moved = state.browser.tab_mut(id).is_some_and(|tab| {
+                    tab.dodge_hovered_link([pointer.x, pointer.y], [pointer.w, pointer.h])
+                });
+                if !moved {
+                    tx.live_only();
+                }
             }
         })
         .on_hover_change(move |state: &mut AppState, inside, tx| {

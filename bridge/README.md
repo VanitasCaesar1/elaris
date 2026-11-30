@@ -169,11 +169,11 @@ notice) and `storage.html` (site data clearing); the example exercises both.
 
 ## Content blocking
 
-Ladybird's content blocker is off until `config.toml` or the settings page turns it on. The four built-in lists are independent; none is used until enabled.
+Elaris turns Ladybird's content blocker on by default with EasyList and EasyPrivacy; `config.toml` or the settings page changes that. The four built-in lists are independent; none is used until enabled.
 
 ```toml
 [content_blocking]
-enabled = false      # download the enabled lists and block matching requests
+enabled = true       # download the enabled lists and block matching requests
 easylist = true      # advertising
 easyprivacy = true   # trackers
 cookie_notices = false

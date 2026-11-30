@@ -159,8 +159,9 @@ fn settings_updates_drive_search_download_and_startup_preferences() {
 #[test]
 fn content_blocking_settings_keep_the_enabled_lists() {
     let mut state = AppState::new(Some("example.com"));
-    assert!(!state.settings.content_blocking.enabled);
+    assert!(state.settings.content_blocking.enabled);
 
+    state.set_content_blocking(false);
     state.set_content_blocking(true);
     state.set_content_blocking_list(ContentBlockList::CookieNotices, true);
     state.set_content_blocking_list(ContentBlockList::EasyPrivacy, false);

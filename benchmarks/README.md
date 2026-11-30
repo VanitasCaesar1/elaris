@@ -1,5 +1,7 @@
 # Benchmarks
 
+For app launch time, see the [macOS startup benchmark](startup-macos.md) and its reproducible window-timing helper.
+
 Pages for measuring how smoothly Elaris shows web content. Run one with timing on:
 
 ```sh

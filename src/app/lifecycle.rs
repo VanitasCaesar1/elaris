@@ -56,6 +56,9 @@ fn start_engine(state: &mut AppState) {
             }
             state.browser.connect(engine);
             state.sync_engine_autoplay();
+            // The engine starts from its own saved settings, so hand it the configured ones.
+            state.sync_engine_content_blocking();
+            state.sync_engine_force_dark();
         }
         Err(error) => state.browser.fail(error),
     }

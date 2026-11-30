@@ -558,7 +558,7 @@ fn autoplay_default_and_site_exceptions_round_trip() {
 }
 
 #[test]
-fn content_blocking_defaults_to_off_and_round_trips_its_lists() {
+fn content_blocking_defaults_to_on_and_round_trips_its_lists() {
     let path = std::env::temp_dir().join(format!(
         "elaris-content-blocking-{}-{}.toml",
         std::process::id(),
@@ -569,9 +569,9 @@ fn content_blocking_defaults_to_off_and_round_trips_its_lists() {
         loaded.settings.content_blocking,
         crate::settings::ContentBlocking::default()
     );
-    assert!(!loaded.settings.content_blocking.enabled);
+    assert!(loaded.settings.content_blocking.enabled);
 
-    write_change(&path, &SettingsChange::ContentBlocking(true)).expect("turn blocking on");
+    write_change(&path, &SettingsChange::ContentBlocking(false)).expect("turn blocking off");
     write_change(
         &path,
         &SettingsChange::ContentBlockingList(ContentBlockList::EasyPrivacy, false),
@@ -583,7 +583,7 @@ fn content_blocking_defaults_to_off_and_round_trips_its_lists() {
     )
     .expect("turn Annoyances on");
     let loaded = load_or_create(&path).expect("load content blocking settings");
-    assert!(loaded.settings.content_blocking.enabled);
+    assert!(!loaded.settings.content_blocking.enabled);
     assert_eq!(
         loaded.settings.content_blocking.lists,
         std::collections::BTreeSet::from([
