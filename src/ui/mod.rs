@@ -218,14 +218,21 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         rune_kit::Dialog::new("quit-confirmation", "Quit Elaris?")
             .open(true)
             .fit()
+            .width(theme::PAGE_DIALOG_WIDTH)
             .click_outside(false)
             .on_close(|state: &mut AppState| state.quit_confirmation = false)
             .child(
                 col()
+                    .w_full()
                     .gap(rune::tok::space::S3)
                     .px(rune::tok::space::S3)
                     .pb(rune::tok::space::S3)
-                    .child(rune::text(format!("You have {label} open.")))
+                    .child(
+                        rune::text(format!("You have {label} open."))
+                            .font(rune::tok::type_::BODY)
+                            .color(theme.text_muted)
+                            .wrap(),
+                    )
                     .child(
                         row()
                             .gap(rune::tok::space::S2)
