@@ -4,7 +4,6 @@
 //! window controls. On Linux the window controls appear when the pointer reaches the top edge.
 
 use crate::ui::components::menu::{MenuItem, context_menu};
-#[cfg(not(elaris_ui = "linux"))]
 #[cfg(elaris_ui = "linux")]
 use rune::Transition;
 #[cfg(elaris_ui = "linux")]
