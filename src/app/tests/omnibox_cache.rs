@@ -25,11 +25,26 @@ fn temp_paths() -> storage::Paths {
     }
 }
 
+/// Two back-to-back suggestions computed while nothing else moved the
+/// process-wide bookmark revision. Other tests advance it in parallel,
+/// which would invalidate the cache between the calls and fail a reuse
+/// assertion for no product reason.
+fn stable_pair(state: &AppState) -> (Rc<[omnibox::Suggestion]>, Rc<[omnibox::Suggestion]>) {
+    for _ in 0..100 {
+        let before = crate::app::bookmarks::revision();
+        let first = state.suggestions();
+        let second = state.suggestions();
+        if crate::app::bookmarks::revision() == before {
+            return (first, second);
+        }
+    }
+    panic!("parallel bookmark changes kept moving the revision mid-check");
+}
+
 #[test]
 fn unchanged_inputs_reuse_the_same_suggestions() {
     let state = AppState::new(None);
-    let first = state.suggestions();
-    let second = state.suggestions();
+    let (first, second) = stable_pair(&state);
     assert!(Rc::ptr_eq(&first, &second), "an unchanged frame recomputed");
     assert_eq!(first, second);
 }
@@ -40,12 +55,11 @@ fn typing_invalidates_and_the_next_frame_reuses() {
     state.open_omnibox(omnibox::Mode::New);
     let first = state.suggestions();
     state.omnibox.input.replace_text("exa".to_owned());
-    let second = state.suggestions();
+    let (second, third) = stable_pair(&state);
     assert!(
         !Rc::ptr_eq(&first, &second),
         "a new query reused stale results"
     );
-    let third = state.suggestions();
     assert!(Rc::ptr_eq(&second, &third), "an unchanged query recomputed");
 }
 
