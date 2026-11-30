@@ -209,7 +209,7 @@ fn announce_downloads(state: &mut AppState, polled: &mut crate::browser::Polled,
     }
 }
 
-/// Gives each popup a mini window. Headless tooling opens no windows, so a popup is a tab there.
+/// Gives each Cmd-requested popup a mini window. Headless tooling opens no windows, so a popup is a tab there.
 fn open_popups(state: &mut AppState, polled: &mut crate::browser::Polled) {
     for (source, request, activate) in std::mem::take(&mut polled.popups) {
         if rune::is_headless() {
