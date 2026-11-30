@@ -256,6 +256,9 @@ impl super::AppState {
                 crate::ui::toggle_sidebar(self, tx);
                 Ok(())
             }
+            Action::OpenSettings => return super::open_settings(self, tx),
+            Action::OpenHistory => return super::open_history(self, tx),
+            Action::OpenBookmarks => return super::open_bookmarks(self, tx),
         };
         self.address_error = result.err().map(|error| error.to_string());
         if self.address_error.is_none() {

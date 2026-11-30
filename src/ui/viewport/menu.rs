@@ -321,6 +321,9 @@ pub(crate) fn view(state: &AppState, theme: &Theme, layer: &mut Vec<El>, window_
                 )
             }));
         }
+        if !info.url.is_empty() || !info.selection.is_empty() || info.editable {
+            menu = menu.separator();
+        }
     }
     if !info.url.is_empty() {
         if !info.image {
@@ -359,11 +362,15 @@ pub(crate) fn view(state: &AppState, theme: &Theme, layer: &mut Vec<El>, window_
         );
         let url = info.url.clone();
         if !info.image && opens_elsewhere(&url) {
+            menu = menu.separator();
             menu = link_destinations(menu, state, id, request, &url);
         }
         // Private windows keep nothing on disk they weren't asked to.
         if !state.browser.private {
             let save_url = url.clone();
+            if !info.image && opens_elsewhere(&url) {
+                menu = menu.separator();
+            }
             menu = menu.item(
                 if info.image {
                     item(id, "Save Image As…", move |_, tx| {
@@ -378,12 +385,18 @@ pub(crate) fn view(state: &AppState, theme: &Theme, layer: &mut Vec<El>, window_
             );
         }
         if info.copyable_image {
+            if !state.browser.private || !info.image {
+                menu = menu.separator();
+            }
             menu = menu.item(
                 item(id, "Copy Image", move |s, _| {
                     s.browser.send(id, ViewCommand::CopyContextImage(request))
                 })
                 .animated(&animated_icon::COPY),
             );
+        }
+        if !info.copyable_image && !state.browser.private {
+            menu = menu.separator();
         }
         menu = menu.item(
             item(
@@ -399,6 +412,7 @@ pub(crate) fn view(state: &AppState, theme: &Theme, layer: &mut Vec<El>, window_
         );
     } else if info.media.is_none() {
         menu = with_header(menu, state, tab, theme)
+            .separator()
             .item(item(id, "Reload Without Cache", move |s, _| {
                 s.browser.reload_bypassing_cache(id)
             }))
@@ -417,6 +431,9 @@ pub(crate) fn view(state: &AppState, theme: &Theme, layer: &mut Vec<El>, window_
         menu = translation_items(menu, tab);
     }
     if !info.selection.is_empty() {
+        if info.url.is_empty() && info.media.is_none() {
+            menu = menu.separator();
+        }
         let text = info.selection.clone();
         menu =
             menu.item(item(id, "Copy", move |_, tx| tx.copy(&text)).animated(&animated_icon::COPY));
@@ -445,9 +462,15 @@ pub(crate) fn view(state: &AppState, theme: &Theme, layer: &mut Vec<El>, window_
         }
     }
     if info.editable {
+        if !info.selection.is_empty() {
+            menu = menu.separator();
+        }
         menu = menu.item(item(id, "Paste", move |_, tx| super::paste(id, tx)));
     }
     if info.url.is_empty() {
+        if info.editable || !info.selection.is_empty() {
+            menu = menu.separator();
+        }
         menu = menu.item(item(id, "Select All", move |s, _| {
             s.browser.send(id, ViewCommand::Edit(Edit::SelectAll))
         }));

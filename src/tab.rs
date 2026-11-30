@@ -102,6 +102,8 @@ pub(crate) struct Tab {
     pub(crate) loading: bool,
     pub(crate) ime_caret: Option<[i32; 4]>,
     pub(crate) hovered_link: String,
+    /// Whether the hovered-link bubble has moved to the right to stay clear of the pointer.
+    pub(crate) hovered_link_right: bool,
     pub(crate) tooltip: String,
     pub(crate) page_cursor: rune::Cursor,
     pub(crate) page_dialog: Option<PageDialog>,
@@ -183,6 +185,7 @@ impl Tab {
             loading: false,
             ime_caret: None,
             hovered_link: String::new(),
+            hovered_link_right: false,
             tooltip: String::new(),
             page_cursor: rune::Cursor::Default,
             page_dialog: None,
@@ -233,6 +236,7 @@ impl Tab {
             loading: false,
             ime_caret: None,
             hovered_link: String::new(),
+            hovered_link_right: false,
             tooltip: String::new(),
             page_cursor: rune::Cursor::Default,
             page_dialog: None,
@@ -287,7 +291,15 @@ impl Tab {
         }
     }
 
+    /// Moves the hovered-link bubble to the side away from a pointer in the page's bottom strip,
+    /// and reports whether it moved.
+    pub(crate) fn dodge_hovered_link(&mut self, [x, y]: [f32; 2], [w, h]: [f32; 2]) -> bool {
+        let right = y > h - crate::ui::theme::HOVERED_LINK_DODGE_HEIGHT && x < w / 2.0;
+        std::mem::replace(&mut self.hovered_link_right, right) != right
+    }
+
     pub(crate) fn clear_page_hover(&mut self) {
+        self.hovered_link_right = false;
         self.hovered_link.clear();
         self.tooltip.clear();
         self.page_cursor = rune::Cursor::Default;
@@ -530,6 +542,18 @@ mod tests {
         assert!(!tab.loading && tab.busy());
         tab.update(TabUpdate::Crashed(None));
         assert_eq!(tab.crash, None);
+    }
+
+    #[test]
+    fn hovered_link_moves_right_for_a_pointer_in_the_bottom_left() {
+        let mut tab = tab("https://example.com/");
+        let page = [800.0, 600.0];
+        assert!(tab.dodge_hovered_link([100.0, 590.0], page));
+        assert!(tab.hovered_link_right);
+        assert!(!tab.dodge_hovered_link([120.0, 595.0], page));
+        assert!(tab.dodge_hovered_link([700.0, 590.0], page));
+        assert!(!tab.hovered_link_right);
+        assert!(!tab.dodge_hovered_link([100.0, 300.0], page));
     }
 
     #[test]

@@ -167,6 +167,7 @@ pub(super) fn new_tab_button(theme: &Theme) -> El {
         theme.text_muted,
         theme,
     )
+    .hover(theme.hover)
     .on_press_tx(app::new_tab)
 }
 

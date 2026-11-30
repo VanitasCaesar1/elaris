@@ -93,17 +93,21 @@ pub(in crate::ui) fn page_key(state: &mut AppState, key: &KeyEvent, tx: &mut Tx)
         && let Key::Command(c) = key.key
     {
         let edit = match c {
-            'a' => Edit::SelectAll,
-            'x' => Edit::Cut,
-            'c' => Edit::Copy,
+            'a' => Some(Edit::SelectAll),
+            'x' => Some(Edit::Cut),
+            'c' => Some(Edit::Copy),
             'v' => {
                 paste(id, tx);
                 return true;
             }
+            // The engine undoes (and redoes, with Control-Y off macOS) from the key itself.
+            'z' | 'y' => None,
             _ => return false,
         };
-        state.browser.send(id, ViewCommand::Edit(edit));
-        return true;
+        if let Some(edit) = edit {
+            state.browser.send(id, ViewCommand::Edit(edit));
+            return true;
+        }
     }
     if let Key::Text(s) = &key.key
         && s.chars().count() > 1
@@ -116,6 +120,33 @@ pub(in crate::ui) fn page_key(state: &mut AppState, key: &KeyEvent, tx: &mut Tx)
     state
         .browser
         .key(key, true, tx.key_repeat(), tx.physical_key())
+}
+
+/// Redoes in the page's focused text field, as ⇧⌘Z does: the engine has no ⌘Y of its own.
+/// Reports whether a field in the page had the keyboard.
+#[cfg(target_os = "macos")]
+pub(crate) fn redo(state: &mut AppState, tx: &mut Tx) -> bool {
+    let editing = state
+        .browser
+        .input_page()
+        .and_then(|id| state.browser.page(id))
+        .is_some_and(|tab| !tab.is_internal() && tab.ime_caret.is_some());
+    if !editing || tx.focused() != Some(page_focus_key(&state.browser)) || state.page_menu.open() {
+        return false;
+    }
+    let mods = rune::Mods {
+        cmd: true,
+        shift: true,
+        ..rune::Mods::default()
+    };
+    let chord = KeyEvent {
+        key: Key::Command('z'),
+        mods,
+    };
+    for pressed in [true, false] {
+        state.browser.key(&chord, pressed, false, None);
+    }
+    true
 }
 
 pub(crate) fn ime(state: &mut AppState, event: &Ime, tx: &mut Tx) -> bool {

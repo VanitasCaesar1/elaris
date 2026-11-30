@@ -5,6 +5,7 @@
 use rune::El;
 
 use crate::app::AppState;
+use crate::platform::haptics::{self, Haptic};
 use crate::tab::TabId;
 use crate::ui::TabDragMoveResult;
 use crate::ui::sidebar::hover;
@@ -107,14 +108,21 @@ pub(in crate::ui) fn tab_drag_handler(row: El, id: TabId, members: Vec<TabId>) -
                     state.tab_drag.cancel();
                 }
                 state.place_split_tab(id, side);
+                haptics::play(Haptic::Snap);
                 tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
             }
-            if let Some(drop) = drop
-                && let Err(error) =
-                    state.commit_tab_move_group(&drop.tabs, drop.target.section, drop.target.index)
-            {
-                eprintln!("Elaris: {error}");
-                state.tab_drag.cancel();
+            if let Some(drop) = drop {
+                match state.commit_tab_move_group(
+                    &drop.tabs,
+                    drop.target.section,
+                    drop.target.index,
+                ) {
+                    Ok(()) => haptics::play(Haptic::Tap),
+                    Err(error) => {
+                        eprintln!("Elaris: {error}");
+                        state.tab_drag.cancel();
+                    }
+                }
             }
             if was_dragging {
                 tx.animated();

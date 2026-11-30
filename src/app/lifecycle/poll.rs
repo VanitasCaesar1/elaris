@@ -69,6 +69,12 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
             || (!state.settings.rune_compositor && (!rounded_pages || !translucent_chrome)),
     );
     let mut polled = state.browser.poll();
+    // A page's fullscreen takes the whole window, not just the page area, and gives it back.
+    let page_full_screen = state.browser.fullscreen_tab().is_some();
+    if page_full_screen != state.page_took_window_full_screen {
+        state.page_took_window_full_screen = page_full_screen;
+        tx.toggle_full_screen();
+    }
     let mini_changed = super::super::mini::poll(state, tx);
     open_popups(state, &mut polled);
     for (tab, path) in std::mem::take(&mut polled.screenshots) {
@@ -101,7 +107,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
             state.save_permission_choice(origin, kind, permission);
         }
     }
-    let guards_changed = crate::ui::permission_prompt::poll(state, clock);
+    let guards_changed = crate::ui::permission_prompt::poll(state, clock, tx);
     if polled.downloads_changed
         && let Some(storage) = &state.storage
     {
@@ -209,7 +215,7 @@ fn announce_downloads(state: &mut AppState, polled: &mut crate::browser::Polled,
     }
 }
 
-/// Gives each popup a mini window. Headless tooling opens no windows, so a popup is a tab there.
+/// Gives each Cmd-requested popup a mini window. Headless tooling opens no windows, so a popup is a tab there.
 fn open_popups(state: &mut AppState, polled: &mut crate::browser::Polled) {
     for (source, request, activate) in std::mem::take(&mut polled.popups) {
         if rune::is_headless() {
@@ -407,6 +413,9 @@ fn apply_page_updates(state: &mut AppState, polled: &mut crate::browser::Polled,
         let received = state.page_menu.receive(id, menu);
         if received {
             tx.animated();
+            // `present_native` already ran this poll without this menu, so the poll that
+            // shows it must not wait for the next input.
+            tx.wake_after(std::time::Duration::ZERO);
         }
     }
     // While the page animates, Rune keeps drawing at the display's rate; a frame's pixels alone

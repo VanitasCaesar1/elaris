@@ -539,6 +539,8 @@ fn entry_row(
         .center_y()
         .px(theme::PAGE_GROUP_PADDING)
         .gap(theme::PAGE_GROUP_PADDING)
+        .radius(theme::ROW_RADIUS)
+        .continuous_corners()
         .hover_group()
         .hover(theme.hover)
         .child(check)

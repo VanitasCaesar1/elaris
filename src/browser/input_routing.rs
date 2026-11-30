@@ -17,6 +17,8 @@ pub(super) struct Held {
     swipes: Swipes,
     /// The tab a trackpad pinch has zoomed since its fingers touched down.
     pinch: Option<TabId>,
+    /// Whether Cmd was held when the last press began, which sends a popup to a mini window.
+    pub(super) cmd_press: bool,
 }
 
 impl Browser {
@@ -48,6 +50,7 @@ impl Browser {
             return false;
         }
         if kind == MouseKind::Down {
+            self.input.cmd_press = mods.cmd;
             // Pane clicks can be delivered before the next frame's focus poll.
             if self.split.is_some() {
                 self.set_viewport_focus(true);

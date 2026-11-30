@@ -7,6 +7,7 @@ use rune::{Drag, El, Key, Phase, col, el, row, text, text_input};
 use rune_kit::SegmentedControl;
 
 use crate::app::AppState;
+use crate::platform::haptics::{self, Haptic};
 use crate::ui::components::menu::Dropdown;
 use crate::ui::components::widgets::{setting, setting_icon, switch_kit};
 use crate::ui::icons;
@@ -584,6 +585,20 @@ fn page_style_control(selected: PageStyle, theme: &Theme) -> El {
     choices
 }
 
+/// Writes a slider value, snapping once as it reaches either end.
+fn set_with_haptic(
+    state: &mut AppState,
+    value: u8,
+    get: fn(&AppState) -> u8,
+    set: fn(&mut AppState, u8),
+) {
+    let before = get(state);
+    set(state, value);
+    if before != value && matches!(value, 0 | 100) {
+        haptics::play(Haptic::Snap);
+    }
+}
+
 /// A 0 through 100 slider for the value `get` reads from the state and `set` writes back.
 fn percent_slider(
     state: &AppState,
@@ -604,7 +619,7 @@ fn percent_slider(
         .size(theme::PAGE_CONTROL_WIDTH, SLIDER_HEIGHT)
         .on_step(move |state: &mut AppState, steps, _| {
             let next = (i16::from(get(state)) + steps as i16).clamp(0, 100) as u8;
-            set(state, next);
+            set_with_haptic(state, next, get, set);
         })
         .on_drag(
             move |state: &mut AppState, drag: &mut Drag, _| match drag.phase {
@@ -612,7 +627,7 @@ fn percent_slider(
                     drag.data = f32::from(get(state));
                     set(state, slider_value_at(drag.x));
                 }
-                Phase::Move => set(state, slider_value_at(drag.x)),
+                Phase::Move => set_with_haptic(state, slider_value_at(drag.x), get, set),
                 Phase::Up if drag.cancelled() => set(state, drag.data.clamp(0.0, 100.0) as u8),
                 Phase::Up => {}
             },
