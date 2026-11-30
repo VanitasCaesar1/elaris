@@ -69,6 +69,12 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
             || (!state.settings.rune_compositor && (!rounded_pages || !translucent_chrome)),
     );
     let mut polled = state.browser.poll();
+    // A page's fullscreen takes the whole window, not just the page area, and gives it back.
+    let page_full_screen = state.browser.fullscreen_tab().is_some();
+    if page_full_screen != state.page_took_window_full_screen {
+        state.page_took_window_full_screen = page_full_screen;
+        tx.toggle_full_screen();
+    }
     let mini_changed = super::super::mini::poll(state, tx);
     open_popups(state, &mut polled);
     for (tab, path) in std::mem::take(&mut polled.screenshots) {
