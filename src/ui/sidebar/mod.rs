@@ -195,7 +195,14 @@ pub(crate) fn peek(
         theme::HEADER_HEIGHT
     };
     let height = (window_height - top).max(0.0);
-    let radius = state.page_radius();
+    // With the toolbar hidden the sidebar is a rounded panel inset from the window; with it kept
+    // the sidebar just slides in flush, as it does when open.
+    let panel_style = state.toolbar_hidden();
+    let radius = if panel_style {
+        state.page_radius()
+    } else {
+        0.0
+    };
     if !state.sidebar.peeking {
         let x = if right {
             window_width - theme::SIDEBAR_HOT_ZONE
@@ -216,7 +223,7 @@ pub(crate) fn peek(
                 }
             });
     }
-    let inset = theme::SIDEBAR_PEEK_INSET;
+    let inset = if panel_style { state.page_inset() } else { 0.0 };
     let width = state.sidebar.width;
     let area_width = width + 2.0 * inset;
     let x = if right {
@@ -239,7 +246,6 @@ pub(crate) fn peek(
             theme.window.alpha(theme::SIDEBAR_PEEK_TINT_ALPHA),
             theme::SIDEBAR_PEEK_BLUR,
         )
-        .border(theme::OMNIBOX_BORDER_WIDTH, theme.overlay_border)
         .shadow(
             theme::SIDEBAR_PEEK_SHADOW_Y,
             theme::SIDEBAR_PEEK_SHADOW_BLUR,
@@ -247,7 +253,8 @@ pub(crate) fn peek(
         )
         .matched("sidebar-surface")
         .matched_motion(theme::SIDEBAR_TOGGLE);
-    if state.toolbar_hidden() {
+    if panel_style {
+        panel = panel.border(theme::OMNIBOX_BORDER_WIDTH, theme.overlay_border);
         // The native controls move in with the panel, so their placeholders start at its edge.
         let controls = (titlebar_inset - peek_controls_inset(state)).max(0.0);
         panel = panel.child(header::peek_row(state, theme, controls));
@@ -289,7 +296,7 @@ pub(crate) fn peek_controls_inset(state: &AppState) -> f32 {
         && !state.sidebar_on_right()
         && !state.horizontal_tabs()
     {
-        theme::SIDEBAR_PEEK_INSET
+        state.page_inset()
     } else {
         0.0
     }
