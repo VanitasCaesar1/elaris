@@ -562,6 +562,7 @@ fn glyph_for(state: &AppState, suggestion: &Suggestion, theme: &Theme) -> El {
         Glyph::Reload => &super::icons::RELOAD,
         Glyph::Close => &super::icons::CLOSE,
         Glyph::Sidebar => &super::icons::SIDEBAR,
+        Glyph::Settings => &super::icons::SITE_CONTROLS,
     };
     icon(glyph, theme::ICON).color(theme.icon)
 }
