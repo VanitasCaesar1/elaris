@@ -482,6 +482,8 @@ pub(crate) const TICK_STROKE: f32 = 1.5;
 /// The round back/forward indicator a history swipe slides in from the page's edge.
 pub(crate) const SWIPE_INDICATOR: f32 = 56.0;
 pub(crate) const SWIPE_INDICATOR_ICON: f32 = 24.0;
+/// Height of the page's bottom strip where the hovered-link bubble moves out from under the pointer.
+pub(crate) const HOVERED_LINK_DODGE_HEIGHT: f32 = 48.0;
 /// How far in from the edge it rests once the swipe is armed.
 pub(crate) const SWIPE_INDICATOR_INSET: f32 = space::S6;
 /// How visible it is as the swipe starts, before it grows to full opacity.
