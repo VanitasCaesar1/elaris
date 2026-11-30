@@ -446,6 +446,8 @@ pub(crate) const TITLEBAR_REVEAL: Spring = Spring::new(0.28, 0.0);
 #[derive(Clone, Copy)]
 pub(crate) struct TrafficLights {
     pub(crate) size: f32,
+    /// Only the macOS layout spaces placeholder circles by it; the Linux layout draws none.
+    #[cfg_attr(elaris_ui = "linux", allow(dead_code))]
     pub(crate) pitch: f32,
 }
 
@@ -465,11 +467,13 @@ impl TrafficLights {
     }
 
     /// The gap between neighbouring controls.
+    #[cfg(not(elaris_ui = "linux"))]
     pub(crate) fn gap(self) -> f32 {
         self.pitch - self.size
     }
 
     /// From the leading edge of the close button to the trailing edge of the zoom button.
+    #[cfg(not(elaris_ui = "linux"))]
     pub(crate) fn width(self) -> f32 {
         2.0 * self.pitch + self.size
     }
