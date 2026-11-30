@@ -292,6 +292,7 @@ pub(in crate::ui) fn address_bar(
         .center_y()
         .radius(theme::HORIZONTAL_FIELD_RADIUS)
         .continuous_corners()
+        .clip_rounded(theme::HORIZONTAL_FIELD_RADIUS)
         .fill(theme.address_field)
         .token_motion(if reduced {
             rune::Spring::NONE
