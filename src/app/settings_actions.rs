@@ -250,14 +250,21 @@ impl super::AppState {
         }
     }
 
+    /// The corner radius of the browser's own chrome (omnibox, hover highlights, floating
+    /// panels), which the page style does not change.
+    pub(crate) fn chrome_radius(&self) -> f32 {
+        if self.horizontal_tabs() {
+            crate::ui::theme::HORIZONTAL_VIEWPORT_RADIUS
+        } else {
+            crate::ui::theme::VIEWPORT_RADIUS
+        }
+    }
+
     /// The page's corner radius; square when edge to edge.
     pub(crate) fn page_radius(&self) -> f32 {
         match self.settings.page_style {
             PageStyle::EdgeToEdge => 0.0,
-            PageStyle::Card if self.horizontal_tabs() => {
-                crate::ui::theme::HORIZONTAL_VIEWPORT_RADIUS
-            }
-            PageStyle::Card => crate::ui::theme::VIEWPORT_RADIUS,
+            PageStyle::Card => self.chrome_radius(),
         }
     }
 

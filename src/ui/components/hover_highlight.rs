@@ -93,7 +93,7 @@ pub(crate) fn view(
         Group::Tabs => (
             "tabs-hover".into(),
             Some("tabs-scroll"),
-            state.page_radius(),
+            state.chrome_radius(),
         ),
         Group::Favourites => (
             "favourite-hover".into(),

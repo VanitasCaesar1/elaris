@@ -180,7 +180,7 @@ pub(super) fn view(
                 el().key("tab-preview")
                     .absolute(x, y)
                     .w(width)
-                    .radius(state.page_radius())
+                    .radius(state.chrome_radius())
                     .continuous_corners()
                     .fill(theme.overlay_panel)
                     .border(1.0, theme.overlay_border)
