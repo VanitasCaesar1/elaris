@@ -731,9 +731,8 @@ fn a_floating_toolbar_reserves_the_native_traffic_light_slot() {
     state.sidebar.collapsed = true;
     state.settings.collapsed_toolbar = false;
     let mut runtime = peeking_runtime(state);
-    let inset = crate::ui::theme::TRAFFIC_LIGHTS.0
-        + 2.0 * rune::Chrome::TRAFFIC_PITCH
-        + rune::Chrome::TRAFFIC_LIGHT;
+    let inset = crate::ui::theme::traffic_lights_origin().0
+        + crate::ui::theme::TrafficLights::current().width();
     runtime.set_titlebar_inset(inset);
     for _ in 0..35 {
         runtime.frame(1.0 / 60.0);

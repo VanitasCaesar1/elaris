@@ -5,7 +5,6 @@
 
 use crate::ui::components::menu::{MenuItem, context_menu};
 #[cfg(not(elaris_ui = "linux"))]
-use rune::Chrome;
 #[cfg(elaris_ui = "linux")]
 use rune::Transition;
 #[cfg(elaris_ui = "linux")]
@@ -439,9 +438,8 @@ pub(in crate::ui) fn linux_window_controls(state: &AppState, theme: &Theme) -> V
 /// over the content, as in full screen, it is zero and nothing is drawn.
 #[cfg(not(elaris_ui = "linux"))]
 pub(in crate::ui) fn window_controls(inset: f32, theme: &Theme) -> El {
-    let size = Chrome::TRAFFIC_LIGHT;
-    let gap = Chrome::TRAFFIC_PITCH - size;
-    let width = 3.0 * size + 2.0 * gap;
+    let lights = theme::TrafficLights::current();
+    let (size, gap, width) = (lights.size, lights.gap(), lights.width());
     let mut marks = row()
         .key("window-controls")
         .gap(gap)

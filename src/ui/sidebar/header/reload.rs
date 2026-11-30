@@ -29,7 +29,15 @@ pub(super) fn button(state: &AppState, theme: &Theme) -> El {
     } else {
         frame.disabled(true).opacity(theme.disabled_opacity)
     };
-    let glyph = if loading { &icons::CLOSE } else { &icons::RELOAD };
+    let glyph = if loading {
+        &icons::CLOSE
+    } else {
+        &icons::RELOAD
+    };
     let inset = (theme::ICON_BUTTON - theme::ICON) / 2.0;
-    button.child(icon(glyph, theme::ICON).color(theme.icon).absolute(inset, inset))
+    button.child(
+        icon(glyph, theme::ICON)
+            .color(theme.icon)
+            .absolute(inset, inset),
+    )
 }

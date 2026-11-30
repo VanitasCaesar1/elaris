@@ -564,7 +564,7 @@ fn split_markers_follow_the_displayed_pair() {
 fn traffic_light_placeholders_follow_the_native_titlebar_position() {
     let mut window = runtime(AppState::new(Some("one.example")), 960.0);
     window.set_titlebar_inset(
-        theme::TRAFFIC_LIGHTS.0 + 2.0 * rune::Chrome::TRAFFIC_PITCH + rune::Chrome::TRAFFIC_LIGHT,
+        theme::traffic_lights_origin().0 + theme::TrafficLights::current().width(),
     );
     settle(&mut window);
     for (layout, height) in [
@@ -585,7 +585,7 @@ fn traffic_light_placeholders_follow_the_native_titlebar_position() {
     empty.settings.open_tab_on_startup = false;
     let mut empty = runtime(empty, 960.0);
     empty.set_titlebar_inset(
-        theme::TRAFFIC_LIGHTS.0 + 2.0 * rune::Chrome::TRAFFIC_PITCH + rune::Chrome::TRAFFIC_LIGHT,
+        theme::traffic_lights_origin().0 + theme::TrafficLights::current().width(),
     );
     settle(&mut empty);
     let controls = rect(&empty, "window-controls");

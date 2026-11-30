@@ -41,7 +41,7 @@ pub(crate) use sidebar::resize::settle as settle_sidebar;
 pub(crate) use sidebar::{SidebarState, toggle as toggle_sidebar};
 pub(crate) use sidebar::{settle_copy_link, settle_peek as settle_sidebar_peek};
 pub(crate) use site_permissions::settle_site_action;
-pub(crate) use theme::{TAB_REORDER_MOTION, TRAFFIC_LIGHTS, WINDOW_MIN_SIZE};
+pub(crate) use theme::{TAB_REORDER_MOTION, WINDOW_MIN_SIZE, traffic_lights_origin};
 
 use rune::SystemMaterial;
 use rune::{Cx, El, col, row};

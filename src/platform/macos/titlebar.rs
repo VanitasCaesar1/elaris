@@ -11,13 +11,36 @@ use objc2_app_kit_02::{
     NSAnimatablePropertyContainer, NSAnimationContext, NSButton, NSEvent, NSTrackingArea,
     NSTrackingAreaOptions, NSView, NSWindowButton,
 };
-use objc2_foundation_02::{NSPoint, NSRect, NSSize};
+use objc2_foundation_02::{NSPoint, NSProcessInfo, NSRect, NSSize};
+
+use crate::ui::theme::TrafficLights;
 use rune::WindowHandle as RuneWindowHandle;
 use rune::raw_window_handle::RawWindowHandle;
+
+/// macOS 26 draws the window controls at this release's size and pitch; earlier releases draw
+/// them smaller and closer together.
+const LARGE_CONTROLS_SINCE: isize = 26;
+const LEGACY_TRAFFIC_LIGHTS: TrafficLights = TrafficLights {
+    size: 12.0,
+    pitch: 20.0,
+};
 
 const FADE_DURATION: f64 = 0.18;
 /// Fully transparent: the sidebar's circles show through.
 const RESTING_ALPHA: f64 = 0.0;
+
+/// The size and pitch AppKit draws the window controls at on the running system.
+pub(crate) fn traffic_lights() -> TrafficLights {
+    let version = NSProcessInfo::processInfo().operatingSystemVersion();
+    if version.majorVersion >= LARGE_CONTROLS_SINCE {
+        TrafficLights {
+            size: rune::Chrome::TRAFFIC_LIGHT,
+            pitch: rune::Chrome::TRAFFIC_PITCH,
+        }
+    } else {
+        LEGACY_TRAFFIC_LIGHTS
+    }
+}
 
 /// Installs hover tracking on the native window controls when Rune creates the window.
 pub(crate) fn install(window: &RuneWindowHandle) {

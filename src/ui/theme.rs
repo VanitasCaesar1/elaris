@@ -440,17 +440,52 @@ pub(crate) const TITLEBAR_HOT_ZONE: f32 = 6.0;
 /// The Linux toolbar and the content beneath it settle with a short, quiet spring.
 #[cfg(elaris_ui = "linux")]
 pub(crate) const TITLEBAR_REVEAL: Spring = Spring::new(0.28, 0.0);
+/// The native window controls' diameter and the distance between their leading edges. macOS 26
+/// draws them larger and wider apart than earlier releases, so the sidebar's placeholder circles
+/// and the controls' position follow what the running system draws.
+#[derive(Clone, Copy)]
+pub(crate) struct TrafficLights {
+    pub(crate) size: f32,
+    pub(crate) pitch: f32,
+}
+
+impl TrafficLights {
+    pub(crate) fn current() -> Self {
+        #[cfg(target_os = "macos")]
+        {
+            crate::platform::macos::titlebar::traffic_lights()
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            Self {
+                size: rune::Chrome::TRAFFIC_LIGHT,
+                pitch: rune::Chrome::TRAFFIC_PITCH,
+            }
+        }
+    }
+
+    /// The gap between neighbouring controls.
+    pub(crate) fn gap(self) -> f32 {
+        self.pitch - self.size
+    }
+
+    /// From the leading edge of the close button to the trailing edge of the zoom button.
+    pub(crate) fn width(self) -> f32 {
+        2.0 * self.pitch + self.size
+    }
+}
+
 /// Where the window controls sit: centred in the header, as far in from the side as from the top.
-pub(crate) const TRAFFIC_LIGHTS: (f32, f32) = (
-    (HEADER_HEIGHT - rune::Chrome::TRAFFIC_LIGHT) / 2.0,
-    (HEADER_HEIGHT - rune::Chrome::TRAFFIC_LIGHT) / 2.0,
-);
+pub(crate) fn traffic_lights_origin() -> (f32, f32) {
+    let inset = (HEADER_HEIGHT - TrafficLights::current().size) / 2.0;
+    (inset, inset)
+}
 
 #[cfg(elaris_ui = "macos")]
-pub(crate) const fn native_titlebar(height: f32, inset: f32) -> rune::Titlebar {
+pub(crate) fn native_titlebar(height: f32, inset: f32) -> rune::Titlebar {
     rune::Titlebar::new(height).traffic_lights(
-        TRAFFIC_LIGHTS.0 + inset,
-        (height - rune::Chrome::TRAFFIC_LIGHT) / 2.0 + inset,
+        traffic_lights_origin().0 + inset,
+        (height - TrafficLights::current().size) / 2.0 + inset,
     )
 }
 

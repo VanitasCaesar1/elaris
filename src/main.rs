@@ -87,7 +87,7 @@ fn configure_app(app: App<app::AppState>) -> App<app::AppState> {
         // The tab strip shares the native titlebar band. Rune owns window dragging so
         // AppKit does not steal a drag that started on a tab.
         .chrome(Chrome {
-            traffic_lights: Some(ui::TRAFFIC_LIGHTS),
+            traffic_lights: Some(ui::traffic_lights_origin()),
             drag_regions: true,
             ..Chrome::DEFAULT
         });
