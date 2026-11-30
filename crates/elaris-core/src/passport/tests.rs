@@ -7,7 +7,7 @@ use super::stamps::THE_ORBIT;
 use super::*;
 
 fn passport(created: u64) -> Passport {
-    Passport::new(PassportId::generate(), created, "0.1.0-alpha.2")
+    Passport::new(PassportId::generate(), created, "0.1.0-alpha.3")
 }
 
 fn drawn(passport: &Passport) -> Vec<&'static str> {
@@ -115,7 +115,7 @@ fn records_of_exclusive_stamps_are_never_drawn() {
 fn format_1_passports_migrate_as_plain_records() {
     let id = PassportId::generate();
     let legacy = format!(
-        r#"{{"version":1,"id":"{}","display_name":"Ada","created":{{"at":5,"source":"local","app_version":"0.1.0-alpha.2"}},
+        r#"{{"version":1,"id":"{}","display_name":"Ada","created":{{"at":5,"source":"local","app_version":"0.1.0-alpha.3"}},
         "modified":9,"appearance":{{"palette":"nocturne","artwork":"orbit"}},
         "stamps":[{{"id":"first-light","awarded":6,"source":"local"}},
                   {{"id":"early-supporter","awarded":7,"source":"account","entitlement":{{"key_id":"k","payload":"p","signature":"s"}}}}]}}"#,
