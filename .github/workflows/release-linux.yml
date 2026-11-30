@@ -155,16 +155,6 @@ jobs:
             esac
           fi
 
-      - name: Restore Ladybird compiler and vcpkg archives
-        id: native-cache
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            .release-ccache
-            .git/modules/Build/caches/vcpkg-binary-cache
-          key: ${{ steps.native-cache-key.outputs.prefix }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: ${{ steps.native-cache-key.outputs.prefix }}-
-
       - name: Identify exact Ladybird build inputs
         id: engine-key
         shell: bash
@@ -180,6 +170,18 @@ jobs:
         with:
           path: build/release-engine-cache
           key: ${{ steps.engine-key.outputs.key }}
+
+      - name: Restore Ladybird compiler and vcpkg archives
+        id: native-cache
+        # A reusable engine output needs no compiler or vcpkg archives; skip the multi-GB download.
+        if: ${{ steps.engine-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            .release-ccache
+            .git/modules/Build/caches/vcpkg-binary-cache
+          key: ${{ steps.native-cache-key.outputs.prefix }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.native-cache-key.outputs.prefix }}-
 
       - name: Identify exact Elaris executable inputs
         id: app-key

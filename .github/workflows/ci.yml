@@ -2,7 +2,13 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+# A newer push to the same branch or PR supersedes the run in flight.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -27,17 +33,23 @@ jobs:
       matrix:
         os: [blacksmith-6vcpu-macos-15, blacksmith-4vcpu-ubuntu-2604]
     steps:
+      # Blacksmith's checkout caches git mirrors, which makes the large Ladybird submodule cheap on Linux.
+      - uses: useblacksmith/checkout@v1
+        if: runner.os == 'Linux'
+        with:
+          submodules: recursive
       - uses: actions/checkout@v4
+        if: runner.os != 'Linux'
         with:
           submodules: recursive
       - name: Install C++ tooling (macOS)
         if: runner.os == 'macOS'
         run: |
-          brew install llvm
-          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          # Only clang-format is needed here; the full llvm formula is a much larger download.
+          brew install clang-format
       - name: Install C++ tooling (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y clang-format clang-tidy clangd libwayland-dev libxkbcommon-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang-format libwayland-dev libxkbcommon-dev pkg-config
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
