@@ -392,6 +392,8 @@ fn copy_ready_image(state: &mut AppState, tx: &mut Tx) {
 
 fn apply_page_updates(state: &mut AppState, polled: &mut crate::browser::Polled, tx: &mut Tx) {
     if let Some(text) = polled.clipboard.take() {
+        // A newer text copy wins over an image still being prepared.
+        state.copying_image = None;
         tx.copy(text);
     }
     if let Some(image) = polled.clipboard_image.take() {
