@@ -210,7 +210,8 @@ pub(super) unsafe extern "C" fn dispatch(context: *mut c_void, raw: *const RawEv
                 }),
             }),
             33 => Event::WheelResult {
-                cancelled: raw.value != 0,
+                cancelled: raw.value == 1,
+                scrolled_horizontally: raw.value == 2,
             },
             39 => Event::RemoteLayer {
                 context_id: raw.request_id,

@@ -50,8 +50,9 @@ typedef enum {
     /* JSON in text while accessibility is on. Value 1 is a whole tree {"seq","nodes"}, 2 a change
      * {"base","seq","nodes","removed"}, and 3 a focus change {"focus"}. */
     ELARIS_LADYBIRD_ACCESSIBILITY = 32,
-    /* A wheel event finished. Value 1 when the page cancelled it with preventDefault, otherwise 0. Scrolls
-     * do not count, so the host may still use a sideways wheel for a history swipe. */
+    /* A wheel event finished. Value 1 when the page cancelled it with preventDefault, 2 when its scrolling moved
+     * a scroller along the x axis, otherwise 0. Other scrolls, and elastic overscroll, do not count, so the host
+     * may still use a sideways wheel that scrolls nothing sideways for a history swipe. */
     ELARIS_LADYBIRD_WHEEL_RESULT = 33,
     /* Whether the page is playing audio, in value. */
     ELARIS_LADYBIRD_PLAYING_AUDIO = 34,

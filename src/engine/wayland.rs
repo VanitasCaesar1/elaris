@@ -68,9 +68,18 @@ pub(crate) fn note_chrome(color: rune::Color) {
     *BACKDROP.lock().unwrap_or_else(PoisonError::into_inner) = (color.a >= 1.0).then_some(color);
 }
 
-/// Whether Elaris runs under Wayland, as winit decides it: with a compositor to connect to.
+/// Whether Elaris runs under Wayland, as winit decides it: with a compositor to connect to. The
+/// variables alone aren't enough, since a stale `WAYLAND_DISPLAY` makes winit use X11, where frames
+/// can't show in subsurfaces, so the connection is tried once.
 pub(crate) fn session() -> bool {
-    std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("WAYLAND_SOCKET").is_some()
+    static SESSION: OnceLock<bool> = OnceLock::new();
+    *SESSION.get_or_init(|| {
+        // A handed-over socket is used up by connecting, so it is trusted as it is.
+        if std::env::var_os("WAYLAND_SOCKET").is_some() {
+            return true;
+        }
+        std::env::var_os("WAYLAND_DISPLAY").is_some() && Connection::connect_to_env().is_ok()
+    })
 }
 
 /// Starts showing page frames on `display`, the windows' `wl_display`. Only the first call does

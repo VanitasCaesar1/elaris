@@ -135,6 +135,7 @@ impl AppState {
         let mut state = Self {
             window_id: NEXT_WINDOW_ID.fetch_add(1, Ordering::Relaxed),
             omnibox: omnibox::State::default(),
+            suggestion_cache: std::cell::RefCell::new(None),
             page_guards: Default::default(),
             clear_data: None,
             clear_data_status: None,
@@ -187,6 +188,8 @@ impl AppState {
             decorations_picker_open: false,
             #[cfg(elaris_ui = "linux")]
             restart_notice: false,
+            #[cfg(target_os = "linux")]
+            quit_confirmation: false,
             #[cfg(elaris_ui = "linux")]
             titlebar: LinuxTitlebar::default(),
             storage,

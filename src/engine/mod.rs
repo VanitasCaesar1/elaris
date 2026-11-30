@@ -468,8 +468,12 @@ pub(crate) enum TabUpdate {
         kept: bool,
         blockers: u32,
     },
-    /// Whether the page cancelled a wheel event; a cancelled wheel keeps its gesture from becoming a swipe.
-    WheelResult(bool),
+    /// Whether the page cancelled a wheel event or its scrolling moved a scroller sideways; either keeps
+    /// the wheel's gesture from becoming a swipe.
+    WheelResult {
+        cancelled: bool,
+        scrolled_horizontally: bool,
+    },
     /// The Compositor shows the page's frames in this CoreAnimation context (0: no longer).
     RemoteLayer(u64),
     PermissionUse(elaris_core::permissions::PermissionKind, bool),

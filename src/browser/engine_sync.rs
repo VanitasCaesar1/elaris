@@ -41,8 +41,14 @@ impl Browser {
             }
             match update {
                 // A tab closed since the engine reported this has nothing to show it.
-                Update::Tab(id, crate::engine::TabUpdate::WheelResult(cancelled)) => {
-                    polled.changed |= self.wheel_result(id, cancelled);
+                Update::Tab(
+                    id,
+                    crate::engine::TabUpdate::WheelResult {
+                        cancelled,
+                        scrolled_horizontally,
+                    },
+                ) => {
+                    polled.changed |= self.wheel_result(id, cancelled || scrolled_horizontally);
                 }
                 Update::Tab(id, crate::engine::TabUpdate::Discarded { kept, blockers }) => {
                     if self.finish_sleep(id, kept, blockers) {
@@ -113,6 +119,14 @@ impl Browser {
                         self.dismiss_peek();
                         self.activate_tab(id);
                     }
+                    // The suggestions read each tab's address and title, so the cache
+                    // must not reuse its result across these updates.
+                    let suggestions_changed = matches!(
+                        &update,
+                        crate::engine::TabUpdate::Title(_)
+                            | crate::engine::TabUpdate::Navigation(_)
+                            | crate::engine::TabUpdate::NavigationCommitted(_)
+                    );
                     if let Some(tab) = self.tab_mut(id) {
                         if matches!(
                             update,
@@ -138,6 +152,9 @@ impl Browser {
                                 .titles
                                 .push((tab.committed_url.clone(), tab.title.clone()));
                         }
+                    }
+                    if suggestions_changed {
+                        self.bump_tabs_revision();
                     }
                 }
                 Update::PermissionSaved(origin, kind, state) => {

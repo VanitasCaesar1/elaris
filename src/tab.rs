@@ -314,7 +314,7 @@ impl Tab {
                 self.crash = crash;
             }
             // The browser's swipe tracking takes these before they reach a tab.
-            TabUpdate::WheelResult(_) => {}
+            TabUpdate::WheelResult { .. } => {}
             TabUpdate::RemoteLayer(context_id) => {
                 #[cfg(target_os = "macos")]
                 if let Some(gpu) = &self.surface.gpu {

@@ -138,7 +138,7 @@ fn choosing_a_navigation_result_reuses_the_active_tab() {
     let active = state.browser.active_tab().unwrap().id();
     state.open_omnibox(omnibox::Mode::Current);
     state.omnibox.input.replace_text("example.org".to_owned());
-    let suggestion = state.suggestions().remove(0);
+    let suggestion = state.suggestions()[0].clone();
     state.choose_suggestion(suggestion, &mut Tx::default());
     assert_eq!(active_url(&state), "https://example.org");
     assert_eq!(state.browser.active_tab().unwrap().id(), active);
@@ -233,9 +233,10 @@ fn selecting_an_open_tab_activates_it_without_opening_a_duplicate() {
     state.omnibox.input.replace_text("example.com");
     let tab_suggestion = state
         .suggestions()
-        .into_iter()
+        .iter()
         .find(|suggestion| suggestion.action == Action::SwitchTab(first))
-        .unwrap();
+        .unwrap()
+        .clone();
     state.choose_suggestion(tab_suggestion, &mut Tx::default());
     assert_eq!(state.browser.active_tab().unwrap().id(), first);
     assert_eq!(state.browser.tabs().len(), 2);

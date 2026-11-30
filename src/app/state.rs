@@ -7,6 +7,7 @@ use super::LinuxTitlebar;
 use super::MiniStart;
 use super::clear_data;
 use super::history::HistoryPage;
+use super::omnibox_actions::SuggestionCacheKey;
 use super::tabs;
 use super::task_manager::TaskManagerPage;
 use crate::browser::Browser;
@@ -17,8 +18,10 @@ use crate::ui::SidebarState;
 use elaris_core::permissions::PermissionStore;
 use elaris_core::settings::Settings;
 use rune::{PointerPress, TextEdit};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 /// The window's title when the page has none.
 pub(crate) const APP_NAME: &str = "Elaris";
@@ -45,6 +48,9 @@ impl RecentlyClosedTab {
 pub(crate) struct AppState {
     pub(crate) window_id: u64,
     pub(crate) omnibox: omnibox::State,
+    /// The last omnibox suggestions, with every input they were computed from, so a frame that
+    /// changed none of them reuses the result instead of recomputing it.
+    pub(crate) suggestion_cache: RefCell<Option<(SuggestionCacheKey, Rc<[omnibox::Suggestion]>)>>,
     /// The open Clear Browsing Data dialog.
     pub(crate) clear_data: Option<clear_data::ClearDataDialog>,
     /// The result of the last Clear Browsing Data request.
@@ -128,6 +134,8 @@ pub(crate) struct AppState {
     /// The window frame setting changed and applies the next time Elaris opens.
     #[cfg(elaris_ui = "linux")]
     pub(crate) restart_notice: bool,
+    #[cfg(target_os = "linux")]
+    pub(crate) quit_confirmation: bool,
     #[cfg(elaris_ui = "linux")]
     pub(crate) titlebar: LinuxTitlebar,
     pub(super) storage: Option<std::sync::Arc<Storage>>,

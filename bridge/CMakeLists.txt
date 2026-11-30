@@ -14,6 +14,12 @@ function(elaris_add_ladybird_bridge)
     elaris_patch_ladybird(file-picker-document Libraries/LibWeb/Page/Page.cpp)
     elaris_patch_ladybird(external-url-host Libraries/LibWebView/ViewImplementation.cpp)
     elaris_patch_ladybird(audio-output Libraries/LibWebView/HelperProcess.cpp)
+    # Tells the host whether a wheel event scrolled sideways, so a sideways swipe over a scroller does not go back.
+    elaris_patch_ladybird(wheel-scroll-result
+        Libraries/LibWebCommon/Page/EventResult.h
+        Libraries/LibWeb/HTML/EventLoop/EventLoop.cpp
+        Libraries/LibWeb/HTML/LocalNavigable.cpp
+        Libraries/LibWeb/HTML/LocalNavigable.h)
     elaris_patch_ladybird(disable-reporting
         Libraries/LibWebView/ReportSubmission.cpp
         Libraries/LibWebView/Settings.h)
@@ -92,6 +98,8 @@ function(elaris_add_ladybird_bridge)
         target_link_options(elaris_ladybird PRIVATE "-Wl,-rpath,${ELARIS_VCPKG_PREFIX}/lib")
     endif()
     get_target_property(patched_headers LibWebView ELARIS_PATCHED_INCLUDE_DIRS)
+    get_target_property(patched_common_headers LibWebCommon ELARIS_PATCHED_INCLUDE_DIRS)
+    list(APPEND patched_headers ${patched_common_headers})
     target_include_directories(elaris_ladybird SYSTEM BEFORE PRIVATE ${patched_headers})
     target_include_directories(elaris_ladybird SYSTEM PRIVATE
         "${LADYBIRD_SOURCE_DIR}"

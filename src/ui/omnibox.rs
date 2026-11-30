@@ -35,7 +35,7 @@ pub(crate) fn view(
         .child(editor(state, &suggestions, theme));
 
     let bookmarks = state.omnibox.scope == Scope::Bookmarks;
-    let panel_radius = theme::OMNIBOX_PANEL_RADIUS;
+    let panel_radius = state.page_radius() + theme::OMNIBOX_PADDING;
     // Only something worth saying takes a line under the input; the keys speak for themselves.
     let status = match suggestions.len() {
         0 if bookmarks => Some("No matching bookmarks"),
@@ -330,7 +330,7 @@ pub(in crate::ui) fn address_bar(
                     .absolute(x, top)
                     .w(width)
                     .padding(theme::OMNIBOX_PADDING)
-                    .radius(state.page_radius())
+                    .radius(state.page_radius() + theme::OMNIBOX_PADDING)
                     .continuous_corners()
                     .fill(theme.overlay_panel)
                     .frosted(

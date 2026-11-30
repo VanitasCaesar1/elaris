@@ -2,17 +2,58 @@
 
 use rune::Tx;
 
+use super::bookmarks;
 use super::new_tab;
 use crate::browser::Browser;
-use crate::omnibox::{self, Action, Suggestion};
+use crate::omnibox::{self, Action, Completion, Scope, Suggestion};
 use crate::tab::{Tab, TabId, TabSection};
 use crate::ui::viewport::focus_key;
 use elaris_core::address::{self, Destination};
 use elaris_core::internal::InternalRoute;
 use elaris_core::settings::NewTabPosition;
+use std::rc::Rc;
 
 /// How many matching history entries the omnibox reads from a search.
 const HISTORY_SEARCH_LIMIT: usize = 100;
+
+/// Everything the omnibox suggestions were computed from. Building it is cheap: mostly
+/// revision counters and booleans, with only the query, the inline completion and the search
+/// engine label as small strings. The cache in [`AppState::suggestions`] compares these, so
+/// a frame that changed none of them reuses its result.
+#[derive(PartialEq, Eq)]
+pub(crate) struct SuggestionCacheKey {
+    query: String,
+    scope: Scope,
+    completion: Option<Completion>,
+    history_revision: u64,
+    bookmarks_revision: u64,
+    tabs_revision: u64,
+    sidebar_collapsed: bool,
+    search_engine: String,
+    horizontal_tabs: bool,
+}
+
+impl SuggestionCacheKey {
+    fn of(state: &super::AppState) -> Self {
+        Self {
+            query: state.omnibox.query().to_owned(),
+            scope: state.omnibox.scope,
+            completion: state.omnibox.site().cloned(),
+            history_revision: state
+                .storage
+                .as_ref()
+                .map_or(0, |storage| storage.history().revision()),
+            bookmarks_revision: bookmarks::revision(),
+            tabs_revision: state.browser.tabs_revision(),
+            sidebar_collapsed: state.sidebar.collapsed,
+            search_engine: state
+                .settings
+                .search_engine_label(state.settings.search_engine)
+                .to_owned(),
+            horizontal_tabs: state.horizontal_tabs(),
+        }
+    }
+}
 
 impl super::AppState {
     /// Loads what the omnibox holds in the active tab.
@@ -103,8 +144,24 @@ impl super::AppState {
         self.omnibox.complete(completion, pending);
     }
 
-    pub(crate) fn suggestions(&self) -> Vec<Suggestion> {
-        let query = self.omnibox.query().trim();
+    /// The suggestions for what the omnibox holds, computed once per change and reused across
+    /// the frames in between. The view calls this on every frame while the omnibox is open, so
+    /// the computation must not run then: the cache key captures every input the result reads.
+    pub(crate) fn suggestions(&self) -> Rc<[Suggestion]> {
+        let key = SuggestionCacheKey::of(self);
+        if let Some((cached, suggestions)) = self.suggestion_cache.borrow().as_ref()
+            && *cached == key
+        {
+            return suggestions.clone();
+        }
+        let suggestions: Rc<[Suggestion]> = self.compute_suggestions(&key).into();
+        *self.suggestion_cache.borrow_mut() = Some((key, suggestions.clone()));
+        suggestions
+    }
+
+    /// Computes the suggestions from the cache key's inputs, reading nothing else.
+    fn compute_suggestions(&self, key: &SuggestionCacheKey) -> Vec<Suggestion> {
+        let query = key.query.trim();
         let history = self.storage.as_ref().map_or_else(Vec::new, |storage| {
             let history = storage.history();
             if query.is_empty() {
@@ -125,7 +182,7 @@ impl super::AppState {
             }
         });
         let bookmarks = self.bookmark_hints();
-        if self.omnibox.scope == omnibox::Scope::Bookmarks {
+        if key.scope == Scope::Bookmarks {
             return omnibox::bookmark_suggestions(query, self.browser.tabs(), &bookmarks, &history);
         }
         let mut suggestions = omnibox::suggestions(
@@ -133,12 +190,11 @@ impl super::AppState {
             self.browser.tabs(),
             &bookmarks,
             &history,
-            self.omnibox.site(),
-            self.sidebar.collapsed,
-            self.settings
-                .search_engine_label(self.settings.search_engine),
+            key.completion.as_ref(),
+            key.sidebar_collapsed,
+            &key.search_engine,
         );
-        if self.horizontal_tabs() {
+        if key.horizontal_tabs {
             suggestions.retain(|suggestion| suggestion.action != Action::ToggleSidebar);
         }
         suggestions

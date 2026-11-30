@@ -71,6 +71,11 @@ impl Default for Page {
     }
 }
 
+/// The process-wide revision of the bookmark list, so caches can key on it.
+pub(crate) fn revision() -> u64 {
+    REVISION.load(Ordering::Relaxed)
+}
+
 /// The process's bookmarks, seeded once from what storage read at launch.
 #[cfg(not(test))]
 pub(super) fn shared(storage: Option<&crate::storage::Storage>) -> SharedBookmarks {

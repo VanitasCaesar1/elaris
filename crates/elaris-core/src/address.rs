@@ -168,6 +168,13 @@ pub fn destination_for_input(input: &str) -> Result<Destination, &'static str> {
         };
     }
 
+    // A dot by itself is not enough to identify a hostname: search terms such as
+    // "speedometer 3.1" contain dots too. Without an explicit scheme, whitespace
+    // makes the input a query.
+    if input.chars().any(char::is_whitespace) {
+        return Ok(Destination::Search(input.to_owned()));
+    }
+
     let lowercase = input.to_ascii_lowercase();
     if lowercase.starts_with("about:") || lowercase.starts_with("data:") {
         return Ok(Destination::Url(input.to_owned()));
@@ -320,6 +327,10 @@ mod tests {
         assert_eq!(
             destination_for_input("best Rust GUI framework"),
             Ok(Destination::Search("best Rust GUI framework".into()))
+        );
+        assert_eq!(
+            destination_for_input("speedometer 3.1"),
+            Ok(Destination::Search("speedometer 3.1".into()))
         );
         assert_eq!(
             destination_for_input("about:blank"),

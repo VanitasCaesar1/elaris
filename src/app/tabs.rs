@@ -196,6 +196,18 @@ impl super::AppState {
     /// Rune's close request (the close button, the system's Close): closes now when no page
     /// objects, otherwise once every page has agreed to unload.
     pub(crate) fn close_requested(&mut self, _: &mut Tx) -> bool {
+        #[cfg(target_os = "linux")]
+        if crate::app::open_window_count() == 1
+            && !self.browser.tabs().is_empty()
+            && !self.quit_confirmation
+        {
+            self.quit_confirmation = true;
+            return false;
+        }
+        #[cfg(target_os = "linux")]
+        if self.quit_confirmation {
+            return false;
+        }
         if self.closing_tabs.is_some() {
             return false;
         }
@@ -207,6 +219,12 @@ impl super::AppState {
     #[cfg(target_os = "macos")]
     pub(crate) fn request_quit_close(&mut self, tx: &mut Tx) {
         self.request_window_unload(true, tx);
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn confirm_window_close(&mut self, tx: &mut Tx) {
+        self.quit_confirmation = false;
+        self.request_window_unload(false, tx);
     }
 
     fn request_window_unload(&mut self, quit: bool, tx: &mut Tx) {

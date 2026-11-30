@@ -597,8 +597,6 @@ pub(crate) const SHORTCUT_FIELD_HEIGHT: f32 = FIELD_HEIGHT - 8.0;
 
 /// The floating search palette and its compact result rows.
 pub(crate) const OMNIBOX_WIDTH: f32 = 680.0;
-/// The standalone search panel has a softer silhouette than the URL-bar suggestions.
-pub(crate) const OMNIBOX_PANEL_RADIUS: f32 = radius::LG + space::S1;
 pub(crate) const OMNIBOX_MAX_HEIGHT: f32 = 500.0;
 /// Gap above the omnibox panel, which is anchored to the top of the window.
 pub(crate) const OMNIBOX_TOP_OFFSET: f32 = 96.0;
@@ -784,8 +782,10 @@ pub(crate) const FAVOURITE_ICON: f32 = 20.0;
 
 /// The web page's container: how far it sits in from the window's edges, and its corners.
 pub(crate) const VIEWPORT_INSET: f32 = space::S1 + space::S1 / 2.0;
-pub(crate) const VIEWPORT_RADIUS: f32 = radius::LG;
-pub(crate) const HORIZONTAL_VIEWPORT_RADIUS: f32 = radius::MD;
+// Keep the page's corners concentric with the window's rounded edge: an inset surface
+// needs the outer radius minus its inset, or its curve will look oversized at the edge.
+pub(crate) const VIEWPORT_RADIUS: f32 = (radius::LG - VIEWPORT_INSET).max(0.0);
+pub(crate) const HORIZONTAL_VIEWPORT_RADIUS: f32 = (radius::MD - VIEWPORT_INSET).max(0.0);
 /// The status badge's inset from the web page container's lower-right corner.
 #[cfg(not(feature = "ladybird-bridge"))]
 pub(crate) const VIEWPORT_BADGE_INSET: f32 = space::S3;

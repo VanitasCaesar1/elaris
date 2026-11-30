@@ -212,9 +212,11 @@ pub enum Event {
     Screenshot(Result<std::path::PathBuf, String>),
     /// The page's process ended, or `None` once a reload recovered the tab.
     Crashed(Option<Crash>),
-    /// A wheel event finished; `cancelled` when the page called preventDefault on it.
+    /// A wheel event finished; `cancelled` when the page called preventDefault on it, and
+    /// `scrolled_horizontally` when its scrolling moved a scroller along the x axis.
     WheelResult {
         cancelled: bool,
+        scrolled_horizontally: bool,
     },
     /// The Compositor shows the view's frames in this CoreAnimation context (0: no longer).
     RemoteLayer {

@@ -42,6 +42,9 @@ Rune's GPU path instead, turn on **Draw pages in Rune** in Settings → Browser 
 rune_compositor = true
 ```
 
+Elaris shows frames through the CPU instead, with no GPU sharing, when no Wayland compositor
+answers or the proprietary NVIDIA driver is loaded.
+
 The setting takes effect immediately. Rune still imports Ladybird's dmabuf frames, so this can
 help with Wayland layer presentation issues; it does not disable GPU sharing.
 
