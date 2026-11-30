@@ -1,6 +1,6 @@
 # Release procedure
 
-The [Release workflow](../.github/workflows/release.yml) builds macOS and Linux with Ladybird.
+The [Release workflow](../.github/workflows/release.yml) builds macOS (Apple Silicon) and Linux (x86_64 and ARM64) with Ladybird.
 
 | Trigger | macOS signing | Result |
 | --- | --- | --- |
@@ -16,8 +16,8 @@ there is no published release. Use a private delivery path for invited testers o
 
 1. Set the version in `Cargo.toml`, then merge it to `main` with CI green.
 2. Tag the commit with a version such as `v0.1.0-alpha.1` and push the tag.
-3. Wait for the `Release` workflow. `verify` runs formatting, Clippy and tests, then the `macos` and `linux` jobs
-   build, smoke-test and package each platform. The macOS signing job needs the protected `apple-signing` environment
+3. Wait for the `Release` workflow. `verify` runs formatting, Clippy and tests, then the platform jobs build,
+   smoke-test and package macOS, Linux x86_64, and Linux ARM64. The macOS signing job needs the protected `apple-signing` environment
    and fails if any Apple credential is missing or invalid.
 4. Download each artifact's `.sha256` file and check it. Also validate the macOS DMG's stapled ticket, then run the
    browser from its archive on a clean machine; see [macOS code signing and notarization](macos-signing.md).
@@ -25,7 +25,7 @@ there is no published release. Use a private delivery path for invited testers o
 
 ## Fast rebuilds
 
-The macOS arm64 and Linux x86_64 Release jobs use two separate exact caches:
+Each architecture keeps its own pair of exact caches:
 
 - **Patched Ladybird engine.** A hit skips native compilation and restores only runtime helpers, shared
   libraries, resources and macOS signing entitlements, never CMake or Ninja state. The key covers the Ladybird pin,
@@ -72,6 +72,12 @@ bundle version fields accept only numbers and dots.
 | macOS, Apple Silicon | `Elaris-<version>-macos-arm64.dmg` | `Elaris.app`: browser, Ladybird helpers, resources, and linked libraries, Developer ID signed and notarized; the DMG ticket is stapled |
 | Linux, x86_64 | `Elaris-<version>-linux-x86_64.tar.gz` | A prefix tree: `bin/elaris`, `libexec/` helpers, `lib/` libraries, `share/` resources, desktop entry and icons |
 | Linux, x86_64 | `Elaris-<version>-linux-x86_64.AppImage` | Portable AppImage built from the same tested prefix tree, with Ladybird resources and bundled libraries |
+| Linux, ARM64 (aarch64) | `Elaris-<version>-linux-aarch64.tar.gz` | Same bundle layout as Linux x86_64, built natively for ARM64 |
+| Linux, ARM64 (aarch64) | `Elaris-<version>-linux-aarch64.AppImage` | Portable ARM64 build for 64-bit ARM Linux, including compatible VMs on Apple Silicon |
+
+On Linux, run `uname -m` if you are unsure which to choose. Use the `aarch64` download when it prints `aarch64`
+and the `x86_64` download when it prints `x86_64`. The macOS DMG does not run inside a Linux VM.
+The ARM64 build is checked under Xvfb; this does not validate Wayland GPU presentation in a VM or on physical hardware.
 
 Each package comes with a `.sha256` checksum and a `BUILD-INFO.txt` that records the Elaris commit, the pinned Ladybird
 commit, the Rune revision, and the toolchain used.
@@ -81,11 +87,11 @@ commit, the Rune revision, and the toolchain used.
 - macOS releases target Apple Silicon only. Signed distribution requires the Apple Developer membership and protected
   `apple-signing` secrets described in [the signing guide](macos-signing.md); release signing intentionally fails closed
   until those credentials are configured.
-- Intel Macs are not supported for the alpha, and Linux ARM64 is not built. The signing script discovers Mach-O
+- Intel Macs and 32-bit ARM Linux are not supported for the alpha. The signing script discovers Mach-O
   architectures at runtime and does not assume arm64.
 - The minimum macOS version is 14.4, the lowest version Ladybird supports.
 - Linux needs a Vulkan driver at run time, which the system's GPU driver or Mesa provides.
-- The Linux x86_64 release is built on Ubuntu 24.04 and checks that bundled ELF files require no newer than glibc 2.39.
+- Both Linux bundles are built natively on Ubuntu 24.04 and the workflow checks that bundled ELF files require no newer than glibc 2.39.
   This matches the Ubuntu 24.04 baseline in Ladybird's pinned release matrix. Older distributions such as Debian 12 and
   RHEL 9 remain outside the supported baseline. The release workflow smoke-tests the relocated bundle under Xvfb; real
   Wayland and X11 desktop verification is still needed.

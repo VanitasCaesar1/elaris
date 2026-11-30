@@ -147,7 +147,7 @@ def key() -> str:
             sorted(_output("brew", "list", "--versions").splitlines()),
             [binary_hash(Path(_output("xcrun", "--find", name)).resolve()) for name in ("clang", "clang++", "ld")],
         ]
-    elif sys.platform.startswith("linux") and arch == "x86_64":
+    elif sys.platform.startswith("linux") and arch in {"x86_64", "aarch64"}:
         abi = _linux_abi()
     else:
         raise RuntimeError(f"unsupported release engine platform: {sys.platform}/{arch}")
@@ -272,7 +272,12 @@ def _elf_or_macho(path: Path) -> bool:
     if sys.platform == "darwin":
         # Release uses native thin arm64 builds, not a host-generic CPU format.
         return header[:8] == b"\xcf\xfa\xed\xfe\x0c\x00\x00\x01"
-    return header[:6] == b"\x7fELF\x02\x01" and header[18:20] == b"\x3e\x00"
+    # ELF64 little-endian e_machine: EM_X86_64 = 62, EM_AARCH64 = 183.
+    machine = {"x86_64": 62, "aarch64": 183}.get(platform.machine())
+    return (
+        machine is not None and header[:6] == b"\x7fELF\x02\x01"
+        and int.from_bytes(header[18:20], "little") == machine
+    )
 
 
 def _copy_libraries(source: Path, destination: Path) -> None:

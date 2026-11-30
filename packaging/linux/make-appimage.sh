@@ -6,6 +6,11 @@ set -euo pipefail
 prefix="$1"
 out="$2"
 appimagetool="$3"
+arch="$(uname -m)"
+case "$arch" in
+  x86_64|aarch64) ;;
+  *) echo "Unsupported AppImage architecture: $arch" >&2; exit 1 ;;
+esac
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 appdir="$work/Elaris.AppDir"
@@ -21,4 +26,4 @@ export ELARIS_LADYBIRD_RESOURCE_DIR="$HERE/usr/share/Lagom"
 exec "$HERE/usr/bin/elaris" "$@"
 RUN
 chmod +x "$appdir/AppRun" "$appimagetool"
-ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$appimagetool" --no-appstream "$appdir" "$out"
+ARCH="$arch" APPIMAGE_EXTRACT_AND_RUN=1 "$appimagetool" --no-appstream "$appdir" "$out"
