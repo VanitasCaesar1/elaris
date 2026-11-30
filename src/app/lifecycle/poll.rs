@@ -407,6 +407,9 @@ fn apply_page_updates(state: &mut AppState, polled: &mut crate::browser::Polled,
         let received = state.page_menu.receive(id, menu);
         if received {
             tx.animated();
+            // `present_native` already ran this poll without this menu, so the poll that
+            // shows it must not wait for the next input.
+            tx.wake_after(std::time::Duration::ZERO);
         }
     }
     // While the page animates, Rune keeps drawing at the display's rate; a frame's pixels alone
