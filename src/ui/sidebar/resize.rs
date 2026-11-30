@@ -30,10 +30,9 @@ pub(crate) fn handle(state: &AppState, window_width: f32) -> El {
             // The width at the press, kept for the gesture.
             rune::Phase::Down => drag.data = state.sidebar.width,
             rune::Phase::Move => {
-                let was_within = settled(state.sidebar.width) == state.sidebar.width;
                 state.sidebar.width = stretched(drag.data + grow * drag.dx);
-                // Tap once as the edge passes a limit and starts to resist.
-                if was_within && settled(state.sidebar.width) != state.sidebar.width {
+                // Buzz on every move while the edge is stretched past either limit.
+                if settled(state.sidebar.width) != state.sidebar.width {
                     haptics::play(Haptic::Snap);
                 }
             }
