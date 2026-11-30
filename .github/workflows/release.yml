@@ -226,6 +226,13 @@ jobs:
           path: build/release-app-cache
           key: ${{ steps.app-key.outputs.key }}
 
+      - uses: Swatinem/rust-cache@v2
+        # Cargo dependencies and build output are only rebuilt when the exact executable cache missed.
+        if: ${{ steps.app-cache.outputs.cache-hit != 'true' }}
+        with:
+          key: release-macos
+          cache-on-failure: true
+
       - name: Build and bundle Elaris
         id: bundle
         shell: bash

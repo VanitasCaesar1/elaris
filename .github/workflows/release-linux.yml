@@ -77,6 +77,8 @@ jobs:
           modules: qtpositioning
           archives: qtbase icu
           aqtversion: '==3.3.0'
+          # Reuse the downloaded Qt SDK instead of fetching it from the mirrors on every run.
+          cache: true
           install-deps: 'false'
           setup-python: 'false'
           set-env: 'false'
@@ -206,6 +208,13 @@ jobs:
         with:
           path: build/release-app-cache
           key: ${{ steps.app-key.outputs.key }}
+
+      - uses: Swatinem/rust-cache@v2
+        # Cargo dependencies and build output are only rebuilt when the exact executable cache missed.
+        if: ${{ steps.app-cache.outputs.cache-hit != 'true' }}
+        with:
+          key: release-linux-${{ env.ELARIS_LINUX_ARCH }}
+          cache-on-failure: true
 
       - name: Build and bundle Elaris
         id: bundle
