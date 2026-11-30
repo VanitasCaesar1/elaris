@@ -103,8 +103,8 @@ fn device_id(bytes: Vec<u8>) -> Option<u64> {
 }
 
 fn page_modifiers(table: &[u8], indices: &[u8]) -> impl Iterator<Item = u64> {
-    indices.chunks_exact(2).filter_map(move |index| {
-        let offset = usize::from(u16::from_ne_bytes(index.try_into().ok()?)) * ENTRY_SIZE;
+    indices.as_chunks::<2>().0.iter().filter_map(move |index| {
+        let offset = usize::from(u16::from_ne_bytes(*index)) * ENTRY_SIZE;
         let row = table.get(offset..offset + ENTRY_SIZE)?;
         let format = u32::from_ne_bytes(row[..4].try_into().ok()?);
         let modifier = u64::from_ne_bytes(row[8..].try_into().ok()?);
