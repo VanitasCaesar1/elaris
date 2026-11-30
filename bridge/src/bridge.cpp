@@ -626,6 +626,10 @@ namespace {
 Gfx::Color s_light_selection_color{0xb3, 0xd7, 0xff};
 Gfx::Color s_dark_selection_color{0x60, 0xa5, 0xfa, 0x99};
 
+// Rune's image cache rejects any side over 8192 pixels, which Copy Image could not
+// copy, so the menu only keeps images it can actually put on the clipboard.
+static constexpr int s_max_copyable_image_side = 8192;
+
 void apply_selection_colors(Gfx::SystemTheme& theme) {
     theme.color[(int)Gfx::ColorRole::Selection] = s_light_selection_color.value();
     theme.color[(int)Gfx::ColorRole::LightSelection] = s_light_selection_color.value();
@@ -1972,6 +1976,7 @@ static int32_t create_view(ElarisLadybird* bridge, uint64_t view_id, WebView::Is
     handle->view->on_top_level_navigation_commit = [handle] {
         cancel_external_url(*handle);
         set_web_fullscreen(*handle, false);
+        handle->menu_image.clear();
         if (handle->view->zoom_level() != handle->page_zoom)
             handle->view->set_zoom(handle->page_zoom);
         cancel_form_picker(*handle, true);
@@ -1981,6 +1986,7 @@ static int32_t create_view(ElarisLadybird* bridge, uint64_t view_id, WebView::Is
     };
     handle->view->on_web_content_crashed = [handle](auto) {
         set_web_fullscreen(*handle, false);
+        handle->menu_image.clear();
         cancel_permissions(*handle);
         cancel_external_url(*handle);
         emit(handle, ELARIS_LADYBIRD_PERMISSION_USE, "location", false);
@@ -2038,8 +2044,12 @@ static int32_t create_view(ElarisLadybird* bridge, uint64_t view_id, WebView::Is
             menu.kind == WebView::ContextMenuKind::Link ? AK::move(menu.link_navigation) : AK::move(menu.navigation);
         handle->menu_image.clear();
         if (menu.kind == WebView::ContextMenuKind::Image && menu.image_bitmap.has_value() &&
-            menu.image_bitmap->is_valid())
-            handle->menu_image = AK::move(menu.image_bitmap);
+            menu.image_bitmap->is_valid()) {
+            auto const* bitmap = menu.image_bitmap->bitmap();
+            if (bitmap != nullptr && bitmap->width() <= s_max_copyable_image_side &&
+                bitmap->height() <= s_max_copyable_image_side)
+                handle->menu_image = AK::move(menu.image_bitmap);
+        }
         auto url = handle->menu_target.has_value() ? to_utf8(handle->menu_target->url) : std::string{};
         auto selection = menu.selected_text.value_or(String{}).to_byte_string();
         ElarisLadybirdEvent event{};
