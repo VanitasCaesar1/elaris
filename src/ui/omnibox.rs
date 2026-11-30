@@ -9,7 +9,6 @@ use rune::{Cx, El, ScrollSpec, Transition, Tx, col, el, icon, row, text, text_in
 
 use crate::app::{self, AppState};
 use crate::omnibox::{Action, Glyph, Scope, Section, Suggestion};
-use crate::platform::haptics::{self, Haptic};
 use crate::ui::theme::{self, Theme};
 use elaris_core::address::SearchEngine;
 
@@ -140,7 +139,6 @@ fn leading(state: &AppState, theme: &Theme, reduced: bool, overlays: &mut Vec<El
         .focusable(true)
         .on_press_tx(|state: &mut AppState, tx| {
             state.omnibox.set_scope(Scope::All);
-            haptics::play(Haptic::Tick);
             tx.animated();
             tx.focus("omnibox-input", false);
         })
@@ -564,7 +562,6 @@ fn glyph_for(state: &AppState, suggestion: &Suggestion, theme: &Theme) -> El {
         Glyph::Reload => &super::icons::RELOAD,
         Glyph::Close => &super::icons::CLOSE,
         Glyph::Sidebar => &super::icons::SIDEBAR,
-        Glyph::Settings => &super::icons::SITE_CONTROLS,
     };
     icon(glyph, theme::ICON).color(theme.icon)
 }
