@@ -336,6 +336,9 @@ pub struct DmabufPlane {
 /// What asking for the frame as a GPU surface found.
 #[derive(Debug)]
 pub enum GpuPoll {
+    /// Ladybird fell back to shared CPU pixels.
+    #[cfg(target_os = "linux")]
+    Bitmap,
     /// The view has not presented a frame yet.
     NoFrame,
     /// Every surface is still with the host's GPU; ask again after releasing frames.
