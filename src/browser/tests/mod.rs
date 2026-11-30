@@ -5,6 +5,7 @@ use super::{
 };
 use crate::engine::FakeEngine;
 
+mod clipboard;
 mod downloads;
 mod engine;
 mod fetch;
