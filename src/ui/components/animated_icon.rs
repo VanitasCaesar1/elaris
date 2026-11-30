@@ -187,9 +187,8 @@ pub(crate) fn glyph(
         .transition(Transition::none())
 }
 
-// The glyphs below are lucide-animated's hover motions (MIT, pqoqubbw), ported to SMIL on the
-// 24-unit lucide grid. Each rest glyph is the lucide icon's static shapes; each motion glyph
-// repeats them with the motion applied and returns to the rest pose, so the swap is seamless.
+// The glyphs below add small SMIL motions to their rest shapes and return to the same pose, so
+// swapping them on hover is seamless.
 
 static COPY_REST: Icon = Icon {
     name: "copy",
@@ -269,16 +268,9 @@ static FORWARD_MOTION: Icon = Icon {
 pub(crate) static FORWARD: AnimatedIcon =
     AnimatedIcon::new(&FORWARD_REST, &FORWARD_MOTION, Duration::from_millis(400));
 
-/// The download arrow dips toward the tray and springs back.
-static DOWNLOAD_MOTION: Icon = Icon {
-    name: "download-motion",
-    view: 16.0,
-    body: r#"<g><animateTransform attributeName="transform" type="translate" values="0 0;0 2;0 0" keyTimes="0;0.5;1" calcMode="spline" keySplines="0.4 0 0.2 1;0.4 0 0.2 1" dur="0.5s"/><path d="M8 2.5V9M5.25 6.5L8 9.25L10.75 6.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></g><path d="M3 12.25H13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>"#,
-};
-
 pub(crate) static DOWNLOAD: AnimatedIcon = AnimatedIcon::new(
     &crate::ui::icons::DOWNLOAD,
-    &DOWNLOAD_MOTION,
+    &crate::ui::icons::DOWNLOAD_MOTION,
     Duration::from_millis(500),
 );
 
@@ -435,7 +427,7 @@ mod tests {
             &HISTORY_MOTION,
             &BACK_MOTION,
             &FORWARD_MOTION,
-            &DOWNLOAD_MOTION,
+            &crate::ui::icons::DOWNLOAD_MOTION,
             &HEART_MOTION,
             &CLOSE_MOTION,
             &CLOSE_OTHERS_MOTION,

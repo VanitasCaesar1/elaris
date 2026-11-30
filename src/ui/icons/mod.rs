@@ -24,7 +24,7 @@ icon_module!(chevron_up, CHEVRON_UP);
 icon_module!(close, CLOSE);
 icon_module!(contrast, CONTRAST);
 icon_module!(copy, COPY);
-icon_module!(download, DOWNLOAD);
+icon_module!(download, DOWNLOAD, DOWNLOAD_MOTION);
 icon_module!(drop, DROP);
 icon_module!(duplicate, DUPLICATE);
 icon_module!(folder, FOLDER);
