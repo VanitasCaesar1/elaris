@@ -514,6 +514,10 @@ pub(crate) fn dispatch(state: &mut AppState, shortcut: Shortcut, tx: &mut Tx) {
                 tx.close_window();
             }
         }
+        // Command-Y is Redo while the omnibox is being typed in, as Control-Y is in every field.
+        Shortcut::OpenHistory if cfg!(target_os = "macos") && state.omnibox.open => {
+            state.omnibox.input.redo();
+        }
         Shortcut::FocusOmnibox => focus_omnibox(state, tx),
         Shortcut::CopyAddress => copy_address(state, tx),
         Shortcut::Find => state.open_find(tx),
