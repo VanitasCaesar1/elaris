@@ -30,12 +30,18 @@ pub(crate) fn view(
     } else {
         theme::TOAST_STACK
     };
+    let max_width = (window_width - theme::TOAST_INSET * 2.0).max(0.0);
+    let width = toasts
+        .shown
+        .iter()
+        .map(|shown| toast_width(shown, max_width))
+        .fold(theme::TOAST_WIDTH, f32::max);
     let mut stack = el()
         .key("toasts")
-        .w(theme::TOAST_WIDTH)
+        .w(width)
         .h(stack_height(count, toasts.hovered))
         .pin(
-            Some((window_width - theme::TOAST_WIDTH) / 2.0),
+            Some((window_width - width) / 2.0),
             None,
             None,
             Some(theme::TOAST_INSET),
@@ -51,6 +57,23 @@ pub(crate) fn view(
         stack = stack.child(card(shown, depth, toasts.hovered, theme, reduced_motion));
     }
     Some(stack)
+}
+
+/// Estimates the message's single-line width so long notices can grow beyond the default width.
+fn toast_width(shown: &Shown, max_width: f32) -> f32 {
+    let toast = &shown.toast;
+    let message_width = toast.message.chars().count() as f32 * type_::BODY.size * 0.55;
+    let detail_width = toast.detail.as_ref().map_or(0.0, |detail| {
+        detail.chars().count() as f32 * type_::LABEL.size * 0.55 + theme::TOAST_GAP
+    });
+    let icon_width = if toast.icon.is_some() {
+        theme::TOAST_ICON + theme::TOAST_GAP
+    } else {
+        0.0
+    };
+    (message_width + detail_width + icon_width + theme::TOAST_PAD_X * 2.0)
+        .max(theme::TOAST_WIDTH)
+        .min(max_width)
 }
 
 /// The stack's height: a column of toasts when hovered, else the newest with the rest peeking.
