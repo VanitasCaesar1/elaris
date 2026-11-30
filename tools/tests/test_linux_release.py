@@ -1,0 +1,74 @@
+"""Linux release packaging and publication safeguards."""
+
+import hashlib
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.release_assets import release_assets
+
+PACKAGER = Path(__file__).resolve().parents[2] / "packaging/linux/make-appimage.sh"
+VERSION = "v0.1.0-alpha.3"
+
+
+class LinuxReleaseTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+
+    def write(self, name, data=b"asset"):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return path
+
+    def stage_release(self):
+        mac = f"macos/Elaris-{VERSION}-macos-arm64"
+        for suffix in (".dmg", ".dmg.sha256", ".BUILD-INFO.txt"):
+            self.write(mac + suffix)
+        for arch in ("x86_64", "aarch64"):
+            linux = f"linux/Elaris-{VERSION}-linux-{arch}"
+            self.write(linux + ".BUILD-INFO.txt")
+            for suffix in (".tar.gz", ".AppImage"):
+                package = self.write(linux + suffix, arch.encode())
+                digest = hashlib.sha256(package.read_bytes()).hexdigest()
+                self.write(linux + suffix + ".sha256", f"{digest}  {package.name}\n".encode())
+
+    def test_both_linux_architectures_are_required(self):
+        self.stage_release()
+        self.write("macos/SIGNING-INFO.txt", b"internal signing marker")
+        assets = release_assets(self.root, VERSION)
+        self.assertEqual(len(assets), 13)
+        self.assertNotIn("SIGNING-INFO.txt", {path.name for path in assets})
+        arm = next(path for path in assets if path.name.endswith("-aarch64.AppImage"))
+        arm.unlink()
+        with self.assertRaisesRegex(ValueError, "Missing, empty, or invalid"):
+            release_assets(self.root, VERSION)
+
+    def test_rejects_wrong_linux_checksum(self):
+        self.stage_release()
+        self.write(f"linux/Elaris-{VERSION}-linux-aarch64.AppImage", b"not the verified image")
+        with self.assertRaisesRegex(ValueError, "Checksum mismatch"):
+            release_assets(self.root, VERSION)
+
+    def test_packager_uses_the_native_architecture(self):
+        prefix = self.root / "prefix"
+        for directory in ("bin", "lib", "libexec"):
+            (prefix / directory).mkdir(parents=True)
+        self.write("prefix/share/applications/org.elarisbrowser.Elaris.desktop")
+        self.write("prefix/share/icons/hicolor/512x512/apps/org.elarisbrowser.Elaris.png")
+        fake_uname = self.write("bin/uname", b'#!/bin/sh\nprintf "%s\\n" "$TEST_MACHINE"\n')
+        fake_uname.chmod(0o755)
+        tool = self.write("appimagetool", b'#!/bin/sh\nprintf "%s\\n" "$ARCH" > "$3"\n')
+        image = self.root / "test.AppImage"
+        env = {**os.environ, "PATH": f"{fake_uname.parent}:{os.environ['PATH']}"}
+        for machine in ("x86_64", "aarch64"):
+            with self.subTest(machine=machine):
+                subprocess.run(
+                    (str(PACKAGER), str(prefix), str(image), str(tool)),
+                    check=True, env={**env, "TEST_MACHINE": machine},
+                )
+                self.assertEqual(image.read_text().strip(), machine)

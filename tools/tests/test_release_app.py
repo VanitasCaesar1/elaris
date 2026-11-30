@@ -33,6 +33,7 @@ class ExactReleaseApp(unittest.TestCase):
         ))
         stack.enter_context(patch.dict(os.environ, {"CARGO_HOME": str(self.cargo)}, clear=True))
         stack.enter_context(patch.object(release_app.sys, "platform", "linux"))
+        stack.enter_context(patch.object(release_engine.platform, "machine", return_value="x86_64"))
         self.create_binary(ELF)
         self.bridge = self.libs / "libelaris_ladybird.so"
         self.bridge.write_bytes(b"native bridge")

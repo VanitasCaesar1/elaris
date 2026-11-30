@@ -13,6 +13,7 @@ from tools.elaris_cli import project, release_app, release_engine as native
 KEY = "release-engine-v1-" + "b" * 64
 PRODUCER = "c" * 40
 ELF = b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\x00"
+ELF_ARM64 = ELF[:18] + b"\xb7\x00"
 MACH = b"\xcf\xfa\xed\xfe\x0c\x00\x00\x01" + bytes(12)
 
 
@@ -31,6 +32,7 @@ class ExactReleaseEngine(unittest.TestCase):
             "HSTS_FILE": self.root / "inputs" / "transport_security_state_static.json",
         }.items():
             self.context.enter_context(patch.object(native, name, value))
+        self.context.enter_context(patch.object(native.platform, "machine", return_value="x86_64"))
         self.context.enter_context(patch.object(native, "vcpkg_triplet", return_value="triplet"))
         self.context.enter_context(patch.object(native, "provenance", return_value={
             "producer": PRODUCER, "run": "123", "attempt": "2",
@@ -45,7 +47,7 @@ class ExactReleaseEngine(unittest.TestCase):
             if group == "resources":
                 (path / "resource.dat").write_bytes(b"font and web resources")
         helpers = next(path for path, group in roots.items() if group == "helpers")
-        arch = MACH if native.sys.platform == "darwin" else ELF
+        arch = MACH if native.sys.platform == "darwin" else ELF_ARM64 if native.platform.machine() == "aarch64" else ELF
         for helper in native.HELPERS | ({"ladybird", "ladybird-reaper"} if arch == MACH else set()):
             path = helpers / helper
             path.write_bytes(arch)
@@ -69,8 +71,10 @@ class ExactReleaseEngine(unittest.TestCase):
         shutil.rmtree(native.VCPKG_INSTALLED)
 
     def test_linux_and_mac_round_trip_without_cmake_state(self):
-        for platform in ("linux", "darwin"):
-            with self.subTest(platform=platform), patch.object(native.sys, "platform", platform):
+        for platform, machine in (("linux", "x86_64"), ("linux", "aarch64"), ("darwin", "arm64")):
+            with self.subTest(platform=platform, machine=machine), \
+                 patch.object(native.sys, "platform", platform), \
+                 patch.object(native.platform, "machine", return_value=machine):
                 self.populate_native_outputs()
                 (native.CPP_BUILD_DIR / "CMakeCache.txt").write_text("do not restore")
                 exported = native.export(KEY)
@@ -81,6 +85,14 @@ class ExactReleaseEngine(unittest.TestCase):
                 suffix = "dylib" if platform == "darwin" else "so"
                 self.assertTrue((native.VCPKG_INSTALLED / "triplet/lib" / f"libsupport.{suffix}").is_symlink())
                 self.remove_native_outputs()
+
+    def test_rejects_elf_from_the_other_linux_architecture(self):
+        path = self.root / "elf"
+        with patch.object(native.sys, "platform", "linux"):
+            for machine, wrong_header in (("x86_64", ELF_ARM64), ("aarch64", ELF)):
+                with self.subTest(machine=machine), patch.object(native.platform, "machine", return_value=machine):
+                    path.write_bytes(wrong_header)
+                    self.assertFalse(native._elf_or_macho(path))
 
     def test_missing_file_and_wrong_key_do_not_install_any_outputs(self):
         self.populate_native_outputs()
@@ -273,6 +285,8 @@ class ExactReleaseEngine(unittest.TestCase):
              patch.object(native, "_output", side_effect=output), \
              patch.dict(os.environ, {"ELARIS_BASELINE_CPU": "1"}, clear=True):
             original = native.key()
+            with patch.object(native.platform, "machine", return_value="aarch64"):
+                self.assertNotEqual(native.key(), original)
             browser.write_text("changed Rust source")
             readme.write_text("Updated bridge documentation")
             signer.write_text("Updated signing command")

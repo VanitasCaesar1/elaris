@@ -42,6 +42,7 @@ jobs:
     runs-on: blacksmith-8vcpu-ubuntu-2404
     outputs:
       release_route: ${{ steps.route.outputs.release_route }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Select release route
         id: route
@@ -77,6 +78,20 @@ jobs:
             exit 1
           fi
           echo "release_route=$route" >> "$GITHUB_OUTPUT"
+
+      - name: Choose one package version for every platform
+        id: version
+        env:
+          ROUTE: ${{ steps.route.outputs.release_route }}
+        shell: bash
+        run: |
+          if [[ "$ROUTE" == canary ]]; then
+            version="canary-$(date -u +%Y%m%d)-${GITHUB_SHA::7}"
+          else
+            version="${GITHUB_REF_NAME:-dev}"
+            version="${version//[^a-zA-Z0-9._-]/-}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: useblacksmith/checkout@v1
         with:
           submodules: recursive
@@ -101,9 +116,8 @@ jobs:
     needs: verify
     runs-on: blacksmith-6vcpu-macos-26
     timeout-minutes: 300
-    outputs:
-      version: ${{ steps.version.outputs.version }}
     env:
+      ELARIS_VERSION: ${{ needs.verify.outputs.version }}
       ELARIS_BASELINE_CPU: "1"
       CCACHE_COMPILERCHECK: content
       # Hash preprocessed inputs: new or removed headers must invalidate previous results too.
@@ -170,19 +184,6 @@ jobs:
             .git/modules/Build/caches/vcpkg-binary-cache
           key: ${{ steps.native-cache-key.outputs.prefix }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ${{ steps.native-cache-key.outputs.prefix }}-
-
-      - name: Name this build
-        id: version
-        env:
-          CHANNEL: ${{ inputs.channel }}
-        run: |
-          if [ "$CHANNEL" = canary ]; then
-            version="canary-$(date -u +%Y%m%d)-${GITHUB_SHA::7}"
-          else
-            version="${GITHUB_REF_NAME:-dev}"
-          fi
-          echo "ELARIS_VERSION=$version" >> "$GITHUB_ENV"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Identify exact Ladybird build inputs
         id: engine-key
@@ -420,7 +421,7 @@ jobs:
         ${{ steps.signed-mac-build-info.outputs.artifact-id }},
         ${{ steps.mac-signing-info.outputs.artifact-id }}
     env:
-      ELARIS_VERSION: ${{ needs.macos.outputs.version }}
+      ELARIS_VERSION: ${{ needs.verify.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -504,370 +505,24 @@ jobs:
           retention-days: 14
 
   linux:
-    name: Linux bundle (x86_64)
     needs: verify
-    runs-on: blacksmith-4vcpu-ubuntu-2404
-    timeout-minutes: 300
-    outputs:
-      artifact-ids: >-
-        ${{ steps.linux-appimage.outputs.artifact-id }},
-        ${{ steps.linux-appimage-checksum.outputs.artifact-id }},
-        ${{ steps.linux-tarball.outputs.artifact-id }},
-        ${{ steps.linux-tarball-checksum.outputs.artifact-id }},
-        ${{ steps.linux-build-info.outputs.artifact-id }}
-    env:
-      ELARIS_BASELINE_CPU: "1"
-      CCACHE_COMPILERCHECK: content
-      # Hash preprocessed inputs: new or removed headers must invalidate previous results too.
-      CCACHE_NODIRECT: "true"
-      CCACHE_MAXSIZE: 2G
-      CCACHE_DIR: ${{ github.workspace }}/.release-ccache
-    steps:
-      - uses: useblacksmith/checkout@v1
-        with:
-          submodules: recursive
+    uses: ./.github/workflows/release-linux.yml
+    with:
+      arch: x86_64
+      channel: ${{ inputs.channel || 'stable' }}
+      version: ${{ needs.verify.outputs.version }}
 
-      - name: Install bundling and headless test tools
-        run: |
-          sudo apt-get update -o APT::Update::Error-Mode=any
-          sudo apt-get install -y --no-install-recommends xvfb mesa-vulkan-drivers libvulkan1 ccache
-
-      # Ladybird needs Qt >= 6.10 to configure its Linux helpers; Noble's system Qt is older.
-      - name: Install Qt 6.10.3 for Ladybird
-        id: qt
-        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
-        with:
-          version: '6.10.3'
-          host: linux
-          arch: linux_gcc_64
-          modules: qtpositioning
-          archives: qtbase icu
-          aqtversion: '==3.3.0'
-          install-deps: 'false'
-          setup-python: 'false'
-          set-env: 'false'
-
-      - name: Name this build
-        env:
-          CHANNEL: ${{ inputs.channel }}
-        run: |
-          if [ "$CHANNEL" = canary ]; then
-            echo "ELARIS_VERSION=canary-$(date -u +%Y%m%d)-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
-          else
-            echo "ELARIS_VERSION=${GITHUB_REF_NAME:-dev}" >> "$GITHUB_ENV"
-          fi
-
-      - name: Set up Elaris and Ladybird
-        env:
-          QT_SDK: ${{ steps.qt.outputs.qt-root-dir }}
-        shell: bash
-        run: |
-          export PKG_CONFIG_PATH="$QT_SDK/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
-          export CMAKE_PREFIX_PATH="$QT_SDK${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
-          test "$(pkg-config --modversion Qt6Core)" = 6.10.3
-          pcdir="$(pkg-config --variable=pcfiledir Qt6Core)"
-          test "${pcdir//\\ / }" -ef "$QT_SDK/lib/pkgconfig"
-          ./elaris setup
-
-          # Direct bridge CMake otherwise defaults to Noble's GCC 13, even when setup finds LLVM 22.
-          export CC=/usr/bin/clang-22 CXX=/usr/bin/clang++-22
-          for compiler in "$CC" "$CXX"; do
-            test "$("$compiler" -dumpversion | cut -d. -f1)" = 22
-            "$compiler" --version
-          done
-
-          probe="$(mktemp -d "$RUNNER_TEMP/qt-check.XXXXXX")"
-          cat > "$probe/CMakeLists.txt" <<'EOF'
-          cmake_minimum_required(VERSION 3.30)
-          project(ElarisReleaseProbe LANGUAGES C CXX)
-          foreach(language C CXX)
-              if(NOT CMAKE_${language}_COMPILER_ID STREQUAL "Clang" OR NOT CMAKE_${language}_COMPILER_VERSION MATCHES "^22[.]")
-                  message(FATAL_ERROR "Elaris Release did not select Clang 22 for ${language}")
-              endif()
-          endforeach()
-          include(CheckCXXSourceCompiles)
-          set(CMAKE_CXX_STANDARD 23)
-          set(CMAKE_CXX_STANDARD_REQUIRED ON)
-          check_cxx_source_compiles([[
-              struct Probe { constexpr int value(this const Probe&) { return 42; } };
-              static_assert(Probe{}.value() == 42);
-              int main() {}
-          ]] ELARIS_HAS_EXPLICIT_OBJECT_PARAMETER)
-          if(NOT ELARIS_HAS_EXPLICIT_OBJECT_PARAMETER)
-              message(FATAL_ERROR "The Linux compiler does not support C++23 explicit object parameters")
-          endif()
-          find_package(Qt6 6.10.3 EXACT REQUIRED COMPONENTS Core Gui Widgets Positioning)
-          foreach(package Qt6 Qt6Core Qt6Gui Qt6Widgets Qt6Positioning)
-              if(NOT "${${package}_DIR}" STREQUAL "$ENV{QT_SDK}/lib/cmake/${package}")
-                  message(FATAL_ERROR "${package} was not resolved from the installed Qt SDK")
-              endif()
-          endforeach()
-          EOF
-          cmake -S "$probe" -B "$probe/build"
-          echo "PKG_CONFIG_PATH=$PKG_CONFIG_PATH" >> "$GITHUB_ENV"
-          echo "CMAKE_PREFIX_PATH=$CMAKE_PREFIX_PATH" >> "$GITHUB_ENV"
-          echo "CC=$CC" >> "$GITHUB_ENV"
-          echo "CXX=$CXX" >> "$GITHUB_ENV"
-
-      - name: Identify the native cache toolchain
-        id: native-cache-key
-        shell: bash
-        run: |
-          toolchain="$({
-            set -e
-            cat /etc/os-release
-            "$CC" --version
-            "$CXX" --version
-            ccache --version
-          } | sha256sum | cut -d ' ' -f 1)"
-          echo "prefix=release-native-v1-${RUNNER_OS}-${RUNNER_ARCH}-${ELARIS_BASELINE_CPU}-${toolchain}" >> "$GITHUB_OUTPUT"
-          echo "CCACHE_DIR=$GITHUB_WORKSPACE/.release-ccache" >> "$GITHUB_ENV"
-          # Resolve Rust tools the same way as ./elaris for every subsequent step.
-          cargo_home="${CARGO_HOME:-${HOME:+$HOME/.cargo}}"
-          if [ -n "$cargo_home" ] && [ -d "$cargo_home/bin" ]; then
-            case ":$PATH:" in
-              *":$cargo_home/bin:"*) ;;
-              *) echo "$cargo_home/bin" >> "$GITHUB_PATH" ;;
-            esac
-          fi
-
-      - name: Restore Ladybird compiler and vcpkg archives
-        id: native-cache
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            .release-ccache
-            .git/modules/Build/caches/vcpkg-binary-cache
-          key: ${{ steps.native-cache-key.outputs.prefix }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: ${{ steps.native-cache-key.outputs.prefix }}-
-
-      - name: Identify exact Ladybird build inputs
-        id: engine-key
-        shell: bash
-        run: |
-          key="$("${ELARIS_PYTHON:-python3}" -m tools.elaris_cli.release_engine prepare)"
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-
-      - name: Restore exact Ladybird release outputs
-        id: engine-cache
-        if: ${{ steps.engine-key.outputs.key != '' }}
-        continue-on-error: true
-        uses: actions/cache/restore@v4
-        with:
-          path: build/release-engine-cache
-          key: ${{ steps.engine-key.outputs.key }}
-
-      - name: Identify exact Elaris executable inputs
-        id: app-key
-        if: ${{ steps.engine-key.outputs.key != '' }}
-        shell: bash
-        env:
-          ENGINE_KEY: ${{ steps.engine-key.outputs.key }}
-          CHANNEL: ${{ inputs.channel }}
-        run: |
-          channel_args=()
-          if [ "$CHANNEL" = canary ]; then
-            channel_args+=(--canary)
-          fi
-          key="$("${ELARIS_PYTHON:-python3}" -m tools.elaris_cli.release_app "$ENGINE_KEY" "${channel_args[@]}")"
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-
-      - name: Restore exact Elaris executable
-        id: app-cache
-        if: ${{ steps.app-key.outputs.key != '' && steps.engine-cache.outputs.cache-hit == 'true' }}
-        continue-on-error: true
-        uses: actions/cache/restore@v4
-        with:
-          path: build/release-app-cache
-          key: ${{ steps.app-key.outputs.key }}
-
-      - name: Build and bundle Elaris
-        id: bundle
-        shell: bash
-        env:
-          ENGINE_KEY: ${{ steps.engine-key.outputs.key }}
-          ENGINE_CACHE_HIT: ${{ steps.engine-cache.outputs.cache-hit }}
-          APP_KEY: ${{ steps.app-key.outputs.key }}
-          APP_CACHE_HIT: ${{ steps.app-cache.outputs.cache-hit }}
-        run: |
-          ccache --zero-stats
-          cache_args=()
-          if [ -n "$ENGINE_KEY" ]; then
-            cache_args+=(--release-engine-cache-key "$ENGINE_KEY")
-          fi
-          if [ "$ENGINE_CACHE_HIT" = true ] && [ -d build/release-engine-cache ]; then
-            cache_args+=(--release-engine-cache-hit)
-          fi
-          if [ -n "$APP_KEY" ]; then
-            cache_args+=(--release-app-cache-key "$APP_KEY")
-          fi
-          if [ "$APP_CACHE_HIT" = true ]; then
-            cache_args+=(--release-app-cache-hit)
-          fi
-          ELARIS_JOBS=4 ./elaris bundle "${cache_args[@]}" ${{ inputs.channel == 'canary' && '--canary' || '' }}
-          # Save only outputs exported by this build, not stale or rejected restores.
-          if grep -Fxq 'Native engine: built natively' build/release-engine-info.txt 2>/dev/null &&
-              grep -Fxq "Native engine cache key: $ENGINE_KEY" build/release-engine-info.txt; then
-            echo "engine-cache-ready=true" >> "$GITHUB_OUTPUT"
-          fi
-          if grep -Fxq 'Elaris executable: built with Cargo' build/release-app-info.txt 2>/dev/null &&
-              grep -Fxq "Elaris executable cache key: $APP_KEY" build/release-app-info.txt; then
-            echo "app-cache-ready=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Report compiler cache hits
-        if: ${{ always() && (steps.bundle.outcome == 'success' || steps.bundle.outcome == 'failure') }}
-        continue-on-error: true
-        run: ccache --show-stats
-
-      - name: Save Ladybird compiler and vcpkg archives
-        # Avoid uploading another large compiler cache when no native build was needed.
-        if: ${{ always() && steps.engine-cache.outputs.cache-hit != 'true' && (steps.bundle.outcome == 'success' || steps.bundle.outcome == 'failure') }}
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            .release-ccache
-            .git/modules/Build/caches/vcpkg-binary-cache
-          key: ${{ steps.native-cache.outputs.cache-primary-key }}
-
-      - name: Smoke test the packaged browser
-        run: |
-          prefix=build/linux/Elaris
-          # A copy outside the build tree proves the bundle does not depend on it.
-          relocated="$RUNNER_TEMP/relocated"
-          rm -rf "$relocated" && mkdir -p "$relocated" && cp -a "$prefix" "$relocated/Elaris"
-          export LIBGL_ALWAYS_SOFTWARE=1
-          xvfb-run --auto-servernum "$relocated/Elaris/bin/elaris" "file://$GITHUB_WORKSPACE/bridge/tests/smoke.html" -- --snap "$RUNNER_TEMP/smoke.png"
-          test -s "$RUNNER_TEMP/smoke.png"
-
-      - name: Check the Linux glibc baseline
-        run: python3 packaging/linux/check-glibc-baseline.py build/linux/Elaris 2.39
-
-      - name: Save verified Ladybird release outputs
-        if: ${{ steps.bundle.outputs.engine-cache-ready == 'true' && steps.engine-cache.outputs.cache-hit != 'true' && hashFiles('build/release-engine-cache/manifest.json') != '' }}
-        continue-on-error: true
-        uses: actions/cache/save@v4
-        with:
-          path: build/release-engine-cache
-          key: ${{ steps.engine-key.outputs.key }}
-
-      - name: Save verified Elaris executable
-        if: ${{ steps.bundle.outputs.app-cache-ready == 'true' && steps.app-cache.outputs.cache-hit != 'true' && hashFiles('build/release-app-cache/manifest.json') != '' }}
-        continue-on-error: true
-        uses: actions/cache/save@v4
-        with:
-          path: build/release-app-cache
-          key: ${{ steps.app-key.outputs.key }}
-
-      - name: Package Linux archives and checksums
-        run: |
-          version="$ELARIS_VERSION"
-          mkdir -p dist
-          archive="dist/Elaris-${version}-linux-x86_64.tar.gz"
-          image="dist/Elaris-${version}-linux-x86_64.AppImage"
-          # Fixed owners, names and times, and no gzip name or time, so the same build always gives the same archive.
-          epoch="$(git log -1 --format=%ct)"
-          ladybird_revision="$(git rev-parse HEAD:vendor/ladybird)"
-          tar -C build/linux --sort=name --owner=0 --group=0 --numeric-owner --mtime="@${epoch}" -cf - Elaris | gzip -n > "$archive"
-          cat > dist/BUILD-INFO.txt <<EOF
-          Elaris ${version} (Linux x86_64)
-          Elaris commit: ${GITHUB_SHA}
-          Ladybird commit: ${ladybird_revision}
-          Rune revision: $(grep -m1 'rev = ' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
-          Build host: $(. /etc/os-release; printf '%s' "$PRETTY_NAME")
-          Build libc: $(getconf GNU_LIBC_VERSION)
-          EOF
-          if [ -f build/release-engine-info.txt ]; then
-            cat build/release-engine-info.txt >> dist/BUILD-INFO.txt
-          else
-            echo "Native engine: built natively (exact cache unavailable)" >> dist/BUILD-INFO.txt
-          fi
-          if [ -f build/release-app-info.txt ]; then
-            cat build/release-app-info.txt >> dist/BUILD-INFO.txt
-          else
-            echo "Elaris executable: built with Cargo (exact cache unavailable)" >> dist/BUILD-INFO.txt
-          fi
-          cp dist/BUILD-INFO.txt "dist/Elaris-${version}-linux-x86_64.BUILD-INFO.txt"
-          (cd dist && sha256sum "$(basename "$archive")" > "$(basename "$archive").sha256")
-
-          tool="$RUNNER_TEMP/appimagetool-x86_64.AppImage"
-          curl --fail --location --retry 3 --output "$tool" \
-            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
-          packaging/linux/make-appimage.sh build/linux/Elaris "$image" "$tool"
-          (cd dist && sha256sum "$(basename "$image")" > "$(basename "$image").sha256")
-
-          APPIMAGE_EXTRACT_AND_RUN=1 "$image" \
-            "file://$GITHUB_WORKSPACE/bridge/tests/smoke.html" -- \
-            --snap "$RUNNER_TEMP/appimage-smoke.png"
-          test -s "$RUNNER_TEMP/appimage-smoke.png"
-
-      - name: Keep the install prefix even if packaging failed
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: elaris-linux-x86_64-build
-          path: build/linux/Elaris
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Upload Linux AppImage
-        id: linux-appimage
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Elaris-${{ env.ELARIS_VERSION }}-linux-x86_64.AppImage
-          path: dist/Elaris-${{ env.ELARIS_VERSION }}-linux-x86_64.AppImage
-          archive: false
-          overwrite: true
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload Linux AppImage checksum
-        id: linux-appimage-checksum
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Elaris-${{ env.ELARIS_VERSION }}-linux-x86_64.AppImage.sha256
-          path: dist/Elaris-${{ env.ELARIS_VERSION }}-linux-x86_64.AppImage.sha256
-          archive: false
-          overwrite: true
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload Linux tarball
-        id: linux-tarball
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Elaris-${{ env.ELARIS_VERSION }}-linux-x86_64.tar.gz
-          path: dist/Elaris-${{ env.ELARIS_VERSION }}-linux-x86_64.tar.gz
-          archive: false
-          overwrite: true
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload Linux tarball checksum
-        id: linux-tarball-checksum
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Elaris-${{ env.ELARIS_VERSION }}-linux-x86_64.tar.gz.sha256
-          path: dist/Elaris-${{ env.ELARIS_VERSION }}-linux-x86_64.tar.gz.sha256
-          archive: false
-          overwrite: true
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload Linux build info
-        id: linux-build-info
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Elaris-${{ env.ELARIS_VERSION }}-linux-x86_64.BUILD-INFO.txt
-          path: dist/Elaris-${{ env.ELARIS_VERSION }}-linux-x86_64.BUILD-INFO.txt
-          archive: false
-          overwrite: true
-          if-no-files-found: error
-          retention-days: 14
+  linux-arm64:
+    needs: verify
+    uses: ./.github/workflows/release-linux.yml
+    with:
+      arch: aarch64
+      channel: ${{ inputs.channel || 'stable' }}
+      version: ${{ needs.verify.outputs.version }}
 
   publish:
     name: Publish draft pre-release
-    needs: [verify, macos-sign, linux]
+    needs: [verify, macos-sign, linux, linux-arm64]
     if: needs.verify.outputs.release_route == 'tag'
     runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
@@ -885,7 +540,7 @@ jobs:
       - name: Download the verified Linux package files
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          artifact-ids: ${{ needs.linux.outputs.artifact-ids }}
+          artifact-ids: ${{ needs.linux.outputs.artifact-ids }}, ${{ needs.linux-arm64.outputs.artifact-ids }}
           path: dist/linux
           merge-multiple: true
           skip-decompress: true
@@ -896,29 +551,12 @@ jobs:
       - name: Create a draft pre-release with the artifacts
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.verify.outputs.version }}
           TAG: ${{ github.ref_name }}
         shell: bash
         run: |
-          shopt -s nullglob
-          mac=(dist/macos/Elaris-*-macos-arm64.dmg)
-          linux=(dist/linux/Elaris-*-linux-x86_64.tar.gz)
-          appimage=(dist/linux/Elaris-*-linux-x86_64.AppImage)
-          if (( ${#mac[@]} != 1 || ${#linux[@]} != 1 || ${#appimage[@]} != 1 )); then
-            echo "Expected one macOS DMG, one Linux tarball and one Linux AppImage" >&2
-            exit 1
-          fi
-          mac_package="${mac[0]}"
-          linux_package="${linux[0]}"
-          appimage_package="${appimage[0]}"
-          assets=("$mac_package" "$mac_package.sha256" "${mac_package%.dmg}.BUILD-INFO.txt"
-                  "$linux_package" "$linux_package.sha256" "${linux_package%.tar.gz}.BUILD-INFO.txt"
-                  "$appimage_package" "$appimage_package.sha256")
-          for asset in "${assets[@]}"; do
-            if [[ ! -f "$asset" || ! -s "$asset" ]]; then
-              echo "Missing or empty release asset: $asset" >&2
-              exit 1
-            fi
-          done
+          verified="$(python3 tools/release_assets.py dist "$VERSION")"
+          mapfile -t assets <<< "$verified"
           # Drafts stay private until someone checks the artifacts and publishes them by hand.
           gh release create "$TAG" "${assets[@]}" \
             --draft --prerelease \
@@ -927,7 +565,7 @@ jobs:
 
   publish-canary:
     name: Publish rolling canary pre-release
-    needs: [verify, macos-sign, linux]
+    needs: [verify, macos-sign, linux, linux-arm64]
     if: needs.verify.outputs.release_route == 'canary'
     runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
@@ -945,7 +583,7 @@ jobs:
       - name: Download the verified Linux package files
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          artifact-ids: ${{ needs.linux.outputs.artifact-ids }}
+          artifact-ids: ${{ needs.linux.outputs.artifact-ids }}, ${{ needs.linux-arm64.outputs.artifact-ids }}
           path: dist/linux
           merge-multiple: true
           skip-decompress: true
@@ -956,29 +594,12 @@ jobs:
       - name: Replace the canary pre-release with tonight's builds
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.verify.outputs.version }}
           SHA: ${{ github.sha }}
         shell: bash
         run: |
-          shopt -s nullglob
-          mac=(dist/macos/Elaris-*-macos-arm64.dmg)
-          linux=(dist/linux/Elaris-*-linux-x86_64.tar.gz)
-          appimage=(dist/linux/Elaris-*-linux-x86_64.AppImage)
-          if (( ${#mac[@]} != 1 || ${#linux[@]} != 1 || ${#appimage[@]} != 1 )); then
-            echo "Expected one macOS DMG, one Linux tarball and one Linux AppImage" >&2
-            exit 1
-          fi
-          mac_package="${mac[0]}"
-          linux_package="${linux[0]}"
-          appimage_package="${appimage[0]}"
-          assets=("$mac_package" "$mac_package.sha256" "${mac_package%.dmg}.BUILD-INFO.txt"
-                  "$linux_package" "$linux_package.sha256" "${linux_package%.tar.gz}.BUILD-INFO.txt"
-                  "$appimage_package" "$appimage_package.sha256")
-          for asset in "${assets[@]}"; do
-            if [[ ! -f "$asset" || ! -s "$asset" ]]; then
-              echo "Missing or empty release asset: $asset" >&2
-              exit 1
-            fi
-          done
+          verified="$(python3 tools/release_assets.py dist "$VERSION")"
+          mapfile -t assets <<< "$verified"
           # The canary tag always names the newest build, so the previous one is replaced rather than kept.
           gh release delete canary --cleanup-tag --yes 2>/dev/null || true
           gh release create canary "${assets[@]}" \
