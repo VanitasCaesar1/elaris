@@ -54,9 +54,11 @@ fn confirm_quit() -> bool {
     let alert = unsafe { NSAlert::new(mtm) };
     unsafe {
         alert.setMessageText(&NSString::from_str("Quit Elaris?"));
-        alert.setInformativeText(&NSString::from_str("Your open tabs will be closed."));
-        alert.setAlertStyle(NSAlertStyle::Warning);
-        alert.addButtonWithTitle(&NSString::from_str("Quit Elaris"));
+        alert.setInformativeText(&NSString::from_str(
+            "Your tabs will be here when you come back.",
+        ));
+        alert.setAlertStyle(NSAlertStyle::Informational);
+        alert.addButtonWithTitle(&NSString::from_str("Quit"));
         alert.addButtonWithTitle(&NSString::from_str("Cancel"));
         alert.runModal() == NSAlertFirstButtonReturn
     }
