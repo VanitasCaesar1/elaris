@@ -34,7 +34,7 @@ pub(crate) fn context_menu(
         menu = menu
             .item(
                 MenuItem::new("Reload")
-                    .animated(&animated_icon::RELOAD)
+                    .icon(&icons::RELOAD)
                     .on_select(move |state: &mut AppState| {
                         state.dismiss_context_menu();
                         state.reload(tab);

@@ -187,19 +187,6 @@ pub(crate) fn glyph(
         .transition(Transition::none())
 }
 
-/// The reload arrow turns once around its centre, and settles at the rest pose.
-static RELOAD_MOTION: Icon = Icon {
-    name: "reload-motion",
-    view: 16.0,
-    body: r#"<g><animateTransform attributeName="transform" type="rotate" values="0 8 8;360 8 8" keyTimes="0;1" calcMode="spline" keySplines="0.4 0 0.2 1" dur="0.6s"/><path d="M12.5 8A4.5 4.5 0 1 1 11.2 4.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M12.5 2.5V5.5H9.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></g>"#,
-};
-
-pub(crate) static RELOAD: AnimatedIcon = AnimatedIcon::new(
-    &crate::ui::icons::RELOAD,
-    &RELOAD_MOTION,
-    Duration::from_millis(600),
-);
-
 // The glyphs below are lucide-animated's hover motions (MIT, pqoqubbw), ported to SMIL on the
 // 24-unit lucide grid. Each rest glyph is the lucide icon's static shapes; each motion glyph
 // repeats them with the motion applied and returns to the rest pose, so the swap is seamless.
@@ -443,7 +430,6 @@ mod tests {
         // would otherwise fail silently to a static icon.
         let mut text = TextSystem::new(&[], ("Inter", "Inter"));
         for motion in [
-            &RELOAD_MOTION,
             &COPY_MOTION,
             &PLUS_MOTION,
             &HISTORY_MOTION,

@@ -8,7 +8,7 @@ use crate::ui::theme;
 use elaris::ladybird::{Edit, MediaAction, PageMenu};
 use rune::FileDialogOptions;
 use rune::tok::type_;
-use rune::{El, PointerPress, Tx, col, el, row, text};
+use rune::{El, Icon, PointerPress, Tx, col, el, icon, row, text};
 
 use crate::{
     app::AppState,
@@ -189,7 +189,8 @@ fn navigation(state: &AppState, tab: &Tab, theme: &Theme) -> El {
         .child(nav_button(
             state,
             "Back",
-            &animated_icon::BACK,
+            &icons::BACK,
+            Some(&animated_icon::BACK),
             tab.can_go_back,
             theme,
             act(id, move |s, _| s.browser.go_back(id)),
@@ -197,7 +198,8 @@ fn navigation(state: &AppState, tab: &Tab, theme: &Theme) -> El {
         .child(nav_button(
             state,
             "Forward",
-            &animated_icon::FORWARD,
+            &icons::FORWARD,
+            Some(&animated_icon::FORWARD),
             tab.can_go_forward,
             theme,
             act(id, move |s, _| s.browser.go_forward(id)),
@@ -205,7 +207,8 @@ fn navigation(state: &AppState, tab: &Tab, theme: &Theme) -> El {
         .child(nav_button(
             state,
             "Reload",
-            &animated_icon::RELOAD,
+            &icons::RELOAD,
+            None,
             true,
             theme,
             act(id, move |s, _| s.browser.reload(id)),
@@ -216,7 +219,8 @@ fn navigation(state: &AppState, tab: &Tab, theme: &Theme) -> El {
 fn nav_button(
     state: &AppState,
     label: &'static str,
-    glyph: &'static AnimatedIcon,
+    glyph: &'static Icon,
+    animated: Option<&'static AnimatedIcon>,
     enabled: bool,
     theme: &Theme,
     press: impl Fn(&mut AppState, &mut Tx) + 'static,
@@ -224,6 +228,19 @@ fn nav_button(
     let reduced = state.settings.reduce_motion;
     let owner = format!("{KEY}-nav-{label}");
     let content = if enabled { 1.0 } else { theme.disabled_opacity };
+    let glyph_content = if let Some(animated) = animated {
+        animated_icon::glyph(
+            state,
+            animated,
+            &owner,
+            &format!("{owner}-glyph"),
+            theme::MENU_ICON,
+            theme.icon,
+            reduced,
+        )
+    } else {
+        icon(glyph, theme::MENU_ICON).color(theme.icon)
+    };
     let button = row()
         .key(owner.clone())
         .role("button")
@@ -237,19 +254,7 @@ fn nav_button(
         .fill(theme.overlay_control)
         .disabled(!enabled)
         .focusable(enabled)
-        .child(
-            animated_icon::glyph(
-                state,
-                glyph,
-                &owner,
-                &format!("{owner}-glyph"),
-                theme::MENU_ICON,
-                theme.icon,
-                reduced,
-            )
-            .opacity(content)
-            .a11y_hidden(),
-        )
+        .child(glyph_content.opacity(content).a11y_hidden())
         .child(
             text(label)
                 .font(type_::BODY)
@@ -261,10 +266,14 @@ fn nav_button(
     if !enabled {
         return button;
     }
+    let button = if let Some(animated) = animated {
+        button.on_hover_change(animated_icon::hover_change(owner, animated))
+    } else {
+        button
+    };
     button
         .hover(theme.overlay_control_hover)
         .focus_highlight(theme.overlay_control_hover)
-        .on_hover_change(animated_icon::hover_change(owner, glyph))
         .on_press_tx(press)
 }
 
