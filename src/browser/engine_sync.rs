@@ -113,6 +113,14 @@ impl Browser {
                         self.dismiss_peek();
                         self.activate_tab(id);
                     }
+                    // The suggestions read each tab's address and title, so the cache
+                    // must not reuse its result across these updates.
+                    let suggestions_changed = matches!(
+                        &update,
+                        crate::engine::TabUpdate::Title(_)
+                            | crate::engine::TabUpdate::Navigation(_)
+                            | crate::engine::TabUpdate::NavigationCommitted(_)
+                    );
                     if let Some(tab) = self.tab_mut(id) {
                         if matches!(
                             update,
@@ -138,6 +146,9 @@ impl Browser {
                                 .titles
                                 .push((tab.committed_url.clone(), tab.title.clone()));
                         }
+                    }
+                    if suggestions_changed {
+                        self.bump_tabs_revision();
                     }
                 }
                 Update::PermissionSaved(origin, kind, state) => {
