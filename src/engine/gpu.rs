@@ -116,6 +116,8 @@ struct Linux {
     attached: std::sync::atomic::AtomicBool,
     /// The compositor refused the page's frames, which Rune shows from then on.
     refused: std::sync::atomic::AtomicBool,
+    /// The view is showing a bitmap in Rune rather than a native GPU surface.
+    bitmap: std::sync::atomic::AtomicBool,
     /// Each backing store's buffer as Rune imported it, which it does once per buffer.
     buffers: Mutex<std::collections::HashMap<BufferKey, Arc<DmabufBuffer>>>,
 }
@@ -257,6 +259,31 @@ impl GpuSurface {
         }
     }
 
+    pub(crate) fn shows_bitmap(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        return self.linux.bitmap.load(Ordering::Acquire);
+        #[cfg(target_os = "macos")]
+        false
+    }
+
+    #[cfg(all(target_os = "linux", feature = "ladybird-bridge"))]
+    pub(super) fn set_bitmap(&self, bitmap: bool) {
+        if self.linux.bitmap.swap(bitmap, Ordering::AcqRel) == bitmap {
+            return;
+        }
+        if bitmap {
+            self.set_hosted(false);
+        }
+        super::wake_all_windows();
+    }
+
+    #[cfg(all(target_os = "linux", feature = "ladybird-bridge"))]
+    pub(super) fn complete_bitmap(&self, serial: u64) {
+        // The bitmap copy is finished, but older GPU frames can still have readers.
+        self.linux.completion.rune_submitted(serial);
+        self.linux.completion.rune_finished(serial);
+    }
+
     pub(crate) fn native(&self) -> &NativeSurface {
         &self.native
     }
@@ -364,7 +391,7 @@ impl GpuSurface {
     /// replacing any frame it has not drawn yet. False when the frame has to wait, for the
     /// subsurface's buffer to be made; the engine is woken to show it again.
     #[cfg_attr(not(feature = "ladybird-bridge"), allow(dead_code))]
-    pub(super) fn show(&self, frame: GpuFrame) -> Result<bool, String> {
+    pub(super) fn show(&self, frame: GpuFrame) -> Result<Shown, String> {
         #[cfg(target_os = "macos")]
         {
             // SAFETY: The bridge finished its copy before returning the surface, and does not
@@ -375,14 +402,13 @@ impl GpuSurface {
         }
         #[cfg(target_os = "linux")]
         match self.show_dmabuf(frame)? {
-            Shown::Subsurface => return Ok(true),
-            Shown::Waiting => return Ok(false),
             Shown::Rune => {}
+            other => return Ok(other),
         }
         // `Pixels::set` wakes the window for a new frame; pushing a surface frame does not, and
         // without it the page only redraws when something else, such as the pointer, does.
         super::wake_all_windows();
-        Ok(true)
+        Ok(Shown::Rune)
     }
 
     #[cfg(target_os = "linux")]
@@ -430,7 +456,9 @@ impl GpuSurface {
                     }
                     return Ok(Shown::Subsurface);
                 }
-                super::wayland::Presented::Pending if attached => return Ok(Shown::Waiting),
+                super::wayland::Presented::Pending if attached || dmabuf.modifier != 0 => {
+                    return Ok(Shown::Waiting);
+                }
                 // Until the compositor makes the buffer, Rune keeps showing the page, so a
                 // compositor that never answers can't leave it blank or hold its stores.
                 super::wayland::Presented::Pending => {}
@@ -440,6 +468,9 @@ impl GpuSurface {
                     self.set_hosted(false);
                 }
             }
+        }
+        if dmabuf.modifier != 0 {
+            return Ok(Shown::NeedsBitmap);
         }
         let buffer = {
             let mut buffers = self
@@ -486,6 +517,17 @@ impl GpuSurface {
 #[cfg(all(test, target_os = "linux"))]
 mod completion_tests {
     use super::Completion;
+
+    #[test]
+    fn bitmap_fallback_does_not_retire_a_wayland_buffer_still_being_read() {
+        let completion = Completion::default();
+        completion.wayland_submitted(7);
+        completion.rune_submitted(8);
+        completion.rune_finished(8);
+        assert_eq!(completion.completed(), 6);
+        completion.wayland_finished(7);
+        assert_eq!(completion.completed(), 8);
+    }
 
     #[test]
     fn switching_from_a_layer_waits_for_both_renderers() {
@@ -567,16 +609,20 @@ mod completion_tests {
     }
 }
 
-/// Where a Linux frame went.
-#[cfg(target_os = "linux")]
-enum Shown {
+/// Where a GPU frame went.
+pub(super) enum Shown {
     /// To the tab's subsurface, which needs no frame of the window's.
+    #[cfg(target_os = "linux")]
     Subsurface,
     /// To Rune, which draws it in the window's next frame.
     Rune,
     /// Nowhere yet: its subsurface buffer is still being made, and the subsurface keeps showing
     /// the previous frame.
+    #[cfg(target_os = "linux")]
     Waiting,
+    /// Rune cannot import the tiled buffer and the native layer cannot show it.
+    #[cfg(target_os = "linux")]
+    NeedsBitmap,
 }
 
 /// `CALayerHost` shows the layers another process commits into a CoreAnimation context. It is
