@@ -91,6 +91,20 @@ class SetupTests(unittest.TestCase):
         self.assertIn("libwayland-dev", packages)
         self.assertFalse(any(name.startswith(("qt", "clang")) for name in packages))
 
+    def test_ci_reaches_the_allowed_package_command_without_validating_sudo(self):
+        with (
+            patch.dict(os.environ, {"CI": "true"}),
+            patch.object(dependencies.os, "geteuid", return_value=1000),
+            patch.object(dependencies.shutil, "which", return_value="/usr/bin/sudo"),
+            patch.object(dependencies.platform, "system", return_value="Linux"),
+            patch.object(dependencies, "_linux_package_manager", return_value="apt-get"),
+            patch.object(dependencies, "run") as run,
+        ):
+            dependencies.install_ui_system_dependencies()
+        self.assertEqual(len(run.call_args_list), 2)
+        self.assertEqual(run.call_args_list[0], call("sudo", "-n", "apt-get", "update"))
+        self.assertEqual(run.call_args.args[:5], ("sudo", "-n", "apt-get", "install", "-y"))
+
     def test_rustup_uses_configured_cargo_home_without_changing_shell_profiles(self):
         with tempfile.TemporaryDirectory() as temporary:
             cargo_bin = Path(temporary) / "bin"
