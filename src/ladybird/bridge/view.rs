@@ -18,6 +18,8 @@ use crate::ladybird::{
 
 const NO_FRAME: i32 = 1;
 const BUSY: i32 = 2;
+#[cfg(target_os = "linux")]
+const BITMAP_FRAME: i32 = 3;
 const PIXEL_FORMAT_RGBA8: i32 = 1;
 const KEY_PRESS: i32 = 1;
 const KEY_RELEASE: i32 = 2;
@@ -362,6 +364,8 @@ impl WebView {
             0 => {}
             NO_FRAME => return Ok(GpuPoll::NoFrame),
             BUSY => return Ok(GpuPoll::Busy),
+            #[cfg(target_os = "linux")]
+            BITMAP_FRAME => return Ok(GpuPoll::Bitmap),
             _ => return Err(last_error()),
         }
         #[cfg(target_os = "linux")]

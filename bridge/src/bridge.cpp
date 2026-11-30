@@ -151,6 +151,7 @@ static uint32_t s_dev_options = 0;
 static bool s_gpu_frames_requested = false;
 // The DRM device the window system presents on (elaris_ladybird_set_presentation_device), or 0 when unknown.
 static dev_t s_presentation_device = 0;
+static Vector<u64> s_presentation_modifiers;
 
 // Whether the host asked for frames in GPU memory.
 static bool gpu_frames_requested() {
@@ -255,11 +256,12 @@ class ElarisApplication final : public WebView::Application {
     }
 
 #if defined(AK_OS_LINUX)
-    // Rune imports only linear dmabufs, so that is the only layout the Compositor may give a frame when frames are
-    // shared with the host's GPU. A Wayland compositor takes them too, and a Peek page's frames go to Rune even there.
+    // Prefer layouts advertised by Wayland. Without feedback keep the linear layout Rune can import.
     Vector<u64> platform_presentation_drm_format_modifiers() const override {
         if (!gpu_frames_requested())
             return {};
+        if (!s_presentation_modifiers.is_empty())
+            return s_presentation_modifiers;
         return {0 /* DRM_FORMAT_MOD_LINEAR */};
     }
 
@@ -328,10 +330,10 @@ class ElarisWebView final : public WebView::HeadlessWebView {
     // Presents frames in dmabufs for the host's GPU to read in place. The Compositor may paint into a backing store
     // again only once the host has read the frame in it, which the host reports.
     bool set_gpu_frames(bool enabled) {
-        m_gpu_frames = enabled;
+        // Switching to bitmaps does not release GPU buffers still in use by either renderer.
+        // Keep tracking releases once GPU presentation has ever been enabled for this view.
+        m_gpu_frames |= enabled;
         set_presents_from_cpu_memory(!enabled);
-        if (!enabled)
-            release_read(UINT64_MAX);
         return true;
     }
     bool gpu_frames() const {
@@ -1577,11 +1579,18 @@ extern "C" void elaris_ladybird_set_dev_options(uint32_t options) {
     s_dev_options = options;
 }
 
-extern "C" void elaris_ladybird_set_presentation_device(uint64_t device) {
+extern "C" void elaris_ladybird_set_presentation_device(uint64_t device, uint64_t const* modifiers, size_t count) {
 #if defined(AK_OS_LINUX)
     s_presentation_device = static_cast<dev_t>(device);
+    s_presentation_modifiers.clear();
+    if (modifiers) {
+        for (size_t index = 0; index < count; ++index)
+            s_presentation_modifiers.append(modifiers[index]);
+    }
 #else
     (void)device;
+    (void)modifiers;
+    (void)count;
 #endif
 }
 
@@ -3157,13 +3166,21 @@ extern "C" int32_t elaris_ladybird_gpu_frame(ElarisLadybirdView* handle, ElarisL
     if (!handle->view->gpu_frames())
         return fail("the view does not present GPU frames");
     auto frame = handle->view->backing_stores().displayed_frame();
-    if (!frame.has_value() || !frame->shared_image_buffer || !frame->bitmap_id.has_value() || frame->size.is_empty()) {
+    if (!frame.has_value() || !frame->shared_image_buffer || frame->size.is_empty()) {
         s_last_error.clear();
         return ELARIS_LADYBIRD_NO_FRAME;
     }
     auto const* dmabuf = frame->shared_image_buffer->linux_dmabuf_handle();
+    if (!dmabuf && frame->shared_image_buffer->bitmap_if_present()) {
+        s_last_error.clear();
+        return ELARIS_LADYBIRD_BITMAP_FRAME;
+    }
     if (!dmabuf || dmabuf->planes.size() != 1)
         return fail("the frame is not a single-plane dmabuf");
+    if (!frame->bitmap_id.has_value()) {
+        s_last_error.clear();
+        return ELARIS_LADYBIRD_NO_FRAME;
+    }
     auto const& plane = dmabuf->planes[0];
     if (plane.object_index >= dmabuf->objects.size())
         return fail("the frame's dmabuf plane has no object");

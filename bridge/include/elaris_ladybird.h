@@ -158,6 +158,8 @@ typedef void (*ElarisLadybirdEventCallback)(void* context, const ElarisLadybirdE
 /* Returned by elaris_ladybird_gpu_frame() while every GPU surface is still in the host's hands. Ask again after
  * elaris_ladybird_release_frames(). */
 #define ELARIS_LADYBIRD_BUSY 2
+/* The displayed frame is a CPU bitmap, not a DMA-BUF. */
+#define ELARIS_LADYBIRD_BITMAP_FRAME 3
 
 typedef enum {
     /* Four bytes per pixel in R, G, B, A order; alpha is always opaque (255). */
@@ -315,7 +317,7 @@ void elaris_ladybird_set_dev_options(uint32_t options);
 void elaris_ladybird_request_gpu_frames(int32_t requested);
 /* The DRM device (dev_t) the window system presents on, for the Compositor to paint on that GPU too. Linux only; 0 is
  * unknown. Call before elaris_ladybird_create. */
-void elaris_ladybird_set_presentation_device(uint64_t device);
+void elaris_ladybird_set_presentation_device(uint64_t device, const uint64_t* modifiers, size_t count);
 /* All calls, including callbacks, run on the thread that initializes the bridge. resource_dir may be NULL to use
  * the resources Ladybird finds beside its helper processes. */
 int32_t elaris_ladybird_create(const char* resource_dir, const char* profile_dir, ElarisLadybirdEventCallback callback,
@@ -405,7 +407,7 @@ int32_t elaris_ladybird_set_gpu_frames(ElarisLadybirdView* view, int32_t enabled
 int32_t elaris_ladybird_set_remote_layer(ElarisLadybirdView* view, int32_t enabled);
 /* Asks for the frame on display, at its full size, as a SNAPSHOT event. */
 int32_t elaris_ladybird_request_snapshot(ElarisLadybirdView* view);
-/* Copies the frame on display into a GPU surface, or returns ELARIS_LADYBIRD_NO_FRAME or ELARIS_LADYBIRD_BUSY. */
+/* Returns a GPU frame or a status: NO_FRAME, BUSY, or BITMAP_FRAME (read with copy_frame). */
 int32_t elaris_ladybird_gpu_frame(ElarisLadybirdView* view, ElarisLadybirdGpuFrame* out_frame);
 /* Reports the newest frame serial the host's GPU has finished with (macOS: drawn; Linux: read), freeing the surfaces
  * of older frames. */

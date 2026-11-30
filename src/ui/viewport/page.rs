@@ -272,12 +272,16 @@ fn ui_only_badge(theme: &Theme) -> El {
 /// and otherwise the engine copies each frame into pixels.
 pub(in crate::ui) fn page_surface(pane: El, surface: &crate::engine::Surface) -> El {
     #[cfg(any(elaris_ui = "macos", elaris_ui = "linux"))]
-    let page_surface = surface.gpu.as_ref().map(|gpu| {
-        el().key("page-native-surface")
-            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .inert()
-            .native_surface(gpu.native(), rune::SurfaceFit::Fill)
-    });
+    let page_surface = surface
+        .gpu
+        .as_ref()
+        .filter(|gpu| !gpu.shows_bitmap())
+        .map(|gpu| {
+            el().key("page-native-surface")
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .inert()
+                .native_surface(gpu.native(), rune::SurfaceFit::Fill)
+        });
     #[cfg(any(elaris_ui = "macos", elaris_ui = "linux"))]
     let page_surface = page_surface.unwrap_or_else(|| {
         el().key("page-pixels-surface")

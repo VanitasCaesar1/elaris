@@ -91,9 +91,9 @@ pub fn request_gpu_frames(requested: bool) {
 
 /// Names the DRM device (`dev_t`) the window system presents on, before [`Ladybird::new`], so
 /// Ladybird's Compositor paints its GPU frames there (Linux).
-pub fn set_presentation_device(device: u64) {
+pub fn set_presentation_device(device: u64, modifiers: &[u64]) {
     // SAFETY: The setter only stores a value.
-    unsafe { elaris_ladybird_set_presentation_device(device) };
+    unsafe { elaris_ladybird_set_presentation_device(device, modifiers.as_ptr(), modifiers.len()) };
 }
 
 impl Ladybird {

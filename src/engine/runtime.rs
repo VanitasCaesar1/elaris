@@ -46,6 +46,9 @@ struct View {
     /// A new frame is waiting for Rune's GPU to finish with a surface.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     gpu_waiting: bool,
+    /// A tiled buffer could not be shown, and the engine was asked for CPU frames instead.
+    #[cfg(target_os = "linux")]
+    bitmap_requested: bool,
     /// The Compositor shows the frames in a layer of its own (`ViewCommand::HostLayer`).
     hosted: bool,
 }
@@ -99,8 +102,11 @@ impl Runtime {
         #[cfg(target_os = "linux")]
         if super::gpu::enabled() {
             elaris::ladybird::request_gpu_frames(true);
-            if let Some(device) = super::wayland::compositor_device() {
-                elaris::ladybird::set_presentation_device(device);
+            if let Some(presentation) = super::wayland::compositor_presentation() {
+                elaris::ladybird::set_presentation_device(
+                    presentation.device,
+                    &presentation.modifiers,
+                );
             }
         }
         let mut ladybird = Ladybird::new(resources.as_deref(), &profile, move |view, event| {
@@ -463,6 +469,8 @@ impl Runtime {
                 released_serial: 0,
                 #[cfg(any(target_os = "macos", target_os = "linux"))]
                 gpu_waiting: false,
+                #[cfg(target_os = "linux")]
+                bitmap_requested: false,
                 hosted: false,
             },
         );
@@ -876,8 +884,13 @@ fn apply_to_view(view: &mut View, command: ViewCommand, timing: &mut Timing) -> 
             #[cfg(target_os = "linux")]
             {
                 if let Some(gpu) = &view.surface.gpu {
+                    if hosted && view.bitmap_requested && gpu.can_host() {
+                        web.set_gpu_frames(true)?;
+                        view.bitmap_requested = false;
+                    }
                     gpu.set_hosted(hosted);
                 }
+                view.gpu_waiting = false;
                 view.hosted = hosted;
                 // Re-present the current frame immediately; a static page may not paint again
                 // soon enough to make the renderer switch visible.

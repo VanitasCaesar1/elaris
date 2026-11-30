@@ -17,7 +17,12 @@ const THUMBNAIL_INTERVAL: Duration = Duration::from_secs(1);
 pub(super) fn evict_frame(view: &mut View) -> bool {
     // A GPU frame costs no CPU memory to keep, and has no pixels to shrink.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    if view.surface.gpu.is_some() {
+    if view
+        .surface
+        .gpu
+        .as_ref()
+        .is_some_and(|gpu| !gpu.shows_bitmap())
+    {
         return false;
     }
     let Ok(Some(frame)) = view.view.frame() else {
@@ -77,7 +82,17 @@ pub(super) fn show_frame(
             return Ok(None);
         }
     };
-    let rgba = perf::time(Stage::Copy, || view.view.copy_frame(&frame))?;
+    show_bitmap(view, timing, sample, &frame, skipped)
+}
+
+fn show_bitmap(
+    view: &mut View,
+    timing: &mut Timing,
+    sample: bool,
+    frame: &elaris::ladybird::Frame,
+    skipped: u64,
+) -> Result<Option<Sample>, String> {
+    let rgba = perf::time(Stage::Copy, || view.view.copy_frame(frame))?;
     let thumbnail = if sample && wants_thumbnail(view) {
         view.last_thumbnail = Some(Instant::now());
         thumbnails::sample(frame.width, frame.height, &rgba)
@@ -129,6 +144,15 @@ fn show_gpu_frame(
     };
     let frame = match perf::time(Stage::Copy, || view.view.gpu_frame())? {
         GpuPoll::Frame(frame) => frame,
+        #[cfg(target_os = "linux")]
+        GpuPoll::Bitmap => {
+            let sample = show_bitmap(view, timing, sample, &cpu, skipped)?;
+            if let Some(gpu) = &view.surface.gpu {
+                gpu.set_bitmap(true);
+                gpu.complete_bitmap(cpu.serial);
+            }
+            return Ok(sample);
+        }
         GpuPoll::NoFrame => return Ok(None),
         GpuPoll::Busy => {
             // Rune's GPU still holds every surface; the engine tries again as it finishes one.
@@ -146,11 +170,34 @@ fn show_gpu_frame(
         return Err("a GPU frame arrived for a surface without a GPU".to_owned());
     };
     let (width, height, serial) = (frame.width, frame.height, frame.serial);
-    if !perf::time(Stage::Set, || gpu.show(frame))? {
-        // Its buffer is being made; the engine is woken to show the newest frame then.
-        view.gpu_waiting = true;
+    #[cfg(target_os = "linux")]
+    if view.bitmap_requested {
+        // A frame queued before the switch can still arrive while we wait for fresh pixels.
         return Ok(None);
     }
+    #[cfg(target_os = "linux")]
+    if gpu.shows_bitmap() && view.hosted {
+        gpu.set_hosted(true);
+    }
+    use super::super::gpu::Shown;
+    match perf::time(Stage::Set, || gpu.show(frame))? {
+        Shown::Rune => {}
+        #[cfg(target_os = "linux")]
+        Shown::Subsurface => {}
+        #[cfg(target_os = "linux")]
+        Shown::Waiting => {
+            view.gpu_waiting = true;
+            return Ok(None);
+        }
+        #[cfg(target_os = "linux")]
+        Shown::NeedsBitmap => {
+            view.view.set_gpu_frames(false)?;
+            view.bitmap_requested = true;
+            return Ok(None);
+        }
+    }
+    #[cfg(target_os = "linux")]
+    gpu.set_bitmap(false);
     view.surface.count_frame();
     timing.shown(width, height, skipped);
     view.gate.shown(serial);
