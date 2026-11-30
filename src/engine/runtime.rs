@@ -627,7 +627,13 @@ impl Runtime {
                 Event::Crashed(crash) => TabUpdate::Crashed(crash),
                 Event::Translation(translation) => TabUpdate::Translation(translation),
                 Event::Discarded { kept, blockers } => TabUpdate::Discarded { kept, blockers },
-                Event::WheelResult { cancelled } => TabUpdate::WheelResult(cancelled),
+                Event::WheelResult {
+                    cancelled,
+                    scrolled_horizontally,
+                } => TabUpdate::WheelResult {
+                    cancelled,
+                    scrolled_horizontally,
+                },
                 Event::RemoteLayer { context_id } => TabUpdate::RemoteLayer(context_id),
                 Event::PermissionPrompt(prompt) => TabUpdate::PermissionPrompt(prompt),
                 Event::ExternalUrl(request) => TabUpdate::ExternalUrl(request),

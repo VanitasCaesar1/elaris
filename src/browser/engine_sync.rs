@@ -41,8 +41,14 @@ impl Browser {
             }
             match update {
                 // A tab closed since the engine reported this has nothing to show it.
-                Update::Tab(id, crate::engine::TabUpdate::WheelResult(cancelled)) => {
-                    polled.changed |= self.wheel_result(id, cancelled);
+                Update::Tab(
+                    id,
+                    crate::engine::TabUpdate::WheelResult {
+                        cancelled,
+                        scrolled_horizontally,
+                    },
+                ) => {
+                    polled.changed |= self.wheel_result(id, cancelled || scrolled_horizontally);
                 }
                 Update::Tab(id, crate::engine::TabUpdate::Discarded { kept, blockers }) => {
                     if self.finish_sleep(id, kept, blockers) {

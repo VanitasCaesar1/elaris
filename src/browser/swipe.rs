@@ -3,10 +3,10 @@
 //! Two-finger horizontal trackpad swipes over a page that go back or forward in its history.
 //!
 //! A touchpad scroll goes to the page first. Ladybird reports for each wheel event whether the page
-//! cancelled it. Once the page has been sent part of a gesture and cancelled it, the gesture stays a
-//! scroll. Otherwise a sideways gesture becomes a swipe the page no longer sees, once history allows
-//! that way, whether or not the page would have scrolled sideways. Releasing a swipe past the commit
-//! distance navigates.
+//! used it: cancelled it, or had it scroll something sideways. Elastic overscroll at an edge does not
+//! count. Once the page has been sent part of a gesture and used it, the gesture stays a scroll.
+//! Otherwise a sideways gesture becomes a swipe the page no longer sees, once history allows that way.
+//! Releasing a swipe past the commit distance navigates.
 
 use std::collections::VecDeque;
 
@@ -152,15 +152,15 @@ impl Swipes {
         }
     }
 
-    /// Ladybird finished a wheel event for `tab`. `cancelled` says the page cancelled it; `can_go`
+    /// Ladybird finished a wheel event for `tab`. `used` says the page cancelled it or scrolled sideways by it; `can_go`
     /// says whether history has a page that way. Returns whether a swipe began.
     pub(crate) fn page_result(
         &mut self,
         tab: TabId,
-        cancelled: bool,
+        used: bool,
         can_go: impl Fn(Direction) -> bool,
     ) -> bool {
-        let swiped = self.judge(tab, cancelled, can_go);
+        let swiped = self.judge(tab, used, can_go);
         // An ended gesture can no longer change once it is a scroll or has no answers left.
         if self.gesture.as_ref().is_some_and(|gesture| {
             gesture.ended && (gesture.lock != Lock::Undecided || gesture.unanswered.is_empty())
@@ -170,7 +170,7 @@ impl Swipes {
         swiped
     }
 
-    fn judge(&mut self, tab: TabId, cancelled: bool, can_go: impl Fn(Direction) -> bool) -> bool {
+    fn judge(&mut self, tab: TabId, used: bool, can_go: impl Fn(Direction) -> bool) -> bool {
         if self.sent.tab != Some(tab) {
             return false;
         }
@@ -188,7 +188,7 @@ impl Swipes {
         let Some([dx, dy]) = gesture.unanswered.pop_front() else {
             return false;
         };
-        if cancelled {
+        if used {
             gesture.lock = Lock::Scroll;
             return false;
         }
