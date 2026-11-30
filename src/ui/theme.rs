@@ -786,8 +786,9 @@ pub(crate) const FAVOURITE_ICON: f32 = 20.0;
 pub(crate) const VIEWPORT_INSET: f32 = space::S1 + space::S1 / 2.0;
 // Keep the page's corners concentric with the window's rounded edge: an inset surface
 // needs the outer radius minus its inset, or its curve will look oversized at the edge.
-pub(crate) const VIEWPORT_RADIUS: f32 = (radius::LG - VIEWPORT_INSET).max(0.0);
-pub(crate) const HORIZONTAL_VIEWPORT_RADIUS: f32 = (radius::MD - VIEWPORT_INSET).max(0.0);
+pub(crate) const WINDOW_RADIUS: f32 = 20.0;
+pub(crate) const VIEWPORT_RADIUS: f32 = (WINDOW_RADIUS - VIEWPORT_INSET).max(0.0);
+pub(crate) const HORIZONTAL_VIEWPORT_RADIUS: f32 = (WINDOW_RADIUS - VIEWPORT_INSET).max(0.0);
 /// The status badge's inset from the web page container's lower-right corner.
 #[cfg(not(feature = "ladybird-bridge"))]
 pub(crate) const VIEWPORT_BADGE_INSET: f32 = space::S3;
