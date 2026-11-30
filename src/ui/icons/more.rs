@@ -4,6 +4,6 @@ use super::icon;
 use rune::Icon;
 
 pub(crate) static MORE: Icon = icon(
-    "more",
-    r#"<circle cx="3.25" cy="8" r="1" fill="currentColor"/><circle cx="8" cy="8" r="1" fill="currentColor"/><circle cx="12.75" cy="8" r="1" fill="currentColor"/>"#,
+    "more-horizontal",
+    r#"<g transform="scale(0.6666667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></g>"#,
 );

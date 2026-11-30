@@ -5,5 +5,5 @@ use rune::Icon;
 
 pub(crate) static INFO: Icon = icon(
     "info",
-    r#"<circle cx="8" cy="8" r="5.75" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 7.25V10.5M8 5.25H8.01" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>"#,
+    r#"<g transform="scale(0.6666667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7h0"/><path d="M12 11V17"/></g>"#,
 );

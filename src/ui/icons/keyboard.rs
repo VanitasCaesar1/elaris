@@ -5,5 +5,5 @@ use rune::Icon;
 
 pub(crate) static KEYBOARD: Icon = icon(
     "keyboard",
-    r#"<rect x="1.75" y="3.75" width="12.5" height="8.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.25"/><path d="M4.5 6.5H5M7.25 6.5H7.75M10 6.5H10.5M4.5 9.5H10.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/>"#,
+    r#"<g transform="scale(0.6666667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 9H9"/><path d="M13 9h0"/><path d="M17 9h0"/><path d="M7 15h0"/><path d="M11 15H17"/></g>"#,
 );

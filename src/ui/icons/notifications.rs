@@ -4,6 +4,6 @@ use super::icon;
 use rune::Icon;
 
 pub(crate) static NOTIFICATIONS: Icon = icon(
-    "notifications",
-    r#"<path d="M4 10.75H12L11 9V6.75A3 3 0 0 0 5 6.75V9ZM6.5 12.5A1.5 1.5 0 0 0 9.5 12.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>"#,
+    "bell",
+    r#"<g transform="scale(0.6666667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3V5"/><path d="M6 11a6 6 0 0 1 12 0v3c0 1.2.7 2.2 2 3H4c1.3-.8 2-1.8 2-3Z"/><path d="M10 21H14"/></g>"#,
 );

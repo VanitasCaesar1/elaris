@@ -5,5 +5,5 @@ use rune::Icon;
 
 pub(crate) static DOWNLOAD: Icon = icon(
     "download",
-    r#"<path d="M8 2.5V9M5.25 6.5L8 9.25L10.75 6.5M3 12.25H13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>"#,
+    r#"<g transform="scale(0.6666667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14v3a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-3"/><path d="M12 3V15"/><path d="M7 10L12 15L17 10"/></g>"#,
 );

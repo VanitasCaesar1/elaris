@@ -5,5 +5,5 @@ use rune::Icon;
 
 pub(crate) static MAXIMIZE: Icon = icon(
     "maximize",
-    r#"<rect x="3.25" y="3.25" width="9.5" height="9.5" rx="1.25" fill="none" stroke="currentColor" stroke-width="1.25"/>"#,
+    r#"<g transform="scale(0.6666667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4L14 10"/><path d="M4 20L10 14"/><path d="M14 4H20V10"/><path d="M10 20H4V14"/></g>"#,
 );

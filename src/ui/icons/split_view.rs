@@ -4,6 +4,6 @@ use super::icon;
 use rune::Icon;
 
 pub(crate) static SPLIT_VIEW: Icon = icon(
-    "split-view",
-    r#"<rect x="2.5" y="3.5" width="11" height="9" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 3.75V12.25" stroke="currentColor" stroke-width="1.4"/>"#,
+    "layout-columns",
+    r#"<g transform="scale(0.6666667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M9 3V21"/><path d="M15 3V21"/></g>"#,
 );

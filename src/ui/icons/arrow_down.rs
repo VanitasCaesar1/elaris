@@ -5,5 +5,5 @@ use rune::Icon;
 
 pub(crate) static ARROW_DOWN: Icon = icon(
     "arrow-down",
-    r#"<path d="M8 2.75V13.25M4.25 9.5L8 13.25L11.75 9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>"#,
+    r#"<g transform="scale(0.6666667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4V20"/><path d="M18 14L12 20L6 14"/></g>"#,
 );

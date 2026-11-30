@@ -5,5 +5,5 @@ use rune::Icon;
 
 pub(crate) static CONTRAST: Icon = icon(
     "contrast",
-    r#"<circle cx="8" cy="8" r="5.75" fill="none" stroke="currentColor" stroke-width="1.25"/><path d="M8 2.25A5.75 5.75 0 0 1 8 13.75Z" fill="currentColor"/>"#,
+    r#"<g transform="scale(0.6666667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7A5 5 0 0 1 12 17Z"/></g>"#,
 );

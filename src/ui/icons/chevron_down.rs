@@ -5,5 +5,5 @@ use rune::Icon;
 
 pub(crate) static CHEVRON_DOWN: Icon = icon(
     "chevron-down",
-    r#"<path d="m4.5 6.5 3.5 3 3.5-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>"#,
+    r#"<g transform="scale(0.6666667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 9L12 15L6 9"/></g>"#,
 );

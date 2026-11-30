@@ -4,6 +4,6 @@ use super::icon;
 use rune::Icon;
 
 pub(crate) static LOADING: Icon = icon(
-    "loading",
-    r#"<circle cx="8" cy="8" r="5.75" fill="none" stroke="currentColor" stroke-width="1.25" opacity="0.3"/><path d="M8 2.25A5.75 5.75 0 0 1 13.75 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>"#,
+    "loader",
+    r#"<g transform="scale(0.6666667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4" r="1"/><circle cx="18" cy="6" r="1"/><circle cx="20" cy="12" r="1"/><circle cx="18" cy="18" r="1"/><circle cx="12" cy="20" r="1"/><circle cx="6" cy="18" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="6" cy="6" r="1"/></g>"#,
 );

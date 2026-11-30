@@ -4,6 +4,6 @@ use super::icon;
 use rune::Icon;
 
 pub(crate) static LOCATION: Icon = icon(
-    "location",
-    r#"<path d="M12 6.5C12 9.5 8 13.5 8 13.5S4 9.5 4 6.5A4 4 0 1 1 12 6.5Z" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="6.5" r="1.25" fill="none" stroke="currentColor" stroke-width="1.2"/>"#,
+    "map-pin",
+    r#"<g transform="scale(0.6666667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21c-3.5-3.2-7-6.9-7-11a7 7 0 0 1 14 0c0 4.1-3.5 7.8-7 11Z"/><circle cx="12" cy="10" r="3"/></g>"#,
 );

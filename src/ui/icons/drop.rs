@@ -4,6 +4,6 @@ use super::icon;
 use rune::Icon;
 
 pub(crate) static DROP: Icon = icon(
-    "drop",
-    r#"<path d="M8 2.25C8 2.25 3.75 7.1 3.75 9.75A4.25 4.25 0 0 0 12.25 9.75C12.25 7.1 8 2.25 8 2.25Z" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/>"#,
+    "droplet",
+    r#"<g transform="scale(0.6666667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3C15 6.5 19 10 19 14A7 7 0 0 1 5 14C5 10 9 6.5 12 3Z"/></g>"#,
 );

@@ -5,5 +5,5 @@ use rune::Icon;
 
 pub(crate) static COPY: Icon = icon(
     "copy",
-    r#"<rect x="5" y="4" width="7" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M3.5 9.5V3.75A1.25 1.25 0 0 1 4.75 2.5H9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>"#,
+    r#"<g transform="scale(0.6666667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.24A3 3 0 0 1 3 10V6a3 3 0 0 1 3-3h4a3 3 0 0 1 2.24 1"/><rect x="8" y="8" width="12" height="12" rx="3"/></g>"#,
 );

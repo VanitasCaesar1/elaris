@@ -5,5 +5,5 @@ use rune::Icon;
 
 pub(crate) static TRANSLATE: Icon = icon(
     "translate",
-    r#"<path d="M1.75 13.25L5 4.75L8.25 13.25M2.9 10.25H7.1M9.75 4.25H14.25M12 2.75V4.25M10.5 4.25C11 6.75 12.5 8.75 14.25 9.75M13.5 4.25C13 6.75 11.5 8.75 9.75 9.75" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>"#,
+    r#"<g transform="scale(0.6666667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5H12"/><path d="M7 3V5"/><path d="M10 5C9.3 9 7.2 11.6 4 13"/><path d="M5.5 8C7 10.4 9 12 11.5 13"/><path d="M12 21L16 11L20 21"/><path d="M13.6 17H18.4"/></g>"#,
 );

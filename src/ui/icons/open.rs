@@ -4,6 +4,6 @@ use super::icon;
 use rune::Icon;
 
 pub(crate) static OPEN: Icon = icon(
-    "open",
-    r#"<path d="M8.5 3H13V7.5M12.75 3.25L7 9M11.5 8.5V12.25C11.5 12.66 11.16 13 10.75 13H3.75C3.34 13 3 12.66 3 12.25V5.25C3 4.84 3.34 4.5 3.75 4.5H7.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>"#,
+    "external-link",
+    r#"<g transform="scale(0.6666667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H8a4 4 0 0 0-4 4v8a4 4 0 0 0 4 4h8a4 4 0 0 0 4-4v-2"/><path d="M20 4L11 13"/><path d="M14 4H20V10"/></g>"#,
 );

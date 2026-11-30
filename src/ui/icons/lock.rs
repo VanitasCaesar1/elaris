@@ -5,5 +5,5 @@ use rune::Icon;
 
 pub(crate) static LOCK: Icon = icon(
     "lock",
-    r#"<rect x="3.25" y="7" width="9.5" height="7" rx="1.25" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.25 7V5.5A2.75 2.75 0 0 1 10.75 5.5V7M8 9.5V11.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>"#,
+    r#"<g transform="scale(0.6666667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9V8a5 5 0 0 1 10 0V9"/><rect x="4" y="9" width="16" height="12" rx="4"/><circle cx="12" cy="14" r="1"/><path d="M12 14V17"/></g>"#,
 );

@@ -4,6 +4,6 @@ use super::icon;
 use rune::Icon;
 
 pub(crate) static OPEN_TAB: Icon = icon(
-    "open-tab",
-    r#"<path d="M8 3.5H12.5V8M12.5 3.5L6.75 9.25M11.5 9.5V12.5H3.5V4.5H6.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>"#,
+    "arrow-up-right-square",
+    r#"<g transform="scale(0.6666667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M9 15L15 9"/><path d="M10 9H15V14"/></g>"#,
 );

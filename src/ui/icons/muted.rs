@@ -4,6 +4,6 @@ use super::icon;
 use rune::Icon;
 
 pub(crate) static MUTED: Icon = icon(
-    "muted",
-    r#"<path d="M2.75 6.25H5L8.25 3.5V12.5L5 9.75H2.75Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M10.75 6.25L13.75 9.75M13.75 6.25L10.75 9.75" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>"#,
+    "volume-x",
+    r#"<g transform="scale(0.6666667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9H6.59A1 1 0 0 0 7.29 8.71L9.5 6.5A1.46 1.46 0 0 1 12 7.54V16.46A1.46 1.46 0 0 1 9.5 17.5L7.29 15.29A1 1 0 0 0 6.59 15H5A2 2 0 0 1 3 13V11A2 2 0 0 1 5 9Z"/><path d="M16 10L20 14"/><path d="M20 10L16 14"/></g>"#,
 );

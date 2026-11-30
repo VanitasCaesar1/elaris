@@ -4,6 +4,6 @@ use super::icon;
 use rune::Icon;
 
 pub(crate) static MICROPHONE: Icon = icon(
-    "microphone",
-    r#"<rect x="6" y="2.25" width="4" height="7.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M4 7.5A4 4 0 0 0 12 7.5M8 11.5V14M5.5 14H10.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>"#,
+    "mic",
+    r#"<g transform="scale(0.6666667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M9 8H15"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18V21"/></g>"#,
 );
