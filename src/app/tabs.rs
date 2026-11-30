@@ -186,7 +186,10 @@ impl super::AppState {
     /// objects, otherwise once every page has agreed to unload.
     pub(crate) fn close_requested(&mut self, _: &mut Tx) -> bool {
         #[cfg(target_os = "linux")]
-        if !self.browser.tabs().is_empty() && !self.quit_confirmation {
+        if crate::app::open_window_count() == 1
+            && !self.browser.tabs().is_empty()
+            && !self.quit_confirmation
+        {
             self.quit_confirmation = true;
             return false;
         }
