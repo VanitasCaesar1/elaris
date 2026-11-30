@@ -270,6 +270,7 @@ pub(crate) enum Glyph {
     Reload,
     Close,
     Sidebar,
+    Settings,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -282,6 +283,9 @@ pub(crate) enum Action {
     ReloadPage,
     CloseTab,
     ToggleSidebar,
+    OpenSettings,
+    OpenHistory,
+    OpenBookmarks,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -460,6 +464,24 @@ pub(crate) fn suggestions(
             "Toggle the sidebar",
             Glyph::Sidebar,
             Action::ToggleSidebar,
+        ),
+        (
+            "Settings",
+            "Open the settings page",
+            Glyph::Settings,
+            Action::OpenSettings,
+        ),
+        (
+            "History",
+            "Open the history page",
+            Glyph::History,
+            Action::OpenHistory,
+        ),
+        (
+            "Bookmarks",
+            "Open the bookmarks page",
+            Glyph::Bookmark,
+            Action::OpenBookmarks,
         ),
     ];
     suggestions.extend(
@@ -1265,5 +1287,20 @@ mod tests {
         state.set_scope(Scope::Bookmarks);
         assert_eq!(state.input.text, "yo");
         assert_eq!(state.completion(), None);
+    }
+
+    #[test]
+    fn page_actions_match_by_name() {
+        for (query, expected) in [
+            ("sett", Action::OpenSettings),
+            ("hist", Action::OpenHistory),
+            ("bookm", Action::OpenBookmarks),
+        ] {
+            let found = suggestions(query, &[], &[], &[], None, false, "DuckDuckGo");
+            assert!(
+                found.iter().any(|item| item.action == expected),
+                "{query} should offer {expected:?}"
+            );
+        }
     }
 }
