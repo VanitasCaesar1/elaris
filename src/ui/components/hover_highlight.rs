@@ -79,9 +79,6 @@ pub(crate) fn view(
     reduced: bool,
 ) -> Option<El> {
     let target = state.hover_highlight.as_ref()?;
-    if target.group == Group::Controls {
-        return None;
-    }
     if state.tab_drag.has_preview()
         || !state.browser.window_focused()
         || state.tab_switcher.is_some()

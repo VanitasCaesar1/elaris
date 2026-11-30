@@ -112,7 +112,6 @@ pub(crate) fn row_button(
         .center_y()
         .radius(theme::ROW_RADIUS)
         .continuous_corners()
-        .hover(theme.hover)
         .press(theme.press)
         .press_scale(theme::PRESS_SCALE)
         .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)

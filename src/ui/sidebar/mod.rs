@@ -457,6 +457,7 @@ fn search_field(
     .radius(theme::FIELD_RADIUS)
     .continuous_corners()
     .fill(theme.address_field)
+    .hover(theme.hover)
     .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)
     .label("Search or type a URL")
     .help(address.unwrap_or("Open search and address suggestions"))
