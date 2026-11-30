@@ -285,7 +285,7 @@ pub struct ContentBlocking {
 impl Default for ContentBlocking {
     fn default() -> Self {
         Self {
-            enabled: false,
+            enabled: true,
             lists: BTreeSet::from([ContentBlockList::EasyList, ContentBlockList::EasyPrivacy]),
         }
     }
