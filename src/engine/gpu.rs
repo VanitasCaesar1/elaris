@@ -51,13 +51,21 @@ pub(super) fn enabled() -> bool {
         *ENABLED.get_or_init(|| {
             let wanted = match elaris_core::dev::var(GPU_FRAMES_VARIABLE) {
                 Some(value) => value != "0",
-                None => super::wayland::session(),
+                None => super::wayland::session() && !proprietary_nvidia(),
             };
             #[cfg(feature = "ladybird-bridge")]
             let wanted = wanted && elaris::ladybird::gpu_frames_supported();
             wanted
         })
     }
+}
+
+/// Whether the proprietary NVIDIA driver is loaded. Its Vulkan dmabuf export and modifier support
+/// differ from Mesa's, and a refused dmabuf leaves pages blank, so frames go through the CPU there
+/// unless `ELARIS_GPU_FRAMES=1` asks for the GPU path.
+#[cfg(target_os = "linux")]
+fn proprietary_nvidia() -> bool {
+    std::path::Path::new("/proc/driver/nvidia/version").exists()
 }
 
 /// Whether the Compositor may show frames in a layer of its own (`Surface::hosts_layer`):
