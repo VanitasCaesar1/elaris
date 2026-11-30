@@ -224,6 +224,8 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
             .child(
                 col()
                     .gap(rune::tok::space::S3)
+                    .px(rune::tok::space::S3)
+                    .pb(rune::tok::space::S3)
                     .child(rune::text(format!("You have {label} open.")))
                     .child(
                         row()
