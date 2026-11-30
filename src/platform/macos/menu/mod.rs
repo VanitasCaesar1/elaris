@@ -33,6 +33,7 @@ thread_local! {
     static FULL_SCREEN_ITEM: RefCell<Option<Retained<NSMenuItem>>> = const { RefCell::new(None) };
     static MENU_STATE: RefCell<Option<MenuState>> = const { RefCell::new(None) };
     static APP_HANDLES: RefCell<HashMap<u64, rune::AppHandle<AppState>>> = RefCell::new(HashMap::new());
+    static OPEN_TAB_COUNTS: RefCell<HashMap<u64, usize>> = RefCell::new(HashMap::new());
     static ACTIVE_WINDOW: Cell<Option<u64>> = const { Cell::new(None) };
     /// Shortcut items show no keys while Settings records a new chord.
     static KEYS_PAUSED: Cell<bool> = const { Cell::new(false) };
@@ -40,4 +41,6 @@ thread_local! {
     static PAUSED_KEYS: RefCell<Vec<(Retained<NSMenuItem>, Retained<NSString>)>> = const { RefCell::new(Vec::new()) };
     /// Windows whose pages have not yet agreed to unload for a pending quit.
     static QUIT_PENDING: RefCell<Option<HashSet<u64>>> = const { RefCell::new(None) };
+    /// Lets the final `tx.quit()` through after the user and every page approved.
+    static QUIT_CONFIRMED: Cell<bool> = const { Cell::new(false) };
 }

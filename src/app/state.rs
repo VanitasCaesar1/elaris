@@ -130,6 +130,8 @@ pub(crate) struct AppState {
     /// The window frame setting changed and applies the next time Elaris opens.
     #[cfg(elaris_ui = "linux")]
     pub(crate) restart_notice: bool,
+    #[cfg(target_os = "linux")]
+    pub(crate) quit_confirmation: bool,
     #[cfg(elaris_ui = "linux")]
     pub(crate) titlebar: LinuxTitlebar,
     pub(super) storage: Option<std::sync::Arc<Storage>>,

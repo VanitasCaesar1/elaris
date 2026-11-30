@@ -10,13 +10,19 @@ use objc2_foundation_02::{MainThreadMarker, NSString};
 
 use super::items::{Action, action_from_id};
 use super::state::{MenuCommand, MenuState};
-use super::{ACTIVE_WINDOW, APP_HANDLES, FULL_SCREEN_ITEM, MENU_ITEMS, MENU_STATE, QUIT_PENDING};
+use super::{
+    ACTIVE_WINDOW, APP_HANDLES, FULL_SCREEN_ITEM, MENU_ITEMS, MENU_STATE, OPEN_TAB_COUNTS,
+    QUIT_PENDING,
+};
 use crate::app::AppState;
 use crate::shortcuts::Shortcut;
 
 pub(crate) fn register_window(id: u64, app: rune::AppHandle<AppState>) {
     APP_HANDLES.with(|handles| {
         handles.borrow_mut().insert(id, app);
+    });
+    OPEN_TAB_COUNTS.with(|counts| {
+        counts.borrow_mut().insert(id, 0);
     });
 }
 
@@ -36,6 +42,9 @@ pub(crate) fn unregister_window(id: u64) {
     APP_HANDLES.with(|handles| {
         handles.borrow_mut().remove(&id);
     });
+    OPEN_TAB_COUNTS.with(|counts| {
+        counts.borrow_mut().remove(&id);
+    });
     QUIT_PENDING.with(|pending| {
         if let Some(pending) = pending.borrow_mut().as_mut() {
             pending.remove(&id);
@@ -47,6 +56,11 @@ pub(crate) fn unregister_window(id: u64) {
 /// Refreshes native item availability and labels after Rune builds the current browser state.
 #[cfg_attr(elaris_ui = "linux", allow(dead_code))]
 pub(crate) fn refresh(state: &AppState) {
+    OPEN_TAB_COUNTS.with(|counts| {
+        counts
+            .borrow_mut()
+            .insert(state.window_id, state.browser.tabs().len());
+    });
     if ACTIVE_WINDOW.with(Cell::get) != Some(state.window_id) {
         return;
     }

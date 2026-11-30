@@ -67,6 +67,7 @@ features = [
     "NSAnimation",
     "NSApplication",
     "NSAnimationContext",
+    "NSAlert",
     "NSAccessibilityProtocols",
     "NSAppearance",
     "NSButton",

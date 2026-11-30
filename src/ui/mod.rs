@@ -207,6 +207,48 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     overlays.extend(permission_prompt::fullscreen_notice(state, &theme));
     form_picker::view(state, &theme, &mut overlays, reduced_motion, window_size[1]);
     page_dialog::view(state, &theme, &mut overlays);
+    #[cfg(target_os = "linux")]
+    if state.quit_confirmation {
+        let count = state.browser.tabs().len();
+        let label = if count == 1 {
+            "1 tab".to_owned()
+        } else {
+            format!("{count} tabs")
+        };
+        let kit = theme.kit(theme.overlay_panel);
+        overlays.push(
+            rune_kit::Dialog::new("quit-confirmation", "Quit Elaris?")
+                .open(true)
+                .fit()
+                .click_outside(false)
+                .on_close(|state: &mut AppState| state.quit_confirmation = false)
+                .child(
+                    col()
+                        .gap(rune::tok::space::S3)
+                        .child(rune::text(format!("You have {label} open.")))
+                        .child(
+                            row()
+                                .gap(rune::tok::space::S2)
+                                .justify_end()
+                                .child(
+                                    rune_kit::Button::new("Cancel")
+                                        .variant(rune_kit::ButtonVariant::Neutral)
+                                        .on_press(|state: &mut AppState| {
+                                            state.quit_confirmation = false
+                                        })
+                                        .build(&kit),
+                                )
+                                .child(
+                                    rune_kit::Button::new("Quit Elaris")
+                                        .variant(rune_kit::ButtonVariant::Danger)
+                                        .on_press_tx(AppState::confirm_window_close)
+                                        .build(&kit),
+                                ),
+                        ),
+                )
+                .build(&kit),
+        );
+    }
     let (hover_enter, hover_exit) = if reduced_motion {
         (rune::Anim::INSTANT, rune::Anim::INSTANT)
     } else {
