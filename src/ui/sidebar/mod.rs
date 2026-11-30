@@ -199,7 +199,7 @@ pub(crate) fn peek(
     // the sidebar just slides in flush, as it does when open.
     let panel_style = state.toolbar_hidden();
     let radius = if panel_style {
-        state.page_radius()
+        state.chrome_radius()
     } else {
         0.0
     };
