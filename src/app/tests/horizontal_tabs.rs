@@ -624,7 +624,7 @@ fn shared_hover_highlight_slides_between_tabs_and_snaps_with_reduced_motion() {
 }
 
 #[test]
-fn shared_toolbar_hover_excludes_disabled_controls() {
+fn toolbar_controls_paint_hover_without_a_shared_background() {
     let mut state = AppState::new(Some("one.example"));
     state.set_tab_layout(TabLayout::Horizontal);
     let mut window = runtime(state, 960.0);
@@ -638,7 +638,8 @@ fn shared_toolbar_hover_excludes_disabled_controls() {
     let [x, y] = center(rect(&window, "downloads-button"));
     window.pointer_move(x, y);
     settle(&mut window);
-    assert!(window.presented(key).is_some());
+    assert!(window.presented(key).is_none());
+    assert!(window.presented("downloads-button").is_some());
     window.pointer_move(500.0, 280.0);
     settle(&mut window);
     assert!(window.presented(key).is_none());

@@ -512,6 +512,7 @@ pub(super) fn copy_link(state: &AppState, url: &str, theme: &Theme, reduced: boo
             .key("copy-link")
             .size(size, size)
             .radius(theme::ICON_BUTTON_RADIUS)
+            .hover(theme.hover)
             .press(theme.press)
             .press_scale(theme::PRESS_SCALE)
             .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)
