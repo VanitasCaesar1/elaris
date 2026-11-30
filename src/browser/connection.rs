@@ -42,6 +42,10 @@ impl Browser {
     /// Gives the browser the engine that shows its tabs, opening a view for each.
     #[cfg(any(feature = "ladybird-bridge", test))]
     pub(crate) fn connect(&mut self, engine: Engine) {
+        self.engine = Some(engine.clone());
+        // Ladybird creates each view with its current global appearance. Set it before creating
+        // any views, so their initial surface uses the interface's scheme too.
+        self.send_color_scheme();
         for tab in &self.tabs {
             if !tab.is_internal() && !tab.asleep {
                 engine.send(Command::Open(
@@ -75,7 +79,6 @@ impl Browser {
                 },
             ));
         }
-        self.engine = Some(engine);
     }
 
     /// Records that the engine cannot run, which every tab shows.
