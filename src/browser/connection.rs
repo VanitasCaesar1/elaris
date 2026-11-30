@@ -18,7 +18,10 @@ impl Browser {
     /// Paces this window's pages to the display it is on: open ones change now, and later ones
     /// open at it.
     #[cfg_attr(
-        not(any(target_os = "macos", feature = "ladybird-bridge")),
+        not(any(
+            elaris_ui = "macos",
+            all(elaris_ui = "linux", feature = "ladybird-bridge")
+        )),
         allow(dead_code)
     )]
     pub(crate) fn set_display(&mut self, display: elaris::ladybird::DisplayMetadata) {
