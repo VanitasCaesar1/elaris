@@ -42,6 +42,8 @@ impl Browser {
             } else {
                 load_now = true;
             }
+            // The suggestions read the tab's address, so their cache must not reuse its result.
+            self.bump_tabs_revision();
         }
         if let Some(surface) = surface
             && let Some(engine) = &self.engine
@@ -74,6 +76,7 @@ impl Browser {
         }
         let internal = Tab::new_internal(id, route);
         *self.tab_mut(id).ok_or(Error::NoSuchTab(id))? = internal;
+        self.bump_tabs_revision();
         Ok(())
     }
 

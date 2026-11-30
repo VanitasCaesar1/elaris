@@ -19,6 +19,17 @@ impl Browser {
         &self.tabs
     }
 
+    /// The revision of the open tabs: what the omnibox suggestions read about them, so their
+    /// cache can tell when a change needs new suggestions.
+    pub(crate) fn tabs_revision(&self) -> u64 {
+        self.tabs_revision
+    }
+
+    /// Notes a change to the tabs the suggestions read, invalidating any cached suggestions.
+    pub(super) fn bump_tabs_revision(&mut self) {
+        self.tabs_revision = self.tabs_revision.wrapping_add(1);
+    }
+
     pub(crate) fn tab(&self, id: TabId) -> Option<&Tab> {
         self.tabs.iter().find(|tab| tab.id() == id)
     }
@@ -105,6 +116,7 @@ impl Browser {
             .position(|candidate| section_rank(candidate.section()) >= section_rank(section))
             .unwrap_or(self.tabs.len());
         self.tabs.insert(section_start + target_index, tab);
+        self.bump_tabs_revision();
         Ok(())
     }
 

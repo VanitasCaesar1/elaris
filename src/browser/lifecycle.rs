@@ -67,6 +67,7 @@ impl Browser {
             .position(|candidate| section_rank(candidate.section()) > section_rank(section))
             .unwrap_or(self.tabs.len());
         self.tabs.insert(index, tab);
+        self.bump_tabs_revision();
         if self.active.is_none() {
             self.set_active(id);
         }
@@ -137,6 +138,7 @@ impl Browser {
             .position(|candidate| section_rank(candidate.section()) > section_rank(section))
             .unwrap_or(self.tabs.len());
         self.tabs.insert(index, tab);
+        self.bump_tabs_revision();
         if self.active.is_none() {
             self.set_active(id);
         }
@@ -208,6 +210,7 @@ impl Browser {
         }
         tab.section = section;
         destination.tabs.insert(insertion, tab);
+        destination.bump_tabs_revision();
         destination.activate_tab(id);
         Ok(())
     }
@@ -251,6 +254,7 @@ impl Browser {
             self.reset_input();
         }
         let tab = self.tabs.remove(index);
+        self.bump_tabs_revision();
         self.recent.retain(|&tab| tab != id);
         if let Some(split) = self.split
             && split.panes(self.split_view_limit).contains(&Some(id))
@@ -301,6 +305,7 @@ impl Browser {
             id.release();
         }
         self.tabs.clear();
+        self.bump_tabs_revision();
         self.recent.clear();
         self.active = None;
         self.split = None;

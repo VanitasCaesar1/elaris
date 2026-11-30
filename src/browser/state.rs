@@ -58,6 +58,10 @@ pub(crate) struct Polled {
 pub(crate) struct Browser {
     /// In the order the sidebar shows them.
     pub(super) tabs: Vec<Tab>,
+    /// Bumped whenever the tabs change in a way the omnibox suggestions read: the list itself,
+    /// or a tab's url, title or section. Lets the suggestion cache reuse its result across
+    /// frames that change nothing.
+    pub(super) tabs_revision: u64,
     pub(super) active: Option<TabId>,
     /// Opens every page in the shared private session.
     pub(crate) private: bool,
@@ -116,6 +120,7 @@ impl Default for Browser {
     fn default() -> Self {
         Self {
             tabs: Vec::new(),
+            tabs_revision: 0,
             active: None,
             private: false,
             accessibility: false,
