@@ -7,6 +7,7 @@ mod poll;
 #[cfg(feature = "ladybird-bridge")]
 use crate::engine::Engine;
 use crate::omnibox;
+use crate::platform::haptics::{self, Haptic};
 use crate::ui::viewport::focus_key;
 use elaris_core::internal::InternalPage;
 pub(crate) use poll::poll;
@@ -176,6 +177,7 @@ pub(crate) fn omnibox_input_key(state: &mut AppState, event: &KeyEvent, tx: &mut
         Key::Tab if plain => {
             let scope = state.omnibox.scope.toggled();
             state.omnibox.set_scope(scope);
+            haptics::play(Haptic::Tick);
             tx.animated();
             true
         }
@@ -185,6 +187,7 @@ pub(crate) fn omnibox_input_key(state: &mut AppState, event: &KeyEvent, tx: &mut
                 && state.omnibox.input.text.is_empty() =>
         {
             state.omnibox.set_scope(omnibox::Scope::All);
+            haptics::play(Haptic::Tick);
             tx.animated();
             true
         }
