@@ -204,7 +204,6 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         &theme,
         viewport::page_origin(state),
     ));
-    overlays.extend(permission_prompt::fullscreen_notice(state, &theme));
     form_picker::view(state, &theme, &mut overlays, reduced_motion, window_size[1]);
     page_dialog::view(state, &theme, &mut overlays);
     #[cfg(target_os = "linux")]

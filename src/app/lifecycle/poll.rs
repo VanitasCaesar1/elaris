@@ -107,7 +107,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
             state.save_permission_choice(origin, kind, permission);
         }
     }
-    let guards_changed = crate::ui::permission_prompt::poll(state, clock);
+    let guards_changed = crate::ui::permission_prompt::poll(state, clock, tx);
     if polled.downloads_changed
         && let Some(storage) = &state.storage
     {
