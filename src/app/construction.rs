@@ -260,6 +260,7 @@ impl AppState {
     pub(crate) fn new_window_with_url(url: &str) -> Self {
         let mut state = Self::build(None, false);
         state.omnibox.close();
+        state.discard_startup_tab();
         if let Err(error) = state.browser.open_tab(url) {
             state.open_omnibox(omnibox::Mode::New);
             state.address_error = Some(error.to_string());
@@ -279,12 +280,29 @@ impl AppState {
     pub(crate) fn new_private_window_with_url(url: &str) -> Self {
         let mut state = Self::build(None, false);
         state.omnibox.close();
+        state.discard_startup_tab();
         state.make_private();
         if let Err(error) = state.browser.open_tab(url) {
             state.open_omnibox(omnibox::Mode::New);
             state.address_error = Some(error.to_string());
         }
         state
+    }
+
+    /// Drops the startup blank tab `build` may have opened, so a window that
+    /// opens its own URL starts empty. With horizontal tabs and the new-tab
+    /// setting, `build` opens an about:blank tab that would otherwise linger
+    /// beside the requested page.
+    pub(super) fn discard_startup_tab(&mut self) {
+        let startup: Vec<_> = self
+            .browser
+            .tabs()
+            .iter()
+            .map(crate::tab::Tab::id)
+            .collect();
+        for tab in startup {
+            self.browser.close_tab(tab);
+        }
     }
 
     /// Marks an empty window as private before any page opens in it.
