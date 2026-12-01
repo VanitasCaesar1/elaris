@@ -58,7 +58,9 @@ fn confirm_quit() -> bool {
             "Your tabs will be here when you come back.",
         ));
         alert.setAlertStyle(NSAlertStyle::Informational);
-        alert.addButtonWithTitle(&NSString::from_str("Quit"));
+        let quit = alert.addButtonWithTitle(&NSString::from_str("Quit"));
+        // Make Return activate Quit, matching the keyboard default in the Linux dialog.
+        quit.setKeyEquivalent(&NSString::from_str("\r"));
         alert.addButtonWithTitle(&NSString::from_str("Cancel"));
         alert.runModal() == NSAlertFirstButtonReturn
     }
