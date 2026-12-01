@@ -116,7 +116,7 @@ fn header(state: &AppState, downloads: &[Download], theme: &Theme) -> El {
         .key("downloads-header")
         .w_full()
         .h(theme::OMNIBOX_INPUT_HEIGHT)
-        .pl(theme::ROW_PADDING)
+        .px(theme::ROW_PADDING)
         .gap(theme::ROW_GAP + 4.0)
         .center_y()
         .child(icon(&super::icons::DOWNLOAD, theme::OMNIBOX_SEARCH_ICON).color(theme.icon))
@@ -135,20 +135,6 @@ fn header(state: &AppState, downloads: &[Download], theme: &Theme) -> El {
                 .single_line()
                 .transition(Transition::opacity())
         }))
-        .child(hoverable(
-            controls::icon_button_style(
-                "downloads-close",
-                "Close downloads",
-                &super::icons::CLOSE,
-                theme::DOWNLOAD_ACTION,
-                theme,
-            )
-            .on_press_tx(close),
-            state,
-            "downloads-close".to_owned(),
-            true,
-            theme,
-        ))
 }
 
 fn empty(state: &AppState, theme: &Theme) -> El {
