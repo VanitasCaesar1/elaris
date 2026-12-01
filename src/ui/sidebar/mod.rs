@@ -15,7 +15,7 @@ pub(crate) mod resize;
 pub(super) mod tabs;
 
 use rune::tok::type_;
-use rune::{El, Transition, Tx, col, icon, row, text};
+use rune::{El, Transition, Tx, col, el, icon, row, text};
 
 use super::icons;
 use super::permission_prompt;
@@ -409,7 +409,18 @@ fn body(state: &AppState, theme: &Theme, overlays: &mut Vec<El>, reduced_motion:
                 .w_full()
                 .center_y()
                 .child(super::downloads::trigger(state, theme, overlays))
-                .child(super::bookmarks::sidebar_button(state, theme, overlays)),
+                .child(super::bookmarks::sidebar_button(state, theme, overlays))
+                .child(el().grow(1.0))
+                .child(
+                    crate::ui::components::controls::icon_button(
+                        "sidebar-settings",
+                        "Settings",
+                        &icons::SETTINGS,
+                        theme::ICON_BUTTON,
+                        theme,
+                    )
+                    .on_press_tx(app::open_settings),
+                ),
         )
 }
 
