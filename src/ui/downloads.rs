@@ -135,8 +135,8 @@ fn header(state: &AppState, downloads: &[Download], theme: &Theme) -> El {
                 .single_line()
                 .transition(Transition::opacity())
         }))
-        .child(
-            controls::icon_button(
+        .child(hoverable(
+            controls::icon_button_style(
                 "downloads-close",
                 "Close downloads",
                 &super::icons::CLOSE,
@@ -144,7 +144,11 @@ fn header(state: &AppState, downloads: &[Download], theme: &Theme) -> El {
                 theme,
             )
             .on_press_tx(close),
-        )
+            state,
+            "downloads-close".to_owned(),
+            true,
+            theme,
+        ))
 }
 
 fn empty(state: &AppState, theme: &Theme) -> El {
@@ -242,6 +246,41 @@ pub(crate) struct Shelf {
     hovered: bool,
     /// When the shelf hides after the last transfer finished, on the frame clock.
     linger_until: Option<f64>,
+    /// The panel's hovered row and button. Liquid Glass draws the panel from an inert copy that
+    /// shows no pointer state, so hover is painted from here instead.
+    hovered_row: Option<String>,
+    hovered_button: Option<String>,
+}
+
+/// Paints `element`'s hover from state so the panel's glass copy shows it too.
+fn hoverable(element: El, state: &AppState, key: String, button: bool, theme: &Theme) -> El {
+    let shelf = &state.downloads_shelf;
+    let slot = if button {
+        &shelf.hovered_button
+    } else {
+        &shelf.hovered_row
+    };
+    let element = if slot.as_deref() == Some(key.as_str()) {
+        element.fill(theme.hover)
+    } else {
+        element
+    };
+    element.on_hover_change(move |state: &mut AppState, inside, tx| {
+        let shelf = &mut state.downloads_shelf;
+        let slot = if button {
+            &mut shelf.hovered_button
+        } else {
+            &mut shelf.hovered_row
+        };
+        if inside {
+            *slot = Some(key.clone());
+        } else if slot.as_deref() == Some(key.as_str()) {
+            *slot = None;
+        } else {
+            return;
+        }
+        tx.animated();
+    })
 }
 
 /// Holds the shelf while transfers run and for a while after the last one ends.
@@ -525,8 +564,9 @@ fn download_row(state: &AppState, download: &Download, theme: &Theme, reduced: b
         details = details.child(progress_bar(download, theme, reduced, "download"));
     }
 
-    row()
-        .key(format!("download-row-{}", download.id.get()))
+    let key = format!("download-row-{}", download.id.get());
+    let row = row()
+        .key(key.clone())
         .w_full()
         .min_h(theme::DOWNLOAD_ROW_HEIGHT)
         .px(theme::ROW_PADDING)
@@ -540,10 +580,11 @@ fn download_row(state: &AppState, download: &Download, theme: &Theme, reduced: b
         .label(format!("{}, {}", download.filename, status_text(download)))
         .child(file_icon)
         .child(details)
-        .child(actions(download, theme))
+        .child(actions(state, download, theme));
+    hoverable(row, state, key, false, theme)
 }
 
-fn actions(download: &Download, theme: &Theme) -> El {
+fn actions(state: &AppState, download: &Download, theme: &Theme) -> El {
     let mut actions = row()
         .key(format!("download-actions-{}", download.id.get()))
         .gap(2.0);
@@ -551,6 +592,7 @@ fn actions(download: &Download, theme: &Theme) -> El {
         Status::Pending | Status::Downloading | Status::Paused => {
             if download.status == Status::Paused {
                 actions = actions.child(action_button(
+                    state,
                     download.id,
                     "Resume download",
                     &super::icons::RESUME,
@@ -559,6 +601,7 @@ fn actions(download: &Download, theme: &Theme) -> El {
                 ));
             } else if download.can_resume {
                 actions = actions.child(action_button(
+                    state,
                     download.id,
                     "Pause download",
                     &super::icons::PAUSE,
@@ -567,6 +610,7 @@ fn actions(download: &Download, theme: &Theme) -> El {
                 ));
             }
             actions = actions.child(action_button(
+                state,
                 download.id,
                 "Cancel download",
                 &super::icons::CLOSE,
@@ -577,6 +621,7 @@ fn actions(download: &Download, theme: &Theme) -> El {
         Status::Completed => {
             actions = actions
                 .child(action_button(
+                    state,
                     download.id,
                     "Open file",
                     &super::icons::OPEN,
@@ -584,17 +629,19 @@ fn actions(download: &Download, theme: &Theme) -> El {
                     |browser, id| browser.open_download(id),
                 ))
                 .child(action_button(
+                    state,
                     download.id,
                     "Reveal in file manager",
                     &super::icons::FOLDER,
                     theme,
                     |browser, id| browser.reveal_download(id),
                 ))
-                .child(remove_button(download.id, theme));
+                .child(remove_button(state, download.id, theme));
         }
         Status::Failed | Status::Cancelled => {
             if !download.private {
                 actions = actions.child(action_button(
+                    state,
                     download.id,
                     "Retry download",
                     &super::icons::RELOAD,
@@ -602,7 +649,7 @@ fn actions(download: &Download, theme: &Theme) -> El {
                     |browser, id| browser.retry_download(id).map(drop),
                 ));
             }
-            actions = actions.child(remove_button(download.id, theme));
+            actions = actions.child(remove_button(state, download.id, theme));
         }
         _ => {}
     }
@@ -611,6 +658,7 @@ fn actions(download: &Download, theme: &Theme) -> El {
 }
 
 fn action_button(
+    state: &AppState,
     id: DownloadId,
     label: &'static str,
     glyph: &'static rune::Icon,
@@ -618,22 +666,19 @@ fn action_button(
     action: impl Fn(&mut crate::browser::Browser, DownloadId) -> Result<(), crate::browser::Error>
     + 'static,
 ) -> El {
-    controls::icon_button(
-        &format!("download-action-{}-{label}", id.get()),
-        label,
-        glyph,
-        theme::DOWNLOAD_ACTION,
-        theme,
-    )
-    .on_press(move |state: &mut AppState| {
-        let _ = action(&mut state.browser, id);
-    })
+    let key = format!("download-action-{}-{label}", id.get());
+    let button = controls::icon_button_style(&key, label, glyph, theme::DOWNLOAD_ACTION, theme)
+        .on_press(move |state: &mut AppState| {
+            let _ = action(&mut state.browser, id);
+        });
+    hoverable(button, state, key, true, theme)
 }
 
 /// Forgets a finished download from the list; the file stays where it is.
-fn remove_button(id: DownloadId, theme: &Theme) -> El {
-    controls::icon_button(
-        &format!("download-action-{}-Remove from list", id.get()),
+fn remove_button(state: &AppState, id: DownloadId, theme: &Theme) -> El {
+    let key = format!("download-action-{}-Remove from list", id.get());
+    let button = controls::icon_button_style(
+        &key,
         "Remove from list",
         &super::icons::CLOSE,
         theme::DOWNLOAD_ACTION,
@@ -643,7 +688,8 @@ fn remove_button(id: DownloadId, theme: &Theme) -> El {
         if state.browser.remove_download(id).is_ok() {
             state.toasts.show(tx, "Download removed from list");
         }
-    })
+    });
+    hoverable(button, state, key, true, theme)
 }
 
 fn status_text(download: &Download) -> String {
