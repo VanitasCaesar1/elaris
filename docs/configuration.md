@@ -147,6 +147,7 @@ to one of `mod+1` to `mod+8` takes precedence over tab selection.
 | `select_last_tab` | `mod+9` |
 | `toggle_sidebar` | `mod+s` |
 | `open_history` | `mod+y` on macOS, `mod+h` on Linux |
+| `open_downloads` | `mod+shift+j` on macOS, `mod+j` on Linux |
 | `open_settings` | `mod+,` |
 | `bookmark_page` | `mod+d` |
 | `bookmark_all_tabs` | `mod+shift+d` |

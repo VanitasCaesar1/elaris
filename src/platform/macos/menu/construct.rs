@@ -259,6 +259,7 @@ pub(crate) fn install(app: rune::AppHandle<AppState>) {
         "History",
         &[
             shortcut_item("Show History", Shortcut::OpenHistory),
+            shortcut_item("Show Downloads", Shortcut::OpenDownloads),
             shortcut_item("Back", Shortcut::Back),
             shortcut_item("Forward", Shortcut::Forward),
             item(

@@ -145,7 +145,7 @@ fn menu_command(action: Action) -> Option<MenuCommand> {
         ) => MenuCommand::History,
         Action::Shortcut(Shortcut::BookmarkAllTabs) => MenuCommand::WebPage,
         Action::Shortcut(Shortcut::ToggleSidebar) => MenuCommand::ToggleSidebar,
-        Action::Shortcut(Shortcut::OpenHistory) => MenuCommand::History,
+        Action::Shortcut(Shortcut::OpenHistory | Shortcut::OpenDownloads) => MenuCommand::History,
         Action::Shortcut(Shortcut::NextTab) => MenuCommand::NextTab,
         Action::Shortcut(Shortcut::PreviousTab) => MenuCommand::PreviousTab,
         Action::Shortcut(Shortcut::OpenSettings | Shortcut::OpenTaskManager) => {

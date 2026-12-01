@@ -47,6 +47,8 @@ pub(crate) enum Shortcut {
     ToggleSidebar,
     OpenSettings,
     OpenHistory,
+    /// Show or hide the Downloads panel.
+    OpenDownloads,
     /// Bookmark the active page, or edit its bookmark.
     BookmarkPage,
     /// Save every web page in the window to a new bookmark folder.
@@ -114,6 +116,7 @@ const DEFAULTS: &[Binding] = &[
     bind(Shortcut::SelectLastTab, '9', false),
     bind(Shortcut::ToggleSidebar, 's', false),
     bind(Shortcut::OpenHistory, HISTORY_KEY, false),
+    bind(Shortcut::OpenDownloads, 'j', DOWNLOADS_SHIFT),
     bind(Shortcut::OpenSettings, ',', false),
     bind(Shortcut::BookmarkPage, 'd', false),
     bind(Shortcut::BookmarkAllTabs, 'd', true),
@@ -127,6 +130,9 @@ const DEFAULTS: &[Binding] = &[
 
 /// Command-Y on macOS, and Control-H elsewhere.
 const HISTORY_KEY: char = if cfg!(target_os = "macos") { 'y' } else { 'h' };
+
+/// Command-Shift-J on macOS, and Control-J elsewhere.
+const DOWNLOADS_SHIFT: bool = cfg!(target_os = "macos");
 
 const fn bind(shortcut: Shortcut, key: char, shift: bool) -> Binding {
     Binding {
@@ -206,6 +212,7 @@ const GROUPS: &[(&str, &[(Shortcut, &str)])] = &[
                 "Show or hide the bookmarks bar",
             ),
             (Shortcut::OpenHistory, "Show history"),
+            (Shortcut::OpenDownloads, "Show downloads"),
         ],
     ),
     (
@@ -244,6 +251,7 @@ const NAMES: &[(Shortcut, &str)] = &[
     (Shortcut::ToggleSidebar, "toggle_sidebar"),
     (Shortcut::OpenSettings, "open_settings"),
     (Shortcut::OpenHistory, "open_history"),
+    (Shortcut::OpenDownloads, "open_downloads"),
     (Shortcut::BookmarkPage, "bookmark_page"),
     (Shortcut::BookmarkAllTabs, "bookmark_all_tabs"),
     (Shortcut::OpenBookmarks, "open_bookmarks"),
@@ -573,6 +581,8 @@ pub(crate) fn dispatch(state: &mut AppState, shortcut: Shortcut, tx: &mut Tx) {
         Shortcut::ToggleSidebar => {}
         Shortcut::OpenSettings => app::open_settings(state, tx),
         Shortcut::OpenHistory => app::open_history(state, tx),
+        Shortcut::OpenDownloads if !state.is_mini() => ui::toggle_downloads(state, tx),
+        Shortcut::OpenDownloads => {}
         Shortcut::BookmarkPage => state.bookmark_active_tab_with_toast(tx),
         Shortcut::BookmarkAllTabs => state.bookmark_all_tabs(tx),
         Shortcut::OpenBookmarks => app::open_bookmarks(state, tx),

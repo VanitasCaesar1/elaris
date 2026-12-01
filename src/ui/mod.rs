@@ -34,7 +34,9 @@ pub(crate) mod theme;
 pub(crate) mod viewport;
 pub(crate) use viewport::menu::PageMenuState;
 
-pub(crate) use downloads::{Shelf as DownloadsShelf, settle_shelf as settle_downloads_shelf};
+pub(crate) use downloads::{
+    Shelf as DownloadsShelf, settle_shelf as settle_downloads_shelf, toggle as toggle_downloads,
+};
 pub(crate) use sidebar::drag::{
     DragVisual, MoveResult as TabDragMoveResult, TabDragState, TabDropTarget,
 };

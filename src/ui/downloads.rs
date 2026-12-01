@@ -65,7 +65,8 @@ pub(crate) fn trigger(state: &AppState, theme: &Theme) -> El {
     button
 }
 
-fn toggle(state: &mut AppState, tx: &mut rune::Tx) {
+/// Shows or hides the Downloads panel.
+pub(crate) fn toggle(state: &mut AppState, tx: &mut rune::Tx) {
     state.downloads_open = !state.downloads_open;
     if state.downloads_open {
         state.omnibox.close();
