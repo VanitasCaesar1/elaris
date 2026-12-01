@@ -282,9 +282,6 @@ pub fn parse(contents: &str) -> Result<ConfigLoad, String> {
     if let Some(value) = bool_value(&document, "performance", "reduce_motion", &mut issues) {
         settings.reduce_motion = value;
     }
-    if let Some(value) = bool_value(&document, "experimental", "loading_light", &mut issues) {
-        settings.loading_light = value;
-    }
     if let Some(item) = scalar_item(&document, "privacy", "clear_on_quit", &mut issues) {
         if let Some(kinds) = item.as_array() {
             // An unrecognized category in a destructive preference disables it until corrected.

@@ -467,14 +467,6 @@ impl super::AppState {
         self.save_setting(SettingsChange::ReduceMotion(enabled));
     }
 
-    pub(crate) fn set_loading_light(&mut self, enabled: bool) {
-        if self.settings.loading_light == enabled {
-            return;
-        }
-        self.settings.set_loading_light(enabled);
-        self.save_setting(SettingsChange::LoadingLight(enabled));
-    }
-
     pub(super) fn set_keep_awake_sites(&mut self, sites: Vec<String>) {
         self.settings.keep_awake_sites.clone_from(&sites);
         self.save_setting(SettingsChange::KeepAwakeSites(sites));

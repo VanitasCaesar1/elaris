@@ -9,6 +9,7 @@ use rune_kit::{Button, ButtonVariant};
 use crate::app::AppState;
 #[cfg(elaris_ui = "linux")]
 use crate::ui::components::menu::Dropdown;
+#[cfg(any(elaris_ui = "macos", elaris_ui = "linux"))]
 use crate::ui::components::widgets::switch_kit;
 use crate::ui::components::widgets::{actions, row_title, setting};
 use crate::ui::internal::PageContext;
@@ -17,32 +18,13 @@ use crate::ui::theme;
 use super::section;
 
 pub(super) fn sections(cx: &mut PageContext) -> Vec<El> {
-    let mut sections = vec![experimental(cx), configuration(cx)];
+    let mut sections = vec![configuration(cx)];
     // Platform sections lead the page; the configuration file closes it.
     #[cfg(elaris_ui = "linux")]
     sections.insert(0, window_frame(cx));
     #[cfg(elaris_ui = "macos")]
     sections.insert(0, dock_icon(cx));
     sections
-}
-
-fn experimental(cx: &mut PageContext) -> El {
-    let light = rune_kit::Switch::new(cx.state.settings.loading_light)
-        .standard()
-        .label("Light from the loading bar")
-        .hide_label()
-        .on_toggle(|state: &mut AppState| state.set_loading_light(!state.settings.loading_light))
-        .build(&switch_kit(&cx.kit));
-    section(
-        "Experimental",
-        cx.theme,
-        [setting(
-            cx,
-            "Light from the loading bar",
-            "Let the glow at the tip of the page-load bar softly light the interface around it.",
-            light,
-        )],
-    )
 }
 
 #[cfg(elaris_ui = "macos")]

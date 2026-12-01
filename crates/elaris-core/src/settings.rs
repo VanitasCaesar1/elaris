@@ -392,8 +392,6 @@ pub struct Settings {
     /// How strong the still noise is, 0 through 100.
     pub grain: u8,
     pub reduce_motion: bool,
-    /// Experimental: the page-load glow lights the interface around it.
-    pub loading_light: bool,
     pub memory_saver: elaris_memory_saver::MemorySaver,
     /// Sites whose tabs Memory Saver never puts to sleep, as [`elaris_memory_saver::site_of`] names them.
     pub keep_awake_sites: Vec<String>,
@@ -441,7 +439,6 @@ impl Default for Settings {
             grain_enabled: false,
             grain: 40,
             reduce_motion: false,
-            loading_light: false,
             memory_saver: elaris_memory_saver::MemorySaver::default(),
             keep_awake_sites: Vec::new(),
             content_blocking: ContentBlocking::default(),
@@ -584,10 +581,6 @@ impl Settings {
         self.reduce_motion = enabled;
     }
 
-    pub fn set_loading_light(&mut self, enabled: bool) {
-        self.loading_light = enabled;
-    }
-
     pub fn set_show_dock_tag(&mut self, enabled: bool) {
         self.show_dock_tag = enabled;
     }
@@ -632,7 +625,6 @@ pub enum SettingsChange {
     GrainEnabled(bool),
     Grain(u8),
     ReduceMotion(bool),
-    LoadingLight(bool),
     ForceDark(bool),
     MemorySaver(elaris_memory_saver::MemorySaver),
     KeepAwakeSites(Vec<String>),
