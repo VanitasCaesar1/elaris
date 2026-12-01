@@ -87,7 +87,12 @@ fn close(state: &mut AppState, tx: &mut rune::Tx) {
 }
 
 /// The Downloads panel over the window, or `None` while it is closed.
-pub(crate) fn view(state: &AppState, theme: &Theme, height: f32, reduced: bool) -> Option<El> {
+pub(crate) fn view(
+    state: &AppState,
+    theme: &Theme,
+    height: f32,
+    reduced: bool,
+) -> Option<(El, El)> {
     if !state.downloads_open {
         return None;
     }
@@ -109,7 +114,7 @@ pub(crate) fn view(state: &AppState, theme: &Theme, height: f32, reduced: bool) 
         } else {
             list(state, &downloads, theme, list_limit, reduced)
         });
-    Some(super::omnibox::scrim("downloads-scrim", theme, panel))
+    Some((super::omnibox::scrim("downloads-scrim", theme), panel))
 }
 
 fn header(state: &AppState, downloads: &[Download], theme: &Theme) -> El {
