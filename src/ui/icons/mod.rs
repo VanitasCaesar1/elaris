@@ -56,7 +56,7 @@ icon_module!(page, PAGE);
 icon_module!(palette, PALETTE);
 icon_module!(pause, PAUSE);
 icon_module!(plus, PLUS);
-icon_module!(reload, RELOAD);
+icon_module!(reload, RELOAD, RELOAD_LOADING);
 icon_module!(resume, RESUME);
 icon_module!(search, SEARCH);
 icon_module!(sidebar, SIDEBAR);
