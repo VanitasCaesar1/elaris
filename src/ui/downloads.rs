@@ -651,7 +651,7 @@ fn file_tile(download: &Download, size: f32, theme: &Theme) -> El {
         .center()
         .radius(theme::MENU_ITEM_RADIUS)
         .continuous_corners()
-        .fill(theme.address_field)
+        .fill(theme.overlay_well)
         .child(text(extension).font(type_::LABEL).color(theme.text_muted))
 }
 

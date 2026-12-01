@@ -145,7 +145,7 @@ fn leading(state: &AppState, theme: &Theme, reduced: bool, overlays: &mut Vec<El
         .gap(theme::OMNIBOX_SEARCH_BUTTON_GAP)
         .center_y()
         .radius(height / 2.0)
-        .fill(theme.address_field)
+        .fill(theme.overlay_well)
         .hover(theme.hover)
         .press(theme.press)
         .role("button")
@@ -456,7 +456,7 @@ fn search_engine_selector(state: &AppState, theme: &Theme, overlays: &mut Vec<El
         .gap(theme::OMNIBOX_SEARCH_BUTTON_GAP)
         .center_y()
         .radius(height / 2.0)
-        .fill(theme.address_field)
+        .fill(theme.overlay_well)
         .hover(theme.hover)
         .press(theme.press)
         .press_scale(if state.toolbar_address_bar() {

@@ -78,6 +78,8 @@ pub(crate) struct Theme {
     pub(crate) overlay_border: Color,
     pub(crate) overlay_shadow: Color,
     pub(crate) overlay_selected: Color,
+    /// A translucent well on an overlay, such as a chip or file tile, that lets its glass show.
+    pub(crate) overlay_well: Color,
     /// The band behind a menu's header, and the buttons in the body below it.
     pub(crate) overlay_header: Color,
     pub(crate) overlay_control: Color,
@@ -258,7 +260,10 @@ fn tinted(dark: bool, alpha: f32, tint: Neutral, accent_choice: AccentColor) -> 
             overlay_glass: neutral(0.255, 0.006).alpha(OVERLAY_GLASS_ALPHA),
             overlay_border: oklcha(1.0, 0.0, 0.0, 0.11),
             overlay_shadow: oklcha(0.0, 0.0, 0.0, 0.55),
-            overlay_selected: neutral(0.33, 0.016),
+            // Translucent so the glass beneath reads through. Rune blends in linear light, where a
+            // little white lifts a dark surface a lot: this lands near the solid grey it replaced.
+            overlay_selected: oklcha(1.0, 0.0, 0.0, 0.02),
+            overlay_well: oklcha(1.0, 0.0, 0.0, 0.015),
             overlay_header: neutral(0.215, 0.005),
             overlay_control: oklcha(1.0, 0.0, 0.0, 0.055),
             overlay_control_hover: oklcha(1.0, 0.0, 0.0, 0.1),
@@ -299,6 +304,7 @@ fn tinted(dark: bool, alpha: f32, tint: Neutral, accent_choice: AccentColor) -> 
             overlay_border: neutral(0.2, 0.02).alpha(0.12),
             overlay_shadow: neutral(0.2, 0.02).alpha(0.2),
             overlay_selected: neutral(0.2, 0.02).alpha(0.07),
+            overlay_well: neutral(0.2, 0.02).alpha(0.05),
             overlay_header: neutral(0.955, 0.005),
             overlay_control: neutral(0.2, 0.02).alpha(0.05),
             overlay_control_hover: neutral(0.2, 0.02).alpha(0.09),
