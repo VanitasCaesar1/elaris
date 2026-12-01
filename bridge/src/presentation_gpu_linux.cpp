@@ -64,4 +64,21 @@ Optional<Gfx::GpuDeviceIdentity> presentation_gpu_identity(dev_t device) {
     return identity;
 }
 
+bool vulkan_usable() {
+    static bool const usable = [] {
+        auto context = Gfx::create_vulkan_context();
+        if (context.is_error())
+            return false;
+        auto const& vulkan = context.value();
+        if (vulkan.command_pool != VK_NULL_HANDLE)
+            vkDestroyCommandPool(vulkan.logical_device, vulkan.command_pool, nullptr);
+        if (vulkan.logical_device != VK_NULL_HANDLE)
+            vkDestroyDevice(vulkan.logical_device, nullptr);
+        if (vulkan.instance != VK_NULL_HANDLE)
+            vkDestroyInstance(vulkan.instance, nullptr);
+        return true;
+    }();
+    return usable;
+}
+
 } // namespace Elaris

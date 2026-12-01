@@ -401,7 +401,7 @@ int32_t elaris_ladybird_frame(ElarisLadybirdView* view, ElarisLadybirdFrame* out
  * outlives this call. */
 int32_t elaris_ladybird_copy_frame(ElarisLadybirdView* view, uint8_t* rgba, size_t length);
 /* Whether this build can share frames with the host's GPU: macOS always, Linux when Ladybird was built with Vulkan
- * dmabuf images. Elaris shows frames through the CPU otherwise. */
+ * dmabuf images and Vulkan starts on this machine. Elaris shows frames through the CPU otherwise. */
 int32_t elaris_ladybird_gpu_frames_supported(void);
 /* Makes elaris_ladybird_gpu_frame() available for the view (macOS and Linux): frames are shared with the host's GPU
  * and sampled in place, with no CPU copy. */

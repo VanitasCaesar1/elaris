@@ -3082,8 +3082,11 @@ extern "C" int32_t elaris_ladybird_copy_frame(ElarisLadybirdView* handle, uint8_
 }
 
 extern "C" int32_t elaris_ladybird_gpu_frames_supported() {
-#if defined(AK_OS_MACOS) || (defined(AK_OS_LINUX) && defined(USE_VULKAN_DMABUF_IMAGES))
+#if defined(AK_OS_MACOS)
     return 1;
+#elif defined(AK_OS_LINUX) && defined(USE_VULKAN_DMABUF_IMAGES)
+    // Without a working Vulkan the Compositor paints on the CPU, so the host shows bitmaps instead.
+    return Elaris::vulkan_usable() ? 1 : 0;
 #else
     return 0;
 #endif
