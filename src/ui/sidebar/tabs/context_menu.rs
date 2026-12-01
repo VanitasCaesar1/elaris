@@ -98,9 +98,16 @@ pub(crate) fn context_menu(
                     }),
                 )
                 .item(
-                    MenuItem::new("Sleep Tab")
+                    MenuItem::new("Hibernate")
                         .icon(&icons::BED)
-                        .disabled(state.browser.private || shown && sleepable.busy())
+                        .disabled(
+                            state.browser.private
+                                || state
+                                    .browser
+                                    .active_tab()
+                                    .is_some_and(|active| active.id() == tab)
+                                || shown && sleepable.busy(),
+                        )
                         .on_select(move |state: &mut AppState| {
                             state.dismiss_context_menu();
                             state.sleep_now(tab);
