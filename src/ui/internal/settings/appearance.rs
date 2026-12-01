@@ -4,14 +4,14 @@
 
 use rune::tok::space;
 use rune::tok::type_;
-use rune::{Drag, El, Key, Phase, col, el, row, text_input};
+use rune::{Drag, El, Key, Phase, col, el, row, text, text_input};
 use rune_kit::SegmentedControl;
 use rune_kit::{Button, ButtonVariant};
 
 use crate::app::AppState;
 use crate::platform::haptics::{self, Haptic};
 use crate::ui::components::menu::Dropdown;
-use crate::ui::components::widgets::{setting, setting_icon, switch_kit};
+use crate::ui::components::widgets::{row_title, setting, setting_icon, switch_kit};
 use crate::ui::customize::{self, Change};
 use crate::ui::icons;
 use crate::ui::internal::PageContext;
@@ -124,30 +124,52 @@ fn glass(cx: &mut PageContext) -> El {
 const FONT_SEARCH: &str = "settings-font-search";
 
 /// The window's own colour over the glass, picked the same way as in the Customize popover.
+/// The square sits beside the copy and sliders, so the row has no empty column.
 fn background(cx: &mut PageContext) -> El {
     let settings = &cx.state.settings;
-    let picker = customize::color(settings, cx.theme, |state: &mut AppState, change, _| {
-        state.apply_customize(change);
+    let apply = |state: &mut AppState, change, _: &mut _| state.apply_customize(change);
+    let square = customize::color_square(settings, apply);
+    let sliders = customize::color_sliders(settings, cx.theme, apply);
+    let reset = settings.background_color.is_some().then(|| {
+        Button::new("Use Default Theme")
+            .variant(ButtonVariant::GhostMuted)
+            .on_press(|state: &mut AppState| state.apply_customize(Change::Color(None)))
+            .build(&cx.kit)
     });
-    let mut control = col().gap(space::S2).child(picker);
-    if settings.background_color.is_some() {
-        control = control.child(
-            Button::new("Use Default Theme")
-                .variant(ButtonVariant::GhostMuted)
-                .on_press(|state: &mut AppState| state.apply_customize(Change::Color(None)))
-                .build(&cx.kit),
+    let copy = col()
+        .gap(theme::PAGE_ROW_COPY_GAP)
+        .child(row_title("Window colour", cx.theme))
+        .child(
+            text("Tint the window behind the interface. Opacity sets how strongly it shows.")
+                .font(type_::BODY)
+                .color(cx.theme.text_muted)
+                .wrap(),
         );
-    }
-    section(
-        "Background",
-        cx.theme,
-        [setting(
-            cx,
-            "Window colour",
-            "Tint the window behind the interface. Opacity sets how strongly it shows.",
-            control,
-        )],
-    )
+    let controls = col().gap(space::S2).child(sliders).children(reset);
+    let body = if cx.compact {
+        col()
+            .w_full()
+            .gap(theme::PAGE_ROW_PADDING)
+            .child(copy)
+            .child(square)
+            .child(controls)
+    } else {
+        // The copy tops the column and the sliders sit level with the square's bottom edge.
+        let side = col()
+            .grow(1.0)
+            .min_w(0.0)
+            .h(customize::inner_width())
+            .justify_between()
+            .child(copy)
+            .child(controls);
+        row()
+            .w_full()
+            .gap(theme::PAGE_ROW_GAP)
+            .items_start()
+            .child(square)
+            .child(side)
+    };
+    section("Background", cx.theme, [body])
 }
 
 fn fonts(cx: &mut PageContext) -> El {
