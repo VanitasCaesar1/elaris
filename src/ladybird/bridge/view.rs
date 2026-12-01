@@ -392,6 +392,7 @@ impl WebView {
                 stride: raw.dmabuf_stride,
                 format: raw.dmabuf_format,
                 modifier: raw.dmabuf_modifier,
+                size: [raw.dmabuf_width as u32, raw.dmabuf_height as u32],
             },
             #[cfg(target_os = "linux")]
             bitmap_id: raw.bitmap_id,

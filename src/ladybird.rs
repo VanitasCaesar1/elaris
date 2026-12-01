@@ -331,6 +331,9 @@ pub struct DmabufPlane {
     pub stride: u32,
     pub format: u32,
     pub modifier: u64,
+    /// The dmabuf's own size in pixels, which its layout depends on. The frame is its top-left
+    /// corner, and can be smaller.
+    pub size: [u32; 2],
 }
 
 /// What asking for the frame as a GPU surface found.
