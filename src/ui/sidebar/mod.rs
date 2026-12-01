@@ -483,7 +483,21 @@ fn search_field(
     .shortcut_hint("cmd+l")
     .focusable(true)
     .on_press_tx(app::open_from_launcher)
-    .children(marks);
+    .children(marks)
+    .children(
+        state
+            .browser
+            .active_tab()
+            .is_some_and(|tab| tab.loading)
+            .then(|| {
+                crate::ui::loading_bar::loading_bar(
+                    "sidebar-address-loading",
+                    theme::FIELD_RADIUS,
+                    theme,
+                    reduced,
+                )
+            }),
+    );
     // Keep the buttons while site controls or the bookmark editor are open, since their popovers
     // are anchored to them.
     let editing_bookmark = state

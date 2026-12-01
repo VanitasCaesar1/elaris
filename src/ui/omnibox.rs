@@ -457,6 +457,14 @@ pub(in crate::ui) fn address_bar(
                 .children(zoom),
         );
     }
+    if state.browser.active_tab().is_some_and(|tab| tab.loading) {
+        bar = bar.child(super::loading_bar::loading_bar(
+            "address-loading",
+            theme::HORIZONTAL_FIELD_RADIUS,
+            theme,
+            reduced,
+        ));
+    }
     bar
 }
 

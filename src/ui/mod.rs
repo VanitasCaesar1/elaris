@@ -14,6 +14,7 @@ pub(crate) mod horizontal_tabs;
 pub(crate) mod icons;
 mod idle;
 pub(crate) mod internal;
+mod loading_bar;
 mod mini;
 mod omnibox;
 mod page_dialog;
