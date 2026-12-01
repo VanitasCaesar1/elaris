@@ -10,7 +10,7 @@ from pathlib import Path
 from tools.release_assets import release_assets
 
 PACKAGER = Path(__file__).resolve().parents[2] / "packaging/linux/make-appimage.sh"
-VERSION = "v0.1.0-alpha.3"
+VERSION = "v0.1.0-alpha.4"
 
 
 class LinuxReleaseTests(unittest.TestCase):
