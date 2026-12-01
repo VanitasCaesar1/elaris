@@ -497,6 +497,7 @@ impl super::AppState {
     }
 
     pub(crate) fn set_page_zoom(&mut self, zoom: u16) {
+        self.sync_shared_settings();
         if self.settings.page_zoom != zoom {
             self.settings.page_zoom = zoom;
             self.browser

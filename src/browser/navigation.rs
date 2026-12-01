@@ -141,6 +141,25 @@ impl Browser {
         }
     }
 
+    /// Reconcile the moved view with its new window without discarding a file page's zoom.
+    pub(super) fn apply_transferred_zoom(&mut self, id: TabId, previous: u16) {
+        let Some(tab) = self.tab(id).filter(|tab| !tab.is_internal()) else {
+            return;
+        };
+        let override_zoom = match PermissionStore::origin(&tab.committed_url) {
+            Some(origin) => self.site_zoom.get(&origin).copied(),
+            None => tab.zoom_override,
+        };
+        let asleep = tab.asleep;
+        if let Some(tab) = self.tab_mut(id) {
+            tab.zoom_override = override_zoom;
+        }
+        let zoom = override_zoom.unwrap_or(self.default_zoom);
+        if zoom != previous && !asleep {
+            self.send(id, ViewCommand::SetZoom(zoom));
+        }
+    }
+
     /// Returns a setting change only for an ordinary HTTP(S) site.
     pub(crate) fn change_zoom(&mut self, id: TabId, delta: i16) -> Option<(String, Option<u16>)> {
         let tab = self.tab(id).filter(|tab| !tab.is_internal())?;

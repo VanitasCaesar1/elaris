@@ -168,6 +168,8 @@ impl Browser {
             engine: self.engine.clone(),
             private: self.private,
             display: self.display,
+            default_zoom: self.default_zoom,
+            site_zoom: self.site_zoom.clone(),
             ..Self::default()
         }
     }

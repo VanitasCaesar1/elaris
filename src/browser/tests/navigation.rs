@@ -106,6 +106,60 @@ fn new_views_apply_saved_zoom_and_private_windows_use_temporary_overrides() {
 }
 
 #[test]
+fn promoting_a_peek_applies_saved_site_zoom() {
+    let (mut browser, fake) = ready();
+    browser.set_zoom_preferences(100, &[("https://example.com".into(), 140)].into());
+    let source = browser.open_tab("example.org").unwrap();
+    assert!(browser.open_peek(source, "https://example.com/".into(), 1));
+    let preview = browser.peek.as_ref().unwrap().page.id();
+    commit_zoom_test_page(&mut browser, &fake, preview, "https://example.com/");
+    assert!(zoom_commands(&fake).is_empty());
+    assert_eq!(
+        browser.promote_peek(crate::browser::peek::Destination::Tab),
+        Some(preview)
+    );
+    assert_eq!(
+        zoom_commands(&fake),
+        [view(preview, ViewCommand::SetZoom(140))]
+    );
+}
+
+#[test]
+fn transferring_tabs_keeps_file_zoom_and_reconciles_the_destination_default() {
+    let (engine, fake) = Engine::fake();
+    let mut source = Browser::default();
+    let mut destination = Browser::default();
+    source.connect(engine.clone());
+    destination.connect(engine);
+    destination.set_zoom_preferences(125, &[("https://example.com".into(), 125)].into());
+
+    let file = source.open_tab("about:blank").unwrap();
+    commit_zoom_test_page(&mut source, &fake, file, "file:///tmp/example.html");
+    assert_eq!(source.change_zoom(file, 10), None);
+    zoom_commands(&fake);
+    source
+        .transfer_tab(&mut destination, file, crate::tab::TabSection::Regular, 0)
+        .unwrap();
+    assert_eq!(destination.page_zoom(destination.tab(file).unwrap()), 110);
+    assert!(zoom_commands(&fake).is_empty());
+
+    let site = source.open_tab("example.com").unwrap();
+    commit_zoom_test_page(&mut source, &fake, site, "https://example.com/");
+    let mut buffer = source.transfer_buffer();
+    source
+        .transfer_tab(&mut buffer, site, crate::tab::TabSection::Regular, 0)
+        .unwrap();
+    assert!(zoom_commands(&fake).is_empty());
+    buffer
+        .transfer_tab(&mut destination, site, crate::tab::TabSection::Regular, 0)
+        .unwrap();
+    assert_eq!(
+        zoom_commands(&fake),
+        [view(site, ViewCommand::SetZoom(125))]
+    );
+}
+
+#[test]
 fn internal_tabs_never_open_ladybird_views_and_close_like_other_tabs() {
     let (mut browser, fake) = connected();
     let settings = browser.open_tab("elaris://settings").unwrap();
