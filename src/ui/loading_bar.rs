@@ -1,10 +1,11 @@
-//! The page-load progress bar along the bottom edge of the address field: an accent fill that
-//! springs to the load's progress, glowing brightest at its leading tip and clipped to the
-//! field's shape. Once the load completes it fills the field, then fades away.
+//! The page-load progress bar along the bottom edge of the address field: an accent fill,
+//! glowing brightest at its leading tip and clipped to the field's shape. It wipes in from the
+//! left, creeps toward each next milestone (quickly, then slower as it nears), breathes at the
+//! tip while it waits, and on completion sprints to the end before fading away.
 
 use std::f32::consts::FRAC_PI_2;
 
-use rune::{AnimExt, Color, El, Spring, el};
+use rune::{Anim, AnimExt, Color, Curve, Easing, Edge, El, LoopSpec, Transition, el};
 
 use crate::tab::Tab;
 use crate::ui::theme::{self, Theme};
@@ -34,7 +35,7 @@ pub(in crate::ui) fn loading_bar(
                 (1.0, tip),
             ],
         );
-    let glow = el()
+    let mut glow = el()
         .pin(None, None, Some(-theme::LOADING_GLOW_RADIUS[0]), Some(0.0))
         .w(2.0 * theme::LOADING_GLOW_RADIUS[0])
         .h(theme::LOADING_GLOW_RADIUS[1])
@@ -46,6 +47,24 @@ pub(in crate::ui) fn loading_bar(
                 (1.0, theme.accent.alpha(0.0)),
             ],
         );
+    if !reduced && !progress.done() {
+        glow = glow.looping(LoopSpec::opacity(
+            theme::LOADING_PULSE_PERIOD,
+            0.0,
+            theme::LOADING_PULSE_LOW,
+            1.0,
+        ));
+    }
+    let width_motion = if reduced {
+        Anim::INSTANT
+    } else if progress.done() {
+        Anim::new(Curve::tween(
+            theme::LOADING_FINISH_DURATION,
+            Easing::EASE_OUT,
+        ))
+    } else {
+        Anim::new(Curve::tween(theme::LOADING_CREEP_DURATION, Easing::ENTER))
+    };
     let fill = el()
         .key(format!(
             "{scope}-fill-{:?}-{}",
@@ -53,12 +72,13 @@ pub(in crate::ui) fn loading_bar(
             progress.generation
         ))
         .pin(Some(0.0), None, None, Some(0.0))
-        .w_frac(progress.value)
+        .w_frac(progress.target())
         .h(theme::LOADING_GLOW_RADIUS[1])
-        .token_motion(if reduced {
-            Spring::NONE
+        .frame_motion(width_motion)
+        .transition(if reduced {
+            Transition::none()
         } else {
-            theme::LOADING_PROGRESS_MOTION
+            Transition::reveal(Edge::Leading).combined(Transition::opacity())
         })
         .opacity(if progress.done() { 0.0 } else { 1.0 })
         .opacity_motion(theme::LOADING_FADE_MOTION.delay(theme::LOADING_FADE_DELAY))

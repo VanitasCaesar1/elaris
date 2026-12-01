@@ -522,6 +522,10 @@ impl LoadProgress {
     const COMMITTED: f32 = 0.35;
     const TITLED: f32 = 0.6;
     const DECORATED: f32 = 0.8;
+    /// The furthest the bar creeps before Ladybird says the load is done.
+    const CREEP_LIMIT: f32 = 0.92;
+    /// How much of the gap to the next milestone the bar creeps across.
+    const CREEP_SHARE: f32 = 0.85;
 
     fn start(&mut self) {
         self.generation = self.generation.wrapping_add(1);
@@ -539,6 +543,24 @@ impl LoadProgress {
         if self.value > 0.0 {
             self.value = 1.0;
         }
+    }
+
+    /// Where the bar heads while waiting for the next milestone: it creeps toward that milestone
+    /// but never reaches it, so the bar always moves and each milestone still reads as a step.
+    pub(crate) fn target(self) -> f32 {
+        if self.done() {
+            return 1.0;
+        }
+        let next = [
+            Self::COMMITTED,
+            Self::TITLED,
+            Self::DECORATED,
+            Self::CREEP_LIMIT,
+        ]
+        .into_iter()
+        .find(|milestone| *milestone > self.value)
+        .unwrap_or(Self::CREEP_LIMIT);
+        self.value + (next - self.value) * Self::CREEP_SHARE
     }
 
     pub(crate) fn done(self) -> bool {
@@ -590,6 +612,8 @@ mod tests {
         let first = tab.load_progress;
         tab.update(TabUpdate::Title("Example".into()));
         assert!(tab.load_progress.value > first.value && !tab.load_progress.done());
+        assert!(tab.load_progress.target() > tab.load_progress.value);
+        assert!(tab.load_progress.target() < LoadProgress::DECORATED);
         tab.update(TabUpdate::Loading(false));
         assert!(tab.load_progress.done());
         tab.update(TabUpdate::Title("Later".into()));
