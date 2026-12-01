@@ -5,7 +5,7 @@
 
 use std::f32::consts::FRAC_PI_2;
 
-use rune::{Anim, AnimExt, Color, Curve, Easing, Edge, El, LoopSpec, Transition, el};
+use rune::{Anim, AnimExt, Color, Edge, El, LoopSpec, Transition, el};
 
 use crate::tab::Tab;
 use crate::ui::theme::{self, Theme};
@@ -23,10 +23,20 @@ pub(in crate::ui) fn loading_bar(
     if progress.value <= 0.0 {
         return None;
     }
+    // The line and the tip's glow are pinned to the fill's edge, so they share its curve rather
+    // than racing ahead on the commit's default spring.
+    let motion = if reduced {
+        Anim::INSTANT
+    } else if progress.done() {
+        theme::LOADING_FINISH
+    } else {
+        theme::LOADING_CREEP
+    };
     let tip = theme.accent.mix(Color::WHITE, theme::LOADING_TIP_WHITE);
     let line = el()
         .pin(Some(0.0), None, Some(0.0), Some(0.0))
         .h(theme::LOADING_LINE_HEIGHT)
+        .frame_motion(motion)
         .linear_gradient(
             FRAC_PI_2,
             [
@@ -39,6 +49,7 @@ pub(in crate::ui) fn loading_bar(
         .pin(None, None, Some(-theme::LOADING_GLOW_RADIUS[0]), Some(0.0))
         .w(2.0 * theme::LOADING_GLOW_RADIUS[0])
         .h(theme::LOADING_GLOW_RADIUS[1])
+        .frame_motion(motion)
         .radial_gradient(
             [0.5, 1.0],
             theme::LOADING_GLOW_RADIUS,
@@ -55,16 +66,7 @@ pub(in crate::ui) fn loading_bar(
             1.0,
         ));
     }
-    let width_motion = if reduced {
-        Anim::INSTANT
-    } else if progress.done() {
-        Anim::new(Curve::tween(
-            theme::LOADING_FINISH_DURATION,
-            Easing::EASE_OUT,
-        ))
-    } else {
-        Anim::new(Curve::tween(theme::LOADING_CREEP_DURATION, Easing::ENTER))
-    };
+
     let fill = el()
         .key(format!(
             "{scope}-fill-{:?}-{}",
@@ -74,14 +76,14 @@ pub(in crate::ui) fn loading_bar(
         .pin(Some(0.0), None, None, Some(0.0))
         .w_frac(progress.target())
         .h(theme::LOADING_GLOW_RADIUS[1])
-        .frame_motion(width_motion)
+        .frame_motion(motion)
         .transition(if reduced {
             Transition::none()
         } else {
             Transition::reveal(Edge::Leading).combined(Transition::opacity())
         })
         .opacity(if progress.done() { 0.0 } else { 1.0 })
-        .opacity_motion(theme::LOADING_FADE_MOTION.delay(theme::LOADING_FADE_DELAY))
+        .opacity_motion(theme::LOADING_FADE.delay(theme::LOADING_FADE_DELAY))
         .child(glow)
         .child(line);
     Some(
