@@ -435,6 +435,7 @@ pub(crate) const DOWNLOAD_INDETERMINATE_PERIOD: f64 = 1.2;
 /// The sidebar strip that shows a running download while the panel is closed.
 pub(crate) const DOWNLOAD_STRIP_PADDING: f32 = space::S2;
 pub(crate) const DOWNLOAD_STRIP_GAP: f32 = space::S1;
+pub(crate) const DOWNLOAD_STRIP_TILE: f32 = 28.0;
 pub(crate) const DOWNLOAD_STRIP_ENTER_OFFSET: f32 = 8.0;
 /// How long the shelf stays after the last transfer finishes, and how many items it shows.
 pub(crate) const DOWNLOAD_SHELF_LINGER: f64 = 30.0;

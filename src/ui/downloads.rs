@@ -305,11 +305,7 @@ pub(crate) fn strip(state: &AppState, theme: &Theme, reduced: bool) -> Option<El
     let mut shelf = col()
         .key("downloads-strip")
         .w_full()
-        .padding(space::S1)
-        .gap(space::S1 / 2.0)
-        .radius(state.chrome_radius() + space::S1)
-        .continuous_corners()
-        .fill(theme.address_field)
+        .gap(theme::TAB_GAP)
         .role("list")
         .label("Recent downloads")
         .on_hover_change(|state: &mut AppState, inside, tx| {
@@ -438,7 +434,7 @@ fn shelf_item(state: &AppState, download: &Download, theme: &Theme, reduced: boo
                 toggle(state, tx);
             }
         })
-        .child(file_tile(download, theme))
+        .child(file_tile(download, theme::DOWNLOAD_STRIP_TILE, theme))
         .child(details)
 }
 
@@ -486,7 +482,7 @@ fn progress_bar(download: &Download, theme: &Theme, reduced: bool, scope: &str) 
 }
 
 /// A rounded tile naming the file's type by its extension.
-fn file_tile(download: &Download, theme: &Theme) -> El {
+fn file_tile(download: &Download, size: f32, theme: &Theme) -> El {
     let extension = download
         .filename
         .rsplit_once('.')
@@ -495,7 +491,7 @@ fn file_tile(download: &Download, theme: &Theme) -> El {
         .unwrap_or_else(|| "FILE".to_owned());
     col()
         .key(format!("download-icon-{}", download.id.get()))
-        .size(theme::DOWNLOAD_TILE, theme::DOWNLOAD_TILE)
+        .size(size, size)
         .center()
         .radius(theme::MENU_ITEM_RADIUS)
         .continuous_corners()
@@ -504,7 +500,7 @@ fn file_tile(download: &Download, theme: &Theme) -> El {
 }
 
 fn download_row(state: &AppState, download: &Download, theme: &Theme, reduced: bool) -> El {
-    let file_icon = file_tile(download, theme);
+    let file_icon = file_tile(download, theme::DOWNLOAD_TILE, theme);
 
     let mut details = col()
         .key(format!("download-details-{}", download.id.get()))
