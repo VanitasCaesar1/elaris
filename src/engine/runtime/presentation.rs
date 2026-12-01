@@ -232,6 +232,10 @@ fn thumbnail_of(
 #[cfg(target_os = "macos")]
 fn show_hosted_frame(view: &mut View, timing: &mut Timing, sample: bool) -> Result<(), String> {
     if let Some(frame) = view.view.frame()? {
+        // The first frame is what the window waits for before it cuts the layer's hole.
+        if view.surface.frames() == 0 {
+            view.surface.count_frame();
+        }
         timing.shown(frame.width, frame.height, 0);
     }
     if sample && wants_thumbnail(view) {

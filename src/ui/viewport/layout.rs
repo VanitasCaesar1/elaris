@@ -240,7 +240,12 @@ fn pane_content(
     radius: f32,
 ) -> (El, bool) {
     #[cfg(any(elaris_ui = "macos", elaris_ui = "linux"))]
-    if let Some(gpu) = surface.and_then(|surface| surface.gpu.as_ref()) {
+    // The surface cuts a hole in the pane, so it waits for the first frame; until then the
+    // pane's own fill shows rather than the window behind it.
+    if let Some(gpu) = surface
+        .filter(|surface| surface.frames() > 0)
+        .and_then(|surface| surface.gpu.as_ref())
+    {
         // A native surface already clips to its own radius. An additional rounded
         // clip multiplies its edge coverage and leaves dark fringes along the cutout.
         return (
@@ -251,6 +256,8 @@ fn pane_content(
     }
     let pane = pane.continuous_corners().clip_rounded(radius);
     let content = match surface {
+        #[cfg(any(elaris_ui = "macos", elaris_ui = "linux"))]
+        Some(surface) if surface.gpu.is_some() => pane.child(child),
         Some(surface) => page_surface(pane, surface).child(child),
         None => pane.child(child),
     };
