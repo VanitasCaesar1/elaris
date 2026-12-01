@@ -51,4 +51,4 @@ docs!: restructure configuration guide
 BREAKING CHANGE: configuration keys have moved under `browser`.
 ```
 
-After each implementation, commit all changes in logical groups. Do NOT Add Co-Authored by Claude or anything to commits
+After each implementation, commit all changes in logical groups.
