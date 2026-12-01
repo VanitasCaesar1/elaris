@@ -107,6 +107,9 @@ pub(crate) fn view(
             .items_center()
             .justify_start()
             .fill(theme.overlay_scrim)
+            // A fading ancestor is drawn as one layer, and the panel's backdrop blur would sample
+            // only that empty layer, showing the page unblurred until the fade ends.
+            .transition(Transition::none())
             .child(panel),
     )
 }
