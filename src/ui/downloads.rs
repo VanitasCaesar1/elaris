@@ -70,6 +70,7 @@ pub(crate) fn toggle(state: &mut AppState, tx: &mut rune::Tx) {
     state.downloads_open = !state.downloads_open;
     if state.downloads_open {
         state.omnibox.close();
+        state.downloads_shelf.selected = Some(0);
     }
     tx.animated();
 }
@@ -91,6 +92,9 @@ pub(crate) fn view(state: &AppState, theme: &Theme, height: f32, reduced: bool) 
         .min(theme::DOWNLOADS_MAX_HEIGHT);
     let panel = super::omnibox::surface(state, theme, "downloads-panel", reduced)
         .modal_tx(true, |state: &mut AppState, tx| close(state, tx))
+        .focusable(true)
+        .autofocus()
+        .on_key(on_key)
         .role("dialog")
         .label("Downloads")
         .child(header(state, &downloads, theme))
@@ -160,25 +164,92 @@ fn empty(state: &AppState, theme: &Theme) -> El {
         )
 }
 
+/// The panel's rows in order: running transfers newest first, then the history newest first.
+fn ordered(downloads: &[Download]) -> (Vec<&Download>, Vec<&Download>) {
+    downloads
+        .iter()
+        .rev()
+        .partition(|download| download.status.is_active())
+}
+
+/// ↑ and ↓ move the selection as in the omnibox; Return runs the selected row's main action and
+/// Delete cancels it or takes it off the list.
+fn on_key(state: &mut AppState, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
+    use rune::Key;
+    let downloads = state.browser.downloads();
+    let (active, finished) = ordered(&downloads);
+    let rows: Vec<&Download> = active.into_iter().chain(finished).collect();
+    let selected = state.downloads_shelf.selected;
+    match &event.key {
+        Key::Up | Key::Down if !rows.is_empty() => {
+            let count = rows.len();
+            let next = match (selected, event.key == Key::Up) {
+                (None, true) => count - 1,
+                (None, false) => 0,
+                (Some(index), true) => (index + count - 1) % count,
+                (Some(index), false) => (index + 1) % count,
+            };
+            state.downloads_shelf.selected = Some(next);
+            tx.scroll_into_view(format!("download-row-{}", rows[next].id.get()));
+            tx.animated();
+            true
+        }
+        Key::Enter => {
+            let Some(download) = selected.and_then(|index| rows.get(index)) else {
+                return false;
+            };
+            let id = download.id;
+            let _ = match download.status {
+                Status::Completed => state.browser.open_download(id),
+                Status::Paused => state.browser.resume_download(id),
+                Status::Failed | Status::Cancelled if !download.private => {
+                    state.browser.retry_download(id).map(drop)
+                }
+                _ => return false,
+            };
+            true
+        }
+        Key::Backspace | Key::Delete => {
+            let Some(download) = selected.and_then(|index| rows.get(index)) else {
+                return false;
+            };
+            let id = download.id;
+            if download.status.is_active() {
+                let _ = state.browser.cancel_download(id);
+            } else if state.browser.remove_download(id).is_ok() {
+                state.downloads_shelf.selected = Some(
+                    selected
+                        .unwrap_or_default()
+                        .min(rows.len().saturating_sub(2)),
+                );
+                state.toasts.show(tx, "Download removed from list");
+            }
+            tx.animated();
+            true
+        }
+        _ => false,
+    }
+}
+
 /// Running transfers first, then the history, newest first. Private windows keep only their
 /// session's files, so their history reads as this session.
 fn list(state: &AppState, downloads: &[Download], theme: &Theme, limit: f32, reduced: bool) -> El {
-    let (active, finished): (Vec<&Download>, Vec<&Download>) = downloads
-        .iter()
-        .rev()
-        .partition(|download| download.status.is_active());
+    let (active, finished) = ordered(downloads);
     let history = if state.browser.private {
         "This session"
     } else {
         "History"
     };
-    let mut rows = col().key("downloads-rows").w_full().gap(theme::TAB_GAP);
+    let mut rows = Vec::new();
     let mut index = 0;
+    let mut y = 0.0;
+    let mut selected_y = None;
     for (label, section) in [("In progress", active), (history, finished)] {
         if section.is_empty() {
             continue;
         }
-        rows = rows.child(
+        y += theme::OMNIBOX_LABEL_HEIGHT + theme::TAB_GAP;
+        rows.push(
             row()
                 .key(format!("downloads-section-{label}"))
                 .h(theme::OMNIBOX_LABEL_HEIGHT)
@@ -189,14 +260,40 @@ fn list(state: &AppState, downloads: &[Download], theme: &Theme, limit: f32, red
                 .child(text(label).font(type_::LABEL).color(theme.text_muted)),
         );
         for download in section {
+            let row_index = index;
             index += 1;
-            rows = rows.child(
+            if state.downloads_shelf.selected == Some(row_index) {
+                selected_y = Some(y);
+            }
+            rows.push(
                 download_row(state, download, theme, reduced)
+                    .on_hover_change(move |state: &mut AppState, inside, tx| {
+                        if inside && state.downloads_shelf.selected != Some(row_index) {
+                            state.downloads_shelf.selected = Some(row_index);
+                            tx.animated();
+                        } else {
+                            tx.live_only();
+                        }
+                    })
                     .transition(enter(reduced))
                     .enter_delay(stagger(index, reduced)),
             );
+            y += theme::DOWNLOAD_ROW_HEIGHT + theme::TAB_GAP;
         }
     }
+    let mut content = col().key("downloads-rows").w_full().gap(theme::TAB_GAP);
+    // The omnibox's highlight, sliding between rows as the selection moves.
+    if let Some(y) = selected_y {
+        content = content.child(hover_highlight::selection(
+            "downloads-highlight",
+            y,
+            theme::DOWNLOAD_ROW_HEIGHT,
+            state.chrome_radius(),
+            theme,
+            reduced,
+        ));
+    }
+    let rows = content.children(rows);
     col()
         .key("downloads-list")
         .w_full()
@@ -233,32 +330,22 @@ pub(crate) struct Shelf {
     hovered: bool,
     /// When the shelf hides after the last transfer finished, on the frame clock.
     linger_until: Option<f64>,
-    /// The panel's hovered row and button. Liquid Glass draws the panel from an inert copy that
-    /// shows no pointer state, so hover is painted from here instead.
-    hovered_row: Option<String>,
+    /// The panel's hovered button. Liquid Glass draws the panel from an inert copy that shows no
+    /// pointer state, so hover is painted from here instead.
     hovered_button: Option<String>,
+    /// The panel row the keyboard or pointer last picked, as the omnibox selects a result.
+    selected: Option<usize>,
 }
 
-/// Paints `element`'s hover from state so the panel's glass copy shows it too.
-fn hoverable(element: El, state: &AppState, key: String, button: bool, theme: &Theme) -> El {
-    let shelf = &state.downloads_shelf;
-    let slot = if button {
-        &shelf.hovered_button
-    } else {
-        &shelf.hovered_row
-    };
-    let element = if slot.as_deref() == Some(key.as_str()) {
+/// Paints a button's hover from state so the panel's glass copy shows it too.
+fn hoverable(element: El, state: &AppState, key: String, theme: &Theme) -> El {
+    let element = if state.downloads_shelf.hovered_button.as_deref() == Some(key.as_str()) {
         element.fill(theme.hover)
     } else {
         element
     };
     element.on_hover_change(move |state: &mut AppState, inside, tx| {
-        let shelf = &mut state.downloads_shelf;
-        let slot = if button {
-            &mut shelf.hovered_button
-        } else {
-            &mut shelf.hovered_row
-        };
+        let slot = &mut state.downloads_shelf.hovered_button;
         if inside {
             *slot = Some(key.clone());
         } else if slot.as_deref() == Some(key.as_str()) {
@@ -542,24 +629,18 @@ fn download_row(state: &AppState, download: &Download, theme: &Theme, reduced: b
         details = details.child(progress_bar(download, theme, reduced, "download"));
     }
 
-    let key = format!("download-row-{}", download.id.get());
-    let row = row()
-        .key(key.clone())
+    row()
+        .key(format!("download-row-{}", download.id.get()))
         .w_full()
-        .min_h(theme::DOWNLOAD_ROW_HEIGHT)
+        .h(theme::DOWNLOAD_ROW_HEIGHT)
         .px(theme::ROW_PADDING)
-        .py(space::S1)
         .gap(theme::ROW_GAP + 4.0)
         .center_y()
-        .radius(state.chrome_radius())
-        .continuous_corners()
-        .hover(theme.hover)
         .role("listitem")
         .label(format!("{}, {}", download.filename, status_text(download)))
         .child(file_icon)
         .child(details)
-        .child(actions(state, download, theme));
-    hoverable(row, state, key, false, theme)
+        .child(actions(state, download, theme))
 }
 
 fn actions(state: &AppState, download: &Download, theme: &Theme) -> El {
@@ -649,7 +730,7 @@ fn action_button(
         .on_press(move |state: &mut AppState| {
             let _ = action(&mut state.browser, id);
         });
-    hoverable(button, state, key, true, theme)
+    hoverable(button, state, key, theme)
 }
 
 /// Forgets a finished download from the list; the file stays where it is.
@@ -667,7 +748,7 @@ fn remove_button(state: &AppState, id: DownloadId, theme: &Theme) -> El {
             state.toasts.show(tx, "Download removed from list");
         }
     });
-    hoverable(button, state, key, true, theme)
+    hoverable(button, state, key, theme)
 }
 
 fn status_text(download: &Download) -> String {

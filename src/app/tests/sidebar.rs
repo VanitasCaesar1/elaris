@@ -837,3 +837,34 @@ fn downloads_open_in_the_omnibox_panel_and_give_way_to_it() {
     assert!(element_rect(&runtime, "downloads-panel").is_none());
     assert!(element_rect(&runtime, "omnibox-panel").is_some());
 }
+
+#[test]
+fn arrow_keys_move_the_downloads_selection() {
+    use rune::{Key, KeyEvent, Mods};
+
+    let state = AppState::new(Some("one.example"));
+    let tab = state.browser.active_tab().unwrap().id();
+    for name in ["one.png", "two.png"] {
+        state
+            .browser
+            .add_saved_file(tab, Ok(std::path::PathBuf::from(format!("/tmp/{name}"))));
+    }
+    let mut runtime = rune::Runtime::new(
+        state,
+        crate::ui::view,
+        (960.0, 640.0),
+        rune::Env::new(false, 1.0),
+    );
+    runtime.frame(0.0);
+    runtime.update(crate::ui::toggle_downloads);
+    runtime.frame(1.0);
+    let first = element_rect(&runtime, "downloads-highlight").expect("first row selected");
+
+    runtime.key(KeyEvent {
+        key: Key::Down,
+        mods: Mods::default(),
+    });
+    runtime.frame(2.0);
+    let second = element_rect(&runtime, "downloads-highlight").unwrap();
+    assert!(second[1] > first[1], "the highlight slides to the next row");
+}
