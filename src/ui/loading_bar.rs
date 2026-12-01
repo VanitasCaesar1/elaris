@@ -128,6 +128,23 @@ fn light(progress: LoadProgress, motion: Anim, theme: &Theme, reduced: bool) -> 
                 (1.0, color.alpha(0.0)),
             ],
         );
+    // The tip's own glow, grown and no longer clipped by the field: it leaks out past its edge.
+    let core_radius = theme::LOADING_GLOW_RADIUS.map(|r| r * theme::LOADING_LIGHT_CORE_SCALE);
+    let core = el()
+        .pin(None, None, Some(-core_radius[0]), Some(-core_radius[1]))
+        .w(2.0 * core_radius[0])
+        .h(2.0 * core_radius[1])
+        .radial_gradient(
+            [0.5, 0.5],
+            core_radius,
+            [
+                (
+                    0.0,
+                    color.alpha(theme::LOADING_GLOW_ALPHA * theme::LOADING_LIGHT_CORE_ALPHA),
+                ),
+                (1.0, color.alpha(0.0)),
+            ],
+        );
     if !reduced && !progress.done() {
         wash = wash.looping(LoopSpec::opacity(
             theme::LOADING_PULSE_PERIOD,
@@ -152,4 +169,5 @@ fn light(progress: LoadProgress, motion: Anim, theme: &Theme, reduced: bool) -> 
             Anim::INSTANT
         })
         .child(wash)
+        .child(core)
 }
