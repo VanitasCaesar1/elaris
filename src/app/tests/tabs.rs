@@ -285,6 +285,100 @@ fn window_closes_when_a_page_never_answers_its_unload_check() {
     assert!(state.closing_tabs.is_some());
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn quit_dialog_confirms_with_enter_and_cancels_after_shift_tab() {
+    use crate::engine::{Command, Engine, FakeEngine, ViewCommand};
+    use rune::{Env, Runtime};
+
+    fn dialog_runtime() -> (Runtime<AppState>, FakeEngine) {
+        let mut state = AppState::new(Some("example.com"));
+        let (engine, fake) = Engine::fake();
+        state.browser.connect(engine);
+        let ids: Vec<_> = state
+            .browser
+            .tabs()
+            .iter()
+            .map(crate::tab::Tab::id)
+            .collect();
+        for id in ids {
+            state.browser.tab_mut(id).unwrap().engine.pending_load = None;
+        }
+        let mut runtime = Runtime::new(
+            state,
+            crate::ui::view,
+            (1280.0, 800.0),
+            Env::new(false, 1.0),
+        );
+        runtime.frame(0.0);
+        runtime.update(|state, tx| {
+            tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
+        });
+        runtime.frame(1.0 / 60.0);
+        // `close_requested` opens the dialog only with a registered window, so simulate its
+        // outcome: the page holds focus when the confirmation appears.
+        runtime.update(|state, _| {
+            state.quit_confirmation = true;
+        });
+        runtime.frame(2.0 / 60.0);
+        assert!(runtime.state.quit_confirmation);
+        fake.commands.try_iter().for_each(drop);
+        (runtime, fake)
+    }
+
+    fn no_enter_reached_page(fake: &FakeEngine) {
+        assert!(
+            !fake.commands.try_iter().any(|command| matches!(&command,
+                Command::View(_, ViewCommand::Key(key))
+                    if key.key == elaris::ladybird::Key::Return
+            )),
+            "Enter never reaches the page while the quit dialog is open"
+        );
+    }
+
+    // Enter on the focused Quit button confirms the quit instead of reaching the page.
+    let (mut runtime, fake) = dialog_runtime();
+    runtime.key(KeyEvent {
+        key: Key::Enter,
+        mods: Mods::default(),
+    });
+    runtime.frame(3.0 / 60.0);
+    assert!(
+        !runtime.state.quit_confirmation,
+        "Enter confirms the quit dialog"
+    );
+    assert!(
+        runtime.state.closing_tabs.is_some(),
+        "confirming starts the window close"
+    );
+    no_enter_reached_page(&fake);
+
+    // Shift+Tab moves back to Cancel, where Enter cancels instead of confirming.
+    let (mut runtime, fake) = dialog_runtime();
+    runtime.key(KeyEvent {
+        key: Key::Tab,
+        mods: Mods {
+            shift: true,
+            ..Mods::default()
+        },
+    });
+    runtime.frame(3.0 / 60.0);
+    runtime.key(KeyEvent {
+        key: Key::Enter,
+        mods: Mods::default(),
+    });
+    runtime.frame(4.0 / 60.0);
+    assert!(
+        !runtime.state.quit_confirmation,
+        "Shift+Tab then Enter dismisses the quit dialog"
+    );
+    assert!(
+        runtime.state.closing_tabs.is_none(),
+        "cancelling never starts the window close"
+    );
+    no_enter_reached_page(&fake);
+}
+
 #[test]
 fn tab_menu_mutes_and_unmutes_the_tab() {
     let state = AppState::new(Some("example.com"));
