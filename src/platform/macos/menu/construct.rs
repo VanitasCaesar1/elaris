@@ -249,6 +249,13 @@ pub(crate) fn install(app: rune::AppHandle<AppState>) {
             item("Split Right", Action::SplitRight, "", false),
             item("Exit Split View", Action::ExitSplit, "", false),
             separator(),
+            item(
+                "Capture Window with Panels…",
+                Action::CaptureWindowWithPanels,
+                "",
+                false,
+            ),
+            separator(),
             native_control("Enter Full Screen", "f"),
         ],
         mtm,

@@ -5,6 +5,7 @@
 use objc2_05::sel;
 use objc2_app_kit_02::NSApplication;
 use objc2_foundation_02::MainThreadMarker;
+use rune::FileDialogOptions;
 use rune::Tx;
 
 use super::items::{Action, EditAction};
@@ -36,6 +37,27 @@ pub(super) fn perform_action(state: &mut AppState, action: Action, tx: &mut Tx) 
             state.browser.exit_split(tab);
             tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
             tx.animated();
+        }
+        Action::CaptureWindowWithPanels => {
+            let options = FileDialogOptions {
+                title: "Capture Window with Panels".into(),
+                file_name: Some("Elaris Window.png".into()),
+                ..Default::default()
+            }
+            .filter("PNG image", &["png"]);
+            tx.save_file(options, |state: &mut AppState, result, _| match result {
+                Ok(Some(path)) => {
+                    if let Err(error) =
+                        crate::platform::macos::window_capture::capture(state.window_id, &path)
+                    {
+                        eprintln!("Elaris could not capture the window: {error}");
+                    }
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    eprintln!("Elaris could not open the screenshot save dialog: {error}")
+                }
+            });
         }
         Action::Edit(edit) => {
             let page_edit = match edit {

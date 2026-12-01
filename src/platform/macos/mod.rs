@@ -16,3 +16,4 @@ pub(crate) mod site_controls;
 pub(crate) mod titlebar;
 pub(crate) mod trackpad;
 pub(crate) mod window;
+pub(crate) mod window_capture;

@@ -11,6 +11,7 @@ pub(super) enum Action {
     SplitLeft,
     SplitRight,
     ExitSplit,
+    CaptureWindowWithPanels,
     Edit(EditAction),
 }
 
@@ -123,6 +124,7 @@ pub(super) fn action_id(action: Action) -> isize {
         Action::SplitLeft => 5,
         Action::SplitRight => 6,
         Action::ExitSplit => 7,
+        Action::CaptureWindowWithPanels => 14,
         Action::Edit(edit) => {
             8 + match edit {
                 EditAction::Undo => 0,
@@ -148,6 +150,7 @@ pub(super) fn action_from_id(id: isize) -> Option<Action> {
         11 => Action::Edit(EditAction::Copy),
         12 => Action::Edit(EditAction::Paste),
         13 => Action::Edit(EditAction::SelectAll),
+        14 => Action::CaptureWindowWithPanels,
         100 => Action::Shortcut(Shortcut::NewTab),
         101 => Action::Shortcut(Shortcut::Close),
         102 => Action::Shortcut(Shortcut::ReopenClosedTab),
