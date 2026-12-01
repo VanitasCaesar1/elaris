@@ -259,13 +259,16 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
                                     .on_press(|state: &mut AppState| {
                                         state.quit_confirmation = false
                                     })
-                                    .build(&kit),
+                                    .build(&kit)
+                                    .press_on_return(),
                             )
                             .child(
                                 rune_kit::Button::new("Quit Elaris")
                                     .variant(rune_kit::ButtonVariant::Danger)
                                     .on_press_tx(AppState::confirm_window_close)
-                                    .build(&kit),
+                                    .build(&kit)
+                                    .autofocus()
+                                    .default_button(),
                             ),
                     ),
             )
