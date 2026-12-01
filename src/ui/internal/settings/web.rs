@@ -45,7 +45,9 @@ fn pages(cx: &mut PageContext) -> El {
             setting(
                 cx,
                 "Default page zoom",
-                &format!("Current default is {current}%. Sites with saved zoom keep their own level."),
+                &format!(
+                    "Current default is {current}%. Sites with saved zoom keep their own level."
+                ),
                 zoom,
             ),
             setting(

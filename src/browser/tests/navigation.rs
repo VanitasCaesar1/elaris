@@ -41,7 +41,10 @@ fn site_zoom_follows_committed_navigation_and_resets_to_the_default() {
     );
     let saved = browser.site_zoom.clone();
     browser.set_zoom_preferences(125, &saved);
-    assert_eq!(zoom_commands(&fake), [view(different, ViewCommand::SetZoom(125))]);
+    assert_eq!(
+        zoom_commands(&fake),
+        [view(different, ViewCommand::SetZoom(125))]
+    );
 
     fake.updates
         .send(Update::Tab(
@@ -52,13 +55,19 @@ fn site_zoom_follows_committed_navigation_and_resets_to_the_default() {
     browser.poll();
     assert_eq!(browser.page_zoom(browser.tab(second).unwrap()), 110);
     commit_zoom_test_page(&mut browser, &fake, second, "https://example.org/new");
-    assert_eq!(zoom_commands(&fake), [view(second, ViewCommand::SetZoom(125))]);
+    assert_eq!(
+        zoom_commands(&fake),
+        [view(second, ViewCommand::SetZoom(125))]
+    );
 
     assert_eq!(
         browser.change_zoom(first, 0),
         Some(("https://example.com".into(), None))
     );
-    assert_eq!(zoom_commands(&fake), [view(first, ViewCommand::SetZoom(125))]);
+    assert_eq!(
+        zoom_commands(&fake),
+        [view(first, ViewCommand::SetZoom(125))]
+    );
     assert_eq!(browser.page_zoom(browser.tab(first).unwrap()), 125);
 }
 
@@ -77,7 +86,12 @@ fn new_views_apply_saved_zoom_and_private_windows_use_temporary_overrides() {
     private.enter_private_mode();
     let private_id = private.open_tab("example.com").unwrap();
     zoom_commands(&private_engine);
-    commit_zoom_test_page(&mut private, &private_engine, private_id, "https://example.com/");
+    commit_zoom_test_page(
+        &mut private,
+        &private_engine,
+        private_id,
+        "https://example.com/",
+    );
     assert!(zoom_commands(&private_engine).is_empty());
     assert_eq!(private.change_zoom(private_id, 10), None);
     assert_eq!(
