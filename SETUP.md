@@ -62,7 +62,7 @@ If you provision dependencies yourself, see [Ladybird's build requirements](http
 
 ### Linux window controls
 
-On Linux, move the pointer to the top edge to reveal Elaris's custom toolbar. Set `ELARIS_LINUX_TITLEBAR=always` to keep it visible. Tiling window managers default to system decorations instead. Change this under Settings → Browser setup → Window frame (restart required), or override it with `ELARIS_LINUX_DECORATIONS=system` or `ELARIS_LINUX_DECORATIONS=elaris`.
+On Linux, move the pointer to the top edge to reveal Elaris's custom toolbar. Set `ELARIS_LINUX_TITLEBAR=always` to keep it visible. Tiling window managers default to system decorations instead. Change this under Settings → Advanced → Window frame (restart required), or override it with `ELARIS_LINUX_DECORATIONS=system` or `ELARIS_LINUX_DECORATIONS=elaris`.
 
 ## Linux in Docker
 

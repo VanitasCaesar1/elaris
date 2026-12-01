@@ -44,7 +44,7 @@ fn settings_navigation_shows_one_category_in_narrow_and_wide_windows() {
                 .into_iter()
                 .find(|element| element.key.as_deref() == Some(key) && !element.exiting)
         };
-        assert!(find(&runtime, "settings-look").is_some());
+        assert!(find(&runtime, "settings-general").is_some());
         assert!(find(&runtime, "settings-privacy").is_none());
 
         let [x, y, width, height] = find(&runtime, "settings-privacy-nav")
@@ -55,7 +55,7 @@ fn settings_navigation_shows_one_category_in_narrow_and_wide_windows() {
         runtime.frame(0.0);
 
         assert_eq!(runtime.state.page_category, Some("settings-privacy"));
-        assert!(find(&runtime, "settings-look").is_none(), "{size:?}");
+        assert!(find(&runtime, "settings-general").is_none(), "{size:?}");
         let heading = find(&runtime, "settings-privacy").expect("privacy category");
         let scroll = find(&runtime, "settings-scroll").expect("scroll region");
         assert!(
@@ -85,9 +85,9 @@ fn settings_navigation_highlights_glide_to_the_hovered_and_chosen_items() {
             .map(|element| element.rect)
     };
     let centre = |[x, y, width, height]: [f32; 4]| (x + width / 2.0, y + height / 2.0);
-    let first = rect(&runtime, "settings-look-nav").unwrap();
+    let first = rect(&runtime, "settings-general-nav").unwrap();
     let privacy = rect(&runtime, "settings-privacy-nav").unwrap();
-    let setup = rect(&runtime, "settings-system-nav").unwrap();
+    let setup = rect(&runtime, "settings-advanced-nav").unwrap();
     assert!(rect(&runtime, "page-nav-hover").is_none());
     assert_eq!(rect(&runtime, "page-nav-selection").unwrap()[1], first[1]);
 

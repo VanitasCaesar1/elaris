@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Browsing data and content blocking preferences.
+//! Privacy notice and browsing data.
 
 use rune::tok::type_;
 use rune::{El, text};
 use rune_kit::{Button, ButtonVariant};
 
 use crate::app::{self, AppState};
-use crate::ui::components::widgets::{setting, switch_kit};
+use crate::ui::components::widgets::setting;
 use crate::ui::internal::PageContext;
 use crate::ui::internal::clear_data;
-use elaris_core::settings::ContentBlockList;
 
 use super::section;
 
 pub(super) fn sections(cx: &mut PageContext) -> Vec<El> {
-    vec![notice(cx), browsing_data(cx), content_blocking(cx)]
+    vec![notice(cx), browsing_data(cx)]
 }
 
 fn notice(cx: &mut PageContext) -> El {
@@ -81,38 +80,4 @@ fn format_data_size(bytes: u64) -> String {
     } else {
         format!("{amount:.1} {}", UNITS[unit])
     }
-}
-
-fn content_blocking(cx: &mut PageContext) -> El {
-    let switch_kit = switch_kit(&cx.kit);
-    let blocking = &cx.state.settings.content_blocking;
-    let master = rune_kit::Switch::new(blocking.enabled)
-        .standard()
-        .label("Block ads and trackers")
-        .hide_label()
-        .on_toggle(|state: &mut AppState| {
-            state.set_content_blocking(!state.settings.content_blocking.enabled)
-        })
-        .build(&switch_kit);
-    let lists = ContentBlockList::ALL.into_iter().map(|list| {
-        let control = rune_kit::Switch::new(blocking.lists.contains(&list))
-            .standard()
-            .label(list.label())
-            .hide_label()
-            .on_toggle(move |state: &mut AppState| {
-                let enabled = state.settings.content_blocking.lists.contains(&list);
-                state.set_content_blocking_list(list, !enabled)
-            })
-            .build(&switch_kit);
-        setting(cx, list.label(), list.description(), control)
-    });
-    let rows: Vec<El> = std::iter::once(setting(
-        cx,
-        "Block ads and trackers",
-        "Lists download when blocking turns on, then refresh daily.",
-        master,
-    ))
-    .chain(lists)
-    .collect();
-    section("Content blocking", cx.theme, rows)
 }

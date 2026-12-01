@@ -1,29 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Startup, default browser and configuration file preferences.
+//! Window behaviour, platform extras and the configuration file.
 
 use rune::tok::type_;
 use rune::{El, col, text};
 use rune_kit::{Button, ButtonVariant};
 
 use crate::app::AppState;
+#[cfg(elaris_ui = "linux")]
 use crate::ui::components::menu::Dropdown;
 #[cfg(any(elaris_ui = "macos", elaris_ui = "linux"))]
 use crate::ui::components::widgets::switch_kit;
 use crate::ui::components::widgets::{actions, row_title, setting};
 use crate::ui::internal::PageContext;
 use crate::ui::theme;
-use elaris_core::settings::StartupMode;
 
 use super::section;
 
 pub(super) fn sections(cx: &mut PageContext) -> Vec<El> {
-    let mut sections = vec![startup(cx)];
+    let mut sections = vec![configuration(cx)];
+    // Platform sections lead the page; the configuration file closes it.
     #[cfg(elaris_ui = "linux")]
-    sections.push(window_frame(cx));
+    sections.insert(0, window_frame(cx));
     #[cfg(elaris_ui = "macos")]
-    sections.push(dock_icon(cx));
-    sections.extend([default_browser(cx), configuration(cx)]);
+    sections.insert(0, dock_icon(cx));
     sections
 }
 
@@ -134,54 +134,6 @@ fn restart_notice(cx: &mut PageContext) {
                 .child(rune::row().w_full().gap(space::S2).justify_end().child(ok)),
         )
         .build(&kit, cx.overlays);
-}
-
-fn startup(cx: &mut PageContext) -> El {
-    const OPTIONS: [StartupMode; 2] = [StartupMode::RestoreSession, StartupMode::BlankWindow];
-    let select = Dropdown::new("settings-startup", "Startup behavior")
-        .options(OPTIONS.map(|option| (option, option.label())))
-        .current(cx.state.settings.startup)
-        .open(cx.state.startup_picker_open)
-        .on_toggle(|state, _| state.startup_picker_open = !state.startup_picker_open)
-        .on_close(|state| state.startup_picker_open = false)
-        .on_choose(|state, startup| {
-            state.set_startup(startup);
-            state.startup_picker_open = false;
-        })
-        .build(cx.state, cx.theme, cx.overlays);
-    section(
-        "Startup",
-        cx.theme,
-        [setting(
-            cx,
-            "When Elaris opens",
-            "Choose what opens when you launch Elaris.",
-            select,
-        )],
-    )
-}
-
-fn default_browser(cx: &mut PageContext) -> El {
-    let description = match (&cx.state.default_browser_error, cx.state.default_browser) {
-        (Some(error), _) => error.clone(),
-        (None, Some(true)) => "Elaris opens web links from other apps.".into(),
-        (None, _) => "Open web links from other apps in Elaris.".into(),
-    };
-    let control = if cx.state.default_browser == Some(true) {
-        text("Current default")
-            .font(type_::LABEL)
-            .color(cx.theme.text_muted)
-    } else {
-        Button::new("Make Default")
-            .variant(ButtonVariant::Neutral)
-            .on_press(|state: &mut AppState| state.make_default_browser())
-            .build(&cx.kit)
-    };
-    section(
-        "Default Browser",
-        cx.theme,
-        [setting(cx, "Default web browser", &description, control)],
-    )
 }
 
 fn configuration(cx: &mut PageContext) -> El {

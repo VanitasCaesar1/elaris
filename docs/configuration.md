@@ -35,7 +35,7 @@ generic search glyph instead of a brand mark.
 ## Linux page rendering
 
 On Wayland, Elaris normally presents each page in a separate compositor layer. To draw pages through
-Rune's GPU path instead, turn on **Draw pages in Rune** in Settings → Browser setup, or set:
+Rune's GPU path instead, turn on **Draw pages in Rune** in Settings → Advanced, or set:
 
 ```toml
 [linux]

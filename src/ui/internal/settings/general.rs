@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Page defaults, search and downloads.
+//! General: startup, default browser, search and downloads.
 
 use std::path::{Path, PathBuf};
 
 use rune::tok::{space, type_};
 use rune::{El, col, row, text};
-use rune_kit::{Button, ButtonVariant, SegmentedControl};
+use rune_kit::{Button, ButtonVariant};
 
 use crate::app::AppState;
 use crate::ui::components::controls;
@@ -16,53 +16,59 @@ use crate::ui::icons;
 use crate::ui::internal::PageContext;
 use crate::ui::theme;
 use elaris_core::address::{QUERY_PLACEHOLDER, SearchEngine};
-use elaris_core::permissions::AutoplayPolicy;
-use elaris_core::settings::DownloadDirectory;
+use elaris_core::settings::{DownloadDirectory, StartupMode};
 
 use super::section;
 
 pub(super) fn sections(cx: &mut PageContext) -> Vec<El> {
-    vec![pages(cx), search(cx), downloads(cx)]
+    vec![startup(cx), default_browser(cx), search(cx), downloads(cx)]
 }
 
-fn pages(cx: &mut PageContext) -> El {
-    const ZOOM_OPTIONS: [u16; 5] = [75, 90, 100, 125, 150];
-    let current = cx.state.settings.page_zoom;
-    let selected = ZOOM_OPTIONS.iter().position(|&zoom| zoom == current);
-    let zoom = SegmentedControl::new(&["75%", "90%", "100%", "125%", "150%"], selected)
-        .fit()
-        .label("Default page zoom")
-        .on_pick(|state: &mut AppState, index, _| state.set_page_zoom(ZOOM_OPTIONS[index]))
-        .build(&cx.kit);
-    let autoplay = SegmentedControl::new(
-        &AutoplayPolicy::ALL.map(AutoplayPolicy::label),
-        AutoplayPolicy::ALL
-            .iter()
-            .position(|policy| *policy == cx.state.settings.autoplay),
-    )
-    .fit()
-    .label("Autoplay")
-    .on_pick(|state: &mut AppState, index, _| {
-        state.set_autoplay_default(AutoplayPolicy::ALL[index]);
-    })
-    .build(&cx.kit);
+fn startup(cx: &mut PageContext) -> El {
+    const OPTIONS: [StartupMode; 2] = [StartupMode::RestoreSession, StartupMode::BlankWindow];
+    let select = Dropdown::new("settings-startup", "Startup behavior")
+        .options(OPTIONS.map(|option| (option, option.label())))
+        .current(cx.state.settings.startup)
+        .open(cx.state.startup_picker_open)
+        .on_toggle(|state, _| state.startup_picker_open = !state.startup_picker_open)
+        .on_close(|state| state.startup_picker_open = false)
+        .on_choose(|state, startup| {
+            state.set_startup(startup);
+            state.startup_picker_open = false;
+        })
+        .build(cx.state, cx.theme, cx.overlays);
     section(
-        "Pages",
+        "Startup",
         cx.theme,
-        [
-            setting(
-                cx,
-                "Default page zoom",
-                &format!("Current default is {current}%."),
-                zoom,
-            ),
-            setting(
-                cx,
-                "Autoplay",
-                "Whether pages may start media on their own. Site controls can override it.",
-                autoplay,
-            ),
-        ],
+        [setting(
+            cx,
+            "When Elaris opens",
+            "Choose what opens when you launch Elaris.",
+            select,
+        )],
+    )
+}
+
+fn default_browser(cx: &mut PageContext) -> El {
+    let description = match (&cx.state.default_browser_error, cx.state.default_browser) {
+        (Some(error), _) => error.clone(),
+        (None, Some(true)) => "Elaris opens web links from other apps.".into(),
+        (None, _) => "Open web links from other apps in Elaris.".into(),
+    };
+    let control = if cx.state.default_browser == Some(true) {
+        text("Current default")
+            .font(type_::LABEL)
+            .color(cx.theme.text_muted)
+    } else {
+        Button::new("Make Default")
+            .variant(ButtonVariant::Neutral)
+            .on_press(|state: &mut AppState| state.make_default_browser())
+            .build(&cx.kit)
+    };
+    section(
+        "Default Browser",
+        cx.theme,
+        [setting(cx, "Default web browser", &description, control)],
     )
 }
 

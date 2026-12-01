@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Memory Saver's settings: what it has freed, its mode, and the sites it always keeps awake.
+//! Performance: Memory Saver, its mode and the sites it always keeps awake.
 
 use rune::tok::{space, type_};
 use rune::{El, Key, col, icon, row, text, text_input};

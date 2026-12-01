@@ -6,13 +6,15 @@
 //! [`CATEGORIES`].
 
 mod about;
+mod advanced;
 mod appearance;
-mod browsing;
+mod general;
 mod keyboard;
+mod layout;
 mod memory;
 mod privacy;
-mod system;
 mod versions;
+mod web;
 
 use rune::El;
 
@@ -52,30 +54,39 @@ struct Category {
 static CATEGORIES: &[Category] = &[
     Category {
         nav: NavItem {
-            key: "settings-look",
-            title: "Look & layout",
+            key: "settings-general",
+            title: "General",
+            short: "General",
+            icon: &icons::SETTINGS,
+        },
+        sections: general::sections,
+    },
+    Category {
+        nav: NavItem {
+            key: "settings-appearance",
+            title: "Appearance",
             short: "Look",
-            icon: &icons::SIDEBAR,
+            icon: &icons::PALETTE,
         },
         sections: appearance::sections,
     },
     Category {
         nav: NavItem {
-            key: "settings-browsing",
-            title: "Browsing",
-            short: "Browsing",
-            icon: &icons::PAGE,
+            key: "settings-layout",
+            title: "Tabs & layout",
+            short: "Layout",
+            icon: &icons::SIDEBAR,
         },
-        sections: browsing::sections,
+        sections: layout::sections,
     },
     Category {
         nav: NavItem {
-            key: "settings-keyboard",
-            title: "Keyboard shortcuts",
-            short: "Keyboard",
-            icon: &icons::KEYBOARD,
+            key: "settings-web",
+            title: "Web content",
+            short: "Web",
+            icon: &icons::PAGE,
         },
-        sections: keyboard::sections,
+        sections: web::sections,
     },
     Category {
         nav: NavItem {
@@ -88,12 +99,30 @@ static CATEGORIES: &[Category] = &[
     },
     Category {
         nav: NavItem {
-            key: "settings-system",
-            title: "Browser setup",
-            short: "Setup",
-            icon: &icons::SITE_CONTROLS,
+            key: "settings-performance",
+            title: "Performance",
+            short: "Speed",
+            icon: &icons::ACTIVITY,
         },
-        sections: system::sections,
+        sections: memory::sections,
+    },
+    Category {
+        nav: NavItem {
+            key: "settings-keyboard",
+            title: "Keyboard shortcuts",
+            short: "Keyboard",
+            icon: &icons::KEYBOARD,
+        },
+        sections: keyboard::sections,
+    },
+    Category {
+        nav: NavItem {
+            key: "settings-advanced",
+            title: "Advanced",
+            short: "Advanced",
+            icon: &icons::SYSTEM,
+        },
+        sections: advanced::sections,
     },
     Category {
         nav: NavItem {
