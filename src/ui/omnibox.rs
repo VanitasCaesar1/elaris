@@ -18,7 +18,7 @@ pub(crate) fn view(
     height: f32,
     reduced_motion: bool,
     overlays: &mut Vec<El>,
-) -> Option<(El, El)> {
+) -> Option<El> {
     if !state.omnibox.open {
         return None;
     }
@@ -71,7 +71,7 @@ pub(crate) fn view(
         .child(results)
         .children(status);
 
-    Some((scrim("omnibox-scrim", theme), panel))
+    Some(scrim("omnibox-scrim", theme, panel))
 }
 
 /// The floating glass panel the omnibox draws, shared by other window-wide panels such as
@@ -107,7 +107,7 @@ pub(in crate::ui) fn surface(state: &AppState, theme: &Theme, key: &str, reduced
 }
 
 /// The dimmed layer that centres a [`surface`] near the top of the window.
-pub(in crate::ui) fn scrim(key: &str, theme: &Theme) -> El {
+pub(in crate::ui) fn scrim(key: &str, theme: &Theme, panel: El) -> El {
     col()
         .key(key)
         .absolute(0.0, 0.0)
@@ -128,6 +128,7 @@ pub(in crate::ui) fn scrim(key: &str, theme: &Theme) -> El {
         // A fading ancestor is drawn as one layer, and the panel's backdrop blur would sample
         // only that empty layer, showing the page unblurred until the fade ends.
         .transition(Transition::none())
+        .child(panel)
 }
 
 /// What leads the input: the search engine picker, or in the bookmarks scope a chip naming it,
@@ -606,30 +607,12 @@ fn glass(state: &AppState) -> bool {
     }
 }
 
-/// The omnibox over its dimmer. With Liquid Glass, a panel-sized overlay draws the panel over the
-/// window so its material blurs the dimmed page; the window keeps the panel laid out but unpainted,
-/// so typing, focus and clicks still go to it. Open menus retain the full-window mirror they need
-/// for their anchored layout.
-pub(crate) fn mirrored(state: &AppState, scrim: El, panel: El, menus: &mut [El]) -> El {
+/// The omnibox's layer for the window. With Liquid Glass, an overlay over the window draws it and
+/// its `menus` so the glass blurs the window beneath, and the window keeps them laid out but
+/// unpainted, so they still take typing, focus and the clicks that pass through the overlay.
+pub(crate) fn mirrored(state: &AppState, layer: El, menus: &mut [El]) -> El {
     #[cfg(elaris_ui = "macos")]
     if theme::glass(&state.settings) {
-        if menus.is_empty() {
-            let mirror_panel = panel.clone().absolute(0.0, 0.0);
-            crate::platform::macos::glass_mirror::draw(
-                state.window_id,
-                rune_kit::root(el(), [mirror_panel]).display_only().inert(),
-            );
-            let panel = panel
-                .unpainted(true)
-                .on_screen_layout(|state: &mut AppState, frame| {
-                    if state.glass_mirror_frame != Some(frame) {
-                        state.glass_mirror_frame = Some(frame);
-                    }
-                });
-            return scrim.child(panel);
-        }
-
-        let layer = scrim.child(panel);
         let copy = std::iter::once(layer.clone()).chain(menus.iter().cloned());
         crate::platform::macos::glass_mirror::draw(
             state.window_id,
@@ -647,5 +630,5 @@ pub(crate) fn mirrored(state: &AppState, scrim: El, panel: El, menus: &mut [El])
             });
     }
     let _ = (state, menus);
-    scrim.child(panel)
+    layer
 }
