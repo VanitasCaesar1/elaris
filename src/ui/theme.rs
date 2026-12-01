@@ -466,9 +466,6 @@ pub(crate) const LOADING_LIGHT_WHITE: f32 = 0.35;
 pub(crate) const LOADING_LIGHT_ALPHA: f32 = 0.16;
 pub(crate) const LOADING_LIGHT_FALLOFF: f32 = 0.45;
 pub(crate) const LOADING_LIGHT_SHOULDER: f32 = 0.3;
-/// The tip's unclipped glow: its size relative to the clipped one, and its share of that glow's opacity.
-pub(crate) const LOADING_LIGHT_CORE_SCALE: f32 = 2.2;
-pub(crate) const LOADING_LIGHT_CORE_ALPHA: f32 = 0.7;
 pub(crate) const LOADING_FADE: Anim = Anim::new(Curve::tween(0.45, Easing::EASE_OUT));
 /// Seconds before the bar fades: the finish run plus a short hold at full width.
 pub(crate) const LOADING_FADE_DELAY: f32 = 0.45;
