@@ -73,7 +73,6 @@ pub(crate) fn page_origin(state: &AppState) -> [f32; 2] {
         [
             inset + offset[0],
             crate::ui::bookmarks::horizontal_chrome_height(state)
-                + state.page_top_inset()
                 + offset[1],
         ]
     } else {
