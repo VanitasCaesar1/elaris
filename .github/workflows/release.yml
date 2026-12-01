@@ -326,20 +326,9 @@ jobs:
 
       - name: Stage production release entitlements and inspect signing plan
         run: |
-          mkdir -p build/signing-entitlements
-          count=0
-          for source in build/cpp-ladybird/Services/*/*.release.entitlements; do
-            [ -f "$source" ] || continue
-            name="$(basename "$source" .release.entitlements)"
-            cp "$source" "build/signing-entitlements/$name.entitlements"
-            count=$((count + 1))
-          done
-          test "$count" -gt 0 || {
-            echo "Ladybird did not produce release entitlements" >&2
-            exit 1
-          }
           python3 packaging/macos/signing.py prepare \
             --app build/Elaris.app \
+            --ladybird-services-dir build/cpp-ladybird/Services \
             --entitlements-dir build/signing-entitlements
           cat > build/BUILD-INFO.txt <<EOF
           Elaris ${ELARIS_VERSION} (macOS arm64)

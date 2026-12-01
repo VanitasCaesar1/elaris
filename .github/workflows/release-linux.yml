@@ -80,9 +80,24 @@ jobs:
           ./configure --prefix=/usr/local
           make -j2
           sudo make install
+
+          # libvpx's vcpkg port prepends /usr/bin, shadowing a PATH-only upgrade.
+          # Divert the distro binary so later apt installs preserve this runner-local override.
+          sudo dpkg-divert --local --rename --add /usr/bin/make
+          sudo ln -s /usr/local/bin/make /usr/bin/make
           echo /usr/local/bin >> "$GITHUB_PATH"
-          export PATH="/usr/local/bin:${PATH}"
-          make --version
+
+          # Match the port's non-interactive install shell and Ladybird's inherited FIFO flag.
+          fifo="${source_dir}/jobserver"
+          mkfifo "$fifo"
+          exec 9<>"$fifo"
+          PATH="/usr/bin:${PATH}" MAKEFLAGS=" --jobserver-auth=fifo:$fifo" \
+            bash --noprofile --norc -ec '
+              test "$(readlink -f "$(command -v make)")" = /usr/local/bin/make
+              make --version
+              printf "install: ; @:\n" | make --no-print-directory -f - install
+            '
+          exec 9>&-
 
       # Ladybird needs Qt >= 6.10 to configure its Linux helpers; Noble's system Qt is older.
       - name: Install Qt 6.10.3 for Ladybird
@@ -422,3 +437,4 @@ jobs:
           overwrite: true
           if-no-files-found: error
           retention-days: 14
+
