@@ -245,37 +245,13 @@ pub(super) fn view(
     } else {
         3.0
     };
-    // In the compact layout the fixed-width address bar sits at the centre of the window.
-    // Leave the space before it explicit so the tab viewport can use the remaining width.
-    let address_spacer = if compact && !state.settings.horizontal_address_bar_full_width {
-        let address_width = theme::COMPACT_ADDRESS_WIDTH;
-        let navigation_count = toolbar.len().saturating_sub(1);
-        let navigation_width = navigation_count as f32 * theme::ICON_BUTTON;
-        let address_left = (strip_width - address_width) / 2.0;
-        (address_left - leading - navigation_width - (navigation_count + 1) as f32 * theme::NAV_GAP)
-            .max(0.0)
-    } else {
-        0.0
-    };
-    if address_spacer > 0.0 {
-        let address_index = toolbar.len().saturating_sub(1);
-        toolbar.insert(
-            address_index,
-            el().key("horizontal-address-spacer")
-                .w(address_spacer)
-                .min_w(address_spacer)
-                .h_full()
-                .window_drag(),
-        );
-    }
     let viewport_width = strip_width
         - leading
         - theme::SIDEBAR_PADDING
         - theme::ICON_BUTTON
         - theme::ROW_PADDING
         - gaps * theme::NAV_GAP
-        - toolbar_width
-        - address_spacer;
+        - toolbar_width;
     let sections = TabSection::ORDER
         .map(|section| state.tab_drag.preview_items(state.browser.tabs(), section));
     let regular = state
