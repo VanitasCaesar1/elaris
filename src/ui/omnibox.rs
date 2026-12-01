@@ -55,7 +55,6 @@ pub(crate) fn view(
         (height - theme::OMNIBOX_TOP_OFFSET - theme::FIELD_PADDING).min(theme::OMNIBOX_MAX_HEIGHT);
     let results_limit = available - theme::OMNIBOX_INPUT_HEIGHT - 2.0 * theme::OMNIBOX_PADDING;
     let results = results(state, &suggestions, theme, results_limit);
-    let glass = glass(state);
 
     let panel = col()
         .key("omnibox-panel")
@@ -65,7 +64,7 @@ pub(crate) fn view(
         .continuous_corners()
         .padding(theme::OMNIBOX_PADDING)
         .fill(theme.overlay_panel)
-        .frosted(glass, theme.overlay_glass, theme::OMNIBOX_BACKDROP_BLUR)
+        .liquid_glass(theme::glass(&state.settings), theme::OMNIBOX_BACKDROP_BLUR)
         .border(theme::OMNIBOX_BORDER_WIDTH, theme.overlay_border)
         .shadow(
             theme::OMNIBOX_SHADOW_Y,
@@ -336,11 +335,7 @@ pub(in crate::ui) fn address_bar(
                     .radius(state.chrome_radius() + theme::OMNIBOX_PADDING)
                     .continuous_corners()
                     .fill(theme.overlay_panel)
-                    .frosted(
-                        glass(state),
-                        theme.overlay_glass,
-                        theme::OMNIBOX_BACKDROP_BLUR,
-                    )
+                    .liquid_glass(theme::glass(&state.settings), theme::OMNIBOX_BACKDROP_BLUR)
                     .border(theme::OMNIBOX_BORDER_WIDTH, theme.overlay_border)
                     .shadow(
                         theme::OMNIBOX_SHADOW_Y,
@@ -568,33 +563,4 @@ fn glyph_for(state: &AppState, suggestion: &Suggestion, theme: &Theme) -> El {
         Glyph::Settings => &super::icons::SITE_CONTROLS,
     };
     icon(glyph, theme::ICON).color(theme.icon)
-}
-
-/// Whether the omnibox draws glass. The backdrop blur can't sample a web page's native surface, so
-/// over one the glass would show the page unblurred; the panel stays opaque then.
-fn glass(state: &AppState) -> bool {
-    theme::glass(&state.settings)
-        && !state
-            .browser
-            .visible_tabs()
-            .into_iter()
-            .flatten()
-            .filter_map(|id| state.browser.tab(id))
-            .any(|tab| !tab.is_internal())
-}
-
-#[cfg(all(test, elaris_ui = "macos"))]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn glass_only_over_internal_pages() {
-        let mut state = AppState::new(None);
-        state.settings.glass_enabled = true;
-        assert!(glass(&state), "the new tab page has no native surface");
-
-        let mut state = AppState::new(Some("example.com"));
-        state.settings.glass_enabled = true;
-        assert!(!glass(&state), "a web page under the panel keeps it opaque");
-    }
 }

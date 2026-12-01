@@ -73,8 +73,6 @@ pub(crate) struct Theme {
     /// The dim layer and raised surface of the omnibox.
     pub(crate) overlay_scrim: Color,
     pub(crate) overlay_panel: Color,
-    /// The omnibox panel's translucent tint over its backdrop blur.
-    pub(crate) overlay_glass: Color,
     pub(crate) overlay_border: Color,
     pub(crate) overlay_shadow: Color,
     pub(crate) overlay_selected: Color,
@@ -255,7 +253,6 @@ fn tinted(dark: bool, alpha: f32, tint: Neutral, accent_choice: AccentColor) -> 
             tab_drop_indicator: accent,
             overlay_scrim: oklcha(0.0, 0.0, 0.0, 0.16),
             overlay_panel: neutral(0.255, 0.006),
-            overlay_glass: neutral(0.255, 0.006).alpha(OVERLAY_GLASS_ALPHA),
             overlay_border: oklcha(1.0, 0.0, 0.0, 0.11),
             overlay_shadow: oklcha(0.0, 0.0, 0.0, 0.55),
             overlay_selected: neutral(0.33, 0.016),
@@ -295,7 +292,6 @@ fn tinted(dark: bool, alpha: f32, tint: Neutral, accent_choice: AccentColor) -> 
             tab_drop_indicator: accent,
             overlay_scrim: neutral(0.2, 0.02).alpha(0.12),
             overlay_panel: neutral(0.995, 0.002),
-            overlay_glass: neutral(0.995, 0.002).alpha(OVERLAY_GLASS_ALPHA),
             overlay_border: neutral(0.2, 0.02).alpha(0.12),
             overlay_shadow: neutral(0.2, 0.02).alpha(0.2),
             overlay_selected: neutral(0.2, 0.02).alpha(0.07),
@@ -657,10 +653,8 @@ pub(crate) const OMNIBOX_INPUT_TEXT: rune::TextStyle = rune::TextStyle::new(18.0
 pub(crate) const OMNIBOX_BORDER_WIDTH: f32 = 1.0;
 pub(crate) const OMNIBOX_SHADOW_Y: f32 = 16.0;
 pub(crate) const OMNIBOX_SHADOW_BLUR: f32 = 22.0;
-/// How strongly the omnibox blurs what lies behind it, and how much of its tint shows over that.
+/// How strongly the omnibox blurs the interface behind its Liquid Glass.
 pub(crate) const OMNIBOX_BACKDROP_BLUR: f32 = 24.0;
-/// Light, so the glass shows; Liquid Glass adapts its own contrast to what lies beneath.
-const OVERLAY_GLASS_ALPHA: f32 = 0.45;
 pub(crate) const OMNIBOX_SEARCH_ICON: f32 = 16.0;
 pub(crate) const OMNIBOX_SEARCH_CHEVRON: f32 = 12.0;
 pub(crate) const OMNIBOX_SEARCH_BUTTON_HEIGHT: f32 = 28.0;
