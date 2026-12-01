@@ -229,7 +229,7 @@ fn searches_ordinary_text_and_rejects_unsupported_schemes() {
     browser.navigate(tab, "two words").unwrap();
     assert_eq!(
         browser.tab(tab).unwrap().url,
-        "https://duckduckgo.com/?q=two%20words"
+        "https://www.google.com/search?q=two%20words"
     );
     assert!(matches!(
         browser.navigate(tab, "ftp://example.com"),

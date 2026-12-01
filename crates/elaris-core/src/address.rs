@@ -7,9 +7,9 @@ use std::{fmt::Write as _, net::IpAddr, path::Path};
 /// A provider used for text that is not an address.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SearchEngine {
+    #[default]
     Google,
     Bing,
-    #[default]
     DuckDuckGo,
     Brave,
     /// One of the user's own providers, by its position in the custom engine list.
@@ -356,7 +356,7 @@ mod tests {
         );
         assert_eq!(
             url_for_address("café"),
-            Ok("https://duckduckgo.com/?q=caf%C3%A9".into())
+            Ok("https://www.google.com/search?q=caf%C3%A9".into())
         );
     }
 
@@ -403,7 +403,7 @@ mod tests {
         );
         assert_eq!(SearchEngine::all(&custom).count(), 5);
         // A stale index falls back to the default provider rather than panicking.
-        assert_eq!(SearchEngine::Custom(9).label(&custom), "DuckDuckGo");
+        assert_eq!(SearchEngine::Custom(9).label(&custom), "Google");
     }
 
     #[test]

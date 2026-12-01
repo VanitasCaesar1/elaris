@@ -202,7 +202,7 @@ fn selected_text_searches_in_a_new_tab() {
     let mut menu = link("");
     menu.selection = "  Rust\n  programming   language for everyone  ".to_owned();
     open_menu(&mut runtime, &fake, tab, menu);
-    let label = "Search DuckDuckGo for \u{201c}Rust programming languag…\u{201d}";
+    let label = "Search Google for \u{201c}Rust programming languag…\u{201d}";
     assert!(
         labels(&runtime).iter().any(|item| item == label),
         "{:?}",
@@ -214,7 +214,7 @@ fn selected_text_searches_in_a_new_tab() {
     assert_ne!(active.id(), tab);
     assert_eq!(
         active.url,
-        "https://duckduckgo.com/?q=Rust%20programming%20language%20for%20everyone"
+        "https://www.google.com/search?q=Rust%20programming%20language%20for%20everyone"
     );
 }
 

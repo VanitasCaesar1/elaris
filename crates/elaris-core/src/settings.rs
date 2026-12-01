@@ -362,13 +362,13 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             page_zoom: 100,
-            autoplay: crate::permissions::AutoplayPolicy::default(),
+            autoplay: crate::permissions::AutoplayPolicy::Allow,
             force_dark: false,
             tab_layout: TabLayout::default(),
             address_bar: AddressBarPosition::default(),
             compact_tabs: false,
             font: DEFAULT_FONT.to_owned(),
-            collapsed_toolbar: false,
+            collapsed_toolbar: true,
             open_tab_on_startup: false,
             horizontal_address_bar_full_width: true,
             sidebar_side: SidebarSide::default(),
@@ -383,13 +383,13 @@ impl Default for Settings {
             split_view_limit: 2,
             split_tab_markers: false,
             accent_color: AccentColor::Blue,
-            search_engine: SearchEngine::DuckDuckGo,
+            search_engine: SearchEngine::Google,
             custom_search_engines: Vec::new(),
             download_directory: DownloadDirectory::Default,
             startup: StartupMode::RestoreSession,
             glass_enabled: true,
-            glass_style: GlassStyle::default(),
-            tint_opacity: 100,
+            glass_style: GlassStyle::Frosted,
+            tint_opacity: 20,
             background_color: None,
             background_opacity: 85,
             grain_enabled: false,
@@ -628,7 +628,7 @@ mod tests {
     fn defaults_are_sensible_and_download_paths_are_validated() {
         let settings = Settings::default();
         assert_eq!(settings.accent_color, AccentColor::Blue);
-        assert_eq!(settings.search_engine, SearchEngine::DuckDuckGo);
+        assert_eq!(settings.search_engine, SearchEngine::Google);
         assert_eq!(settings.download_directory, DownloadDirectory::Default);
         assert_eq!(settings.startup, StartupMode::RestoreSession);
 

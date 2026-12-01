@@ -71,7 +71,7 @@ fn treats_an_ordinary_start_argument_as_a_search() {
     assert_eq!(state.browser.tabs().len(), 1);
     assert_eq!(
         active_url(&state),
-        "https://duckduckgo.com/?q=not%20an%20address"
+        "https://www.google.com/search?q=not%20an%20address"
     );
     assert_eq!(state.address_error, None);
 }
@@ -90,7 +90,7 @@ fn submitting_navigates_the_current_tab_for_urls_and_searches() {
     state.submit_omnibox();
     assert_eq!(
         active_url(&state),
-        "https://duckduckgo.com/?q=best%20Rust%20GUI%20framework"
+        "https://www.google.com/search?q=best%20Rust%20GUI%20framework"
     );
     assert_eq!(state.browser.tabs().len(), 1);
     assert_eq!(state.address_error, None);
@@ -194,7 +194,11 @@ fn new_tab_opens_empty_and_dismisses_without_creating_tabs() {
     }
     for (query, expected, count) in [
         ("example.org", "https://example.org", 2),
-        ("two words", "https://duckduckgo.com/?q=two%20words", 3),
+        (
+            "two words",
+            "https://www.google.com/search?q=two%20words",
+            3,
+        ),
     ] {
         new_tab(&mut state, &mut tx);
         state.omnibox.input.replace_text(query);
