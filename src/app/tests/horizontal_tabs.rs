@@ -1004,3 +1004,27 @@ fn the_load_bar_grows_from_empty_and_glides_between_milestones() {
         "{widths:?}"
     );
 }
+
+#[test]
+fn the_load_light_follows_the_bar_only_when_the_experiment_is_on() {
+    let state = AppState::new(Some("one.example"));
+    let id = state.browser.active_tab().unwrap().id();
+    let mut window = runtime(state, 960.0);
+    window.update(|state, _| state.set_tab_layout(TabLayout::Horizontal));
+    window.frame(1.0);
+    let load = move |state: &mut AppState, _: &mut rune::Tx| {
+        let tab = state.browser.tab_mut(id).unwrap();
+        tab.update(crate::engine::TabUpdate::Loading(true));
+        tab.load_progress.release();
+    };
+
+    window.update(load);
+    window.frame(0.5);
+    assert!(window.presented("loading-light-tip").is_none());
+
+    window.update(|state, _| state.set_loading_light(true));
+    window.frame(0.5);
+    window.frame(0.5);
+    let tip = window.presented("loading-light-tip").expect("load light");
+    assert!(tip.0[2] > 0.0, "{tip:?}");
+}

@@ -491,6 +491,7 @@ fn search_field(
             theme::FIELD_RADIUS,
             theme,
             reduced,
+            state.settings.loading_light,
         )
     }));
     // Keep the buttons while site controls or the bookmark editor are open, since their popovers
