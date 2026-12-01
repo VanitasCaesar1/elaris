@@ -3,6 +3,9 @@ name: Ladybird bridge (Linux)
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ladybird-bridge-linux-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
