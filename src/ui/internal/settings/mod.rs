@@ -37,6 +37,11 @@ pub(super) const ACTIONS: &[PageAction] = &[
         enabled: |_| true,
         run: |state, _| state.reload_configuration(),
     },
+    PageAction {
+        label: "Reset to defaults",
+        enabled: |_| true,
+        run: |state, _| state.reset_settings(),
+    },
 ];
 
 struct Category {

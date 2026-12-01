@@ -39,6 +39,29 @@ pub fn write_autoplay(
     write_site_setting(path, origin, AUTOPLAY_KEY, policy.map(AutoplayPolicy::key))
 }
 
+/// Restores every setting to its default, keeping the user's site permissions and their own
+/// search providers, which are data rather than preferences.
+pub fn reset_settings(path: &Path) -> Result<(), String> {
+    let mut document = DEFAULT_CONFIG
+        .parse::<DocumentMut>()
+        .map_err(|error| format!("cannot parse built-in configuration: {error}"))?;
+    if let Ok(contents) = fs::read_to_string(path)
+        && let Ok(previous) = contents.parse::<DocumentMut>()
+    {
+        if let Some(permissions) = previous.get("permissions") {
+            document["permissions"] = permissions.clone();
+        }
+        if let Some(engines) = previous
+            .get("search")
+            .and_then(|search| search.get("engines"))
+            && let Some(search) = document["search"].as_table_mut()
+        {
+            search.insert("engines", engines.clone());
+        }
+    }
+    save(path, &document)
+}
+
 fn write_site_setting(
     path: &Path,
     origin: &str,

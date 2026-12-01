@@ -639,6 +639,20 @@ impl super::AppState {
         }
     }
 
+    /// Puts every setting back to its default, keeping site permissions and custom search
+    /// providers, then loads the result.
+    pub(crate) fn reset_settings(&mut self) {
+        let result = self
+            .config_file
+            .as_deref()
+            .ok_or_else(|| "Configuration file path is unavailable".to_owned())
+            .and_then(elaris_core::config::reset_settings);
+        match result {
+            Ok(()) => self.reload_configuration(),
+            Err(error) => self.configuration_issue = Some(error),
+        }
+    }
+
     pub(crate) fn open_config_file(&mut self) {
         let Some(path) = &self.config_file else {
             self.configuration_issue = Some("Configuration file path is unavailable".into());

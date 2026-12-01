@@ -54,7 +54,7 @@ fn address_bar_and_compact_tabs_default_and_round_trip() {
     let defaults = parse("").unwrap().settings;
     assert_eq!(defaults.address_bar, AddressBarPosition::Sidebar);
     assert!(!defaults.compact_tabs);
-    assert!(!defaults.collapsed_toolbar);
+    assert!(defaults.collapsed_toolbar);
     assert!(!defaults.open_tab_on_startup);
     assert!(defaults.horizontal_address_bar_full_width);
     for position in [AddressBarPosition::Toolbar, AddressBarPosition::Sidebar] {
@@ -437,7 +437,7 @@ fn unknown_search_engine_names_the_custom_keys_it_expected() {
         "[search]\nengine = \"kagy\"\n[search.engines.kagi]\nurl = \"https://kagi.com/?q=%s\"\n",
     )
     .expect("valid TOML with an invalid value is recoverable");
-    assert_eq!(config.settings.search_engine, SearchEngine::DuckDuckGo);
+    assert_eq!(config.settings.search_engine, SearchEngine::Google);
     assert!(config.issues[0].ends_with("brave, kagi"));
 }
 
@@ -681,7 +681,7 @@ fn loading_a_missing_file_creates_the_readable_default_configuration() {
     assert!(
         fs::read_to_string(&path)
             .expect("read generated config")
-            .contains("engine = \"duckduckgo\"")
+            .contains("engine = \"google\"")
     );
     fs::remove_file(path).expect("remove generated config");
 }
@@ -744,7 +744,8 @@ fn every_setting_change_round_trips_through_the_shared_model() {
 #[test]
 fn glass_style_and_grain_default_round_trip_and_reject_bad_values() {
     let defaults = parse("").unwrap().settings;
-    assert_eq!(defaults.glass_style, GlassStyle::Liquid);
+    assert_eq!(defaults.glass_style, GlassStyle::Frosted);
+    assert_eq!(defaults.tint_opacity, 20);
     assert!(!defaults.grain_enabled);
     assert_eq!(defaults.grain, 40);
 
@@ -754,17 +755,17 @@ fn glass_style_and_grain_default_round_trip_and_reject_bad_values() {
         NEXT_TEMP_FILE.fetch_add(1, Ordering::Relaxed)
     ));
     fs::write(&path, DEFAULT_CONFIG).expect("write initial config");
-    write_change(&path, &SettingsChange::GlassStyle(GlassStyle::Frosted)).unwrap();
+    write_change(&path, &SettingsChange::GlassStyle(GlassStyle::Liquid)).unwrap();
     write_change(&path, &SettingsChange::GrainEnabled(true)).unwrap();
     write_change(&path, &SettingsChange::Grain(60)).unwrap();
     let loaded = load_or_create(&path).expect("reload changed config");
-    assert_eq!(loaded.settings.glass_style, GlassStyle::Frosted);
+    assert_eq!(loaded.settings.glass_style, GlassStyle::Liquid);
     assert!(loaded.settings.grain_enabled);
     assert_eq!(loaded.settings.grain, 60);
     fs::remove_file(path).expect("remove glass config");
 
     let invalid = parse("[appearance]\nglass_style = 'clear'\ngrain = 101").unwrap();
-    assert_eq!(invalid.settings.glass_style, GlassStyle::Liquid);
+    assert_eq!(invalid.settings.glass_style, GlassStyle::Frosted);
     assert_eq!(invalid.settings.grain, 40);
     assert_eq!(invalid.issues.len(), 2);
 }
@@ -856,4 +857,32 @@ fn force_dark_defaults_to_off_and_round_trips() {
     assert!(loaded.settings.force_dark);
     assert!(loaded.issues.is_empty());
     let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn reset_restores_defaults_but_keeps_permissions_and_custom_engines() {
+    let path = std::env::temp_dir().join(format!(
+        "elaris-config-reset-{}-{}.toml",
+        std::process::id(),
+        NEXT_TEMP_FILE.fetch_add(1, Ordering::Relaxed)
+    ));
+    fs::write(
+        &path,
+        "[appearance]\nglass_style = \"liquid\"\n[search]\nengine = \"kagi\"\n\
+         [search.engines.kagi]\nname = \"Kagi\"\nurl = \"https://kagi.com/?q=%s\"\n\
+         [permissions.\"https://example.com\"]\ncamera = \"allow\"\n",
+    )
+    .expect("write customised config");
+    reset_settings(&path).expect("reset settings");
+    let loaded = load_or_create(&path).expect("load reset config");
+    assert_eq!(loaded.settings.glass_style, GlassStyle::Frosted);
+    assert_eq!(loaded.settings.search_engine, SearchEngine::Google);
+    assert_eq!(loaded.settings.custom_search_engines.len(), 1);
+    assert_eq!(
+        loaded
+            .permissions
+            .state("https://example.com", PermissionKind::Camera),
+        PermissionState::Allow
+    );
+    fs::remove_file(path).expect("remove reset config");
 }
