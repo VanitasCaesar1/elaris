@@ -2,14 +2,17 @@
 
 //! Appearance: dark mode, accent and font, the window's glass and grain, and motion.
 
+use rune::tok::space;
 use rune::tok::type_;
-use rune::{Drag, El, Key, Phase, el, row, text_input};
+use rune::{Drag, El, Key, Phase, col, el, row, text_input};
 use rune_kit::SegmentedControl;
+use rune_kit::{Button, ButtonVariant};
 
 use crate::app::AppState;
 use crate::platform::haptics::{self, Haptic};
 use crate::ui::components::menu::Dropdown;
 use crate::ui::components::widgets::{setting, setting_icon, switch_kit};
+use crate::ui::customize::{self, Change};
 use crate::ui::icons;
 use crate::ui::internal::PageContext;
 use crate::ui::theme::{self, Theme};
@@ -26,7 +29,7 @@ const SLIDER_KNOB: f32 = 16.0;
 const SLIDER_TRAVEL: f32 = theme::PAGE_CONTROL_WIDTH - SLIDER_KNOB;
 
 pub(super) fn sections(cx: &mut PageContext) -> Vec<El> {
-    let mut sections = vec![colours(cx), fonts(cx)];
+    let mut sections = vec![colours(cx), background(cx), fonts(cx)];
     // The glass material is macOS only, so Linux offers no glass settings.
     if !cfg!(elaris_ui = "linux") {
         sections.push(glass(cx));
@@ -119,6 +122,33 @@ fn glass(cx: &mut PageContext) -> El {
 }
 
 const FONT_SEARCH: &str = "settings-font-search";
+
+/// The window's own colour over the glass, picked the same way as in the Customize popover.
+fn background(cx: &mut PageContext) -> El {
+    let settings = &cx.state.settings;
+    let picker = customize::color(settings, cx.theme, |state: &mut AppState, change, _| {
+        state.apply_customize(change);
+    });
+    let mut control = col().gap(space::S2).child(picker);
+    if settings.background_color.is_some() {
+        control = control.child(
+            Button::new("Use Default Theme")
+                .variant(ButtonVariant::GhostMuted)
+                .on_press(|state: &mut AppState| state.apply_customize(Change::Color(None)))
+                .build(&cx.kit),
+        );
+    }
+    section(
+        "Background",
+        cx.theme,
+        [setting(
+            cx,
+            "Window colour",
+            "Tint the window behind the interface. Opacity sets how strongly it shows.",
+            control,
+        )],
+    )
+}
 
 fn fonts(cx: &mut PageContext) -> El {
     let state = cx.state;

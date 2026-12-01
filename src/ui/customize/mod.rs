@@ -363,7 +363,12 @@ fn glass<S: 'static>(settings: &Settings, theme: &Theme, apply: fn(&mut S, Chang
     )
 }
 
-fn color<S: 'static>(settings: &Settings, theme: &Theme, apply: fn(&mut S, Change, &mut Tx)) -> El {
+/// The colour controls alone: the picker square, hue and opacity. The settings page embeds them.
+pub(crate) fn color<S: 'static>(
+    settings: &Settings,
+    theme: &Theme,
+    apply: fn(&mut S, Change, &mut Tx),
+) -> El {
     let picked = settings.background_color.unwrap_or_default();
     let (hue, saturation, value) = picked.hsv();
     let shown = theme::background_color(picked);
