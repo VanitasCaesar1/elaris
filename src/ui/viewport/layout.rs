@@ -248,7 +248,11 @@ fn pane_content(
         .and_then(|surface| surface.gpu.as_ref())
     {
         #[cfg(target_os = "macos")]
-        gpu.set_layer_background(theme.page.premul_srgb(1.0));
+        gpu.set_layer_background(
+            surface
+                .map_or(theme.page, |surface| surface.background_or(theme.page))
+                .premul_srgb(1.0),
+        );
         // A native surface already clips to its own radius. An additional rounded
         // clip multiplies its edge coverage and leaves dark fringes along the cutout.
         return (

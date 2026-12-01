@@ -95,6 +95,7 @@ fn show_bitmap(
     let rgba = perf::time(Stage::Copy, || view.view.copy_frame(frame))?;
     let thumbnail = if sample && wants_thumbnail(view) {
         view.last_thumbnail = Some(Instant::now());
+        view.surface.note_edges(frame.width, frame.height, &rgba);
         thumbnails::sample(frame.width, frame.height, &rgba)
     } else {
         None
@@ -219,11 +220,10 @@ fn thumbnail_of(
         Ok(None)
     }
     #[cfg(target_os = "macos")]
-    Ok(view
-        .view
-        .copy_frame(frame)
-        .ok()
-        .and_then(|rgba| thumbnails::sample(frame.width, frame.height, &rgba)))
+    Ok(view.view.copy_frame(frame).ok().and_then(|rgba| {
+        view.surface.note_edges(frame.width, frame.height, &rgba);
+        thumbnails::sample(frame.width, frame.height, &rgba)
+    }))
 }
 
 /// The Compositor showed a frame in the view's own layer, which the window server shows: the

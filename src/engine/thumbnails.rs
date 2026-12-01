@@ -2,7 +2,7 @@
 
 //! Small previews sampled from RGBA frames already copied for a visible viewport.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Weak};
 
 use rune::Pixels;
@@ -52,6 +52,35 @@ pub(super) struct Sample {
     rgba: Vec<u8>,
 }
 
+/// How many pixels along each edge `edge_color` looks at.
+const EDGE_SAMPLES: usize = 64;
+
+/// The sRGB colour most of a frame's right and bottom edges share: what a page paints where its
+/// content ends, and so what shows where the frame is too small for a pane that has grown.
+pub(super) fn edge_color(width: u32, height: u32, rgba: &[u8]) -> Option<[u8; 3]> {
+    let (width, height) = (width as usize, height as usize);
+    if width == 0 || height == 0 || rgba.len() < width * height * 4 {
+        return None;
+    }
+    let pixel = |x: usize, y: usize| {
+        let at = (y * width + x) * 4;
+        [rgba[at], rgba[at + 1], rgba[at + 2]]
+    };
+    let mut counts = HashMap::<[u8; 3], usize>::new();
+    for i in 0..EDGE_SAMPLES {
+        *counts
+            .entry(pixel(width - 1, i * height / EDGE_SAMPLES))
+            .or_default() += 1;
+        *counts
+            .entry(pixel(i * width / EDGE_SAMPLES, height - 1))
+            .or_default() += 1;
+    }
+    counts
+        .into_iter()
+        .max_by_key(|&(_, count)| count)
+        .map(|(color, _)| color)
+}
+
 pub(super) fn sample(width: u32, height: u32, rgba: &[u8]) -> Option<Sample> {
     let (width, height) = (width as usize, height as usize);
     let (aspect_w, aspect_h) = (THUMBNAIL_ASPECT.0 as usize, THUMBNAIL_ASPECT.1 as usize);
@@ -96,6 +125,17 @@ pub(super) fn sample(width: u32, height: u32, rgba: &[u8]) -> Option<Sample> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_edge_colour_is_the_one_the_right_and_bottom_edges_share() {
+        let mut frame = vec![255; 100 * 80 * 4];
+        for pixel in frame.chunks_exact_mut(4) {
+            pixel[..3].copy_from_slice(&[10, 20, 30]);
+        }
+        assert_eq!(edge_color(100, 80, &frame), Some([10, 20, 30]));
+        assert_eq!(edge_color(0, 0, &[]), None);
+        assert_eq!(edge_color(100, 80, &[0; 4]), None);
+    }
 
     #[test]
     fn crops_tall_panes_from_the_top_and_centres_wide_panes() {

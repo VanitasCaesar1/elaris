@@ -87,7 +87,13 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         .browser
         .note_selection_colors(light_selection, dark_selection);
     #[cfg(target_os = "linux")]
-    crate::engine::wayland::note_page(theme.page);
+    crate::engine::wayland::note_page(
+        state
+            .browser
+            .active_tab()
+            .filter(|tab| !tab.is_internal())
+            .map_or(theme.page, |tab| tab.surface.background_or(theme.page)),
+    );
     let mut overlays = Vec::new();
 
     let fullscreen = state.browser.fullscreen_tab().is_some();

@@ -25,7 +25,7 @@ pub(crate) mod wayland;
 
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -93,6 +93,8 @@ pub(crate) struct Surface {
     pub(crate) gpu: Option<gpu::GpuSurface>,
     /// Frames shown so far, which rises while the page animates.
     frames: Arc<AtomicU64>,
+    /// The sRGB colour the page painted at its edges, packed with a marker bit (0: not yet known).
+    background: Arc<AtomicU32>,
     pub(crate) preview_source: PreviewSource,
 }
 
@@ -103,6 +105,7 @@ impl Default for Surface {
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             gpu: gpu::enabled().then(gpu::GpuSurface::new),
             frames: Arc::default(),
+            background: Arc::default(),
             preview_source: PreviewSource::default(),
         }
     }
@@ -123,6 +126,32 @@ impl Surface {
 
     pub(crate) fn request_preview_invalidation(&self) {
         self.preview_source.0.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// What the page painted at its edges as of its last sampled frame, for the pane to show
+    /// wherever the page has yet to fill it, falling back to `fallback`.
+    pub(crate) fn background_or(&self, fallback: rune::Color) -> rune::Color {
+        let packed = self.background.load(Ordering::Relaxed);
+        if packed == 0 {
+            return fallback;
+        }
+        let [_, r, g, b] = packed.to_be_bytes();
+        let channel = |value: u8| rune::color::srgb_decode(f32::from(value) / 255.0);
+        rune::Color {
+            r: channel(r),
+            g: channel(g),
+            b: channel(b),
+            a: 1.0,
+        }
+    }
+
+    /// Records the colour a frame's edges have. Engine thread.
+    #[cfg(any(test, feature = "ladybird-bridge"))]
+    fn note_edges(&self, width: u32, height: u32, rgba: &[u8]) {
+        if let Some([r, g, b]) = thumbnails::edge_color(width, height, rgba) {
+            self.background
+                .store(u32::from_be_bytes([1, r, g, b]), Ordering::Relaxed);
+        }
     }
 
     pub(crate) fn frames(&self) -> u64 {

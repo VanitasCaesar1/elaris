@@ -596,6 +596,10 @@ impl Runtime {
                     continue;
                 }
                 Event::Snapshot(snapshot) => {
+                    if let Some(frame) = &snapshot {
+                        view.surface
+                            .note_edges(frame.width, frame.height, &frame.rgba);
+                    }
                     let sample = snapshot.and_then(|frame| {
                         thumbnails::sample(frame.width, frame.height, &frame.rgba)
                     });
