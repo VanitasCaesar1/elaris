@@ -243,6 +243,21 @@ LINUX_RUNTIME_LOADED_LIBRARIES = ("*-ladybird.so.*",)
 # its API newer than the oldest supported distribution.
 LINUX_SYSTEM_LIBRARIES = ("libfontconfig.so.1",)
 
+LINUX_ATOMIC_RUNTIME = "libatomic.so.1"
+
+
+def _linux_atomic_runtime() -> Path:
+    # libatomic comes from the native GCC toolchain, not Lagom or vcpkg.
+    # Resolve only this SONAME; copying arbitrary system libraries would make the bundle less portable.
+    if shutil.which("gcc") is not None:
+        result = subprocess.run(
+            ["gcc", f"-print-file-name={LINUX_ATOMIC_RUNTIME}"], capture_output=True, text=True, check=False
+        )
+        path = Path(result.stdout.strip())
+        if result.returncode == 0 and path.is_absolute() and path.is_file():
+            return path
+    raise SystemExit(f"elaris: {LINUX_ATOMIC_RUNTIME} is required for the bundle; install the native GCC runtime")
+
 
 def _runtime_loaded_libraries(search_directories: list[Path]) -> list[Path]:
     """The sonames of the dlopen-loaded libraries, as the build directories hold them."""
@@ -277,10 +292,14 @@ def _copy_linux_libraries(binaries: list[Path], library_directory: Path) -> list
         for name in _elf_needed(binary):
             if name in LINUX_SYSTEM_LIBRARIES:
                 continue
-            source = next((directory / name for directory in search_directories if (directory / name).is_file()), None)
-            if source is None:
-                continue
             destination = library_directory / name
+            if name == LINUX_ATOMIC_RUNTIME:
+                # Use the compiler's runtime rather than resolving relative to the build working directory.
+                source = destination if destination.is_file() else _linux_atomic_runtime()
+            else:
+                source = next((directory / name for directory in search_directories if (directory / name).is_file()), None)
+                if source is None:
+                    continue
             if not destination.exists():
                 shutil.copyfile(source.resolve(), destination)
                 shutil.copymode(source.resolve(), destination)
@@ -289,6 +308,24 @@ def _copy_linux_libraries(binaries: list[Path], library_directory: Path) -> list
                 seen.add(destination.resolve())
                 pending.append(destination)
     return copied
+
+
+def _write_linux_atomic_notice(prefix: Path) -> None:
+    notice_dir = prefix / "share" / "licenses" / "libatomic"
+    notice_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ROOT / "LICENSE", notice_dir / "GPL-3.0.txt")
+    shutil.copyfile(LINUX_ASSETS / "libatomic-notice.txt", notice_dir / "NOTICE.txt")
+    # On the Ubuntu release baseline, also ship the distro's copyright and exact source package information.
+    copyright_file = Path("/usr/share/doc/libatomic1/copyright")
+    if copyright_file.is_file():
+        shutil.copyfile(copyright_file, notice_dir / "package-copyright.txt")
+        if shutil.which("dpkg-query") is not None:
+            package = subprocess.run(
+                ["dpkg-query", "-W", "-f=${source:Package} ${source:Version}", "libatomic1"],
+                capture_output=True, text=True, check=False,
+            )
+            if package.returncode == 0 and package.stdout.strip():
+                (notice_dir / "source-package.txt").write_text(package.stdout.strip() + "\n")
 
 
 def linux_prefix_bundle(executable: Path, prefix: Path, *, fresh: bool = False) -> Path:
@@ -341,6 +378,8 @@ def linux_prefix_bundle(executable: Path, prefix: Path, *, fresh: bool = False) 
     run_path.update({library: "$ORIGIN" for library in library_directory.iterdir() if library.is_file()})
     for binary, origin in run_path.items():
         subprocess.run(["patchelf", "--set-rpath", origin, str(binary)], check=True)
+    if (library_directory / LINUX_ATOMIC_RUNTIME).is_file():
+        _write_linux_atomic_notice(prefix)
     _verify_linux_prefix(prefix)
     return installed
 
