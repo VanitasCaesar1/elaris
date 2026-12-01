@@ -233,6 +233,9 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
             ("appearance", "accent", value.config_key().to_owned())
         }
         SettingsChange::SearchEngine(key) => ("search", "engine", key.clone()),
+        SettingsChange::HideRecentSearches(value) => {
+            ("search", "hide_recent_searches", value.to_string())
+        }
         SettingsChange::DownloadDirectory(value) => (
             "downloads",
             "directory",
@@ -293,6 +296,7 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
         || key == "show_dock_tag"
         || key == "rune_compositor"
         || key == "show_tab_markers"
+        || key == "hide_recent_searches"
     {
         Value::from(value == "true")
     } else if matches!(

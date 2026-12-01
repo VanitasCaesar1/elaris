@@ -2,6 +2,7 @@
 
 //! The shared omnibox editor and results, hosted by the active tab layout.
 
+use crate::ui::components::controls;
 use crate::ui::components::frosted::Frosted;
 use crate::ui::components::menu::{Menu, MenuItem};
 use rune::tok::type_;
@@ -541,6 +542,10 @@ fn result_row(
     let key = format!("omnibox-result-{index}");
     let reduced = state.sidebar.hover.reduced.get();
     let delay = (index as f32 * theme::OMNIBOX_ROW_STAGGER).min(theme::OMNIBOX_ROW_STAGGER_MAX);
+    let recent_url = match &suggestion.action {
+        Action::VisitRecent(url) if suggestion.section == Section::Recent => Some(url.clone()),
+        _ => None,
+    };
     let mut row = row()
         .key(key)
         .enter_delay(if reduced { 0.0 } else { delay })
@@ -562,6 +567,7 @@ fn result_row(
             format!("{}, {}", suggestion.title, suggestion.detail)
         })
         .role("option")
+        .hover_group()
         .on_hover_change(move |state: &mut AppState, inside, tx| {
             if inside && (state.omnibox.selected != index || !state.omnibox.armed()) {
                 state.omnibox.selected = index;
@@ -583,16 +589,37 @@ fn result_row(
                 .single_line()
                 .truncate(),
         );
-    if suggestion.detail.is_empty() {
-        return row;
-    }
-    row.child(
+    let mut content = row.child(if suggestion.detail.is_empty() {
+        el()
+    } else {
         text(&suggestion.detail)
             .font(type_::LABEL)
             .color(theme.text_muted)
             .single_line()
-            .truncate(),
-    )
+            .truncate()
+    });
+    if let Some(url) = recent_url {
+        let label = format!("Remove {} from recent searches", suggestion.title);
+        let remove = controls::icon_button(
+            &format!("omnibox-remove:{index}"),
+            &label,
+            &super::icons::CLOSE,
+            theme::ICON_BUTTON,
+            theme,
+        )
+        .group_opacity(
+            if state.omnibox.selected == index {
+                1.0
+            } else {
+                0.0
+            },
+            1.0,
+        )
+        .focusable(true)
+        .on_press(move |state: &mut AppState| state.remove_history_address(url.clone()));
+        content = content.child(remove);
+    }
+    content
 }
 
 fn glyph_for(state: &AppState, suggestion: &Suggestion, theme: &Theme) -> El {

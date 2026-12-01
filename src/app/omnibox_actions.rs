@@ -31,6 +31,7 @@ pub(crate) struct SuggestionCacheKey {
     sidebar_collapsed: bool,
     search_engine: String,
     horizontal_tabs: bool,
+    hide_recent_searches: bool,
 }
 
 impl SuggestionCacheKey {
@@ -51,6 +52,7 @@ impl SuggestionCacheKey {
                 .search_engine_label(state.settings.search_engine)
                 .to_owned(),
             horizontal_tabs: state.horizontal_tabs(),
+            hide_recent_searches: state.settings.hide_recent_searches,
         }
     }
 }
@@ -197,6 +199,9 @@ impl super::AppState {
         );
         if key.horizontal_tabs {
             suggestions.retain(|suggestion| suggestion.action != Action::ToggleSidebar);
+        }
+        if key.hide_recent_searches {
+            suggestions.retain(|suggestion| suggestion.section != omnibox::Section::Recent);
         }
         suggestions
     }

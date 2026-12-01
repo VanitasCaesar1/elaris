@@ -11,7 +11,7 @@ use rune_kit::{Button, ButtonVariant};
 use crate::app::AppState;
 use crate::ui::components::controls;
 use crate::ui::components::menu::Dropdown;
-use crate::ui::components::widgets::{actions, setting, setting_with, text_field};
+use crate::ui::components::widgets::{actions, setting, setting_with, switch_kit, text_field};
 use crate::ui::icons;
 use crate::ui::internal::PageContext;
 use crate::ui::theme;
@@ -103,6 +103,20 @@ fn search(cx: &mut PageContext) -> El {
         "Used for searches from the address bar.",
         select,
     )];
+    let recent = rune_kit::Switch::new(cx.state.settings.hide_recent_searches)
+        .standard()
+        .label("Hide recent searches")
+        .hide_label()
+        .on_toggle(|state: &mut AppState| {
+            state.set_hide_recent_searches(!state.settings.hide_recent_searches)
+        })
+        .build(&switch_kit(&cx.kit));
+    rows.push(setting(
+        cx,
+        "Recent searches",
+        "Never show browsing history in omnibox suggestions.",
+        recent,
+    ));
     for index in 0..cx.state.settings.custom_search_engines.len() {
         rows.push(custom_engine(cx, index));
     }
