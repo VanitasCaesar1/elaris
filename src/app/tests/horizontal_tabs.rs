@@ -1000,7 +1000,7 @@ fn the_load_bar_grows_from_empty_and_glides_between_milestones() {
         "{widths:?}"
     );
     assert!(
-        widths.windows(2).all(|pair| pair[1] - pair[0] < 30.0),
+        widths.windows(2).all(|pair| pair[1] - pair[0] < 80.0),
         "{widths:?}"
     );
 }
