@@ -442,15 +442,18 @@ pub(crate) const DOWNLOAD_TILE: f32 = 32.0;
 pub(crate) const DOWNLOAD_ACTION: f32 = 26.0;
 pub(crate) const DOWNLOAD_PROGRESS_HEIGHT: f32 = 3.0;
 pub(crate) const DOWNLOAD_PROGRESS_MOTION: Spring = Spring::new(0.4, 0.0);
-/// The page-load comet inside the address field: its line, the glow around its tip, its length
-/// as a fraction of the field, how far its tip whitens, and seconds per sweep.
+/// The page-load bar inside the address field: its line, the glow around its tip, how its
+/// gradient brightens toward the tip, and how it moves and fades once the load is done.
 pub(crate) const LOADING_LINE_HEIGHT: f32 = 2.0;
-pub(crate) const LOADING_GLOW_HEIGHT: f32 = 12.0;
-pub(crate) const LOADING_GLOW_RADIUS: [f32; 2] = [40.0, 12.0];
+pub(crate) const LOADING_GLOW_RADIUS: [f32; 2] = [28.0, 12.0];
 pub(crate) const LOADING_GLOW_ALPHA: f32 = 0.55;
-pub(crate) const LOADING_COMET_WIDTH: f32 = 0.35;
+pub(crate) const LOADING_TAIL_ALPHA: f32 = 0.35;
+pub(crate) const LOADING_TIP_START: f32 = 0.85;
 pub(crate) const LOADING_TIP_WHITE: f32 = 0.6;
-pub(crate) const ADDRESS_LOADING_PERIOD: f64 = 1.4;
+pub(crate) const LOADING_PROGRESS_MOTION: Spring = Spring::new(0.6, 0.0);
+pub(crate) const LOADING_FADE_MOTION: Spring = Spring::new(0.3, 0.0);
+/// Seconds the full bar holds before fading, so the finish reads.
+pub(crate) const LOADING_FADE_DELAY: f32 = 0.25;
 /// Seconds for the indeterminate bar to sweep across once.
 pub(crate) const DOWNLOAD_INDETERMINATE_PERIOD: f64 = 1.2;
 /// The sidebar strip that shows a running download while the panel is closed.

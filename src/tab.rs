@@ -100,6 +100,7 @@ pub(crate) struct Tab {
     pub(crate) committed_url: String,
     pub(crate) title: String,
     pub(crate) loading: bool,
+    pub(crate) load_progress: LoadProgress,
     pub(crate) ime_caret: Option<[i32; 4]>,
     pub(crate) hovered_link: String,
     /// Whether the hovered-link bubble has moved to the right to stay clear of the pointer.
@@ -183,6 +184,7 @@ impl Tab {
             committed_url: "about:blank".to_owned(),
             title: String::new(),
             loading: false,
+            load_progress: LoadProgress::default(),
             ime_caret: None,
             hovered_link: String::new(),
             hovered_link_right: false,
@@ -234,6 +236,7 @@ impl Tab {
             committed_url: String::new(),
             title: route.title().to_owned(),
             loading: false,
+            load_progress: LoadProgress::default(),
             ime_caret: None,
             hovered_link: String::new(),
             hovered_link_right: false,
@@ -396,12 +399,24 @@ impl Tab {
                 self.clear_page_hover();
                 self.url.clone_from(&url);
                 self.committed_url = url;
+                self.load_progress.reach(LoadProgress::COMMITTED);
                 self.private_site_permissions = None;
                 self.error = None;
             }
-            TabUpdate::Title(title) => self.title = title,
-            TabUpdate::Loading(loading) => self.loading = loading,
+            TabUpdate::Title(title) => {
+                self.load_progress.reach(LoadProgress::TITLED);
+                self.title = title;
+            }
+            TabUpdate::Loading(loading) => {
+                if loading && !self.loading {
+                    self.load_progress.start();
+                } else if !loading {
+                    self.load_progress.finish();
+                }
+                self.loading = loading;
+            }
             TabUpdate::Favicon(favicon) => {
+                self.load_progress.reach(LoadProgress::DECORATED);
                 self.favicon_data = favicon.as_ref().map(|favicon| {
                     std::sync::Arc::new(crate::storage::SessionFavicon {
                         width: favicon.width,
@@ -494,6 +509,43 @@ impl FindState {
     }
 }
 
+/// How far the current page load has got. Ladybird reports no byte counts, so each milestone it
+/// does report moves the estimate forward; `generation` tells one load's bar from the next.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct LoadProgress {
+    pub(crate) value: f32,
+    pub(crate) generation: u32,
+}
+
+impl LoadProgress {
+    const STARTED: f32 = 0.1;
+    const COMMITTED: f32 = 0.35;
+    const TITLED: f32 = 0.6;
+    const DECORATED: f32 = 0.8;
+
+    fn start(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        self.value = Self::STARTED;
+    }
+
+    /// Moves forward to `milestone` during a load; never backwards, and never once it is done.
+    fn reach(&mut self, milestone: f32) {
+        if self.value > 0.0 && self.value < 1.0 {
+            self.value = self.value.max(milestone);
+        }
+    }
+
+    fn finish(&mut self) {
+        if self.value > 0.0 {
+            self.value = 1.0;
+        }
+    }
+
+    pub(crate) fn done(self) -> bool {
+        self.value >= 1.0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -527,6 +579,24 @@ mod tests {
         assert_eq!(tab.url, "https://example.com/a");
         assert_eq!(tab.error, None);
         assert!(tab.can_go_back && !tab.can_go_forward);
+    }
+
+    #[test]
+    fn load_progress_moves_forward_through_milestones_and_restarts_per_load() {
+        let mut tab = tab("https://example.com/");
+        tab.update(TabUpdate::Title("Early".into()));
+        assert_eq!(tab.load_progress.value, 0.0);
+        tab.update(TabUpdate::Loading(true));
+        let first = tab.load_progress;
+        tab.update(TabUpdate::Title("Example".into()));
+        assert!(tab.load_progress.value > first.value && !tab.load_progress.done());
+        tab.update(TabUpdate::Loading(false));
+        assert!(tab.load_progress.done());
+        tab.update(TabUpdate::Title("Later".into()));
+        assert!(tab.load_progress.done());
+        tab.update(TabUpdate::Loading(true));
+        assert_eq!(tab.load_progress.value, first.value);
+        assert_ne!(tab.load_progress.generation, first.generation);
     }
 
     #[test]

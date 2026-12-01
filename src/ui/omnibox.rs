@@ -457,15 +457,15 @@ pub(in crate::ui) fn address_bar(
                 .children(zoom),
         );
     }
-    if state.browser.active_tab().is_some_and(|tab| tab.loading) {
-        bar = bar.child(super::loading_bar::loading_bar(
-            "address-loading",
+    bar.children(state.browser.active_tab().and_then(|tab| {
+        super::loading_bar::loading_bar(
+            "address",
+            tab,
             theme::HORIZONTAL_FIELD_RADIUS,
             theme,
             reduced,
-        ));
-    }
-    bar
+        )
+    }))
 }
 
 fn search_engine_selector(state: &AppState, theme: &Theme, overlays: &mut Vec<El>) -> El {
