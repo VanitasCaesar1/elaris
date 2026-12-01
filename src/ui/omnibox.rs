@@ -113,6 +113,11 @@ pub(in crate::ui) fn scrim(key: &str, theme: &Theme, panel: El) -> El {
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
+        // The macOS glass mirror is a separate window, so the native window cannot clip its
+        // dimmer at the corners. Keep the overlay inside the same rounded window frame.
+        .radius(theme::WINDOW_RADIUS)
+        .continuous_corners()
+        .clip_rounded(theme::WINDOW_RADIUS)
         .px(theme::FIELD_PADDING + 4.0)
         .pt(theme::OMNIBOX_TOP_OFFSET)
         .pb(theme::FIELD_PADDING)
