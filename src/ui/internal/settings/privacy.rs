@@ -85,13 +85,21 @@ fn clear_on_quit(cx: &mut PageContext) -> El {
             .build(&kit);
         let description = match kind {
             BrowsingDataKind::History => "Removes visited pages, not bookmarks or open tabs.",
-            BrowsingDataKind::SiteData => "Signs you out of websites and removes saved website data.",
+            BrowsingDataKind::SiteData => {
+                "Signs you out of websites and removes saved website data."
+            }
             BrowsingDataKind::Cache => "Removes local copies of previously loaded content.",
-            BrowsingDataKind::DownloadHistory => "Removes finished download records, not files on disk.",
+            BrowsingDataKind::DownloadHistory => {
+                "Removes finished download records, not files on disk."
+            }
         };
         setting(cx, kind.label(), description, control).key(kind.key())
     });
-    section("Clear on quit", cx.theme, std::iter::once(intro).chain(rows))
+    section(
+        "Clear on quit",
+        cx.theme,
+        std::iter::once(intro).chain(rows),
+    )
 }
 
 fn format_data_size(bytes: u64) -> String {

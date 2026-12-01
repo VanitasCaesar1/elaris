@@ -159,7 +159,9 @@ impl super::AppState {
             if history || engine_data.download_history {
                 let cleared = storage
                     .ok_or_else(|| "browsing data storage is unavailable".to_owned())
-                    .and_then(|storage| storage.clear_on_quit(history, engine_data.download_history));
+                    .and_then(|storage| {
+                        storage.clear_on_quit(history, engine_data.download_history)
+                    });
                 if let Err(error) = cleared {
                     failures.push(error);
                 }

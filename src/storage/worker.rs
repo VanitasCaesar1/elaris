@@ -340,7 +340,9 @@ pub(super) fn run_worker(
             }
             Command::ClearOnQuit(clear_history, clear_downloads, finished) => {
                 let history_cleared = !clear_history
-                    || history.as_ref().is_some_and(|history| history.clear().is_ok());
+                    || history
+                        .as_ref()
+                        .is_some_and(|history| history.clear().is_ok());
                 let downloads_cleared = !clear_downloads
                     || session::write_private_atomic(
                         &download_history_file,
@@ -352,7 +354,9 @@ pub(super) fn run_worker(
                     (true, true) => Ok(()),
                     (false, true) => Err("could not clear browsing history".to_owned()),
                     (true, false) => Err("could not clear download history".to_owned()),
-                    (false, false) => Err("could not clear browsing or download history".to_owned()),
+                    (false, false) => {
+                        Err("could not clear browsing or download history".to_owned())
+                    }
                 };
                 let _ = finished.send(result);
             }

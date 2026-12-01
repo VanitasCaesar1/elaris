@@ -304,7 +304,12 @@ pub enum BrowsingDataKind {
 }
 
 impl BrowsingDataKind {
-    pub const ALL: [Self; 4] = [Self::History, Self::SiteData, Self::Cache, Self::DownloadHistory];
+    pub const ALL: [Self; 4] = [
+        Self::History,
+        Self::SiteData,
+        Self::Cache,
+        Self::DownloadHistory,
+    ];
 
     pub fn key(self) -> &'static str {
         match self {

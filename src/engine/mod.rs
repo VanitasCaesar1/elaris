@@ -598,7 +598,10 @@ impl Engine {
                 .and_then(|engine| engine.as_ref().ok())
                 .ok_or_else(|| "web engine is unavailable".to_owned())?;
             let (finished, pending) = std::sync::mpsc::channel();
-            engine.send(Command::ClearOnQuit(data, QuitCleanupReply(Arc::new(finished))));
+            engine.send(Command::ClearOnQuit(
+                data,
+                QuitCleanupReply(Arc::new(finished)),
+            ));
             pending
                 .recv_timeout(std::time::Duration::from_secs(5))
                 .map_err(|error| format!("waiting for the web engine: {error}"))?

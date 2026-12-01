@@ -340,7 +340,10 @@ impl Storage {
     pub(crate) fn clear_on_quit(&self, history: bool, downloads: bool) -> Result<(), String> {
         let (finished, pending) = mpsc::channel();
         self.metrics
-            .enqueue(&self.commands, Command::ClearOnQuit(history, downloads, finished))
+            .enqueue(
+                &self.commands,
+                Command::ClearOnQuit(history, downloads, finished),
+            )
             .map_err(|_| "browsing data storage worker has stopped".to_owned())?;
         pending
             .recv_timeout(STORAGE_FLUSH_TIMEOUT)

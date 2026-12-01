@@ -45,7 +45,9 @@ fn quit_cleanup_clears_selected_records_after_writes_without_removing_files() {
     .unwrap();
     let storage = Storage::open(paths.clone()).unwrap();
     let database = History::open(&paths.history_file).unwrap();
-    database.record_visit("https://example.test/", "Example").unwrap();
+    database
+        .record_visit("https://example.test/", "Example")
+        .unwrap();
     let downloaded_file = temp.0.join("download.pdf");
     fs::write(&downloaded_file, "download content").unwrap();
     fs::write(&paths.bookmarks_file, "bookmarks content").unwrap();
