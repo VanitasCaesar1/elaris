@@ -36,8 +36,14 @@ pub(crate) fn trigger(state: &AppState, theme: &Theme) -> El {
             let icon = animated_icon::hover_change("downloads-button", &animated_icon::DOWNLOAD);
             move |state: &mut AppState, inside, tx| {
                 icon(state, inside, tx);
-                if state.downloads_shelf.button_hovered != inside {
-                    state.downloads_shelf.button_hovered = inside;
+                let shelf = &mut state.downloads_shelf;
+                if shelf.button_hovered != inside {
+                    shelf.button_hovered = inside;
+                    // A moment to cross the gap to the shelf before it hides.
+                    shelf.grace_until = (!inside).then(|| tx.clock() + theme::DOWNLOAD_SHELF_GRACE);
+                    if !inside {
+                        tx.wake_after(Duration::from_secs_f64(theme::DOWNLOAD_SHELF_GRACE));
+                    }
                     tx.animated();
                 }
             }
@@ -333,6 +339,10 @@ fn stagger(index: usize, reduced: bool) -> f32 {
 pub(crate) struct Shelf {
     pub(crate) button_hovered: bool,
     hovered: bool,
+    /// When the shelf hides after the pointer left the Downloads button without reaching it.
+    grace_until: Option<f64>,
+    /// The shelf item under the pointer, which shows its controls.
+    hovered_item: Option<DownloadId>,
     /// When the shelf hides after the last transfer finished, on the frame clock.
     linger_until: Option<f64>,
     /// The panel's hovered button. Liquid Glass draws the panel from an inert copy that shows no
@@ -365,6 +375,14 @@ fn hoverable(element: El, state: &AppState, key: String, theme: &Theme) -> El {
 /// Holds the shelf while transfers run and for a while after the last one ends.
 pub(crate) fn settle_shelf(state: &mut AppState, clock: f64, tx: &mut rune::Tx) -> bool {
     let shelf = &mut state.downloads_shelf;
+    let graced = match shelf.grace_until {
+        Some(until) if shelf.hovered || clock >= until => {
+            shelf.grace_until = None;
+            tx.animated();
+            true
+        }
+        _ => false,
+    };
     if state
         .browser
         .downloads()
@@ -376,7 +394,7 @@ pub(crate) fn settle_shelf(state: &mut AppState, clock: f64, tx: &mut rune::Tx) 
         }
         shelf.linger_until = Some(clock + theme::DOWNLOAD_SHELF_LINGER);
         tx.wake_after(Duration::from_secs_f64(theme::DOWNLOAD_SHELF_LINGER));
-        return false;
+        return graced;
     }
     match shelf.linger_until {
         Some(until) if clock >= until => {
@@ -384,7 +402,7 @@ pub(crate) fn settle_shelf(state: &mut AppState, clock: f64, tx: &mut rune::Tx) 
             tx.animated();
             true
         }
-        _ => false,
+        _ => graced,
     }
 }
 
@@ -393,7 +411,10 @@ pub(crate) fn settle_shelf(state: &mut AppState, clock: f64, tx: &mut rune::Tx) 
 pub(crate) fn strip(state: &AppState, theme: &Theme, reduced: bool) -> Option<El> {
     let shelf = &state.downloads_shelf;
     if state.downloads_open
-        || !(shelf.button_hovered || shelf.hovered || shelf.linger_until.is_some())
+        || !(shelf.button_hovered
+            || shelf.hovered
+            || shelf.grace_until.is_some()
+            || shelf.linger_until.is_some())
     {
         return None;
     }
@@ -426,8 +447,14 @@ pub(crate) fn strip(state: &AppState, theme: &Theme, reduced: bool) -> Option<El
         .role("list")
         .label("Recent downloads")
         .on_hover_change(|state: &mut AppState, inside, tx| {
-            if state.downloads_shelf.hovered != inside {
-                state.downloads_shelf.hovered = inside;
+            let shelf = &mut state.downloads_shelf;
+            if shelf.hovered != inside {
+                shelf.hovered = inside;
+                if inside {
+                    shelf.grace_until = None;
+                } else {
+                    shelf.hovered_item = None;
+                }
                 tx.animated();
             }
         })
@@ -472,7 +499,9 @@ pub(crate) fn strip(state: &AppState, theme: &Theme, reduced: bool) -> Option<El
 
 fn shelf_item(state: &AppState, download: &Download, theme: &Theme, reduced: bool) -> El {
     let id = download.id;
+    let hovered = state.downloads_shelf.hovered_item == Some(id);
     let trailing = match (download.status, progress(download)) {
+        _ if hovered => None,
         (Status::Paused, _) => Some("Paused".to_owned()),
         (_, Some(progress)) => Some(format!("{:.0}%", progress * 100.0)),
         _ => None,
@@ -543,8 +572,26 @@ fn shelf_item(state: &AppState, download: &Download, theme: &Theme, reduced: boo
                 toggle(state, tx);
             }
         })
+        .on_hover_change(move |state: &mut AppState, inside, tx| {
+            let item = &mut state.downloads_shelf.hovered_item;
+            if inside && *item != Some(id) {
+                *item = Some(id);
+            } else if !inside && *item == Some(id) {
+                *item = None;
+            } else {
+                return;
+            }
+            tx.animated();
+        })
         .child(file_tile(download, theme::DOWNLOAD_STRIP_TILE, theme))
         .child(details)
+        .children(hovered.then(|| {
+            actions(state, download, theme).transition(if reduced {
+                Transition::none()
+            } else {
+                Transition::scale(theme::OMNIBOX_SCOPE_SCALE).combined(Transition::opacity())
+            })
+        }))
 }
 
 /// A thin track whose fill springs toward the transfer's progress, or sweeps while its size is

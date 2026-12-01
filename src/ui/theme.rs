@@ -440,6 +440,8 @@ pub(crate) const DOWNLOAD_STRIP_ENTER_OFFSET: f32 = 8.0;
 /// How long the shelf stays after the last transfer finishes, and how many items it shows.
 pub(crate) const DOWNLOAD_SHELF_LINGER: f64 = 30.0;
 pub(crate) const DOWNLOAD_SHELF_ITEMS: usize = 2;
+/// Seconds the hover-shown shelf waits for the pointer after it leaves the Downloads button.
+pub(crate) const DOWNLOAD_SHELF_GRACE: f64 = 0.35;
 /// The least room between a menu row's label and the shortcut at its trailing edge.
 pub(crate) const MENU_SHORTCUT_GAP: f32 = space::S6;
 /// How far each level of the bookmarks page's folder tree sits in.

@@ -878,3 +878,42 @@ fn arrow_keys_move_the_downloads_selection() {
         "Return opens the selected file and closes the panel"
     );
 }
+
+#[test]
+fn the_downloads_shelf_waits_for_the_pointer_to_reach_it() {
+    let state = AppState::new(Some("one.example"));
+    let tab = state.browser.active_tab().unwrap().id();
+    state
+        .browser
+        .add_saved_file(tab, Ok(std::path::PathBuf::from("/tmp/one.png")));
+    let mut runtime = rune::Runtime::new(
+        state,
+        crate::ui::view,
+        (960.0, 640.0),
+        rune::Env::new(false, 1.0),
+    );
+    runtime.frame(0.0);
+    let [x, y, width, height] = element_rect(&runtime, "downloads-button").unwrap();
+    runtime.pointer_move(x + width / 2.0, y + height / 2.0);
+    runtime.frame(1.0);
+    let [sx, sy, sw, sh] = element_rect(&runtime, "downloads-strip").expect("hover shows it");
+
+    // Crossing the gap above the button keeps it.
+    runtime.pointer_move(x + width / 2.0, y - 2.0);
+    runtime.frame(1.1);
+    assert!(element_rect(&runtime, "downloads-strip").is_some());
+
+    runtime.pointer_move(sx + sw / 2.0, sy + sh / 2.0);
+    runtime.frame(3.0);
+    runtime.update_if(|state, tx| crate::ui::settle_downloads_shelf(state, tx.clock(), tx));
+    runtime.frame(3.0);
+    assert!(
+        element_rect(&runtime, "downloads-strip").is_some(),
+        "the shelf stays while the pointer is on it"
+    );
+
+    runtime.pointer_move(sx + sw / 2.0, 20.0);
+    runtime.frame(4.0);
+    runtime.frame(5.0);
+    assert!(element_rect(&runtime, "downloads-strip").is_none());
+}
