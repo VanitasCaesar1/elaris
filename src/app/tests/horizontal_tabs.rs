@@ -961,3 +961,46 @@ fn hiding_the_sidebar_moves_its_address_bar_into_the_toolbar() {
     runtime.frame(5.0);
     assert!(runtime.presented("horizontal-address-bar").is_none());
 }
+
+#[test]
+fn the_load_bar_grows_from_empty_and_glides_between_milestones() {
+    let state = AppState::new(Some("one.example"));
+    let id = state.browser.active_tab().unwrap().id();
+    let mut window = runtime(state, 960.0);
+    window.update(|state, _| state.set_tab_layout(TabLayout::Horizontal));
+    window.frame(1.0);
+    let key = format!("address-fill-{id:?}");
+    let mut widths = Vec::new();
+    let mut step = |window: &mut Runtime<AppState>| {
+        window.frame(1.0 / 10.0);
+        widths.push(window.presented(&key).expect("load bar").0[2]);
+    };
+    let load = |update| {
+        move |state: &mut AppState, _: &mut rune::Tx| {
+            state.browser.tab_mut(id).unwrap().update(update);
+        }
+    };
+
+    // Page updates arrive during the poll, after it releases any bar drawn empty.
+    window.update(load(crate::engine::TabUpdate::Loading(true)));
+    window.poll = None;
+    step(&mut window);
+    window.poll = Some(crate::app::poll);
+    for _ in 0..5 {
+        step(&mut window);
+    }
+    window.update(load(crate::engine::TabUpdate::Title("One".into())));
+    for _ in 0..5 {
+        step(&mut window);
+    }
+
+    assert_eq!(widths[0], 0.0);
+    assert!(
+        widths.windows(2).all(|pair| pair[1] > pair[0]),
+        "{widths:?}"
+    );
+    assert!(
+        widths.windows(2).all(|pair| pair[1] - pair[0] < 30.0),
+        "{widths:?}"
+    );
+}

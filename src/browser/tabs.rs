@@ -15,6 +15,13 @@ pub(super) fn section_rank(section: TabSection) -> usize {
 }
 
 impl Browser {
+    /// Lets every load bar that was just drawn empty grow toward its progress.
+    pub(crate) fn release_load_progress(&mut self) -> bool {
+        self.tabs.iter_mut().fold(false, |released, tab| {
+            tab.load_progress.release() | released
+        })
+    }
+
     pub(crate) fn tabs(&self) -> &[Tab] {
         &self.tabs
     }

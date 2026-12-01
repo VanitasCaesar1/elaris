@@ -5,7 +5,7 @@
 
 use std::f32::consts::FRAC_PI_2;
 
-use rune::{Anim, AnimExt, Color, Edge, El, LoopSpec, Transition, el};
+use rune::{Anim, AnimExt, Color, El, LoopSpec, el};
 
 use crate::tab::Tab;
 use crate::ui::theme::{self, Theme};
@@ -25,7 +25,7 @@ pub(in crate::ui) fn loading_bar(
     }
     // The line and the tip's glow are pinned to the fill's edge, so they share its curve rather
     // than racing ahead on the commit's default spring.
-    let motion = if reduced {
+    let motion = if reduced || progress.resetting {
         Anim::INSTANT
     } else if progress.done() {
         theme::LOADING_FINISH
@@ -67,26 +67,23 @@ pub(in crate::ui) fn loading_bar(
         ));
     }
 
+    // One fill per tab: a new load draws it empty for a frame, then it grows from there.
     let fill = el()
-        .key(format!(
-            "{scope}-fill-{:?}-{}",
-            tab.id(),
-            progress.generation
-        ))
+        .key(format!("{scope}-fill-{:?}", tab.id()))
         .pin(Some(0.0), None, None, Some(0.0))
-        .w_frac(progress.target())
+        .w_frac(if progress.resetting {
+            0.0
+        } else {
+            progress.target()
+        })
         .h(theme::LOADING_GLOW_RADIUS[1])
         .frame_motion(motion)
-        .transition(if reduced {
-            Transition::none()
-        } else {
-            // The field clips the fill, so sliding it in from beyond the leading edge reads as
-            // the bar growing from zero to its first progress, tip first.
-            Transition::move_edge(Edge::Leading)
-        })
-        .transition_motion(theme::LOADING_ENTER, Anim::INSTANT)
         .opacity(if progress.done() { 0.0 } else { 1.0 })
-        .opacity_motion(theme::LOADING_FADE.delay(theme::LOADING_FADE_DELAY))
+        .opacity_motion(if progress.done() {
+            theme::LOADING_FADE.delay(theme::LOADING_FADE_DELAY)
+        } else {
+            Anim::INSTANT
+        })
         .child(glow)
         .child(line);
     Some(

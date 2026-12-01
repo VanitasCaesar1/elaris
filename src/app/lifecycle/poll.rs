@@ -36,6 +36,8 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     super::super::detach::poll(state, tx);
     let focused = tx.focused() == Some(crate::ui::viewport::page_focus_key(&state.browser));
     let focus_changed = state.browser.set_viewport_focus(focused);
+    // Before this frame's page updates, so a load that starts now is drawn empty once first.
+    let load_released = state.browser.release_load_progress();
     let settling = crate::ui::settle_sidebar(state, tx);
     let link_copy_settled = crate::ui::settle_copy_link(state, clock);
     let font_changed = state.sync_font(tx);
@@ -168,6 +170,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         || animated_icons_settled
         || toast_settled
         || focus_changed
+        || load_released
         || configuration_changed
         || browsing_data_changed
         || shared_settings_changed

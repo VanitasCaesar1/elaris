@@ -510,11 +510,12 @@ impl FindState {
 }
 
 /// How far the current page load has got. Ladybird reports no byte counts, so each milestone it
-/// does report moves the estimate forward; `generation` tells one load's bar from the next.
+/// does report moves the estimate forward.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct LoadProgress {
     pub(crate) value: f32,
-    pub(crate) generation: u32,
+    /// A load just started: the bar drops back to empty for one frame so it can grow from zero.
+    pub(crate) resetting: bool,
 }
 
 impl LoadProgress {
@@ -528,8 +529,13 @@ impl LoadProgress {
     const CREEP_SHARE: f32 = 0.85;
 
     fn start(&mut self) {
-        self.generation = self.generation.wrapping_add(1);
         self.value = Self::STARTED;
+        self.resetting = true;
+    }
+
+    /// Lets a just-started bar head for its progress, once it has been drawn empty.
+    pub(crate) fn release(&mut self) -> bool {
+        std::mem::take(&mut self.resetting)
     }
 
     /// Moves forward to `milestone` during a load; never backwards, and never once it is done.
@@ -620,7 +626,8 @@ mod tests {
         assert!(tab.load_progress.done());
         tab.update(TabUpdate::Loading(true));
         assert_eq!(tab.load_progress.value, first.value);
-        assert_ne!(tab.load_progress.generation, first.generation);
+        assert!(tab.load_progress.resetting && tab.load_progress.release());
+        assert!(!tab.load_progress.resetting);
     }
 
     #[test]
