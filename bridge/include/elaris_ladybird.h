@@ -189,8 +189,9 @@ typedef struct {
  * Linux: dmabuf_fd is a descriptor the host owns for the frame's single-plane dmabuf (DRM format dmabuf_format, at
  * dmabuf_offset with rows of dmabuf_stride bytes, laid out by dmabuf_modifier). The dmabuf is dmabuf_width x
  * dmabuf_height pixels, the size its layout was made for, and the frame is its top-left width x height corner.
- * bitmap_id names the backing store, whose dmabuf the same descriptor refers to every time it shows a frame. Ladybird
- * does not paint into the store again until elaris_ladybird_release_frames() reports this frame, or a newer one, read. */
+ * bitmap_id names the backing store, whose dmabuf the same descriptor refers to every time it shows a frame.
+ * Ladybird does not paint into the store again until elaris_ladybird_release_frames() reports this frame, or a newer
+ * one, read. */
 typedef struct {
     void* io_surface;
     int32_t dmabuf_fd;
