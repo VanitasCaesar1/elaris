@@ -113,6 +113,9 @@ pub(crate) struct GpuSurface {
     #[cfg_attr(not(feature = "ladybird-bridge"), allow(dead_code))]
     #[cfg(target_os = "macos")]
     completed: Arc<AtomicU64>,
+    /// The sRGB colour the hosted layer paints behind the page's content (`set_layer_background`).
+    #[cfg(target_os = "macos")]
+    background: Arc<std::sync::Mutex<Option<[f32; 4]>>>,
     #[cfg(target_os = "linux")]
     linux: Arc<Linux>,
 }
@@ -272,6 +275,8 @@ impl GpuSurface {
             native: NativeSurface::new(),
             #[cfg(target_os = "macos")]
             completed: Arc::new(AtomicU64::new(0)),
+            #[cfg(target_os = "macos")]
+            background: Arc::default(),
             #[cfg(target_os = "linux")]
             linux: Arc::default(),
         }
@@ -358,6 +363,33 @@ impl GpuSurface {
             self.native
                 .set_layer(layer.as_ref().map(remote_layer::Host::as_ptr))
         };
+        self.apply_layer_background();
+    }
+
+    /// Paints `rgba` (sRGB) behind the hosted layer's content. The window leaves the layer's whole
+    /// place transparent, so while the page resizes to a new size the part its last frame doesn't
+    /// cover would show the window behind it. Main thread only.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn set_layer_background(&self, rgba: [f32; 4]) {
+        let mut background = self
+            .background
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if background.replace(rgba) != Some(rgba) {
+            drop(background);
+            self.apply_layer_background();
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn apply_layer_background(&self) {
+        let background = *self
+            .background
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let (Some(rgba), Some(layer)) = (background, self.native.layer()) {
+            remote_layer::set_background(std::ptr::from_ref(&*layer).cast(), rgba);
+        }
     }
 
     /// Whether the frames can show in a subsurface of their own (Wayland).
@@ -681,6 +713,24 @@ mod remote_layer {
     impl Host {
         pub(super) fn as_ptr(&self) -> NonNull<std::ffi::c_void> {
             NonNull::from(&*self.0).cast()
+        }
+    }
+
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGColorCreateGenericRGB(r: f64, g: f64, b: f64, a: f64) -> *mut AnyObject;
+        fn CGColorRelease(color: *mut AnyObject);
+    }
+
+    /// Fills `layer` with `rgba` behind its content.
+    pub(super) fn set_background(layer: *const std::ffi::c_void, [r, g, b, a]: [f32; 4]) {
+        // SAFETY: `layer` points to a live CALayer, held by the caller; the colour is created and
+        // released here, and the layer retains its own copy.
+        unsafe {
+            let layer: &AnyObject = &*layer.cast();
+            let color = CGColorCreateGenericRGB(r.into(), g.into(), b.into(), a.into());
+            let _: () = msg_send![layer, setBackgroundColor: color];
+            CGColorRelease(color);
         }
     }
 

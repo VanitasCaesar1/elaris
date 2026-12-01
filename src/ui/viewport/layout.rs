@@ -98,7 +98,7 @@ pub(crate) fn view(
             .and_then(|id| state.browser.tab(id))
             .filter(|tab| !tab.is_internal())
             .map(|tab| &tab.surface);
-        let (mut pane, continuous) = pane_content(pane, child, surface, radius);
+        let (mut pane, continuous) = pane_content(pane, child, surface, radius, theme);
         if !horizontal
             && ratio.is_some()
             && id.is_some()
@@ -238,6 +238,7 @@ fn pane_content(
     child: El,
     surface: Option<&crate::engine::Surface>,
     radius: f32,
+    theme: &Theme,
 ) -> (El, bool) {
     #[cfg(any(elaris_ui = "macos", elaris_ui = "linux"))]
     // The surface cuts a hole in the pane, so it waits for the first frame; until then the
@@ -246,6 +247,8 @@ fn pane_content(
         .filter(|surface| surface.frames() > 0)
         .and_then(|surface| surface.gpu.as_ref())
     {
+        #[cfg(target_os = "macos")]
+        gpu.set_layer_background(theme.page.premul_srgb(1.0));
         // A native surface already clips to its own radius. An additional rounded
         // clip multiplies its edge coverage and leaves dark fringes along the cutout.
         return (
