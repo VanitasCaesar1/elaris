@@ -26,6 +26,12 @@ pub(crate) fn key(id: TabId) -> String {
     format!("horizontal-tab-{}", id.raw())
 }
 
+/// The viewport's top inset leaves extra space below the chrome, so its controls sit halfway
+/// lower to look centred against the page panel.
+fn vertical_center_offset(state: &AppState) -> f32 {
+    state.page_top_inset() / 2.0
+}
+
 pub(crate) fn reveal_active(state: &mut AppState, tx: &mut Tx) {
     if !state.horizontal_tabs() {
         state.sidebar.revealed_tab = None;
@@ -67,6 +73,7 @@ pub(super) fn view(
         .w_full()
         .h(theme::HORIZONTAL_STRIP_HEIGHT)
         .pr(theme::SIDEBAR_PADDING)
+        .pt(vertical_center_offset(state))
         .gap(theme::NAV_GAP)
         .center_y()
         .window_drag()
@@ -157,6 +164,7 @@ pub(super) fn view(
             .w_full()
             .h(theme::HORIZONTAL_STRIP_HEIGHT)
             .pr(theme::SIDEBAR_PADDING)
+            .pt(vertical_center_offset(state))
             .gap(theme::NAV_GAP)
             .center_y()
             .window_drag()
@@ -401,6 +409,7 @@ fn navigation(
         .w_full()
         .h(theme::HORIZONTAL_NAV_HEIGHT)
         .px(theme::SIDEBAR_PADDING)
+        .pt(vertical_center_offset(state))
         .gap(theme::NAV_GAP)
         .center_y()
         .window_drag()
