@@ -66,6 +66,24 @@ jobs:
           sudo apt-get update -o APT::Update::Error-Mode=any
           sudo apt-get install -y --no-install-recommends xvfb mesa-vulkan-drivers libvulkan1 ccache
 
+      # Noble's Make 4.3 rejects the FIFO jobserver Ladybird's vcpkg runner passes to make-built ports.
+      - name: Install GNU Make 4.4.1 for Ladybird's FIFO jobserver
+        timeout-minutes: 5
+        run: |
+          archive="$(mktemp)"
+          source_dir="$(mktemp -d)"
+          trap 'rm -f "${archive}"; rm -rf "${source_dir}"' EXIT
+          curl -fsSL https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz -o "${archive}"
+          echo "dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3  ${archive}" | sha256sum --check
+          tar -xzf "${archive}" -C "${source_dir}" --strip-components=1
+          cd "${source_dir}"
+          ./configure --prefix=/usr/local
+          make -j2
+          sudo make install
+          echo /usr/local/bin >> "$GITHUB_PATH"
+          export PATH="/usr/local/bin:${PATH}"
+          make --version
+
       # Ladybird needs Qt >= 6.10 to configure its Linux helpers; Noble's system Qt is older.
       - name: Install Qt 6.10.3 for Ladybird
         id: qt
