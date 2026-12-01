@@ -947,3 +947,14 @@ fn quit_cleanup_is_opt_in_and_categories_round_trip() {
     assert_eq!(invalid.issues.len(), 1);
     fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn loading_light_is_an_experimental_setting_off_by_default() {
+    assert!(!parse("").unwrap().settings.loading_light);
+    assert!(
+        parse("[experimental]\nloading_light = true")
+            .unwrap()
+            .settings
+            .loading_light
+    );
+}
