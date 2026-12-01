@@ -369,7 +369,7 @@ fn color<S: 'static>(settings: &Settings, theme: &Theme, apply: fn(&mut S, Chang
         .key("customize-color")
         .w(inner_width())
         .gap(theme::CUSTOMIZE_GAP)
-        .child(color_square(settings, apply))
+        .child(color_square(settings, inner_width(), apply))
         .child(color_sliders(settings, theme, apply))
 }
 
@@ -382,14 +382,15 @@ fn picked(settings: &Settings) -> (BackgroundColor, f32, f32, f32, Color, Color)
     (picked, hue, saturation, value, pure, shown)
 }
 
-/// Every saturation and brightness of the colour's hue. The settings page lays it out beside
-/// [`color_sliders`].
+/// Every saturation and brightness of the colour's hue, `height` tall. The settings page lays
+/// it out beside [`color_sliders`].
 pub(crate) fn color_square<S: 'static>(
     settings: &Settings,
+    height: f32,
     apply: fn(&mut S, Change, &mut Tx),
 ) -> El {
     let (picked, _, _, _, pure, shown) = picked(settings);
-    square(picked, pure, shown, apply)
+    square(picked, pure, shown, height, apply)
 }
 
 /// The hue and opacity sliders.
@@ -411,7 +412,7 @@ pub(crate) fn color_sliders<S: 'static>(
     let opacity = settings.background_opacity;
     col()
         .key("customize-sliders")
-        .w(inner_width())
+        .w_full()
         .gap(theme::CUSTOMIZE_GAP)
         .child(slider(
             "customize-hue",

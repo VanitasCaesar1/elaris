@@ -8,23 +8,23 @@ use std::f32::consts::FRAC_PI_2;
 use rune::tok::type_;
 use rune::{Color, Drag, El, Key, KeyEvent, Phase, Shadow, Tx, col, el, row, text};
 
-use super::{Change, inner_width};
+use super::Change;
 use crate::ui::theme::{self, Theme};
 use elaris_core::appearance::BackgroundColor;
 
-/// Every saturation (across) and brightness (up) of the colour's hue.
+/// Every saturation (across) and brightness (up) of the colour's hue, as wide as its parent and
+/// `height` tall.
 pub(super) fn square<S: 'static>(
     picked: BackgroundColor,
     pure: Color,
     shown: Color,
+    height: f32,
     apply: fn(&mut S, Change, &mut Tx),
 ) -> El {
-    let side = inner_width();
     let (hue, saturation, value) = picked.hsv();
     let layer = |key: &'static str| {
         el().key(key)
-            .absolute(0.0, 0.0)
-            .size(side, side)
+            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
             .radius(theme::CUSTOMIZE_SQUARE_RADIUS)
             .continuous_corners()
             .a11y_hidden()
@@ -39,6 +39,23 @@ pub(super) fn square<S: 'static>(
         };
         BackgroundColor::from_hsv(hue, unit(drag.x, drag.w), 1.0 - unit(drag.y, drag.h))
     };
+    // The thumb's centre sits at the picked point: an overlay as large as the square, shifted
+    // half a thumb up and left, holds spacers sized by fractions of it.
+    let half = theme::CUSTOMIZE_THUMB / 2.0;
+    let thumb_track = el()
+        .pin(Some(-half), Some(-half), Some(half), Some(half))
+        .child(
+            col()
+                .w_full()
+                .h_full()
+                .child(el().h_frac(1.0 - value))
+                .child(
+                    row()
+                        .w_full()
+                        .child(el().w_frac(saturation))
+                        .child(thumb("customize-square-thumb", shown)),
+                ),
+        );
     el().key("customize-square")
         .role("slider")
         .label("Saturation and brightness")
@@ -48,7 +65,8 @@ pub(super) fn square<S: 'static>(
             to_percent(saturation),
             to_percent(value)
         ))
-        .size(side, side)
+        .w_full()
+        .h(height)
         .radius(theme::CUSTOMIZE_SQUARE_RADIUS)
         .continuous_corners()
         .fill(pure)
@@ -57,10 +75,7 @@ pub(super) fn square<S: 'static>(
             [(0.0, Color::WHITE), (1.0, Color::WHITE.alpha(0.0))],
         ))
         .child(layer("customize-blacks").gradient(Color::BLACK.alpha(0.0), Color::BLACK))
-        .child(thumb("customize-square-thumb", shown).absolute(
-            saturation * side - theme::CUSTOMIZE_THUMB / 2.0,
-            (1.0 - value) * side - theme::CUSTOMIZE_THUMB / 2.0,
-        ))
+        .child(thumb_track)
         .focusable(true)
         .on_drag(move |state: &mut S, drag: &mut Drag, tx| {
             if drag.phase == Phase::Move {
@@ -83,8 +98,8 @@ pub(super) fn square<S: 'static>(
         })
 }
 
-/// A horizontal slider over `track`, its thumb filled with `fill`; `change` gets the new
-/// position from 0 to 1.
+/// A horizontal slider over `track`, as wide as its parent, its thumb filled with `fill`;
+/// `change` gets the new position from 0 to 1.
 pub(super) fn slider<S: 'static>(
     key: &'static str,
     label: &'static str,
@@ -93,27 +108,42 @@ pub(super) fn slider<S: 'static>(
     fill: Color,
     change: impl Fn(&mut S, f32, &mut Tx) + Clone + 'static,
 ) -> El {
-    let width = inner_width();
     let thumb_size = theme::CUSTOMIZE_THUMB;
-    let travel = width - thumb_size;
     let fraction = fraction.clamp(0.0, 1.0);
-    let at = move |drag: &Drag| ((drag.x - thumb_size / 2.0) / travel).clamp(0.0, 1.0);
+    let at = move |drag: &Drag| {
+        ((drag.x - thumb_size / 2.0) / (drag.w - thumb_size).max(1.0)).clamp(0.0, 1.0)
+    };
     let keys = change.clone();
+    // The thumb travels the width less its own: spacers sized by fractions of that run.
+    let thumb_track = el()
+        .pin(Some(0.0), Some(0.0), Some(thumb_size), Some(0.0))
+        .child(
+            row()
+                .w_full()
+                .child(el().w_frac(fraction))
+                .child(thumb(&format!("{key}-thumb"), fill)),
+        );
     el().key(key)
         .role("slider")
         .label(label)
         .range_value(f64::from(fraction * 100.0).round(), 0.0, 100.0)
-        .size(width, thumb_size)
+        .w_full()
+        .h(thumb_size)
         .focusable(true)
         .child(
             track
                 .key(format!("{key}-track"))
-                .absolute(0.0, (thumb_size - theme::CUSTOMIZE_TRACK_HEIGHT) / 2.0)
-                .size(width, theme::CUSTOMIZE_TRACK_HEIGHT)
+                .pin(
+                    Some(0.0),
+                    Some((thumb_size - theme::CUSTOMIZE_TRACK_HEIGHT) / 2.0),
+                    Some(0.0),
+                    None,
+                )
+                .h(theme::CUSTOMIZE_TRACK_HEIGHT)
                 .radius(theme::CUSTOMIZE_TRACK_HEIGHT / 2.0)
                 .a11y_hidden(),
         )
-        .child(thumb(&format!("{key}-thumb"), fill).absolute(fraction * travel, 0.0))
+        .child(thumb_track)
         .on_drag(move |state: &mut S, drag: &mut Drag, tx| {
             if drag.phase == Phase::Move {
                 tx.instant();
@@ -142,7 +172,7 @@ pub(super) fn labelled(key: &'static str, slider: El, label: &str, value: u8, th
     };
     col()
         .key(key)
-        .w(inner_width())
+        .w_full()
         .gap(theme::CUSTOMIZE_LABEL_GAP)
         .child(slider)
         .child(

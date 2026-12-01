@@ -622,6 +622,8 @@ pub(crate) const PAGE_NAV_INSET: f32 = space::S1;
 pub(crate) const PAGE_NAV_GAP: f32 = space::S1 / 2.0;
 /// Width shared by field-style controls (selects, segmented controls, sliders) in page rows.
 pub(crate) const PAGE_CONTROL_WIDTH: f32 = 220.0;
+/// Height of the colour area beside the hue and opacity sliders in Appearance.
+pub(crate) const PAGE_COLOR_AREA_HEIGHT: f32 = 132.0;
 /// Task Manager rows, and the width of each figure column after the name.
 pub(crate) const TASK_MANAGER_ROW_HEIGHT: f32 = 36.0;
 pub(crate) const TASK_MANAGER_METRIC_WIDTH: f32 = 84.0;

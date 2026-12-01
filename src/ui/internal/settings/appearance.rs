@@ -123,20 +123,23 @@ fn glass(cx: &mut PageContext) -> El {
 
 const FONT_SEARCH: &str = "settings-font-search";
 
-/// The window's own colour over the glass, picked the same way as in the Customize popover.
-/// The square sits beside the copy and sliders, so the row has no empty column.
+/// The window's own colour over the glass, picked the same way as in the Customize popover:
+/// the copy and a reset on top, then the colour area beside its sliders.
 fn background(cx: &mut PageContext) -> El {
     let settings = &cx.state.settings;
     let apply = |state: &mut AppState, change, _: &mut _| state.apply_customize(change);
-    let square = customize::color_square(settings, apply);
+    let area = customize::color_square(settings, theme::PAGE_COLOR_AREA_HEIGHT, apply);
     let sliders = customize::color_sliders(settings, cx.theme, apply);
-    let reset = settings.background_color.is_some().then(|| {
-        Button::new("Use Default Theme")
-            .variant(ButtonVariant::GhostMuted)
-            .on_press(|state: &mut AppState| state.apply_customize(Change::Color(None)))
-            .build(&cx.kit)
-    });
+    // Always present, so the row doesn't change shape as the colour is set.
+    let reset = Button::new("Reset")
+        .variant(ButtonVariant::GhostMuted)
+        .disabled(settings.background_color.is_none())
+        .on_press(|state: &mut AppState| state.apply_customize(Change::Color(None)))
+        .build(&cx.kit)
+        .key("background-reset");
     let copy = col()
+        .grow(1.0)
+        .min_w(0.0)
         .gap(theme::PAGE_ROW_COPY_GAP)
         .child(row_title("Window colour", cx.theme))
         .child(
@@ -145,30 +148,34 @@ fn background(cx: &mut PageContext) -> El {
                 .color(cx.theme.text_muted)
                 .wrap(),
         );
-    let controls = col().gap(space::S2).child(sliders).children(reset);
-    let body = if cx.compact {
-        col()
-            .w_full()
-            .gap(theme::PAGE_ROW_PADDING)
-            .child(copy)
-            .child(square)
-            .child(controls)
+    let header = row()
+        .w_full()
+        .gap(theme::PAGE_ROW_GAP)
+        .center_y()
+        .child(copy)
+        .child(reset);
+    let picker = if cx.compact {
+        col().w_full().gap(space::S3).child(area).child(sliders)
     } else {
-        // The copy tops the column and the sliders sit level with the square's bottom edge.
-        let side = col()
-            .grow(1.0)
-            .min_w(0.0)
-            .h(customize::inner_width())
-            .justify_between()
-            .child(copy)
-            .child(controls);
+        // Two equal halves: the colour area, and the sliders centred beside it.
         row()
             .w_full()
             .gap(theme::PAGE_ROW_GAP)
-            .items_start()
-            .child(square)
-            .child(side)
+            .child(col().w(0.0).grow(1.0).child(area))
+            .child(
+                col()
+                    .w(0.0)
+                    .grow(1.0)
+                    .h(theme::PAGE_COLOR_AREA_HEIGHT)
+                    .justify_center()
+                    .child(sliders),
+            )
     };
+    let body = col()
+        .w_full()
+        .gap(theme::PAGE_ROW_PADDING)
+        .child(header)
+        .child(picker);
     section("Background", cx.theme, [body])
 }
 
