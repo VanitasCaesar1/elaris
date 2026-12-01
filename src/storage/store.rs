@@ -37,6 +37,8 @@ pub(crate) struct Storage {
     history: HistoryHandle,
     config_events: Arc<Mutex<Vec<ConfigEvent>>>,
     browsing_data_size: Arc<Mutex<Option<u64>>>,
+    quit_cleanup_marker: std::path::PathBuf,
+    previous_quit_cleanup_incomplete: bool,
     browsing_data_requested_at: Mutex<Option<std::time::Instant>>,
     browsing_data_measurement_pending: Arc<AtomicBool>,
 }
@@ -69,6 +71,8 @@ impl Storage {
     pub(crate) fn open(paths: Paths) -> io::Result<Self> {
         paths.create_directories()?;
         let config_load = Some(config::load_or_create(&paths.config_file));
+        let quit_cleanup_marker = paths.application_dir.join("quit-cleanup-pending");
+        let previous_quit_cleanup_incomplete = quit_cleanup_marker.exists();
         let session = match session::load_sessions(&paths.session_file) {
             Ok(session) => session,
             Err(error) => {
@@ -134,6 +138,8 @@ impl Storage {
             },
             config_events,
             browsing_data_size,
+            quit_cleanup_marker,
+            previous_quit_cleanup_incomplete,
             browsing_data_requested_at: Mutex::new(None),
             browsing_data_measurement_pending,
         })
@@ -313,6 +319,32 @@ impl Storage {
         pending
             .recv_timeout(STORAGE_FLUSH_TIMEOUT)
             .map_err(|error| format!("waiting for pending storage writes: {error}"))
+    }
+
+    pub(crate) fn previous_quit_cleanup_incomplete(&self) -> bool {
+        self.previous_quit_cleanup_incomplete
+    }
+
+    pub(crate) fn mark_quit_cleanup_pending(&self) -> io::Result<()> {
+        session::write_private_atomic(&self.quit_cleanup_marker, b"pending\n", "quit cleanup")
+    }
+
+    pub(crate) fn mark_quit_cleanup_complete(&self) -> io::Result<()> {
+        match std::fs::remove_file(&self.quit_cleanup_marker) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+            result => result,
+        }
+    }
+
+    /// Queue after normal saves so they cannot overwrite the on-quit clear.
+    pub(crate) fn clear_on_quit(&self, history: bool, downloads: bool) -> Result<(), String> {
+        let (finished, pending) = mpsc::channel();
+        self.metrics
+            .enqueue(&self.commands, Command::ClearOnQuit(history, downloads, finished))
+            .map_err(|_| "browsing data storage worker has stopped".to_owned())?;
+        pending
+            .recv_timeout(STORAGE_FLUSH_TIMEOUT)
+            .map_err(|error| format!("waiting for browsing data storage: {error}"))?
     }
 
     pub(crate) fn set_notify(&self, notify: Notify) {

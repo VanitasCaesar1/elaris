@@ -178,6 +178,20 @@ impl fmt::Debug for Surface {
     }
 }
 
+/// A one-shot quit acknowledgement. Compare channel identity for command equality in tests.
+#[cfg(feature = "ladybird-bridge")]
+#[derive(Debug)]
+pub(crate) struct QuitCleanupReply(Arc<Sender<Result<(), String>>>);
+
+#[cfg(feature = "ladybird-bridge")]
+impl PartialEq for QuitCleanupReply {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+static PROCESS_ENGINE: OnceLock<Result<Engine, String>> = OnceLock::new();
+
 /// What the browser asks of the engine.
 #[derive(Debug, PartialEq)]
 pub(crate) enum Command {
@@ -223,6 +237,8 @@ pub(crate) enum Command {
     SetContentBlocking(bool, Vec<&'static str>),
     /// Clears engine data last used at or after the Unix millisecond time, or for all time.
     ClearBrowsingData(Option<i64>, elaris::ladybird::BrowsingData),
+    #[cfg(feature = "ladybird-bridge")]
+    ClearOnQuit(elaris::ladybird::BrowsingData, QuitCleanupReply),
     #[cfg(feature = "ladybird-bridge")]
     SetPermissions(elaris_core::permissions::PermissionStore),
     SetPermissionDefault(elaris_core::permissions::PermissionKind, bool),
@@ -569,10 +585,29 @@ impl Engine {
         profile: std::path::PathBuf,
         download_directory: Option<std::path::PathBuf>,
     ) -> Result<Self, String> {
-        static ENGINE: OnceLock<Result<Engine, String>> = OnceLock::new();
-        ENGINE
+        PROCESS_ENGINE
             .get_or_init(|| Self::start(notify, profile, download_directory))
             .clone()
+    }
+
+    pub(crate) fn clear_on_quit(data: elaris::ladybird::BrowsingData) -> Result<(), String> {
+        #[cfg(feature = "ladybird-bridge")]
+        {
+            let engine = PROCESS_ENGINE
+                .get()
+                .and_then(|engine| engine.as_ref().ok())
+                .ok_or_else(|| "web engine is unavailable".to_owned())?;
+            let (finished, pending) = std::sync::mpsc::channel();
+            engine.send(Command::ClearOnQuit(data, QuitCleanupReply(Arc::new(finished))));
+            pending
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .map_err(|error| format!("waiting for the web engine: {error}"))?
+        }
+        #[cfg(not(feature = "ladybird-bridge"))]
+        {
+            let _ = data;
+            Err("web engine is unavailable".to_owned())
+        }
     }
 
     pub(crate) fn same_runtime(&self, other: &Self) -> bool {

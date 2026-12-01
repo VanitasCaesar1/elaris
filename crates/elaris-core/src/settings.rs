@@ -294,8 +294,44 @@ impl Default for ContentBlocking {
 /// The bundled interface font.
 pub const DEFAULT_FONT: &str = "Inter";
 
+/// Categories offered by manual and on-quit browsing-data cleanup.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum BrowsingDataKind {
+    History,
+    SiteData,
+    Cache,
+    DownloadHistory,
+}
+
+impl BrowsingDataKind {
+    pub const ALL: [Self; 4] = [Self::History, Self::SiteData, Self::Cache, Self::DownloadHistory];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::History => "history",
+            Self::SiteData => "site_data",
+            Self::Cache => "cache",
+            Self::DownloadHistory => "download_history",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::History => "Browsing history",
+            Self::SiteData => "Cookies and site data",
+            Self::Cache => "Cached files",
+            Self::DownloadHistory => "Download history",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.key() == key)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
+    pub clear_on_quit: BTreeSet<BrowsingDataKind>,
     pub page_zoom: u16,
     pub autoplay: crate::permissions::AutoplayPolicy,
     /// Darkens pages that don't provide a dark theme of their own.
@@ -361,6 +397,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            clear_on_quit: BTreeSet::new(),
             page_zoom: 100,
             autoplay: crate::permissions::AutoplayPolicy::Allow,
             force_dark: false,
@@ -544,6 +581,7 @@ impl Settings {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SettingsChange {
+    ClearOnQuit(BTreeSet<BrowsingDataKind>),
     PageZoom(u16),
     Autoplay(crate::permissions::AutoplayPolicy),
     TabLayout(TabLayout),
