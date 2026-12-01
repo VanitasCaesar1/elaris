@@ -447,7 +447,7 @@ fn horizontal_drag_area_keeps_primary_drag_and_secondary_tab_menu() {
     state.browser.open_tab("two.example").unwrap();
     state.set_tab_layout(TabLayout::Horizontal);
     let ids: Vec<TabId> = state.browser.tabs().iter().map(Tab::id).collect();
-    let mut window = runtime(state, 960.0);
+    let mut window = runtime(state, 1280.0);
     let strip = rect(&window, horizontal_tabs::SCROLL);
     let first = rect(&window, &horizontal_tabs::key(ids[0]));
     let second = rect(&window, &horizontal_tabs::key(ids[1]));
