@@ -602,7 +602,7 @@ pub(crate) fn mirrored(state: &AppState, layer: El, menus: &mut [El]) -> El {
         let copy = std::iter::once(layer.clone()).chain(menus.iter().cloned());
         crate::platform::macos::glass_mirror::draw(
             state.window_id,
-            rune_kit::root(el(), copy).display_only(),
+            rune_kit::root(el(), copy).display_only().inert(),
         );
         for menu in menus.iter_mut() {
             *menu = std::mem::replace(menu, el()).unpainted(true);
