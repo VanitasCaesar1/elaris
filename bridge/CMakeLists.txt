@@ -7,7 +7,8 @@ include("${ELARIS_BRIDGE_DIR}/Peek.cmake")
 
 function(elaris_add_ladybird_bridge)
     elaris_patch_ladybird(peek
-        Libraries/LibWeb/DOM/Element.cpp
+        Libraries/LibWeb/DOM/Node.cpp
+        Libraries/LibWeb/Page/EventHandler.cpp
         Libraries/LibWebView/WebContentPage.cpp
         Libraries/LibWebView/ViewImplementation.h)
     elaris_patch_ladybird(color-picker-cancel Libraries/LibWeb/HTML/HTMLInputElement.cpp)
