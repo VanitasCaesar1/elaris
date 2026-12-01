@@ -159,6 +159,9 @@ impl MenuItem {
                 icon_hover(state, inside, tx);
             }
         });
+        if self.animated.is_some() && !disabled {
+            entry = entry.on_drag(animated_icon::press_change(owner.clone()));
+        }
 
         let ink = if disabled {
             theme.text_muted

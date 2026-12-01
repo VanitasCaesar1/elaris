@@ -106,6 +106,8 @@ pub(crate) struct AppState {
     pub(crate) hover_highlight: Option<crate::ui::components::hover_highlight::Target>,
     /// The animated icon under the pointer, which plays its motion glyph.
     pub(crate) animated_icon_hover: Option<String>,
+    /// The icon whose pointer press is currently held.
+    pub(crate) animated_icon_pressed: Option<String>,
     /// Motion glyphs stay mounted until their current SMIL run has finished.
     pub(crate) animated_icon_runs: HashMap<String, crate::ui::components::animated_icon::Run>,
     pub(crate) animated_icon_sequence: u64,

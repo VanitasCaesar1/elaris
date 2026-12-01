@@ -35,8 +35,8 @@ pub(crate) fn trigger(state: &AppState, theme: &Theme, layer: &mut Vec<El>) -> E
         theme.icon,
         reduced,
     ))
-    .on_press_tx(|state: &mut AppState, tx| {
-        animated_icon::press(state, "downloads-button", &animated_icon::DOWNLOAD, tx);
+    .on_drag(animated_icon::press_change("downloads-button"))
+    .on_press_tx(|state: &mut AppState, _tx| {
         state.downloads_open = !state.downloads_open;
     });
     if active > 0 {

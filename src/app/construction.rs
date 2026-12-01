@@ -170,6 +170,7 @@ impl AppState {
             sidebar,
             hover_highlight: None,
             animated_icon_hover: None,
+            animated_icon_pressed: None,
             animated_icon_runs: Default::default(),
             animated_icon_sequence: 0,
             context_menu_hover: None,

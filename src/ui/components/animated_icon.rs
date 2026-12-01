@@ -9,7 +9,7 @@
 //! Motion glyphs are hand-written SMIL, ported from the motion of lucide-animated (MIT). Add a
 //! motion glyph with a `static` `Icon` whose body animates only `currentColor` shapes.
 
-use rune::{Color, El, Icon, Transition, Tx, icon};
+use rune::{Color, Drag, El, Icon, Phase, Transition, Tx, icon};
 use std::time::Duration;
 
 use crate::app::AppState;
@@ -20,6 +20,7 @@ use crate::app::AppState;
 pub(crate) struct AnimatedIcon {
     rest: &'static Icon,
     motion: &'static Icon,
+    pressed: Option<&'static Icon>,
     duration: Duration,
 }
 
@@ -33,6 +34,21 @@ impl AnimatedIcon {
         Self {
             rest,
             motion,
+            pressed: None,
+            duration,
+        }
+    }
+
+    const fn with_pressed(
+        rest: &'static Icon,
+        motion: &'static Icon,
+        pressed: &'static Icon,
+        duration: Duration,
+    ) -> Self {
+        Self {
+            rest,
+            motion,
+            pressed: Some(pressed),
             duration,
         }
     }
@@ -69,19 +85,27 @@ pub(crate) fn hover_change(
     }
 }
 
-/// Replays an icon's motion in response to a button activation.
-pub(crate) fn press(
-    state: &mut AppState,
-    owner: &str,
-    animated: &'static AnimatedIcon,
-    tx: &mut Tx,
-) {
-    if reduced_motion(state) {
-        return;
+/// Tracks the held pointer state for an icon control. The motion is a reversible held pose,
+/// rather than a one-shot animation that restarts on every click.
+pub(crate) fn press_change(
+    owner: impl Into<String>,
+) -> impl Fn(&mut AppState, &mut Drag, &mut Tx) + 'static {
+    let owner = owner.into();
+    move |state, drag, tx| {
+        let pressed = match drag.phase {
+            Phase::Down => true,
+            Phase::Move => return,
+            Phase::Up => false,
+        };
+        if pressed {
+            state.animated_icon_pressed = Some(owner.clone());
+        } else if state.animated_icon_pressed.as_deref() == Some(&owner) {
+            state.animated_icon_pressed = None;
+        } else {
+            return;
+        }
+        tx.animated();
     }
-    start(state, owner, animated, tx.clock());
-    tx.wake_after(animated.duration + RUNWAY);
-    tx.animated();
 }
 
 /// Removes finished runs after the application poll, unless a hover or menu highlight still owns
@@ -174,7 +198,16 @@ pub(crate) fn glyph(
         && (state.animated_icon_hover.as_deref() == Some(owner)
             || state.context_menu_highlight.as_deref() == Some(owner)
             || run.is_some());
-    let (glyph, variant) = if hovered {
+    let pressed = !reduced && state.animated_icon_pressed.as_deref() == Some(owner);
+    let (glyph, variant) = if pressed {
+        if let Some(glyph) = animated.pressed {
+            (glyph, "pressed")
+        } else if hovered {
+            (animated.motion, "motion")
+        } else {
+            (animated.rest, "rest")
+        }
+    } else if hovered {
         (animated.motion, "motion")
     } else {
         (animated.rest, "rest")
@@ -184,6 +217,14 @@ pub(crate) fn glyph(
     icon(glyph, size)
         .key(format!("{key}-{variant}-{}-{generation}", glyph.name))
         .color(color)
+        .offset(
+            0.0,
+            if pressed && animated.pressed.is_none() {
+                1.5
+            } else {
+                0.0
+            },
+        )
         .transition(Transition::none())
 }
 
@@ -268,9 +309,16 @@ static FORWARD_MOTION: Icon = Icon {
 pub(crate) static FORWARD: AnimatedIcon =
     AnimatedIcon::new(&FORWARD_REST, &FORWARD_MOTION, Duration::from_millis(400));
 
-pub(crate) static DOWNLOAD: AnimatedIcon = AnimatedIcon::new(
+static DOWNLOAD_PRESSED: Icon = Icon {
+    name: "download-pressed",
+    view: 24.0,
+    body: r#"<g transform="scale(0.6666667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14v3a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-3"/><g transform="translate(0 2)"><path d="M12 3V15"/><path d="M7 10L12 15L17 10"/></g></g>"#,
+};
+
+pub(crate) static DOWNLOAD: AnimatedIcon = AnimatedIcon::with_pressed(
     &crate::ui::icons::DOWNLOAD,
     &crate::ui::icons::DOWNLOAD_MOTION,
+    &DOWNLOAD_PRESSED,
     Duration::from_millis(500),
 );
 

@@ -267,7 +267,9 @@ fn nav_button(
         return button;
     }
     let button = if let Some(animated) = animated {
-        button.on_hover_change(animated_icon::hover_change(owner, animated))
+        button
+            .on_hover_change(animated_icon::hover_change(owner.clone(), animated))
+            .on_drag(animated_icon::press_change(owner))
     } else {
         button
     };
