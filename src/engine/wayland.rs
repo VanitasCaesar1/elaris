@@ -3,9 +3,10 @@
 //! Page frames shown in a Wayland subsurface, as Ladybird's own Linux UI shows them
 //! (`UI/Qt/WaylandPageSurface.cpp`): each frame's dmabuf, the backing store Ladybird's Compositor
 //! painted it into, is attached to a `wl_surface` of the tab's, which Rune puts under its window
-//! (`NativeSurface::set_wayland_surface`). Each frame fills its place from the top-left corner: a
-//! frame drawn for an older size loses its edge where it is too big and stretches where it is too
-//! small, until the next one comes, so a growing window never shows a strip. The desktop's
+//! (`NativeSurface::set_wayland_surface`). Each frame shows at its own size from the top-left
+//! corner, as Ladybird's own UI shows it: a frame drawn for an older size loses its edge where it
+//! is too big, and leaves the chrome's backdrop showing where it is too small, until the next one
+//! comes. A stretched frame would make the page jump in scale when that one comes. The desktop's
 //! compositor shows each frame as it is committed, or scans it out, with no copy and no frame of
 //! the window's.
 //!
@@ -58,8 +59,8 @@ static PRESENTER: OnceLock<Option<Presenter>> = OnceLock::new();
 
 /// The windows' chrome colour while it is opaque, which Rune fills each window with under its
 /// pages (`WaylandSurface::backdrop`): where a page leaves its place uncovered, as while Hyprland
-/// animates the window's size, the chrome shows instead of the desktop. Every window has the same
-/// appearance, so one colour serves them all.
+/// animates the window's size or a frame for a smaller size waits for the next, the chrome shows
+/// instead of the desktop. Every window has the same appearance, so one colour serves them all.
 static BACKDROP: Mutex<Option<rune::Color>> = Mutex::new(None);
 
 /// Records the chrome's colour. The view calls it as it builds, because only the view knows the
@@ -200,13 +201,13 @@ struct Current {
 }
 
 /// The part of a `size` frame at `scale` that shows in a place: the source rectangle's size in
-/// buffer pixels, and the size it shows at, in logical pixels. The frame fills the place: cut
-/// where it is bigger, stretched where it is smaller, until the page paints at the new size.
+/// buffer pixels, and the size it shows at, in logical pixels. The frame is cut where it is bigger
+/// than the place and never stretched where it is smaller.
 fn crop([width, height]: [u32; 2], scale: f64, place: Option<(i32, i32)>) -> ([f64; 2], [i32; 2]) {
     let scale = scale.max(f64::EPSILON);
     let fit = |pixels: u32, room: Option<i32>| {
         let logical = ((f64::from(pixels) / scale).round() as i32).max(1);
-        let shown = room.map_or(logical, |room| room.max(1));
+        let shown = room.map_or(logical, |room| room.clamp(1, logical));
         ((f64::from(shown) * scale).min(f64::from(pixels)), shown)
     };
     let (source_width, shown_width) = fit(width, place.map(|(w, _)| w));
@@ -591,21 +592,22 @@ mod tests {
     use super::crop;
 
     #[test]
-    fn frames_fill_their_place() {
+    fn frames_show_at_their_own_size() {
         // A frame wider than its place loses its right edge, inside the buffer.
         assert_eq!(
             crop([1600, 900], 2.0, Some((600, 450))),
             ([1200.0, 900.0], [600, 450])
         );
-        // A frame smaller than its place stretches over it, so no gap shows.
+        // A frame smaller than its place keeps its size, so the page doesn't jump in scale when
+        // the next frame comes.
         assert_eq!(
             crop([1000, 900], 2.0, Some((800, 600))),
-            ([1000.0, 900.0], [800, 600])
+            ([1000.0, 900.0], [500, 450])
         );
-        // Each side on its own: cut across, stretched down.
+        // Each side on its own: cut across, left short down.
         assert_eq!(
             crop([1600, 900], 2.0, Some((600, 600))),
-            ([1200.0, 900.0], [600, 600])
+            ([1200.0, 900.0], [600, 450])
         );
         // At a fractional scale the source never runs past the buffer.
         let ([width, _], _) = crop([1001, 10], 1.25, Some((2000, 10)));
