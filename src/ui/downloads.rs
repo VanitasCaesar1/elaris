@@ -1,44 +1,49 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The compact, sidebar-anchored downloads popover.
+//! Downloads: a sidebar trigger, a window-wide panel that shares the omnibox's glass surface and
+//! lists running transfers above the saved history, and a slim progress strip that stands in for
+//! the panel in the sidebar while files arrive.
+
+use std::time::{Duration, SystemTime};
 
 use rune::tok::{space, type_};
-use rune::{Align, El, LoopSpec, ScrollSpec, Side, col, el, row, text};
+use rune::{El, LoopSpec, ScrollSpec, Transition, col, el, icon, row, text};
 
 use crate::app::AppState;
 use crate::ui::components::animated_icon;
 use crate::ui::components::controls;
 use crate::ui::components::hover_highlight::{self, Group};
-use crate::ui::components::menu::Popover;
 use crate::ui::theme::{self, Theme};
 use elaris_core::downloads::{Download, DownloadId, Status};
 
-/// Adds the Downloads trigger and its anchored panel to the sidebar.
-pub(crate) fn trigger(state: &AppState, theme: &Theme, layer: &mut Vec<El>) -> El {
-    let open = state.downloads_open;
+/// The sidebar's Downloads button, with a count of running transfers.
+pub(crate) fn trigger(state: &AppState, theme: &Theme) -> El {
     let active = state.browser.active_download_count();
     let reduced = state.sidebar.hover.reduced.get();
     let frame =
         controls::icon_button_frame("downloads-button", "Downloads", theme::ICON_BUTTON, theme);
-    let mut button = hover_highlight::attach_with(
-        frame,
-        "downloads-button",
-        Group::Controls,
-        animated_icon::hover_change("downloads-button", &animated_icon::DOWNLOAD),
-    )
-    .child(animated_icon::glyph(
-        state,
-        &animated_icon::DOWNLOAD,
-        "downloads-button",
-        "downloads-glyph",
-        theme::ICON,
-        theme.icon,
-        reduced,
-    ))
-    .on_drag(animated_icon::press_change("downloads-button"))
-    .on_press_tx(|state: &mut AppState, _tx| {
-        state.downloads_open = !state.downloads_open;
-    });
+    let mut button = hover_highlight::attach(frame, "downloads-button", Group::Controls)
+        .child(animated_icon::glyph(
+            state,
+            &animated_icon::DOWNLOAD,
+            "downloads-button",
+            "downloads-glyph",
+            theme::ICON,
+            theme.icon,
+            reduced,
+        ))
+        .on_hover_change({
+            let icon = animated_icon::hover_change("downloads-button", &animated_icon::DOWNLOAD);
+            move |state: &mut AppState, inside, tx| {
+                icon(state, inside, tx);
+                if state.downloads_shelf.button_hovered != inside {
+                    state.downloads_shelf.button_hovered = inside;
+                    tx.animated();
+                }
+            }
+        })
+        .on_drag(animated_icon::press_change("downloads-button"))
+        .on_press_tx(|state: &mut AppState, tx| toggle(state, tx));
     if active > 0 {
         let count = if active > 9 {
             "9+".to_owned()
@@ -57,86 +62,462 @@ pub(crate) fn trigger(state: &AppState, theme: &Theme, layer: &mut Vec<El>) -> E
                 .child(text(count).font(type_::LABEL).color(theme.page)),
         );
     }
-    let mut popover = Popover::new("downloads-popover")
-        .trigger(button)
-        .title("Downloads")
-        .placement(
-            if state.horizontal_tabs() {
-                Side::Bottom
-            } else {
-                Side::Top
-            },
-            if state.horizontal_tabs() {
-                Align::End
-            } else {
-                Align::Start
-            },
-        )
-        .open(open)
-        .on_close(|state: &mut AppState| state.downloads_open = false);
-    if open {
-        popover = popover.child(panel(state, theme));
-    }
-    popover.build(state, theme, layer)
+    button
 }
 
-fn panel(state: &AppState, theme: &Theme) -> El {
-    let downloads = state.browser.downloads();
-    if downloads.is_empty() {
-        return col()
-            .key("downloads-empty")
-            .w(theme::DOWNLOADS_WIDTH)
-            .pt(space::S1)
-            .pb(space::S3)
-            .child(
-                text("Files you download appear here.")
-                    .font(type_::BODY)
-                    .color(theme.text_muted)
-                    .wrap(),
-            );
+fn toggle(state: &mut AppState, tx: &mut rune::Tx) {
+    state.downloads_open = !state.downloads_open;
+    if state.downloads_open {
+        state.omnibox.close();
     }
+    tx.animated();
+}
 
-    let mut list = col()
+fn close(state: &mut AppState, tx: &mut rune::Tx) {
+    state.downloads_open = false;
+    tx.focus(super::viewport::focus_key(&state.browser), false);
+}
+
+/// The Downloads panel over the window, or `None` while it is closed.
+pub(crate) fn view(state: &AppState, theme: &Theme, height: f32, reduced: bool) -> Option<El> {
+    if !state.downloads_open {
+        return None;
+    }
+    let downloads = state.browser.downloads();
+    let available =
+        (height - theme::OMNIBOX_TOP_OFFSET - theme::FIELD_PADDING).min(theme::OMNIBOX_MAX_HEIGHT);
+    let list_limit = (available - theme::OMNIBOX_INPUT_HEIGHT - 2.0 * theme::OMNIBOX_PADDING)
+        .min(theme::DOWNLOADS_MAX_HEIGHT);
+    let panel = super::omnibox::surface(state, theme, "downloads-panel", reduced)
+        .modal_tx(true, |state: &mut AppState, tx| close(state, tx))
+        .role("dialog")
+        .label("Downloads")
+        .child(header(state, &downloads, theme))
+        .child(if downloads.is_empty() {
+            empty(state, theme)
+        } else {
+            list(state, &downloads, theme, list_limit, reduced)
+        });
+    Some(super::omnibox::scrim("downloads-scrim", theme, panel))
+}
+
+fn header(state: &AppState, downloads: &[Download], theme: &Theme) -> El {
+    let active = downloads
+        .iter()
+        .filter(|download| download.status.is_active())
+        .count();
+    let summary = match (active, state.browser.private) {
+        (0, true) => Some("Not saved in private windows".to_owned()),
+        (0, false) => None,
+        (1, _) => Some("1 in progress".to_owned()),
+        (count, _) => Some(format!("{count} in progress")),
+    };
+    row()
+        .key("downloads-header")
+        .w_full()
+        .h(theme::OMNIBOX_INPUT_HEIGHT)
+        .pl(theme::ROW_PADDING)
+        .gap(theme::ROW_GAP + 4.0)
+        .center_y()
+        .child(icon(&super::icons::DOWNLOAD, theme::OMNIBOX_SEARCH_ICON).color(theme.icon))
+        .child(
+            text("Downloads")
+                .font(theme::OMNIBOX_INPUT_TEXT)
+                .color(theme.text)
+                .single_line()
+                .grow(1.0),
+        )
+        .children(summary.map(|summary| {
+            text(summary)
+                .key("downloads-summary")
+                .font(type_::LABEL)
+                .color(theme.text_muted)
+                .single_line()
+                .transition(Transition::opacity())
+        }))
+        .child(
+            controls::icon_button(
+                "downloads-close",
+                "Close downloads",
+                &super::icons::CLOSE,
+                theme::DOWNLOAD_ACTION,
+                theme,
+            )
+            .on_press_tx(close),
+        )
+}
+
+fn empty(state: &AppState, theme: &Theme) -> El {
+    let message = if state.browser.private {
+        "Files you download in this private window appear here until it closes."
+    } else {
+        "Files you download appear here."
+    };
+    col()
+        .key("downloads-empty")
+        .w_full()
+        .py(space::S6)
+        .gap(space::S2)
+        .items_center()
+        .transition(Transition::opacity())
+        .child(icon(&super::icons::DOWNLOAD, theme::ICON * 1.5).color(theme.text_muted))
+        .child(
+            text(message)
+                .font(type_::BODY)
+                .color(theme.text_muted)
+                .wrap(),
+        )
+}
+
+/// Running transfers first, then the history, newest first. Private windows keep only their
+/// session's files, so their history reads as this session.
+fn list(state: &AppState, downloads: &[Download], theme: &Theme, limit: f32, reduced: bool) -> El {
+    let (active, finished): (Vec<&Download>, Vec<&Download>) = downloads
+        .iter()
+        .rev()
+        .partition(|download| download.status.is_active());
+    let history = if state.browser.private {
+        "This session"
+    } else {
+        "History"
+    };
+    let mut rows = col().key("downloads-rows").w_full().gap(theme::TAB_GAP);
+    let mut index = 0;
+    for (label, section) in [("In progress", active), (history, finished)] {
+        if section.is_empty() {
+            continue;
+        }
+        rows = rows.child(
+            row()
+                .key(format!("downloads-section-{label}"))
+                .h(theme::OMNIBOX_LABEL_HEIGHT)
+                .pl(theme::ROW_PADDING)
+                .center_y()
+                .transition(enter(reduced))
+                .enter_delay(stagger(index, reduced))
+                .child(text(label).font(type_::LABEL).color(theme.text_muted)),
+        );
+        for download in section {
+            index += 1;
+            rows = rows.child(
+                download_row(state, download, theme, reduced)
+                    .transition(enter(reduced))
+                    .enter_delay(stagger(index, reduced)),
+            );
+        }
+    }
+    col()
         .key("downloads-list")
-        .w(theme::DOWNLOADS_WIDTH)
-        .max_h(theme::DOWNLOADS_MAX_HEIGHT)
-        .gap(space::S1 / 2.0)
-        .pb(space::S1)
+        .w_full()
+        .max_h(limit.max(0.0))
         .scroll(ScrollSpec {
             stick_bottom: false,
-        });
-    for download in downloads.iter().rev() {
-        list = list.child(download_row(download, theme, state.settings.reduce_motion));
-    }
-    list
+        })
+        .role("list")
+        .label("Downloads")
+        .child(rows)
 }
 
-fn download_row(download: &Download, theme: &Theme, reduce_motion: bool) -> El {
+/// Rows rise in one after another, as the omnibox's results do.
+fn enter(reduced: bool) -> Transition {
+    if reduced {
+        Transition::none()
+    } else {
+        Transition::offset(0.0, theme::OMNIBOX_ROW_ENTER_OFFSET).combined(Transition::opacity())
+    }
+}
+
+fn stagger(index: usize, reduced: bool) -> f32 {
+    if reduced {
+        0.0
+    } else {
+        (index as f32 * theme::OMNIBOX_ROW_STAGGER).min(theme::OMNIBOX_ROW_STAGGER_MAX)
+    }
+}
+
+/// What keeps the sidebar's recent-downloads shelf on screen.
+#[derive(Debug, Default)]
+pub(crate) struct Shelf {
+    pub(crate) button_hovered: bool,
+    hovered: bool,
+    /// When the shelf hides after the last transfer finished, on the frame clock.
+    linger_until: Option<f64>,
+}
+
+/// Holds the shelf while transfers run and for a while after the last one ends.
+pub(crate) fn settle_shelf(state: &mut AppState, clock: f64, tx: &mut rune::Tx) -> bool {
+    let shelf = &mut state.downloads_shelf;
+    if state
+        .browser
+        .downloads()
+        .iter()
+        .any(|item| item.status.is_active())
+    {
+        if shelf.linger_until.is_none() {
+            tx.animated();
+        }
+        shelf.linger_until = Some(clock + theme::DOWNLOAD_SHELF_LINGER);
+        tx.wake_after(Duration::from_secs_f64(theme::DOWNLOAD_SHELF_LINGER));
+        return false;
+    }
+    match shelf.linger_until {
+        Some(until) if clock >= until => {
+            shelf.linger_until = None;
+            tx.animated();
+            true
+        }
+        _ => false,
+    }
+}
+
+/// The sidebar's shelf above its bottom controls: running transfers while they last and a little
+/// after, or the latest few while the Downloads button is hovered. Pressing one opens the panel.
+pub(crate) fn strip(state: &AppState, theme: &Theme, reduced: bool) -> Option<El> {
+    let shelf = &state.downloads_shelf;
+    if state.downloads_open
+        || !(shelf.button_hovered || shelf.hovered || shelf.linger_until.is_some())
+    {
+        return None;
+    }
+    let downloads = state.browser.downloads();
+    // Running ones lead, then the most recent, newest first.
+    let mut items: Vec<&Download> = downloads
+        .iter()
+        .rev()
+        .filter(|download| download.status.is_active())
+        .collect();
+    items.extend(
+        downloads
+            .iter()
+            .rev()
+            .filter(|download| !download.status.is_active()),
+    );
+    let more = items.len().saturating_sub(theme::DOWNLOAD_SHELF_ITEMS);
+    let active_more = downloads
+        .iter()
+        .filter(|download| download.status.is_active())
+        .count()
+        .saturating_sub(theme::DOWNLOAD_SHELF_ITEMS);
+    items.truncate(theme::DOWNLOAD_SHELF_ITEMS);
+    if items.is_empty() {
+        return None;
+    }
+    let mut shelf = col()
+        .key("downloads-strip")
+        .w_full()
+        .padding(space::S1)
+        .gap(space::S1 / 2.0)
+        .radius(state.chrome_radius() + space::S1)
+        .continuous_corners()
+        .fill(theme.address_field)
+        .role("list")
+        .label("Recent downloads")
+        .on_hover_change(|state: &mut AppState, inside, tx| {
+            if state.downloads_shelf.hovered != inside {
+                state.downloads_shelf.hovered = inside;
+                tx.animated();
+            }
+        })
+        .transition(if reduced {
+            Transition::none()
+        } else {
+            Transition::offset(0.0, theme::DOWNLOAD_STRIP_ENTER_OFFSET)
+                .combined(Transition::opacity())
+        })
+        .token_motion(if reduced {
+            rune::Spring::NONE
+        } else {
+            theme::OMNIBOX_MOTION
+        });
+    for (index, download) in items.into_iter().enumerate() {
+        shelf = shelf.child(
+            shelf_item(state, download, theme, reduced)
+                .transition(enter(reduced))
+                .enter_delay(stagger(index, reduced)),
+        );
+    }
+    if active_more > 0 || (more > 0 && shelf_hovered(state)) {
+        let label = if active_more > 0 {
+            format!("{active_more} more downloading")
+        } else {
+            "All downloads".to_owned()
+        };
+        shelf = shelf.child(
+            row()
+                .key("downloads-strip-more")
+                .w_full()
+                .px(theme::DOWNLOAD_STRIP_PADDING)
+                .py(space::S1)
+                .radius(state.chrome_radius())
+                .hover(theme.hover)
+                .press(theme.press)
+                .role("button")
+                .focusable(true)
+                .transition(enter(reduced))
+                .on_press_tx(|state: &mut AppState, tx| toggle(state, tx))
+                .child(text(label).font(type_::LABEL).color(theme.text_muted)),
+        );
+    }
+    Some(shelf)
+}
+
+fn shelf_hovered(state: &AppState) -> bool {
+    state.downloads_shelf.button_hovered || state.downloads_shelf.hovered
+}
+
+fn shelf_item(state: &AppState, download: &Download, theme: &Theme, reduced: bool) -> El {
+    let id = download.id;
+    let trailing = match (download.status, progress(download)) {
+        (Status::Paused, _) => Some("Paused".to_owned()),
+        (_, Some(progress)) => Some(format!("{:.0}%", progress * 100.0)),
+        _ => None,
+    };
+    let mut details = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(theme::DOWNLOAD_STRIP_GAP / 2.0)
+        .child(
+            row()
+                .w_full()
+                .gap(theme::DOWNLOAD_STRIP_GAP)
+                .center_y()
+                .child(
+                    text(download.filename.clone())
+                        .font(type_::LABEL)
+                        .color(theme.text)
+                        .single_line()
+                        .truncate()
+                        .grow(1.0)
+                        .min_w(0.0),
+                )
+                .children(trailing.map(|trailing| {
+                    text(trailing)
+                        .font(type_::LABEL)
+                        .color(theme.text_muted)
+                        .single_line()
+                })),
+        );
+    details = if download.status.is_active() {
+        details.child(progress_bar(download, theme, reduced, "downloads-strip"))
+    } else {
+        details.child(
+            text(status_text(download))
+                .font(type_::LABEL)
+                .color(theme.text_muted)
+                .single_line()
+                .truncate(),
+        )
+    };
+    row()
+        .key(format!("downloads-strip-item-{}", id.get()))
+        .w_full()
+        .px(theme::DOWNLOAD_STRIP_PADDING)
+        .py(space::S1)
+        .gap(theme::DOWNLOAD_STRIP_GAP + space::S1)
+        .center_y()
+        .radius(state.chrome_radius())
+        .continuous_corners()
+        .hover(theme.hover)
+        .press(theme.press)
+        .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)
+        .focusable(true)
+        .role("button")
+        .label(format!("{}, {}", download.filename, status_text(download)))
+        .help(if download.status == Status::Completed {
+            "Open file"
+        } else {
+            "Show downloads"
+        })
+        .on_press_tx(move |state: &mut AppState, tx| {
+            let completed = state
+                .browser
+                .downloads()
+                .iter()
+                .any(|item| item.id == id && item.status == Status::Completed);
+            if !(completed && state.browser.open_download(id).is_ok()) {
+                toggle(state, tx);
+            }
+        })
+        .child(file_tile(download, theme))
+        .child(details)
+}
+
+/// A thin track whose fill springs toward the transfer's progress, or sweeps while its size is
+/// unknown.
+fn progress_bar(download: &Download, theme: &Theme, reduced: bool, scope: &str) -> El {
+    let id = download.id.get();
+    let fill = match progress(download) {
+        Some(progress) => el()
+            .key(format!("{scope}-fill-{id}"))
+            .h_full()
+            .w_frac(progress)
+            .radius(theme::DOWNLOAD_PROGRESS_HEIGHT / 2.0)
+            .fill(theme.icon)
+            .token_motion(if reduced {
+                rune::Spring::NONE
+            } else {
+                theme::DOWNLOAD_PROGRESS_MOTION
+            }),
+        None => {
+            let fill = el()
+                .key(format!("{scope}-indeterminate-{id}"))
+                .h_full()
+                .w_frac(0.25)
+                .radius(theme::DOWNLOAD_PROGRESS_HEIGHT / 2.0)
+                .fill(theme.icon);
+            if reduced || download.status == Status::Paused {
+                fill
+            } else {
+                fill.looping(LoopSpec::slide(
+                    theme::DOWNLOAD_INDETERMINATE_PERIOD,
+                    [-1.0, 0.0],
+                    [4.0, 0.0],
+                ))
+            }
+        }
+    };
+    el().key(format!("{scope}-progress-{id}"))
+        .w_full()
+        .h(theme::DOWNLOAD_PROGRESS_HEIGHT)
+        .clip_soft(0.0)
+        .radius(theme::DOWNLOAD_PROGRESS_HEIGHT / 2.0)
+        .fill(theme.overlay_border)
+        .child(fill)
+}
+
+/// A rounded tile naming the file's type by its extension.
+fn file_tile(download: &Download, theme: &Theme) -> El {
     let extension = download
         .filename
         .rsplit_once('.')
         .map(|(_, extension)| extension.chars().take(4).collect::<String>().to_uppercase())
         .filter(|extension| !extension.is_empty())
         .unwrap_or_else(|| "FILE".to_owned());
-    let file_icon = col()
+    col()
         .key(format!("download-icon-{}", download.id.get()))
         .size(theme::DOWNLOAD_TILE, theme::DOWNLOAD_TILE)
         .center()
         .radius(theme::MENU_ITEM_RADIUS)
+        .continuous_corners()
         .fill(theme.address_field)
-        .child(text(extension).font(type_::LABEL).color(theme.text_muted));
+        .child(text(extension).font(type_::LABEL).color(theme.text_muted))
+}
 
-    let name = text(download.filename.clone())
-        .font(type_::BODY)
-        .color(theme.text)
-        .single_line()
-        .truncate();
-    let details = col()
+fn download_row(state: &AppState, download: &Download, theme: &Theme, reduced: bool) -> El {
+    let file_icon = file_tile(download, theme);
+
+    let mut details = col()
         .key(format!("download-details-{}", download.id.get()))
         .grow(1.0)
         .min_w(0.0)
         .gap(space::S1 / 2.0)
-        .child(name)
+        .child(
+            text(download.filename.clone())
+                .font(type_::BODY)
+                .color(theme.text)
+                .single_line()
+                .truncate(),
+        )
         .child(
             text(status_text(download))
                 .font(type_::LABEL)
@@ -144,35 +525,29 @@ fn download_row(download: &Download, theme: &Theme, reduce_motion: bool) -> El {
                 .single_line()
                 .truncate(),
         );
-    let details = if download.status.is_active() {
-        let fill = if let Some(progress) = progress(download) {
-            el().h_full().w_frac(progress).radius(2.0).fill(theme.icon)
-        } else {
-            let fill = el()
-                .key(format!("download-indeterminate-{}", download.id.get()))
-                .h_full()
-                .w_frac(0.25)
-                .radius(2.0)
-                .fill(theme.icon);
-            if reduce_motion || download.status == Status::Paused {
-                fill
-            } else {
-                fill.looping(LoopSpec::slide(1.2, [-1.0, 0.0], [4.0, 0.0]))
-            }
-        };
-        details.child(
-            el().key(format!("download-progress-{}", download.id.get()))
-                .w_full()
-                .h(3.0)
-                .clip_soft(0.0)
-                .radius(2.0)
-                .fill(theme.address_field)
-                .child(fill),
-        )
-    } else {
-        details
-    };
+    if download.status.is_active() {
+        details = details.child(progress_bar(download, theme, reduced, "download"));
+    }
 
+    row()
+        .key(format!("download-row-{}", download.id.get()))
+        .w_full()
+        .min_h(theme::DOWNLOAD_ROW_HEIGHT)
+        .px(theme::ROW_PADDING)
+        .py(space::S1)
+        .gap(theme::ROW_GAP + 4.0)
+        .center_y()
+        .radius(state.chrome_radius())
+        .continuous_corners()
+        .hover(theme.hover)
+        .role("listitem")
+        .label(format!("{}, {}", download.filename, status_text(download)))
+        .child(file_icon)
+        .child(details)
+        .child(actions(download, theme))
+}
+
+fn actions(download: &Download, theme: &Theme) -> El {
     let mut actions = row()
         .key(format!("download-actions-{}", download.id.get()))
         .gap(2.0);
@@ -236,16 +611,7 @@ fn download_row(download: &Download, theme: &Theme, reduce_motion: bool) -> El {
         _ => {}
     }
 
-    row()
-        .key(format!("download-row-{}", download.id.get()))
-        .w_full()
-        .min_h(theme::DOWNLOAD_ROW_HEIGHT)
-        .gap(theme::MENU_ICON_GAP + space::S1)
-        .center_y()
-        .py(space::S1)
-        .child(file_icon)
-        .child(details)
-        .child(actions)
+    actions
 }
 
 fn action_button(
@@ -296,15 +662,15 @@ fn status_text(download: &Download) -> String {
             ),
             None => format!("{} downloaded", format_bytes(download.bytes_downloaded)),
         },
-        Status::Completed => download
-            .error
-            .clone()
-            .unwrap_or_else(|| "Completed".to_owned()),
+        Status::Completed => match &download.error {
+            Some(error) => error.clone(),
+            None => finished(download, &format_bytes(download.bytes_downloaded)),
+        },
         Status::Failed => format!(
             "Failed · {}",
             download.error.as_deref().unwrap_or("unknown error")
         ),
-        Status::Cancelled => "Cancelled".to_owned(),
+        Status::Cancelled => finished(download, "Cancelled"),
         Status::Paused => match download.total_bytes {
             Some(total) => format!(
                 "Paused · {} of {}",
@@ -314,6 +680,27 @@ fn status_text(download: &Download) -> String {
             None => format!("Paused · {}", format_bytes(download.bytes_downloaded)),
         },
         _ => "Download status unavailable".to_owned(),
+    }
+}
+
+/// `lead` followed by how long ago the download started, once it is history.
+fn finished(download: &Download, lead: &str) -> String {
+    match SystemTime::now().duration_since(download.started_at) {
+        Ok(elapsed) => format!("{lead} · {}", ago(elapsed)),
+        Err(_) => lead.to_owned(),
+    }
+}
+
+fn ago(elapsed: Duration) -> String {
+    const MINUTE: u64 = 60;
+    const HOUR: u64 = 60 * MINUTE;
+    const DAY: u64 = 24 * HOUR;
+    match elapsed.as_secs() {
+        seconds if seconds < MINUTE => "Just now".to_owned(),
+        seconds if seconds < HOUR => format!("{} min ago", seconds / MINUTE),
+        seconds if seconds < DAY => format!("{} h ago", seconds / HOUR),
+        seconds if seconds < 2 * DAY => "Yesterday".to_owned(),
+        seconds => format!("{} days ago", seconds / DAY),
     }
 }
 
@@ -337,5 +724,20 @@ fn format_bytes(bytes: u64) -> String {
         format!("{bytes} B")
     } else {
         format!("{amount:.1} {}", UNITS[unit])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ago;
+    use std::time::Duration;
+
+    #[test]
+    fn elapsed_time_reads_naturally() {
+        assert_eq!(ago(Duration::from_secs(5)), "Just now");
+        assert_eq!(ago(Duration::from_secs(5 * 60)), "5 min ago");
+        assert_eq!(ago(Duration::from_secs(3 * 3600)), "3 h ago");
+        assert_eq!(ago(Duration::from_secs(30 * 3600)), "Yesterday");
+        assert_eq!(ago(Duration::from_secs(5 * 86_400)), "5 days ago");
     }
 }

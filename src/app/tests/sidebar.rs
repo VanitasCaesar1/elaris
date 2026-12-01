@@ -813,3 +813,27 @@ fn the_gap_beside_the_page_matches_the_gap_below_it() {
         );
     }
 }
+
+#[test]
+fn downloads_open_in_the_omnibox_panel_and_give_way_to_it() {
+    let mut runtime = rune::Runtime::new(
+        AppState::new(Some("one.example")),
+        crate::ui::view,
+        (960.0, 640.0),
+        rune::Env::new(false, 1.0),
+    );
+    runtime.frame(0.0);
+    assert!(element_rect(&runtime, "downloads-panel").is_none());
+    assert!(element_rect(&runtime, "downloads-strip").is_none());
+
+    runtime.update(|state, _| state.downloads_open = true);
+    runtime.frame(1.0);
+    assert!(element_rect(&runtime, "downloads-panel").is_some());
+    assert!(element_rect(&runtime, "downloads-empty").is_some());
+
+    runtime.update(|state, _| state.open_omnibox(crate::omnibox::Mode::New));
+    runtime.frame(2.0);
+    assert!(!runtime.state.downloads_open);
+    assert!(element_rect(&runtime, "downloads-panel").is_none());
+    assert!(element_rect(&runtime, "omnibox-panel").is_some());
+}

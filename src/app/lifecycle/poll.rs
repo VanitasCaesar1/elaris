@@ -84,6 +84,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         state.downloads_open = true;
     }
     announce_downloads(state, &mut polled, tx);
+    let shelf_settled = crate::ui::settle_downloads_shelf(state, clock, tx);
     state.poll_tab_close(&polled, tx);
     crate::ui::form_picker::poll(state, &mut polled, tx);
     let peek_changed = update_peek(state, previous_peek, clock, tx);
@@ -149,6 +150,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         || polled.changed
         || guards_changed
         || peek_changed
+        || shelf_settled
         || preview_changed
         || history_changed
         || history_page_changed

@@ -403,12 +403,13 @@ fn body(state: &AppState, theme: &Theme, overlays: &mut Vec<El>, reduced_motion:
         );
     }
     body.child(tabs::view(state, theme, overlays, reduced_motion))
+        .children(super::downloads::strip(state, theme, reduced_motion))
         .child(
             rune::row()
                 .key("sidebar-bottom-controls")
                 .w_full()
                 .center_y()
-                .child(super::downloads::trigger(state, theme, overlays))
+                .child(super::downloads::trigger(state, theme))
                 .child(super::bookmarks::sidebar_button(state, theme, overlays))
                 .child(el().grow(1.0))
                 .child(

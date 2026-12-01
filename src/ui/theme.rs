@@ -422,12 +422,23 @@ pub(crate) const BOOKMARK_EDITOR_WIDTH: f32 = 290.0;
 pub(crate) const BOOKMARK_EDITOR_FIELD_HEIGHT: f32 = 30.0;
 pub(crate) const BOOKMARK_EDITOR_BODY_TOP_PADDING: f32 = space::S2;
 pub(crate) const BOOKMARK_EDITOR_BODY_BOTTOM_PADDING: f32 = space::S2;
-/// The downloads popover: its width, the tallest its list grows before scrolling, and each row.
-pub(crate) const DOWNLOADS_WIDTH: f32 = 300.0;
-pub(crate) const DOWNLOADS_MAX_HEIGHT: f32 = 360.0;
-pub(crate) const DOWNLOAD_ROW_HEIGHT: f32 = 48.0;
+/// The downloads panel, which shares the omnibox's surface: its tallest list, each row and the
+/// pieces in it, and how progress moves.
+pub(crate) const DOWNLOADS_MAX_HEIGHT: f32 = 460.0;
+pub(crate) const DOWNLOAD_ROW_HEIGHT: f32 = 52.0;
 pub(crate) const DOWNLOAD_TILE: f32 = 32.0;
-pub(crate) const DOWNLOAD_ACTION: f32 = 24.0;
+pub(crate) const DOWNLOAD_ACTION: f32 = 26.0;
+pub(crate) const DOWNLOAD_PROGRESS_HEIGHT: f32 = 3.0;
+pub(crate) const DOWNLOAD_PROGRESS_MOTION: Spring = Spring::new(0.4, 0.0);
+/// Seconds for the indeterminate bar to sweep across once.
+pub(crate) const DOWNLOAD_INDETERMINATE_PERIOD: f64 = 1.2;
+/// The sidebar strip that shows a running download while the panel is closed.
+pub(crate) const DOWNLOAD_STRIP_PADDING: f32 = space::S2;
+pub(crate) const DOWNLOAD_STRIP_GAP: f32 = space::S1;
+pub(crate) const DOWNLOAD_STRIP_ENTER_OFFSET: f32 = 8.0;
+/// How long the shelf stays after the last transfer finishes, and how many items it shows.
+pub(crate) const DOWNLOAD_SHELF_LINGER: f64 = 30.0;
+pub(crate) const DOWNLOAD_SHELF_ITEMS: usize = 2;
 /// The least room between a menu row's label and the shortcut at its trailing edge.
 pub(crate) const MENU_SHORTCUT_GAP: f32 = space::S6;
 /// How far each level of the bookmarks page's folder tree sits in.

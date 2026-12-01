@@ -34,6 +34,7 @@ pub(crate) mod theme;
 pub(crate) mod viewport;
 pub(crate) use viewport::menu::PageMenuState;
 
+pub(crate) use downloads::{Shelf as DownloadsShelf, settle_shelf as settle_downloads_shelf};
 pub(crate) use sidebar::drag::{
     DragVisual, MoveResult as TabDragMoveResult, TabDragState, TabDropTarget,
 };
@@ -177,6 +178,14 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
             )
         {
             window = window.child(omnibox::mirrored(state, overlay, &mut overlays[menus..]));
+        } else if let Some(overlay) = downloads::view(
+            state,
+            &theme,
+            cx.layout_size("window")
+                .map_or(WINDOW_MIN_SIZE.1, |size| size[1]),
+            reduced_motion,
+        ) {
+            window = window.child(omnibox::mirrored(state, overlay, &mut []));
         }
     }
     overlays.extend(tab_preview::view(state, cx, &theme, reduced_motion));

@@ -76,6 +76,7 @@ impl super::AppState {
         }
         self.dismiss_find();
         self.page_menu = Default::default();
+        self.downloads_open = false;
         self.omnibox.mode = mode;
         let use_active_url = mode == omnibox::Mode::Current;
         let query = if use_active_url {

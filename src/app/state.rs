@@ -81,8 +81,10 @@ pub(crate) struct AppState {
     /// Why the last submitted query could not be opened, until the next is.
     pub(crate) address_error: Option<String>,
     pub(crate) browser: Browser,
-    /// Whether the downloads popover is open.
+    /// Whether the downloads panel is open.
     pub(crate) downloads_open: bool,
+    /// The sidebar's recent-downloads shelf: what holds it on screen.
+    pub(crate) downloads_shelf: crate::ui::DownloadsShelf,
     /// Whether the site controls popover is mounted.
     pub(crate) site_permissions_open: bool,
     /// Bounds of the site controls button: in window points for the Rune popover, in global

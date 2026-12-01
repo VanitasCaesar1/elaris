@@ -156,6 +156,7 @@ impl AppState {
             address_error: None,
             browser: Browser::default(),
             downloads_open: false,
+            downloads_shelf: Default::default(),
             site_permissions_open: false,
             site_controls_anchor: None,
             #[cfg(elaris_ui = "macos")]
