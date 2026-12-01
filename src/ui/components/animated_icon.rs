@@ -226,7 +226,7 @@ fn download_glyph(
     let motion = if reduced {
         Spring::NONE
     } else {
-        Spring::new(0.2, 0.3)
+        Spring::new(0.35, 0.3)
     };
     let tray = el()
         .key(format!("{key}-tray"))
