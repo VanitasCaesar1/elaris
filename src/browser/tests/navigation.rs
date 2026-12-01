@@ -3,30 +3,92 @@
 use super::*;
 use crate::engine::{TabUpdate, Update};
 
+fn zoom_commands(fake: &FakeEngine) -> Vec<Command> {
+    sent(fake)
+        .into_iter()
+        .filter(|command| matches!(command, Command::View(_, ViewCommand::SetZoom(_))))
+        .collect()
+}
+
+fn commit_zoom_test_page(browser: &mut Browser, fake: &FakeEngine, id: TabId, url: &str) {
+    fake.updates
+        .send(Update::Tab(id, TabUpdate::NavigationCommitted(url.into())))
+        .unwrap();
+    browser.poll();
+}
+
 #[test]
-fn zoom_overrides_are_local_and_reset_to_the_current_default() {
+fn site_zoom_follows_committed_navigation_and_resets_to_the_default() {
     let (mut browser, fake) = ready();
     let first = browser.open_tab("example.com").unwrap();
-    let second = browser.open_tab("example.org").unwrap();
-    sent(&fake);
-
-    browser.change_zoom(first, 10);
-    browser.set_default_zoom(125);
-    browser.change_zoom(first, 0);
-    browser.reload_bypassing_cache(second);
-    browser.traverse_to_step(first, 3);
+    let second = browser.open_tab("example.com/other").unwrap();
+    let different = browser.open_tab("example.org").unwrap();
+    commit_zoom_test_page(&mut browser, &fake, first, "https://example.com/");
+    commit_zoom_test_page(&mut browser, &fake, second, "https://example.com/other");
+    commit_zoom_test_page(&mut browser, &fake, different, "https://example.org/");
+    zoom_commands(&fake);
 
     assert_eq!(
-        sent(&fake),
+        browser.change_zoom(first, 10),
+        Some(("https://example.com".into(), Some(110)))
+    );
+    assert_eq!(
+        zoom_commands(&fake),
         [
             view(first, ViewCommand::SetZoom(110)),
-            view(second, ViewCommand::SetZoom(125)),
-            view(first, ViewCommand::SetZoom(125)),
-            view(second, ViewCommand::ReloadBypassingCache),
-            view(first, ViewCommand::TraverseToStep(3)),
+            view(second, ViewCommand::SetZoom(110)),
         ]
     );
+    let saved = browser.site_zoom.clone();
+    browser.set_zoom_preferences(125, &saved);
+    assert_eq!(zoom_commands(&fake), [view(different, ViewCommand::SetZoom(125))]);
+
+    fake.updates
+        .send(Update::Tab(
+            second,
+            TabUpdate::Navigation("https://example.org/new".into()),
+        ))
+        .unwrap();
+    browser.poll();
+    assert_eq!(browser.page_zoom(browser.tab(second).unwrap()), 110);
+    commit_zoom_test_page(&mut browser, &fake, second, "https://example.org/new");
+    assert_eq!(zoom_commands(&fake), [view(second, ViewCommand::SetZoom(125))]);
+
+    assert_eq!(
+        browser.change_zoom(first, 0),
+        Some(("https://example.com".into(), None))
+    );
+    assert_eq!(zoom_commands(&fake), [view(first, ViewCommand::SetZoom(125))]);
     assert_eq!(browser.page_zoom(browser.tab(first).unwrap()), 125);
+}
+
+#[test]
+fn new_views_apply_saved_zoom_and_private_windows_use_temporary_overrides() {
+    let saved = [("https://example.com".into(), 130)].into();
+    let (mut browser, fake) = ready();
+    browser.set_zoom_preferences(100, &saved);
+    let id = browser.open_tab("example.com").unwrap();
+    zoom_commands(&fake);
+    commit_zoom_test_page(&mut browser, &fake, id, "https://example.com/path");
+    assert_eq!(zoom_commands(&fake), [view(id, ViewCommand::SetZoom(130))]);
+
+    let (mut private, private_engine) = ready();
+    private.set_zoom_preferences(100, &saved);
+    private.enter_private_mode();
+    let private_id = private.open_tab("example.com").unwrap();
+    zoom_commands(&private_engine);
+    commit_zoom_test_page(&mut private, &private_engine, private_id, "https://example.com/");
+    assert!(zoom_commands(&private_engine).is_empty());
+    assert_eq!(private.change_zoom(private_id, 10), None);
+    assert_eq!(
+        zoom_commands(&private_engine),
+        [view(private_id, ViewCommand::SetZoom(110))]
+    );
+    private.set_zoom_preferences(125, &saved);
+    assert_eq!(private.page_zoom(private.tab(private_id).unwrap()), 110);
+    assert_eq!(browser.page_zoom(browser.tab(id).unwrap()), 130);
+    assert_eq!(private.change_zoom(private_id, 0), None);
+    assert_eq!(private.page_zoom(private.tab(private_id).unwrap()), 125);
 }
 
 #[test]

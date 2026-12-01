@@ -210,6 +210,7 @@ impl Browser {
         }
         tab.section = section;
         destination.tabs.insert(insertion, tab);
+        destination.apply_committed_zoom(id);
         destination.bump_tabs_revision();
         destination.activate_tab(id);
         Ok(())
