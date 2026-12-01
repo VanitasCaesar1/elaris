@@ -25,6 +25,7 @@ from .common import (
     run_step,
     vcpkg_triplet,
 )
+from .version import sync_workspace_lockfile
 
 # Build directories that may hold the compiled bridge, most preferred first.
 BRIDGE_LIB_DIRS = (CPP_BUILD_DIR / "lib", ROOT / "build" / "ladybird-integrated" / "lib")
@@ -148,6 +149,7 @@ def setup(args: argparse.Namespace) -> None:
 
 
 def build(args: argparse.Namespace) -> None:
+    sync_workspace_lockfile()
     os.environ.setdefault("ELARIS_CHANNEL", _default_channel(_profile(args)))
     release = ["--release"] if _profile(args) == "release" else []
     cargo_jobs = ["--jobs", args.jobs] if args.jobs else []
@@ -318,6 +320,7 @@ def bundle(args: argparse.Namespace) -> None:
 
 
 def launch(args: argparse.Namespace) -> None:
+    sync_workspace_lockfile()
     profile = _profile(args)
     os.environ.setdefault("ELARIS_CHANNEL", _default_channel(profile))
     release = ["--release"] if profile == "release" else []
@@ -524,6 +527,7 @@ def hot_reload(args: argparse.Namespace) -> None:
 
 
 def check(_args: argparse.Namespace) -> None:
+    sync_workspace_lockfile()
     steps = (
         ("Formatting", "cargo", "+stable", "fmt", "--check"),
         ("Type checking", "cargo", "+stable", "check", "--locked"),

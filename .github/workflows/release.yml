@@ -99,6 +99,8 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      - name: Refresh workspace lockfile version
+        run: cargo update --workspace
       - name: Install Linux system libraries
         run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev
       - name: Check formatting, Clippy and tests

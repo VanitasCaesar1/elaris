@@ -54,6 +54,8 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      - name: Refresh workspace lockfile version
+        run: cargo update --workspace
       - name: Check formatting
         run: cargo fmt -- --check
       - name: Check C++ formatting
