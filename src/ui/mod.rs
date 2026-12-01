@@ -20,6 +20,7 @@ mod page_dialog;
 pub(crate) mod passport;
 pub(crate) mod peek;
 pub(crate) mod permission_prompt;
+mod shortcuts_panel;
 mod sidebar;
 mod tab_preview;
 mod toast;
@@ -37,6 +38,7 @@ pub(crate) use viewport::menu::PageMenuState;
 pub(crate) use downloads::{
     Shelf as DownloadsShelf, settle_shelf as settle_downloads_shelf, toggle as toggle_downloads,
 };
+pub(crate) use shortcuts_panel::toggle as toggle_shortcut_cheatsheet;
 pub(crate) use sidebar::drag::{
     DragVisual, MoveResult as TabDragMoveResult, TabDragState, TabDropTarget,
 };
@@ -180,6 +182,10 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
             )
         {
             window = window.child(omnibox::mirrored(state, overlay, &mut overlays[menus..]));
+        } else if let Some(overlay) =
+            shortcuts_panel::view(state, &theme, window_size[1], reduced_motion)
+        {
+            window = window.child(omnibox::mirrored(state, overlay, &mut []));
         } else if let Some(overlay) = downloads::view(
             state,
             &theme,

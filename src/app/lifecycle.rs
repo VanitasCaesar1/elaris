@@ -200,6 +200,21 @@ pub(crate) fn omnibox_input_key(state: &mut AppState, event: &KeyEvent, tx: &mut
             }
             true
         }
+        Key::Backspace | Key::Delete if state.omnibox.query().trim().is_empty() => {
+            let Some(crate::omnibox::Suggestion {
+                section: crate::omnibox::Section::Recent,
+                action: crate::omnibox::Action::VisitRecent(url),
+                ..
+            }) = state.suggestions().get(state.omnibox.selected).cloned()
+            else {
+                return false;
+            };
+            state.remove_history_address(url);
+            state.suggestion_cache.borrow_mut().take();
+            state.omnibox.move_selection(state.suggestions().len(), 0);
+            tx.animated();
+            true
+        }
         _ => false,
     }
 }

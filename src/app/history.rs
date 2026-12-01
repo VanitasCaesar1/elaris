@@ -60,6 +60,16 @@ impl HistoryPage {
 }
 
 impl AppState {
+    /// Removes one address from history, including when the request comes from the omnibox.
+    pub(crate) fn remove_history_address(&mut self, url: String) {
+        if let Some(storage) = &self.storage {
+            self.history_page.writing = storage
+                .history()
+                .mutate(self.window_id, HistoryMutation::Remove(vec![url]))
+                .is_ok();
+        }
+    }
+
     pub(super) fn active_history_tab(&self) -> Option<TabId> {
         let tab = self.browser.active_tab()?;
         (tab.internal == Some(InternalRoute::Page(InternalPage::History))).then(|| tab.id())

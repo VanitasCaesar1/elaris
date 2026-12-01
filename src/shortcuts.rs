@@ -49,6 +49,8 @@ pub(crate) enum Shortcut {
     OpenHistory,
     /// Show or hide the Downloads panel.
     OpenDownloads,
+    /// Show the keyboard shortcut cheatsheet.
+    OpenShortcutCheatsheet,
     /// Bookmark the active page, or edit its bookmark.
     BookmarkPage,
     /// Save every web page in the window to a new bookmark folder.
@@ -117,6 +119,10 @@ const DEFAULTS: &[Binding] = &[
     bind(Shortcut::ToggleSidebar, 's', false),
     bind(Shortcut::OpenHistory, HISTORY_KEY, false),
     bind(Shortcut::OpenDownloads, 'j', DOWNLOADS_SHIFT),
+    Binding {
+        shortcut: Shortcut::OpenShortcutCheatsheet,
+        chord: Chord::new('/', true, false),
+    },
     bind(Shortcut::OpenSettings, ',', false),
     bind(Shortcut::BookmarkPage, 'd', false),
     bind(Shortcut::BookmarkAllTabs, 'd', true),
@@ -220,6 +226,7 @@ const GROUPS: &[(&str, &[(Shortcut, &str)])] = &[
         &[
             (Shortcut::OpenSettings, "Settings"),
             (Shortcut::OpenTaskManager, "Task manager"),
+            (Shortcut::OpenShortcutCheatsheet, "Keyboard shortcuts"),
         ],
     ),
 ];
@@ -260,6 +267,7 @@ const NAMES: &[(Shortcut, &str)] = &[
     (Shortcut::Back, "back"),
     (Shortcut::Forward, "forward"),
     (Shortcut::OpenTaskManager, "open_task_manager"),
+    (Shortcut::OpenShortcutCheatsheet, "open_shortcut_cheatsheet"),
 ];
 
 /// The keymap in use, shared by every window like the menu bar. `None` until the configuration
@@ -583,6 +591,7 @@ pub(crate) fn dispatch(state: &mut AppState, shortcut: Shortcut, tx: &mut Tx) {
         Shortcut::OpenHistory => app::open_history(state, tx),
         Shortcut::OpenDownloads if !state.is_mini() => ui::toggle_downloads(state, tx),
         Shortcut::OpenDownloads => {}
+        Shortcut::OpenShortcutCheatsheet => ui::toggle_shortcut_cheatsheet(state, tx),
         Shortcut::BookmarkPage => state.bookmark_active_tab_with_toast(tx),
         Shortcut::BookmarkAllTabs => state.bookmark_all_tabs(tx),
         Shortcut::OpenBookmarks => app::open_bookmarks(state, tx),

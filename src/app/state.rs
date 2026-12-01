@@ -83,6 +83,10 @@ pub(crate) struct AppState {
     pub(crate) browser: Browser,
     /// Whether the downloads panel is open.
     pub(crate) downloads_open: bool,
+    /// Whether the keyboard shortcut cheatsheet is open.
+    pub(crate) shortcut_cheatsheet_open: bool,
+    /// Selected action in the shortcut cheatsheet.
+    pub(crate) shortcut_cheatsheet_selected: usize,
     /// The sidebar's recent-downloads shelf: what holds it on screen.
     pub(crate) downloads_shelf: crate::ui::DownloadsShelf,
     /// Whether the site controls popover is mounted.
