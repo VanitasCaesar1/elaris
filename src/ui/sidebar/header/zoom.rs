@@ -20,7 +20,7 @@ pub(crate) fn settle_zoom_chip(state: &mut AppState, clock: f64) -> bool {
 }
 
 /// The page-zoom chip with its menu. It shows for a moment after the active page's zoom changes,
-/// and stays while its menu is open.
+/// and stays while its menu is open or the page has an explicit zoom override.
 pub(in crate::ui) fn zoom_indicator(
     state: &AppState,
     theme: &Theme,
@@ -32,7 +32,7 @@ pub(in crate::ui) fn zoom_indicator(
         .filter(|tab| !tab.is_internal())?;
     let id = tab.id();
     let flashing = state.zoom_chip.is_some_and(|(shown, _)| shown == id);
-    if !flashing && state.zoom_menu != Some(id) {
+    if !flashing && state.zoom_menu != Some(id) && tab.zoom_override.is_none() {
         return None;
     }
     let caption = format!("{}%", state.browser.page_zoom(tab));
@@ -72,7 +72,7 @@ pub(in crate::ui) fn zoom_indicator(
         menu = menu.item(MenuItem::new(label).on_select(move |state: &mut AppState| {
             state.zoom_menu = None;
             if state.browser.active_tab().is_some_and(|tab| tab.id() == id) {
-                state.browser.change_zoom(id, delta);
+                state.change_page_zoom(id, delta);
             }
         }));
     }

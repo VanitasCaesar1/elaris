@@ -115,7 +115,7 @@ fn write_site_setting(
 
 /// Updates one known setting while preserving unrelated keys, comments and formatting.
 pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> {
-    let document = match fs::read_to_string(path) {
+    let mut document = match fs::read_to_string(path) {
         Ok(contents) => contents
             .parse::<DocumentMut>()
             .map_err(|error| format!("cannot update malformed TOML: {error}"))?,
@@ -124,6 +124,31 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
             .map_err(|error| format!("cannot parse built-in configuration: {error}"))?,
         Err(error) => return Err(format!("cannot read configuration: {error}")),
     };
+    if let SettingsChange::SiteZoom(origin, zoom) = change {
+        if PermissionStore::origin(origin).as_deref() != Some(origin.as_str())
+            || zoom.is_some_and(|zoom| !(30..=500).contains(&zoom))
+        {
+            return Err("invalid site zoom entry".to_owned());
+        }
+        if let Some(zoom) = zoom {
+            return put(
+                path,
+                document,
+                "site_zoom",
+                origin,
+                Value::from(i64::from(*zoom)),
+            );
+        }
+        let Some(item) = document.get_mut("site_zoom") else {
+            return Ok(());
+        };
+        let table = item
+            .as_table_mut()
+            .ok_or_else(|| "[site_zoom] must be a TOML table".to_owned())?;
+        table.remove(origin);
+        return write_atomic(path, document.to_string().as_bytes())
+            .map_err(|error| format!("cannot save site zoom: {error}"));
+    }
     if let SettingsChange::SearchEngines(engines) = change {
         return write_search_engines(path, document, engines);
     }
@@ -143,6 +168,7 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
     let (section, key, value) = match change {
         SettingsChange::KeepAwakeSites(_)
         | SettingsChange::SearchEngines(_)
+        | SettingsChange::SiteZoom(..)
         | SettingsChange::KeyBindings(_) => unreachable!("lists and tables are saved above"),
         SettingsChange::PageZoom(value) => ("pages", "zoom", value.to_string()),
         SettingsChange::Autoplay(value) => ("pages", "autoplay", value.key().to_owned()),

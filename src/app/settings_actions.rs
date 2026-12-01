@@ -497,10 +497,24 @@ impl super::AppState {
     }
 
     pub(crate) fn set_page_zoom(&mut self, zoom: u16) {
+        self.sync_shared_settings();
         if self.settings.page_zoom != zoom {
             self.settings.page_zoom = zoom;
-            self.browser.set_default_zoom(zoom);
+            self.browser
+                .set_zoom_preferences(zoom, &self.settings.site_zoom);
             self.save_setting(SettingsChange::PageZoom(zoom));
+        }
+    }
+
+    pub(crate) fn change_page_zoom(&mut self, id: TabId, delta: i16) {
+        self.sync_shared_settings();
+        if let Some((origin, zoom)) = self.browser.change_zoom(id, delta) {
+            if let Some(zoom) = zoom {
+                self.settings.site_zoom.insert(origin.clone(), zoom);
+            } else {
+                self.settings.site_zoom.remove(&origin);
+            }
+            self.save_setting(SettingsChange::SiteZoom(origin, zoom));
         }
     }
 
@@ -682,7 +696,8 @@ impl super::AppState {
         if dock_tag_changed {
             crate::platform::macos::dock_tag::set_enabled(self.settings.show_dock_tag);
         }
-        self.browser.set_default_zoom(self.settings.page_zoom);
+        self.browser
+            .set_zoom_preferences(self.settings.page_zoom, &self.settings.site_zoom);
         self.browser.split_view_limit = self.settings.split_view_limit;
         super::publish_settings(&self.settings);
         self.sync_engine_permissions(&load.permissions);

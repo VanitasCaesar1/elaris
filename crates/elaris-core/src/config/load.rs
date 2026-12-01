@@ -250,6 +250,24 @@ pub fn parse(contents: &str) -> Result<ConfigLoad, String> {
             ));
         }
     }
+    if let Some(item) = document.get("site_zoom") {
+        if let Some(table) = item.as_table() {
+            for (origin, value) in table.iter() {
+                match (PermissionStore::origin(origin), value.as_integer()) {
+                    (Some(canonical), Some(value))
+                        if canonical == origin && (30..=500).contains(&value) =>
+                    {
+                        settings.site_zoom.insert(canonical, value as u16);
+                    }
+                    _ => issues.push(format!(
+                        "Invalid [site_zoom] entry {origin:?}; expected a canonical HTTP(S) origin and a percentage from 30 to 500"
+                    )),
+                }
+            }
+        } else {
+            issues.push("[site_zoom] must be a TOML table".to_owned());
+        }
+    }
     if let Some(value) = string_value(&document, "pages", "autoplay", &mut issues) {
         settings.autoplay = AutoplayPolicy::from_key(&value).unwrap_or_else(|| {
             issues.push(format!(

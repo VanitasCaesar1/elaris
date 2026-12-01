@@ -144,6 +144,7 @@ impl Browser {
             self.promoted_visit = Some((id, page.committed_url.clone(), page.title.clone()));
         }
         self.tabs.push(page);
+        self.apply_committed_zoom(id);
         self.bump_tabs_revision();
         match destination {
             Destination::Tab => self.exit_split(Some(id)),
