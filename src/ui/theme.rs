@@ -403,6 +403,8 @@ pub(crate) const TOOLBAR_ADDRESS_MIN: f32 = 160.0;
 pub(crate) const HORIZONTAL_TAB_HEIGHT: f32 = ROW_HEIGHT - 8.0;
 pub(crate) const HORIZONTAL_TAB_RADIUS: f32 = radius::MD;
 pub(crate) const HORIZONTAL_FIELD_RADIUS: f32 = radius::MD;
+/// The toolbar address bar's suggestions: the field's corner, concentric around the rows inside.
+pub(crate) const ADDRESS_SUGGESTIONS_RADIUS: f32 = HORIZONTAL_FIELD_RADIUS + OMNIBOX_PADDING;
 pub(crate) const HORIZONTAL_COMPACT_TAB: f32 = HORIZONTAL_TAB_HEIGHT;
 pub(crate) const HORIZONTAL_TAB_MIN: f32 = 120.0;
 pub(crate) const HORIZONTAL_TAB_MAX: f32 = 200.0;

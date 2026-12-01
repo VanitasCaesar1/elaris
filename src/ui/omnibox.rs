@@ -336,7 +336,7 @@ pub(in crate::ui) fn address_bar(
                     .absolute(x, top)
                     .w(width)
                     .padding(theme::OMNIBOX_PADDING)
-                    .radius(state.chrome_radius() + theme::OMNIBOX_PADDING)
+                    .radius(theme::ADDRESS_SUGGESTIONS_RADIUS)
                     .continuous_corners()
                     .fill(theme.overlay_panel)
                     // Not mirrored over the window yet: Rune's blur frosts the interface under
