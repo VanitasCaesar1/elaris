@@ -9,11 +9,11 @@ pub(crate) trait Frosted {
     /// otherwise the element keeps its own fill.
     fn frosted(self, on: bool, tint: Color, sigma: f32) -> Self;
 
-    /// With `on`, backs the element with Liquid Glass. The native glass sits under Rune's layer,
-    /// where it refracts the page's native surface, and the in-window blur replaces whatever Rune
-    /// drew under the element, so both blur. Otherwise the element keeps its own fill, which
-    /// also shows wherever the glass can't be drawn.
-    fn liquid_glass(self, on: bool, sigma: f32) -> Self;
+    /// With `on`, backs the element with Liquid Glass on macOS, drawn in the glass overlay over
+    /// the window (`glass_mirror`), so it blurs everything beneath. Elsewhere it frosts: blurs
+    /// what Rune draws behind it by `sigma` under `tint`. Otherwise the element keeps its own
+    /// fill, which also shows wherever the glass can't be drawn.
+    fn liquid_glass(self, on: bool, tint: Color, sigma: f32) -> Self;
 }
 
 impl Frosted for El {
@@ -25,12 +25,13 @@ impl Frosted for El {
         }
     }
 
-    fn liquid_glass(self, on: bool, sigma: f32) -> Self {
-        if on {
-            self.backdrop_blur(sigma)
-                .system_material(SystemMaterial::Glass)
-        } else {
+    fn liquid_glass(self, on: bool, tint: Color, sigma: f32) -> Self {
+        if !on {
             self
+        } else if cfg!(elaris_ui = "macos") {
+            self.system_material(SystemMaterial::Glass)
+        } else {
+            self.frosted(true, tint, sigma)
         }
     }
 }

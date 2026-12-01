@@ -158,6 +158,8 @@ impl AppState {
             downloads_open: false,
             site_permissions_open: false,
             site_controls_anchor: None,
+            #[cfg(elaris_ui = "macos")]
+            glass_mirror_frame: None,
             customize: None,
             site_controls_page: crate::site_controls::SiteControlsPage::Main,
             site_action_done: None,

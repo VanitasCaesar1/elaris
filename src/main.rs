@@ -37,6 +37,7 @@ fn main() {
         {
             platform::macos::customize::install(&mut app);
             platform::macos::site_controls::install(&mut app);
+            platform::macos::glass_mirror::install(&mut app);
         }
         app
     };

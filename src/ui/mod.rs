@@ -163,6 +163,9 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         {
             overlays.push(find);
         }
+        #[cfg(elaris_ui = "macos")]
+        crate::platform::macos::glass_mirror::clear(state.window_id);
+        let menus = overlays.len();
         if !state.toolbar_address_bar()
             && let Some(overlay) = omnibox::view(
                 state,
@@ -173,7 +176,7 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
                 &mut overlays,
             )
         {
-            window = window.child(overlay);
+            window = window.child(omnibox::mirrored(state, overlay, &mut overlays[menus..]));
         }
     }
     overlays.extend(tab_preview::view(state, cx, &theme, reduced_motion));

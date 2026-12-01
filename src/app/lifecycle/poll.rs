@@ -28,7 +28,8 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let native_preview_changed = false;
     #[cfg(elaris_ui = "macos")]
     let customize_changed = crate::platform::macos::customize::poll(state)
-        | crate::platform::macos::site_controls::poll(state, tx);
+        | crate::platform::macos::site_controls::poll(state, tx)
+        | crate::platform::macos::glass_mirror::poll(state);
     #[cfg(not(elaris_ui = "macos"))]
     let customize_changed = false;
     super::super::detach::poll(state, tx);
