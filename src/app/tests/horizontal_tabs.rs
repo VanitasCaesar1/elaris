@@ -887,6 +887,16 @@ fn an_empty_horizontal_window_keeps_only_the_toolbar_until_a_tab_arrives() {
     let empty_chrome = rect(&window, "horizontal-chrome");
     assert!(empty_chrome[3] < theme::HORIZONTAL_CHROME_HEIGHT);
 
+    let mut tab_strip_state = AppState::new(None);
+    tab_strip_state.set_tab_layout(TabLayout::Horizontal);
+    tab_strip_state.settings.open_tab_on_startup = true;
+    let tab_strip_window = runtime(tab_strip_state, 1000.0);
+    assert!(tab_strip_window.presented("horizontal-tab-strip").is_some());
+    assert_eq!(
+        tab_strip_window.state.page_top_inset(),
+        theme::VIEWPORT_INSET
+    );
+
     window.pointer_down(address_x + address_width / 2.0, address_y + 4.0);
     window.pointer_up(address_x + address_width / 2.0, address_y + 4.0);
     window.frame(0.02);

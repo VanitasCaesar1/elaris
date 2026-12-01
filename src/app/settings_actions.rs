@@ -241,9 +241,13 @@ impl super::AppState {
     }
 
     /// The page sits below horizontal browser chrome by the same inset used at its other edges.
-    /// An empty horizontal window has only one toolbar row, so it does not need a card gap below it.
+    /// An empty horizontal window without a tab strip has only one toolbar row, so it does not
+    /// need a card gap below it.
     pub(crate) fn page_top_inset(&self) -> f32 {
-        if self.horizontal_tabs() && self.browser.tabs().is_empty() {
+        if self.horizontal_tabs()
+            && self.browser.tabs().is_empty()
+            && !crate::ui::horizontal_tabs::tab_bar_visible(self)
+        {
             0.0
         } else {
             self.page_inset()
