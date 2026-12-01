@@ -697,6 +697,7 @@ fn base_key(typed: char) -> char {
         '{' => '[',
         '}' => ']',
         '+' => '=',
+        '?' => '/',
         '∫' => 'b',
         key => key,
     }
@@ -762,6 +763,7 @@ mod tests {
         assert_eq!(press_alt('S', true), None);
         assert_eq!(press('B', true), Some(Shortcut::ToggleBookmarksBar));
         assert_eq!(press('O', true), Some(Shortcut::SearchBookmarks));
+        assert_eq!(press('?', true), Some(Shortcut::OpenShortcutCheatsheet));
         let manage = KeyEvent {
             key: Key::Command('b'),
             mods: Mods {
