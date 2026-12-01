@@ -453,15 +453,15 @@ pub(crate) const LOADING_TIP_WHITE: f32 = 0.6;
 /// How the bar creeps toward the next milestone: long and evenly decelerating, so it keeps
 /// gliding instead of jumping and then idling.
 pub(crate) const LOADING_CREEP: Anim =
-    Anim::new(Curve::tween(4.0, Easing::cubic(0.3, 0.3, 0.4, 1.0)));
-/// How the bar runs out to the end once the page is done: unhurried, easing in and out.
-pub(crate) const LOADING_FINISH: Anim = Anim::new(Curve::tween(0.6, Easing::EASE_IN_OUT));
+    Anim::new(Curve::tween(1.6, Easing::cubic(0.3, 0.3, 0.4, 1.0)));
+/// How the bar runs out to the end once the page is done: quick, easing out.
+pub(crate) const LOADING_FINISH: Anim = Anim::new(Curve::tween(0.3, Easing::EASE_OUT));
 /// The tip's glow breathes between full and this opacity while the page loads.
 pub(crate) const LOADING_PULSE_PERIOD: f64 = 2.2;
 pub(crate) const LOADING_PULSE_LOW: f32 = 0.65;
 pub(crate) const LOADING_FADE: Anim = Anim::new(Curve::tween(0.45, Easing::EASE_OUT));
 /// Seconds before the bar fades: the finish run plus a short hold at full width.
-pub(crate) const LOADING_FADE_DELAY: f32 = 0.8;
+pub(crate) const LOADING_FADE_DELAY: f32 = 0.45;
 /// Seconds for the indeterminate bar to sweep across once.
 pub(crate) const DOWNLOAD_INDETERMINATE_PERIOD: f64 = 1.2;
 /// The sidebar strip that shows a running download while the panel is closed.
