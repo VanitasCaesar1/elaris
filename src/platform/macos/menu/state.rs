@@ -23,6 +23,7 @@ pub(crate) enum MenuCommand {
     Forward,
     Split,
     ExitSplit,
+    CaptureWindowWithPanels,
     Favourite,
     Edit,
 }
@@ -69,6 +70,7 @@ impl MenuState {
             | MenuCommand::NewWindow
             | MenuCommand::History
             | MenuCommand::Settings
+            | MenuCommand::CaptureWindowWithPanels
             | MenuCommand::Edit => true,
             MenuCommand::CloseTab
             | MenuCommand::Find
@@ -119,5 +121,6 @@ mod tests {
         assert!(!empty.enabled(MenuCommand::CloseTab));
         assert!(empty.enabled(MenuCommand::ReopenClosedTab));
         assert!(empty.enabled(MenuCommand::NewTab));
+        assert!(empty.enabled(MenuCommand::CaptureWindowWithPanels));
     }
 }

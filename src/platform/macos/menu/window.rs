@@ -123,6 +123,7 @@ fn menu_command(action: Action) -> Option<MenuCommand> {
         Action::Favourite => MenuCommand::Favourite,
         Action::SplitLeft | Action::SplitRight => MenuCommand::Split,
         Action::ExitSplit => MenuCommand::ExitSplit,
+        Action::CaptureWindowWithPanels => MenuCommand::CaptureWindowWithPanels,
         Action::Edit(_) => MenuCommand::Edit,
         Action::Shortcut(Shortcut::NewTab) => MenuCommand::NewTab,
         Action::Shortcut(Shortcut::NewWindow | Shortcut::NewPrivateWindow) => {
