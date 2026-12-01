@@ -35,7 +35,6 @@ pub(crate) fn view(
         .child(editor(state, &suggestions, theme));
 
     let bookmarks = state.omnibox.scope == Scope::Bookmarks;
-    let panel_radius = state.chrome_radius() + theme::OMNIBOX_PADDING;
     // Only something worth saying takes a line under the input; the keys speak for themselves.
     let status = match suggestions.len() {
         0 if bookmarks => Some("No matching bookmarks"),
@@ -56,11 +55,34 @@ pub(crate) fn view(
     let results_limit = available - theme::OMNIBOX_INPUT_HEIGHT - 2.0 * theme::OMNIBOX_PADDING;
     let results = results(state, &suggestions, theme, results_limit);
 
-    let panel = col()
-        .key("omnibox-panel")
+    let panel = surface(state, theme, "omnibox-panel", reduced_motion)
+        .preserve_focus_on_press(true)
+        .modal_tx(true, |state: &mut AppState, tx| {
+            state.omnibox.close();
+            tx.focus(crate::ui::VIEWPORT, false);
+        })
+        .role("dialog")
+        .label(if bookmarks {
+            "Search bookmarks"
+        } else {
+            "Search and navigation"
+        })
+        .child(input)
+        .child(results)
+        .children(status);
+
+    Some(scrim("omnibox-scrim", theme, panel))
+}
+
+/// The floating glass panel the omnibox draws, shared by other window-wide panels such as
+/// Downloads so they look and move alike.
+pub(in crate::ui) fn surface(state: &AppState, theme: &Theme, key: &str, reduced: bool) -> El {
+    let radius = state.chrome_radius() + theme::OMNIBOX_PADDING;
+    col()
+        .key(key)
         .w_full()
         .max_w(theme::OMNIBOX_WIDTH)
-        .radius(panel_radius)
+        .radius(radius)
         .continuous_corners()
         .padding(theme::OMNIBOX_PADDING)
         .fill(theme.overlay_panel)
@@ -75,46 +97,33 @@ pub(crate) fn view(
             theme::OMNIBOX_SHADOW_BLUR,
             theme.overlay_shadow,
         )
-        .clip_rounded(panel_radius)
-        .preserve_focus_on_press(true)
-        .modal_tx(true, |state: &mut AppState, tx| {
-            state.omnibox.close();
-            tx.focus(crate::ui::VIEWPORT, false);
-        })
-        .role("dialog")
-        .label(if bookmarks {
-            "Search bookmarks"
-        } else {
-            "Search and navigation"
-        })
-        .token_motion(if reduced_motion {
+        .clip_rounded(radius)
+        .token_motion(if reduced {
             rune::Spring::NONE
         } else {
             theme::OMNIBOX_MOTION
         })
         .transition(Transition::none())
-        .child(input)
-        .child(results)
-        .children(status);
+}
 
-    Some(
-        col()
-            .key("omnibox-scrim")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .px(theme::FIELD_PADDING + 4.0)
-            .pt(theme::OMNIBOX_TOP_OFFSET)
-            .pb(theme::FIELD_PADDING)
-            // Anchored to the top so the input stays put as results come and go.
-            .items_center()
-            .justify_start()
-            .fill(theme.overlay_scrim)
-            // A fading ancestor is drawn as one layer, and the panel's backdrop blur would sample
-            // only that empty layer, showing the page unblurred until the fade ends.
-            .transition(Transition::none())
-            .child(panel),
-    )
+/// The dimmed layer that centres a [`surface`] near the top of the window.
+pub(in crate::ui) fn scrim(key: &str, theme: &Theme, panel: El) -> El {
+    col()
+        .key(key)
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .px(theme::FIELD_PADDING + 4.0)
+        .pt(theme::OMNIBOX_TOP_OFFSET)
+        .pb(theme::FIELD_PADDING)
+        // Anchored to the top so the input stays put as results come and go.
+        .items_center()
+        .justify_start()
+        .fill(theme.overlay_scrim)
+        // A fading ancestor is drawn as one layer, and the panel's backdrop blur would sample
+        // only that empty layer, showing the page unblurred until the fade ends.
+        .transition(Transition::none())
+        .child(panel)
 }
 
 /// What leads the input: the search engine picker, or in the bookmarks scope a chip naming it,
