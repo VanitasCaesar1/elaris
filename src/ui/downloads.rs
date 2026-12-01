@@ -318,7 +318,6 @@ pub(crate) fn strip(state: &AppState, theme: &Theme, reduced: bool) -> Option<El
             .rev()
             .filter(|download| !download.status.is_active()),
     );
-    let more = items.len().saturating_sub(theme::DOWNLOAD_SHELF_ITEMS);
     let active_more = downloads
         .iter()
         .filter(|download| download.status.is_active())
@@ -358,12 +357,8 @@ pub(crate) fn strip(state: &AppState, theme: &Theme, reduced: bool) -> Option<El
                 .enter_delay(stagger(index, reduced)),
         );
     }
-    if active_more > 0 || (more > 0 && shelf_hovered(state)) {
-        let label = if active_more > 0 {
-            format!("{active_more} more downloading")
-        } else {
-            "All downloads".to_owned()
-        };
+    if active_more > 0 {
+        let label = format!("{active_more} more downloading");
         shelf = shelf.child(
             row()
                 .key("downloads-strip-more")
@@ -381,10 +376,6 @@ pub(crate) fn strip(state: &AppState, theme: &Theme, reduced: bool) -> Option<El
         );
     }
     Some(shelf)
-}
-
-fn shelf_hovered(state: &AppState) -> bool {
-    state.downloads_shelf.button_hovered || state.downloads_shelf.hovered
 }
 
 fn shelf_item(state: &AppState, download: &Download, theme: &Theme, reduced: bool) -> El {
