@@ -71,7 +71,7 @@ pub(crate) fn context_menu(
             .tab(tab)
             .filter(|candidate| !candidate.is_internal() && !candidate.asleep)
         {
-            // A tab on screen stays awake; it can sleep once the user moves on.
+            // An on-screen tab moves away first; a busy one stays awake.
             let shown = state.browser.visible_tabs().contains(&Some(sleepable.id()));
             let bookmarked = state
                 .bookmarks()
@@ -100,7 +100,7 @@ pub(crate) fn context_menu(
                 .item(
                     MenuItem::new("Sleep Tab")
                         .icon(&icons::BED)
-                        .disabled(shown)
+                        .disabled(state.browser.private || shown && sleepable.busy())
                         .on_select(move |state: &mut AppState| {
                             state.dismiss_context_menu();
                             state.sleep_now(tab);

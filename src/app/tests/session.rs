@@ -459,6 +459,42 @@ fn restoring_an_empty_session_does_not_create_a_blank_tab() {
     assert!(!state.omnibox.open);
 }
 #[test]
+fn a_window_with_no_active_tab_snapshots_and_restores_blank() {
+    let mut state = AppState::new(Some("one.example"));
+    state.browser.open_tab("two.example").unwrap();
+    state.browser.show_no_tab();
+    let session = state.session_snapshot();
+    assert!(session.blank);
+    assert_eq!(session.tabs.len(), 2);
+    assert!(
+        serde_json::to_string(&session)
+            .unwrap()
+            .contains("\"blank\":true"),
+        "blank is written only when the window shows no tab"
+    );
+
+    let shown = AppState::new(Some("one.example")).session_snapshot();
+    assert!(!shown.blank);
+    assert!(
+        !serde_json::to_string(&shown).unwrap().contains("blank"),
+        "a shown window writes no blank flag"
+    );
+
+    let mut restored = AppState::new(None);
+    restored.restore_session(&session);
+    assert_eq!(restored.browser.tabs().len(), 2);
+    assert!(restored.browser.active_tab().is_none());
+    assert!(
+        restored
+            .browser
+            .tabs()
+            .iter()
+            .all(|tab| tab.engine.deferred_load),
+        "a blank window restores every tab deferred"
+    );
+    assert_eq!(restored.session_snapshot(), session);
+}
+#[test]
 fn unsent_omnibox_text_is_not_part_of_the_session() {
     let mut state = AppState::new(None);
     state.open_omnibox(omnibox::Mode::New);

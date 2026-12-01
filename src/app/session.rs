@@ -34,7 +34,7 @@ impl super::AppState {
                 .restore_tab_in_section(
                     &tab.url,
                     &tab.title,
-                    index != session.active_tab,
+                    session.blank || index != session.active_tab,
                     session.section_at(index),
                 )
                 .ok();
@@ -53,6 +53,10 @@ impl super::AppState {
             .copied()
             .flatten()
             .or_else(|| restored.iter().find_map(|tab| *tab));
+        if session.blank {
+            self.browser.show_no_tab();
+            return;
+        }
         if let Some(active) = active {
             if let Some(split) = &session.split
                 && let (Some(left), Some(right)) = (
@@ -158,6 +162,7 @@ impl super::AppState {
             })
             .unwrap_or_default();
         let mut session = Session::new_with_sections(tabs, active_tab, favourites);
+        session.blank = self.browser.active_tab().is_none() && !session.tabs.is_empty();
         if let Some(split) = self.browser.split
             && let panes = split.panes(self.browser.split_view_limit)
             && panes.len() >= 2

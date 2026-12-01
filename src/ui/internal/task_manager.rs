@@ -168,7 +168,6 @@ fn tab_rows(
 ) -> Vec<El> {
     let query = query.trim().to_lowercase();
     let usage = overview.tab_usage();
-    let shown = state.browser.visible_tabs();
     state
         .browser
         .tabs()
@@ -199,12 +198,15 @@ fn tab_rows(
             } else {
                 favicon(state, id.raw()).unwrap_or_else(|| glyph(&icons::PAGE, theme))
             };
-            let sleep = (!tab.asleep && !shown.contains(&Some(id))).then(|| {
-                Button::new("Sleep")
-                    .variant(ButtonVariant::Ghost)
-                    .on_press(move |state: &mut AppState| state.sleep_now(id))
-                    .build(kit)
-            });
+            // A busy tab on screen stays awake: like the tab menu, offer no Sleep button.
+            let shown = state.browser.visible_tabs().contains(&Some(id));
+            let sleep =
+                (!tab.asleep && !state.browser.private && !(shown && tab.busy())).then(|| {
+                    Button::new("Sleep")
+                        .variant(ButtonVariant::Ghost)
+                        .on_press(move |state: &mut AppState| state.sleep_now(id))
+                        .build(kit)
+                });
             let name = row()
                 .grow(1.0)
                 .min_w(0.0)
