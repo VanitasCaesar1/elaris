@@ -435,6 +435,8 @@ pub(crate) const BOOKMARK_EDITOR_BODY_BOTTOM_PADDING: f32 = space::S2;
 /// The downloads panel, which shares the omnibox's surface: its tallest list, each row and the
 /// pieces in it, and how progress moves.
 pub(crate) const DOWNLOADS_MAX_HEIGHT: f32 = 460.0;
+/// The panel header has no search button, so the icon keeps the same inset from the top as from the left.
+pub(crate) const DOWNLOADS_HEADER_HEIGHT: f32 = OMNIBOX_SEARCH_ICON + 2.0 * ROW_PADDING;
 pub(crate) const DOWNLOAD_ROW_HEIGHT: f32 = 60.0;
 pub(crate) const DOWNLOAD_TILE: f32 = 32.0;
 pub(crate) const DOWNLOAD_ACTION: f32 = 26.0;

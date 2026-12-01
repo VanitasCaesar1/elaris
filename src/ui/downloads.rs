@@ -94,7 +94,7 @@ pub(crate) fn view(state: &AppState, theme: &Theme, height: f32, reduced: bool) 
     let downloads = state.browser.downloads();
     let available =
         (height - theme::OMNIBOX_TOP_OFFSET - theme::FIELD_PADDING).min(theme::OMNIBOX_MAX_HEIGHT);
-    let list_limit = (available - theme::OMNIBOX_INPUT_HEIGHT - 2.0 * theme::OMNIBOX_PADDING)
+    let list_limit = (available - theme::DOWNLOADS_HEADER_HEIGHT - 2.0 * theme::OMNIBOX_PADDING)
         .min(theme::DOWNLOADS_MAX_HEIGHT);
     let panel = super::omnibox::surface(state, theme, "downloads-panel", reduced)
         .modal_tx(true, |state: &mut AppState, tx| close(state, tx))
@@ -126,7 +126,7 @@ fn header(state: &AppState, downloads: &[Download], theme: &Theme) -> El {
     row()
         .key("downloads-header")
         .w_full()
-        .h(theme::OMNIBOX_INPUT_HEIGHT)
+        .h(theme::DOWNLOADS_HEADER_HEIGHT)
         .px(theme::ROW_PADDING)
         .gap(theme::ROW_GAP + 4.0)
         .center_y()
