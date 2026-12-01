@@ -46,6 +46,7 @@ pub(super) fn sections(cx: &mut PageContext) -> Vec<El> {
     sections.push(fonts(cx));
     sections.push(grain(cx));
     sections.push(split_view(cx));
+    sections.extend(super::memory::sections(cx));
     sections.push(motion(cx));
     sections
 }
@@ -451,9 +452,7 @@ fn motion(cx: &mut PageContext) -> El {
         "Minimise animations and transitions throughout Elaris.",
         reduce_motion,
     );
-    let mut rows = super::memory::rows(cx);
-    rows.push(reduce_motion);
-    section("Performance", cx.theme, rows)
+    section("Motion", cx.theme, [reduce_motion])
 }
 
 fn accent_color_control(selected: AccentColor, theme: &Theme) -> El {

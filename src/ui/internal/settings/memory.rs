@@ -8,40 +8,60 @@ use rune_kit::Button;
 
 use crate::app::AppState;
 use crate::ui::components::controls;
-use crate::ui::components::widgets::{row_title, setting, setting_with};
+use crate::ui::components::widgets::{self, row_title, setting, setting_with};
 use crate::ui::icons;
 use crate::ui::internal::PageContext;
 use crate::ui::theme;
 use elaris_memory_saver::MemorySaver;
 
+use super::section;
+
 const SITE_FIELD: &str = "keep-awake-site";
 
-/// Memory Saver's rows for the Performance section.
-pub(super) fn rows(cx: &mut PageContext) -> Vec<El> {
+/// Memory Saver's sections: its mode, then the sites it always keeps awake.
+pub(super) fn sections(cx: &mut PageContext) -> Vec<El> {
     let mode = cx.state.settings.memory_saver;
-    let mut rows = vec![intro(cx)];
-    rows.extend(modes(mode, cx));
+    let mut sections = vec![mode_section(mode, cx)];
     // With Memory Saver off no tab sleeps, so there is nothing to keep awake.
     if mode != MemorySaver::Off {
-        rows.push(keep_awake(cx));
+        let mut rows = vec![keep_awake(cx)];
         for site in &cx.state.settings.keep_awake_sites {
             rows.push(kept_site(site, cx));
         }
+        sections.push(section("Keep awake", cx.theme, rows));
     }
-    rows
+    sections
+}
+
+/// The mode list under a heading, with what Memory Saver does and has freed as its caption.
+fn mode_section(mode: MemorySaver, cx: &PageContext) -> El {
+    let theme = cx.theme;
+    widgets::section(
+        "settings-section-Memory Saver",
+        "Memory Saver",
+        theme,
+        col()
+            .w_full()
+            .gap(theme::PAGE_SECTION_TITLE_GAP)
+            .child(caption(cx))
+            .child(widgets::rows(theme, modes(mode, cx))),
+    )
 }
 
 /// What Memory Saver does, and what sleeping tabs have freed once any have slept.
-fn intro(cx: &PageContext) -> El {
+fn caption(cx: &PageContext) -> El {
     let theme = cx.theme;
-    let mut detail = col().gap(theme::PAGE_ROW_COPY_GAP).child(
-        text("Puts background tabs to sleep to free memory. They pick up where they left off when you return.")
-            .font(type_::BODY)
-            .color(theme.text_muted)
-            .wrap(),
-    );
+    let mut caption = col()
+        .gap(theme::PAGE_ROW_COPY_GAP)
+        .px(theme::PAGE_GROUP_PADDING)
+        .child(
+            text("Puts background tabs to sleep to free memory. They pick up where they left off when you return.")
+                .font(type_::BODY)
+                .color(theme.text_muted)
+                .wrap(),
+        );
     if let Some(freed) = freed() {
-        detail = detail.child(
+        caption = caption.child(
             row()
                 .key("memory-freed")
                 .gap(space::S1)
@@ -54,7 +74,7 @@ fn intro(cx: &PageContext) -> El {
                 .child(text(freed).font(type_::BODY).color(theme.text).wrap()),
         );
     }
-    setting_with(cx, "Memory Saver", detail, row())
+    caption
 }
 
 /// The modes as a list of radio rows, each saying when tabs sleep. The chosen one carries a tick.
