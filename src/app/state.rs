@@ -154,6 +154,8 @@ pub(crate) struct AppState {
     pub(crate) titlebar: LinuxTitlebar,
     pub(super) storage: Option<std::sync::Arc<Storage>>,
     pub(super) workers_started: bool,
+    /// Whether this window was closed before the application shut down.
+    pub(super) window_was_closed: bool,
     pub(super) pending_detach: bool,
     pub(super) merged_away: bool,
     /// Whether this is a compact single-page window rather than a full browser window.

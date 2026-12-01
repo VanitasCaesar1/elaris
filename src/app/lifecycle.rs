@@ -266,7 +266,9 @@ pub(crate) fn shut_down(state: &mut AppState, _: &mut Tx) {
     }
     #[cfg(target_os = "macos")]
     crate::platform::macos::menu::unregister_window(state.window_id);
-    state.persist_session();
+    if !state.window_was_closed {
+        state.persist_session();
+    }
     state.clear_browsing_data_on_quit();
     state.browser.shut_down();
     if let Some(storage) = &state.storage
@@ -322,6 +324,7 @@ pub(crate) fn window_closed(state: &mut AppState, _: &mut Tx) {
             super::save_closed_final_session(storage);
         }
     }
+    state.window_was_closed = true;
     if let Some(storage) = &state.storage
         && let Err(error) = storage.flush_on_close()
     {

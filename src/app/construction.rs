@@ -201,6 +201,7 @@ impl AppState {
             titlebar: LinuxTitlebar::default(),
             storage,
             workers_started: false,
+            window_was_closed: false,
             pending_detach: false,
             merged_away: false,
             mini: false,
