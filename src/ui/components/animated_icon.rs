@@ -217,14 +217,6 @@ pub(crate) fn glyph(
     icon(glyph, size)
         .key(format!("{key}-{variant}-{}-{generation}", glyph.name))
         .color(color)
-        .offset(
-            0.0,
-            if pressed && animated.pressed.is_none() {
-                1.5
-            } else {
-                0.0
-            },
-        )
         .transition(Transition::none())
 }
 
