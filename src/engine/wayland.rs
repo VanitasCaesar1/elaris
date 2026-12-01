@@ -169,6 +169,8 @@ pub(super) struct Frame<'a> {
     pub(super) stride: u32,
     pub(super) modifier: u64,
     pub(super) format: u32,
+    /// The dmabuf's own size; the frame is its top-left `width` x `height`.
+    pub(super) buffer_size: [u32; 2],
     pub(super) width: u32,
     pub(super) height: u32,
     pub(super) scale: f64,
@@ -476,9 +478,11 @@ fn make(presenter: &Presenter, frame: &Frame<'_>, buffer: Arc<Buffer>) {
         (modifier >> 32) as u32,
         modifier as u32,
     );
+    // Tiled and compressed layouts depend on the size, so the buffer takes the dmabuf's own; the
+    // viewport cuts the frame from it.
     params.create(
-        frame.width as i32,
-        frame.height as i32,
+        frame.buffer_size[0] as i32,
+        frame.buffer_size[1] as i32,
         format,
         zwp_linux_buffer_params_v1::Flags::empty(),
     );

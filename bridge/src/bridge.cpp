@@ -3205,9 +3205,12 @@ extern "C" int32_t elaris_ladybird_gpu_frame(ElarisLadybirdView* handle, ElarisL
     out_frame->dmabuf_stride = plane.pitch;
     out_frame->dmabuf_modifier = dmabuf->modifier;
     out_frame->dmabuf_format = dmabuf->drm_format;
+    out_frame->dmabuf_width = dmabuf->size.width();
+    out_frame->dmabuf_height = dmabuf->size.height();
     out_frame->bitmap_id = *frame->bitmap_id;
-    out_frame->width = frame->size.width();
-    out_frame->height = frame->size.height();
+    // The backing store can be larger than the frame, which is its top-left corner.
+    out_frame->width = std::min(frame->size.width(), dmabuf->size.width());
+    out_frame->height = std::min(frame->size.height(), dmabuf->size.height());
     out_frame->device_pixel_ratio = frame->device_pixel_ratio;
     out_frame->serial = handle->view->serial();
     return succeed();

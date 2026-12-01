@@ -441,6 +441,7 @@ impl GpuSurface {
                 stride: dmabuf.stride,
                 modifier: dmabuf.modifier,
                 format: dmabuf.format,
+                buffer_size: dmabuf.size,
                 width,
                 height,
                 scale,
