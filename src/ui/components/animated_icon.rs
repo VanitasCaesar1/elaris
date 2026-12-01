@@ -9,7 +9,7 @@
 //! Motion glyphs are hand-written SMIL, ported from the motion of lucide-animated (MIT). Add a
 //! motion glyph with a `static` `Icon` whose body animates only `currentColor` shapes.
 
-use rune::{Color, Drag, El, Icon, Phase, Transition, Tx, icon};
+use rune::{Color, Drag, El, Icon, Phase, Spring, Transition, Tx, el, icon};
 use std::time::Duration;
 
 use crate::app::AppState;
@@ -199,15 +199,10 @@ pub(crate) fn glyph(
             || state.context_menu_highlight.as_deref() == Some(owner)
             || run.is_some());
     let pressed = !reduced && state.animated_icon_pressed.as_deref() == Some(owner);
-    let (glyph, variant) = if pressed {
-        if let Some(glyph) = animated.pressed {
-            (glyph, "pressed")
-        } else if hovered {
-            (animated.motion, "motion")
-        } else {
-            (animated.rest, "rest")
-        }
-    } else if hovered {
+    if let Some(arrow) = animated.pressed {
+        return download_glyph(key, size, color, reduced, pressed, arrow);
+    }
+    let (glyph, variant) = if hovered {
         (animated.motion, "motion")
     } else {
         (animated.rest, "rest")
@@ -217,6 +212,41 @@ pub(crate) fn glyph(
     icon(glyph, size)
         .key(format!("{key}-{variant}-{}-{generation}", glyph.name))
         .color(color)
+        .transition(Transition::none())
+}
+
+fn download_glyph(
+    key: &str,
+    size: f32,
+    color: Color,
+    reduced: bool,
+    pressed: bool,
+    arrow: &'static Icon,
+) -> El {
+    let motion = if reduced {
+        Spring::NONE
+    } else {
+        Spring::new(0.2, 0.3)
+    };
+    let tray = el()
+        .key(format!("{key}-tray"))
+        .size(size, size)
+        .center()
+        .child(icon(&DOWNLOAD_TRAY, size).color(color))
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0));
+    let arrow = el()
+        .key(format!("{key}-arrow"))
+        .size(size, size)
+        .center()
+        .child(icon(arrow, size).color(color))
+        .offset(0.0, if pressed { 1.5 } else { 0.0 })
+        .offset_motion(motion)
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0));
+    el().key(format!("{key}-download"))
+        .size(size, size)
+        .child(tray)
+        .child(arrow)
+        .a11y_hidden()
         .transition(Transition::none())
 }
 
@@ -301,10 +331,16 @@ static FORWARD_MOTION: Icon = Icon {
 pub(crate) static FORWARD: AnimatedIcon =
     AnimatedIcon::new(&FORWARD_REST, &FORWARD_MOTION, Duration::from_millis(400));
 
-static DOWNLOAD_PRESSED: Icon = Icon {
-    name: "download-pressed",
+static DOWNLOAD_TRAY: Icon = Icon {
+    name: "download-tray",
     view: 16.0,
-    body: r#"<g transform="scale(0.6666667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14v3a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-3"/><g transform="translate(0 2)"><path d="M12 3V15"/><path d="M7 10L12 15L17 10"/></g></g>"#,
+    body: r#"<g transform="scale(0.6666667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14v3a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-3"/></g>"#,
+};
+
+static DOWNLOAD_PRESSED: Icon = Icon {
+    name: "download-pressed-arrow",
+    view: 16.0,
+    body: r#"<g transform="scale(0.6666667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3V15"/><path d="M7 10L12 15L17 10"/></g>"#,
 };
 
 pub(crate) static DOWNLOAD: AnimatedIcon = AnimatedIcon::with_pressed(
