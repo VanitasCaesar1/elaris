@@ -226,6 +226,10 @@ fn tinted(dark: bool, alpha: f32, tint: Neutral, accent_choice: AccentColor) -> 
     // Keep the field and selected tab distinguishable even with the window tint turned off.
     const MIN_CHROME_ALPHA: f32 = 0.25;
     let chrome_alpha = MIN_CHROME_ALPHA + (1.0 - MIN_CHROME_ALPHA) * alpha;
+    // Fields sit on the window rather than over it, so they follow its translucency closely and
+    // let the backdrop read through instead of covering it with a near-solid block.
+    const MIN_FIELD_ALPHA: f32 = 0.08;
+    let field_alpha = MIN_FIELD_ALPHA + (1.0 - MIN_FIELD_ALPHA) * alpha;
     if dark {
         Theme {
             dark,
@@ -244,7 +248,7 @@ fn tinted(dark: bool, alpha: f32, tint: Neutral, accent_choice: AccentColor) -> 
             build_badge_edge: oklch(1.0, 0.0, 0.0).alpha(0.5),
             #[cfg(not(elaris_ui = "linux"))]
             window_control: oklcha(1.0, 0.0, 0.0, 0.16),
-            address_field: neutral(0.24, 0.006).alpha(chrome_alpha),
+            address_field: neutral(0.24, 0.006).alpha(field_alpha),
             control_border: neutral(0.56, 0.015),
             focus: accent,
             danger: oklch(0.72, 0.16, 25.0),
@@ -287,7 +291,7 @@ fn tinted(dark: bool, alpha: f32, tint: Neutral, accent_choice: AccentColor) -> 
             build_badge_edge: oklch(1.0, 0.0, 0.0).alpha(0.5),
             #[cfg(not(elaris_ui = "linux"))]
             window_control: neutral(0.2, 0.02).alpha(0.16),
-            address_field: neutral(0.985, 0.004).alpha(chrome_alpha),
+            address_field: neutral(0.985, 0.004).alpha(field_alpha),
             control_border: neutral(0.55, 0.015),
             focus: accent,
             danger: oklch(0.55, 0.2, 27.0),
