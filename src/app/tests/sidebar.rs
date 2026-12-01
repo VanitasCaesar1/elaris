@@ -867,4 +867,14 @@ fn arrow_keys_move_the_downloads_selection() {
     runtime.frame(2.0);
     let second = element_rect(&runtime, "downloads-highlight").unwrap();
     assert!(second[1] > first[1], "the highlight slides to the next row");
+
+    runtime.key(KeyEvent {
+        key: Key::Enter,
+        mods: Mods::default(),
+    });
+    runtime.frame(3.0);
+    assert!(
+        !runtime.state.downloads_open,
+        "Return opens the selected file and closes the panel"
+    );
 }

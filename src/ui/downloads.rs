@@ -200,7 +200,12 @@ fn on_key(state: &mut AppState, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bo
             };
             let id = download.id;
             let _ = match download.status {
-                Status::Completed => state.browser.open_download(id),
+                // Opening a file hands off to its app, as choosing an omnibox result does.
+                Status::Completed => {
+                    let opened = state.browser.open_download(id);
+                    close(state, tx);
+                    opened
+                }
                 Status::Paused => state.browser.resume_download(id),
                 Status::Failed | Status::Cancelled if !download.private => {
                     state.browser.retry_download(id).map(drop)
