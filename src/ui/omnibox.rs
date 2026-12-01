@@ -106,9 +106,18 @@ pub(in crate::ui) fn surface(state: &AppState, theme: &Theme, key: &str, reduced
         .transition(Transition::none())
 }
 
-/// The dimmed layer that centres a [`surface`] near the top of the window.
+/// The dimmed layer that anchors a [`surface`] near the top of the window.
 pub(in crate::ui) fn scrim(key: &str, theme: &Theme, panel: El) -> El {
-    col()
+    scrim_with_vertical_alignment(key, theme, panel, false)
+}
+
+/// The dimmed layer that centres a [`surface`] in the window.
+pub(in crate::ui) fn centered_scrim(key: &str, theme: &Theme, panel: El) -> El {
+    scrim_with_vertical_alignment(key, theme, panel, true)
+}
+
+fn scrim_with_vertical_alignment(key: &str, theme: &Theme, panel: El, centered: bool) -> El {
+    let mut scrim = col()
         .key(key)
         .absolute(0.0, 0.0)
         .w_full()
@@ -119,12 +128,18 @@ pub(in crate::ui) fn scrim(key: &str, theme: &Theme, panel: El) -> El {
         .continuous_corners()
         .clip_rounded(theme::WINDOW_RADIUS)
         .px(theme::FIELD_PADDING + 4.0)
-        .pt(theme::OMNIBOX_TOP_OFFSET)
-        .pb(theme::FIELD_PADDING)
-        // Anchored to the top so the input stays put as results come and go.
         .items_center()
-        .justify_start()
-        .fill(theme.overlay_scrim)
+        .fill(theme.overlay_scrim);
+    if centered {
+        scrim = scrim.py(theme::FIELD_PADDING).justify_center();
+    } else {
+        // Anchored to the top so the input stays put as results come and go.
+        scrim = scrim
+            .pt(theme::OMNIBOX_TOP_OFFSET)
+            .pb(theme::FIELD_PADDING)
+            .justify_start();
+    }
+    scrim
         // A fading ancestor is drawn as one layer, and the panel's backdrop blur would sample
         // only that empty layer, showing the page unblurred until the fade ends.
         .transition(Transition::none())

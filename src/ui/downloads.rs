@@ -92,8 +92,7 @@ pub(crate) fn view(state: &AppState, theme: &Theme, height: f32, reduced: bool) 
         return None;
     }
     let downloads = state.browser.downloads();
-    let available =
-        (height - theme::OMNIBOX_TOP_OFFSET - theme::FIELD_PADDING).min(theme::OMNIBOX_MAX_HEIGHT);
+    let available = (height - 2.0 * theme::FIELD_PADDING).min(theme::OMNIBOX_MAX_HEIGHT);
     let list_limit = (available - theme::DOWNLOADS_HEADER_HEIGHT - 2.0 * theme::OMNIBOX_PADDING)
         .min(theme::DOWNLOADS_MAX_HEIGHT);
     let panel = super::omnibox::surface(state, theme, "downloads-panel", reduced)
@@ -109,7 +108,11 @@ pub(crate) fn view(state: &AppState, theme: &Theme, height: f32, reduced: bool) 
         } else {
             list(state, &downloads, theme, list_limit, reduced)
         });
-    Some(super::omnibox::scrim("downloads-scrim", theme, panel))
+    Some(super::omnibox::centered_scrim(
+        "downloads-scrim",
+        theme,
+        panel,
+    ))
 }
 
 fn header(state: &AppState, downloads: &[Download], theme: &Theme) -> El {
