@@ -454,6 +454,8 @@ pub(crate) const LOADING_TIP_WHITE: f32 = 0.6;
 /// gliding instead of jumping and then idling.
 pub(crate) const LOADING_CREEP: Anim =
     Anim::new(Curve::tween(4.0, Easing::cubic(0.3, 0.3, 0.4, 1.0)));
+/// How the bar grows from zero to its first progress when a load starts.
+pub(crate) const LOADING_ENTER: Anim = Anim::new(Curve::tween(1.2, Easing::EASE_OUT));
 /// How the bar runs out to the end once the page is done: unhurried, easing in and out.
 pub(crate) const LOADING_FINISH: Anim = Anim::new(Curve::tween(0.6, Easing::EASE_IN_OUT));
 /// The tip's glow breathes between full and this opacity while the page loads.

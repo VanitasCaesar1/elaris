@@ -1,6 +1,6 @@
 //! The page-load progress bar along the bottom edge of the address field: an accent fill,
-//! glowing brightest at its leading tip and clipped to the field's shape. It wipes in from the
-//! left, creeps toward each next milestone (quickly, then slower as it nears), breathes at the
+//! glowing brightest at its leading tip and clipped to the field's shape. It grows in from
+//! zero, creeps toward each next milestone (quickly, then slower as it nears), breathes at the
 //! tip while it waits, and on completion sprints to the end before fading away.
 
 use std::f32::consts::FRAC_PI_2;
@@ -80,8 +80,11 @@ pub(in crate::ui) fn loading_bar(
         .transition(if reduced {
             Transition::none()
         } else {
-            Transition::reveal(Edge::Leading).combined(Transition::opacity())
+            // The field clips the fill, so sliding it in from beyond the leading edge reads as
+            // the bar growing from zero to its first progress, tip first.
+            Transition::move_edge(Edge::Leading)
         })
+        .transition_motion(theme::LOADING_ENTER, Anim::INSTANT)
         .opacity(if progress.done() { 0.0 } else { 1.0 })
         .opacity_motion(theme::LOADING_FADE.delay(theme::LOADING_FADE_DELAY))
         .child(glow)
