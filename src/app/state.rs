@@ -183,6 +183,8 @@ pub(crate) struct AppState {
     pub(crate) zoom_chip: Option<(TabId, f64)>,
     /// The toasts on screen, shown over the window.
     pub(crate) toasts: crate::toast::Toasts,
+    /// The notice that pages are painted on the CPU was closed, for the rest of this window's life.
+    pub(crate) cpu_notice_dismissed: bool,
     pub(crate) navigation_menu: Option<(TabId, PointerPress)>,
     pub(super) context_menu: Option<(Option<TabId>, PointerPress)>,
     pub(super) recently_closed: Vec<RecentlyClosedTab>,

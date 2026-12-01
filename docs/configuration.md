@@ -45,6 +45,11 @@ rune_compositor = true
 Elaris shows frames through the CPU instead, with no GPU sharing, when no Wayland compositor
 answers or the proprietary NVIDIA driver is loaded.
 
+Pages are drawn in this order: the compositor layer, then Rune's GPU path, then the CPU. Elaris
+falls back to the CPU when Vulkan does not start, the Compositor cannot share a GPU buffer, or Rune
+cannot import one. It then shows a notice over the page, which you can close; it returns the next
+time Elaris opens while the GPU is still unavailable.
+
 The setting takes effect immediately. Rune still imports Ladybird's dmabuf frames, so this can
 help with Wayland layer presentation issues; it does not disable GPU sharing.
 

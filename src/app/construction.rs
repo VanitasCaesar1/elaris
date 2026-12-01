@@ -225,6 +225,7 @@ impl AppState {
             passport: Default::default(),
             zoom_chip: None,
             toasts: Default::default(),
+            cpu_notice_dismissed: false,
             navigation_menu: None,
             context_menu: None,
             recently_closed: Vec::new(),

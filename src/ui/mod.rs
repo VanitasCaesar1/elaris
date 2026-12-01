@@ -5,6 +5,7 @@
 
 mod bookmarks;
 pub(crate) mod components;
+mod cpu_notice;
 pub(crate) mod customize;
 mod downloads;
 mod find;
@@ -199,6 +200,12 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     ));
     #[cfg(not(elaris_ui = "macos"))]
     site_permissions::view(state, cx, &theme, &mut overlays, reduced_motion);
+    overlays.extend(cpu_notice::view(
+        state,
+        &theme,
+        viewport::page_origin(state),
+        window_size[0],
+    ));
     overlays.extend(permission_prompt::view(
         state,
         &theme,

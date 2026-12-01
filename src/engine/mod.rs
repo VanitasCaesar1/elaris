@@ -60,6 +60,14 @@ pub(crate) fn unregister_window_waker(window: u64) {
     }
 }
 
+/// Whether pages are painted on the CPU because the GPU path failed (Linux).
+pub(crate) fn cpu_fallback() -> bool {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    return gpu::cpu_fallback();
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    false
+}
+
 pub(crate) fn wake_all_windows() {
     let wakers = WINDOW_WAKERS
         .lock()

@@ -706,6 +706,9 @@ pub(crate) const CUSTOMIZE_SWAP: SpringPair =
 pub(crate) const FIND_WIDTH: f32 = 344.0;
 pub(crate) const FIND_HEIGHT: f32 = 44.0;
 pub(crate) const FIND_INSET: f32 = 16.0;
+/// The notice that pages are painted on the CPU: its width and its distance from the page's corner.
+pub(crate) const CPU_NOTICE_WIDTH: f32 = 420.0;
+pub(crate) const CPU_NOTICE_INSET: f32 = 16.0;
 /// How long a website permission prompt ignores clicks, so a page cannot time one under the pointer.
 pub(crate) const PERMISSION_PROMPT_ARM_SECONDS: f64 = 0.6;
 /// How long the page-zoom chip stays up after a zoom change, in seconds.

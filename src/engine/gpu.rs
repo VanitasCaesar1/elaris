@@ -54,10 +54,28 @@ pub(super) fn enabled() -> bool {
                 None => super::wayland::session() && !proprietary_nvidia(),
             };
             #[cfg(feature = "ladybird-bridge")]
-            let wanted = wanted && elaris::ladybird::gpu_frames_supported();
+            if wanted && !elaris::ladybird::gpu_frames_supported() {
+                // Vulkan did not start, so every page is painted on the CPU.
+                CPU_FALLBACK.store(true, Ordering::Release);
+                return false;
+            }
             wanted
         })
     }
+}
+
+/// Set once frames that should have gone through the GPU are painted on the CPU instead: Vulkan
+/// did not start, the Compositor could not share a dmabuf, or Rune could not import one. It stays
+/// set, so the interface can tell the user once and let them close the notice.
+#[cfg(target_os = "linux")]
+static CPU_FALLBACK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether pages are painted on the CPU because the GPU path failed, not because it was off.
+pub(crate) fn cpu_fallback() -> bool {
+    #[cfg(target_os = "linux")]
+    return CPU_FALLBACK.load(Ordering::Acquire);
+    #[cfg(not(target_os = "linux"))]
+    false
 }
 
 /// Whether the proprietary NVIDIA driver is loaded. Its Vulkan dmabuf export and modifier support
@@ -272,6 +290,7 @@ impl GpuSurface {
             return;
         }
         if bitmap {
+            CPU_FALLBACK.store(true, Ordering::Release);
             self.set_hosted(false);
         }
         super::wake_all_windows();
@@ -491,8 +510,15 @@ impl GpuSurface {
                         stride: dmabuf.stride,
                         modifier: dmabuf.modifier,
                     };
-                    let buffer =
-                        Arc::new(DmabufBuffer::new(plane, [width, height], dmabuf.format)?);
+                    // A driver that cannot import the buffer leaves the CPU to show the page.
+                    let Ok(buffer) = DmabufBuffer::new(plane, [width, height], dmabuf.format)
+                        .inspect_err(|error| {
+                            eprintln!("Elaris: Rune cannot import a GPU frame: {error}")
+                        })
+                    else {
+                        return Ok(Shown::NeedsBitmap);
+                    };
+                    let buffer = Arc::new(buffer);
                     buffers.insert(key, Arc::clone(&buffer));
                     buffer
                 }
