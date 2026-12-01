@@ -23,7 +23,7 @@ pub(super) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     state.browser.note_scale(cx.env().scale);
     state.browser.note_dark(dark);
     #[cfg(target_os = "linux")]
-    crate::engine::wayland::note_chrome(theme.window);
+    crate::engine::wayland::note_chrome(theme.window, theme.page);
     let mut overlays = Vec::new();
 
     let fullscreen = state.browser.fullscreen_tab().is_some();
