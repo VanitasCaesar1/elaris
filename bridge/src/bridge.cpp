@@ -39,6 +39,7 @@
 #include <LibWebCommon/UIEvents/KeyCode.h>
 #include <LibWebCommon/WebView/AccessibilityNodeData.h>
 #include <LibWebCommon/WebView/Utilities.h>
+#include <LibWebView/AccessibilityTreeManager.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/BrowsingSession.h>
 #include <LibWebView/CanonicalDocument.h>
@@ -580,6 +581,11 @@ struct ElarisLadybirdView {
         AK::Function<void(bool)> reply;
     } external_url{};
     bool accessibility{};
+    // Holds the page's accessibility tree, which arrives with each node's bounds relative to its parent's.
+    WebView::AccessibilityTreeManager accessibility_tree{};
+    // Set once the whole tree has been asked for again, until it arrives; changes to the old tree are dropped
+    // meanwhile.
+    bool accessibility_whole_tree_pending{};
     // A Picture-in-Picture window's own view. Rust never sees it, and media keys leave it out.
     bool picture_in_picture{};
     // The translation state last reported, so only changes are sent.
@@ -916,7 +922,8 @@ extern "C" int32_t elaris_ladybird_reply_to_external_url(ElarisLadybirdView* han
     return succeed();
 }
 
-static AK::JsonObject accessibility_node_json(WebView::AccessibilityNodeData const& node) {
+static AK::JsonObject accessibility_node_json(WebView::AccessibilityNodeData const& node,
+                                              Gfx::IntRect const& bounds_in_viewport) {
     using Node = WebView::AccessibilityNodeData;
     AK::JsonObject object;
     object.set("id"sv, node.id);
@@ -924,20 +931,22 @@ static AK::JsonObject accessibility_node_json(WebView::AccessibilityNodeData con
     for (auto child : node.child_ids)
         children.must_append(child);
     object.set("children"sv, move(children));
-    object.set("role"sv, node.role);
+    object.set("role"sv, node.role.to_string());
     object.set("name"sv, node.name);
-    object.set("description"sv, node.description);
-    object.set("value"sv, node.value);
-    object.set("url"sv, node.url);
+    auto const& details = *node.details;
+    object.set("description"sv, details.description);
+    object.set("value"sv, details.value);
+    object.set("url"sv, details.url);
     AK::JsonArray bounds;
-    for (auto value : {node.bounds.x(), node.bounds.y(), node.bounds.width(), node.bounds.height()})
+    for (auto value :
+         {bounds_in_viewport.x(), bounds_in_viewport.y(), bounds_in_viewport.width(), bounds_in_viewport.height()})
         bounds.must_append(value);
     object.set("bounds"sv, move(bounds));
     object.set("focused"sv, node.is_focused);
     object.set("disabled"sv, node.is_disabled);
     object.set("heading_level"sv, node.heading_level);
     object.set("level"sv, node.hierarchical_level);
-    object.set("live"sv, node.live);
+    object.set("live"sv, details.live);
     object.set("selected"sv, node.is_selected);
     object.set("checked"sv, static_cast<u8>(node.checked_state));
     object.set("expanded"sv, static_cast<u8>(node.expanded_state));
@@ -948,14 +957,14 @@ static AK::JsonObject accessibility_node_json(WebView::AccessibilityNodeData con
     object.set("read_only"sv, node.is_read_only);
     object.set("required"sv, node.is_required);
     object.set("invalid"sv, node.is_invalid);
-    if (node.value_numeric.has_value())
-        object.set("value_numeric"sv, *node.value_numeric);
-    if (node.value_minimum.has_value())
-        object.set("value_minimum"sv, *node.value_minimum);
-    if (node.value_maximum.has_value())
-        object.set("value_maximum"sv, *node.value_maximum);
-    if (node.value_step.has_value())
-        object.set("value_step"sv, *node.value_step);
+    if (details.value_numeric.has_value())
+        object.set("value_numeric"sv, *details.value_numeric);
+    if (details.value_minimum.has_value())
+        object.set("value_minimum"sv, *details.value_minimum);
+    if (details.value_maximum.has_value())
+        object.set("value_maximum"sv, *details.value_maximum);
+    if (details.value_step.has_value())
+        object.set("value_step"sv, *details.value_step);
     object.set("selection_start"sv, node.selection_start);
     object.set("selection_end"sv, node.selection_end);
     object.set("caret"sv, node.caret_offset);
@@ -969,27 +978,58 @@ static void emit_accessibility(ElarisLadybirdView const& handle, int32_t kind, A
     emit(&handle, ELARIS_LADYBIRD_ACCESSIBILITY, std::string{json.characters(), json.length()}, kind);
 }
 
-static AK::JsonArray accessibility_nodes_json(Vector<WebView::AccessibilityNodeData> const& nodes) {
-    AK::JsonArray array;
-    for (auto const& node : nodes)
-        array.must_append(accessibility_node_json(node));
-    return array;
+// Adds a node and every node under it, since a node that moves takes its descendants' viewport bounds along.
+static void append_accessibility_subtree(ElarisLadybirdView const& handle, i64 id, AK::HashTable<i64>& seen,
+                                         AK::JsonArray& array) {
+    auto const* node = handle.accessibility_tree.node(id);
+    if (!node || seen.set(id) != AK::HashSetResult::InsertedNewEntry)
+        return;
+    array.must_append(accessibility_node_json(*node, handle.accessibility_tree.bounds_in_viewport(*node)));
+    for (auto child : node->child_ids)
+        append_accessibility_subtree(handle, child, seen, array);
+}
+
+static void request_whole_accessibility_tree(ElarisLadybirdView& handle) {
+    handle.accessibility_whole_tree_pending = true;
+    handle.view->request_accessibility_tree();
 }
 
 static void install_accessibility(ElarisLadybirdView& handle) {
-    handle.view->on_accessibility_tree_received = [&handle](u64 sequence, auto nodes) {
+    handle.view->on_accessibility_tree_received = [&handle](u64 sequence, auto const& tree) {
+        auto nodes = tree.decode();
+        if (nodes.is_error())
+            return;
+        handle.accessibility_whole_tree_pending = false;
+        handle.accessibility_tree.update_tree(nodes.release_value(), sequence);
         AK::JsonObject payload;
         payload.set("seq"sv, sequence);
-        payload.set("nodes"sv, accessibility_nodes_json(nodes));
+        AK::JsonArray array;
+        AK::HashTable<i64> seen;
+        append_accessibility_subtree(handle, handle.accessibility_tree.root_id(), seen, array);
+        payload.set("nodes"sv, move(array));
         emit_accessibility(handle, 1, payload);
     };
-    handle.view->on_accessibility_tree_changed = [&handle](u64 base, u64 sequence, auto delta) {
+    handle.view->on_accessibility_tree_changed = [&handle](u64 base, u64 sequence, auto const& encoded_delta) {
+        // Every change before the whole tree arrives is to a tree this view no longer holds.
+        if (handle.accessibility_whole_tree_pending)
+            return;
+        auto delta = encoded_delta.decode();
+        auto removed_ids = delta.is_error() ? AK::Optional<AK::Vector<i64>>{}
+                                            : handle.accessibility_tree.apply_delta(delta.value(), base, sequence);
+        if (!removed_ids.has_value()) {
+            request_whole_accessibility_tree(handle);
+            return;
+        }
         AK::JsonObject payload;
         payload.set("base"sv, base);
         payload.set("seq"sv, sequence);
-        payload.set("nodes"sv, accessibility_nodes_json(delta.changed_nodes));
+        AK::JsonArray array;
+        AK::HashTable<i64> seen;
+        for (auto const& node : delta.value().changed_nodes)
+            append_accessibility_subtree(handle, node.id, seen, array);
+        payload.set("nodes"sv, move(array));
         AK::JsonArray removed;
-        for (auto id : delta.removed_ids)
+        for (auto id : *removed_ids)
             removed.must_append(id);
         payload.set("removed"sv, move(removed));
         emit_accessibility(handle, 2, payload);
@@ -1006,7 +1046,7 @@ extern "C" int32_t elaris_ladybird_set_accessibility(ElarisLadybirdView* handle,
         return fail("accessibility requires the view owner thread");
     handle->accessibility = enabled != 0;
     if (handle->accessibility)
-        handle->view->request_accessibility_tree();
+        request_whole_accessibility_tree(*handle);
     return succeed();
 }
 
@@ -1872,6 +1912,9 @@ static int32_t create_view(ElarisLadybird* bridge, uint64_t view_id, WebView::Is
         case WebView::TabIndicator::UsingMicrophone:
             emit(handle, ELARIS_LADYBIRD_PERMISSION_USE, "microphone", visible);
             break;
+        case WebView::TabIndicator::UsingCamera:
+            emit(handle, ELARIS_LADYBIRD_PERMISSION_USE, "camera", visible);
+            break;
         case WebView::TabIndicator::PlayingAudio:
             emit(handle, ELARIS_LADYBIRD_PLAYING_AUDIO, {}, visible);
             update_now_playing(*handle->bridge);
@@ -2659,7 +2702,7 @@ extern "C" int32_t elaris_ladybird_find(ElarisLadybirdView* handle, char const* 
         return fail("find requests must run on the initialization thread");
     handle->pending_find_requests.push_back(request_id);
     auto utf8_query = AK::StringView(query, std::char_traits<char>::length(query));
-    handle->view->find_in_page(Utf16String::from_utf8(utf8_query), CaseSensitivity::CaseInsensitive, true);
+    handle->view->find_in_page(Utf16String::from_utf8(utf8_query), CaseSensitivity::CaseInsensitive);
     return succeed();
 }
 
