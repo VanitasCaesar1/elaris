@@ -17,6 +17,27 @@ impl Browser {
         self.recent.clear();
     }
 
+    /// The tab to show after `id` sleeps: the first awake tab after it, else the nearest one
+    /// before it, as when closing a tab. Internal pages count as awake: they never sleep.
+    pub(crate) fn awake_neighbour(&self, id: TabId) -> Option<TabId> {
+        let index = self.tabs.iter().position(|tab| tab.id() == id)?;
+        let awake = |tab: &Tab| !tab.asleep && !tab.engine.sleep_requested;
+        self.tabs[index + 1..]
+            .iter()
+            .find(|tab| awake(tab))
+            .or_else(|| self.tabs[..index].iter().rev().find(|tab| awake(tab)))
+            .map(Tab::id)
+    }
+
+    /// Shows no tab, keeping every tab and their order: the blank page once the last awake tab
+    /// sleeps. Unlike [`Self::clear_active_tab`], the recent tabs stay as they were.
+    pub(crate) fn show_no_tab(&mut self) {
+        self.reset_input();
+        self.active = None;
+        self.split = None;
+        self.sync_engine();
+    }
+
     pub(super) fn set_active(&mut self, id: TabId) {
         self.active = Some(id);
         self.recent.retain(|&tab| tab != id);

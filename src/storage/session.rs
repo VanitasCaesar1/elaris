@@ -29,6 +29,9 @@ pub(crate) struct Session {
     _legacy_pins: (),
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) split: Option<SessionSplit>,
+    /// No tab is active: the window shows its blank page with every tab kept asleep or unseen.
+    #[serde(default, skip_serializing_if = "is_showing_a_tab")]
+    pub(crate) blank: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -81,6 +84,7 @@ impl Session {
             favourites,
             _legacy_pins: (),
             split: None,
+            blank: false,
         }
     }
 
@@ -137,6 +141,10 @@ struct SessionCollection {
 
 fn ignore_legacy_pins<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<(), D::Error> {
     serde::de::IgnoredAny::deserialize(deserializer).map(|_| ())
+}
+
+fn is_showing_a_tab(blank: &bool) -> bool {
+    !blank
 }
 
 fn restore_sessions_by_default() -> bool {
