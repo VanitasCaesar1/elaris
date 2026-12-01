@@ -794,7 +794,7 @@ impl Runtime {
             let events = std::mem::take(&mut *self.events.borrow_mut());
             for (_, event) in events {
                 if let Event::BrowsingDataCleared {
-                    request_id: REQUEST,
+                    request: REQUEST,
                     cleared,
                 } = event
                 {
