@@ -13,6 +13,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         // A SIGTERM quits as the Quit command does, so the session is saved first.
         tx.quit();
     }
+    state.report_incomplete_quit_cleanup(tx);
     let idle_changed = state.poll_idle(tx);
     #[cfg(target_os = "macos")]
     let deactivated_drag = super::super::transfer::in_progress()

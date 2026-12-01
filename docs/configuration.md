@@ -5,6 +5,22 @@ Most preferences are in Settings. A few advanced ones are set only in `config.to
 Reload config.toml applies changes without restarting. Invalid entries are reported on the Settings
 page and skipped; the rest of the file still applies.
 
+## Clear browsing data on quit
+
+Under **Settings → Privacy & security → Clear on quit**, select the categories Elaris
+should clear at the end of a normal quit. Nothing is selected by default. Clearing cookies
+and site data signs you out. Clearing history or finished download records does not remove
+bookmarks, open tabs, or downloaded files. Closing one of several windows never triggers it.
+Force quit and power loss can interrupt cleanup. Elaris reports an unconfirmed cleanup in
+Privacy settings the next time it starts.
+
+```toml
+[privacy]
+clear_on_quit = ["history", "cache"]
+```
+
+The available categories are `history`, `site_data`, `cache` and `download_history`.
+
 ## Page zoom
 
 Set the default under **Settings → Web → Pages**. Zooming with the shortcut or zoom menu

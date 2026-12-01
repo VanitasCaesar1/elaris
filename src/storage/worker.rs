@@ -48,6 +48,7 @@ pub(super) enum Command {
     SavePassport(String),
     MeasureBrowsingData,
     ReloadConfig,
+    ClearOnQuit(bool, bool, Sender<Result<(), String>>),
     Flush(Sender<()>),
     Shutdown,
 }
@@ -336,6 +337,28 @@ pub(super) fn run_worker(
                     .expect("configuration event lock poisoned")
                     .push(ConfigEvent::Reloaded(result));
                 notify(&shared);
+            }
+            Command::ClearOnQuit(clear_history, clear_downloads, finished) => {
+                let history_cleared = !clear_history
+                    || history
+                        .as_ref()
+                        .is_some_and(|history| history.clear().is_ok());
+                let downloads_cleared = !clear_downloads
+                    || session::write_private_atomic(
+                        &download_history_file,
+                        elaris_core::download_history::encode(&[]).as_bytes(),
+                        "downloads",
+                    )
+                    .is_ok();
+                let result = match (history_cleared, downloads_cleared) {
+                    (true, true) => Ok(()),
+                    (false, true) => Err("could not clear browsing history".to_owned()),
+                    (true, false) => Err("could not clear download history".to_owned()),
+                    (false, false) => {
+                        Err("could not clear browsing or download history".to_owned())
+                    }
+                };
+                let _ = finished.send(result);
             }
             Command::Flush(finished) => {
                 let _ = finished.send(());

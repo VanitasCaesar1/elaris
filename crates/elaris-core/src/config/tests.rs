@@ -925,3 +925,25 @@ fn reset_restores_defaults_but_keeps_permissions_and_custom_engines() {
     );
     fs::remove_file(path).expect("remove reset config");
 }
+
+#[test]
+fn quit_cleanup_is_opt_in_and_categories_round_trip() {
+    use crate::settings::BrowsingDataKind;
+
+    let path = std::env::temp_dir().join(format!(
+        "elaris-config-quit-cleanup-{}-{}.toml",
+        std::process::id(),
+        NEXT_TEMP_FILE.fetch_add(1, Ordering::Relaxed)
+    ));
+    assert!(parse("").unwrap().settings.clear_on_quit.is_empty());
+    let kinds = [BrowsingDataKind::History, BrowsingDataKind::SiteData].into();
+    write_change(&path, &SettingsChange::ClearOnQuit(kinds)).unwrap();
+    assert_eq!(
+        load_or_create(&path).unwrap().settings.clear_on_quit,
+        [BrowsingDataKind::History, BrowsingDataKind::SiteData].into()
+    );
+    let invalid = parse("[privacy]\nclear_on_quit = ['cache', 'unknown']").unwrap();
+    assert!(invalid.settings.clear_on_quit.is_empty());
+    assert_eq!(invalid.issues.len(), 1);
+    fs::remove_file(path).unwrap();
+}
