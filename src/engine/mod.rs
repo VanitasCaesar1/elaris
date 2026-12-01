@@ -147,6 +147,7 @@ impl Surface {
 
     /// Records the colour a frame's edges have. Engine thread.
     #[cfg(any(test, feature = "ladybird-bridge"))]
+    #[cfg_attr(not(feature = "ladybird-bridge"), allow(dead_code))]
     fn note_edges(&self, width: u32, height: u32, rgba: &[u8]) {
         if let Some([r, g, b]) = thumbnails::edge_color(width, height, rgba) {
             self.background

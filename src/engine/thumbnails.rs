@@ -129,7 +129,7 @@ mod tests {
     #[test]
     fn the_edge_colour_is_the_one_the_right_and_bottom_edges_share() {
         let mut frame = vec![255; 100 * 80 * 4];
-        for pixel in frame.chunks_exact_mut(4) {
+        for pixel in frame.as_chunks_mut::<4>().0 {
             pixel[..3].copy_from_slice(&[10, 20, 30]);
         }
         assert_eq!(edge_color(100, 80, &frame), Some([10, 20, 30]));

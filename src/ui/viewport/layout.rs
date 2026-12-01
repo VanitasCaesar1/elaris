@@ -233,6 +233,7 @@ pub(crate) fn view(
     viewport.child(layout.children(append_preview))
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
 fn pane_content(
     pane: El,
     child: El,
