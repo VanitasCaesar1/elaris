@@ -21,6 +21,22 @@ clear_on_quit = ["history", "cache"]
 
 The available categories are `history`, `site_data`, `cache` and `download_history`.
 
+## Page zoom
+
+Set the default under **Settings → Web → Pages**. Zooming with the shortcut or zoom menu
+remembers the level for the current HTTP(S) origin (scheme, host and port). The zoom chip stays
+visible on pages with an override. **Reset Page Zoom** removes that site's override and returns
+to the browser default. Pinch gestures don't save a zoom level.
+
+Regular-window overrides are stored by origin in `[site_zoom]` in `config.toml`:
+
+```toml
+[site_zoom]
+"https://example.com" = 120
+```
+
+Private windows start from the browser default and keep their own changes until the window closes.
+
 ## Custom search engines
 
 Settings → Browsing → Search adds and removes search engines. Each one is saved as a table under

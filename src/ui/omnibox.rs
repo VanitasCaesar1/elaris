@@ -64,7 +64,11 @@ pub(crate) fn view(
         .continuous_corners()
         .padding(theme::OMNIBOX_PADDING)
         .fill(theme.overlay_panel)
-        .liquid_glass(theme::glass(&state.settings), theme::OMNIBOX_BACKDROP_BLUR)
+        .liquid_glass(
+            glass(state),
+            theme.overlay_glass,
+            theme::OMNIBOX_BACKDROP_BLUR,
+        )
         .border(theme::OMNIBOX_BORDER_WIDTH, theme.overlay_border)
         .shadow(
             theme::OMNIBOX_SHADOW_Y,
@@ -335,7 +339,14 @@ pub(in crate::ui) fn address_bar(
                     .radius(state.chrome_radius() + theme::OMNIBOX_PADDING)
                     .continuous_corners()
                     .fill(theme.overlay_panel)
-                    .liquid_glass(theme::glass(&state.settings), theme::OMNIBOX_BACKDROP_BLUR)
+                    // Not mirrored over the window yet: Rune's blur frosts the interface under
+                    // the glass, which shows the page through it.
+                    .backdrop_blur(theme::OMNIBOX_BACKDROP_BLUR)
+                    .liquid_glass(
+                        glass(state),
+                        theme.overlay_glass,
+                        theme::OMNIBOX_BACKDROP_BLUR,
+                    )
                     .border(theme::OMNIBOX_BORDER_WIDTH, theme.overlay_border)
                     .shadow(
                         theme::OMNIBOX_SHADOW_Y,
@@ -563,4 +574,47 @@ fn glyph_for(state: &AppState, suggestion: &Suggestion, theme: &Theme) -> El {
         Glyph::Settings => &super::icons::SITE_CONTROLS,
     };
     icon(glyph, theme::ICON).color(theme.icon)
+}
+
+/// Whether the omnibox panels draw glass. On macOS that's Liquid Glass when glass is on. Elsewhere
+/// they frost, but Rune's blur can't sample a web page's native surface, so over one they stay
+/// opaque.
+fn glass(state: &AppState) -> bool {
+    if cfg!(elaris_ui = "macos") {
+        theme::glass(&state.settings)
+    } else {
+        !state
+            .browser
+            .visible_tabs()
+            .into_iter()
+            .flatten()
+            .filter_map(|id| state.browser.tab(id))
+            .any(|tab| !tab.is_internal())
+    }
+}
+
+/// The omnibox's layer for the window. With Liquid Glass, an overlay over the window draws it and
+/// its `menus` so the glass blurs the window beneath, and the window keeps them laid out but
+/// unpainted, so they still take typing, focus and the clicks that pass through the overlay.
+pub(crate) fn mirrored(state: &AppState, layer: El, menus: &mut [El]) -> El {
+    #[cfg(elaris_ui = "macos")]
+    if theme::glass(&state.settings) {
+        let copy = std::iter::once(layer.clone()).chain(menus.iter().cloned());
+        crate::platform::macos::glass_mirror::draw(
+            state.window_id,
+            rune_kit::root(el(), copy).display_only(),
+        );
+        for menu in menus.iter_mut() {
+            *menu = std::mem::replace(menu, el()).unpainted(true);
+        }
+        return layer
+            .unpainted(true)
+            .on_screen_layout(|state: &mut AppState, frame| {
+                if state.glass_mirror_frame != Some(frame) {
+                    state.glass_mirror_frame = Some(frame);
+                }
+            });
+    }
+    let _ = (state, menus);
+    layer
 }

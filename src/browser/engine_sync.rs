@@ -127,6 +127,8 @@ impl Browser {
                             | crate::engine::TabUpdate::Navigation(_)
                             | crate::engine::TabUpdate::NavigationCommitted(_)
                     );
+                    let navigation_committed =
+                        matches!(&update, crate::engine::TabUpdate::NavigationCommitted(_));
                     if let Some(tab) = self.tab_mut(id) {
                         if matches!(
                             update,
@@ -152,6 +154,9 @@ impl Browser {
                                 .titles
                                 .push((tab.committed_url.clone(), tab.title.clone()));
                         }
+                    }
+                    if navigation_committed {
+                        self.apply_committed_zoom(id);
                     }
                     if suggestions_changed {
                         self.bump_tabs_revision();

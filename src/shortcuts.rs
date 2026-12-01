@@ -540,9 +540,16 @@ pub(crate) fn dispatch(state: &mut AppState, shortcut: Shortcut, tx: &mut Tx) {
         Shortcut::Reload => state.with_active_tab(Browser::reload),
         Shortcut::ReloadBypassingCache => state.with_active_tab(Browser::reload_bypassing_cache),
         Shortcut::ViewSource => state.with_active_tab(Browser::view_source),
-        Shortcut::ZoomIn => state.with_active_tab(|browser, id| browser.change_zoom(id, 10)),
-        Shortcut::ZoomOut => state.with_active_tab(|browser, id| browser.change_zoom(id, -10)),
-        Shortcut::ResetZoom => state.with_active_tab(|browser, id| browser.change_zoom(id, 0)),
+        Shortcut::ZoomIn | Shortcut::ZoomOut | Shortcut::ResetZoom => {
+            if let Some(id) = state.browser.active_tab().map(|tab| tab.id()) {
+                let delta = match shortcut {
+                    Shortcut::ZoomIn => 10,
+                    Shortcut::ZoomOut => -10,
+                    _ => 0,
+                };
+                state.change_page_zoom(id, delta);
+            }
+        }
         Shortcut::ToggleSidebar if !state.horizontal_tabs() => ui::toggle_sidebar(state, tx),
         Shortcut::ToggleSidebar => {}
         Shortcut::OpenSettings => app::open_settings(state, tx),

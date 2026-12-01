@@ -3,6 +3,7 @@
 //! The browser's state: what it owns, and how it starts.
 
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -79,6 +80,8 @@ pub(crate) struct Browser {
     /// The window's current page shape and chrome can cover the edges of a hosted surface.
     pub(super) hosted_pages_allowed: bool,
     pub(super) default_zoom: u16,
+    /// Saved overrides in a normal window; temporary overrides in a private window.
+    pub(super) site_zoom: BTreeMap<String, u16>,
     /// The display the window is on, whose refresh rate paces its pages' frames.
     pub(super) display: elaris::ladybird::DisplayMetadata,
     /// The tab whose zoom changed since the window last polled.
@@ -134,6 +137,7 @@ impl Default for Browser {
             split_view_limit: 2,
             hosted_pages_allowed: cfg!(target_os = "macos"),
             default_zoom: 100,
+            site_zoom: BTreeMap::new(),
             display: 60.0.into(),
             zoom_changed: None,
             recent: Vec::new(),
@@ -164,6 +168,8 @@ impl Browser {
             engine: self.engine.clone(),
             private: self.private,
             display: self.display,
+            default_zoom: self.default_zoom,
+            site_zoom: self.site_zoom.clone(),
             ..Self::default()
         }
     }

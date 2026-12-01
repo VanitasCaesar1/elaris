@@ -2,7 +2,7 @@
 
 //! The browser's single typed set of user preferences.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use crate::address::{CustomSearchEngine, SearchEngine};
@@ -333,6 +333,7 @@ impl BrowsingDataKind {
 pub struct Settings {
     pub clear_on_quit: BTreeSet<BrowsingDataKind>,
     pub page_zoom: u16,
+    pub site_zoom: BTreeMap<String, u16>,
     pub autoplay: crate::permissions::AutoplayPolicy,
     /// Darkens pages that don't provide a dark theme of their own.
     pub force_dark: bool,
@@ -399,6 +400,7 @@ impl Default for Settings {
         Self {
             clear_on_quit: BTreeSet::new(),
             page_zoom: 100,
+            site_zoom: BTreeMap::new(),
             autoplay: crate::permissions::AutoplayPolicy::Allow,
             force_dark: false,
             tab_layout: TabLayout::default(),
@@ -583,6 +585,7 @@ impl Settings {
 pub enum SettingsChange {
     ClearOnQuit(BTreeSet<BrowsingDataKind>),
     PageZoom(u16),
+    SiteZoom(String, Option<u16>),
     Autoplay(crate::permissions::AutoplayPolicy),
     TabLayout(TabLayout),
     AddressBar(AddressBarPosition),

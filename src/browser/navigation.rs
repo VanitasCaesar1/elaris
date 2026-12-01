@@ -2,12 +2,15 @@
 
 //! Loading pages in tabs, moving through their history, and zooming them.
 
+use std::collections::BTreeMap;
+
 use super::Browser;
 use super::Error;
 use crate::engine::{Command, Surface, ViewCommand};
 use crate::tab::{Tab, TabId};
 use elaris_core::address::url_for_address;
 use elaris_core::internal::InternalRoute;
+use elaris_core::permissions::PermissionStore;
 
 impl Browser {
     /// Loads `address` in the tab.
@@ -80,19 +83,40 @@ impl Browser {
         Ok(())
     }
 
-    pub(crate) fn set_default_zoom(&mut self, zoom: u16) {
-        if self.default_zoom == zoom {
+    pub(crate) fn enter_private_mode(&mut self) {
+        self.private = true;
+        self.site_zoom.clear();
+    }
+
+    pub(crate) fn set_zoom_preferences(&mut self, default: u16, saved: &BTreeMap<String, u16>) {
+        if self.default_zoom == default && (self.private || &self.site_zoom == saved) {
             return;
         }
-        self.default_zoom = zoom;
-        for tab in self
-            .tabs
-            .iter()
-            .chain(self.peek.iter().map(|peek| &peek.page))
-        {
-            if !tab.is_internal() && tab.zoom_override.is_none() {
-                self.send(tab.id(), ViewCommand::SetZoom(zoom));
+        let previous_default = std::mem::replace(&mut self.default_zoom, default);
+        if !self.private {
+            self.site_zoom.clone_from(saved);
+        }
+        self.refresh_zoom(previous_default);
+    }
+
+    fn refresh_zoom(&mut self, previous_default: u16) {
+        for tab in self.tabs.iter_mut().filter(|tab| !tab.is_internal()) {
+            let previous = tab.zoom_override.unwrap_or(previous_default);
+            if let Some(origin) = PermissionStore::origin(&tab.committed_url) {
+                tab.zoom_override = self.site_zoom.get(&origin).copied();
             }
+            let zoom = tab.zoom_override.unwrap_or(self.default_zoom);
+            if zoom != previous
+                && !tab.asleep
+                && let Some(engine) = &self.engine
+            {
+                engine.send(Command::View(tab.id(), ViewCommand::SetZoom(zoom)));
+            }
+        }
+        if previous_default != self.default_zoom
+            && let Some(peek) = &self.peek
+        {
+            self.send(peek.page.id(), ViewCommand::SetZoom(self.default_zoom));
         }
     }
 
@@ -100,22 +124,73 @@ impl Browser {
         tab.zoom_override.unwrap_or(self.default_zoom)
     }
 
-    pub(crate) fn change_zoom(&mut self, id: TabId, delta: i16) {
-        let default = self.default_zoom;
-        let Some(tab) = self.tab_mut(id).filter(|tab| !tab.is_internal()) else {
+    /// Apply the new site's preference only once Ladybird confirms the navigation.
+    pub(super) fn apply_committed_zoom(&mut self, id: TabId) {
+        let Some(tab) = self.tab(id) else {
             return;
         };
-        let current = tab.zoom_override.unwrap_or(default);
+        let previous = self.page_zoom(tab);
+        let override_zoom = PermissionStore::origin(&tab.committed_url)
+            .and_then(|origin| self.site_zoom.get(&origin).copied());
+        let zoom = override_zoom.unwrap_or(self.default_zoom);
+        if let Some(tab) = self.tab_mut(id) {
+            tab.zoom_override = override_zoom;
+        }
+        if zoom != previous {
+            self.send(id, ViewCommand::SetZoom(zoom));
+        }
+    }
+
+    /// Reconcile the moved view with its new window without discarding a file page's zoom.
+    pub(super) fn apply_transferred_zoom(&mut self, id: TabId, previous: u16) {
+        let Some(tab) = self.tab(id).filter(|tab| !tab.is_internal()) else {
+            return;
+        };
+        let override_zoom = match PermissionStore::origin(&tab.committed_url) {
+            Some(origin) => self.site_zoom.get(&origin).copied(),
+            None => tab.zoom_override,
+        };
+        let asleep = tab.asleep;
+        if let Some(tab) = self.tab_mut(id) {
+            tab.zoom_override = override_zoom;
+        }
+        let zoom = override_zoom.unwrap_or(self.default_zoom);
+        if zoom != previous && !asleep {
+            self.send(id, ViewCommand::SetZoom(zoom));
+        }
+    }
+
+    /// Returns a setting change only for an ordinary HTTP(S) site.
+    pub(crate) fn change_zoom(&mut self, id: TabId, delta: i16) -> Option<(String, Option<u16>)> {
+        let tab = self.tab(id).filter(|tab| !tab.is_internal())?;
+        let current = self.page_zoom(tab);
+        let default = self.default_zoom;
         let zoom = if delta == 0 {
             default
         } else {
             current.saturating_add_signed(delta).clamp(30, 500)
         };
-        tab.zoom_override = (zoom != default).then_some(zoom);
+        if delta != 0 && zoom == current {
+            return None;
+        }
+        let origin = PermissionStore::origin(&tab.committed_url);
+        self.zoom_changed = Some(id);
+        let value = (delta != 0).then_some(zoom);
+        if let Some(origin) = origin {
+            let previous = match value {
+                Some(zoom) => self.site_zoom.insert(origin.clone(), zoom),
+                None => self.site_zoom.remove(&origin),
+            };
+            self.refresh_zoom(default);
+            return (!self.private && value != previous).then_some((origin, value));
+        }
+        if let Some(tab) = self.tab_mut(id) {
+            tab.zoom_override = value;
+        }
         if zoom != current {
-            self.zoom_changed = Some(id);
             self.send(id, ViewCommand::SetZoom(zoom));
         }
+        None
     }
 
     /// The tab whose zoom changed since the last call, if any.

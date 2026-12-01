@@ -742,6 +742,45 @@ fn every_setting_change_round_trips_through_the_shared_model() {
 }
 
 #[test]
+fn site_zoom_round_trips_and_reset_leaves_other_entries_intact() {
+    let path = std::env::temp_dir().join(format!(
+        "elaris-config-site-zoom-{}-{}.toml",
+        std::process::id(),
+        NEXT_TEMP_FILE.fetch_add(1, Ordering::Relaxed)
+    ));
+    fs::write(
+        &path,
+        "[pages]\nzoom = 125\n[site_zoom]\n'http://other.test' = 90 # keep\n",
+    )
+    .unwrap();
+    let origin = "https://example.test".to_owned();
+    write_change(&path, &SettingsChange::SiteZoom(origin.clone(), Some(140))).unwrap();
+    let loaded = load_or_create(&path).unwrap();
+    assert!(loaded.issues.is_empty());
+    assert_eq!(loaded.settings.page_zoom, 125);
+    assert_eq!(loaded.settings.site_zoom[&origin], 140);
+
+    write_change(&path, &SettingsChange::SiteZoom(origin.clone(), None)).unwrap();
+    let contents = fs::read_to_string(&path).unwrap();
+    assert!(contents.contains("# keep"));
+    let loaded = parse(&contents).unwrap();
+    assert!(!loaded.settings.site_zoom.contains_key(&origin));
+    assert_eq!(loaded.settings.site_zoom["http://other.test"], 90);
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn site_zoom_rejects_invalid_entries_without_discarding_valid_ones() {
+    let loaded = parse(
+        "[site_zoom]\n'https://example.test' = 120\n'https://example.test/path' = 75\n'http://other.test' = 501\n",
+    )
+    .unwrap();
+    assert_eq!(loaded.settings.site_zoom.len(), 1);
+    assert_eq!(loaded.settings.site_zoom["https://example.test"], 120);
+    assert_eq!(loaded.issues.len(), 2);
+}
+
+#[test]
 fn glass_style_and_grain_default_round_trip_and_reject_bad_values() {
     let defaults = parse("").unwrap().settings;
     assert_eq!(defaults.glass_style, GlassStyle::Frosted);

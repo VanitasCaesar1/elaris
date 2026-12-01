@@ -196,6 +196,7 @@ impl Browser {
             + index;
 
         let mut tab = self.remove_tab_at(source_index);
+        let previous_zoom = self.page_zoom(&tab);
         if tab.engine.focused {
             if let Some(engine) = &self.engine {
                 engine.send(Command::View(id, ViewCommand::Focus(false)));
@@ -210,6 +211,7 @@ impl Browser {
         }
         tab.section = section;
         destination.tabs.insert(insertion, tab);
+        destination.apply_transferred_zoom(id, previous_zoom);
         destination.bump_tabs_revision();
         destination.activate_tab(id);
         Ok(())
