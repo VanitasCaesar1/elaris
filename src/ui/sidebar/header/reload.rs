@@ -30,7 +30,7 @@ pub(super) fn button(state: &AppState, theme: &Theme) -> El {
         frame.disabled(true).opacity(theme.disabled_opacity)
     };
     let glyph = if loading {
-        &icons::RELOAD_LOADING
+        &icons::CLOSE
     } else {
         &icons::RELOAD
     };

@@ -23,9 +23,6 @@ pub(in crate::ui) fn tab_icon(
     if tab.asleep {
         return icon(&icons::BED, size).color(color).label("Sleeping");
     }
-    if let Some(favicon) = &tab.favicon {
-        return el().size(size, size).center().pixels(favicon);
-    }
     if tab.loading {
         let mark = icon(&icons::LOADING, size).color(color).label("Loading");
         return if state.sidebar.hover.reduced.get() {
@@ -33,6 +30,9 @@ pub(in crate::ui) fn tab_icon(
         } else {
             mark.looping(rune::LoopSpec::rotation(theme::LOADING_PERIOD))
         };
+    }
+    if let Some(favicon) = &tab.favicon {
+        return el().size(size, size).center().pixels(favicon);
     }
     let glyph = match tab.internal {
         Some(InternalRoute::Page(InternalPage::History)) => &icons::HISTORY,
