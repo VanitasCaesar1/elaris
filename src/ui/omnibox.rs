@@ -465,7 +465,6 @@ pub(in crate::ui) fn address_bar(
                 theme::HORIZONTAL_FIELD_RADIUS,
                 theme,
                 reduced,
-                state.settings.loading_light,
             )
         }));
     }

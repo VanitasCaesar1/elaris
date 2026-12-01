@@ -459,13 +459,6 @@ pub(crate) const LOADING_FINISH: Anim = Anim::new(Curve::tween(0.3, Easing::EASE
 /// The tip's glow breathes between full and this opacity while the page loads.
 pub(crate) const LOADING_PULSE_PERIOD: f64 = 2.2;
 pub(crate) const LOADING_PULSE_LOW: f32 = 0.65;
-/// The experimental light the glow casts onto the interface: the wash's half-size, its colour's
-/// pull toward white, its peak opacity, and where along the radius it falls to a faint shoulder.
-pub(crate) const LOADING_LIGHT_RADIUS: [f32; 2] = [150.0, 90.0];
-pub(crate) const LOADING_LIGHT_WHITE: f32 = 0.35;
-pub(crate) const LOADING_LIGHT_ALPHA: f32 = 0.16;
-pub(crate) const LOADING_LIGHT_FALLOFF: f32 = 0.45;
-pub(crate) const LOADING_LIGHT_SHOULDER: f32 = 0.3;
 pub(crate) const LOADING_FADE: Anim = Anim::new(Curve::tween(0.45, Easing::EASE_OUT));
 /// Seconds before the bar fades: the finish run plus a short hold at full width.
 pub(crate) const LOADING_FADE_DELAY: f32 = 0.45;

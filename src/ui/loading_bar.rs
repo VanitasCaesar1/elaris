@@ -7,7 +7,7 @@ use std::f32::consts::FRAC_PI_2;
 
 use rune::{Anim, AnimExt, Color, El, LoopSpec, el};
 
-use crate::tab::{LoadProgress, Tab};
+use crate::tab::Tab;
 use crate::ui::theme::{self, Theme};
 
 /// The bar for `tab`'s latest load, pinned inside a field of corner `radius`; place it as the
@@ -18,7 +18,6 @@ pub(in crate::ui) fn loading_bar(
     radius: f32,
     theme: &Theme,
     reduced: bool,
-    lit: bool,
 ) -> Option<El> {
     let progress = tab.load_progress;
     if progress.value <= 0.0 {
@@ -87,69 +86,12 @@ pub(in crate::ui) fn loading_bar(
         })
         .child(glow)
         .child(line);
-    let bar = el()
-        .key(format!("{scope}-loading"))
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .clip_rounded(radius)
-        .continuous_corners()
-        .a11y_hidden()
-        .child(fill);
-    if !lit {
-        return Some(bar);
-    }
-    // The bar is clipped to the field, so its light is a sibling that may spill past the edge.
     Some(
-        el().key(format!("{scope}-lit-loading"))
+        el().key(format!("{scope}-loading"))
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .clip_rounded(radius)
+            .continuous_corners()
             .a11y_hidden()
-            .child(bar)
-            .child(light(progress, motion, theme, reduced)),
+            .child(fill),
     )
-}
-
-/// A soft wash of the accent colour centred on the bar's tip, following it along the field and
-/// fading with it when the load is done: the glow, cast as light onto what surrounds it.
-fn light(progress: LoadProgress, motion: Anim, theme: &Theme, reduced: bool) -> El {
-    let [radius_x, radius_y] = theme::LOADING_LIGHT_RADIUS;
-    let color = theme.accent.mix(Color::WHITE, theme::LOADING_LIGHT_WHITE);
-    let mut wash = el()
-        .pin(None, None, Some(-radius_x), Some(-radius_y))
-        .w(2.0 * radius_x)
-        .h(2.0 * radius_y)
-        .radial_gradient(
-            [0.5, 0.5],
-            theme::LOADING_LIGHT_RADIUS,
-            [
-                (0.0, color.alpha(theme::LOADING_LIGHT_ALPHA)),
-                (
-                    theme::LOADING_LIGHT_FALLOFF,
-                    color.alpha(theme::LOADING_LIGHT_ALPHA * theme::LOADING_LIGHT_SHOULDER),
-                ),
-                (1.0, color.alpha(0.0)),
-            ],
-        );
-    if !reduced && !progress.done() {
-        wash = wash.looping(LoopSpec::opacity(
-            theme::LOADING_PULSE_PERIOD,
-            0.0,
-            theme::LOADING_PULSE_LOW,
-            1.0,
-        ));
-    }
-    el().key("loading-light-tip")
-        .pin(Some(0.0), None, None, Some(0.0))
-        .w_frac(if progress.resetting {
-            0.0
-        } else {
-            progress.target()
-        })
-        .h(0.0)
-        .frame_motion(motion)
-        .opacity(if progress.done() { 0.0 } else { 1.0 })
-        .opacity_motion(if progress.done() {
-            theme::LOADING_FADE.delay(theme::LOADING_FADE_DELAY)
-        } else {
-            Anim::INSTANT
-        })
-        .child(wash)
 }
