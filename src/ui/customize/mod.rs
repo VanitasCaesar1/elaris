@@ -409,12 +409,19 @@ fn color<S: 'static>(
         .gap(theme::CUSTOMIZE_GAP)
         .child(color_square(settings, inner_width(), apply))
         .child(color_sliders(settings, theme, apply))
-        .child(color_code_input(input, theme, edit_input, input_changed))
+        .child(color_code_input(
+            input,
+            theme,
+            "customize-color-input",
+            edit_input,
+            input_changed,
+        ))
 }
 
-fn color_code_input<S: 'static>(
+pub(crate) fn color_code_input<S: 'static>(
     input: &TextEdit,
     theme: &Theme,
+    key: &'static str,
     edit: fn(&mut S) -> &mut TextEdit,
     changed: fn(&mut S, &mut Tx),
 ) -> El {
@@ -430,7 +437,7 @@ fn color_code_input<S: 'static>(
         .focus_within_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)
         .child(
             text_input(input, type_::BODY)
-                .key("customize-color-input")
+                .key(key)
                 .single_line()
                 .grow(1.0)
                 .min_w(0.0)
