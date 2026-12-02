@@ -626,7 +626,7 @@ impl PerformanceRecorder {
         })
     }
 
-    /// Write one privacy-filtered schema version 1 capture to disk.
+    /// Write one privacy-filtered schema version 2 capture to disk.
     pub fn write_capture(&self, path: impl AsRef<Path>) -> std::io::Result<()> {
         let capture = capture_json(&self.snapshot());
         let mut bytes = serde_json::to_vec_pretty(&capture).map_err(std::io::Error::other)?;
