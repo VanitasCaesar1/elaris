@@ -500,7 +500,7 @@ def crate_settings(crate_dir, stop):
     """(package name, whether a [profile.rune-hot] is defined) for an app crate on this machine."""
     doc = read_toml(crate_dir / "Cargo.toml")
     if "hot" not in doc.get("features", {}):
-        raise SystemExit(f'rune-dev: add `hot = ["rune/hot"]` to [features] in {crate_dir / "Cargo.toml"}')
+        raise SystemExit(f'rune-dev: add `hot = ["elaris-ui/hot"]` to [features] in {crate_dir / "Cargo.toml"}')
     root = workspace_root(crate_dir, stop) or crate_dir
     profiles = read_toml(root / "Cargo.toml").get("profile", {})
     return doc.get("package", {}).get("name"), "rune-hot" in profiles
