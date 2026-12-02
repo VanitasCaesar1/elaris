@@ -78,8 +78,11 @@ fn family_cache() -> &'static Mutex<PathCache<String>> {
     CACHE.get_or_init(|| Mutex::new(PathCache::new(MAX_FAMILY_CACHE_ENTRIES, MAX_PATH_CACHE_BYTES)))
 }
 
-fn script_cache() -> &'static Mutex<PathCache<([u8; 4], Option<Language>)>> {
-    static CACHE: OnceLock<Mutex<PathCache<([u8; 4], Option<Language>)>>> = OnceLock::new();
+/// A script tag with the language it was matched for.
+type ScriptKey = ([u8; 4], Option<Language>);
+
+fn script_cache() -> &'static Mutex<PathCache<ScriptKey>> {
+    static CACHE: OnceLock<Mutex<PathCache<ScriptKey>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(PathCache::new(MAX_SCRIPT_CACHE_ENTRIES, MAX_PATH_CACHE_BYTES)))
 }
 
