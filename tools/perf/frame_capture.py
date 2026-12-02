@@ -73,7 +73,6 @@ def build_capture(path: Path, backend: str | None, cwd: Path) -> dict[str, Any]:
             "build_revision": git_revision(cwd),
             "os": platform.platform(),
             "rendering_backend": backend,
-            "source_log": path.name,
         },
         "frames": frames,
         "aggregates": metrics,
@@ -81,7 +80,7 @@ def build_capture(path: Path, backend: str | None, cwd: Path) -> dict[str, Any]:
             "CPU phase durations come from Elaris UI frame instrumentation.",
             "GPU execution time is unavailable unless reported by a backend query; it is not inferred from submit duration.",
             "Presentation timestamps and refresh targets are not present in the live frame log.",
-            "The capture omits source paths, wake call sites, URLs, page content, and input text.",
+            "The capture omits source paths, wake call sites, component paths, URLs, page content, and input text.",
         ],
     }
 
