@@ -38,16 +38,19 @@ safety, rendering, performance, accessibility, platform compatibility, GPU resou
 Review each one on its own and skip architectural changes that conflict with Elaris.
 
 ```sh
-git remote add rune https://github.com/anomalyco/rune.git      # once
-git fetch rune
-git format-patch -1 <upstream-commit> --stdout \
-  | sed -E 's#crates/rune-#crates/elaris-ui-#g; s#crates/rune([/ ])#crates/elaris-ui\1#g; s#\brune_(core|edit|gpu|highlights|image|kit|media|mermaid|motion|spell|staging|taffy|text)\b#elaris_ui_\1#g; s#\brune::#elaris_ui::#g' \
-  | git am -3
-git commit --amend --trailer 'Rune-Commit: <upstream-commit>'
+./elaris adopt-rune --check <upstream-commit>   # does it apply? commits nothing
+./elaris adopt-rune <upstream-commit> [...]     # port it, keeping the author
 ```
 
-`git am` keeps the original author. The `sed` rewrites crate paths and names for the rename, so read the result
-before building; resolve conflicts by hand where Elaris has diverged. Then add a row to the table below.
+The command fetches the commit from <https://github.com/anomalyco/rune> (or `--repo <url-or-path>`), renames crate paths
+and identifiers for Elaris UI (`crates/rune-*` to `crates/elaris-ui-*`, `rune_*` to `elaris_ui_*`, `rune::` to `elaris_ui::`),
+drops files Elaris UI does not carry (`www/`, `site/`, `examples/`, `research/`), applies it with `git am -3`, and adds a
+`Rune-Commit: <sha>` trailer. `git am` keeps the original author. It leaves `RUNE_*` variables and `rune_compositor` alone.
+It needs a clean working tree and refuses merge commits.
+
+Read the result before building. The history was squashed on import, so there is no common base: where Elaris has diverged,
+or upstream split a file we edited, the patch stops mid-way. Resolve it, `git am --continue`, and add the trailer with
+`git commit --amend --trailer 'Rune-Commit: <sha>'`. Then add the row the command prints to the table below.
 
 | Date | Upstream commit | Summary | Elaris commit |
 | --- | --- | --- | --- |
@@ -89,6 +92,9 @@ Elaris UI is first-party code. It keeps Rune's lint strictness where the code al
   `todo` (0). They are temporary allowances. `tools/check_ui_lints.py` counts them per crate and fails CI when a count rises above
   `tools/ui_lint_baseline.json`; lower the baseline with `--update` after removing some. Tests may use them.
 - **`type_complexity`** is allowed in `elaris-ui` only; its signatures are inherited.
+- **`needless_range_loop`** is allowed in `elaris-ui` (temporary; Rust 1.100's clippy flags its indexed loops). **`default_constructed_unit_structs`**
+  is allowed in `elaris-ui-media` because `backend::Native` is a unit struct only on some platforms. A few `needless_bool` cases are allowed
+  per function where other platforms add guards.
 - **`unsafe`.** `unsafe_code` is denied by default; FFI and SIMD modules opt in locally and every block needs a `SAFETY` comment
   (`undocumented_unsafe_blocks = deny`). On macOS that holds. The Linux- and Windows-only blocks are not compiled in macOS
   checks, so their comments are only verified when CI builds those targets. Counts of `unsafe` blocks today: `elaris-ui` 1,565,
