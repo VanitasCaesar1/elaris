@@ -9,11 +9,16 @@
 
 namespace Elaris {
 
-static void run_on_main(void (^work)(void)) {
+// Runs `work` on the main thread, waiting for it when `wait` is set. Teardown must not wait: the engine thread
+// closes its views while the main thread is inside exit(), joining the engine thread, so a synchronous hop to the
+// main queue there never returns.
+static void run_on_main(bool wait, void (^work)(void)) {
     if ([NSThread isMainThread])
         work();
-    else
+    else if (wait)
         dispatch_sync(dispatch_get_main_queue(), work);
+    else
+        dispatch_async(dispatch_get_main_queue(), work);
 }
 
 struct MediaImplementation {
@@ -26,7 +31,7 @@ struct MediaImplementation {
 NonnullOwnPtr<MediaControls> MediaControls::create(AK::Function<void(MediaCommand)> on_command) {
     auto* implementation = new MediaImplementation{};
     implementation->on_command = AK::move(on_command);
-    run_on_main(^{
+    run_on_main(true, ^{
         MPRemoteCommandCenter* center = MPRemoteCommandCenter.sharedCommandCenter;
         // The handlers run on the main thread and only forward the command, so the pointer stays valid until they are removed.
         implementation->play_target = [center.playCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent*) {
@@ -53,20 +58,20 @@ MediaControls::MediaControls(void* implementation)
 
 MediaControls::~MediaControls() {
     auto* implementation = static_cast<MediaImplementation*>(m_implementation);
-    run_on_main(^{
+    run_on_main(false, ^{
         MPRemoteCommandCenter* center = MPRemoteCommandCenter.sharedCommandCenter;
         [center.playCommand removeTarget:implementation->play_target];
         [center.pauseCommand removeTarget:implementation->pause_target];
         [center.togglePlayPauseCommand removeTarget:implementation->toggle_target];
         MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo = nil;
         MPNowPlayingInfoCenter.defaultCenter.playbackState = MPNowPlayingPlaybackStateStopped;
+        delete implementation;
     });
-    delete implementation;
 }
 
 void MediaControls::set_now_playing(std::string const& title, bool playing) {
     NSString* name = [NSString stringWithUTF8String:title.c_str()];
-    run_on_main(^{
+    run_on_main(false, ^{
         MPNowPlayingInfoCenter* center = MPNowPlayingInfoCenter.defaultCenter;
         center.nowPlayingInfo = @{
             MPMediaItemPropertyTitle : name,
@@ -77,7 +82,7 @@ void MediaControls::set_now_playing(std::string const& title, bool playing) {
 }
 
 void MediaControls::clear_now_playing() {
-    run_on_main(^{
+    run_on_main(false, ^{
         MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo = nil;
         MPNowPlayingInfoCenter.defaultCenter.playbackState = MPNowPlayingPlaybackStateStopped;
     });
