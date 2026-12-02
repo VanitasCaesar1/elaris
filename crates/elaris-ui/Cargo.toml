@@ -358,6 +358,7 @@ disallowed_types = "deny"
 expect_used = "allow" # Rune warns here; allowed until Elaris UI is clean under -D warnings
 let_underscore_must_use = "deny"
 todo = "allow"
+needless_range_loop = "allow" # temporary: stricter in clippy 1.100; the indexed loops predate Elaris UI
 type_complexity = "allow"
 undocumented_unsafe_blocks = "deny"
 unwrap_used = "allow"

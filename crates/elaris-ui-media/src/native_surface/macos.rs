@@ -178,7 +178,7 @@ impl PixelBuffer {
         // and each row fits within the plane's stride.
         unsafe {
             check(CVPixelBufferLockBaseAddress(&buffer.0, CVPixelBufferLockFlags(0)), "lock synthetic buffer")?;
-            for plane in 0..if nv12 { 2 } else { 1 } {
+            for (plane, data) in frame.planes.iter().enumerate().take(if nv12 { 2 } else { 1 }) {
                 let (ptr, stride) = if nv12 {
                     (
                         CVPixelBufferGetBaseAddressOfPlane(&buffer.0, plane),
@@ -191,7 +191,7 @@ impl PixelBuffer {
                 let rows = if plane == 1 { h / 2 } else { h };
                 for row in 0..rows {
                     std::ptr::copy_nonoverlapping(
-                        frame.planes[plane].as_ptr().add(row * row_bytes),
+                        data.as_ptr().add(row * row_bytes),
                         ptr.cast::<u8>().add(row * stride),
                         row_bytes,
                     );

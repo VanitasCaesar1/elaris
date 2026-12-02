@@ -445,8 +445,8 @@ impl MetalPass {
         // No more than the layout declares, whatever `set_immediates` wrote past it.
         let immediates = &self.immediates[..self.immediates.len().min(layout.immediates as usize)];
         if std::mem::take(&mut self.immediates_dirty) && !immediates.is_empty() {
-            for s in 0..2 {
-                if let Some(slot) = layout.stages[s].immediates_buffer {
+            for (s, stage) in layout.stages.iter().enumerate().take(2) {
+                if let Some(slot) = stage.immediates_buffer {
                     bytes(&self.raw, s, immediates, slot, &mut self.vertex_clobbered);
                 }
             }
