@@ -108,6 +108,27 @@ fn search_text(selection: &str) -> Option<(String, String)> {
     Some((query, quoted))
 }
 
+/// Builds a URL text fragment for a selection on a link. Existing fragments are replaced because
+/// a text fragment directive belongs at the end of the URL fragment.
+fn link_to_highlight(url: &str, selection: &str) -> Option<String> {
+    let text = selection.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.is_empty() {
+        return None;
+    }
+
+    let mut result = url.split('#').next()?.to_owned();
+    result.push_str("#:~:text=");
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            result.push(char::from(byte));
+        } else {
+            use std::fmt::Write as _;
+            write!(result, "%{byte:02X}").expect("writing to a String cannot fail");
+        }
+    }
+    Some(result)
+}
+
 /// Runs `action` while tab `id` is still the active one, returns focus to the page, then closes
 /// the menu.
 fn act(
@@ -448,6 +469,13 @@ pub(crate) fn view(state: &AppState, theme: &Theme, layer: &mut Vec<El>, window_
         let text = info.selection.clone();
         menu =
             menu.item(item(id, "Copy", move |_, tx| tx.copy(&text)).animated(&animated_icon::COPY));
+        if !info.url.is_empty()
+            && let Some(url) = link_to_highlight(&info.url, &info.selection)
+        {
+            menu = menu.item(item(id, "Copy Link to Highlight", move |_, tx| {
+                tx.copy(&url)
+            }));
+        }
         if let Some((query, quoted)) = search_text(&info.selection) {
             let engine = state
                 .settings
