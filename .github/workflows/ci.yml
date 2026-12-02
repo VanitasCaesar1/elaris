@@ -64,8 +64,10 @@ jobs:
           brew install clang-format
       - name: Install C++ tooling (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang-format libwayland-dev libxkbcommon-dev pkg-config \
-          mesa-vulkan-drivers libvulkan1
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-format libwayland-dev libxkbcommon-dev pkg-config \
+            mesa-vulkan-drivers libvulkan1
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
