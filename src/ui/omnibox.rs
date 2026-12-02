@@ -6,7 +6,9 @@ use crate::ui::components::controls;
 use crate::ui::components::frosted::Frosted;
 use crate::ui::components::menu::{Menu, MenuItem};
 use rune::tok::type_;
-use rune::{Cx, El, ScrollSpec, Transition, Tx, col, el, icon, row, text, text_input};
+use rune::{
+    Cx, El, ScrollSpec, SelectionStyle, Transition, Tx, col, el, icon, row, text, text_input,
+};
 
 use crate::app::{self, AppState};
 use crate::omnibox::{Action, Glyph, Scope, Section, Suggestion};
@@ -217,6 +219,7 @@ fn editor(state: &AppState, suggestions: &[Suggestion], theme: &Theme) -> El {
         .min_w(0.0)
         .color(theme.text)
         .caret(theme.text, theme.selection)
+        .selection_style(SelectionStyle::chromium())
         .placeholder(placeholder, theme.text_muted)
         .label(placeholder)
         .autofocus()
