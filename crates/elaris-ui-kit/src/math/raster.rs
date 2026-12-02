@@ -75,11 +75,8 @@ fn font_index(name: &str) -> Option<usize> {
 }
 
 fn load_font_store() -> Option<FontStore> {
-    let pack = miniz_oxide::inflate::decompress_to_vec_with_limit(
-        KATEX_FONTS_PACK_DEFLATE,
-        MAX_FONT_PACK_BYTES,
-    )
-    .ok()?;
+    let pack =
+        miniz_oxide::inflate::decompress_to_vec_with_limit(KATEX_FONTS_PACK_DEFLATE, MAX_FONT_PACK_BYTES).ok()?;
     if pack.len() < 8 || &pack[..4] != b"KF01" {
         return None;
     }
@@ -108,11 +105,7 @@ fn load_font_store() -> Option<FontStore> {
         }
         pos = data_end;
     }
-    Some(FontStore {
-        pack,
-        ranges,
-        parsed: std::array::from_fn(|_| OnceLock::new()),
-    })
+    Some(FontStore { pack, ranges, parsed: std::array::from_fn(|_| OnceLock::new()) })
 }
 
 fn font_store() -> Option<&'static FontStore> {
@@ -154,14 +147,7 @@ impl skrifa::outline::OutlinePen for TinyPen {
         self.builder.quad_to(self.ox + cx0, self.oy - cy0, self.ox + x, self.oy - y);
     }
     fn curve_to(&mut self, cx0: f32, cy0: f32, cx1: f32, cy1: f32, x: f32, y: f32) {
-        self.builder.cubic_to(
-            self.ox + cx0,
-            self.oy - cy0,
-            self.ox + cx1,
-            self.oy - cy1,
-            self.ox + x,
-            self.oy - y,
-        );
+        self.builder.cubic_to(self.ox + cx0, self.oy - cy0, self.ox + cx1, self.oy - cy1, self.ox + x, self.oy - y);
     }
     fn close(&mut self) {
         self.builder.close();
@@ -255,7 +241,8 @@ pub(super) fn rasterize(dl: &DisplayList, body_pt: f32, ink: Color, scale: f32) 
                 };
                 let gx = margin_px + x * em_px;
                 let gy = top + y * em_px;
-                if gx < -em_px * 4.0 || gx > canvas_w + em_px * 4.0 || gy < -em_px * 4.0 || gy > canvas_h + em_px * 4.0 {
+                if gx < -em_px * 4.0 || gx > canvas_w + em_px * 4.0 || gy < -em_px * 4.0 || gy > canvas_h + em_px * 4.0
+                {
                     continue;
                 }
                 let font_px = (g_scale * em_px).clamp(1.0, 512.0);
@@ -335,12 +322,9 @@ pub(super) fn rasterize(dl: &DisplayList, body_pt: f32, ink: Color, scale: f32) 
                     match cmd {
                         PathCmd::MoveTo(px, py) => pb.move_to(ox + px * em_px, oy + py * em_px),
                         PathCmd::LineTo(px, py) => pb.line_to(ox + px * em_px, oy + py * em_px),
-                        PathCmd::QuadTo(x1, y1, px, py) => pb.quad_to(
-                            ox + x1 * em_px,
-                            oy + y1 * em_px,
-                            ox + px * em_px,
-                            oy + py * em_px,
-                        ),
+                        PathCmd::QuadTo(x1, y1, px, py) => {
+                            pb.quad_to(ox + x1 * em_px, oy + y1 * em_px, ox + px * em_px, oy + py * em_px)
+                        }
                         PathCmd::CubicTo(x1, y1, x2, y2, px, py) => pb.cubic_to(
                             ox + x1 * em_px,
                             oy + y1 * em_px,

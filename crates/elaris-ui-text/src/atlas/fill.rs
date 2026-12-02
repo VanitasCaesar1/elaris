@@ -65,7 +65,8 @@ impl Residency {
             }
             // The rows hold the CPU copy's zeros over its texels (and their one-texel border).
             (Residency::Filled(g, f), ResidencyEvent::RowsUploaded { page, rows: (y0, y1) })
-                if g.page == page && g.y < y1 + 1 && g.y + g.h + 1 > y0 => {
+                if g.page == page && g.y < y1 + 1 && g.y + g.h + 1 > y0 =>
+            {
                 *self = Residency::Pending(g, f);
                 Effects::one(ResidencyEffect::Queue)
             }
@@ -98,7 +99,15 @@ pub struct QueuedFill {
 impl Atlas {
     /// Room for a `w`×`h` mask the GPU fills, with zeros in the CPU copy under it so a later row
     /// upload doesn't bring back an older mask; queued for the renderer.
-    pub(crate) fn reserve(&mut self, key: GlyphKey, w: u32, h: u32, left: i32, top: i32, fill: Fill) -> Option<AtlasGlyph> {
+    pub(crate) fn reserve(
+        &mut self,
+        key: GlyphKey,
+        w: u32,
+        h: u32,
+        left: i32,
+        top: i32,
+        fill: Fill,
+    ) -> Option<AtlasGlyph> {
         let (page, ax, ay) = self.alloc(w, h)?;
         let data = if page == 0 { &mut self.data } else { &mut self.pages[page - 1].data };
         for row in ay - 1..ay + h + 1 {
@@ -127,16 +136,22 @@ impl Atlas {
     #[doc(hidden)]
     pub fn rows_uploaded(&mut self, page: usize, rows: (u32, u32)) {
         self.upload_gen = self.upload_gen.wrapping_add(1).max(1);
-        if !self.outline_fills { return; }
+        if !self.outline_fills {
+            return;
+        }
         let event = ResidencyEvent::RowsUploaded { page: page as u16, rows };
         let mut queued = Vec::new();
         let mut any = false;
         for (key, entry) in self.map.iter_mut() {
-            if entry.step(event).into_iter().any(|e| e == ResidencyEffect::Queue) { queued.push(*key); }
+            if entry.step(event).into_iter().any(|e| e == ResidencyEffect::Queue) {
+                queued.push(*key);
+            }
             any |= entry.outline_filled();
         }
         self.outline_fills = any;
-        for key in queued { self.queue(page, key); }
+        for key in queued {
+            self.queue(page, key);
+        }
     }
 
     /// Whether any page has queued GPU fills waiting for the renderer.
@@ -165,12 +180,16 @@ impl Atlas {
             for key in keys {
                 // A key whose page went since may live on another page now, queued there.
                 let Some(entry) = self.map.get_mut(&key) else { continue };
-                if let Residency::Pending(g, fill) = *entry && g.page as usize == page {
+                if let Residency::Pending(g, fill) = *entry
+                    && g.page as usize == page
+                {
                     fills.push(QueuedFill { rect: [g.x, g.y, g.w, g.h], fill });
                     let _ = entry.step(ran);
                 }
             }
-            if !fills.is_empty() { out.push((page, fills)); }
+            if !fills.is_empty() {
+                out.push((page, fills));
+            }
         }
         #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
         super::fill_bench::record(&self.outlines, &out);
@@ -190,7 +209,9 @@ impl Atlas {
                 queued.push((g.page as usize, *key));
             }
         }
-        for (page, key) in queued { self.queue(page, key); }
+        for (page, key) in queued {
+            self.queue(page, key);
+        }
     }
 
     /// Drops every mask an outline record filled: the outline store started again, so their
@@ -234,7 +255,10 @@ impl Atlas {
                 hint: o.hint,
                 scale: o.scale,
                 radius: o.radius,
-                pen: [if lcd { (o.pen[0] - quad.rect[0]) * 3.0 } else { o.pen[0] - quad.rect[0] }, o.pen[1] - quad.rect[1]],
+                pen: [
+                    if lcd { (o.pen[0] - quad.rect[0]) * 3.0 } else { o.pen[0] - quad.rect[0] },
+                    o.pen[1] - quad.rect[1],
+                ],
                 coverage: o.coverage,
             };
             return self.fill_grayscale_mask(&fill, [0, 0], if lcd { w * 3 } else { w }, h, lcd, w, need, out);
@@ -248,7 +272,10 @@ impl Atlas {
         if self.outline_fills
             && let Some((g, fill)) = self.map.values().find_map(|r| match *r {
                 Residency::Pending(g, fill) | Residency::Filled(g, fill)
-                    if g.page as usize == page && g.x == ux && g.y == uy => Some((g, fill)),
+                    if g.page as usize == page && g.x == ux && g.y == uy =>
+                {
+                    Some((g, fill))
+                }
                 _ => None,
             })
         {
@@ -318,13 +345,16 @@ impl Atlas {
     /// what a CPU fill of the same mask writes (`Renderer::fill_drift` compares the two).
     #[doc(hidden)]
     pub fn gpu_fills(&self) -> Vec<(u16, [u32; 4], Vec<u8>)> {
-        self.map.values().filter_map(|r| match *r {
-            Residency::Filled(g, fill) => {
-                let mut bytes = Vec::with_capacity((g.w * g.h) as usize);
-                crate::outline::fill_mask(&self.outlines, &fill, [g.x, g.y], g.w, g.h, &mut bytes);
-                Some((g.page, [g.x, g.y, g.w, g.h], bytes))
-            }
-            _ => None,
-        }).collect()
+        self.map
+            .values()
+            .filter_map(|r| match *r {
+                Residency::Filled(g, fill) => {
+                    let mut bytes = Vec::with_capacity((g.w * g.h) as usize);
+                    crate::outline::fill_mask(&self.outlines, &fill, [g.x, g.y], g.w, g.h, &mut bytes);
+                    Some((g.page, [g.x, g.y, g.w, g.h], bytes))
+                }
+                _ => None,
+            })
+            .collect()
     }
 }

@@ -8,8 +8,8 @@
 //! - Any trap, OOM, fuel exhaustion, deadline breach, or wire error drops the guest `Store` and
 //!   recovers cleanly on the next formula while caching the failed formula as `Failed`.
 
-use std::sync::mpsc;
 use std::sync::OnceLock;
+use std::sync::mpsc;
 use std::time::Duration;
 
 use elaris_ui::Color;
@@ -55,11 +55,8 @@ pub(super) struct Sandbox {
 
 impl Sandbox {
     pub(super) fn new() -> Option<Self> {
-        let wasm = miniz_oxide::inflate::decompress_to_vec_with_limit(
-            RATEX_WASM_DEFLATE,
-            MAX_WASM_INFLATE_BYTES,
-        )
-        .ok()?;
+        let wasm =
+            miniz_oxide::inflate::decompress_to_vec_with_limit(RATEX_WASM_DEFLATE, MAX_WASM_INFLATE_BYTES).ok()?;
         let mut cfg = Config::default();
         cfg.consume_fuel(true);
         cfg.set_max_recursion_depth(256);
@@ -172,9 +169,8 @@ fn worker_tx() -> Option<&'static mpsc::SyncSender<Job>> {
                 .spawn(move || {
                     let mut sandbox = Sandbox::new();
                     while let Ok(job) = rx.recv() {
-                        let res = sandbox
-                            .as_mut()
-                            .and_then(|sb| sb.render_one(&job.key.src, job.em_pt, job.ink, job.scale));
+                        let res =
+                            sandbox.as_mut().and_then(|sb| sb.render_one(&job.key.src, job.em_pt, job.ink, job.scale));
                         finish_job(job.key, res);
                     }
                 })

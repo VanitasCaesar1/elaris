@@ -49,7 +49,12 @@ fn asking_again_parses_each_diagram_once_and_the_memo_stays_bounded() {
 #[test]
 fn memo_stays_bounded_after_runtime_commit_and_releases_on_rest() {
     reset_supported();
-    let mut rt = elaris_ui::Runtime::new((), |_: &(), _: &mut elaris_ui::Cx<()>| elaris_ui::el(), (10.0, 10.0), elaris_ui::Env::default());
+    let mut rt = elaris_ui::Runtime::new(
+        (),
+        |_: &(), _: &mut elaris_ui::Cx<()>| elaris_ui::el(),
+        (10.0, 10.0),
+        elaris_ui::Env::default(),
+    );
     rt.frame(0.0);
     assert!(elaris_ui::commit_generation() > 0, "Runtime::frame advances commit_generation");
 
@@ -83,7 +88,12 @@ fn memo_stays_bounded_after_runtime_commit_and_releases_on_rest() {
 #[test]
 fn strict_lru_keeps_touched_entry_and_oversized_diagram_skips_memo() {
     reset_supported();
-    let mut rt = elaris_ui::Runtime::new((), |_: &(), _: &mut elaris_ui::Cx<()>| elaris_ui::el(), (10.0, 10.0), elaris_ui::Env::default());
+    let mut rt = elaris_ui::Runtime::new(
+        (),
+        |_: &(), _: &mut elaris_ui::Cx<()>| elaris_ui::el(),
+        (10.0, 10.0),
+        elaris_ui::Env::default(),
+    );
     rt.frame(0.0);
 
     for i in 0..17 {
@@ -115,7 +125,11 @@ fn strict_lru_keeps_touched_entry_and_oversized_diagram_skips_memo() {
     assert!(huge_body.len() + 64 > SUPPORTED_BYTES);
     let huge_doc = format!("```mermaid\nflowchart TD\n{huge_body}```\n\nxhuge");
     assert_eq!(find(&huge_doc, "xhuge", Case::Sensitive).len(), 1);
-    assert_eq!(supported_bytes(), bytes_before_huge, "oversized diagram skipped memo without evicting resident entries");
+    assert_eq!(
+        supported_bytes(),
+        bytes_before_huge,
+        "oversized diagram skipped memo without evicting resident entries"
+    );
 
     let before_zero = supported_parses();
     find(&doc(0), "x0", Case::Sensitive);

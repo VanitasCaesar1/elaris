@@ -8,9 +8,9 @@ use crate::gzip;
 const TINY_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#00ff00"/></svg>"##;
 
 fn crc32(data: &[u8]) -> u32 {
-    !data.iter().fold(!0u32, |c, &b| {
-        (0..8).fold(c ^ u32::from(b), |c, _| (c >> 1) ^ (0xedb8_8320 & 0u32.wrapping_sub(c & 1)))
-    })
+    !data
+        .iter()
+        .fold(!0u32, |c, &b| (0..8).fold(c ^ u32::from(b), |c, _| (c >> 1) ^ (0xedb8_8320 & 0u32.wrapping_sub(c & 1))))
 }
 
 /// Minimal LSB-first bit writer for constructing valid DEFLATE/gzip streams in unit tests.
@@ -410,14 +410,14 @@ fn display_p3_preprocessor_fast_path_conversion_and_syntax() {
         r#"stop-color="rgb(0,7,28)""#
     );
     assert_eq!(
-        rewrite_display_p3("COLOR(  Display-P3	50%
-50% 50% / 50% )").as_ref(),
+        rewrite_display_p3(
+            "COLOR(  Display-P3	50%
+50% 50% / 50% )"
+        )
+        .as_ref(),
         "rgba(128,128,128,0.5)"
     );
-    assert_eq!(
-        rewrite_display_p3("color(display-p3 none 100% 0%/0.25)").as_ref(),
-        "rgba(0,255,0,0.25)"
-    );
+    assert_eq!(rewrite_display_p3("color(display-p3 none 100% 0%/0.25)").as_ref(), "rgba(0,255,0,0.25)");
 
     // Non-matching prefixes and malformed expressions stay untouched.
     let untouched = "my-color(display-p3 1 0 0) color(srgb 1 0 0) color(display-p3 1 0) color(display-p3 NaN 0 0)";
@@ -438,7 +438,10 @@ fn display_p3_preprocessor_fast_path_conversion_and_syntax() {
     let px = pixel_at(&rgba, w, 8, 8);
     let (er, eg, eb) = display_p3_to_srgb(0.0, 0.5, 1.0);
     assert!(px[3] >= 120 && px[3] <= 136, "expected ~50% alpha, got {px:?}");
-    assert!(px[0].abs_diff(er) <= 2 && px[1].abs_diff(eg) <= 2 && px[2].abs_diff(eb) <= 2, "got {px:?}, expected ({er},{eg},{eb})");
+    assert!(
+        px[0].abs_diff(er) <= 2 && px[1].abs_diff(eg) <= 2 && px[2].abs_diff(eb) <= 2,
+        "got {px:?}, expected ({er},{eg},{eb})"
+    );
 }
 
 #[test]
@@ -472,7 +475,10 @@ fn svg_icon_composer_gradient_p3_and_nested_svg_mark() {
     // Bottom-left corner sits on the brighter Display-P3 blue gradient stop.
     let bottom_corner = pixel_at(&rgba, w, 1, 30);
     assert_eq!(bottom_corner[3], 255);
-    assert!(bottom_corner[2] > 100 && bottom_corner[1] > 35, "expected bright P3 blue at bottom corner, got {bottom_corner:?}");
+    assert!(
+        bottom_corner[2] > 100 && bottom_corner[1] > 35,
+        "expected bright P3 blue at bottom corner, got {bottom_corner:?}"
+    );
 
     // Center pixel hits the nested SVG white foreground mark.
     let center = pixel_at(&rgba, w, 16, 16);

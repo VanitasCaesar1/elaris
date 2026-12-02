@@ -1,16 +1,12 @@
 use elaris_ui::render::KIND_BACKDROP_BLUR;
 use elaris_ui::{Color, Cx, El, Env, PointerPress, Runtime, col, el, text};
 use elaris_ui_kit::{
-    Button, Combobox, ComboboxEvent, ComboboxOption, ComboboxState, HoverCard, Kit, Menu,
-    MenuEntry, MenuItem, Placement, Popover, PopupBackdrop, PopupItem, PopupList, Select,
-    context_menu, popover, root,
+    Button, Combobox, ComboboxEvent, ComboboxOption, ComboboxState, HoverCard, Kit, Menu, MenuEntry, MenuItem,
+    Placement, Popover, PopupBackdrop, PopupItem, PopupList, Select, context_menu, popover, root,
 };
 
 fn find<S>(rt: &Runtime<S>, key: &str) -> elaris_ui::runtime::ElementInfo {
-    rt.elements()
-        .into_iter()
-        .find(|e| e.key.as_deref() == Some(key))
-        .unwrap_or_else(|| panic!("missing element {key}"))
+    rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("missing element {key}"))
 }
 
 fn blur_instance_count<S>(rt: &Runtime<S>) -> usize {
@@ -62,11 +58,8 @@ fn all_overlays_view(s: &AllState, _: &mut Cx<AllState>) -> El {
         .open(true)
         .build(&k, &mut layer);
 
-    let select = Select::new("sel", &["One", "Two"])
-        .label("Choice")
-        .current(Some("One"))
-        .open(true)
-        .build(&k, &mut layer);
+    let select =
+        Select::new("sel", &["One", "Two"]).label("Choice").current(Some("One")).open(true).build(&k, &mut layer);
 
     PopupList::<AllState>::new("pl", "pl-anchor")
         .items([PopupItem::new("a", "Alpha")])
@@ -90,11 +83,8 @@ fn all_overlays_view(s: &AllState, _: &mut Cx<AllState>) -> El {
         .child(text("Card body"))
         .build(&k, &mut layer);
 
-    let custom_surface = popover::raised(
-        &k,
-        col().key("custom-raised").w(140.0).h(48.0).child(text("Custom")),
-        k.radius.md,
-    );
+    let custom_surface =
+        popover::raised(&k, col().key("custom-raised").w(140.0).h(48.0).child(text("Custom")), k.radius.md);
     layer.push(popover::anchored(&k, custom_surface, "custom-anchor", Placement::BottomStart, 4.0));
 
     root(
@@ -376,7 +366,11 @@ fn popup_backdrop_sanitizes_negative_and_non_finite_values() {
         assert_eq!(blur_instance_count(&rt), 0, "bad sigma={bad} clamps to 0");
         let menu = find(&rt, "cm-menu");
         assert_eq!(menu.backdrop_blur, 0.0);
-        assert!(menu.fill.a.is_finite() && (0.0..=1.0).contains(&menu.fill.a), "bad alpha={bad} clamped: {:?}", menu.fill);
+        assert!(
+            menu.fill.a.is_finite() && (0.0..=1.0).contains(&menu.fill.a),
+            "bad alpha={bad} clamped: {:?}",
+            menu.fill
+        );
     }
 
     // Over-1.0 fill_alpha clamps to 1.0 (opaque theme fill unchanged).

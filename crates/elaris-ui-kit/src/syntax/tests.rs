@@ -136,7 +136,10 @@ const STREAM_SAMPLES: &[(&str, &str)] = &[
     ),
     ("python", "def f(x):\n    \"\"\"Doc\n    🐍 spans\n    lines\"\"\"\n    return f\"{x!r:>{10}} ü\" + '''a\nb'''\n"),
     ("c", "#define M(a) \\\n    ((a) + 1)\n/* open\n * ∑ */ int main(void) { return M(2); }\n"),
-    ("html", "<p class=\"a\">hé</p>\n<script>\nconst x = `a\n${1}`; /* c\n */\n</script>\n<style>\np { color: red; }\n</style>\n"),
+    (
+        "html",
+        "<p class=\"a\">hé</p>\n<script>\nconst x = `a\n${1}`; /* c\n */\n</script>\n<style>\np { color: red; }\n</style>\n",
+    ),
     ("markdown", "# Title ✨\n\nSome *em* and `code`.\n\n```rust\nlet a = \"b\nc\";\n```\n\n> quote\n"),
 ];
 
@@ -161,7 +164,11 @@ fn streaming_builtin_matches_one_shot_across_languages_and_boundaries() {
         for &end in &line_ends {
             let prefix = &src[..end];
             assert_eq!(builtin(Some(lang), prefix), reference_builtin(Some(lang), prefix), "{lang} line {end}");
-            assert_eq!(&*highlight(Some(lang), prefix), reference_builtin(Some(lang), prefix).as_slice(), "{lang} cached {end}");
+            assert_eq!(
+                &*highlight(Some(lang), prefix),
+                reference_builtin(Some(lang), prefix).as_slice(),
+                "{lang} cached {end}"
+            );
         }
     }
 }
@@ -206,8 +213,15 @@ fn streaming_past_max_source_and_max_tokens_matches_one_shot() {
     let total_lines = (MAX_SOURCE / line.len()) + 20;
     for i in 0..total_lines {
         over_src.push_str(line);
-        if i % 250 == 0 || i + 1 == total_lines || (over_src.len() >= MAX_SOURCE.saturating_sub(64) && over_src.len() <= MAX_SOURCE + 128) {
-            assert_eq!(builtin(Some("rust"), &over_src), reference_builtin(Some("rust"), &over_src), "over_src line {i}");
+        if i % 250 == 0
+            || i + 1 == total_lines
+            || (over_src.len() >= MAX_SOURCE.saturating_sub(64) && over_src.len() <= MAX_SOURCE + 128)
+        {
+            assert_eq!(
+                builtin(Some("rust"), &over_src),
+                reference_builtin(Some("rust"), &over_src),
+                "over_src line {i}"
+            );
         }
     }
 
@@ -272,10 +286,7 @@ fn streaming_5k_lines_maps_each_settled_token_once() {
         "expected O(N) total mapped tokens (< 2x {}), got {total_mapped}",
         want.len()
     );
-    assert!(
-        last_chunk_mapped < 200,
-        "expected O(chunk) mapped tokens on final 10-line chunk, got {last_chunk_mapped}"
-    );
+    assert!(last_chunk_mapped < 200, "expected O(chunk) mapped tokens on final 10-line chunk, got {last_chunk_mapped}");
 
     // B. Markdown-style streaming without trailing '\n' on highlight() (Rc<[Highlight]> path).
     reset_lexers_and_count();
@@ -299,10 +310,7 @@ fn streaming_5k_lines_maps_each_settled_token_once() {
         "expected O(N) total mapped tokens on Markdown-style stream (< 3x {}), got {total_md}",
         want.len()
     );
-    assert!(
-        last_md < 200,
-        "expected O(chunk) mapped tokens on final Markdown-style chunk, got {last_md}"
-    );
+    assert!(last_md < 200, "expected O(chunk) mapped tokens on final Markdown-style chunk, got {last_md}");
 }
 
 #[cfg(feature = "syntax")]
@@ -367,10 +375,7 @@ fn cached_stream_handles_tail_merge_restore_and_direct_reset() {
     assert!(!capped, "merging into the MAX_TOKENS-th highlight does not trip capped");
     assert_eq!(out.len(), MAX_TOKENS);
     assert_eq!(out.last().unwrap().0.end, last_end + 3);
-    push_highlights(&mut out, &mut capped, &[
-        (last_end + 4..last_end + 5, num),
-        (last_end + 3..last_end + 9, kw),
-    ]);
+    push_highlights(&mut out, &mut capped, &[(last_end + 4..last_end + 5, num), (last_end + 3..last_end + 9, kw)]);
     assert!(capped, "a non-mergeable token past MAX_TOKENS trips capped and breaks");
     assert_eq!(out.len(), MAX_TOKENS);
     assert_eq!(out.last().unwrap().0.end, last_end + 3, "tokens after break must not run");
@@ -418,7 +423,12 @@ fn lexers_interleave_concurrent_streams_and_bound_cache_and_rest() {
     });
 
     // 3. rest() drops streams not used in the active commit and clears `last`.
-    let mut rt = elaris_ui::Runtime::new((), |_: &(), _: &mut elaris_ui::Cx<()>| elaris_ui::el(), (10.0, 10.0), elaris_ui::Env::default());
+    let mut rt = elaris_ui::Runtime::new(
+        (),
+        |_: &(), _: &mut elaris_ui::Cx<()>| elaris_ui::el(),
+        (10.0, 10.0),
+        elaris_ui::Env::default(),
+    );
     rt.invalidate();
     rt.frame(0.01);
     let keep1 = "// keep\nlet k = 1;\n";

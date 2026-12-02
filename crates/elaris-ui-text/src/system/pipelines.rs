@@ -32,7 +32,9 @@ impl TextSystem {
     }
 
     /// How glyphs rasterise and place ([`FontSmoothing`]).
-    pub fn font_smoothing(&self) -> FontSmoothing { self.requested }
+    pub fn font_smoothing(&self) -> FontSmoothing {
+        self.requested
+    }
 
     /// What the atlas quads of a still, unscaled text depend on besides its layout, origin and
     /// inks: the atlas's clock (a page evicted or added moves masks), the shaped epoch (fonts,
@@ -69,9 +71,18 @@ impl TextSystem {
     /// moves its coverage by this so a glide reads as the quarter-pixel steps it draws.
     #[doc(hidden)]
     pub fn glyph_shifts(&self) -> std::collections::HashMap<[u32; 3], f32> {
-        self.atlas.map.iter()
+        self.atlas
+            .map
+            .iter()
             .filter(|(k, _)| k.subpy != 0 && k.apple & (glyph_emit::DIRECT_WRITE_KEY | glyph_emit::WINDFOIL_KEY) != 0)
-            .filter_map(|(k, a)| a.mask().map(|a| ([(a.x as f32).to_bits(), (a.y as f32).to_bits(), (a.page as f32).to_bits()], k.subpy as f32 / glyph_emit::GLIDE_PHASES as f32)))
+            .filter_map(|(k, a)| {
+                a.mask().map(|a| {
+                    (
+                        [(a.x as f32).to_bits(), (a.y as f32).to_bits(), (a.page as f32).to_bits()],
+                        k.subpy as f32 / glyph_emit::GLIDE_PHASES as f32,
+                    )
+                })
+            })
             .collect()
     }
 
@@ -95,11 +106,7 @@ impl TextSystem {
     }
 
     fn effective_pipeline(&self, mode: FontSmoothing) -> ApplePipeline {
-        if self.respect_user_smoothing {
-            mode.pipeline()
-        } else {
-            mode.pipeline_with_user_smoothing(true)
-        }
+        if self.respect_user_smoothing { mode.pipeline() } else { mode.pipeline_with_user_smoothing(true) }
     }
 
     /// Controls whether [`FontSmoothing::On`] honours the host macOS `AppleFontSmoothing` user
@@ -133,9 +140,12 @@ impl TextSystem {
     }
 
     /// The CoreGraphics stages glyphs rasterize with.
-    pub fn apple_pipeline(&self) -> ApplePipeline { self.apple.pipeline() }
+    pub fn apple_pipeline(&self) -> ApplePipeline {
+        self.apple.pipeline()
+    }
     /// Overrides the stages [`Self::set_font_smoothing`] chose, until the next call to it; for
     /// measuring the stages one at a time.
-    pub fn set_apple_pipeline(&mut self, pipeline: ApplePipeline) { self.apple.set_pipeline(pipeline); }
-
+    pub fn set_apple_pipeline(&mut self, pipeline: ApplePipeline) {
+        self.apple.set_pipeline(pipeline);
+    }
 }

@@ -160,7 +160,9 @@ impl Switch {
         let (w, h, x, y, r) = thumb_box;
         let mut thumb = el().key("thumb").size(w, h).absolute(x, y).radius(r).fill(knob);
         if !self.flat && look.knob_depth {
-            thumb = thumb.gradient(k.on(c.depth_top, knob), k.on(c.depth_bottom, knob)).border(0.5, k.on(c.depth_top, knob));
+            thumb = thumb
+                .gradient(k.on(c.depth_top, knob), k.on(c.depth_bottom, knob))
+                .border(0.5, k.on(c.depth_top, knob));
         }
         let thumb = if self.flat { thumb } else { k.elevate(thumb, &k.elevation.elements) }.motion(k.motion.control);
         let mut track = el().size(tw, th).radius(tr);
@@ -206,11 +208,7 @@ impl Switch {
             let y = ((th - off_size) * 0.5).max(0.0);
             let max_stretch = (tw - x - off_size).max(0.0);
             let stretch = if self.state == State::Pressed { 4.0f32.min(max_stretch) } else { 0.0 };
-            thumb
-                .size(off_size + stretch, off_size)
-                .absolute(x, y)
-                .radius(off_size * 0.5)
-                .border(1.0, c.std_border)
+            thumb.size(off_size + stretch, off_size).absolute(x, y).radius(off_size * 0.5).border(1.0, c.std_border)
         };
         thumb = k.elevate(thumb, &k.elevation.knob).motion(k.motion.control);
         el().size(tw, th).radius(th * 0.5).fill(fill).border(1.0, border).motion(k.motion.control).child(thumb)

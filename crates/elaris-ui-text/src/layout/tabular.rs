@@ -23,9 +23,9 @@
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use parley::{Alignment, Layout};
 use elaris_ui_core::HashMap;
 use elaris_ui_core::tok::{Family, OpticalSize, TextStyle};
+use parley::{Alignment, Layout};
 
 use crate::atlas::glyph_emit::Face;
 use crate::{Ink, Keep, TextSystem};
@@ -47,7 +47,8 @@ const MAX_TABULAR_BYTES: usize = 2 << 20;
 /// 102-byte order-2 De Bruijn sequence over ASCII `'0'..='9'` with a leading `'0'` so all 100
 /// ordered digit pairs `(a, b)` occur strictly interior (at indices `0..101`, never depending on
 /// trailing end-of-line letter-spacing handling at index `101`).
-const DE_BRUIJN_DIGITS: &str = "009989796959493929190887868584838281807767574737271706656463626160554535251504434241403323130221201100";
+const DE_BRUIJN_DIGITS: &str =
+    "009989796959493929190887868584838281807767574737271706656463626160554535251504434241403323130221201100";
 
 /// Process-wide monotonic value ID for `TabularGlyphs`, starting at 1 (0 is reserved for
 /// non-tabular text in paint's copied-quad cache key).
@@ -212,11 +213,7 @@ impl TabularGlyphs {
 }
 
 enum EntryState {
-    Observed {
-        first_width_bits: u32,
-        first_bytes: [u8; MAX_TABULAR_LEN],
-        len: u8,
-    },
+    Observed { first_width_bits: u32, first_bytes: [u8; MAX_TABULAR_LEN], len: u8 },
     Verified(Rc<TabularTemplate>),
     Ineligible,
 }
@@ -424,12 +421,7 @@ impl TextSystem {
 
     /// Proves tabular-digit invariance for `mask` in `style` at `scale` directly from Parley's
     /// output and the font's OpenType tables. Returns `None` on any discrepancy.
-    fn verify_tabular_mask(
-        &mut self,
-        mask: &[u8],
-        style: TextStyle,
-        scale: f32,
-    ) -> Option<Rc<TabularTemplate>> {
+    fn verify_tabular_mask(&mut self, mask: &[u8], style: TextStyle, scale: f32) -> Option<Rc<TabularTemplate>> {
         let len = mask.len();
         let mut digit_positions = Vec::new();
         let mut byte_to_digit_slot = [u8::MAX; MAX_TABULAR_LEN];
@@ -549,10 +541,7 @@ impl TextSystem {
             for (k, &b) in db_bytes.iter().enumerate() {
                 let d = (b - b'0') as usize;
                 let g = db.glyphs[k];
-                if g.id != ref_digits[d]
-                    || g.x.to_bits() != ref_g.x.to_bits()
-                    || g.y.to_bits() != ref_g.y.to_bits()
-                {
+                if g.id != ref_digits[d] || g.x.to_bits() != ref_g.x.to_bits() || g.y.to_bits() != ref_g.y.to_bits() {
                     return None;
                 }
                 // All 100 ordered pairs (a, b) occur strictly inside indices 0..last_idx.

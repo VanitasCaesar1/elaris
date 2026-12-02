@@ -320,11 +320,20 @@ impl SegmentedControl {
         }
         let m = k.segmented_metrics();
         let font = label_font(k);
-        Some(self.labels.iter().enumerate().map(|(i, l)| {
-            let glyph = self.segments.get(i).is_some_and(|s| s.icon.is_some());
-            let label = if l.is_empty() { 0.0 } else { elaris_ui::text::measure(l, &[], font, None).0 };
-            2.0 * m.padding_x + if glyph { 14.0 } else { 0.0 } + if glyph && !l.is_empty() { 6.0 } else { 0.0 } + label
-        }).collect())
+        Some(
+            self.labels
+                .iter()
+                .enumerate()
+                .map(|(i, l)| {
+                    let glyph = self.segments.get(i).is_some_and(|s| s.icon.is_some());
+                    let label = if l.is_empty() { 0.0 } else { elaris_ui::text::measure(l, &[], font, None).0 };
+                    2.0 * m.padding_x
+                        + if glyph { 14.0 } else { 0.0 }
+                        + if glyph && !l.is_empty() { 6.0 } else { 0.0 }
+                        + label
+                })
+                .collect(),
+        )
     }
 
     /// Label-sized segments for a width in points, when the kit sizes them so
@@ -366,11 +375,7 @@ impl SegmentedControl {
             .fill(c.layer_01)
             .padding(inset)
             .gap(gap)
-            .box_shadow(elaris_ui::Shadow {
-                spread: 0.5,
-                color: c.border_base,
-                ..Default::default()
-            });
+            .box_shadow(elaris_ui::Shadow { spread: 0.5, color: c.border_base, ..Default::default() });
         if self.as_tabs {
             root = root.orientation(Orientation::Horizontal);
         }

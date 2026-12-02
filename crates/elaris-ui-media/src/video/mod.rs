@@ -66,15 +66,22 @@ mod windows;
 #[cfg(target_os = "windows")]
 use self::windows as backend;
 
+#[cfg(target_os = "windows")]
+pub(crate) use self::windows::release_removed_device;
+#[cfg(target_os = "windows")]
+#[doc(hidden)]
+pub use self::windows::{LayerStatus, LayerSurface};
 pub(crate) use control::Control;
-pub use control::fold;
-pub use control::fold_unpulled;
 pub(crate) use control::Meta;
 pub(crate) use control::Pending;
 pub use control::Pulled;
 pub(crate) use control::Seek;
 pub use control::Shared;
 pub use control::Snapshot;
+pub use control::fold;
+pub use control::fold_unpulled;
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) use macos::test_frames;
 pub use player::Clock;
 pub use player::Kind;
 pub use player::Player;
@@ -87,13 +94,6 @@ pub use thumbnails::ThumbnailPrecision;
 pub use thumbnails::ThumbnailRequest;
 pub use thumbnails::Thumbnails;
 pub(crate) use waker::WakerSlot;
-#[cfg(target_os = "windows")]
-#[doc(hidden)]
-pub use self::windows::{LayerStatus, LayerSurface};
-#[cfg(target_os = "windows")]
-pub(crate) use self::windows::release_removed_device;
-#[cfg(all(test, target_os = "macos"))]
-pub(crate) use macos::test_frames;
 
 use crate::native_surface::{ByteFrame, NativeSurface};
 use elaris_ui_core::time::Instant;
@@ -152,18 +152,24 @@ static BACKEND: Backend = Backend {
 /// Windows: shows shared's video in a compositor layer, or (None) asks for none.
 #[cfg(target_os = "windows")]
 #[doc(hidden)]
-pub fn layer(shared: &Arc<Shared>, ask: Option<(u32, u32)>) -> LayerStatus { (shared.backend.layer)(shared, ask) }
+pub fn layer(shared: &Arc<Shared>, ask: Option<(u32, u32)>) -> LayerStatus {
+    (shared.backend.layer)(shared, ask)
+}
 
 /// Windows: read-only check of whether shared's video is still running and showing on its
 /// compositor layer at `size`, without changing the decoder's ask or layer state.
 #[cfg(target_os = "windows")]
 #[doc(hidden)]
-pub fn layer_showing(shared: &Arc<Shared>, size: (u32, u32)) -> bool { (shared.backend.layer_showing)(shared, size) }
+pub fn layer_showing(shared: &Arc<Shared>, size: (u32, u32)) -> bool {
+    (shared.backend.layer_showing)(shared, size)
+}
 
 /// Windows: takes shared's video out of its compositor layer, back to surface.
 #[cfg(target_os = "windows")]
 #[doc(hidden)]
-pub fn unlayer(shared: &Arc<Shared>, surface: &NativeSurface) { (shared.backend.unlayer)(shared, surface) }
+pub fn unlayer(shared: &Arc<Shared>, surface: &NativeSurface) {
+    (shared.backend.unlayer)(shared, surface)
+}
 
 /// Set once a window event loop runs. Until then (headless runs, tests) no player is created.
 static PLAYBACK: AtomicBool = AtomicBool::new(false);

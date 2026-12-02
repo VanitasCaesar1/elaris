@@ -20,8 +20,8 @@ pub(crate) mod run;
 mod shape;
 mod shape_styles;
 pub(crate) mod span;
+pub(crate) mod span_map;
 #[cfg(test)]
 mod span_style_tests;
-pub(crate) mod span_map;
 pub(crate) mod tabular;
 pub(crate) mod underline;

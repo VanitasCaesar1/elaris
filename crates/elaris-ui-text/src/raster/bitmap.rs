@@ -30,11 +30,7 @@ pub(crate) fn rasterize_color(
 }
 
 /// Colour bitmap RGBA8 bytes (`sbix` or `CBDT`) of `glyph` scaled to `size` px.
-pub(crate) fn rasterize_color_rgba(
-    font: &skrifa::FontRef<'_>,
-    glyph: u32,
-    size: f32,
-) -> Option<(Vec<u8>, Placement)> {
+pub(crate) fn rasterize_color_rgba(font: &skrifa::FontRef<'_>, glyph: u32, size: f32) -> Option<(Vec<u8>, Placement)> {
     if !size.is_finite() || size <= 0.0 {
         return None;
     }
@@ -65,11 +61,7 @@ pub(crate) fn rasterize_color_rgba(
 }
 
 /// Alpha bitmap mask (`EBDT` or masked `CBDT`) of `glyph` scaled to `size` px.
-pub(crate) fn rasterize_alpha(
-    font: &skrifa::FontRef<'_>,
-    glyph: u32,
-    size: f32,
-) -> Option<(Vec<u8>, Placement)> {
+pub(crate) fn rasterize_alpha(font: &skrifa::FontRef<'_>, glyph: u32, size: f32) -> Option<(Vec<u8>, Placement)> {
     if !size.is_finite() || size <= 0.0 {
         return None;
     }
@@ -89,11 +81,8 @@ pub(crate) fn rasterize_alpha(
     let (scale_x, scale_y) = (size / bitmap.ppem_x, size / bitmap.ppem_y);
     let (left, top) = placement_origin(font, &bitmap, src_h, scale_x, scale_y);
     let (dst_w, dst_h) = scaled_dims(src_w, src_h, scale_x, scale_y)?;
-    let alpha = if (dst_w, dst_h) == (src_w, src_h) {
-        alpha
-    } else {
-        bilinear_alpha(src_w, src_h, &alpha, dst_w, dst_h)
-    };
+    let alpha =
+        if (dst_w, dst_h) == (src_w, src_h) { alpha } else { bilinear_alpha(src_w, src_h, &alpha, dst_w, dst_h) };
     Some((alpha, Placement { left, top, width: dst_w, height: dst_h }))
 }
 
@@ -127,25 +116,33 @@ fn decode_mask(mask: &MaskData<'_>, w: u32, h: u32) -> Option<Vec<u8>> {
     if mask.is_packed {
         match mask.bpp {
             1 => {
-                if src.len() * 8 < len { return None; }
+                if src.len() * 8 < len {
+                    return None;
+                }
                 for (i, dst) in out.iter_mut().enumerate() {
                     *dst = ((src[i >> 3] >> (7 - (i & 7))) & 1) * 255;
                 }
             }
             2 => {
-                if src.len() * 4 < len { return None; }
+                if src.len() * 4 < len {
+                    return None;
+                }
                 for (i, dst) in out.iter_mut().enumerate() {
                     *dst = ((src[i >> 2] >> (6 - ((i & 3) * 2))) & 3) * 85;
                 }
             }
             4 => {
-                if src.len() * 2 < len { return None; }
+                if src.len() * 2 < len {
+                    return None;
+                }
                 for (i, dst) in out.iter_mut().enumerate() {
                     *dst = ((src[i >> 1] >> (4 - ((i & 1) * 4))) & 0xF) * 17;
                 }
             }
             8 => {
-                if src.len() < len { return None; }
+                if src.len() < len {
+                    return None;
+                }
                 out.copy_from_slice(&src[..len]);
             }
             _ => return None,
@@ -190,10 +187,7 @@ fn placement_origin(
     scale_y: f32,
 ) -> (i32, i32) {
     match bitmap.placement_origin {
-        Origin::TopLeft => (
-            (bitmap.inner_bearing_x * scale_x) as i32,
-            (bitmap.inner_bearing_y * scale_y) as i32,
-        ),
+        Origin::TopLeft => ((bitmap.inner_bearing_x * scale_x) as i32, (bitmap.inner_bearing_y * scale_y) as i32),
         Origin::BottomLeft => {
             let upem = font.head().ok().map(|h| h.units_per_em()).unwrap_or(0);
             let outer_x = if upem > 0 { bitmap.bearing_x * bitmap.ppem_x / upem as f32 } else { 0.0 };
@@ -210,8 +204,7 @@ fn placement_origin(
 }
 
 fn is_apple_color_emoji(font: &skrifa::FontRef<'_>) -> bool {
-    font.localized_strings(StringId::FAMILY_NAME)
-        .any(|s| s.chars().eq("Apple Color Emoji".chars()))
+    font.localized_strings(StringId::FAMILY_NAME).any(|s| s.chars().eq("Apple Color Emoji".chars()))
 }
 
 fn scaled_dims(src_w: u32, src_h: u32, scale_x: f32, scale_y: f32) -> Option<(u32, u32)> {

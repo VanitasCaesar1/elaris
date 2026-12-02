@@ -86,11 +86,17 @@ pub enum Effects<E> {
 }
 
 impl<E> Effects<E> {
-    pub const fn none() -> Self { Self::None }
+    pub const fn none() -> Self {
+        Self::None
+    }
 
-    pub const fn one(e: E) -> Self { Self::One(e) }
+    pub const fn one(e: E) -> Self {
+        Self::One(e)
+    }
 
-    pub const fn two(a: E, b: E) -> Self { Self::Two(a, b) }
+    pub const fn two(a: E, b: E) -> Self {
+        Self::Two(a, b)
+    }
 
     pub const fn is_empty(&self) -> bool {
         match self {
@@ -116,7 +122,9 @@ impl<E> Effects<E> {
 
 impl<E> Extend<E> for Effects<E> {
     fn extend<I: IntoIterator<Item = E>>(&mut self, iter: I) {
-        for e in iter { self.push(e); }
+        for e in iter {
+            self.push(e);
+        }
     }
 }
 

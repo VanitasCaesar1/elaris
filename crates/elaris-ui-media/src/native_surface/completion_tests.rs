@@ -1,9 +1,9 @@
 use super::gpu_tests::{Gpu, OFFSCREEN_FORMAT, Offscreen, draw};
 use super::pipeline::completion::{CompletionWorker, Parked, ReadWorker};
-use std::ops::ControlFlow;
-use elaris_ui_gpu::configure::Gate;
 use super::*;
+use elaris_ui_gpu::configure::Gate;
 use elaris_ui_gpu::health::PollFailed;
+use std::ops::ControlFlow;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
@@ -367,7 +367,10 @@ fn the_completion_thread_submits_what_a_configure_kept_back_once_it_is_done() {
         worker.wake();
         worker.wait_polling();
         // The worker keeps coming back, and keeps being refused, while the surface configures.
-        assert!(submitted.recv_timeout(Duration::from_millis(60)).is_err(), "submitted while a surface was being configured");
+        assert!(
+            submitted.recv_timeout(Duration::from_millis(60)).is_err(),
+            "submitted while a surface was being configured"
+        );
     });
     assert_eq!(submitted.recv_timeout(WAIT_TIMEOUT), Ok(7), "the parked work was never submitted");
     drop(worker);
@@ -414,7 +417,10 @@ fn timed_frame_resolves(configure_meanwhile: bool) {
             // The frame is done and its callback has run, here or on the completion thread: the
             // resolve it has to submit stays parked, so nothing lands in the queue wgpu is
             // about to check, and the frame isn't reported complete yet.
-            assert!(completed.recv_timeout(Duration::from_millis(150)).is_err(), "the resolve was submitted while a surface was being configured");
+            assert!(
+                completed.recv_timeout(Duration::from_millis(150)).is_err(),
+                "the resolve was submitted while a surface was being configured"
+            );
         });
     } else {
         renderer.submit(&gpu.queue, encoder);
@@ -500,7 +506,10 @@ fn read_worker_drop_waits_for_in_flight_wait_and_skips_queued_items() {
 
     assert!(released.load(Ordering::SeqCst), "device witness must drop before join returns");
     assert_eq!(waits.load(Ordering::SeqCst), 1, "worker must not wait on queued items after stop");
-    assert!(skipped_a.load(Ordering::SeqCst) && skipped_b.load(Ordering::SeqCst), "unpolled queued items must be dropped on stop");
+    assert!(
+        skipped_a.load(Ordering::SeqCst) && skipped_b.load(Ordering::SeqCst),
+        "unpolled queued items must be dropped on stop"
+    );
 }
 
 #[test]
@@ -708,9 +717,8 @@ fn read_worker_device_notifies_on_read_and_drop_joins_in_flight_callback() {
 
 #[test]
 fn completion_worker_degrades_cleanly_when_thread_spawn_fails() {
-    let mut worker = CompletionWorker::from_spawn_result_for_test(Err(std::io::Error::other(
-        "simulated thread exhaustion",
-    )));
+    let mut worker =
+        CompletionWorker::from_spawn_result_for_test(Err(std::io::Error::other("simulated thread exhaustion")));
     let waker = worker.waker();
     worker.wake();
     waker.wake();

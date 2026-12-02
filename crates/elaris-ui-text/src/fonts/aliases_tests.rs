@@ -1,20 +1,16 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use elaris_ui_core::tok::{Family, TextStyle};
 use parley::PositionedLayoutItem;
 use parley::fontique::Blob;
-use elaris_ui_core::tok::{Family, TextStyle};
 
 use crate::{Span, TextSystem, resolved_family_of};
 
 /// Builds a minimal valid SFNT font based on bundled IBM Plex Mono with explicit `name` table
 /// records `(language_id, name_id, value)` (Windows platform 3, encoding 1, UTF-16BE), a Format 12
 /// `cmap` mapping `codepoints` to nonzero glyph IDs `1..=N`, and an optional `COLR` table.
-fn make_localized_font(
-    name_entries: &[(u16, u16, &str)],
-    codepoints: &[char],
-    is_color: bool,
-) -> Vec<u8> {
+fn make_localized_font(name_entries: &[(u16, u16, &str)], codepoints: &[char], is_color: bool) -> Vec<u8> {
     const BASE: &[u8] = include_bytes!("../../../elaris-ui/assets/IBMPlexMono-Regular.ttf");
     let num = u16::from_be_bytes([BASE[4], BASE[5]]) as usize;
     let mut tables: Vec<([u8; 4], Vec<u8>)> = Vec::with_capacity(num + 1);
@@ -200,11 +196,7 @@ fn localized_zh_cn_family_name_resolves_and_shapes_instead_of_fallback() {
     let blob = Blob::new(Arc::new(font_bytes));
 
     let mut ts = TextSystem::new_local(&[], ("Inter", "ui-monospace"));
-    let added = crate::fonts::system_fonts::register_blob(
-        &mut ts.font_cx.collection,
-        &mut ts.family_aliases,
-        blob,
-    );
+    let added = crate::fonts::system_fonts::register_blob(&mut ts.font_cx.collection, &mut ts.family_aliases, blob);
     assert_eq!(added.len(), 1);
     let canonical_id = added[0];
 
@@ -213,10 +205,7 @@ fn localized_zh_cn_family_name_resolves_and_shapes_instead_of_fallback() {
     assert_eq!(ts.font_cx.collection.family_id("繁星若梦体"), None);
 
     // Alias lookup maps the zh-CN localized name to the exact same canonical FamilyId.
-    assert_eq!(
-        ts.family_aliases.resolve_id(&mut ts.font_cx.collection, "繁星若梦体"),
-        Some(canonical_id)
-    );
+    assert_eq!(ts.family_aliases.resolve_id(&mut ts.font_cx.collection, "繁星若梦体"), Some(canonical_id));
 
     // Selecting by the zh-CN name in the sans slot shapes in FXZK-FANXRMT, not Inter.
     ts.apply_families("繁星若梦体, Inter", "ui-monospace");
@@ -230,10 +219,7 @@ fn localized_zh_cn_family_name_resolves_and_shapes_instead_of_fallback() {
         "zh-CN slot name must shape in FXZK-FANXRMT, not fallback: {glyphs:?}"
     );
     let layout = ts.layout_rich("繁星 ABC", &[], style, 1.0, None);
-    assert_eq!(
-        resolved_family_of(&crate::TextLayout::Single(layout)).as_deref(),
-        Some("FXZK-FANXRMT")
-    );
+    assert_eq!(resolved_family_of(&crate::TextLayout::Single(layout)).as_deref(), Some("FXZK-FANXRMT"));
 
     // The canonical en-US name still resolves to the exact same family (alias, not rename).
     let en_glyphs = shaped_families(&mut ts, "ABC", &[], style.family(Family::Named("FXZK-FANXRMT")));
@@ -343,11 +329,7 @@ fn case_insensitive_aliases_and_canonical_name_precedence() {
         false,
     );
     let font_b = make_localized_font(
-        &[
-            (EN_US, 1, "Étoile Sans"),
-            (EN_US, 2, "Regular"),
-            (EN_US, 6, "EtoileSans"),
-        ],
+        &[(EN_US, 1, "Étoile Sans"), (EN_US, 2, "Regular"), (EN_US, 6, "EtoileSans")],
         &['A'],
         false,
     );
@@ -376,22 +358,12 @@ fn case_insensitive_aliases_and_canonical_name_precedence() {
 #[test]
 fn ttc_collection_maps_each_face_localized_name_to_its_own_family() {
     let face0 = make_localized_font(
-        &[
-            (EN_US, 1, "YaHei Test"),
-            (EN_US, 2, "Regular"),
-            (EN_US, 6, "YaHeiTest"),
-            (ZH_CN, 1, "雅黑测试"),
-        ],
+        &[(EN_US, 1, "YaHei Test"), (EN_US, 2, "Regular"), (EN_US, 6, "YaHeiTest"), (ZH_CN, 1, "雅黑测试")],
         &['A', '雅'],
         false,
     );
     let face1 = make_localized_font(
-        &[
-            (EN_US, 1, "YaHei UI Test"),
-            (EN_US, 2, "Regular"),
-            (EN_US, 6, "YaHeiUITest"),
-            (ZH_CN, 1, "雅黑 UI 测试"),
-        ],
+        &[(EN_US, 1, "YaHei UI Test"), (EN_US, 2, "Regular"), (EN_US, 6, "YaHeiUITest"), (ZH_CN, 1, "雅黑 UI 测试")],
         &['A', '雅'],
         false,
     );
@@ -449,12 +421,7 @@ fn async_installed_family_arrival_registers_localized_and_requested_aliases() {
 #[test]
 fn localized_emoji_family_name_resolves_for_preferred_emoji() {
     let emoji = make_localized_font(
-        &[
-            (EN_US, 1, "Star Emoji"),
-            (EN_US, 2, "Regular"),
-            (EN_US, 6, "StarEmoji"),
-            (ZH_CN, 1, "星辰表情"),
-        ],
+        &[(EN_US, 1, "Star Emoji"), (EN_US, 2, "Regular"), (EN_US, 6, "StarEmoji"), (ZH_CN, 1, "星辰表情")],
         &['\u{1F680}'],
         true,
     );

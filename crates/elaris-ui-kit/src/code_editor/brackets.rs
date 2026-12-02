@@ -142,9 +142,7 @@ fn short_char_literal_end(bytes: &[u8], pos: usize) -> Option<usize> {
         if bytes.get(pos + 3) == Some(&b'\'') {
             return Some(pos + 4);
         }
-    } else if bytes.get(pos + 1).is_some_and(|&b| b != b'\'' && b != b'\n')
-        && bytes.get(pos + 2) == Some(&b'\'')
-    {
+    } else if bytes.get(pos + 1).is_some_and(|&b| b != b'\'' && b != b'\n') && bytes.get(pos + 2) == Some(&b'\'') {
         return Some(pos + 3);
     }
     None

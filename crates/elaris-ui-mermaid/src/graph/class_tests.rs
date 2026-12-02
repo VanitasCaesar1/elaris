@@ -9,8 +9,7 @@ fn cls(src: &str) -> ClassDiagram {
 
 #[test]
 fn classes_members_stereotypes_namespaces_and_relations() {
-    let c = cls(
-        "classDiagram\n\
+    let c = cls("classDiagram\n\
          direction LR\n\
          namespace core {\n\
            class Runtime~S~ {\n\
@@ -27,8 +26,7 @@ fn classes_members_stereotypes_namespaces_and_relations() {
          }\n\
          Runtime \"1\" *-- \"*\" El : builds\n\
          Widget <|.. Button : implements\n\
-         style Runtime fill:#dcf5dc",
-    );
+         style Runtime fill:#dcf5dc");
     assert_eq!(c.dir, Dir::Right);
     assert_eq!(c.namespaces.len(), 1);
     assert_eq!(c.namespaces[0].title, "core");
@@ -65,7 +63,9 @@ fn a_statement_that_does_not_read_is_skipped_with_its_body() {
 fn a_skipped_block_skips_the_blocks_inside_it() {
     // Namespaces don't nest: `inner` is skipped whole, class body included, and its `}` doesn't
     // close `outer`.
-    let c = cls("classDiagram\nnamespace outer {\n  namespace inner {\n    class Hidden {\n      +x\n    }\n  }\n  class Kept\n}");
+    let c = cls(
+        "classDiagram\nnamespace outer {\n  namespace inner {\n    class Hidden {\n      +x\n    }\n  }\n  class Kept\n}",
+    );
     let ids: Vec<&str> = c.classes.iter().map(|k| k.id.as_str()).collect();
     assert_eq!(ids, ["Kept"]);
     assert_eq!(c.classes[0].namespace, Some(0), "still inside outer");

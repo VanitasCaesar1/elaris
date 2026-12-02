@@ -16,7 +16,7 @@ fn solid_frame(r: u8, g: u8, b: u8, actual_time: f64) -> DecodedFrame {
 
 struct FnDecoder<F> {
     decode: F,
-    dropped: Option<Arc<(Mutex<bool>, Condvar)>> ,
+    dropped: Option<Arc<(Mutex<bool>, Condvar)>>,
 }
 
 impl<F> Drop for FnDecoder<F> {
@@ -112,7 +112,9 @@ fn progressive_waking_waker_catch_up_and_silent_once_done() {
     let w1 = wakes1.clone();
     let strip = Thumbnails::request("clip.mp4")
         .times([0.0, 1.0, 2.0])
-        .waker(Arc::new(move || { w1.fetch_add(1, Ordering::SeqCst); }))
+        .waker(Arc::new(move || {
+            w1.fetch_add(1, Ordering::SeqCst);
+        }))
         .start_with_decoder(opener);
 
     // Wait until frame 0 has landed and the worker reached frame 1.
@@ -125,7 +127,9 @@ fn progressive_waking_waker_catch_up_and_silent_once_done() {
     // Replacing the waker mid-batch fires the new waker once immediately to catch up.
     let wakes2 = Arc::new(AtomicUsize::new(0));
     let w2 = wakes2.clone();
-    strip.set_waker(Arc::new(move || { w2.fetch_add(1, Ordering::SeqCst); }));
+    strip.set_waker(Arc::new(move || {
+        w2.fetch_add(1, Ordering::SeqCst);
+    }));
     assert_eq!(wakes2.load(Ordering::SeqCst), 1, "WakerSlot catches up once on install");
 
     step2.wait();
@@ -268,10 +272,7 @@ fn cancelled_queued_batches_prune_on_enqueue_while_uncancelled_keep_fifo() {
             while !*open {
                 open = gate.1.wait(open).unwrap();
             }
-            Ok(Box::new(FnDecoder {
-                decode: move |at, _, _| Ok(solid_frame(i as u8, 1, 2, at)),
-                dropped: None,
-            }))
+            Ok(Box::new(FnDecoder { decode: move |at, _, _| Ok(solid_frame(i as u8, 1, 2, at)), dropped: None }))
         });
         blockers.push(Thumbnails::request(format!("hold-{i}.mp4")).at(0.0).start_with_decoder(opener));
     }
@@ -294,23 +295,16 @@ fn cancelled_queued_batches_prune_on_enqueue_while_uncancelled_keep_fifo() {
         let opener: TestOpener = Arc::new(move |_, _, _, _| {
             let _keep = &held;
             order_c.lock().unwrap().push(i);
-            Ok(Box::new(FnDecoder {
-                decode: move |at, _, _| Ok(solid_frame(i as u8, 3, 4, at)),
-                dropped: None,
-            }))
+            Ok(Box::new(FnDecoder { decode: move |at, _, _| Ok(solid_frame(i as u8, 3, 4, at)), dropped: None }))
         });
         let mut req = Thumbnails::request(format!("queued-{i}.mp4")).at(0.0);
         if i == 0 {
             struct ReentrantWaker;
             impl Drop for ReentrantWaker {
                 fn drop(&mut self) {
-                    let nested = Thumbnails::request("nested-on-drop.mp4")
-                        .at(0.0)
-                        .start_with_decoder(Arc::new(|_, _, _, _| {
-                            Ok(Box::new(FnDecoder {
-                                decode: |at, _, _| Ok(solid_frame(9, 9, 9, at)),
-                                dropped: None,
-                            }))
+                    let nested =
+                        Thumbnails::request("nested-on-drop.mp4").at(0.0).start_with_decoder(Arc::new(|_, _, _, _| {
+                            Ok(Box::new(FnDecoder { decode: |at, _, _| Ok(solid_frame(9, 9, 9, at)), dropped: None }))
                         }));
                     nested.cancel();
                 }
@@ -337,16 +331,11 @@ fn cancelled_queued_batches_prune_on_enqueue_while_uncancelled_keep_fifo() {
     let tail_token = Arc::new(());
     let tail_held = tail_token.clone();
     let order_c = order.clone();
-    let tail = Thumbnails::request("queued-70.mp4")
-        .at(0.0)
-        .start_with_decoder(Arc::new(move |_, _, _, _| {
-            let _keep = &tail_held;
-            order_c.lock().unwrap().push(70);
-            Ok(Box::new(FnDecoder {
-                decode: |at, _, _| Ok(solid_frame(70, 5, 6, at)),
-                dropped: None,
-            }))
-        }));
+    let tail = Thumbnails::request("queued-70.mp4").at(0.0).start_with_decoder(Arc::new(move |_, _, _, _| {
+        let _keep = &tail_held;
+        order_c.lock().unwrap().push(70);
+        Ok(Box::new(FnDecoder { decode: |at, _, _| Ok(solid_frame(70, 5, 6, at)), dropped: None }))
+    }));
     live_batches.push((tail_token, tail));
 
     let unreleased = cancelled_tokens.iter().filter(|t| Arc::strong_count(t) > 1).count();
@@ -443,7 +432,9 @@ fn edge_cases_empty_non_finite_max_size_headers_and_errors() {
     let o = opens.clone();
     let w = wakes.clone();
     let empty = Thumbnails::request("clip.mp4")
-        .waker(Arc::new(move || { w.fetch_add(1, Ordering::SeqCst); }))
+        .waker(Arc::new(move || {
+            w.fetch_add(1, Ordering::SeqCst);
+        }))
         .start_with_decoder(Arc::new(move |_, _, _, _| {
             o.fetch_add(1, Ordering::SeqCst);
             Err("should not open".into())
@@ -459,12 +450,12 @@ fn edge_cases_empty_non_finite_max_size_headers_and_errors() {
     // All non-finite timestamps fail individually without opening decoder.
     let opens = Arc::new(AtomicUsize::new(0));
     let o = opens.clone();
-    let bad = Thumbnails::request("clip.mp4")
-        .times([f64::NAN, f64::INFINITY, f64::NEG_INFINITY])
-        .start_with_decoder(Arc::new(move |_, _, _, _| {
+    let bad = Thumbnails::request("clip.mp4").times([f64::NAN, f64::INFINITY, f64::NEG_INFINITY]).start_with_decoder(
+        Arc::new(move |_, _, _, _| {
             o.fetch_add(1, Ordering::SeqCst);
             Err("should not open".into())
-        }));
+        }),
+    );
     assert!(bad.is_done());
     assert_eq!(bad.completed(), 3);
     assert_eq!(opens.load(Ordering::SeqCst), 0);
@@ -476,11 +467,9 @@ fn edge_cases_empty_non_finite_max_size_headers_and_errors() {
     }
 
     // Mixed non-finite and valid timestamps decode only the valid ones.
-    let mixed = Thumbnails::request("clip.mp4")
-        .times([f64::NAN, 1.0, f64::INFINITY])
-        .start_with_decoder(Arc::new(|_, _, _, _| {
-            Ok(Box::new(FnDecoder { decode: |at, _, _| Ok(solid_frame(1, 2, 3, at)), dropped: None }))
-        }));
+    let mixed = Thumbnails::request("clip.mp4").times([f64::NAN, 1.0, f64::INFINITY]).start_with_decoder(Arc::new(
+        |_, _, _, _| Ok(Box::new(FnDecoder { decode: |at, _, _| Ok(solid_frame(1, 2, 3, at)), dropped: None })),
+    ));
     mixed.wait();
     assert_eq!(mixed.frame(0).unwrap().error(), Some("invalid timestamp"));
     assert!(mixed.frame(1).unwrap().is_ready());
@@ -511,7 +500,9 @@ fn edge_cases_empty_non_finite_max_size_headers_and_errors() {
     let fw = fail_wakes.clone();
     let failed = Thumbnails::request("missing.mp4")
         .times([0.0, 1.0, 2.0])
-        .waker(Arc::new(move || { fw.fetch_add(1, Ordering::SeqCst); }))
+        .waker(Arc::new(move || {
+            fw.fetch_add(1, Ordering::SeqCst);
+        }))
         .start_with_decoder(Arc::new(|_, _, _, _| Err("open exploded".into())));
     failed.wait();
     assert!(failed.is_done());
@@ -525,14 +516,12 @@ fn edge_cases_empty_non_finite_max_size_headers_and_errors() {
     }
 
     // Per-frame error settles that slot while later slots still succeed.
-    let partial = Thumbnails::request("clip.mp4")
-        .times([0.0, 1.0])
-        .start_with_decoder(Arc::new(|_, _, _, _| {
-            Ok(Box::new(FnDecoder {
-                decode: |at, _, _| if at == 0.0 { Err("bad frame".into()) } else { Ok(solid_frame(9, 8, 7, at)) },
-                dropped: None,
-            }))
-        }));
+    let partial = Thumbnails::request("clip.mp4").times([0.0, 1.0]).start_with_decoder(Arc::new(|_, _, _, _| {
+        Ok(Box::new(FnDecoder {
+            decode: |at, _, _| if at == 0.0 { Err("bad frame".into()) } else { Ok(solid_frame(9, 8, 7, at)) },
+            dropped: None,
+        }))
+    }));
     partial.wait();
     assert_eq!(partial.frame(0).unwrap().error(), Some("bad frame"));
     assert!(partial.frame(1).unwrap().is_ready());
@@ -542,7 +531,9 @@ fn edge_cases_empty_non_finite_max_size_headers_and_errors() {
     let uw = unsup_wakes.clone();
     let unsup = Thumbnails::request("clip.mp4")
         .times([0.0, 1.0])
-        .waker(Arc::new(move || { uw.fetch_add(1, Ordering::SeqCst); }))
+        .waker(Arc::new(move || {
+            uw.fetch_add(1, Ordering::SeqCst);
+        }))
         .start_as_unsupported();
     assert!(unsup.is_done());
     assert_eq!(unsup.completed(), 2);
@@ -588,27 +579,21 @@ fn reference_wgsl_convert(y_u8: u8, cb_u8: u8, cr_u8: u8, format: Format, color:
 #[test]
 fn nv12_color_conversions_match_video_wgsl_equations() {
     let samples = [
-        (16u8, 128u8, 128u8),  // limited black
-        (235, 128, 128),       // limited white
-        (0, 128, 128),         // full black
-        (255, 128, 128),       // full white
-        (81, 90, 240),         // vivid red
-        (145, 54, 34),         // vivid green
-        (41, 240, 110),        // vivid blue
-        (126, 160, 96),        // mid-tone teal
+        (16u8, 128u8, 128u8), // limited black
+        (235, 128, 128),      // limited white
+        (0, 128, 128),        // full black
+        (255, 128, 128),      // full white
+        (81, 90, 240),        // vivid red
+        (145, 54, 34),        // vivid green
+        (41, 240, 110),       // vivid blue
+        (126, 160, 96),       // mid-tone teal
     ];
     for format in [Format::Nv12Video, Format::Nv12Full] {
         for matrix in [Matrix::Bt601, Matrix::Bt709] {
             for transfer in [Transfer::Srgb, Transfer::Bt709] {
                 let color = ColorInfo { matrix, transfer };
                 for &(y, cb, cr) in &samples {
-                    let frame = ByteFrame {
-                        width: 2,
-                        height: 2,
-                        format,
-                        color,
-                        planes: [vec![y; 4], vec![cb, cr]],
-                    };
+                    let frame = ByteFrame { width: 2, height: 2, format, color, planes: [vec![y; 4], vec![cb, cr]] };
                     let (w, h, rgba) = byte_frame_to_rgba(&frame, Orient::UP).unwrap();
                     assert_eq!((w, h), (2, 2));
                     let want = reference_wgsl_convert(y, cb, cr, format, color);
@@ -674,7 +659,9 @@ fn unsupported_platform_settles_immediately_with_error_and_no_blank_image() {
     let w = wakes.clone();
     let strip = Thumbnails::request("clip.mp4")
         .times([0.0, 1.0])
-        .waker(Arc::new(move || { w.fetch_add(1, Ordering::SeqCst); }))
+        .waker(Arc::new(move || {
+            w.fetch_add(1, Ordering::SeqCst);
+        }))
         .start();
     assert!(strip.is_done());
     assert_eq!(strip.completed(), 2);
@@ -717,11 +704,14 @@ fn real_mp4_rgbw_exact_downscale_keyframe_and_clamping() {
         natural = (w, h);
         let actual = frame.actual_time().unwrap();
         assert!((actual - want_t).abs() < 0.05, "frame {i}: actual={actual} want={want_t}");
-        let center = frame.pixels().with_rgba(|rw, rh, rgba| {
-            assert_eq!((rw, rh), (w, h));
-            let idx = ((rh / 2) * rw + (rw / 2)) as usize * 4;
-            [rgba[idx], rgba[idx + 1], rgba[idx + 2], rgba[idx + 3]]
-        }).unwrap();
+        let center = frame
+            .pixels()
+            .with_rgba(|rw, rh, rgba| {
+                assert_eq!((rw, rh), (w, h));
+                let idx = ((rh / 2) * rw + (rw / 2)) as usize * 4;
+                [rgba[idx], rgba[idx + 1], rgba[idx + 2], rgba[idx + 3]]
+            })
+            .unwrap();
         assert_eq!(center[3], 255, "opaque alpha");
         match i {
             0 => assert!(center[0] > 200 && center[1] < 50 && center[2] < 50, "frame 0 red: {center:?}"),
@@ -739,10 +729,13 @@ fn real_mp4_rgbw_exact_downscale_keyframe_and_clamping() {
     assert!(f.is_ready(), "{:?}", f.error());
     let (sw, sh) = f.size().unwrap();
     assert_eq!(sw.max(sh), 32, "downscaled longest side to 32 (natural was {natural:?}, got {sw}x{sh})");
-    let px = f.pixels().with_rgba(|rw, rh, rgba| {
-        let idx = ((rh / 2) * rw + (rw / 2)) as usize * 4;
-        [rgba[idx], rgba[idx + 1], rgba[idx + 2], rgba[idx + 3]]
-    }).unwrap();
+    let px = f
+        .pixels()
+        .with_rgba(|rw, rh, rgba| {
+            let idx = ((rh / 2) * rw + (rw / 2)) as usize * 4;
+            [rgba[idx], rgba[idx + 1], rgba[idx + 2], rgba[idx + 3]]
+        })
+        .unwrap();
     assert!(px[0] < 50 && px[1] > 200 && px[2] < 50 && px[3] == 255, "downscaled green: {px:?}");
 
     // NearestKeyframe succeeds with a valid frame and actual_time <= requested.
@@ -763,19 +756,25 @@ fn real_mp4_rgbw_exact_downscale_keyframe_and_clamping() {
     let first = clamped.frame(0).unwrap();
     assert!(first.is_ready(), "{:?}", first.error());
     assert!(first.actual_time().unwrap().abs() < 0.05);
-    let c0 = first.pixels().with_rgba(|rw, rh, rgba| {
-        let idx = ((rh / 2) * rw + (rw / 2)) as usize * 4;
-        [rgba[idx], rgba[idx + 1], rgba[idx + 2]]
-    }).unwrap();
+    let c0 = first
+        .pixels()
+        .with_rgba(|rw, rh, rgba| {
+            let idx = ((rh / 2) * rw + (rw / 2)) as usize * 4;
+            [rgba[idx], rgba[idx + 1], rgba[idx + 2]]
+        })
+        .unwrap();
     assert!(c0[0] > 200 && c0[1] < 50 && c0[2] < 50, "clamped -5.0 -> red: {c0:?}");
 
     let last = clamped.frame(1).unwrap();
     assert!(last.is_ready(), "{:?}", last.error());
     assert!((last.actual_time().unwrap() - 0.75).abs() < 0.05, "{:?}", last.actual_time());
-    let c1 = last.pixels().with_rgba(|rw, rh, rgba| {
-        let idx = ((rh / 2) * rw + (rw / 2)) as usize * 4;
-        [rgba[idx], rgba[idx + 1], rgba[idx + 2]]
-    }).unwrap();
+    let c1 = last
+        .pixels()
+        .with_rgba(|rw, rh, rgba| {
+            let idx = ((rh / 2) * rw + (rw / 2)) as usize * 4;
+            [rgba[idx], rgba[idx + 1], rgba[idx + 2]]
+        })
+        .unwrap();
     assert!(c1[0] > 200 && c1[1] > 200 && c1[2] > 200, "clamped 10.0 -> white: {c1:?}");
 }
 
@@ -788,16 +787,18 @@ fn real_mp4_quadrants_rot90_decodes_upright_with_four_distinct_quadrants() {
     let frame = strip.frame(0).unwrap();
     assert!(frame.is_ready(), "{:?}", frame.error());
     assert_eq!(frame.size(), Some((32, 64)), "portrait upright dimensions after rotate=90");
-    let quadrants = frame.pixels().with_rgba(|w, h, rgba| {
-        assert_eq!((w, h), (32, 64));
-        [(0u32, 0u32), (1, 0), (0, 1), (1, 1)]
-            .map(|(qx, qy)| {
+    let quadrants = frame
+        .pixels()
+        .with_rgba(|w, h, rgba| {
+            assert_eq!((w, h), (32, 64));
+            [(0u32, 0u32), (1, 0), (0, 1), (1, 1)].map(|(qx, qy)| {
                 let x = qx * 16 + 8;
                 let y = qy * 32 + 16;
                 let idx = (y * w + x) as usize * 4;
                 [rgba[idx], rgba[idx + 1], rgba[idx + 2], rgba[idx + 3]]
             })
-    }).unwrap();
+        })
+        .unwrap();
     for q in &quadrants {
         assert_eq!(q[3], 255);
     }

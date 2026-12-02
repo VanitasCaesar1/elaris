@@ -21,15 +21,25 @@ impl Hasher for KeyHasher {
         fx.write(bytes);
         self.write_u64(fx.finish() ^ bytes.len() as u64);
     }
-    fn write_u8(&mut self, i: u8) { self.write_u64(i as u64) }
-    fn write_u16(&mut self, i: u16) { self.write_u64(i as u64) }
-    fn write_u32(&mut self, i: u32) { self.write_u64(i as u64) }
-    fn write_usize(&mut self, i: usize) { self.write_u64(i as u64) }
+    fn write_u8(&mut self, i: u8) {
+        self.write_u64(i as u64)
+    }
+    fn write_u16(&mut self, i: u16) {
+        self.write_u64(i as u64)
+    }
+    fn write_u32(&mut self, i: u32) {
+        self.write_u64(i as u64)
+    }
+    fn write_usize(&mut self, i: usize) {
+        self.write_u64(i as u64)
+    }
     fn write_u64(&mut self, i: u64) {
         let full = ((self.0 ^ i ^ SEED) as u128).wrapping_mul(MUL as u128);
         self.0 = (full as u64) ^ ((full >> 64) as u64);
     }
-    fn finish(&self) -> u64 { self.0 }
+    fn finish(&self) -> u64 {
+        self.0
+    }
 }
 
 /// A key of `text` in `style` at `scale`, with `width` when given (see [`shape_key`]).
@@ -44,7 +54,9 @@ pub fn text_hash(text: &str, spans: &[Span], style: TextStyle, scale: f32, width
         .hash(&mut h);
     (scale.to_bits(), width.map(f32::to_bits)).hash(&mut h);
     let optical = match style.optical_size {
-        OpticalSize::Auto => (0, 0), OpticalSize::FontDefault => (1, 0), OpticalSize::Fixed(size) => (2, size.to_bits()),
+        OpticalSize::Auto => (0, 0),
+        OpticalSize::FontDefault => (1, 0),
+        OpticalSize::Fixed(size) => (2, size.to_bits()),
     };
     (style.variations, style.features, optical, style.italic).hash(&mut h);
     h.finish()
@@ -52,7 +64,14 @@ pub fn text_hash(text: &str, spans: &[Span], style: TextStyle, scale: f32, width
 
 /// What shaping depends on: the text, its spans, style and scale, overflow-wrap and pills.
 #[doc(hidden)]
-pub fn shape_key(text: &str, spans: &[Span], style: TextStyle, scale: f32, wrap_anywhere: bool, pills: &[PillChip]) -> u64 {
+pub fn shape_key(
+    text: &str,
+    spans: &[Span],
+    style: TextStyle,
+    scale: f32,
+    wrap_anywhere: bool,
+    pills: &[PillChip],
+) -> u64 {
     let key = text_hash(text, spans, style, scale, None);
     if !wrap_anywhere && pills.is_empty() {
         return key;
@@ -203,7 +222,13 @@ pub fn byte_ordered(key: u64, byte_order: bool) -> u64 {
 
 /// A shaping broken at `max_width`, aligned and block- or first-line-indented: the shape key
 /// itself when the layout is unwrapped, start-aligned and unindented.
-pub(crate) fn break_key(shape: u64, max_width: Option<f32>, align: parley::Alignment, blocks: Option<&[crate::Block]>, text_indent: f32) -> u64 {
+pub(crate) fn break_key(
+    shape: u64,
+    max_width: Option<f32>,
+    align: parley::Alignment,
+    blocks: Option<&[crate::Block]>,
+    text_indent: f32,
+) -> u64 {
     if max_width.is_none() && align == parley::Alignment::Start && blocks.is_none() && text_indent == 0.0 {
         return shape;
     }

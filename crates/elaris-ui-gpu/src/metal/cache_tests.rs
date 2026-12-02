@@ -39,25 +39,62 @@ fn fs() -> @location(0) vec4<f32> { return vec4<f32>(0.25, 0.5, 0.75, 1.0); }
 /// the pixel the draw filled.
 fn run(device: &wgpu::Device, queue: &wgpu::Queue, cache: Option<&wgpu::PipelineCache>) -> (Vec<u32>, Vec<u8>) {
     use wgpu::BufferUsages as B;
-    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("cached"), source: wgpu::ShaderSource::Wgsl(SHADERS.into()) });
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("cached"),
+        source: wgpu::ShaderSource::Wgsl(SHADERS.into()),
+    });
     let compute = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-        label: Some("bump"), layout: None, module: &module, entry_point: Some("bump"), compilation_options: Default::default(), cache,
+        label: Some("bump"),
+        layout: None,
+        module: &module,
+        entry_point: Some("bump"),
+        compilation_options: Default::default(),
+        cache,
     });
     let format = wgpu::TextureFormat::Rgba8Unorm;
     let render = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("fill"), layout: None,
-        vertex: wgpu::VertexState { module: &module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
-        fragment: Some(wgpu::FragmentState { module: &module, entry_point: Some("fs"), compilation_options: Default::default(),
-            targets: &[Some(format.into())] }),
-        primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache,
+        label: Some("fill"),
+        layout: None,
+        vertex: wgpu::VertexState {
+            module: &module,
+            entry_point: Some("vs"),
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &module,
+            entry_point: Some("fs"),
+            compilation_options: Default::default(),
+            targets: &[Some(format.into())],
+        }),
+        primitive: Default::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        multiview_mask: None,
+        cache,
     });
-    let values = device.create_buffer(&wgpu::BufferDescriptor { label: None, size: 16, usage: B::STORAGE | B::COPY_DST | B::COPY_SRC, mapped_at_creation: false });
+    let values = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: 16,
+        usage: B::STORAGE | B::COPY_DST | B::COPY_SRC,
+        mapped_at_creation: false,
+    });
     queue.write_buffer(&values, 0, bytemuck::cast_slice(&[1u32, 2, 3, 4]));
-    let group = device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &compute.get_bind_group_layout(0),
-        entries: &[wgpu::BindGroupEntry { binding: 0, resource: values.as_entire_binding() }] });
-    let target = device.create_texture(&wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
-        mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC, view_formats: &[] });
+    let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: None,
+        layout: &compute.get_bind_group_layout(0),
+        entries: &[wgpu::BindGroupEntry { binding: 0, resource: values.as_entire_binding() }],
+    });
+    let target = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
     let view = target.create_view(&Default::default());
     let mut encoder = device.create_command_encoder(&Default::default());
     {
@@ -68,18 +105,40 @@ fn run(device: &wgpu::Device, queue: &wgpu::Queue, cache: Option<&wgpu::Pipeline
     }
     {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &view, resolve_target: None, depth_slice: None,
-                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })],
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &view,
+                resolve_target: None,
+                depth_slice: None,
+                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
+            })],
             ..Default::default()
         });
         pass.set_pipeline(&render);
         pass.draw(0..3, 0..1);
     }
-    let (out, pixels) = (device.create_buffer(&wgpu::BufferDescriptor { label: None, size: 16, usage: B::COPY_DST | B::MAP_READ, mapped_at_creation: false }),
-        device.create_buffer(&wgpu::BufferDescriptor { label: None, size: 256, usage: B::COPY_DST | B::MAP_READ, mapped_at_creation: false }));
+    let (out, pixels) = (
+        device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: 16,
+            usage: B::COPY_DST | B::MAP_READ,
+            mapped_at_creation: false,
+        }),
+        device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: 256,
+            usage: B::COPY_DST | B::MAP_READ,
+            mapped_at_creation: false,
+        }),
+    );
     encoder.copy_buffer_to_buffer(&values, 0, &out, 0, 16);
-    encoder.copy_texture_to_buffer(target.as_image_copy(), wgpu::TexelCopyBufferInfo { buffer: &pixels,
-        layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(256), rows_per_image: None } }, target.size());
+    encoder.copy_texture_to_buffer(
+        target.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &pixels,
+            layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(256), rows_per_image: None },
+        },
+        target.size(),
+    );
     queue.submit([encoder.finish()]);
     let read = |b: &wgpu::Buffer| {
         b.slice(..).map_async(wgpu::MapMode::Read, |_| {});
@@ -131,7 +190,9 @@ fn threads_share_one_cache() {
     let (device, queue) = device();
     let shared = cache(&device, None);
     std::thread::scope(|s| {
-        for _ in 0..4 { s.spawn(|| assert_eq!(run(&device, &queue, Some(&shared)).0, WANT.0)); }
+        for _ in 0..4 {
+            s.spawn(|| assert_eq!(run(&device, &queue, Some(&shared)).0, WANT.0));
+        }
     });
     let data = shared.get_data().unwrap();
     let again = cache(&device, Some(&data));
@@ -144,7 +205,10 @@ fn wgpus_metal_backend_has_no_pipeline_cache() {
     let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
     descriptor.backends = wgpu::Backends::METAL;
     let adapter = pollster::block_on(wgpu::Instance::new(descriptor).request_adapter(&Default::default())).unwrap();
-    assert!(!adapter.features().contains(wgpu::Features::PIPELINE_CACHE), "apps check the feature, so this backend runs without one");
+    assert!(
+        !adapter.features().contains(wgpu::Features::PIPELINE_CACHE),
+        "apps check the feature, so this backend runs without one"
+    );
     let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
     assert_eq!(run(&device, &queue, None).0, WANT.0);
 }
@@ -156,8 +220,17 @@ fn unusable_data_without_a_fallback_is_a_validation_error() {
     let (device, _queue) = device();
     let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
     // SAFETY: the backend checks the data's header and Metal checks the archive.
-    let _cache = unsafe { device.create_pipeline_cache(&wgpu::PipelineCacheDescriptor { label: Some("stale"), data: Some(b"not a cache"), fallback: false }) };
-    assert!(matches!(pollster::block_on(scope.pop()), Some(wgpu::Error::Validation { .. })), "refused without a fallback");
+    let _cache = unsafe {
+        device.create_pipeline_cache(&wgpu::PipelineCacheDescriptor {
+            label: Some("stale"),
+            data: Some(b"not a cache"),
+            fallback: false,
+        })
+    };
+    assert!(
+        matches!(pollster::block_on(scope.pop()), Some(wgpu::Error::Validation { .. })),
+        "refused without a fallback"
+    );
     let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
     let _cache = cache(&device, Some(b"not a cache"));
     assert!(pollster::block_on(scope.pop()).is_none(), "quietly empty with one");

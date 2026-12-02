@@ -43,13 +43,21 @@ pub struct Canvas<S> {
 
 impl<S: 'static> Canvas<S> {
     /// `content` laid out at `content_size` points.
-    pub fn new(lens: impl for<'a> Fn(&'a mut S) -> &'a mut ZoomPan + 'static, content_size: [f32; 2], content: El) -> Canvas<S> {
+    pub fn new(
+        lens: impl for<'a> Fn(&'a mut S) -> &'a mut ZoomPan + 'static,
+        content_size: [f32; 2],
+        content: El,
+    ) -> Canvas<S> {
         Canvas::with_body(std::rc::Rc::new(lens), content_size, Body::El(content))
     }
 
     /// Content built for the scale it draws at in this build, so it can drop detail (labels,
     /// edges' arrowheads) that would be unreadable when zoomed out.
-    pub fn scaled(lens: impl for<'a> Fn(&'a mut S) -> &'a mut ZoomPan + 'static, content_size: [f32; 2], content: impl FnOnce(f32) -> El + 'static) -> Canvas<S> {
+    pub fn scaled(
+        lens: impl for<'a> Fn(&'a mut S) -> &'a mut ZoomPan + 'static,
+        content_size: [f32; 2],
+        content: impl FnOnce(f32) -> El + 'static,
+    ) -> Canvas<S> {
         Canvas::with_body(std::rc::Rc::new(lens), content_size, Body::Scaled(Box::new(content)))
     }
 
@@ -90,13 +98,17 @@ impl<S: 'static> Canvas<S> {
     /// The smallest scale, fit included: below it the content no longer fits and pans instead.
     /// 0.25 by default.
     pub fn min_scale(mut self, scale: f32) -> Self {
-        if scale.is_finite() && scale > 0.0 { self.min_scale = scale; }
+        if scale.is_finite() && scale > 0.0 {
+            self.min_scale = scale;
+        }
         self
     }
 
     /// The largest scale. 8 by default.
     pub fn max_scale(mut self, scale: f32) -> Self {
-        if scale.is_finite() && scale > 0.0 { self.max_scale = scale; }
+        if scale.is_finite() && scale > 0.0 {
+            self.max_scale = scale;
+        }
         self
     }
 
@@ -122,7 +134,12 @@ impl<S: 'static> Canvas<S> {
             Body::El(e) => e,
             Body::Scaled(f) => f(scale),
         };
-        let content = content.absolute(x, y).size(self.content[0], self.content[1]).origin(0.0, 0.0).scale(scale).live_offset(&zoom.pan);
+        let content = content
+            .absolute(x, y)
+            .size(self.content[0], self.content[1])
+            .origin(0.0, 0.0)
+            .scale(scale)
+            .live_offset(&zoom.pan);
         let cursor = match (zoom.panning(), zoom.overflows()) {
             (true, _) => Cursor::Grabbing,
             (false, true) => Cursor::Grab,
@@ -137,7 +154,9 @@ impl<S: 'static> Canvas<S> {
             .clip_soft(0.0)
             .focusable(true)
             .cursor(cursor);
-        if let Some(label) = self.label { pane = pane.label(label); }
+        if let Some(label) = self.label {
+            pane = pane.label(label);
+        }
         bind(pane, self.lens, self.key).child(content)
     }
 }
@@ -145,7 +164,9 @@ impl<S: 'static> Canvas<S> {
 fn bind<S: 'static>(pane: El, lens: Lens<S>, key: String) -> El {
     let (drag_lens, wheel_lens, key_lens, magnify_lens) = (lens.clone(), lens.clone(), lens.clone(), lens);
     pane.on_drag(move |s: &mut S, d: &mut Drag, tx: &mut Tx| {
-        if d.phase == elaris_ui::Phase::Down { tx.focus(key.clone(), false); }
+        if d.phase == elaris_ui::Phase::Down {
+            tx.focus(key.clone(), false);
+        }
         drag_lens(s).drag(d, tx)
     })
     .on_wheel(move |s: &mut S, ev, tx| wheel_lens(s).wheel(ev, tx))

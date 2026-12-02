@@ -9,8 +9,8 @@ use rustc_hash::FxHashSet;
 
 use super::FillRule;
 use super::planar::{
-    self, cross2, extract_boundary_loops, has_intersections_or_touches, is_filled, loop_area2,
-    scale_eps, signed_area2, winding_number, winding_number_indexed,
+    self, cross2, extract_boundary_loops, has_intersections_or_touches, is_filled, loop_area2, scale_eps, signed_area2,
+    winding_number, winding_number_indexed,
 };
 
 /// Ear-clips a simple polygon. Each triangle is three vertex indices and a mask of which of its
@@ -86,10 +86,7 @@ type Triangles = (Vec<[f32; 2]>, Vec<([usize; 3], u32)>);
 /// filled/unfilled contour edges are marked in the 3-bit `aa_edge_mask`; bridge edges and interior
 /// diagonals are always unmarked (`0`) so adjacent triangles share hard edges without seams.
 #[doc(hidden)]
-pub fn triangulate_compound(
-    contours: &[Vec<[f32; 2]>],
-    rule: FillRule,
-) -> Triangles {
+pub fn triangulate_compound(contours: &[Vec<[f32; 2]>], rule: FillRule) -> Triangles {
     let clean = sanitize_contours(contours);
     if clean.is_empty() {
         return (Vec::new(), Vec::new());
@@ -112,16 +109,8 @@ pub fn triangulate_compound(
     }
 
     // Attach each hole to its immediate enclosing outer loop (smallest positive area).
-    let outer_areas: Vec<f64> = loops
-        .outers
-        .iter()
-        .map(|o| loop_area2(&loops.vertices, o))
-        .collect();
-    let outer_boxes: Vec<[f64; 4]> = loops
-        .outers
-        .iter()
-        .map(|o| loop_bbox(&loops.vertices, o))
-        .collect();
+    let outer_areas: Vec<f64> = loops.outers.iter().map(|o| loop_area2(&loops.vertices, o)).collect();
+    let outer_boxes: Vec<[f64; 4]> = loops.outers.iter().map(|o| loop_bbox(&loops.vertices, o)).collect();
     let mut holes_of: Vec<Vec<Vec<usize>>> = vec![Vec::new(); loops.outers.len()];
 
     for hole in loops.holes {
@@ -165,11 +154,7 @@ pub fn triangulate_compound(
         ear_clip_ring(&loops.vertices, ring, &mut boundary_edges, has_holes, eps, &mut triangles);
     }
 
-    let verts: Vec<[f32; 2]> = loops
-        .vertices
-        .into_iter()
-        .map(|[x, y]| [x as f32, y as f32])
-        .collect();
+    let verts: Vec<[f32; 2]> = loops.vertices.into_iter().map(|[x, y]| [x as f32, y as f32]).collect();
     (verts, triangles)
 }
 
@@ -219,12 +204,8 @@ fn classify_disjoint_contours(contours: &[Vec<[f64; 2]>], rule: FillRule) -> pla
 
     for (i, c) in contours.iter().enumerate() {
         let probe = c[0];
-        let w_out: i32 = contours
-            .iter()
-            .enumerate()
-            .filter(|&(j, _)| j != i)
-            .map(|(_, other)| winding_number(other, probe))
-            .sum();
+        let w_out: i32 =
+            contours.iter().enumerate().filter(|&(j, _)| j != i).map(|(_, other)| winding_number(other, probe)).sum();
         let sign = if areas[i] > 0.0 { 1 } else { -1 };
         let f_out = is_filled(w_out, rule);
         let f_in = is_filled(w_out + sign, rule);
@@ -419,13 +400,7 @@ fn find_bridge_vertex(
 
 /// When a vertex appears more than once in `ring` (from an earlier bridge), selects the occurrence
 /// whose local interior cone contains `target`.
-fn pick_cone_occurrence(
-    verts: &[[f64; 2]],
-    ring: &[usize],
-    fallback: usize,
-    target: [f64; 2],
-    eps2: f64,
-) -> usize {
+fn pick_cone_occurrence(verts: &[[f64; 2]], ring: &[usize], fallback: usize, target: [f64; 2], eps2: f64) -> usize {
     let n = ring.len();
     let v = ring[fallback];
     let pv = verts[v];
@@ -451,13 +426,7 @@ fn in_cone(prev: [f64; 2], p: [f64; 2], next: [f64; 2], target: [f64; 2]) -> boo
 }
 
 /// Inclusive point-in-triangle test independent of `(a, b, c)` orientation.
-fn point_in_triangle_any_winding(
-    q: [f64; 2],
-    a: [f64; 2],
-    b: [f64; 2],
-    c: [f64; 2],
-    eps: f64,
-) -> bool {
+fn point_in_triangle_any_winding(q: [f64; 2], a: [f64; 2], b: [f64; 2], c: [f64; 2], eps: f64) -> bool {
     let area2 = cross2(a, b, c);
     let tol = eps * eps;
     if area2.abs() <= tol {
@@ -469,9 +438,7 @@ fn point_in_triangle_any_winding(
         return q[0] >= min_x && q[0] <= max_x && q[1] >= min_y && q[1] <= max_y;
     }
     let sign = if area2 > 0.0 { 1.0 } else { -1.0 };
-    cross2(a, b, q) * sign >= -tol
-        && cross2(b, c, q) * sign >= -tol
-        && cross2(c, a, q) * sign >= -tol
+    cross2(a, b, q) * sign >= -tol && cross2(b, c, q) * sign >= -tol && cross2(c, a, q) * sign >= -tol
 }
 
 /// Ear-clips a positive-area ring (possibly containing duplicate bridge vertices) while marking
@@ -569,13 +536,7 @@ fn ear_clip_ring(
 
 /// Returns true if the chord `(ring[ia_pos], ring[ic_pos])` properly crosses any ring edge or
 /// leaves the local interior cone at either endpoint.
-fn diagonal_crosses_ring(
-    verts: &[[f64; 2]],
-    ring: &[usize],
-    ia_pos: usize,
-    ic_pos: usize,
-    eps2: f64,
-) -> bool {
+fn diagonal_crosses_ring(verts: &[[f64; 2]], ring: &[usize], ia_pos: usize, ic_pos: usize, eps2: f64) -> bool {
     let m = ring.len();
     let ia = ring[ia_pos];
     let ic = ring[ic_pos];

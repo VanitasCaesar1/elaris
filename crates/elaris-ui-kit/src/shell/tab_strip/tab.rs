@@ -3,7 +3,9 @@
 
 use std::rc::Rc;
 
-use elaris_ui::{Anim, Beat, Color, Drag, Easing, El, MotionIntent, Sequence, SpringPair, Transition, Tx, col, el, icon, row, text};
+use elaris_ui::{
+    Anim, Beat, Color, Drag, Easing, El, MotionIntent, Sequence, SpringPair, Transition, Tx, col, el, icon, row, text,
+};
 
 use super::auto_scroll;
 use super::drag::{Lane, Release, TabDragState};
@@ -62,7 +64,14 @@ fn hover_key(list_key: &str, id: &str) -> String {
 /// What its hover changes (the wash, the title's fade, the close button, the slot's ground and
 /// the separators either side) is drawn by Rune's hover groups, not from state, so a hover runs
 /// no view.
-pub(super) fn build(item: TabItemCore<'_>, at: Place, prev: Option<&str>, st: &Strip, bind: &dyn TabBind, k: &Kit) -> (El, Option<El>) {
+pub(super) fn build(
+    item: TabItemCore<'_>,
+    at: Place,
+    prev: Option<&str>,
+    st: &Strip,
+    bind: &dyn TabBind,
+    k: &Kit,
+) -> (El, Option<El>) {
     let c = &k.c;
     let id = item.id.into_owned();
     let vertical = at.width.is_none();
@@ -97,13 +106,23 @@ pub(super) fn build(item: TabItemCore<'_>, at: Place, prev: Option<&str>, st: &S
     // The keyboard ring goes on the pill, inside it: the strip scrolls and would clip a ring
     // drawn outside, and a vertical slot reaches into the gaps (`tabs.css`, opencode#64909).
     let mut pill = row().key("pill").w_full().h(h).radius(RADIUS).center_y().focus_ring(2.0, -2.0, c.border_focus);
-    pill = if lifted { grounded(pill, composite, RADIUS) } else { pill.fill(if at.active || editing || item.marked { overlay } else { Color::TRANSPARENT }) };
+    pill = if lifted {
+        grounded(pill, composite, RADIUS)
+    } else {
+        pill.fill(if at.active || editing || item.marked { overlay } else { Color::TRANSPARENT })
+    };
     // The hover wash, instant as the web's `:hover` is: the slot's own on a horizontal tab; a
     // vertical slot reaches into the gaps, so its pill carries the wash as a layer.
     let washes = !at.active && !lifted && !editing && !item.marked;
     if vertical {
         // Mounted whatever the state, so a press that lifts the tab doesn't cut it away.
-        pill = pill.child(hidden(el().key("hover").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(RADIUS).fill(c.hover).group_opacity(0.0, if washes { 1.0 } else { 0.0 })));
+        pill = pill.child(hidden(
+            el().key("hover")
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .radius(RADIUS)
+                .fill(c.hover)
+                .group_opacity(0.0, if washes { 1.0 } else { 0.0 }),
+        ));
     }
     pill = match (vertical, icon_only) {
         (true, _) => pill.px(st.link_inset).gap(if two_line { 6.0 } else { 8.0 }),
@@ -122,24 +141,58 @@ pub(super) fn build(item: TabItemCore<'_>, at: Place, prev: Option<&str>, st: &S
     let title = (!icon_only).then(|| title(&item.title, item.editor, &at, vertical, emphasized || touch, room, k));
     pill = match (item.subtitle, title) {
         (Some(sub), Some(t)) if vertical => {
-            let sub = text(sub.into_owned()).key("subtitle").font(k.ty.ui_compact).color(c.text_muted).truncate_fade_width(FADE / k.ty.ui_compact.size).a11y_hidden();
+            let sub = text(sub.into_owned())
+                .key("subtitle")
+                .font(k.ty.ui_compact)
+                .color(c.text_muted)
+                .truncate_fade_width(FADE / k.ty.ui_compact.size)
+                .a11y_hidden();
             let first = row().key("line1").w_full().gap(6.0).center_y().child(lead).child(t);
-            pill.child(col().key("lines").grow(1.0).shrink().min_w(0.0).child(first).child(row().key("line2").w_full().pl(16.0 + 6.0).pr(SLOT_END + SLOT).child(sub)))
+            pill.child(
+                col()
+                    .key("lines")
+                    .grow(1.0)
+                    .shrink()
+                    .min_w(0.0)
+                    .child(first)
+                    .child(row().key("line2").w_full().pl(16.0 + 6.0).pr(SLOT_END + SLOT).child(sub)),
+            )
         }
         (_, Some(t)) => pill.child(lead).child(t),
         (_, None) => pill.child(lead),
     };
     // What the pointer lays over the slot's ground where the tab has no overlay of its own.
     let hover_overlay = (overlay == Color::TRANSPARENT).then_some(c.hover);
-    let look = SlotLook { status, active: at.active, vertical, icon_only, hover_overlay, closable, composite, h, width: at.width, touch };
+    let look = SlotLook {
+        status,
+        active: at.active,
+        vertical,
+        icon_only,
+        hover_overlay,
+        closable,
+        composite,
+        h,
+        width: at.width,
+        touch,
+    };
     if let Some(slot) = status_slot(look, st, bind, &id, k) {
         pill = pill.child(slot);
     }
     if let Some(accent) = at.group_accent {
         let bar = if vertical {
-            el().key("group-accent").pin(Some(0.0), Some(4.0), None, Some(4.0)).w(2.0).radius(1.0).fill(accent).a11y_hidden()
+            el().key("group-accent")
+                .pin(Some(0.0), Some(4.0), None, Some(4.0))
+                .w(2.0)
+                .radius(1.0)
+                .fill(accent)
+                .a11y_hidden()
         } else {
-            el().key("group-accent").pin(Some(4.0), None, Some(4.0), Some(0.0)).h(2.0).radius(1.0).fill(accent).a11y_hidden()
+            el().key("group-accent")
+                .pin(Some(4.0), None, Some(4.0), Some(0.0))
+                .h(2.0)
+                .radius(1.0)
+                .fill(accent)
+                .a11y_hidden()
         };
         pill = pill.child(bar);
     }
@@ -162,9 +215,7 @@ pub(super) fn build(item: TabItemCore<'_>, at: Place, prev: Option<&str>, st: &S
     };
     let shift = st.drag.tab_shift(at.index, at.unit, vertical);
     let reordering = st.drag.gap_open() || st.drag.reordering_or_pressed();
-    let mut slot = el()
-        .key(format!("t-{id}"))
-        .label(item.title.into_owned());
+    let mut slot = el().key(format!("t-{id}")).label(item.title.into_owned());
     slot = match status {
         Some(s) => slot.description(status_words(st.words, s)),
         None => slot.description_static(""),
@@ -182,7 +233,11 @@ pub(super) fn build(item: TabItemCore<'_>, at: Place, prev: Option<&str>, st: &S
         // closing or moving because another view reordered them) reflows.
         .motion(if reordering { st.spring } else { elaris_ui_motion::motion::REFLOW })
         .offset(shift[0], shift[1])
-        .transition(Transition::scale(0.95).springs(SpringPair::new(elaris_ui_motion::motion::SNAP, elaris_ui_motion::motion::SNAP_EXIT)).hold_layout());
+        .transition(
+            Transition::scale(0.95)
+                .springs(SpringPair::new(elaris_ui_motion::motion::SNAP, elaris_ui_motion::motion::SNAP_EXIT))
+                .hold_layout(),
+        );
     slot = match at.width {
         Some(w) if washes => slot.w(w).h(h).radius(RADIUS).hover(c.hover),
         Some(w) => slot.w(w).h(h),
@@ -192,16 +247,31 @@ pub(super) fn build(item: TabItemCore<'_>, at: Place, prev: Option<&str>, st: &S
         // It comes and goes at once, as `display: none` does, while the pointer crosses tabs:
         // this tab's hover hides the empty element around it, and the tab before it hides the
         // line, through the hover group that element shares with it.
-        let line = hidden(el().key("line").absolute(0.0, 0.0).size(1.5, 12.0).radius(0.75).fill(st.separator).group_opacity(1.0, 0.0));
-        let mut around = el().key("separator").absolute(-st.gap / 2.0 - 0.75, (h - 12.0) / 2.0).size(0.0, 0.0).a11y_hidden()
-            .hover_motion(Anim::INSTANT, Anim::INSTANT).group_opacity(1.0, 0.0);
+        let line = hidden(
+            el().key("line").absolute(0.0, 0.0).size(1.5, 12.0).radius(0.75).fill(st.separator).group_opacity(1.0, 0.0),
+        );
+        let mut around = el()
+            .key("separator")
+            .absolute(-st.gap / 2.0 - 0.75, (h - 12.0) / 2.0)
+            .size(0.0, 0.0)
+            .a11y_hidden()
+            .hover_motion(Anim::INSTANT, Anim::INSTANT)
+            .group_opacity(1.0, 0.0);
         if let Some(prev) = prev {
             around = around.hover_group_shared(hover_key(&st.list_key, prev));
         }
         slot = slot.child(hidden(around.child(line)));
     }
     // Lifted off the strip: a touch larger, floating. The one bounce in the strip.
-    let lift = |e: El| k.elevate(e.radius(RADIUS).scale(1.03).scale_motion(elaris_ui_motion::motion::MORPH).motion_intent(MotionIntent::OVERSHOOT), &k.elevation.floating);
+    let lift = |e: El| {
+        k.elevate(
+            e.radius(RADIUS)
+                .scale(1.03)
+                .scale_motion(elaris_ui_motion::motion::MORPH)
+                .motion_intent(MotionIntent::OVERSHOOT),
+            &k.elevation.floating,
+        )
+    };
     let ghost = if torn && st.layered && !st.drag.handed_off() {
         let w = at.width.or(st.drag.lifted_rect().map(|r| r[2])).unwrap_or(224.0);
         if group_torn {
@@ -209,23 +279,30 @@ pub(super) fn build(item: TabItemCore<'_>, at: Place, prev: Option<&str>, st: &S
         } else {
             let float = el().key(format!("{}-ghost", st.list_key)).size(w, h).child(pill.clone()).a11y_hidden();
             // Over the tab's own place, then wherever the pointer takes it.
-            let float = float.anchored(format!("{}-anchor", st.list_key), elaris_ui::Side::Bottom, elaris_ui::Align::Start, -h);
+            let float =
+                float.anchored(format!("{}-anchor", st.list_key), elaris_ui::Side::Bottom, elaris_ui::Align::Start, -h);
             Some(lift(float.offset(shift[0], shift[1]).offset_motion(Anim::INSTANT)))
         }
     } else {
         None
     };
     // While its copy flies, the tab keeps only its place.
-    slot = slot.child(if ghost.is_some() { el().key("pill").w_full().h(h).motion(elaris_ui::Spring::NONE) } else { pill });
+    slot =
+        slot.child(if ghost.is_some() { el().key("pill").w_full().h(h).motion(elaris_ui::Spring::NONE) } else { pill });
     if vertical {
         // The row as drawn, without the half gaps the slot reaches into: what a card beside the
         // tab lines up with, as a web hover card's `right-start` does with its trigger.
-        slot = slot.child(el().key(format!("t-{id}-pill")).pin(Some(0.0), Some(before), Some(0.0), None).h(h).a11y_hidden());
+        slot = slot
+            .child(el().key(format!("t-{id}-pill")).pin(Some(0.0), Some(before), Some(0.0), None).h(h).a11y_hidden());
     }
     if tab_lifted && torn && bind.has_access() {
         // The pill's place, under a key no other strip uses: the floating copy's anchor, and,
         // mounted as the tab tears out, where it reports its width for the copy.
-        let place = el().key(format!("{}-anchor", st.list_key)).pin(Some(0.0), Some(before), Some(0.0), None).h(h).a11y_hidden();
+        let place = el()
+            .key(format!("{}-anchor", st.list_key))
+            .pin(Some(0.0), Some(before), Some(0.0), None)
+            .h(h)
+            .a11y_hidden();
         slot = slot.child(bind.bind_torn_anchor(place));
     }
     if let Some(prefix) = &st.matched {
@@ -240,24 +317,28 @@ pub(super) fn build(item: TabItemCore<'_>, at: Place, prev: Option<&str>, st: &S
         slot = slot.opacity(0.0).opacity_motion(elaris_ui::Spring::NONE).motion_intent(MotionIntent::CUT);
     } else if ghost.is_some() {
         // The copy flies; the tab itself waits unseen in its place.
-        slot = slot.opacity(0.0).opacity_motion(elaris_ui::Spring::NONE).offset(0.0, 0.0).motion_intent(MotionIntent::CUT);
+        slot =
+            slot.opacity(0.0).opacity_motion(elaris_ui::Spring::NONE).offset(0.0, 0.0).motion_intent(MotionIntent::CUT);
     } else if torn {
         slot = lift(slot);
     }
     if !editing {
         let lock = at.width.filter(|_| st.horizontal_lock).unwrap_or(0.0);
-        slot = bind.bind_tab(slot, TabBindCtx {
-            id: &id,
-            lane: at.lane,
-            vertical,
-            lock,
-            closable,
-            select_early: st.select_on_drag_start,
-            active: at.active,
-            window_drag: item.window_drag,
-            scroll_key: &st.scroll_key,
-            auto: &st.auto,
-        });
+        slot = bind.bind_tab(
+            slot,
+            TabBindCtx {
+                id: &id,
+                lane: at.lane,
+                vertical,
+                lock,
+                closable,
+                select_early: st.select_on_drag_start,
+                active: at.active,
+                window_drag: item.window_drag,
+                scroll_key: &st.scroll_key,
+                auto: &st.auto,
+            },
+        );
     }
     if let Some(f) = item.wrap {
         slot = f(slot, at.density);
@@ -267,7 +348,14 @@ pub(super) fn build(item: TabItemCore<'_>, at: Place, prev: Option<&str>, st: &S
 }
 
 /// The 16 point avatar, icon or empty mark, with an icon-only tab's status badge on its corner.
-fn lead(avatar: Option<El>, glyph: Option<&'static elaris_ui::Icon>, active: bool, badge: bool, status: Option<TabItemStatus>, k: &Kit) -> El {
+fn lead(
+    avatar: Option<El>,
+    glyph: Option<&'static elaris_ui::Icon>,
+    active: bool,
+    badge: bool,
+    status: Option<TabItemStatus>,
+    k: &Kit,
+) -> El {
     let c = &k.c;
     let mark = match (avatar, glyph) {
         (Some(a), _) => a,
@@ -281,7 +369,11 @@ fn lead(avatar: Option<El>, glyph: Option<&'static elaris_ui::Icon>, active: boo
     // `radial-gradient(circle 4.5px at 100% 0, transparent 4px, black 5px)`).
     let mark = row().key("mark").size(16.0, 16.0).center().cutout_circle([16.0, 0.0], 4.0, 5.0).child(mark);
     row().key("avatar").size(16.0, 16.0).center().child(mark).a11y_hidden().child(
-        el().key("badge").absolute(16.0 - BADGE / 2.0, -BADGE / 2.0).size(BADGE, BADGE).radius(BADGE / 2.0).fill(dot_color(status, k)),
+        el().key("badge")
+            .absolute(16.0 - BADGE / 2.0, -BADGE / 2.0)
+            .size(BADGE, BADGE)
+            .radius(BADGE / 2.0)
+            .fill(dot_color(status, k)),
     )
 }
 
@@ -303,15 +395,31 @@ fn title(title: &str, editor: Option<El>, at: &Place, vertical: bool, emphasized
     let compact = at.density == TabDensity::Compact;
     if compact && emphasized {
         // Hidden in place and in the rest colour, so nothing about it animates unseen.
-        let label = text(title.to_owned()).key("label").font(font).color(c.text_faint).grow(1.0).shrink().a11y_hidden().dir(elaris_ui::Direction::Auto);
-        return row().key("title").grow(1.0).shrink().min_w(0.0).child(hidden(label.truncate_fade_width(0.0).opacity(0.0)).instant_changes());
+        let label = text(title.to_owned())
+            .key("label")
+            .font(font)
+            .color(c.text_faint)
+            .grow(1.0)
+            .shrink()
+            .a11y_hidden()
+            .dir(elaris_ui::Direction::Auto);
+        return row()
+            .key("title")
+            .grow(1.0)
+            .shrink()
+            .min_w(0.0)
+            .child(hidden(label.truncate_fade_width(0.0).opacity(0.0)).instant_changes());
     }
     let wrap = row().key("title").grow(1.0).shrink().min_w(0.0);
     let clipped = |label: El| label.truncate_fade_width(0.0);
     if emphasized {
         // `mr(room)` is mirrored by the tab's flow (staying clear of the slot), while `wrap`'s
         // own `Direction::Auto` makes `clip_fade_linear` fade at the title's logical end.
-        return wrap.mr(room).dir(elaris_ui::Direction::Auto).clip_fade_linear(0.0, 0.0, FADE, 0.0).child(clipped(label));
+        return wrap
+            .mr(room)
+            .dir(elaris_ui::Direction::Auto)
+            .clip_fade_linear(0.0, 0.0, FADE, 0.0)
+            .child(clipped(label));
     }
     // At rest it fades only an overflowing title, 4 points from a horizontal tab's end. A compact
     // tab's hover hides it; a wider tab's hover shows it faded clear of the slot instead, in the
@@ -375,7 +483,9 @@ fn status_slot(look: SlotLook, st: &Strip, bind: &dyn TabBind, id: &str, k: &Kit
     let painted = touch || ((status.is_some() || (active && !vertical)) && !(icon_only && !busy));
     let top = (h - SLOT) / 2.0;
     let mut slot = row().key("status").size(SLOT, SLOT).center();
-    let ground = |key: &'static str, fill: Color| hidden(el().key(key).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).fill(fill).group_opacity(0.0, 1.0));
+    let ground = |key: &'static str, fill: Color| {
+        hidden(el().key(key).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).fill(fill).group_opacity(0.0, 1.0))
+    };
     if painted {
         slot = grounded(slot, composite, 0.0);
     } else {
@@ -399,7 +509,13 @@ fn status_slot(look: SlotLook, st: &Strip, bind: &dyn TabBind, id: &str, k: &Kit
         let keep = icon_only && busy && !active;
         let m = row().key("status-mark").size(SLOT, SLOT).absolute(0.0, 0.0).center().child(m).a11y_hidden();
         // Without hover the mark stays, beside the close button (`tab-status`'s `inset-inline-end: 20px`).
-        slot = slot.child(if touch { m.absolute(-16.0, 0.0) } else if close && !keep { hidden(m.group_opacity(1.0, 0.0)) } else { m });
+        slot = slot.child(if touch {
+            m.absolute(-16.0, 0.0)
+        } else if close && !keep {
+            hidden(m.group_opacity(1.0, 0.0))
+        } else {
+            m
+        });
     }
     if close {
         let lock = width.filter(|_| st.horizontal_lock).unwrap_or(0.0);
@@ -507,7 +623,8 @@ fn hidden(e: El) -> El {
 /// Paints `e` opaque in the tab's colour: `ground[0]` with the overlay `ground[1]` as a layer
 /// under its children, so it matches a translucent pill over the same ground exactly.
 fn grounded(e: El, ground: [Color; 2], radius: f32) -> El {
-    e.fill(ground[0]).child(el().key("ground").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(radius).fill(ground[1]))
+    e.fill(ground[0])
+        .child(el().key("ground").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(radius).fill(ground[1]))
 }
 
 fn dot_color(status: Option<TabItemStatus>, k: &Kit) -> Color {
@@ -519,11 +636,7 @@ fn dot_color(status: Option<TabItemStatus>, k: &Kit) -> Color {
 }
 
 fn tab_word(word: &'static str, default: &'static str, label: elaris_ui::Label<'_>) -> String {
-    if word == default {
-        elaris_ui::labels::label(label)
-    } else {
-        word.to_owned()
-    }
+    if word == default { elaris_ui::labels::label(label) } else { word.to_owned() }
 }
 
 fn status_words(w: super::TabWords, status: TabItemStatus) -> String {

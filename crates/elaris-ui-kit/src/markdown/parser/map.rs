@@ -57,11 +57,20 @@ impl SpanMap {
 pub(in crate::markdown) enum BlockMap {
     Inline(SpanMap),
     Code(SpanMap),
-    Diff { open: bool, map: SpanMap },
-    DeepTail { lines: usize, map: SpanMap },
+    Diff {
+        open: bool,
+        map: SpanMap,
+    },
+    DeepTail {
+        lines: usize,
+        map: SpanMap,
+    },
     List(Vec<Vec<BlockMap>>),
     Quote(Vec<BlockMap>),
-    Table { head: Vec<SpanMap>, rows: Vec<Vec<SpanMap>> },
+    Table {
+        head: Vec<SpanMap>,
+        rows: Vec<Vec<SpanMap>>,
+    },
     #[default]
     None,
 }
@@ -72,7 +81,10 @@ impl BlockMap {
             return self;
         }
         match &mut self {
-            BlockMap::Inline(m) | BlockMap::Code(m) | BlockMap::Diff { map: m, .. } | BlockMap::DeepTail { map: m, .. } => m.shift_src(offset),
+            BlockMap::Inline(m)
+            | BlockMap::Code(m)
+            | BlockMap::Diff { map: m, .. }
+            | BlockMap::DeepTail { map: m, .. } => m.shift_src(offset),
             BlockMap::List(items) => {
                 for item in items {
                     for b in item {
@@ -141,14 +153,21 @@ pub(super) fn map_code_span(src: &str, range: Range<usize>, rendered: &str, offs
                     c = next;
                     end = j + c.len_utf8();
                 }
-                if !remaining[consumed..].starts_with(c) { return None; }
-                pairs.push((at + skip + i..at + skip + end, offset + out + consumed..offset + out + consumed + c.len_utf8()));
+                if !remaining[consumed..].starts_with(c) {
+                    return None;
+                }
+                pairs.push((
+                    at + skip + i..at + skip + end,
+                    offset + out + consumed..offset + out + consumed + c.len_utf8(),
+                ));
                 consumed += c.len_utf8();
             }
             Some((consumed, pairs))
         });
         if let Some((consumed, pairs)) = matched {
-            for (src, dest) in pairs { map.push(src, dest); }
+            for (src, dest) in pairs {
+                map.push(src, dest);
+            }
             out += consumed;
         }
         if line.ends_with(['\r', '\n']) && rendered[out..].starts_with(' ') {

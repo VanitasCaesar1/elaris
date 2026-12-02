@@ -35,12 +35,19 @@ pub enum StageGesture {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum StageEvent {
-    PointerDown { zoomed: bool, at: [f32; 2] },
-    PointerMoved { at: [f32; 2] },
+    PointerDown {
+        zoomed: bool,
+        at: [f32; 2],
+    },
+    PointerMoved {
+        at: [f32; 2],
+    },
     PointerUp,
     PointerCancel,
     /// Fit, a click, a pinch or a wheel zoom changed whether the image shows above fit.
-    ZoomChanged { zoomed: bool },
+    ZoomChanged {
+        zoomed: bool,
+    },
     Click,
 }
 
@@ -54,12 +61,15 @@ pub enum StageEffect {
 pub fn stage_step(state: &mut StageGesture, event: StageEvent) -> Effects<StageEffect> {
     match (*state, event) {
         (_, StageEvent::PointerDown { zoomed, at }) => {
-            *state = if zoomed { StageGesture::Panning { moved: false, press: at, origin: at } } else { StageGesture::Idle };
+            *state =
+                if zoomed { StageGesture::Panning { moved: false, press: at, origin: at } } else { StageGesture::Idle };
             Effects::none()
         }
         (StageGesture::Panning { moved, press, origin }, StageEvent::PointerMoved { at }) => {
             let delta = [at[0] - origin[0], at[1] - origin[1]];
-            if delta == [0.0, 0.0] || (!moved && delta[0].hypot(delta[1]) < DRAG_THRESHOLD) { return Effects::none(); }
+            if delta == [0.0, 0.0] || (!moved && delta[0].hypot(delta[1]) < DRAG_THRESHOLD) {
+                return Effects::none();
+            }
             *state = StageGesture::Panning { moved: true, press, origin: at };
             Effects::one(StageEffect::Pan(delta))
         }
@@ -127,13 +137,21 @@ impl std::fmt::Debug for StageZoom {
 }
 
 impl StageZoom {
-    pub fn zoomed(&self) -> bool { self.zoom > 1.0 }
+    pub fn zoomed(&self) -> bool {
+        self.zoom > 1.0
+    }
 
-    fn panning(&self) -> bool { matches!(self.gesture, StageGesture::Panning { .. }) }
+    fn panning(&self) -> bool {
+        matches!(self.gesture, StageGesture::Panning { .. })
+    }
 
-    fn min_zoom(&self) -> f32 { 0.25f32.min(1.0 / self.geom.get().fit) }
+    fn min_zoom(&self) -> f32 {
+        0.25f32.min(1.0 / self.geom.get().fit)
+    }
 
-    fn max_zoom(&self) -> f32 { 8.0f32.max(1.0 / self.geom.get().fit) }
+    fn max_zoom(&self) -> f32 {
+        8.0f32.max(1.0 / self.geom.get().fit)
+    }
 
     /// Keeps the fitted footprint covered, its letterboxing included.
     fn bound(&self, offset: f32, natural: f32) -> f32 {
@@ -159,11 +177,15 @@ impl StageZoom {
         tx.instant();
     }
 
-    pub fn reset(&mut self, tx: &mut Tx) { self.set_zoom(1.0, [0.0, 0.0], tx) }
+    pub fn reset(&mut self, tx: &mut Tx) {
+        self.set_zoom(1.0, [0.0, 0.0], tx)
+    }
 
     /// Zoom to `zoom` about `at` (points from the stage's top-left).
     fn zoom_at(&mut self, zoom: f32, at: [f32; 2], tx: &mut Tx) {
-        if zoom.is_nan() { return; }
+        if zoom.is_nan() {
+            return;
+        }
         let next = zoom.clamp(self.min_zoom(), self.max_zoom());
         let ratio = next / self.zoom;
         let size = self.geom.get().size;
@@ -225,9 +247,15 @@ impl StageZoom {
             }
         };
         match d.phase {
-            Phase::Down => { self.run(StageEvent::PointerDown { zoomed: self.zoomed(), at }, tx); }
-            Phase::Move => { self.run(StageEvent::PointerMoved { at }, tx); }
-            Phase::Up if d.cancelled() => { self.run(StageEvent::PointerCancel, tx); }
+            Phase::Down => {
+                self.run(StageEvent::PointerDown { zoomed: self.zoomed(), at }, tx);
+            }
+            Phase::Move => {
+                self.run(StageEvent::PointerMoved { at }, tx);
+            }
+            Phase::Up if d.cancelled() => {
+                self.run(StageEvent::PointerCancel, tx);
+            }
             Phase::Up => {
                 self.run(StageEvent::PointerUp, tx);
                 if self.run(StageEvent::Click, tx).is_some() {
@@ -244,7 +272,9 @@ impl StageZoom {
 
     fn wheel(&mut self, e: elaris_ui::WheelEvent, tx: &mut Tx) -> bool {
         let pinch = e.mods.ctrl || e.mods.cmd;
-        if !pinch && self.zoom <= 1.0 { return false; }
+        if !pinch && self.zoom <= 1.0 {
+            return false;
+        }
         if pinch {
             // A browser's delta runs the other way.
             self.zoom_at(self.zoom * super::math::wheel_zoom_factor(-e.dy), [e.x, e.y], tx);
@@ -301,13 +331,7 @@ struct StageCore {
 
 impl StageCore {
     fn new(natural: [f32; 2], image: El) -> StageCore {
-        StageCore {
-            natural,
-            image,
-            grows: false,
-            icons: None,
-            labels: None,
-        }
+        StageCore { natural, image, grows: false, icons: None, labels: None }
     }
 
     fn build(self, zoom: &StageZoom, k: &Kit, size: [f32; 2], bind: &dyn StageBind) -> El {
@@ -330,12 +354,14 @@ impl StageCore {
 
     /// `PreviewControls`: zoom in, zoom out and fit, in a raised box at the bottom right.
     fn controls(&self, zoom: &StageZoom, k: &Kit, bind: &dyn StageBind) -> El {
-        let [zin, zout, fit, group] = self.labels.clone().unwrap_or_else(|| [
-            elaris_ui::labels::label(elaris_ui::Label::ZoomIn),
-            elaris_ui::labels::label(elaris_ui::Label::ZoomOut),
-            "Fit".into(),
-            "Preview controls".into(),
-        ]);
+        let [zin, zout, fit, group] = self.labels.clone().unwrap_or_else(|| {
+            [
+                elaris_ui::labels::label(elaris_ui::Label::ZoomIn),
+                elaris_ui::labels::label(elaris_ui::Label::ZoomOut),
+                "Fit".into(),
+                "Preview controls".into(),
+            ]
+        });
         let glyphs = self.icons.unwrap_or_else(|| default_icons(k));
         let divider = || el().size(0.5, 20.0).mx(4.0).fill(k.c.border_base).a11y_hidden();
         let button = |glyph: &'static Icon, label: String, disabled: bool, f: fn(&mut StageZoom, &mut Tx)| {
@@ -349,8 +375,15 @@ impl StageCore {
             )
             .build(k)
         };
-        let mut bar = row().key("preview-controls").role("group").label(group).padding(4.0).center_y().radius(8.0)
-            .fill(k.c.bg_base).border(0.5, k.c.border_base);
+        let mut bar = row()
+            .key("preview-controls")
+            .role("group")
+            .label(group)
+            .padding(4.0)
+            .center_y()
+            .radius(8.0)
+            .fill(k.c.bg_base)
+            .border(0.5, k.c.border_base);
         bar = crate::shadows(k, bar, &k.elevation.raised);
         bar.pin(None, None, Some(12.0), Some(12.0))
             .child(button(glyphs[0], zin, zoom.zoom >= zoom.max_zoom(), |z, tx| z.zoom_by(1.25, tx)))
@@ -374,7 +407,11 @@ pub struct Stage<S> {
 }
 
 impl<S: 'static> Stage<S> {
-    pub fn new(lens: impl for<'a> Fn(&'a mut S) -> &'a mut StageZoom + 'static, natural: [f32; 2], image: El) -> Stage<S> {
+    pub fn new(
+        lens: impl for<'a> Fn(&'a mut S) -> &'a mut StageZoom + 'static,
+        natural: [f32; 2],
+        image: El,
+    ) -> Stage<S> {
         Stage { core: StageCore::new(natural, image), handlers: StageHandlers(std::rc::Rc::new(lens)) }
     }
 
@@ -391,7 +428,13 @@ impl<S: 'static> Stage<S> {
     }
 
     /// The controls' tooltips and names, and the group's name.
-    pub fn labels(mut self, zoom_in: impl Into<String>, zoom_out: impl Into<String>, fit: impl Into<String>, group: impl Into<String>) -> Self {
+    pub fn labels(
+        mut self,
+        zoom_in: impl Into<String>,
+        zoom_out: impl Into<String>,
+        fit: impl Into<String>,
+        group: impl Into<String>,
+    ) -> Self {
         self.core.labels = Some([zoom_in.into(), zoom_out.into(), fit.into(), group.into()]);
         self
     }

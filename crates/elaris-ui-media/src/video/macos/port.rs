@@ -10,22 +10,29 @@ use crate::video::phases::Item;
 use crate::video::turn::Port;
 use crate::video::{Kind, MediaSource, Meta, Shared};
 use block2::RcBlock;
+use elaris_ui_core::machine::Attempt;
+use elaris_ui_core::main_queue::on_main;
+use elaris_ui_core::time::Instant;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool};
 use objc2::{AnyThread, MainThreadMarker, msg_send};
-use elaris_ui_core::main_queue::on_main;
 use objc2_av_foundation::{AVPlayer, AVPlayerItem, AVPlayerItemStatus, AVPlayerItemVideoOutput};
 use objc2_core_foundation::{CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType};
 use objc2_core_video::{
-    CVGetCurrentHostTime, CVGetHostClockFrequency, kCVPixelBufferIOSurfacePropertiesKey, kCVPixelBufferMetalCompatibilityKey,
-    kCVPixelBufferPixelFormatTypeKey, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+    CVGetCurrentHostTime, CVGetHostClockFrequency, kCVPixelBufferIOSurfacePropertiesKey,
+    kCVPixelBufferMetalCompatibilityKey, kCVPixelBufferPixelFormatTypeKey,
+    kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
 };
 use objc2_foundation::{NSDictionary, NSString};
-use elaris_ui_core::machine::Attempt;
-use elaris_ui_core::time::Instant;
 use std::sync::Arc;
 
-fn create_player(source: &MediaSource, headers: &[(String, String)], kind: Kind, decoded: &Decoded, mtm: MainThreadMarker) -> Result<Objects, String> {
+fn create_player(
+    source: &MediaSource,
+    headers: &[(String, String)],
+    kind: Kind,
+    decoded: &Decoded,
+    mtm: MainThreadMarker,
+) -> Result<Objects, String> {
     let asset = asset::player_asset(source, headers, decoded)?;
     // SAFETY: `asset` is a live `AVURLAsset` and `mtm` proves we are on the main thread.
     let item = unsafe { AVPlayerItem::playerItemWithAsset(&asset, mtm) };
@@ -35,15 +42,23 @@ fn create_player(source: &MediaSource, headers: &[(String, String)], kind: Kind,
         // SAFETY: the three `kCVPixelBuffer*` keys are immutable static `CFString` constants and values are live `CFType`s.
         let attributes = unsafe {
             CFDictionary::<CFString, CFType>::from_slices(
-                &[kCVPixelBufferPixelFormatTypeKey, kCVPixelBufferIOSurfacePropertiesKey, kCVPixelBufferMetalCompatibilityKey],
+                &[
+                    kCVPixelBufferPixelFormatTypeKey,
+                    kCVPixelBufferIOSurfacePropertiesKey,
+                    kCVPixelBufferMetalCompatibilityKey,
+                ],
                 &[format.as_ref(), AsRef::<CFType>::as_ref(&*empty), CFBoolean::new(true).as_ref()],
             )
         };
         // SAFETY: `CFDictionary` and `NSDictionary` are toll-free bridged, and the reference does not outlive `attributes`.
-        let attributes = unsafe { &*(CFRetained::as_ptr(&attributes).as_ptr() as *const NSDictionary<NSString, AnyObject>) };
+        let attributes =
+            unsafe { &*(CFRetained::as_ptr(&attributes).as_ptr() as *const NSDictionary<NSString, AnyObject>) };
         // SAFETY: `attributes` is a valid pixel-buffer dictionary, `output` is freshly allocated, and `item` is a live `AVPlayerItem` on the main thread.
         unsafe {
-            let output = AVPlayerItemVideoOutput::initWithPixelBufferAttributes(AVPlayerItemVideoOutput::alloc(), Some(attributes));
+            let output = AVPlayerItemVideoOutput::initWithPixelBufferAttributes(
+                AVPlayerItemVideoOutput::alloc(),
+                Some(attributes),
+            );
             output.setSuppressesPlayerRendering(true);
             item.addOutput(&output);
             output
@@ -110,10 +125,13 @@ impl Port for Av<'_> {
 
     fn take_poster(&mut self) -> Option<(Attempt, Result<Meta, String>)> {
         let (attempt, done) = lock(&self.native.posters).done.take()?;
-        Some((attempt, done.map(|(bytes, meta)| {
-            self.poster = bytes;
-            meta
-        })))
+        Some((
+            attempt,
+            done.map(|(bytes, meta)| {
+                self.poster = bytes;
+                meta
+            }),
+        ))
     }
 
     fn show_poster(&mut self, next_id: &mut dyn FnMut() -> u64) -> Result<Option<f64>, String> {
@@ -127,7 +145,8 @@ impl Port for Av<'_> {
 
     fn make_player(&mut self) -> Result<Instant, String> {
         let shared = self.shared;
-        let objects = create_player(&shared.source, &shared.headers, shared.kind, &self.native.decoded, self.mtm.unwrap())?;
+        let objects =
+            create_player(&shared.source, &shared.headers, shared.kind, &self.native.decoded, self.mtm.unwrap())?;
         self.native.player = Some(Player::new(objects));
         Ok(elaris_ui_core::time::now())
     }
@@ -171,7 +190,8 @@ impl Port for Av<'_> {
         let size = unsafe { item.presentationSize() };
         // SAFETY: `item` is a live `AVPlayerItem` accessed on the main thread.
         let duration = asset::seconds(unsafe { item.duration() });
-        let size = (size.width >= 1.0 && size.height >= 1.0).then(|| (size.width.round() as u32, size.height.round() as u32));
+        let size =
+            (size.width >= 1.0 && size.height >= 1.0).then(|| (size.width.round() as u32, size.height.round() as u32));
         // SAFETY: `item` is a live `AVPlayerItem` accessed on the main thread.
         let asset = unsafe { item.asset() };
         let frame = (self.shared.kind == Kind::Video).then(|| asset::frame_duration(&asset)).flatten();

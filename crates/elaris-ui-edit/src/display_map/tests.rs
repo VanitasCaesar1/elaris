@@ -234,15 +234,12 @@ fn folded_lines_omit_hidden_newlines_and_keep_visible_blocks() {
     let src = "fn f() {\n    body\n}\ntail";
     let fold_start = "fn f() {\n".len();
     let fold_end = "fn f() {\n    body\n}\n".len();
-    let mut e = TextEdit::from_parts(
-        src,
-        vec![],
-        vec![Block::Heading(1), Block::Code, Block::Code, Block::Paragraph],
-    )
-    .with_concealed(std::iter::once(fold_start..fold_end));
+    let mut e = TextEdit::from_parts(src, vec![], vec![Block::Heading(1), Block::Code, Block::Code, Block::Paragraph])
+        .with_concealed(std::iter::once(fold_start..fold_end));
     assert_eq!(e.display().0, "fn f() {\ntail");
 
-    let (_, _, _, blocks) = e.rich_display_specs(elaris_ui_core::tok::TextStyle::new(14.0, 400.0), RichStyle::default());
+    let (_, _, _, blocks) =
+        e.rich_display_specs(elaris_ui_core::tok::TextStyle::new(14.0, 400.0), RichStyle::default());
     assert_eq!(blocks, vec![Block::Heading(1), Block::Paragraph]);
 
     // Click / jump to start of "tail" (display offset 9) -> model offset 20, edit "tail", undo, reveal.
@@ -278,17 +275,8 @@ fn replacement_canonicalize_keeps_touching_and_drops_overlapping() {
     let six = 6usize;
     let two = 2usize;
     let five = 5usize;
-    e.set_replacements([
-        (4..8, "LF"),
-        (0..4, "CR"),
-        (2..6, "OVERLAP"),
-        (five..five, "EMPTY"),
-        (six..two, "INVERTED"),
-    ]);
-    assert_eq!(
-        e.replacements(),
-        &[(0..4, "CR".to_owned()), (4..8, "LF".to_owned())]
-    );
+    e.set_replacements([(4..8, "LF"), (0..4, "CR"), (2..6, "OVERLAP"), (five..five, "EMPTY"), (six..two, "INVERTED")]);
+    assert_eq!(e.replacements(), &[(0..4, "CR".to_owned()), (4..8, "LF".to_owned())]);
     assert_eq!(e.display().0, "CRLF");
     let map = e.display_map();
     assert_eq!(map.spans().len(), 2);
@@ -416,9 +404,7 @@ fn replacement_backspace_delete_typing_and_copy_preserve_model_bytes() {
 #[test]
 fn concealed_and_replacement_ranges_compose_cleanly() {
     // Concealed markdown markers around a replaced escape token: "**\x00**" -> "NUL".
-    let mut e = TextEdit::new(r"**\x00**")
-        .with_concealed([0..2, 6..8])
-        .with_replacements([(2..6, "NUL")]);
+    let mut e = TextEdit::new(r"**\x00**").with_concealed([0..2, 6..8]).with_replacements([(2..6, "NUL")]);
     assert_eq!(e.display().0, "NUL");
     let map = e.display_map();
     assert_eq!(map.display_len(), 3);
@@ -440,9 +426,8 @@ fn concealed_and_replacement_ranges_compose_cleanly() {
     assert_eq!(out.copy.as_deref(), Some(r"**\x00**"));
 
     // Overlap precedence: concealing a folded block hides any replacement inside it.
-    let folded = TextEdit::new("line0\n\\x00\nline2")
-        .with_concealed(std::iter::once(6..11))
-        .with_replacements([(6..10, "NUL")]);
+    let folded =
+        TextEdit::new("line0\n\\x00\nline2").with_concealed(std::iter::once(6..11)).with_replacements([(6..10, "NUL")]);
     assert_eq!(folded.display().0, "line0\nline2");
     assert_eq!(folded.display_map().display_len(), folded.display().0.len());
 }
@@ -459,7 +444,10 @@ fn replacement_ime_preedit_and_word_motion_and_hash_and_byte_order() {
             word_stops.push(e.focus);
         }
     }
-    assert!(word_stops.contains(&7) || word_stops.contains(&3), "word motion stops at replacement boundaries: {word_stops:?}");
+    assert!(
+        word_stops.contains(&7) || word_stops.contains(&3),
+        "word motion stops at replacement boundaries: {word_stops:?}"
+    );
     assert_eq!(*word_stops.last().unwrap(), e.text.len());
 
     // Active IME preedit before replacement keeps display().0.len() == display_map().display_len().

@@ -134,13 +134,7 @@ pub(crate) fn normalize_input_devices(raw: Vec<AudioInputDevice>) -> Vec<AudioIn
     let mut out: Vec<AudioInputDevice> = Vec::with_capacity(raw.len());
 
     for item in raw {
-        let normalized = AudioInputDevice::new(
-            item.id,
-            item.name,
-            item.is_default,
-            item.channels,
-            item.sample_rate,
-        );
+        let normalized = AudioInputDevice::new(item.id, item.name, item.is_default, item.channels, item.sample_rate);
         if normalized.id.is_empty() {
             continue;
         }
@@ -184,19 +178,11 @@ fn clean_device_string(raw: &str) -> String {
 }
 
 fn normalize_channels(channels: u16) -> u16 {
-    if channels == 0 {
-        DEFAULT_INPUT_CHANNELS
-    } else {
-        channels.clamp(MIN_CHANNELS, MAX_CHANNELS)
-    }
+    if channels == 0 { DEFAULT_INPUT_CHANNELS } else { channels.clamp(MIN_CHANNELS, MAX_CHANNELS) }
 }
 
 fn normalize_sample_rate(sample_rate: u32) -> u32 {
-    if sample_rate == 0 {
-        DEFAULT_INPUT_SAMPLE_RATE
-    } else {
-        sample_rate.clamp(MIN_SAMPLE_RATE, MAX_SAMPLE_RATE)
-    }
+    if sample_rate == 0 { DEFAULT_INPUT_SAMPLE_RATE } else { sample_rate.clamp(MIN_SAMPLE_RATE, MAX_SAMPLE_RATE) }
 }
 
 /// Error returned when opening an [`AudioInputStream`] fails.
@@ -351,9 +337,7 @@ impl AudioInputConfig {
             )));
         }
         if self.buffer_capacity_samples == 0 {
-            return Err(AudioInputError::InvalidConfig(
-                "buffer_capacity_samples must be greater than zero".to_owned(),
-            ));
+            return Err(AudioInputError::InvalidConfig("buffer_capacity_samples must be greater than zero".to_owned()));
         }
         Ok(ValidatedInputConfig {
             device_id: self.device_id,
@@ -589,9 +573,7 @@ impl AudioInputStream {
 
     /// Opens a deterministic synthetic input stream paired with an [`AudioInputFeeder`] handle
     /// that pushes test PCM chunks and simulates device loss without OS microphone hardware.
-    pub fn open_synthetic(
-        config: AudioInputConfig,
-    ) -> Result<(Self, AudioInputFeeder), AudioInputError> {
+    pub fn open_synthetic(config: AudioInputConfig) -> Result<(Self, AudioInputFeeder), AudioInputError> {
         let validated = config.validate()?;
         let shared = SharedInput::new(validated);
         let feeder = AudioInputFeeder { shared: Arc::downgrade(&shared) };

@@ -60,7 +60,12 @@ impl DiffState {
     }
 
     /// Colour-only highlights of line `n` of `side` of file `f`, relative to the line.
-    pub(crate) fn highlights(&self, f: usize, side: Side, n: u32) -> Vec<(std::ops::Range<usize>, crate::syntax::Paint)> {
+    pub(crate) fn highlights(
+        &self,
+        f: usize,
+        side: Side,
+        n: u32,
+    ) -> Vec<(std::ops::Range<usize>, crate::syntax::Paint)> {
         let Some(file) = self.files.get(f) else { return Vec::new() };
         if n == 0 {
             return Vec::new();
@@ -103,7 +108,13 @@ impl DiffState {
     /// Colour-only highlights of `text` at line `n` of `side` of file `f`. Uses the cached
     /// chunk when `side_line` holds `text`, and highlights `text` alone when colliding or
     /// saturated line numbers map `n` to a different line.
-    pub(crate) fn highlights_for(&self, f: usize, side: Side, n: u32, text: &str) -> Vec<(std::ops::Range<usize>, crate::syntax::Paint)> {
+    pub(crate) fn highlights_for(
+        &self,
+        f: usize,
+        side: Side,
+        n: u32,
+        text: &str,
+    ) -> Vec<(std::ops::Range<usize>, crate::syntax::Paint)> {
         if n > 0 && self.side_line(f, side, n) == Some(text) {
             return self.highlights(f, side, n);
         }
@@ -226,7 +237,9 @@ impl DiffState {
                     LineKind::Added => (f, 5, l.new.unwrap_or(0)),
                 }
             }
-            Row::Pair { f, h, del, .. } => (f, 4, self.files[f as usize].hunks[h as usize].lines[del as usize].old.unwrap_or(0)),
+            Row::Pair { f, h, del, .. } => {
+                (f, 4, self.files[f as usize].hunks[h as usize].lines[del as usize].old.unwrap_or(0))
+            }
         }
     }
 }

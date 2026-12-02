@@ -116,9 +116,16 @@ impl RadioItem {
             "text",
             6.0,
             LabelSpec {
-                label: Some((&self.label, TextStyle { line_height: 20.0, ..k.ty.ui }, if disabled { c.text_muted } else { c.text_base })),
+                label: Some((
+                    &self.label,
+                    TextStyle { line_height: 20.0, ..k.ty.ui },
+                    if disabled { c.text_muted } else { c.text_base },
+                )),
                 hide_label: false,
-                desc: self.description.as_deref().map(|d| (d, k.ty.small.lh(11.0), if disabled { c.text_faint } else { c.text_muted })),
+                desc: self
+                    .description
+                    .as_deref()
+                    .map(|d| (d, k.ty.small.lh(11.0), if disabled { c.text_faint } else { c.text_muted })),
             },
         );
         let root = root.child(words);
@@ -137,7 +144,14 @@ pub struct RadioGroup {
 
 impl RadioGroup {
     pub fn new() -> RadioGroup {
-        RadioGroup { label: None, description: None, items: Vec::new(), disabled: false, invalid: false, surface: RadioSurface::Base }
+        RadioGroup {
+            label: None,
+            description: None,
+            items: Vec::new(),
+            disabled: false,
+            invalid: false,
+            surface: RadioSurface::Base,
+        }
     }
     pub fn label(mut self, l: impl Into<String>) -> Self {
         self.label = Some(l.into());
@@ -175,9 +189,9 @@ impl RadioGroup {
                 .child(text(l.clone()).key("label").font(k.ty.small.lh(11.0)).color(c.text_faint).a11y_hidden());
         }
         if let Some(d) = &self.description {
-            root = root
-                .description(d.clone())
-                .child(text(d.clone()).key("description").font(k.ty.small.lh(13.2)).color(c.text_faint).wrap().a11y_hidden());
+            root = root.description(d.clone()).child(
+                text(d.clone()).key("description").font(k.ty.small.lh(13.2)).color(c.text_faint).wrap().a11y_hidden(),
+            );
         }
         let mut items = col().key("items").gap(12.0);
         let n = self.items.len();

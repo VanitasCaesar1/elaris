@@ -2,10 +2,10 @@
 //! for Chromium-style hairlines. Set `RUNE_GLYPH_PROOF=<dir>` to also write enlarged contact sheets:
 //! Rune's mask, resvg's, and their difference, per glyph and size.
 
-use resvg::{tiny_skia, usvg};
 use elaris_ui::Icon;
 use elaris_ui::text::icon_coverage;
 use elaris_ui_kit::glyphs;
+use resvg::{tiny_skia, usvg};
 
 const ALL: [&Icon; 32] = [
     &glyphs::CHECK,
@@ -122,7 +122,9 @@ fn built_in_glyphs_match_a_reference_rasteriser() {
                         _ => None,
                     };
                     if let Some(expected) = golden {
-                        let hash = ours.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &a| (h ^ u64::from(a)).wrapping_mul(0x100_0000_01b3));
+                        let hash = ours
+                            .iter()
+                            .fold(0xcbf2_9ce4_8422_2325u64, |h, &a| (h ^ u64::from(a)).wrapping_mul(0x100_0000_01b3));
                         assert_eq!(hash, expected, "{} at {px}px", icon.name);
                     } else if m > 0.12 {
                         failures.push(format!("{} at {pt}pt @{scale}x: {m:.3}", icon.name));
@@ -202,7 +204,14 @@ fn write_sheet(path: &std::path::Path, rows: &[Row]) {
 
 #[test]
 fn extra_glyphs_rasterize_with_ink() {
-    for icon in [&glyphs::MIC, &glyphs::EYEDROPPER, &glyphs::KEYBOARD, &glyphs::CURSOR_TEXT, &glyphs::ARROW_RIGHT, &glyphs::SPARKLE] {
+    for icon in [
+        &glyphs::MIC,
+        &glyphs::EYEDROPPER,
+        &glyphs::KEYBOARD,
+        &glyphs::CURSOR_TEXT,
+        &glyphs::ARROW_RIGHT,
+        &glyphs::SPARKLE,
+    ] {
         let ink: u32 = icon_coverage(icon, 32).iter().map(|&a| a as u32).sum();
         assert!(ink > 2000, "{} has no ink", icon.name);
     }

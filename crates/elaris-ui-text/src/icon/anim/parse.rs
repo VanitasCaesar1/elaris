@@ -15,7 +15,10 @@ mod scan;
 mod track;
 
 pub(super) use scan::rotate_transform;
-use scan::{Tok, XmlScanner, find_attr, parse_bounded_numbers, parse_dim, parse_finite, parse_opacity_opt, parse_transform_bounded};
+use scan::{
+    Tok, XmlScanner, find_attr, parse_bounded_numbers, parse_dim, parse_finite, parse_opacity_opt,
+    parse_transform_bounded,
+};
 use track::parse_track;
 
 /// Shared defence-in-depth caps (matching `opencode-plugin-runtime::svg`).
@@ -44,8 +47,21 @@ pub const MAX_SPLINE_Y: f32 = 5.0;
 const MAX_ATTRS_PER_TAG: usize = 32;
 
 const NON_RENDERING: [&str; 15] = [
-    "defs", "clipPath", "mask", "symbol", "linearGradient", "radialGradient", "pattern", "marker",
-    "filter", "title", "desc", "metadata", "style", "script", "foreignObject",
+    "defs",
+    "clipPath",
+    "mask",
+    "symbol",
+    "linearGradient",
+    "radialGradient",
+    "pattern",
+    "marker",
+    "filter",
+    "title",
+    "desc",
+    "metadata",
+    "style",
+    "script",
+    "foreignObject",
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -249,10 +265,7 @@ fn compile_inner(body: &str, view: f32) -> Option<CompileOutcome> {
         return None;
     }
     let view_box = super::super::view_box::resolve(body, view)?;
-    if view_box[2].max(view_box[3]) < MIN_VIEW_DIM
-        || view_box[0].abs() > MAX_COORD
-        || view_box[1].abs() > MAX_COORD
-    {
+    if view_box[2].max(view_box[3]) < MIN_VIEW_DIM || view_box[0].abs() > MAX_COORD || view_box[1].abs() > MAX_COORD {
         return None;
     }
     if body.as_bytes().contains(&0) {
@@ -290,111 +303,155 @@ fn compile_inner(body: &str, view: f32) -> Option<CompileOutcome> {
                 }
                 let in_hidden = stack.last().is_some_and(|e| e.skip_subtree);
                 if in_hidden || NON_RENDERING.contains(&tag) {
-                        if !self_closing {
-                            stack.push(StackEntry { tag, node_id: None, pushed_group: false, skip_subtree: true, base_geom: None, base_paint: None, base_opacity: 1.0, has_transform: false });
-                        }
-                        continue;
+                    if !self_closing {
+                        stack.push(StackEntry {
+                            tag,
+                            node_id: None,
+                            pushed_group: false,
+                            skip_subtree: true,
+                            base_geom: None,
+                            base_paint: None,
+                            base_opacity: 1.0,
+                            has_transform: false,
+                        });
                     }
-                    match tag {
-                        "g" | "a" | "svg" => {
-                            let node_id = next_node_id;
-                            next_node_id = next_node_id.checked_add(1)?;
-                            let opacity = find_attr(&attrs, "opacity").and_then(parse_opacity_opt).unwrap_or(1.0);
-                            let display_none = find_attr(&attrs, "display").is_some_and(|v| v.trim() == "none");
-                            if opacity < 1.0 {
-                                opacity_layers += 1;
-                                if opacity_layers > MAX_LAYERS {
-                                    return None;
-                                }
-                            }
-                            let tr_attr = find_attr(&attrs, "transform");
-                            let tr = match tr_attr {
-                                Some(raw) => parse_transform_bounded(raw)?,
-                                None => Transform::IDENTITY,
-                            };
-                            let paint = PaintProps::from_attrs(&attrs, vb_diag);
-                            if !self_closing {
-                                ops.push(Op::PushGroup { node_id, transform: tr, opacity, display_none, paint, has_opacity_anim: false });
-                                stack.push(StackEntry {
-                                    tag,
-                                    node_id: Some(node_id),
-                                    pushed_group: true,
-                                    skip_subtree: false,
-                                    base_geom: None,
-                                    base_paint: Some(paint),
-                                    base_opacity: opacity,
-                                    has_transform: tr_attr.is_some(),
-                                });
-                            }
-                        }
-                        "circle" | "ellipse" | "rect" | "line" | "path" | "polyline" | "polygon" => {
-                            shapes += 1;
-                            if shapes > MAX_SHAPES {
+                    continue;
+                }
+                match tag {
+                    "g" | "a" | "svg" => {
+                        let node_id = next_node_id;
+                        next_node_id = next_node_id.checked_add(1)?;
+                        let opacity = find_attr(&attrs, "opacity").and_then(parse_opacity_opt).unwrap_or(1.0);
+                        let display_none = find_attr(&attrs, "display").is_some_and(|v| v.trim() == "none");
+                        if opacity < 1.0 {
+                            opacity_layers += 1;
+                            if opacity_layers > MAX_LAYERS {
                                 return None;
                             }
-                            let geom = parse_geom(tag, &attrs)?;
-                            let node_id = next_node_id;
-                            next_node_id = next_node_id.checked_add(1)?;
-                            let opacity = find_attr(&attrs, "opacity").and_then(parse_opacity_opt).unwrap_or(1.0);
-                            let display_none = find_attr(&attrs, "display").is_some_and(|v| v.trim() == "none");
-                            let tr_attr = find_attr(&attrs, "transform");
-                            let tr = match tr_attr {
-                                Some(raw) => parse_transform_bounded(raw)?,
-                                None => Transform::IDENTITY,
-                            };
-                            let paint = PaintProps::from_attrs(&attrs, vb_diag);
-                            let path_length = find_attr(&attrs, "pathLength").and_then(dash::parse_path_length);
-                            let non_scaling_stroke = find_attr(&attrs, "vector-effect").is_some_and(|v| v.trim() == "non-scaling-stroke");
-                            ops.push(Op::DrawShape { node_id, geom: geom.clone(), transform: tr, opacity, display_none, paint, path_length, non_scaling_stroke });
-                            if !self_closing {
-                                stack.push(StackEntry {
-                                    tag,
-                                    node_id: Some(node_id),
-                                    pushed_group: false,
-                                    skip_subtree: false,
-                                    base_geom: Some(geom),
-                                    base_paint: Some(paint),
-                                    base_opacity: opacity,
-                                    has_transform: tr_attr.is_some(),
-                                });
-                            }
                         }
-                        "animate" | "animateTransform" | "set" => {
-                            if let Some(parent) = stack.last()
-                                && let Some(target) = parent.node_id
-                                && tracks.len() < MAX_ANIMATIONS
-                                && let Some(track) = parse_track(tag, &attrs, target, &stack, vb_diag)
-                            {
-                                if track.attr == AttrKind::Opacity && parent.pushed_group {
-                                    // A group whose opacity is animated may drop below 1.0 at runtime:
-                                    // count it against MAX_LAYERS now and mark the PushGroup op.
-                                    if parent.base_opacity >= 1.0 {
-                                        opacity_layers += 1;
-                                        if opacity_layers > MAX_LAYERS {
-                                            return None;
-                                        }
-                                    }
-                                    for op in ops.iter_mut().rev() {
-                                        if let Op::PushGroup { node_id, has_opacity_anim, .. } = op
-                                            && *node_id == target
-                                        {
-                                            *has_opacity_anim = true;
-                                            break;
-                                        }
-                                    }
-                                }
-                                tracks.push(track);
-                            }
-                            if !self_closing {
-                                stack.push(StackEntry { tag, node_id: None, pushed_group: false, skip_subtree: true, base_geom: None, base_paint: None, base_opacity: 1.0, has_transform: false });
-                            }
-                        }
-                        _ => {
-                            if !self_closing {
-                                stack.push(StackEntry { tag, node_id: None, pushed_group: false, skip_subtree: true, base_geom: None, base_paint: None, base_opacity: 1.0, has_transform: false });
-                            }
+                        let tr_attr = find_attr(&attrs, "transform");
+                        let tr = match tr_attr {
+                            Some(raw) => parse_transform_bounded(raw)?,
+                            None => Transform::IDENTITY,
+                        };
+                        let paint = PaintProps::from_attrs(&attrs, vb_diag);
+                        if !self_closing {
+                            ops.push(Op::PushGroup {
+                                node_id,
+                                transform: tr,
+                                opacity,
+                                display_none,
+                                paint,
+                                has_opacity_anim: false,
+                            });
+                            stack.push(StackEntry {
+                                tag,
+                                node_id: Some(node_id),
+                                pushed_group: true,
+                                skip_subtree: false,
+                                base_geom: None,
+                                base_paint: Some(paint),
+                                base_opacity: opacity,
+                                has_transform: tr_attr.is_some(),
+                            });
                         }
                     }
+                    "circle" | "ellipse" | "rect" | "line" | "path" | "polyline" | "polygon" => {
+                        shapes += 1;
+                        if shapes > MAX_SHAPES {
+                            return None;
+                        }
+                        let geom = parse_geom(tag, &attrs)?;
+                        let node_id = next_node_id;
+                        next_node_id = next_node_id.checked_add(1)?;
+                        let opacity = find_attr(&attrs, "opacity").and_then(parse_opacity_opt).unwrap_or(1.0);
+                        let display_none = find_attr(&attrs, "display").is_some_and(|v| v.trim() == "none");
+                        let tr_attr = find_attr(&attrs, "transform");
+                        let tr = match tr_attr {
+                            Some(raw) => parse_transform_bounded(raw)?,
+                            None => Transform::IDENTITY,
+                        };
+                        let paint = PaintProps::from_attrs(&attrs, vb_diag);
+                        let path_length = find_attr(&attrs, "pathLength").and_then(dash::parse_path_length);
+                        let non_scaling_stroke =
+                            find_attr(&attrs, "vector-effect").is_some_and(|v| v.trim() == "non-scaling-stroke");
+                        ops.push(Op::DrawShape {
+                            node_id,
+                            geom: geom.clone(),
+                            transform: tr,
+                            opacity,
+                            display_none,
+                            paint,
+                            path_length,
+                            non_scaling_stroke,
+                        });
+                        if !self_closing {
+                            stack.push(StackEntry {
+                                tag,
+                                node_id: Some(node_id),
+                                pushed_group: false,
+                                skip_subtree: false,
+                                base_geom: Some(geom),
+                                base_paint: Some(paint),
+                                base_opacity: opacity,
+                                has_transform: tr_attr.is_some(),
+                            });
+                        }
+                    }
+                    "animate" | "animateTransform" | "set" => {
+                        if let Some(parent) = stack.last()
+                            && let Some(target) = parent.node_id
+                            && tracks.len() < MAX_ANIMATIONS
+                            && let Some(track) = parse_track(tag, &attrs, target, &stack, vb_diag)
+                        {
+                            if track.attr == AttrKind::Opacity && parent.pushed_group {
+                                // A group whose opacity is animated may drop below 1.0 at runtime:
+                                // count it against MAX_LAYERS now and mark the PushGroup op.
+                                if parent.base_opacity >= 1.0 {
+                                    opacity_layers += 1;
+                                    if opacity_layers > MAX_LAYERS {
+                                        return None;
+                                    }
+                                }
+                                for op in ops.iter_mut().rev() {
+                                    if let Op::PushGroup { node_id, has_opacity_anim, .. } = op
+                                        && *node_id == target
+                                    {
+                                        *has_opacity_anim = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            tracks.push(track);
+                        }
+                        if !self_closing {
+                            stack.push(StackEntry {
+                                tag,
+                                node_id: None,
+                                pushed_group: false,
+                                skip_subtree: true,
+                                base_geom: None,
+                                base_paint: None,
+                                base_opacity: 1.0,
+                                has_transform: false,
+                            });
+                        }
+                    }
+                    _ => {
+                        if !self_closing {
+                            stack.push(StackEntry {
+                                tag,
+                                node_id: None,
+                                pushed_group: false,
+                                skip_subtree: true,
+                                base_geom: None,
+                                base_paint: None,
+                                base_opacity: 1.0,
+                                has_transform: false,
+                            });
+                        }
+                    }
+                }
             }
         }
     }
@@ -406,7 +463,13 @@ fn compile_inner(body: &str, view: f32) -> Option<CompileOutcome> {
         return Some(CompileOutcome::StaticOnly);
     }
     let has_indefinite = tracks.iter().any(|t| !t.is_set && t.repeat.is_none());
-    Some(CompileOutcome::Animated(CompiledAnim { view_box, ops, tracks, node_count: next_node_id as usize, has_indefinite }))
+    Some(CompileOutcome::Animated(CompiledAnim {
+        view_box,
+        ops,
+        tracks,
+        node_count: next_node_id as usize,
+        has_indefinite,
+    }))
 }
 
 struct StackEntry<'a> {
@@ -442,7 +505,28 @@ fn parse_geom(tag: &str, attrs: &[(&str, &str)]) -> Option<BaseGeom> {
             }
             let mut cmds = 0usize;
             for b in d.bytes() {
-                if matches!(b, b'M' | b'm' | b'L' | b'l' | b'H' | b'h' | b'V' | b'v' | b'C' | b'c' | b'S' | b's' | b'Q' | b'q' | b'T' | b't' | b'A' | b'a' | b'Z' | b'z') {
+                if matches!(
+                    b,
+                    b'M' | b'm'
+                        | b'L'
+                        | b'l'
+                        | b'H'
+                        | b'h'
+                        | b'V'
+                        | b'v'
+                        | b'C'
+                        | b'c'
+                        | b'S'
+                        | b's'
+                        | b'Q'
+                        | b'q'
+                        | b'T'
+                        | b't'
+                        | b'A'
+                        | b'a'
+                        | b'Z'
+                        | b'z'
+                ) {
                     cmds += 1;
                     if cmds > MAX_PATH_COMMANDS {
                         return None;
@@ -453,7 +537,8 @@ fn parse_geom(tag: &str, attrs: &[(&str, &str)]) -> Option<BaseGeom> {
             if parsed.len() > MAX_PATH_COMMANDS * 4 {
                 return None;
             }
-            let pt_ok = |v: convex::V| v.x.is_finite() && v.y.is_finite() && v.x.abs() <= MAX_COORD && v.y.abs() <= MAX_COORD;
+            let pt_ok =
+                |v: convex::V| v.x.is_finite() && v.y.is_finite() && v.x.abs() <= MAX_COORD && v.y.abs() <= MAX_COORD;
             for el in &parsed {
                 let ok = match *el {
                     convex::El::Move(a) | convex::El::Line(a) => pt_ok(a),

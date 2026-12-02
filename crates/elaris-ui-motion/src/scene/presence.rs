@@ -64,7 +64,9 @@ impl Scene {
         let rides_parent = {
             let mut a = parent;
             loop {
-                if a == NONE { break false; }
+                if a == NONE {
+                    break false;
+                }
                 match self.nodes[a as usize].presence {
                     Presence::Present { .. } if plain => a = self.nodes[a as usize].parent,
                     Presence::Present { .. } => break false,
@@ -124,11 +126,19 @@ impl Scene {
         let tail = if parent == NONE { self.root_tail } else { self.nodes[parent as usize].last_child };
         self.nodes[i as usize].prev_sibling = tail;
         if tail == NONE {
-            if parent == NONE { self.root_head = i; } else { self.nodes[parent as usize].first_child = i; }
+            if parent == NONE {
+                self.root_head = i;
+            } else {
+                self.nodes[parent as usize].first_child = i;
+            }
         } else {
             self.nodes[tail as usize].next_sibling = i;
         }
-        if parent == NONE { self.root_tail = i; } else { self.nodes[parent as usize].last_child = i; }
+        if parent == NONE {
+            self.root_tail = i;
+        } else {
+            self.nodes[parent as usize].last_child = i;
+        }
         self.index.insert(id.0, i);
         self.order_dirty = true;
         self.mark_dirty(i as usize);

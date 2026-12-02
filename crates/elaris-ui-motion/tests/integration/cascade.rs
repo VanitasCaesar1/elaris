@@ -118,9 +118,16 @@ fn a_parent_fill_or_radius_presents_the_parent_alone() {
         let presented = frames.iter().filter(|out| find(out, PARENT).is_some()).count();
         assert!(presented > 3, "{what}: the parent animates");
         for (k, out) in frames.iter().enumerate() {
-            assert!(find(out, CHILD).is_none() && find(out, GRANDCHILD).is_none(), "{what}: frame {k} presents the subtree");
+            assert!(
+                find(out, CHILD).is_none() && find(out, GRANDCHILD).is_none(),
+                "{what}: frame {k} presents the subtree"
+            );
             if let Some(p) = find(out, PARENT) {
-                assert_eq!((p.rect, p.opacity, p.transform, p.anchor, p.blur, p.mask), (parent.rect, parent.opacity, parent.transform, parent.anchor, parent.blur, parent.mask), "{what}: frame {k}");
+                assert_eq!(
+                    (p.rect, p.opacity, p.transform, p.anchor, p.blur, p.mask),
+                    (parent.rect, parent.opacity, parent.transform, parent.anchor, parent.blur, parent.mask),
+                    "{what}: frame {k}"
+                );
             }
         }
         assert_eq!(s.presented(CHILD), Some(child), "{what}: the child is as it was");

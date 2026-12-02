@@ -36,8 +36,16 @@ fn content_widths_matches_cached_layouts_and_caches_nothing() {
         let got = lend(&mut text, || content_widths(s, spans, style));
         let want_min = ref_text.layout_rich_with(s, spans, style, 1.0, Some(0.0), RichLayoutOptions::default()).width();
         let want_max = ref_text.layout_rich_with(s, spans, style, 1.0, None, RichLayoutOptions::default()).width();
-        assert_eq!(got.0.to_bits(), want_min.to_bits(), "min-content width mismatch for {s:?}: {got:?} vs ({want_min}, {want_max})");
-        assert_eq!(got.1.to_bits(), want_max.to_bits(), "max-content width mismatch for {s:?}: {got:?} vs ({want_min}, {want_max})");
+        assert_eq!(
+            got.0.to_bits(),
+            want_min.to_bits(),
+            "min-content width mismatch for {s:?}: {got:?} vs ({want_min}, {want_max})"
+        );
+        assert_eq!(
+            got.1.to_bits(),
+            want_max.to_bits(),
+            "max-content width mismatch for {s:?}: {got:?} vs ({want_min}, {want_max})"
+        );
         assert_eq!(text.cached_layout_count(), 0, "content_widths must not insert into TextSystem::layouts for {s:?}");
         assert_eq!(text.shaped - shaped0, 1, "content_widths must shape once for {s:?}");
     }
@@ -52,7 +60,10 @@ fn wrap_anywhere_measures_a_long_token_onto_more_lines() {
     let (w, h) = measure_with(link, &[], style, Some(120.0), RichLayoutOptions::new().wrap_anywhere());
     assert!(plain_w > 120.0, "without wrap_anywhere the token runs past the width: {plain_w}");
     assert!(w <= 120.0 && h > plain_h * 2.0, "{w} {h} vs {plain_w} {plain_h}");
-    assert_eq!(measure(link, &[], style, Some(120.0)), measure_with(link, &[], style, Some(120.0), RichLayoutOptions::new()));
+    assert_eq!(
+        measure(link, &[], style, Some(120.0)),
+        measure_with(link, &[], style, Some(120.0), RichLayoutOptions::new())
+    );
 }
 
 #[test]
@@ -163,10 +174,7 @@ fn with_text_does_not_tag_measurer_with_newer_fonts_generation() {
             }
             note_fonts(&with_plex, ("Inter", "IBM Plex Mono"));
             let fg = with_global(|f| f.as_ref().map(|f| f.fonts_generation)).unwrap_or(0);
-            let ep = combine_face_epoch(
-                GLOBAL_EPOCH.load(Ordering::Acquire),
-                crate::fonts::full_faces::count() as u64,
-            );
+            let ep = combine_face_epoch(GLOBAL_EPOCH.load(Ordering::Acquire), crate::fonts::full_faces::count() as u64);
             writer_done.wait();
             (fg, ep)
         });
@@ -332,7 +340,11 @@ fn with_fonts_isolates_nests_traps_and_restores() {
 
         r1.wait();
         d1.wait();
-        assert_eq!(measure("Last 12 weeks", &[], style, None).0, plex_w, "with_fonts isolated from concurrent TextSystem::new");
+        assert_eq!(
+            measure("Last 12 weeks", &[], style, None).0,
+            plex_w,
+            "with_fonts isolated from concurrent TextSystem::new"
+        );
         assert_eq!(font_epoch(), plex_epoch, "with_fonts epoch isolated from concurrent TextSystem::new");
         assert!(THREAD_FONTS.with_borrow(Option::is_none), "with_fonts must not populate THREAD_FONTS");
 

@@ -310,9 +310,7 @@ impl TextSystem {
 
     /// Registered fallback family names for `script` on this text system (empty if none).
     pub fn script_fallback(&self, script: impl Into<ScriptTag>) -> &[String] {
-        self.script_fallbacks
-            .get(&script.into().as_bytes())
-            .map_or(&[], Vec::as_slice)
+        self.script_fallbacks.get(&script.into().as_bytes()).map_or(&[], Vec::as_slice)
     }
 
     /// All registered per-script fallback mappings on this text system.

@@ -20,15 +20,33 @@ pub(super) struct Runs<'a> {
 }
 
 /// Hashes layout-affecting spans overlapping `a..b` onto `h`.
-pub(super) fn hash_layout_spans(layout_spans: &[Span], a: usize, b: usize, isolates: &[(u32, u32)], disjoint: bool, h: &mut hash::KeyHasher) {
+pub(super) fn hash_layout_spans(
+    layout_spans: &[Span],
+    a: usize,
+    b: usize,
+    isolates: &[(u32, u32)],
+    disjoint: bool,
+    h: &mut hash::KeyHasher,
+) {
     for s in spans_in(layout_spans, a, b, isolates, disjoint) {
-        if s.start < s.end && s.affects_layout() { s.hash_layout(h); }
+        if s.start < s.end && s.affects_layout() {
+            s.hash_layout(h);
+        }
     }
 }
 
 /// Key of a waiting run covering `a..b` of `content` with `lines` lines.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn run_key(content: &str, a: usize, b: usize, style_key: u64, flow: Flow, lines: u32, layout_spans: &[Span], disjoint: bool) -> u64 {
+pub(super) fn run_key(
+    content: &str,
+    a: usize,
+    b: usize,
+    style_key: u64,
+    flow: Flow,
+    lines: u32,
+    layout_spans: &[Span],
+    disjoint: bool,
+) -> u64 {
     let mut h = hash::KeyHasher::default();
     (&content[a..b], style_key, flow == Flow::Rtl, lines, "run").hash(&mut h);
     hash_layout_spans(layout_spans, a, b, &[], disjoint, &mut h);
@@ -58,7 +76,19 @@ pub(super) fn count_newlines(s: &[u8]) -> usize {
 /// lines that fit on one line, away from the edit's ends, in runs: one record per run, keyed by
 /// its bytes, its height the sum of its lines'.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn key_paragraphs(spec: &TextInput<'_>, layout_spans: &[Span], style_key: u64, disjoint_spans: bool, a: usize, z: usize, start_flow: Flow, forced: Option<Flow>, runs: Option<Runs<'_>>, scan: &mut Option<LineScan>, found: &mut Vec<Found>) {
+pub(super) fn key_paragraphs(
+    spec: &TextInput<'_>,
+    layout_spans: &[Span],
+    style_key: u64,
+    disjoint_spans: bool,
+    a: usize,
+    z: usize,
+    start_flow: Flow,
+    forced: Option<Flow>,
+    runs: Option<Runs<'_>>,
+    scan: &mut Option<LineScan>,
+    found: &mut Vec<Found>,
+) {
     // The other width's keying of these bytes, this layout pass, read them already.
     let key = [spec.content.as_ptr() as usize, spec.content.len(), a, z];
     let cache = scan.take_if(|s| runs.is_some() && s.key == key);
@@ -68,7 +98,11 @@ pub(super) fn key_paragraphs(spec: &TextInput<'_>, layout_spans: &[Span], style_
         (None, None) => 0,
     };
     let runs = runs.filter(|r| !r.edit || lines > LAZY_MIN || r.ascii.narrow(r.max_width));
-    let mut record = (runs.is_some() && cache.is_none()).then(|| LineScan { key, ends: Vec::with_capacity(lines), flags: Vec::with_capacity(lines) });
+    let mut record = (runs.is_some() && cache.is_none()).then(|| LineScan {
+        key,
+        ends: Vec::with_capacity(lines),
+        flags: Vec::with_capacity(lines),
+    });
     let mut split = spec.content[a..z].split('\n');
     // The run being gathered: its first byte, last byte, height, width, lines and last flow.
     let mut run: Option<(usize, usize, f32, f32, u32, Flow)> = None;
@@ -116,7 +150,12 @@ pub(super) fn key_paragraphs(spec: &TextInput<'_>, layout_spans: &[Span], style_
             // Printable ASCII: its letters are its only strong characters, all left to right.
             let letter = || known.map_or_else(|| words.bytes().any(|b| b.is_ascii_alphabetic()), |f| f & LETTER != 0);
             let flow = forced.or_else(|| letter().then_some(Flow::Ltr)).unwrap_or(last_flow);
-            let fits = if near || has_span || words.is_empty() || printable == Some(false) || (spec.by_line && flow == Flow::Rtl) {
+            let fits = if near
+                || has_span
+                || words.is_empty()
+                || printable == Some(false)
+                || (spec.by_line && flow == Flow::Rtl)
+            {
                 None
             } else if r.ascii.narrow(r.max_width) {
                 r.ascii.narrowest(words, floor)
@@ -130,7 +169,13 @@ pub(super) fn key_paragraphs(spec: &TextInput<'_>, layout_spans: &[Span], style_
             }
             if let Some((height, w)) = fits {
                 match &mut run {
-                    Some(run) => { run.1 = b; run.2 += height; run.3 = run.3.max(w); run.4 += 1; run.5 = flow; }
+                    Some(run) => {
+                        run.1 = b;
+                        run.2 += height;
+                        run.3 = run.3.max(w);
+                        run.4 += 1;
+                        run.5 = flow;
+                    }
                     None => run = Some((a, b, height, w, 1, flow)),
                 }
                 // A run holds at most RUN_LINES: an edit inside one keys only its run again.
@@ -141,7 +186,8 @@ pub(super) fn key_paragraphs(spec: &TextInput<'_>, layout_spans: &[Span], style_
             }
             close(&mut run, found);
         }
-        let isolates: Box<[(u32, u32)]> = spec.pills.iter().filter(|p| inside(p, a, b)).map(|p| (p.start - a as u32, p.end - a as u32)).collect();
+        let isolates: Box<[(u32, u32)]> =
+            spec.pills.iter().filter(|p| inside(p, a, b)).map(|p| (p.start - a as u32, p.end - a as u32)).collect();
         let flow = forced.or_else(|| flow_of(words, &isolates)).unwrap_or(last_flow);
         let blk = spec.blocks.get(k).copied().unwrap_or(Block::Paragraph);
         let mut h = hash::KeyHasher::default();
@@ -209,9 +255,17 @@ pub(crate) struct Keyed {
 impl Keyed {
     /// Builds [`Keyed`] for a layout pass, sharing `content` and `spans` with `last` when equal so
     /// measuring at two widths allocates neither twice.
-    pub(super) fn new(last: Option<&ParagraphLayout>, content: &str, layout_spans: &[Span], disjoint_spans: bool, style_key: u64, start_flow: Flow) -> Self {
+    pub(super) fn new(
+        last: Option<&ParagraphLayout>,
+        content: &str,
+        layout_spans: &[Span],
+        disjoint_spans: bool,
+        style_key: u64,
+        start_flow: Flow,
+    ) -> Self {
         let last_keyed = last.and_then(|l| l.keyed.as_ref());
-        let content = last_keyed.map(|k| k.content.clone()).filter(|c| **c == *content).unwrap_or_else(|| Rc::from(content));
+        let content =
+            last_keyed.map(|k| k.content.clone()).filter(|c| **c == *content).unwrap_or_else(|| Rc::from(content));
         let spans = (!layout_spans.is_empty()).then(|| {
             last_keyed
                 .and_then(|k| k.spans.as_ref())
@@ -258,7 +312,16 @@ pub(super) fn reuse_keys(
         }
     };
     let old_spans = keyed.spans.as_deref().unwrap_or(&[]);
-    let (prefix, suffix) = bound_by_spans(old_spans, keyed.disjoint_spans, old.len(), layout_spans, layout_disjoint, new.len(), raw_prefix, raw_suffix);
+    let (prefix, suffix) = bound_by_spans(
+        old_spans,
+        keyed.disjoint_spans,
+        old.len(),
+        layout_spans,
+        layout_disjoint,
+        new.len(),
+        raw_prefix,
+        raw_suffix,
+    );
     let suffix = suffix.min(old.len().min(new.len()) - prefix);
     let ps = &prev.paragraphs;
     // Before the edit: its newline too. After it: the newline before it too.
@@ -266,8 +329,23 @@ pub(super) fn reuse_keys(
     let t = ps.partition_point(|p| p.start + suffix <= old.len());
     let moved = |at: usize| at + new.len() - old.len();
     Some(Reuse {
-        head: ps[..h].iter().map(|p| (p.start, p.end, p.flow, p.key, Box::default(), p.run.then_some((p.height, p.widths[0], p.lines)))).collect(),
-        tail: ps[t..].iter().map(|p| (moved(p.start), moved(p.end), p.flow, p.key, Box::default(), p.run.then_some((p.height, p.widths[0], p.lines)))).collect(),
+        head: ps[..h]
+            .iter()
+            .map(|p| (p.start, p.end, p.flow, p.key, Box::default(), p.run.then_some((p.height, p.widths[0], p.lines))))
+            .collect(),
+        tail: ps[t..]
+            .iter()
+            .map(|p| {
+                (
+                    moved(p.start),
+                    moved(p.end),
+                    p.flow,
+                    p.key,
+                    Box::default(),
+                    p.run.then_some((p.height, p.widths[0], p.lines)),
+                )
+            })
+            .collect(),
         entering: t.checked_sub(1).map_or(start_flow, |i| ps[i].flow),
     })
 }
@@ -288,39 +366,41 @@ fn bound_by_spans(
     if old_spans.is_empty() && new_spans.is_empty() {
         return (prefix, suffix);
     }
-    let lo = old_spans.iter().zip(new_spans).take_while(|(a, b)| {
-        a.start == b.start && a.end == b.end && a.layout_attr_key() == b.layout_attr_key()
-    }).count();
-    let hi = old_spans[lo..].iter().rev().zip(new_spans[lo..].iter().rev()).take_while(|(a, b)| {
-        old_len.checked_sub(a.start as usize).zip(new_len.checked_sub(b.start as usize)).is_some_and(|(os, ns)| os == ns)
-            && old_len.checked_sub(a.end as usize).zip(new_len.checked_sub(b.end as usize)).is_some_and(|(oe, ne)| oe == ne)
-            && a.layout_attr_key() == b.layout_attr_key()
-    }).count();
+    let lo = old_spans
+        .iter()
+        .zip(new_spans)
+        .take_while(|(a, b)| a.start == b.start && a.end == b.end && a.layout_attr_key() == b.layout_attr_key())
+        .count();
+    let hi = old_spans[lo..]
+        .iter()
+        .rev()
+        .zip(new_spans[lo..].iter().rev())
+        .take_while(|(a, b)| {
+            old_len
+                .checked_sub(a.start as usize)
+                .zip(new_len.checked_sub(b.start as usize))
+                .is_some_and(|(os, ns)| os == ns)
+                && old_len
+                    .checked_sub(a.end as usize)
+                    .zip(new_len.checked_sub(b.end as usize))
+                    .is_some_and(|(oe, ne)| oe == ne)
+                && a.layout_attr_key() == b.layout_attr_key()
+        })
+        .count();
     let old_rem = old_spans.len() - hi;
     let new_rem = new_spans.len() - hi;
     let shifted = old_len != new_len;
     let min_start = |spans: &[Span], disjoint: bool| -> Option<usize> {
-        if disjoint {
-            spans.first().map(|s| s.start as usize)
-        } else {
-            spans.iter().map(|s| s.start as usize).min()
-        }
+        if disjoint { spans.first().map(|s| s.start as usize) } else { spans.iter().map(|s| s.start as usize).min() }
     };
     let max_end = |spans: &[Span], disjoint: bool| -> Option<usize> {
-        if disjoint {
-            spans.last().map(|s| s.end as usize)
-        } else {
-            spans.iter().map(|s| s.end as usize).max()
-        }
+        if disjoint { spans.last().map(|s| s.end as usize) } else { spans.iter().map(|s| s.end as usize).max() }
     };
     // When the length changed, suffix-aligned spans shifted relative to the start (invalidating
     // prefix reuse where they reach) and prefix-aligned spans did not shift (invalidating suffix
     // reuse where they reach); when the length is unchanged, only the unmatched middle differs.
-    let (old_pref, new_pref) = if shifted {
-        (&old_spans[lo..], &new_spans[lo..])
-    } else {
-        (&old_spans[lo..old_rem], &new_spans[lo..new_rem])
-    };
+    let (old_pref, new_pref) =
+        if shifted { (&old_spans[lo..], &new_spans[lo..]) } else { (&old_spans[lo..old_rem], &new_spans[lo..new_rem]) };
     if let Some(s) = min_start(old_pref, old_disjoint) {
         prefix = prefix.min(s);
     }
@@ -346,7 +426,9 @@ fn bound_by_spans(
 pub fn common_start(a: &[u8], b: &[u8]) -> usize {
     let n = a.len().min(b.len());
     let mut at = 0;
-    while at + 4096 <= n && a[at..at + 4096] == b[at..at + 4096] { at += 4096; }
+    while at + 4096 <= n && a[at..at + 4096] == b[at..at + 4096] {
+        at += 4096;
+    }
     at + a[at..n].iter().zip(&b[at..n]).take_while(|(x, y)| x == y).count()
 }
 
@@ -354,8 +436,16 @@ pub fn common_start(a: &[u8], b: &[u8]) -> usize {
 pub fn common_end(a: &[u8], b: &[u8]) -> usize {
     let n = a.len().min(b.len());
     let mut at = 0;
-    while at + 4096 <= n && a[a.len() - at - 4096..a.len() - at] == b[b.len() - at - 4096..b.len() - at] { at += 4096; }
-    at + a[..a.len() - at].iter().rev().zip(b[..b.len() - at].iter().rev()).take(n - at).take_while(|(x, y)| x == y).count()
+    while at + 4096 <= n && a[a.len() - at - 4096..a.len() - at] == b[b.len() - at - 4096..b.len() - at] {
+        at += 4096;
+    }
+    at + a[..a.len() - at]
+        .iter()
+        .rev()
+        .zip(b[..b.len() - at].iter().rev())
+        .take(n - at)
+        .take_while(|(x, y)| x == y)
+        .count()
 }
 
 /// A paragraph's direction: its first strong character's outside its pills, or None with none.

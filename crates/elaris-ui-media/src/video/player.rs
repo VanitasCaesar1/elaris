@@ -1,8 +1,8 @@
 //! A clip's handle: what an app calls to play, pause, seek and read state.
 
+use super::MediaRequest;
 use super::control::{Control, Shared};
 use super::phases::{Event, step};
-use super::MediaRequest;
 use super::source::MediaSource;
 use super::{BACKEND, HEADLESS, WakerSlot, backend, headless_clock, playback_enabled};
 use crate::lock::lock;

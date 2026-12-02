@@ -124,11 +124,7 @@ impl<T: Animatable> Animated<T> {
 
     /// When every lane is within its settle thresholds for good.
     pub fn settle_time(&self) -> f64 {
-        self.layers[..T::LANES]
-            .iter()
-            .filter(|l| l.kind != Kind::Rest)
-            .map(|l| l.end)
-            .fold(f64::NEG_INFINITY, f64::max)
+        self.layers[..T::LANES].iter().filter(|l| l.kind != Kind::Rest).map(|l| l.end).fold(f64::NEG_INFINITY, f64::max)
     }
 
     pub fn is_settled(&self, now: f64) -> bool {

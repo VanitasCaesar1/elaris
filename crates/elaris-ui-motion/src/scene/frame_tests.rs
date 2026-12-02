@@ -51,11 +51,7 @@ fn present_dirty_matches_full_walk_across_clean_paint_only_cascade_present_and_c
         }
         for g in 21..=30u64 {
             let c = NodeId(9 + ((g - 21) % 10));
-            s.insert(
-                NodeId(g),
-                NodeSpec::new(Rect::new(2.0, 2.0, 20.0, 10.0)).parent(c),
-                Mount::Initial,
-            );
+            s.insert(NodeId(g), NodeSpec::new(Rect::new(2.0, 2.0, 20.0, 10.0)).parent(c), Mount::Initial);
         }
         s.set_ride_trailing(NodeId(9), true);
         s.set_ride_vertical(NodeId(10), 1.0);

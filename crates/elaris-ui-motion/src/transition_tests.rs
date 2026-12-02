@@ -2,7 +2,8 @@ use super::*;
 
 #[test]
 fn kit_rules_repairs_an_invalid_opacity_window() {
-    let window = |w: (f32, f32)| Effect { opacity: 0.0, opacity_window: w, ..Effect::IDENTITY }.kit_rules(false).opacity_window;
+    let window =
+        |w: (f32, f32)| Effect { opacity: 0.0, opacity_window: w, ..Effect::IDENTITY }.kit_rules(false).opacity_window;
     assert_eq!(window((f32::NAN, 1.0)), (0.0, 1.0));
     assert_eq!(window((0.2, f32::INFINITY)), (0.0, 1.0));
     assert_eq!(window((-0.5, 1.5)), (0.0, 1.0));

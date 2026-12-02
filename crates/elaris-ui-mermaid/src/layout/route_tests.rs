@@ -4,7 +4,11 @@ use crate::{DiagramStyle, scene};
 
 /// The largest turn between consecutive segments of `pts`, in degrees.
 fn sharpest_turn(pts: &[[f32; 2]]) -> f32 {
-    let dirs: Vec<f32> = pts.windows(2).filter(|w| crate::canvas::dist(w[0], w[1]) > 1e-3).map(|w| (w[1][1] - w[0][1]).atan2(w[1][0] - w[0][0])).collect();
+    let dirs: Vec<f32> = pts
+        .windows(2)
+        .filter(|w| crate::canvas::dist(w[0], w[1]) > 1e-3)
+        .map(|w| (w[1][1] - w[0][1]).atan2(w[1][0] - w[0][0]))
+        .collect();
     dirs.windows(2)
         .map(|d| {
             let mut a = (d[1] - d[0]).to_degrees().abs();
@@ -33,10 +37,14 @@ fn flowchart_edges_draw_without_kinks() {
     let paint = DiagramStyle::neutral(true);
     let Some(crate::Parsed { diagram: crate::Diagram::Flowchart(f), .. }) = crate::parse(src) else { panic!() };
     let c = crate::graph::flowchart::draw_canvas(&f, &paint, Some((crate::Hover::Edges, paint.text))).expect("draws");
-    let lines: Vec<&Vec<[f32; 2]>> = c.ops.iter().filter_map(|op| match op {
-        Op::Stroke { points, closed: false, color, .. } if *color == paint.line => Some(points),
-        _ => None,
-    }).collect();
+    let lines: Vec<&Vec<[f32; 2]>> = c
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            Op::Stroke { points, closed: false, color, .. } if *color == paint.line => Some(points),
+            _ => None,
+        })
+        .collect();
     assert_eq!(lines.len(), 11, "one stroke per edge, broken around its label");
     for l in lines {
         assert!(sharpest_turn(l) < 12.0, "edge turns {}° at once: {l:?}", sharpest_turn(l));
@@ -45,11 +53,14 @@ fn flowchart_edges_draw_without_kinks() {
     assert!(scene(src, &paint, None).is_some());
 }
 
-
 #[test]
 fn arrows_point_into_the_node_they_reach() {
     let paint = DiagramStyle::neutral(true);
-    let Some(crate::Parsed { diagram: crate::Diagram::Flowchart(f), .. }) = crate::parse("flowchart TD\n  A[Audio] --> B[Parakeet]") else { panic!() };
+    let Some(crate::Parsed { diagram: crate::Diagram::Flowchart(f), .. }) =
+        crate::parse("flowchart TD\n  A[Audio] --> B[Parakeet]")
+    else {
+        panic!()
+    };
     let c = crate::graph::flowchart::draw_canvas(&f, &paint, Some((crate::Hover::Edges, paint.text))).expect("draws");
     let head = c.ops.iter().find_map(|op| match op {
         Op::Fill(p, col) if *col == paint.line && p.len() == 3 => Some(p.clone()),
@@ -67,10 +78,14 @@ fn long_edges_stay_clear_of_the_nodes_they_pass() {
     let Some(crate::Parsed { diagram: crate::Diagram::Flowchart(f), .. }) = crate::parse(src) else { panic!() };
     let c = crate::graph::flowchart::draw_canvas(&f, &paint, Some((crate::Hover::Edges, paint.text))).expect("draws");
     let (d, e) = (&c.regions[4], &c.regions[5]);
-    let lines: Vec<&Vec<[f32; 2]>> = c.ops.iter().filter_map(|op| match op {
-        Op::Stroke { points, closed: false, color, .. } if *color == paint.line => Some(points),
-        _ => None,
-    }).collect();
+    let lines: Vec<&Vec<[f32; 2]>> = c
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            Op::Stroke { points, closed: false, color, .. } if *color == paint.line => Some(points),
+            _ => None,
+        })
+        .collect();
     // The long "no" edge, C to F, in two runs around its label.
     for w in lines[2..4].iter().flat_map(|l| l.windows(2)) {
         for k in 0..=8 {
@@ -86,16 +101,23 @@ fn labels_break_the_line_instead_of_covering_it() {
     let runs = crate::layout::connector::outside(&[[20.0, 0.0], [20.0, 50.0], [20.0, 100.0]], rect);
     assert_eq!(runs.len(), 2);
     assert!((runs[0].last().unwrap()[1] - 40.0).abs() < 0.1 && (runs[1][0][1] - 60.0).abs() < 0.1, "{runs:?}");
-    assert_eq!(crate::layout::connector::outside(&[[0.0, 0.0], [0.0, 9.0]], rect).len(), 1, "a curve that misses the label is whole");
+    assert_eq!(
+        crate::layout::connector::outside(&[[0.0, 0.0], [0.0, 9.0]], rect).len(),
+        1,
+        "a curve that misses the label is whole"
+    );
 }
 
 #[test]
 fn every_direction_draws_smooth_edges_that_reach_their_nodes() {
     let paint = DiagramStyle::neutral(true);
     for dir in ["TD", "BT", "LR", "RL"] {
-        let src = format!("flowchart {dir}\n  A[Start] --> B[Left]\n  A --> C[Right]\n  B --> D[End]\n  C -- label --> D\n  A --> D");
+        let src = format!(
+            "flowchart {dir}\n  A[Start] --> B[Left]\n  A --> C[Right]\n  B --> D[End]\n  C -- label --> D\n  A --> D"
+        );
         let Some(crate::Parsed { diagram: crate::Diagram::Flowchart(f), .. }) = crate::parse(&src) else { panic!() };
-        let c = crate::graph::flowchart::draw_canvas(&f, &paint, Some((crate::Hover::Edges, paint.text))).expect("draws");
+        let c =
+            crate::graph::flowchart::draw_canvas(&f, &paint, Some((crate::Hover::Edges, paint.text))).expect("draws");
         let mut lines = 0;
         for op in &c.ops {
             if let Op::Stroke { points, closed: false, color, .. } = op
@@ -106,13 +128,18 @@ fn every_direction_draws_smooth_edges_that_reach_their_nodes() {
             }
         }
         assert!(lines >= 5, "{dir}: {lines} strokes");
-        let tips: Vec<[f32; 2]> = c.ops.iter().filter_map(|op| match op {
-            Op::Fill(p, col) if *col == paint.line && p.len() == 3 => Some(p[0]),
-            _ => None,
-        }).collect();
+        let tips: Vec<[f32; 2]> = c
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::Fill(p, col) if *col == paint.line && p.len() == 3 => Some(p[0]),
+                _ => None,
+            })
+            .collect();
         assert_eq!(tips.len(), 5, "{dir}: one arrowhead per edge");
         for t in tips {
-            let touching = c.regions.iter().any(|r| (0..r.len()).any(|k| seg_dist(t, r[k], r[(k + 1) % r.len()]) < 1.0));
+            let touching =
+                c.regions.iter().any(|r| (0..r.len()).any(|k| seg_dist(t, r[k], r[(k + 1) % r.len()]) < 1.0));
             assert!(touching, "{dir}: arrow tip {t:?} doesn't touch a node");
         }
     }

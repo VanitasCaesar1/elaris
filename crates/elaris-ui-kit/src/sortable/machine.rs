@@ -269,8 +269,9 @@ impl SortableState {
     /// The id of the item currently being dragged or keyboard-lifted, if any.
     pub fn dragging_id(&self) -> Option<&str> {
         match &self.phase {
-            SortablePhase::PointerDragging { item_id, .. }
-            | SortablePhase::KeyboardLifted { item_id, .. } => Some(item_id),
+            SortablePhase::PointerDragging { item_id, .. } | SortablePhase::KeyboardLifted { item_id, .. } => {
+                Some(item_id)
+            }
             SortablePhase::Idle | SortablePhase::Pressed { .. } => None,
         }
     }
@@ -345,21 +346,11 @@ impl SortableState {
             }
 
             SortableEvent::KeyboardLift { item_id, item_label, group, index } => {
-                let target = SortableTarget {
-                    group: group.clone(),
-                    index,
-                    gap: index,
-                    on_header: false,
-                };
+                let target = SortableTarget { group: group.clone(), index, gap: index, on_header: false };
                 let msg = format_lift_announcement(&item_label, &target, layout, group.as_deref());
                 self.last_announcement = Some(msg.clone());
-                self.phase = SortablePhase::KeyboardLifted {
-                    item_id,
-                    item_label,
-                    from_group: group,
-                    from_index: index,
-                    target,
-                };
+                self.phase =
+                    SortablePhase::KeyboardLifted { item_id, item_label, from_group: group, from_index: index, target };
                 Effects::one(SortableEffect::Announce(msg))
             }
 
@@ -387,14 +378,8 @@ impl SortableState {
         }
 
         // Promote Pressed -> PointerDragging once past slop.
-        if let SortablePhase::Pressed {
-            item_id,
-            item_label,
-            from_group,
-            from_index,
-            start_point,
-            grab_offset,
-        } = &mut self.phase
+        if let SortablePhase::Pressed { item_id, item_label, from_group, from_index, start_point, grab_offset } =
+            &mut self.phase
         {
             self.guard.drag_heard(point);
             let dx = point[0] - start_point[0];
@@ -420,14 +405,8 @@ impl SortableState {
             };
         }
 
-        let SortablePhase::PointerDragging {
-            from_group,
-            from_index,
-            start_point,
-            pointer,
-            target,
-            ..
-        } = &mut self.phase
+        let SortablePhase::PointerDragging { from_group, from_index, start_point, pointer, target, .. } =
+            &mut self.phase
         else {
             return Effects::none();
         };
@@ -439,11 +418,8 @@ impl SortableState {
 
         let dx = point[0] - start_point[0];
         let outside = self.cancel_x.is_some_and(|max| dx.abs() > max);
-        *target = if outside {
-            None
-        } else {
-            resolve_pointer_target(layout, from_group.as_deref(), *from_index, point[1])
-        };
+        *target =
+            if outside { None } else { resolve_pointer_target(layout, from_group.as_deref(), *from_index, point[1]) };
 
         if outside || dt_secs <= 0.0 {
             return Effects::none();
@@ -473,39 +449,19 @@ impl SortableState {
         self.guard = ReleaseGuard::default();
         let prev = std::mem::replace(&mut self.phase, SortablePhase::Idle);
         match prev {
-            SortablePhase::PointerDragging {
-                item_id,
-                from_group,
-                from_index,
-                target: Some(target),
-                ..
-            } if !cancelled => {
-                let mv = SortableMove {
-                    item_id,
-                    from_group,
-                    from_index,
-                    to_group: target.group,
-                    to_index: target.index,
-                };
+            SortablePhase::PointerDragging { item_id, from_group, from_index, target: Some(target), .. }
+                if !cancelled =>
+            {
+                let mv =
+                    SortableMove { item_id, from_group, from_index, to_group: target.group, to_index: target.index };
                 if mv.is_noop() { Effects::none() } else { Effects::one(SortableEffect::Commit(mv)) }
             }
             _ => Effects::none(),
         }
     }
 
-    fn step_keyboard_move(
-        &mut self,
-        step: KeyboardStep,
-        layout: &SortableLayout,
-    ) -> Effects<SortableEffect> {
-        let SortablePhase::KeyboardLifted {
-            item_label,
-            from_group,
-            from_index,
-            target,
-            ..
-        } = &mut self.phase
-        else {
+    fn step_keyboard_move(&mut self, step: KeyboardStep, layout: &SortableLayout) -> Effects<SortableEffect> {
+        let SortablePhase::KeyboardLifted { item_label, from_group, from_index, target, .. } = &mut self.phase else {
             return Effects::none();
         };
 
@@ -535,12 +491,7 @@ impl SortableState {
         step: KeyboardStep,
         layout: &SortableLayout,
     ) -> Effects<SortableEffect> {
-        let current = SortableTarget {
-            group: group.clone(),
-            index,
-            gap: index,
-            on_header: false,
-        };
+        let current = SortableTarget { group: group.clone(), index, gap: index, on_header: false };
         let Some(next) = step_keyboard_target(layout, group.as_deref(), index, &current, step) else {
             return Effects::none();
         };
@@ -566,14 +517,7 @@ impl SortableState {
 
     fn step_keyboard_commit(&mut self, layout: &SortableLayout) -> Effects<SortableEffect> {
         let prev = std::mem::replace(&mut self.phase, SortablePhase::Idle);
-        let SortablePhase::KeyboardLifted {
-            item_id,
-            item_label,
-            from_group,
-            from_index,
-            target,
-        } = prev
-        else {
+        let SortablePhase::KeyboardLifted { item_id, item_label, from_group, from_index, target } = prev else {
             return Effects::none();
         };
 
@@ -628,19 +572,12 @@ fn target_set_size(target: &SortableTarget, layout: &SortableLayout, from_group:
     let Some(g) = layout.group(target.group.as_deref()) else {
         return target.index + 1;
     };
-    if target.group.as_deref() == from_group {
-        g.items.len().max(1)
-    } else {
-        g.items.len() + 1
-    }
+    if target.group.as_deref() == from_group { g.items.len().max(1) } else { g.items.len() + 1 }
 }
 
 fn group_name<'a>(target: &'a SortableTarget, layout: &'a SortableLayout) -> Option<&'a str> {
     let gid = target.group.as_deref()?;
-    layout
-        .group(Some(gid))
-        .map(|g| if g.label.is_empty() { gid } else { g.label.as_str() })
-        .or(Some(gid))
+    layout.group(Some(gid)).map(|g| if g.label.is_empty() { gid } else { g.label.as_str() }).or(Some(gid))
 }
 
 fn format_lift_announcement(

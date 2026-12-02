@@ -29,9 +29,7 @@ pub(super) fn open_with(
     };
     match try_alsa(spec) {
         Ok(device) => Ok(device),
-        Err(alsa_err) => Err(AudioOutputError::OpenFailed(format!(
-            "PulseAudio: {pulse_err}; ALSA: {alsa_err}"
-        ))),
+        Err(alsa_err) => Err(AudioOutputError::OpenFailed(format!("PulseAudio: {pulse_err}; ALSA: {alsa_err}"))),
     }
 }
 

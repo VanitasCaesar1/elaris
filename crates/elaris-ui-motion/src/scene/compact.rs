@@ -49,9 +49,7 @@ impl Scene {
                 new_nodes.push(node);
                 new_rests.push(rest);
             }
-            let map_slot = |slot: u32| -> u32 {
-                if slot == NONE { NONE } else { remap[slot as usize] }
-            };
+            let map_slot = |slot: u32| -> u32 { if slot == NONE { NONE } else { remap[slot as usize] } };
             let mut new_index = FxMap::with_capacity_and_hasher(live, Default::default());
             for (i, node) in new_nodes.iter_mut().enumerate() {
                 node.parent = map_slot(node.parent);
@@ -96,7 +94,9 @@ impl Scene {
             for node in &mut self.nodes {
                 for slot in &mut node.tracks {
                     if let Some(id) = slot {
-                        if let Some(&new_idx) = track_remap.get(id.index_usize()) && new_idx != NONE {
+                        if let Some(&new_idx) = track_remap.get(id.index_usize())
+                            && new_idx != NONE
+                        {
                             id.set_index(new_idx);
                         } else {
                             *slot = None;

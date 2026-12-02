@@ -35,7 +35,9 @@ pub enum Phase {
     Entering,
     Present,
     /// Removed by the app; still drawn until its exit settles. `generation` guards against stale exits.
-    Exiting { generation: u32 },
+    Exiting {
+        generation: u32,
+    },
 }
 
 /// Whether an insert is part of the first build (no animation, Kit rule 6) or a later change.
@@ -311,7 +313,8 @@ impl Node {
         let now_exiting = self.presence.exiting();
         if !was_exiting && now_exiting {
             exiting.push(self.id);
-        } else if was_exiting && !now_exiting
+        } else if was_exiting
+            && !now_exiting
             && let Some(k) = exiting.iter().position(|&x| x == self.id)
         {
             exiting.swap_remove(k);
@@ -505,8 +508,12 @@ impl Scene {
         self.trace = trace;
         self.mark_all_dirty();
     }
-    pub fn tracing(&self) -> bool { self.trace.is_some() }
-    pub fn trace_mut(&mut self) -> Option<&mut MotionTrace> { self.trace.as_mut() }
+    pub fn tracing(&self) -> bool {
+        self.trace.is_some()
+    }
+    pub fn trace_mut(&mut self) -> Option<&mut MotionTrace> {
+        self.trace.as_mut()
+    }
     /// Updates metadata even if the node's geometry has not changed.
     pub fn trace_name(&mut self, id: NodeId, name: Option<&'static str>) {
         if self.trace.as_mut().is_some_and(|trace| trace.name(id, name))
@@ -608,7 +615,11 @@ impl Scene {
             self.nodes[prev as usize].next_sibling = next;
         }
         if next == NONE {
-            if parent == NONE { self.root_tail = prev; } else { self.nodes[parent as usize].last_child = prev; }
+            if parent == NONE {
+                self.root_tail = prev;
+            } else {
+                self.nodes[parent as usize].last_child = prev;
+            }
         } else {
             self.nodes[next as usize].prev_sibling = prev;
         }
@@ -667,4 +678,3 @@ impl Scene {
         self.order_dirty = false;
     }
 }
-

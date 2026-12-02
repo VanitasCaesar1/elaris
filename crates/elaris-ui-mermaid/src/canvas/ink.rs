@@ -34,7 +34,9 @@ pub(crate) fn flatten(ops: &mut [Op], traces: &mut [Trace], surface: Color) {
         .iter()
         .enumerate()
         .filter_map(|(i, op)| match op {
-            Op::Fill(points, color) if !inks.contains(color) => Some(Area { at: i, bounds: bounds(points), points: points.clone(), color: *color }),
+            Op::Fill(points, color) if !inks.contains(color) => {
+                Some(Area { at: i, bounds: bounds(points), points: points.clone(), color: *color })
+            }
             _ => None,
         })
         .collect();
@@ -100,7 +102,9 @@ impl Backdrop {
                 let (p, own) = if *closed { (centroid(points), Some(&points[..])) } else { (midpoint(points), None) };
                 *color = over(*color, self.under(p, at, own));
             }
-            Op::Fill(points, color) if inks.contains(color) => *color = over(*color, self.under(centroid(points), at, None)),
+            Op::Fill(points, color) if inks.contains(color) => {
+                *color = over(*color, self.under(centroid(points), at, None))
+            }
             _ => {}
         }
     }
@@ -119,7 +123,8 @@ impl Backdrop {
         if !p[1].is_finite() || p[1] < self.y_min || p[1] > self.y_max {
             return self.surface;
         }
-        let s = (((p[1] - self.y_min) * self.inv_strip).floor() as isize).clamp(0, self.strips.len() as isize - 1) as usize;
+        let s =
+            (((p[1] - self.y_min) * self.inv_strip).floor() as isize).clamp(0, self.strips.len() as isize - 1) as usize;
         self.strips[s]
             .iter()
             .map(|&idx| &self.areas[idx])
@@ -153,7 +158,9 @@ fn dec(c: f32) -> f32 {
 }
 
 fn bounds(points: &[[f32; 2]]) -> [f32; 4] {
-    points.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])])
+    points.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| {
+        [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]
+    })
 }
 
 fn centroid(points: &[[f32; 2]]) -> [f32; 2] {

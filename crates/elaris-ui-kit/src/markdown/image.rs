@@ -100,10 +100,22 @@ impl Markdown {
 
 impl Renderer {
     pub(super) fn image(&self, src: &str, alt: &str, title: &str) -> El {
-        let shown = self.images.as_ref().and_then(|f| f(src)).filter(|i| i.is_ready() && i.error().is_none()).and_then(|i| Some((i.size()?, i)));
+        let shown = self
+            .images
+            .as_ref()
+            .and_then(|f| f(src))
+            .filter(|i| i.is_ready() && i.error().is_none())
+            .and_then(|i| Some((i.size()?, i)));
         let Some(([w, _], picture)) = shown else { return self.broken(alt) };
         // Its own size in points, as a browser draws an image's pixels at 1x, up to the text's width.
-        let mut e = el().role("image").label(if alt.is_empty() { "Image preview" } else { alt }).w_full().max_w(w as f32).pixels(picture.pixels()).radius(4.0).cursor(Cursor::ZoomIn);
+        let mut e = el()
+            .role("image")
+            .label(if alt.is_empty() { "Image preview" } else { alt })
+            .w_full()
+            .max_w(w as f32)
+            .pixels(picture.pixels())
+            .radius(4.0)
+            .cursor(Cursor::ZoomIn);
         if !title.is_empty() {
             e = e.help(title);
         }
@@ -131,7 +143,8 @@ impl Renderer {
                 row().role("image").label(alt).w_full().cursor(Cursor::ZoomIn).child(glyph).child(alt_el.shrink())
             }
             MissingImage::AltText => {
-                let alt_el = if self.selectable { alt_el.selectable(true).selection_color(self.s.selection) } else { alt_el };
+                let alt_el =
+                    if self.selectable { alt_el.selectable(true).selection_color(self.s.selection) } else { alt_el };
                 row().role("image").label(alt).w_full().child(alt_el.shrink())
             }
             MissingImage::Hidden => unreachable!(),

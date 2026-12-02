@@ -141,7 +141,12 @@ pub(crate) enum Row {
 impl Row {
     pub(crate) fn file(self) -> usize {
         match self {
-            Row::File(f) | Row::Note(f) | Row::Gap { f, .. } | Row::Ctx { f, .. } | Row::Line { f, .. } | Row::Pair { f, .. } => f as usize,
+            Row::File(f)
+            | Row::Note(f)
+            | Row::Gap { f, .. }
+            | Row::Ctx { f, .. }
+            | Row::Line { f, .. }
+            | Row::Pair { f, .. } => f as usize,
         }
     }
 }
@@ -210,7 +215,11 @@ pub struct DiffState {
 
 impl std::fmt::Debug for DiffState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DiffState").field("files", &self.files.len()).field("rows", &self.rows.len()).field("mode", &self.mode).finish()
+        f.debug_struct("DiffState")
+            .field("files", &self.files.len())
+            .field("rows", &self.rows.len())
+            .field("mode", &self.mode)
+            .finish()
     }
 }
 
@@ -260,14 +269,17 @@ impl DiffState {
     /// Show `files` instead, every range collapsed again and the selection cleared.
     /// Annotations stay; drop or remap them with [`DiffState::set_annotations`].
     pub fn set_files(&mut self, files: Vec<FileDiff>) {
-        self.ui = files.iter().map(|f| FileUi { collapsed: false, revealed: vec![(0, 0); f.hunks.len() + 1] }).collect();
+        self.ui =
+            files.iter().map(|f| FileUi { collapsed: false, revealed: vec![(0, 0); f.hunks.len() + 1] }).collect();
         self.side_lines = files
             .iter()
             .map(|f| {
                 f.hunks
                     .iter()
                     .map(|h| {
-                        let on = |side: Side| (0..h.lines.len() as u32).filter(|&i| h.lines[i as usize].number(side).is_some()).collect();
+                        let on = |side: Side| {
+                            (0..h.lines.len() as u32).filter(|&i| h.lines[i as usize].number(side).is_some()).collect()
+                        };
                         [on(Side::Old), on(Side::New)]
                     })
                     .collect()
@@ -390,7 +402,11 @@ impl DiffState {
             // Nothing below the first range and nothing above the last to grow from.
             Expand::All => r.0 = r.0.saturating_add(hidden),
             Expand::Up if gap > 0 || last => {
-                if last { r.0 = r.0.saturating_add(hidden.min(EXPAND_STEP)) } else { r.1 = r.1.saturating_add(hidden.min(EXPAND_STEP)) }
+                if last {
+                    r.0 = r.0.saturating_add(hidden.min(EXPAND_STEP))
+                } else {
+                    r.1 = r.1.saturating_add(hidden.min(EXPAND_STEP))
+                }
             }
             Expand::Up => r.1 = r.1.saturating_add(hidden.min(EXPAND_STEP)),
             Expand::Down if last => r.0 = r.0.saturating_add(hidden.min(EXPAND_STEP)),

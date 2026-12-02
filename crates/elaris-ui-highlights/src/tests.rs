@@ -17,7 +17,10 @@ const SOURCES: &[(&str, &str)] = &[
     ),
     ("python", "def f(x):\n    \"\"\"Doc\n    🐍 spans\n    lines\"\"\"\n    return f\"{x!r:>{10}} ü\" + '''a\nb'''\n"),
     ("c", "#define M(a) \\\n    ((a) + 1)\n/* open\n * ∑ */ int main(void) { return M(2); }\n"),
-    ("html", "<p class=\"a\">hé</p>\n<script>\nconst x = `a\n${1}`; /* c\n */\n</script>\n<style>\np { color: red; }\n</style>\n"),
+    (
+        "html",
+        "<p class=\"a\">hé</p>\n<script>\nconst x = `a\n${1}`; /* c\n */\n</script>\n<style>\np { color: red; }\n</style>\n",
+    ),
     ("markdown", "# Title ✨\n\nSome *em* and `code`.\n\n```rust\nlet a = \"b\nc\";\n```\n\n> quote\n"),
 ];
 
@@ -173,7 +176,14 @@ fn stream_highlight_runs_matches_one_shot_and_reports_deltas() {
 fn stream_highlight_runs_reset_plain_and_truncation() {
     let mut plain = Stream::new(Lang::PLAIN);
     let p = plain.highlight_runs("let x = 1;\n");
-    assert!(p.reset() && p.kept() == 0 && p.all().is_empty() && p.settled().is_empty() && p.newly_settled().is_empty() && p.tail().is_empty());
+    assert!(
+        p.reset()
+            && p.kept() == 0
+            && p.all().is_empty()
+            && p.settled().is_empty()
+            && p.newly_settled().is_empty()
+            && p.tail().is_empty()
+    );
 
     let mut s = Stream::new(lang("rust"));
     let r1 = s.highlight_runs("let a = 1;\nlet b = 2");
@@ -239,8 +249,5 @@ fn stream_highlight_runs_5k_lines_reports_linear_deltas() {
     assert_eq!(s.highlight_runs(&src).all(), want.as_slice());
     assert!(final_runs > 20_000, "expected >20k runs, got {final_runs}");
     // Each settled run is emitted once in newly_settled; at most one line per chunk is also in tail.
-    assert!(
-        delta_runs < final_runs * 2,
-        "expected linear delta runs (< 2x final {final_runs}), got {delta_runs}"
-    );
+    assert!(delta_runs < final_runs * 2, "expected linear delta runs (< 2x final {final_runs}), got {delta_runs}");
 }

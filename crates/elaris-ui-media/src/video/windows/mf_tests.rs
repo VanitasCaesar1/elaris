@@ -36,14 +36,8 @@ fn mf_aperture_clamps_out_of_range_offsets_without_underflow_and_preserves_even_
 #[test]
 fn mf_nv12_luma_rows_checks_pitch_and_buffer_length_before_raw_slice_reads() {
     // Valid 1080-row and 1088-row NV12 buffers pass with exact luma row counts.
-    assert_eq!(
-        nv12_luma_rows(1920, 1920 * 1080 * 3 / 2, 1088, (0, 0, 1920, 1080)),
-        Some(1080)
-    );
-    assert_eq!(
-        nv12_luma_rows(1920, 1920 * 1088 * 3 / 2, 1088, (0, 0, 1920, 1080)),
-        Some(1088)
-    );
+    assert_eq!(nv12_luma_rows(1920, 1920 * 1080 * 3 / 2, 1088, (0, 0, 1920, 1080)), Some(1080));
+    assert_eq!(nv12_luma_rows(1920, 1920 * 1088 * 3 / 2, 1088, (0, 0, 1920, 1080)), Some(1088));
 
     // Truncated buffer (missing chroma or smaller than crop) is rejected.
     assert_eq!(nv12_luma_rows(640, 640 * 480, 480, (0, 0, 640, 480)), None);

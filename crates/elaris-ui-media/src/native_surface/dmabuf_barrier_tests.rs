@@ -1,6 +1,6 @@
 use super::dmabuf_barrier::{
-    AccessMask, BarrierSpec, ExternalQueueFamily, ImageLayout, MemoryBarrierSpec, PipelineStage,
-    TransferPhase, VK_QUEUE_FAMILY_EXTERNAL, VK_QUEUE_FAMILY_FOREIGN_EXT, dedup_handles,
+    AccessMask, BarrierSpec, ExternalQueueFamily, ImageLayout, MemoryBarrierSpec, PipelineStage, TransferPhase,
+    VK_QUEUE_FAMILY_EXTERNAL, VK_QUEUE_FAMILY_FOREIGN_EXT, dedup_handles,
 };
 
 fn access_valid_for_stage(stage: PipelineStage, access: AccessMask) -> bool {
@@ -79,10 +79,7 @@ fn external_fallback_emits_memory_barriers_for_cache_invalidation_and_flush() {
     assert_eq!(acquire.dst_stage, PipelineStage::Transfer);
     assert_eq!(
         acquire.memory_barrier,
-        Some(MemoryBarrierSpec {
-            src_access: AccessMask::MemoryWrite,
-            dst_access: AccessMask::TransferRead,
-        })
+        Some(MemoryBarrierSpec { src_access: AccessMask::MemoryWrite, dst_access: AccessMask::TransferRead })
     );
 
     assert_eq!(release.src_queue_family, qfi);
@@ -91,10 +88,7 @@ fn external_fallback_emits_memory_barriers_for_cache_invalidation_and_flush() {
     assert_eq!(release.dst_stage, PipelineStage::AllCommands);
     assert_eq!(
         release.memory_barrier,
-        Some(MemoryBarrierSpec {
-            src_access: AccessMask::TransferRead,
-            dst_access: AccessMask::MemoryReadWrite,
-        })
+        Some(MemoryBarrierSpec { src_access: AccessMask::TransferRead, dst_access: AccessMask::MemoryReadWrite })
     );
 }
 
@@ -103,23 +97,11 @@ fn all_planned_barriers_satisfy_vulkan_stage_access_rules() {
     for external in [ExternalQueueFamily::Foreign, ExternalQueueFamily::ExternalFallback] {
         for phase in [TransferPhase::Acquire, TransferPhase::Release] {
             let spec = BarrierSpec::plan(phase, external, 3);
-            assert!(
-                access_valid_for_stage(spec.src_stage, spec.src_access),
-                "invalid image src_access {spec:?}"
-            );
-            assert!(
-                access_valid_for_stage(spec.dst_stage, spec.dst_access),
-                "invalid image dst_access {spec:?}"
-            );
+            assert!(access_valid_for_stage(spec.src_stage, spec.src_access), "invalid image src_access {spec:?}");
+            assert!(access_valid_for_stage(spec.dst_stage, spec.dst_access), "invalid image dst_access {spec:?}");
             if let Some(mem) = spec.memory_barrier {
-                assert!(
-                    access_valid_for_stage(spec.src_stage, mem.src_access),
-                    "invalid memory src_access {spec:?}"
-                );
-                assert!(
-                    access_valid_for_stage(spec.dst_stage, mem.dst_access),
-                    "invalid memory dst_access {spec:?}"
-                );
+                assert!(access_valid_for_stage(spec.src_stage, mem.src_access), "invalid memory src_access {spec:?}");
+                assert!(access_valid_for_stage(spec.dst_stage, mem.dst_access), "invalid memory dst_access {spec:?}");
             }
         }
     }

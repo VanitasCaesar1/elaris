@@ -121,7 +121,13 @@ pub struct SwitchMetrics {
 impl SwitchMetrics {
     /// The built-in table: `NSSwitch`'s track and knob, measured on macOS 27.
     pub const NS_SWITCH: BySize<SwitchMetrics> = {
-        const fn m(track_width: f32, track_height: f32, knob_width: f32, knob_height: f32, inset: f32) -> SwitchMetrics {
+        const fn m(
+            track_width: f32,
+            track_height: f32,
+            knob_width: f32,
+            knob_height: f32,
+            inset: f32,
+        ) -> SwitchMetrics {
             SwitchMetrics { track_width, track_height, knob_width, knob_height, inset }
         }
         BySize {
@@ -161,7 +167,13 @@ impl SwitchLook {
     /// The built-in look: sheen and knob depth, no track border (`c.border_base` off and
     /// `c.bg_accent` on once a width is set).
     pub fn kit(k: &Kit) -> SwitchLook {
-        SwitchLook { sheen: true, knob_depth: true, track_border: 0.0, track_border_off: k.c.border_base, track_border_on: k.c.bg_accent }
+        SwitchLook {
+            sheen: true,
+            knob_depth: true,
+            track_border: 0.0,
+            track_border_off: k.c.border_base,
+            track_border_on: k.c.bg_accent,
+        }
     }
 
     /// Plain fills: no sheen, no knob gradient or rim, no track border.
@@ -217,7 +229,10 @@ pub struct TextAreaMetrics {
 impl TextAreaMetrics {
     /// The built-in look: `k.ty.ui` on a 1.35 line, 8 points in.
     pub fn kit(k: &Kit) -> TextAreaMetrics {
-        TextAreaMetrics { style: TextStyle { line_height: (13.0f32 * 1.35 * 2.0).round() / 2.0, ..k.ty.ui }, padding: 8.0 }
+        TextAreaMetrics {
+            style: TextStyle { line_height: (13.0f32 * 1.35 * 2.0).round() / 2.0, ..k.ty.ui },
+            padding: 8.0,
+        }
     }
 }
 

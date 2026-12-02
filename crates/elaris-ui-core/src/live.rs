@@ -1,31 +1,38 @@
 //! Latest-wins property values. Sources outlive views and may be shared by windows.
-use std::marker::PhantomData;
-use std::sync::{Arc, Weak, Mutex};
-use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU8, AtomicU64, Ordering};
-use portable_atomic::AtomicU128;
-use elaris_ui_motion::{Anim, Spring};
 use crate::sync::lock_unpoisoned;
 use crate::{Color, Waker};
+use elaris_ui_motion::{Anim, Spring};
+use portable_atomic::AtomicU128;
+use std::marker::PhantomData;
+use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU8, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, Weak};
 
 /// A linear, render-time track. Keep it in app state and bind it like a `Live` value.
 /// Starts on first attachment to each runtime; rebuilds and remounts retain elapsed time.
 /// No producer ticks, app wake requests or hidden-window sampling are needed.
-pub struct Tween<T: LiveValue> { live: Live<T> }
+pub struct Tween<T: LiveValue> {
+    live: Live<T>,
+}
 impl<T: LiveValue> Clone for Tween<T> {
-    fn clone(&self) -> Self { Self { live: self.live.clone() } }
+    fn clone(&self) -> Self {
+        Self { live: self.live.clone() }
+    }
 }
 impl<T: LiveValue> Tween<T> {
     pub fn linear(from: T, to: T, duration: std::time::Duration) -> Self {
         let mut live = Live::new(to);
         Arc::get_mut(&mut live.source).unwrap().linear = Some(Linear {
-            from: from.encode().unwrap_or(0), duration: duration.as_secs_f64(),
+            from: from.encode().unwrap_or(0),
+            duration: duration.as_secs_f64(),
             starts: Mutex::new(Vec::new()),
         });
         Self { live }
     }
 }
 impl<T: LiveValue> From<&Tween<T>> for Binding<T> {
-    fn from(tween: &Tween<T>) -> Self { Self { live: tween.live.clone(), enter: None, leave: None } }
+    fn from(tween: &Tween<T>) -> Self {
+        Self { live: tween.live.clone(), enter: None, leave: None }
+    }
 }
 
 struct Linear {
@@ -40,14 +47,20 @@ impl Linear {
         let mut starts = lock_unpoisoned(&self.starts);
         starts.retain(|(clock, _)| clock.strong_count() > 0);
         let clock = Arc::downgrade(clock);
-        if let Some((_, start)) = starts.iter().find(|(c, _)| c.ptr_eq(&clock)) { return *start; }
+        if let Some((_, start)) = starts.iter().find(|(c, _)| c.ptr_eq(&clock)) {
+            return *start;
+        }
         starts.push((clock, now));
         now
     }
     fn sample(&self, to: u128, elapsed: f64) -> (u128, bool) {
         let t = if self.duration == 0.0 { 1.0 } else { (elapsed / self.duration).clamp(0.0, 1.0) };
-        if t >= 1.0 { return (to, false); }
-        if t == 0.0 { return (self.from, true); }
+        if t >= 1.0 {
+            return (to, false);
+        }
+        if t == 0.0 {
+            return (self.from, true);
+        }
         let mut bits = 0;
         for lane in 0..4 {
             let a = f32::decode(self.from >> (32 * lane)) as f64;
@@ -58,12 +71,18 @@ impl Linear {
     }
 }
 
-mod sealed { pub trait Sealed {} }
+mod sealed {
+    pub trait Sealed {}
+}
 
 /// Latest-wins text for a fixed layout box. Equal strings do not wake subscribers.
 /// Unlike numeric Live publication, text publication takes a short mutex and may allocate.
 #[derive(Clone)]
-pub struct LiveText { text: Arc<Mutex<Arc<str>>>, #[doc(hidden)] pub source: Arc<Source> }
+pub struct LiveText {
+    text: Arc<Mutex<Arc<str>>>,
+    #[doc(hidden)]
+    pub source: Arc<Source>,
+}
 impl std::fmt::Debug for LiveText {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("LiveText").finish_non_exhaustive()
@@ -73,12 +92,16 @@ impl LiveText {
     pub fn new(text: impl Into<Arc<str>>) -> Self {
         Self { text: Arc::new(Mutex::new(text.into())), source: Source::new(0) }
     }
-    pub fn get(&self) -> Arc<str> { lock_unpoisoned(&self.text).clone() }
+    pub fn get(&self) -> Arc<str> {
+        lock_unpoisoned(&self.text).clone()
+    }
     pub fn set(&self, text: impl Into<Arc<str>>) -> bool {
         let text = text.into();
         {
             let mut current = lock_unpoisoned(&self.text);
-            if *current == text { return false; }
+            if *current == text {
+                return false;
+            }
             *current = text;
             self.source.value.fetch_add(1, Ordering::Release);
         }
@@ -87,7 +110,9 @@ impl LiveText {
     }
     #[doc(hidden)]
     pub fn read(&self, seen: &mut Option<u128>) -> Option<Arc<str>> {
-        if *seen == Some(self.source.value.load(Ordering::Acquire)) { return None; }
+        if *seen == Some(self.source.value.load(Ordering::Acquire)) {
+            return None;
+        }
         let text = lock_unpoisoned(&self.text);
         *seen = Some(self.source.value.load(Ordering::Acquire));
         Some(text.clone())
@@ -98,22 +123,32 @@ impl LiveText {
 pub trait LiveValue: sealed::Sealed + Copy + Send + Sync + 'static {
     /// `None` when any lane is NaN. ±inf clamps to ±`f32::MAX` and -0.0 becomes 0.0, so producers
     /// (audio callbacks) never panic and equal values never wake.
-    #[doc(hidden)] fn encode(self) -> Option<u128>;
-    #[doc(hidden)] fn decode(bits: u128) -> Self;
+    #[doc(hidden)]
+    fn encode(self) -> Option<u128>;
+    #[doc(hidden)]
+    fn decode(bits: u128) -> Self;
 }
 impl sealed::Sealed for f32 {}
 impl LiveValue for f32 {
     fn encode(self) -> Option<u128> {
-        if self.is_nan() { return None; }
+        if self.is_nan() {
+            return None;
+        }
         let x = if self == 0.0 { 0.0 } else { self.clamp(-f32::MAX, f32::MAX) };
         Some(x.to_bits() as u128)
     }
-    fn decode(bits: u128) -> Self { f32::from_bits(bits as u32) }
+    fn decode(bits: u128) -> Self {
+        f32::from_bits(bits as u32)
+    }
 }
 impl sealed::Sealed for [f32; 2] {}
 impl LiveValue for [f32; 2] {
-    fn encode(self) -> Option<u128> { Some(self[0].encode()? | (self[1].encode()? << 32)) }
-    fn decode(bits: u128) -> Self { [f32::decode(bits), f32::decode(bits >> 32)] }
+    fn encode(self) -> Option<u128> {
+        Some(self[0].encode()? | (self[1].encode()? << 32))
+    }
+    fn decode(bits: u128) -> Self {
+        [f32::decode(bits), f32::decode(bits >> 32)]
+    }
 }
 impl sealed::Sealed for Color {}
 impl sealed::Sealed for [f32; 4] {}
@@ -126,7 +161,9 @@ impl LiveValue for [f32; 4] {
     }
 }
 impl LiveValue for Color {
-    fn encode(self) -> Option<u128> { [self.r, self.g, self.b, self.a].encode() }
+    fn encode(self) -> Option<u128> {
+        [self.r, self.g, self.b, self.a].encode()
+    }
     fn decode(bits: u128) -> Self {
         let [r, g, b, a] = <[f32; 4]>::decode(bits);
         Self { r, g, b, a }
@@ -137,9 +174,15 @@ impl LiveValue for Color {
 /// NaN is ignored (`set` returns false; `new` starts at zero), ±inf clamps to ±`f32::MAX`. Opacity is clamped by presentation; scale must be nonnegative.
 /// Publication is lock-free on supported desktop CPUs. Window notification is coalesced;
 /// its platform callback is not a hard-real-time API.
-pub struct Live<T: LiveValue> { #[doc(hidden)] pub source: Arc<Source>, _t: PhantomData<T> }
+pub struct Live<T: LiveValue> {
+    #[doc(hidden)]
+    pub source: Arc<Source>,
+    _t: PhantomData<T>,
+}
 impl<T: LiveValue> Clone for Live<T> {
-    fn clone(&self) -> Self { Self { source: self.source.clone(), _t: PhantomData } }
+    fn clone(&self) -> Self {
+        Self { source: self.source.clone(), _t: PhantomData }
+    }
 }
 impl<T: LiveValue> Live<T> {
     pub fn new(value: T) -> Self {
@@ -156,7 +199,9 @@ impl<T: LiveValue> Live<T> {
         let Some(bits) = value.encode() else { return false };
         let s = self.source.seq.load(Ordering::Acquire);
         if s & KIND_MASK == KIND_SET {
-            if self.source.value.swap(bits, Ordering::AcqRel) == bits { return false; }
+            if self.source.value.swap(bits, Ordering::AcqRel) == bits {
+                return false;
+            }
             self.source.notify();
             return true;
         }
@@ -187,7 +232,9 @@ impl<T: LiveValue> Live<T> {
         let Some(bits) = value.encode() else { return false };
         let s = self.source.seq.load(Ordering::Acquire);
         let prev = self.source.value.swap(bits, Ordering::AcqRel);
-        if s & KIND_MASK == KIND_SNAP && prev == bits { return false; }
+        if s & KIND_MASK == KIND_SNAP && prev == bits {
+            return false;
+        }
         self.source.bump_seq(KIND_SNAP);
         self.source.notify();
         true
@@ -204,7 +251,9 @@ impl<T: LiveValue> Live<T> {
         self.source.notify();
         true
     }
-    pub fn get(&self) -> T { T::decode(self.source.value.load(Ordering::Acquire)) }
+    pub fn get(&self) -> T {
+        T::decode(self.source.value.load(Ordering::Acquire))
+    }
     /// Smooth this binding with an interruptible elaris-ui-motion spring; the source stays 1:1.
     pub fn smooth(&self, spring: Spring) -> Binding<T> {
         self.smooth_with(spring)
@@ -233,7 +282,9 @@ impl<T: LiveValue> Binding<T> {
     }
 }
 impl<T: LiveValue> From<&Live<T>> for Binding<T> {
-    fn from(live: &Live<T>) -> Self { Self { live: live.clone(), enter: None, leave: None } }
+    fn from(live: &Live<T>) -> Self {
+        Self { live: live.clone(), enter: None, leave: None }
+    }
 }
 
 const KIND_MASK: u64 = 0b11;
@@ -247,18 +298,49 @@ const KIND_MOVING: u64 = 3;
 pub enum LatchOp {
     Snap(u128),
     Set(u128),
-    Pulse { active: u128, rest: u128, hold: f64 },
+    Pulse {
+        active: u128,
+        rest: u128,
+        hold: f64,
+    },
     /// `Live::set_with_velocity`: `to`, its spring starting at `velocity`.
-    Moving { to: u128, velocity: u128 },
+    Moving {
+        to: u128,
+        velocity: u128,
+    },
 }
 
 #[doc(hidden)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Property { Opacity, Offset, Scale, Rotation, Fill, Rect, Blur, Trim, TextColor, Border, Shadow, GradientTop, GradientBottom, RangeValue, IconProgress }
+pub enum Property {
+    Opacity,
+    Offset,
+    Scale,
+    Rotation,
+    Fill,
+    Rect,
+    Blur,
+    Trim,
+    TextColor,
+    Border,
+    Shadow,
+    GradientTop,
+    GradientBottom,
+    RangeValue,
+    IconProgress,
+}
 impl Property {
     /// A colour: it moves paint only, never geometry.
     pub fn is_color(self) -> bool {
-        matches!(self, Property::Fill | Property::TextColor | Property::Border | Property::Shadow | Property::GradientTop | Property::GradientBottom)
+        matches!(
+            self,
+            Property::Fill
+                | Property::TextColor
+                | Property::Border
+                | Property::Shadow
+                | Property::GradientTop
+                | Property::GradientBottom
+        )
     }
 }
 #[doc(hidden)]
@@ -278,7 +360,9 @@ impl Bound {
         Self { source: b.live.source, property, enter: b.enter, leave: b.leave, seen: None }
     }
     pub fn attach(&self, clock: &Arc<()>, now: f64) {
-        if let Some(linear) = &self.source.linear { linear.start(clock, now); }
+        if let Some(linear) = &self.source.linear {
+            linear.start(clock, now);
+        }
     }
     /// Current resting scalar value for a non-tween `f32` binding, without advancing `seen`.
     pub fn peek_f32(&self) -> Option<f32> {
@@ -294,12 +378,16 @@ impl Bound {
         }
         if let Some(linear) = &self.source.linear {
             let (bits, active) = linear.sample(bits, now - linear.start(clock, now));
-            if self.seen == Some((bits, seq)) { return (None, active); }
+            if self.seen == Some((bits, seq)) {
+                return (None, active);
+            }
             self.seen = Some((bits, seq));
             return (Some(LatchOp::Snap(bits)), active);
         }
         let initial = self.seen.is_none();
-        if self.seen == Some((bits, seq)) { return (None, false); }
+        if self.seen == Some((bits, seq)) {
+            return (None, false);
+        }
         self.seen = Some((bits, seq));
         if initial {
             return (Some(LatchOp::Snap(bits)), false);
@@ -351,21 +439,28 @@ impl Wake {
 
     // The steps above, one at a time, so a test can interleave another writer between them.
     fn set_visible(&self, visible: bool) -> u8 {
-        if visible { self.flags.fetch_and(!Self::HIDDEN, Ordering::AcqRel) }
-        else { self.flags.fetch_or(Self::HIDDEN, Ordering::AcqRel) }
+        if visible {
+            self.flags.fetch_and(!Self::HIDDEN, Ordering::AcqRel)
+        } else {
+            self.flags.fetch_or(Self::HIDDEN, Ordering::AcqRel)
+        }
     }
     fn set_pending(&self) -> u8 {
         self.flags.fetch_or(Self::PENDING, Ordering::AcqRel)
     }
     fn wake_after_visibility(&self, visible: bool, old: u8) {
-        if visible && old == (Self::HIDDEN | Self::PENDING) { (self.callback)(); }
+        if visible && old == (Self::HIDDEN | Self::PENDING) {
+            (self.callback)();
+        }
     }
     fn wake_after_publish(&self, old: u8) {
         // differs from dev: dev woke whenever it made the work pending and the window was
         // visible by the time it looked, so a publisher that began while hidden woke the host
         // after a show had already delivered that wake. Only a publisher that found an idle,
         // visible window, and is still visible, wakes; a hidden one leaves it to the show.
-        if old == 0 && self.flags.load(Ordering::Acquire) & Self::HIDDEN == 0 { (self.callback)(); }
+        if old == 0 && self.flags.load(Ordering::Acquire) & Self::HIDDEN == 0 {
+            (self.callback)();
+        }
     }
 
     // Only the host changes visibility, and it checks visibility before taking a wake.
@@ -392,7 +487,10 @@ pub struct Subscription {
     pub active: AtomicBool,
     wake: Weak<Wake>,
 }
-struct Listener { subscription: Arc<Subscription>, next: *mut Listener }
+struct Listener {
+    subscription: Arc<Subscription>,
+    next: *mut Listener,
+}
 
 #[doc(hidden)]
 pub struct Source {
@@ -442,7 +540,8 @@ impl Source {
             }
             p = node.next;
         }
-        let subscription = Arc::new(Subscription { source_id: self.id, active: AtomicBool::new(true), wake: Arc::downgrade(wake) });
+        let subscription =
+            Arc::new(Subscription { source_id: self.id, active: AtomicBool::new(true), wake: Arc::downgrade(wake) });
         let p = Box::into_raw(Box::new(Listener { subscription: subscription.clone(), next: head }));
         loop {
             match self.listeners.compare_exchange_weak(head, p, Ordering::Release, Ordering::Acquire) {
@@ -450,7 +549,9 @@ impl Source {
                 Err(current) => {
                     head = current;
                     // SAFETY: p is unpublished, owned exclusively by this call.
-                    unsafe { (*p).next = head; }
+                    unsafe {
+                        (*p).next = head;
+                    }
                 }
             }
         }
@@ -462,11 +563,16 @@ impl Source {
             // SAFETY: this source is alive through the caller's Arc; list is immutable.
             let node = unsafe { &*p };
             if node.subscription.active.load(Ordering::Acquire)
-                && let Some(wake) = node.subscription.wake.upgrade() { wake.notify(); }
+                && let Some(wake) = node.subscription.wake.upgrade()
+            {
+                wake.notify();
+            }
             p = node.next;
         }
     }
-    pub fn id(&self) -> u64 { self.id }
+    pub fn id(&self) -> u64 {
+        self.id
+    }
 }
 impl Drop for Source {
     #[allow(unsafe_code)]
@@ -514,11 +620,15 @@ mod tests {
         let live = Live::new(0.0);
         let count = Arc::new(AtomicUsize::new(0));
         let c = count.clone();
-        let wake = Wake::new(Arc::new(move || { c.fetch_add(1, Ordering::Relaxed); }));
+        let wake = Wake::new(Arc::new(move || {
+            c.fetch_add(1, Ordering::Relaxed);
+        }));
         let subscription = live.source.subscribe(&wake);
         assert!(Arc::ptr_eq(&subscription, &live.source.subscribe(&wake)));
         assert!(!live.set(0.0));
-        for n in 1..100 { live.set(n as f32); }
+        for n in 1..100 {
+            live.set(n as f32);
+        }
         assert_eq!(count.load(Ordering::Relaxed), 1);
         wake.take_visible();
         wake.visible(false);

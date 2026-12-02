@@ -21,11 +21,11 @@ use image::{AnimationDecoder, ImageDecoder};
 pub(crate) mod scan;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod stream;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests;
 pub(crate) mod web;
 #[cfg(not(target_arch = "wasm32"))]
 mod worker;
-#[cfg(all(test, not(target_arch = "wasm32")))]
-mod tests;
 
 use super::{Decoded, ImageError, ImageLimits, Mip};
 #[cfg(any(not(target_arch = "wasm32"), feature = "png"))]
@@ -197,9 +197,13 @@ impl Motion {
     #[cfg(test)]
     pub(crate) fn is_stream(&self) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
-        { matches!(self, Motion::Stream(_)) }
+        {
+            matches!(self, Motion::Stream(_))
+        }
         #[cfg(target_arch = "wasm32")]
-        { false }
+        {
+            false
+        }
     }
 
     #[cfg(test)]
@@ -331,8 +335,12 @@ pub(super) fn decode_with_limits(
     limits: ImageLimits,
     alive: &dyn Fn() -> bool,
 ) -> AnimatedDecode {
-    if !alive() { return AnimatedDecode::Cancelled; }
-    let Some(kind) = sniff(bytes) else { return AnimatedDecode::NotAnimated; };
+    if !alive() {
+        return AnimatedDecode::Cancelled;
+    }
+    let Some(kind) = sniff(bytes) else {
+        return AnimatedDecode::NotAnimated;
+    };
     let error = |e: image::ImageError| ImageError(e.to_string());
     let img_limits = decoder_limits(limits);
     let cursor = Cursor::new(Arc::clone(bytes));
@@ -354,7 +362,9 @@ pub(super) fn decode_with_limits(
             let Ok(mut decoder) = image::codecs::webp::WebPDecoder::new(cursor) else {
                 return AnimatedDecode::NotAnimated;
             };
-            if !decoder.has_animation() { return AnimatedDecode::NotAnimated; }
+            if !decoder.has_animation() {
+                return AnimatedDecode::NotAnimated;
+            }
             decoder.set_limits(img_limits).ok();
             let icc_profile = decoder.icc_profile().ok().flatten();
             // Browsers composite on transparency, whatever background the file names.
@@ -368,10 +378,14 @@ pub(super) fn decode_with_limits(
             let Ok(mut decoder) = image::codecs::png::PngDecoder::with_limits(cursor, img_limits) else {
                 return AnimatedDecode::NotAnimated;
             };
-            if !decoder.is_apng().ok().unwrap_or(false) { return AnimatedDecode::NotAnimated; }
+            if !decoder.is_apng().ok().unwrap_or(false) {
+                return AnimatedDecode::NotAnimated;
+            }
             let size = decoder.dimensions();
             let icc_profile = decoder.icc_profile().ok().flatten();
-            let Ok(decoder) = decoder.apng() else { return AnimatedDecode::NotAnimated; };
+            let Ok(decoder) = decoder.apng() else {
+                return AnimatedDecode::NotAnimated;
+            };
             let plays = finite(decoder.loop_count());
             (size, icc_profile, decoder.into_frames(), plays)
         }
@@ -393,7 +407,9 @@ pub(super) fn decode_with_limits(
     // animations over the threshold decode only frame 0 up front.
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(threshold) = stream_threshold {
-        if !alive() { return AnimatedDecode::Cancelled; }
+        if !alive() {
+            return AnimatedDecode::Cancelled;
+        }
         let scanned_ends = match kind {
             Kind::Gif => scan::scan_gif_ends(bytes),
             Kind::WebP => scan::scan_webp_ends(bytes),
@@ -403,10 +419,14 @@ pub(super) fn decode_with_limits(
             && ends.len() >= 2
             && (ends.len() as u64).saturating_mul(per_frame) > threshold
         {
-            if !alive() { return AnimatedDecode::Cancelled; }
+            if !alive() {
+                return AnimatedDecode::Cancelled;
+            }
             let first = match frames.next() {
                 Some(Ok(frame)) => {
-                    if !alive() { return AnimatedDecode::Cancelled; }
+                    if !alive() {
+                        return AnimatedDecode::Cancelled;
+                    }
                     match decode_frame_mips(frame.into_buffer(), transform.as_ref(), max_px) {
                         Ok(mips) => mips,
                         Err(e) => return AnimatedDecode::Done(Err(e)),
@@ -429,9 +449,15 @@ pub(super) fn decode_with_limits(
     let mut ends = Vec::new();
     let mut elapsed = 0.0;
     loop {
-        if !alive() { return AnimatedDecode::Cancelled; }
-        let Some(frame) = frames.next() else { break; };
-        if !alive() { return AnimatedDecode::Cancelled; }
+        if !alive() {
+            return AnimatedDecode::Cancelled;
+        }
+        let Some(frame) = frames.next() else {
+            break;
+        };
+        if !alive() {
+            return AnimatedDecode::Cancelled;
+        }
         let frame = match frame {
             Ok(frame) => frame,
             // A truncated file plays the frames it has, as browsers do.
@@ -446,7 +472,9 @@ pub(super) fn decode_with_limits(
                 elapsed += scan::frame_duration_secs(ms);
                 ends.push(elapsed);
                 for rem in frames {
-                    if !alive() { return AnimatedDecode::Cancelled; }
+                    if !alive() {
+                        return AnimatedDecode::Cancelled;
+                    }
                     let Ok(rem) = rem else { break };
                     let (numer, denom) = rem.delay().numer_denom_ms();
                     let ms = f64::from(numer) / f64::from(denom.max(1));
@@ -473,11 +501,7 @@ pub(super) fn decode_with_limits(
         ends.push(elapsed);
     }
     if chains.len() < 2 {
-        return if chains.is_empty() {
-            AnimatedDecode::NotAnimated
-        } else {
-            AnimatedDecode::Done(still(chains))
-        };
+        return if chains.is_empty() { AnimatedDecode::NotAnimated } else { AnimatedDecode::Done(still(chains)) };
     }
     let mut chains = chains.into_iter();
     let first = chains.next().expect("two frames or more");

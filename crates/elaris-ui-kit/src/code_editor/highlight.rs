@@ -56,11 +56,13 @@ thread_local! {
 }
 
 fn rest_span_cache() {
-    SPAN_CACHE.try_with(|c| {
-        if let Ok(mut c) = c.try_borrow_mut() {
-            c.rest();
-        }
-    }).ok();
+    SPAN_CACHE
+        .try_with(|c| {
+            if let Ok(mut c) = c.try_borrow_mut() {
+                c.rest();
+            }
+        })
+        .ok();
 }
 
 /// Resolves syntax spans for `code`, cached per highlighter identity, language, theme, and buffer
@@ -91,12 +93,7 @@ pub(super) fn resolve_spans(
     }
 }
 
-fn cached_syntax_spans(
-    highlighter: &Highlighter,
-    lang: Option<&str>,
-    theme: &SyntaxTheme,
-    code: &str,
-) -> Rc<[Span]> {
+fn cached_syntax_spans(highlighter: &Highlighter, lang: Option<&str>, theme: &SyntaxTheme, code: &str) -> Rc<[Span]> {
     let theme_hash = hash_of(*theme);
     let hl_id = hash_of((highlighter.is_builtin(), format!("{highlighter:?}")));
     let key = hash_of((0u8, hl_id, lang, theme_hash, code));
@@ -113,13 +110,7 @@ fn cached_syntax_spans(
     SPAN_CACHE.with_borrow_mut(|c| {
         c.insert(
             key,
-            SpanEntry {
-                id: hl_id,
-                lang: lang.map(Into::into),
-                theme_hash,
-                src: code.to_owned(),
-                spans: spans.clone(),
-            },
+            SpanEntry { id: hl_id, lang: lang.map(Into::into), theme_hash, src: code.to_owned(), spans: spans.clone() },
             bytes,
         );
     });
@@ -145,11 +136,7 @@ fn cached_custom_spans(id: u64, f: &HighlightSpanFn, code: &str) -> Rc<[Span]> {
     let spans: Rc<[Span]> = raw.into();
     let bytes = code.len() + spans.len() * size_of::<Span>() + 96;
     SPAN_CACHE.with_borrow_mut(|c| {
-        c.insert(
-            key,
-            SpanEntry { id, lang: None, theme_hash: 0, src: code.to_owned(), spans: spans.clone() },
-            bytes,
-        );
+        c.insert(key, SpanEntry { id, lang: None, theme_hash: 0, src: code.to_owned(), spans: spans.clone() }, bytes);
     });
     spans
 }

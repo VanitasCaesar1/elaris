@@ -1,6 +1,5 @@
 use elaris_ui::{
-    Align, Color, Cx, Direction, El, Env, HasPopup, Key, KeyEvent, Mods, Orientation, Runtime, Side, col, el, row,
-    text,
+    Align, Color, Cx, Direction, El, Env, HasPopup, Key, KeyEvent, Mods, Orientation, Runtime, Side, col, el, row, text,
 };
 
 use super::*;
@@ -55,28 +54,61 @@ fn roving_focus_arrows_home_end_page_wrap_clamp_and_disabled_skip() {
     let mut nav = ListNav::vertical().wrap(true).page_size(2);
 
     // From None, Down lands on first enabled (0), then skips disabled (1) -> 2, skips 3 -> 4, wraps -> 0.
-    assert_eq!(nav.handle_key(&key(Key::Down), Direction::Ltr, 0.0, 5, |i| labels[i], |i| disabled[i]), RovingOutcome::Moved(0));
-    assert_eq!(nav.handle_key(&key(Key::Down), Direction::Ltr, 0.0, 5, |i| labels[i], |i| disabled[i]), RovingOutcome::Moved(2));
-    assert_eq!(nav.handle_key(&key(Key::Down), Direction::Ltr, 0.0, 5, |i| labels[i], |i| disabled[i]), RovingOutcome::Moved(4));
-    assert_eq!(nav.handle_key(&key(Key::Down), Direction::Ltr, 0.0, 5, |i| labels[i], |i| disabled[i]), RovingOutcome::Moved(0));
-    assert_eq!(nav.handle_key(&key(Key::Up), Direction::Ltr, 0.0, 5, |i| labels[i], |i| disabled[i]), RovingOutcome::Moved(4));
+    assert_eq!(
+        nav.handle_key(&key(Key::Down), Direction::Ltr, 0.0, 5, |i| labels[i], |i| disabled[i]),
+        RovingOutcome::Moved(0)
+    );
+    assert_eq!(
+        nav.handle_key(&key(Key::Down), Direction::Ltr, 0.0, 5, |i| labels[i], |i| disabled[i]),
+        RovingOutcome::Moved(2)
+    );
+    assert_eq!(
+        nav.handle_key(&key(Key::Down), Direction::Ltr, 0.0, 5, |i| labels[i], |i| disabled[i]),
+        RovingOutcome::Moved(4)
+    );
+    assert_eq!(
+        nav.handle_key(&key(Key::Down), Direction::Ltr, 0.0, 5, |i| labels[i], |i| disabled[i]),
+        RovingOutcome::Moved(0)
+    );
+    assert_eq!(
+        nav.handle_key(&key(Key::Up), Direction::Ltr, 0.0, 5, |i| labels[i], |i| disabled[i]),
+        RovingOutcome::Moved(4)
+    );
 
     // Home / End skip disabled endpoints too.
     let end_disabled = [true, false, true, false, true];
     let mut clamped = RovingFocus::vertical().wrap(false).active(Some(1));
-    assert_eq!(clamped.handle_key(&key(Key::Home), Direction::Ltr, 0.0, 5, |i| labels[i], |i| end_disabled[i]), RovingOutcome::Moved(1));
-    assert_eq!(clamped.handle_key(&key(Key::End), Direction::Ltr, 0.0, 5, |i| labels[i], |i| end_disabled[i]), RovingOutcome::Moved(3));
+    assert_eq!(
+        clamped.handle_key(&key(Key::Home), Direction::Ltr, 0.0, 5, |i| labels[i], |i| end_disabled[i]),
+        RovingOutcome::Moved(1)
+    );
+    assert_eq!(
+        clamped.handle_key(&key(Key::End), Direction::Ltr, 0.0, 5, |i| labels[i], |i| end_disabled[i]),
+        RovingOutcome::Moved(3)
+    );
     // Clamped at last enabled item (3) does not wrap.
-    assert_eq!(clamped.handle_key(&key(Key::Down), Direction::Ltr, 0.0, 5, |i| labels[i], |i| end_disabled[i]), RovingOutcome::Moved(3));
+    assert_eq!(
+        clamped.handle_key(&key(Key::Down), Direction::Ltr, 0.0, 5, |i| labels[i], |i| end_disabled[i]),
+        RovingOutcome::Moved(3)
+    );
 
     // PageDown / PageUp jump and skip disabled targets.
     let mut paged = RovingFocus::vertical().page_size(3).active(Some(0));
-    assert_eq!(paged.handle_key(&key(Key::PageDown), Direction::Ltr, 0.0, 5, |i| labels[i], |i| disabled[i]), RovingOutcome::Moved(4));
-    assert_eq!(paged.handle_key(&key(Key::PageUp), Direction::Ltr, 0.0, 5, |i| labels[i], |i| disabled[i]), RovingOutcome::Moved(0));
+    assert_eq!(
+        paged.handle_key(&key(Key::PageDown), Direction::Ltr, 0.0, 5, |i| labels[i], |i| disabled[i]),
+        RovingOutcome::Moved(4)
+    );
+    assert_eq!(
+        paged.handle_key(&key(Key::PageUp), Direction::Ltr, 0.0, 5, |i| labels[i], |i| disabled[i]),
+        RovingOutcome::Moved(0)
+    );
 
     // All disabled returns Ignored safely.
     let mut empty_enabled = RovingFocus::vertical();
-    assert_eq!(empty_enabled.handle_key(&key(Key::Down), Direction::Ltr, 0.0, 5, |i| labels[i], |_| true), RovingOutcome::Ignored);
+    assert_eq!(
+        empty_enabled.handle_key(&key(Key::Down), Direction::Ltr, 0.0, 5, |i| labels[i], |_| true),
+        RovingOutcome::Ignored
+    );
 }
 
 #[test]
@@ -86,22 +118,58 @@ fn roving_focus_horizontal_rtl_typeahead_and_activation() {
 
     // Horizontal axis respects RTL.
     let mut horiz = RovingFocus::horizontal().active(Some(0));
-    assert_eq!(horiz.handle_key(&key(Key::Right), Direction::Ltr, 0.0, 5, |i| labels[i], |i| disabled[i]), RovingOutcome::Moved(2));
-    assert_eq!(horiz.handle_key(&key(Key::Left), Direction::Rtl, 0.0, 5, |i| labels[i], |i| disabled[i]), RovingOutcome::Moved(3));
-    assert_eq!(horiz.handle_key(&key(Key::Right), Direction::Rtl, 0.0, 5, |i| labels[i], |i| disabled[i]), RovingOutcome::Moved(2));
+    assert_eq!(
+        horiz.handle_key(&key(Key::Right), Direction::Ltr, 0.0, 5, |i| labels[i], |i| disabled[i]),
+        RovingOutcome::Moved(2)
+    );
+    assert_eq!(
+        horiz.handle_key(&key(Key::Left), Direction::Rtl, 0.0, 5, |i| labels[i], |i| disabled[i]),
+        RovingOutcome::Moved(3)
+    );
+    assert_eq!(
+        horiz.handle_key(&key(Key::Right), Direction::Rtl, 0.0, 5, |i| labels[i], |i| disabled[i]),
+        RovingOutcome::Moved(2)
+    );
     // Vertical arrows ignored on horizontal axis.
-    assert_eq!(horiz.handle_key(&key(Key::Down), Direction::Ltr, 0.0, 5, |i| labels[i], |i| disabled[i]), RovingOutcome::Ignored);
+    assert_eq!(
+        horiz.handle_key(&key(Key::Down), Direction::Ltr, 0.0, 5, |i| labels[i], |i| disabled[i]),
+        RovingOutcome::Ignored
+    );
 
     // Type-ahead skips disabled "Apricot" and cycles enabled "B" items; resets after pause.
     let mut ta = RovingFocus::vertical().space_activates(true);
-    assert_eq!(ta.handle_key(&text_key("a"), Direction::Ltr, 0.0, 5, |i| labels[i], |i| disabled[i]), RovingOutcome::Moved(0));
-    assert_eq!(ta.handle_key(&text_key("a"), Direction::Ltr, 0.2, 5, |i| labels[i], |i| disabled[i]), RovingOutcome::Moved(0));
-    assert_eq!(ta.handle_key(&text_key("b"), Direction::Ltr, 2.0, 5, |i| labels[i], |i| disabled[i]), RovingOutcome::Moved(2));
-    assert_eq!(ta.handle_key(&text_key("b"), Direction::Ltr, 2.2, 5, |i| labels[i], |i| disabled[i]), RovingOutcome::Moved(3));
-    assert_eq!(ta.handle_key(&text_key("bl"), Direction::Ltr, 4.0, 5, |i| labels[i], |i| disabled[i]), RovingOutcome::Moved(3));
-    assert_eq!(ta.handle_key(&key(Key::Enter), Direction::Ltr, 4.1, 5, |i| labels[i], |i| disabled[i]), RovingOutcome::Activate(3));
-    assert_eq!(ta.handle_key(&text_key(" "), Direction::Ltr, 4.2, 5, |i| labels[i], |i| disabled[i]), RovingOutcome::Activate(3));
-    assert_eq!(ta.handle_key(&key(Key::Escape), Direction::Ltr, 4.3, 5, |i| labels[i], |i| disabled[i]), RovingOutcome::Escape);
+    assert_eq!(
+        ta.handle_key(&text_key("a"), Direction::Ltr, 0.0, 5, |i| labels[i], |i| disabled[i]),
+        RovingOutcome::Moved(0)
+    );
+    assert_eq!(
+        ta.handle_key(&text_key("a"), Direction::Ltr, 0.2, 5, |i| labels[i], |i| disabled[i]),
+        RovingOutcome::Moved(0)
+    );
+    assert_eq!(
+        ta.handle_key(&text_key("b"), Direction::Ltr, 2.0, 5, |i| labels[i], |i| disabled[i]),
+        RovingOutcome::Moved(2)
+    );
+    assert_eq!(
+        ta.handle_key(&text_key("b"), Direction::Ltr, 2.2, 5, |i| labels[i], |i| disabled[i]),
+        RovingOutcome::Moved(3)
+    );
+    assert_eq!(
+        ta.handle_key(&text_key("bl"), Direction::Ltr, 4.0, 5, |i| labels[i], |i| disabled[i]),
+        RovingOutcome::Moved(3)
+    );
+    assert_eq!(
+        ta.handle_key(&key(Key::Enter), Direction::Ltr, 4.1, 5, |i| labels[i], |i| disabled[i]),
+        RovingOutcome::Activate(3)
+    );
+    assert_eq!(
+        ta.handle_key(&text_key(" "), Direction::Ltr, 4.2, 5, |i| labels[i], |i| disabled[i]),
+        RovingOutcome::Activate(3)
+    );
+    assert_eq!(
+        ta.handle_key(&key(Key::Escape), Direction::Ltr, 4.3, 5, |i| labels[i], |i| disabled[i]),
+        RovingOutcome::Escape
+    );
 }
 
 #[test]
@@ -117,30 +185,34 @@ fn floating_placement_matches_anchor_rect_flips_shifts_and_respects_flags() {
     assert_eq!(res.placement, Placement::TopStart);
 
     // Disabling flip keeps Bottom side even when near bottom edge.
-    let no_flip = FloatingPlacement::new(Placement::BottomStart).gap(4.0).flip(false).compute(trigger, (100.0, 80.0), win);
+    let no_flip =
+        FloatingPlacement::new(Placement::BottomStart).gap(4.0).flip(false).compute(trigger, (100.0, 80.0), win);
     assert!(!no_flip.flipped_side);
     assert_eq!(no_flip.side, Side::Bottom);
     assert_eq!(no_flip.rect[1], 274.0);
 
     // Align-flip near left edge: BottomEnd flips to BottomStart.
-    let align_flip = FloatingPlacement::new(Placement::BottomEnd).gap(4.0).compute([10.0, 20.0, 30.0, 40.0], (100.0, 40.0), win);
+    let align_flip =
+        FloatingPlacement::new(Placement::BottomEnd).gap(4.0).compute([10.0, 20.0, 30.0, 40.0], (100.0, 40.0), win);
     assert!(align_flip.flipped_align);
     assert_eq!(align_flip.align, Align::Start);
     assert_eq!(align_flip.placement, Placement::BottomStart);
 
     // Shift clamps centered surface inside custom margin.
-    let shifted = FloatingPlacement::new(Placement::Bottom)
-        .gap(4.0)
-        .margin(12.0)
-        .compute([370.0, 40.0, 395.0, 60.0], (100.0, 40.0), win);
+    let shifted = FloatingPlacement::new(Placement::Bottom).gap(4.0).margin(12.0).compute(
+        [370.0, 40.0, 395.0, 60.0],
+        (100.0, 40.0),
+        win,
+    );
     assert!(shifted.shifted);
     assert_eq!(shifted.rect[2], 388.0);
 
     // Custom boundary clamping + rounding.
-    let bounded = FloatingPlacement::new(Placement::RightStart)
-        .gap(4.0)
-        .round(true)
-        .compute_in([380.4, 100.4, 480.4, 130.4], (200.0, 60.0), [100.0, 0.0, 500.0, 400.0]);
+    let bounded = FloatingPlacement::new(Placement::RightStart).gap(4.0).round(true).compute_in(
+        [380.4, 100.4, 480.4, 130.4],
+        (200.0, 60.0),
+        [100.0, 0.0, 500.0, 400.0],
+    );
     assert!(bounded.flipped_side);
     assert_eq!(bounded.side, Side::Left);
     assert_eq!(bounded.rect[0].fract(), 0.0);
@@ -269,7 +341,8 @@ fn headless_button_toggle_switch_and_checkbox_aria_and_keyboard() {
             )
     }
 
-    let mut rt = Runtime::new(App { indeterminate: true, ..Default::default() }, view, (240.0, 220.0), Env::new(true, 1.0));
+    let mut rt =
+        Runtime::new(App { indeterminate: true, ..Default::default() }, view, (240.0, 220.0), Env::new(true, 1.0));
     settle(&mut rt);
 
     let tree = rt.accessibility_json();
@@ -439,12 +512,8 @@ fn headless_tabs_automatic_and_manual_activation_with_disabled_skip() {
     assert!(find_a11y(&tree2, "settings-panel-2").is_some());
 
     // Manual mode: Right moves focus to tab 2 without changing selection until Enter.
-    let mut manual_rt = Runtime::new(
-        App { selected: 0, activation: TabActivation::Manual },
-        view,
-        (300.0, 160.0),
-        Env::new(true, 1.0),
-    );
+    let mut manual_rt =
+        Runtime::new(App { selected: 0, activation: TabActivation::Manual }, view, (300.0, 160.0), Env::new(true, 1.0));
     settle(&mut manual_rt);
     manual_rt.update(|_, tx| tx.focus("settings-tab-0", true));
     manual_rt.frame(0.0);
@@ -498,7 +567,10 @@ fn headless_popover_mounts_anchored_surface_and_dismisses_on_escape_and_outside_
 
     let trigger_rect = find_el(&rt, "custom-trigger").target;
     let panel_rect = find_el(&rt, "custom-content").target;
-    assert!(panel_rect[1] >= trigger_rect[1] + trigger_rect[3] + 5.5, "anchored below trigger: {panel_rect:?} vs {trigger_rect:?}");
+    assert!(
+        panel_rect[1] >= trigger_rect[1] + trigger_rect[3] + 5.5,
+        "anchored below trigger: {panel_rect:?} vs {trigger_rect:?}"
+    );
 
     // Escape dismisses modal popover.
     press_key(&mut rt, Key::Escape);

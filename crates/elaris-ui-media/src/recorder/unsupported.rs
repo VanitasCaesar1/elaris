@@ -18,7 +18,12 @@ pub(super) fn preflight() -> Result<(), String> {
     Err("recording isn't supported on this platform".into())
 }
 
-pub(super) fn start(_: &Arc<Shared>, _: elaris_ui_core::machine::Attempt, _: &Path, _: &Options) -> Result<Session, String> {
+pub(super) fn start(
+    _: &Arc<Shared>,
+    _: elaris_ui_core::machine::Attempt,
+    _: &Path,
+    _: &Options,
+) -> Result<Session, String> {
     Err("recording isn't supported on this platform".into())
 }
 

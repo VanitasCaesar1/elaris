@@ -15,15 +15,14 @@
 //! quarter second unless `Runtime::check_live_only(false)` is set; release builds never check).
 //! [`ScrollBarStyle`] sets the thumb's colour and width, at rest and under the pointer.
 
-
 #[cfg(test)]
 use std::cell::Cell;
 use std::panic::Location;
 use std::rc::Rc;
 
-use elaris_ui::{El, col, el};
 #[cfg(test)]
 use elaris_ui::{Color, ScrollPos};
+use elaris_ui::{El, col, el};
 
 use crate::Kit;
 
@@ -36,7 +35,6 @@ mod visibility;
 use bar::*;
 pub use style::ScrollBarStyle;
 use style::*;
-
 
 /// Opts any scroll viewport ([`El::scroll`], [`El::scroll_x`], [`El::scroll_xy`]) into
 /// `elaris-ui-kit` scroll bars in one call: `viewport.scroll_bar(&k)`, `viewport.scroll_bars_xy(&k)`
@@ -192,7 +190,9 @@ fn bars_for_hover(runtime_id: u64, scope: &str, area_seg: &str) -> [Option<Rc<Ba
                 if !in_scope {
                     continue;
                 }
-                let better = |best: Option<(&str, &Rc<Bar>)>| best.is_none_or(|(bp, _)| (path.len(), path.as_str()) < (bp.len(), bp));
+                let better = |best: Option<(&str, &Rc<Bar>)>| {
+                    best.is_none_or(|(bp, _)| (path.len(), path.as_str()) < (bp.len(), bp))
+                };
                 if Rc::strong_count(bar) > 1 && better(mounted) {
                     mounted = Some((path.as_str(), bar));
                 }
@@ -244,14 +244,21 @@ fn build_track(bar: &Rc<Bar>, style: ScrollBarStyle, track_key: &'static str, ta
         drag.drag(&target, jumps, d, tx);
     };
     let slot = el().key("thumb-slot").absolute(0.0, 0.0).live_rect(bar.slot.smooth(style.track.tint)).child(
-        el().key("thumb").absolute(0.0, 0.0).live_rect(bar.thumb.smooth(style.track.tint))
-            .radius(style.thumb_radius()).live_fill(bar.fill.smooth(style.track.tint)),
+        el().key("thumb")
+            .absolute(0.0, 0.0)
+            .live_rect(bar.thumb.smooth(style.track.tint))
+            .radius(style.thumb_radius())
+            .live_fill(bar.fill.smooth(style.track.tint)),
     );
     // A wheel over the bar is the viewport's, the track standing beside it rather than in it, on
     // either axis: a sideways wheel over a table's bar scrolls the table, and a vertical wheel
     // over it chains on up from the table to the pane that holds it.
-    let mut track = el().key(track_key).absolute(0.0, 0.0).live_rect(&bar.track)
-        .live_opacity(bar.opacity.smooth_with(style.track.enter).rest_with(style.track.leave)).a11y_hidden()
+    let mut track = el()
+        .key(track_key)
+        .absolute(0.0, 0.0)
+        .live_rect(&bar.track)
+        .live_opacity(bar.opacity.smooth_with(style.track.enter).rest_with(style.track.leave))
+        .a11y_hidden()
         .wheel_scrolls(follows);
     if style.track_fill.is_some() || style.track_hover.is_some() {
         track = track.live_fill(bar.track_fill.smooth(style.track.tint));
@@ -365,11 +372,11 @@ fn attach_xy(vertical: ScrollBarStyle, horizontal: ScrollBarStyle, key: &str, ou
 }
 
 #[cfg(test)]
-mod tests;
-#[cfg(test)]
 mod motion_tests;
 #[cfg(test)]
 mod pitch_tests;
+#[cfg(test)]
+mod tests;
 #[cfg(test)]
 mod visibility_tests;
 #[cfg(test)]

@@ -5,8 +5,8 @@ use super::inbox::Inbox;
 use super::state::{EosEvent, step_eos};
 use super::*;
 use crate::native_surface::{ByteFrame, ColorInfo, Format, Orient, Source};
-use machine::Anchor;
 use crate::video::phases;
+use machine::Anchor;
 use std::sync::MutexGuard;
 
 const FRAME: f64 = 1.0 / 30.0;
@@ -21,7 +21,15 @@ fn rig() -> Rig {
     let player = Player::file("missing.mp4");
     let pipe = Pipe::new(Inbox::default());
     let meta = Meta { duration: 10.0, size: Some((2, 2)), frame: Some(FRAME), sound: false };
-    let picture = mf::Picture { coded: (2, 2), crop: (0, 0, 2, 2), natural: (2, 2), format: Format::Nv12Video, color: ColorInfo::default(), orient: Orient::UP, frame_duration: Some(FRAME) };
+    let picture = mf::Picture {
+        coded: (2, 2),
+        crop: (0, 0, 2, 2),
+        natural: (2, 2),
+        format: Format::Nv12Video,
+        color: ColorInfo::default(),
+        orient: Orient::UP,
+        frame_duration: Some(FRAME),
+    };
     player.shared.ctl.lock().unwrap().open(Ok(meta));
     let mut native = player.shared.native.lock().unwrap();
     native.pipe = Some(pipe.clone());
@@ -139,7 +147,13 @@ const SIZE: (u32, u32) = (2, 2);
 /// A decoded picture whose luma says its time, in tenths of a second.
 fn picture(generation: u32, pts: f64) -> Decoded {
     let luma = (pts * 10.0).round() as u8;
-    let bytes = ByteFrame { width: 2, height: 2, format: Format::Nv12Video, color: ColorInfo::default(), planes: [vec![luma; 4], vec![128; 2]] };
+    let bytes = ByteFrame {
+        width: 2,
+        height: 2,
+        format: Format::Nv12Video,
+        color: ColorInfo::default(),
+        planes: [vec![luma; 4], vec![128; 2]],
+    };
     Decoded { generation, pts, picture: Pic::Cpu(bytes) }
 }
 
@@ -394,10 +408,7 @@ fn trailing_audio_past_last_picture_holds_without_stalling_idles_next_and_ends_a
     }
 
     // Audio stream reaches EOS at 12.5 s while clock is at 11.5 s: still holds and idles until drain.
-    step_eos(
-        &mut rig.pipe.lock().eos,
-        EosEvent::ClipEnded { generation: rig.generation(), audio_end: Some(12.5) },
-    );
+    step_eos(&mut rig.pipe.lock().eos, EosEvent::ClipEnded { generation: rig.generation(), audio_end: Some(12.5) });
     rig.show(t_mid);
     assert!(matches!(rig.phase(), Phase::Playing { .. }), "ended before audio drained: {:?}", rig.phase());
     {
@@ -421,10 +432,7 @@ fn muting_during_trailing_audio_drain_ends_immediately() {
     rig.plays_from_two(start);
     rig.decodes(9.967);
     rig.show(start + Duration::from_millis(7_970));
-    step_eos(
-        &mut rig.pipe.lock().eos,
-        EosEvent::ClipEnded { generation: rig.generation(), audio_end: Some(12.5) },
-    );
+    step_eos(&mut rig.pipe.lock().eos, EosEvent::ClipEnded { generation: rig.generation(), audio_end: Some(12.5) });
     // Unmuted at 11.5 s: still playing while trailing audio drains.
     let t_mid = start + Duration::from_millis(9_500);
     rig.show(t_mid);
@@ -446,10 +454,7 @@ fn a_clip_on_its_layer_waits_for_trailing_audio_before_ending() {
     rig.plays_from_two(start);
     assert!(rig.window_layers().showing);
     rig.presents(9.9);
-    step_eos(
-        &mut rig.pipe.lock().eos,
-        EosEvent::ClipEnded { generation: rig.generation(), audio_end: Some(12.5) },
-    );
+    step_eos(&mut rig.pipe.lock().eos, EosEvent::ClipEnded { generation: rig.generation(), audio_end: Some(12.5) });
     // Past duration (10 s) at 11.5 s, still waits for trailing audio to drain to 12.5 s.
     let t_mid = start + Duration::from_millis(9_500);
     rig.show(t_mid);

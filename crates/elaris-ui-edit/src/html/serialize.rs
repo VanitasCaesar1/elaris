@@ -11,7 +11,15 @@ fn close_list(kind: ListKind, out: &mut String) {
     out.push_str(if kind == ListKind::Bullet { "</ul>" } else { "</ol>" });
 }
 
-fn emit_block(edit: &TextEdit, paras: &[(usize, Range<usize>, Block, bool)], dirs: &[&str], idx: &mut usize, tag: &str, block: Block, out: &mut String) {
+fn emit_block(
+    edit: &TextEdit,
+    paras: &[(usize, Range<usize>, Block, bool)],
+    dirs: &[&str],
+    idx: &mut usize,
+    tag: &str,
+    block: Block,
+    out: &mut String,
+) {
     out.push('<');
     out.push_str(tag);
     out.push_str(dirs[*idx]);
@@ -85,8 +93,17 @@ pub(crate) fn serialize_html(edit: &TextEdit, range: Range<usize>) -> String {
                         _ => unreachable!(),
                     };
                     let target_depth = level + 1;
-                    while open_lists.len() > target_depth && let Some(k) = open_lists.pop() { close_list(k, &mut out); }
-                    if open_lists.len() == target_depth && open_lists.last() != Some(&kind) && let Some(k) = open_lists.pop() { close_list(k, &mut out); }
+                    while open_lists.len() > target_depth
+                        && let Some(k) = open_lists.pop()
+                    {
+                        close_list(k, &mut out);
+                    }
+                    if open_lists.len() == target_depth
+                        && open_lists.last() != Some(&kind)
+                        && let Some(k) = open_lists.pop()
+                    {
+                        close_list(k, &mut out);
+                    }
                     while open_lists.len() < target_depth {
                         let k = if open_lists.len() + 1 == target_depth {
                             kind
@@ -205,11 +222,8 @@ fn serialize_marks(edit: &TextEdit, range: Range<usize>, out: &mut String) {
     if range.is_empty() {
         return;
     }
-    let overlapping: Vec<&MarkRange> = edit
-        .marks()
-        .iter()
-        .filter(|m| m.start < range.end && m.end > range.start && !m.mark.is_pill())
-        .collect();
+    let overlapping: Vec<&MarkRange> =
+        edit.marks().iter().filter(|m| m.start < range.end && m.end > range.start && !m.mark.is_pill()).collect();
     if overlapping.is_empty() {
         escape_html(&edit.text[range], out);
         return;

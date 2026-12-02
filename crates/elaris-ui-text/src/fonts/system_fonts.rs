@@ -40,24 +40,26 @@ use fontconfig as platform;
 /// Web: no system fonts to ask.
 #[cfg(target_arch = "wasm32")]
 mod platform {
-    pub(crate) fn family_files(_: &[&str]) -> Vec<std::path::PathBuf> { Vec::new() }
-    pub(crate) fn fallback_family_files(_: &[char], _: Option<&str>) -> Vec<std::path::PathBuf> { Vec::new() }
-    pub(super) fn installed_families() -> Vec<super::installed::RawFamily> { Vec::new() }
+    pub(crate) fn family_files(_: &[&str]) -> Vec<std::path::PathBuf> {
+        Vec::new()
+    }
+    pub(crate) fn fallback_family_files(_: &[char], _: Option<&str>) -> Vec<std::path::PathBuf> {
+        Vec::new()
+    }
+    pub(super) fn installed_families() -> Vec<super::installed::RawFamily> {
+        Vec::new()
+    }
     pub(super) fn prewarm() {}
 }
 pub use dirs::system_font_files;
 pub use installed::{InstalledFamily, installed_families};
 pub use switch::{set_system_fonts, system_fonts_enabled};
 
-#[cfg_attr(
-    not(all(unix, not(target_vendor = "apple"), not(target_os = "android"))),
-    allow(unused_imports)
-)]
-pub(crate) use color_table::{first_color_emoji_family, reader_has_color_table};
 use color_table::family_has_color_table;
+#[cfg_attr(not(all(unix, not(target_vendor = "apple"), not(target_os = "android"))), allow(unused_imports))]
+pub(crate) use color_table::{first_color_emoji_family, reader_has_color_table};
 #[cfg(all(test, not(target_arch = "wasm32")))]
 pub(crate) use dirs::font_file_name;
-
 
 /// Starts initializing the process-wide system font registry and preloading common fallback
 /// families (symbols, colour emoji, CJK, and system monospace) on a background thread so the
@@ -110,24 +112,13 @@ pub(crate) const LINUX_SYMBOL_FAMILIES: &[&str] = &[
     "Noto Color Emoji",
 ];
 #[cfg(target_os = "android")]
-pub(crate) const SYMBOL_FAMILIES: &[&str] = &[
-    "Roboto",
-    "Noto Sans",
-    "Noto Sans Symbols 2",
-    "Noto Sans Symbols2",
-    "Noto Sans Symbols",
-    "Noto Color Emoji",
-];
+pub(crate) const SYMBOL_FAMILIES: &[&str] =
+    &["Roboto", "Noto Sans", "Noto Sans Symbols 2", "Noto Sans Symbols2", "Noto Sans Symbols", "Noto Color Emoji"];
 #[cfg(not(any(target_vendor = "apple", windows, target_os = "android")))]
 pub(crate) const SYMBOL_FAMILIES: &[&str] = LINUX_SYMBOL_FAMILIES;
 #[cfg(all(test, not(target_arch = "wasm32")))]
-pub(crate) const LINUX_SYMBOL_FONT_FILES: &[&str] = &[
-    "dejavusans",
-    "notosans-regular",
-    "notosans[",
-    "notosanssymbols",
-    "notocoloremoji",
-];
+pub(crate) const LINUX_SYMBOL_FONT_FILES: &[&str] =
+    &["dejavusans", "notosans-regular", "notosans[", "notosanssymbols", "notocoloremoji"];
 
 // `Family::SystemMono`: the platform's monospaced UI families, most preferred first.
 // SF Mono's family name is `.SF NS Mono`, as SF's is `.SF NS`.
@@ -170,7 +161,9 @@ pub(crate) fn load_system_mono(
     }
     load_files(collection, aliases, loaded, platform::family_files(SYSTEM_MONO_FAMILIES).into_iter().take(12));
     for name in SYSTEM_MONO_FAMILIES {
-        if !names.iter().any(|n| n == name) { names.push((*name).to_owned()); }
+        if !names.iter().any(|n| n == name) {
+            names.push((*name).to_owned());
+        }
     }
     names.retain(|name| aliases.resolve_id(collection, name).is_some());
     names
@@ -179,7 +172,9 @@ pub(crate) fn load_system_mono(
 /// Whether the CSS family list `list` names `ui-monospace`, which stands for `Family::SystemMono`'s
 /// families, so the mono slot can be SF Mono, whose family name is hidden.
 pub(crate) fn names_system_mono(list: &str) -> bool {
-    FontFamilyName::parse_css_list(list).flatten().any(|f| f == FontFamilyName::Generic(parley::GenericFamily::UiMonospace))
+    FontFamilyName::parse_css_list(list)
+        .flatten()
+        .any(|f| f == FontFamilyName::Generic(parley::GenericFamily::UiMonospace))
 }
 
 /// `list` parsed, with `ui-monospace` replaced by the installed `Family::SystemMono` families.
@@ -231,23 +226,40 @@ pub(crate) fn present_families(
 /// form.
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) const CJK_FONT_FILES: [&str; 30] = [
-    "notosanscjk", "notosanssc", "notosansjp", "notosanstc", "notosanshk", "notosanskr", "sourcehansans",
-    "notoserifcjk", "sourcehanserif", "pingfang", "hiragino",
+    "notosanscjk",
+    "notosanssc",
+    "notosansjp",
+    "notosanstc",
+    "notosanshk",
+    "notosanskr",
+    "sourcehansans",
+    "notoserifcjk",
+    "sourcehanserif",
+    "pingfang",
+    "hiragino",
     "\u{30d2}\u{30e9}\u{30ae}\u{30ce}\u{89d2}\u{30b4}\u{30b7}\u{30c3}\u{30af}w3",
     "\u{30d2}\u{30e9}\u{30ad}\u{3099}\u{30ce}\u{89d2}\u{30b3}\u{3099}\u{30b7}\u{30c3}\u{30af}w3",
     "\u{30d2}\u{30e9}\u{30ae}\u{30ce}\u{89d2}\u{30b4}\u{30b7}\u{30c3}\u{30af}w6",
     "\u{30d2}\u{30e9}\u{30ad}\u{3099}\u{30ce}\u{89d2}\u{30b3}\u{3099}\u{30b7}\u{30c3}\u{30af}w6",
-    "applesdgothicneo", "msyh", "yugoth", "meiryo",
-    "malgun", "msjh", "wqy", "wenquanyi", "droidsansfallback", "sarasa", "lxgw", "ukai", "uming", "simsun",
+    "applesdgothicneo",
+    "msyh",
+    "yugoth",
+    "meiryo",
+    "malgun",
+    "msjh",
+    "wqy",
+    "wenquanyi",
+    "droidsansfallback",
+    "sarasa",
+    "lxgw",
+    "ukai",
+    "uming",
+    "simsun",
     "applegothic",
 ];
 
 /// Deduplicated family IDs resolved from a single slot CSS list (`sans` or `mono`).
-fn slot_family_ids(
-    collection: &mut Collection,
-    aliases: &super::aliases::FamilyAliases,
-    slot: &str,
-) -> Vec<FamilyId> {
+fn slot_family_ids(collection: &mut Collection, aliases: &super::aliases::FamilyAliases, slot: &str) -> Vec<FamilyId> {
     let mut ids = Vec::new();
     for f in css_or_named(slot) {
         if let FontFamilyName::Named(name) = f
@@ -277,15 +289,8 @@ fn shared_primary_family_ids(
 /// Whether family `id`'s default (or first) face maps any CJK codepoint (`is_cjk`) to a non-zero
 /// glyph ID. Used to share CJK-capable `sans` families with `mono` via `cjk_families` without
 /// adding Latin-only primary fonts to CJK fallback stacks.
-fn family_covers_cjk(
-    collection: &mut Collection,
-    source_cache: &mut SourceCache,
-    id: FamilyId,
-) -> bool {
-    let Some(font) = collection
-        .family(id)
-        .and_then(|f| f.default_font().or_else(|| f.fonts().first()).cloned())
-    else {
+fn family_covers_cjk(collection: &mut Collection, source_cache: &mut SourceCache, id: FamilyId) -> bool {
+    let Some(font) = collection.family(id).and_then(|f| f.default_font().or_else(|| f.fonts().first()).cloned()) else {
         return false;
     };
     let Some(blob) = font.load(Some(source_cache)) else {
@@ -296,14 +301,10 @@ fn family_covers_cjk(
     };
     use skrifa::MetadataProvider;
     let cmap = face.charmap();
-    if ['一', '的', 'あ', '가', 'ㄅ']
-        .into_iter()
-        .any(|ch| cmap.map(ch).is_some_and(|gid| gid.to_u32() != 0))
-    {
+    if ['一', '的', 'あ', '가', 'ㄅ'].into_iter().any(|ch| cmap.map(ch).is_some_and(|gid| gid.to_u32() != 0)) {
         return true;
     }
-    cmap.mappings()
-        .any(|(cp, gid)| gid.to_u32() != 0 && char::from_u32(cp).is_some_and(is_cjk))
+    cmap.mappings().any(|(cp, gid)| gid.to_u32() != 0 && char::from_u32(cp).is_some_and(is_cjk))
 }
 
 /// The CJK fonts in `files` as fallbacks after the app's, memory-mapped, so a 20 MB CJK
@@ -419,7 +420,12 @@ fn intern(name: &str) -> &'static str {
 impl TextSystem {
     #[cfg(target_vendor = "apple")]
     fn load_named_symbol_families(&mut self, query_names: &[&str], register_names: &[&'static str], is_emoji: bool) {
-        load_files(&mut self.font_cx.collection, &mut self.family_aliases, &mut self.font_files, core_text::family_files(query_names));
+        load_files(
+            &mut self.font_cx.collection,
+            &mut self.family_aliases,
+            &mut self.font_files,
+            core_text::family_files(query_names),
+        );
         for name in present_families(&mut self.font_cx.collection, &self.family_aliases, register_names) {
             self.push_symbol_family(name, is_emoji);
         }
@@ -444,7 +450,12 @@ impl TextSystem {
     #[cfg(not(any(windows, target_vendor = "apple")))]
     fn load_symbol_families(&mut self) {
         self.fallbacks.symbols = true;
-        self.symbol_families = load_families(&mut self.font_cx.collection, &mut self.family_aliases, &mut self.font_files, SYMBOL_FAMILIES);
+        self.symbol_families = load_families(
+            &mut self.font_cx.collection,
+            &mut self.family_aliases,
+            &mut self.font_files,
+            SYMBOL_FAMILIES,
+        );
         self.emoji = self.symbol_families.iter().copied().find(|f| f.contains("Emoji"));
         #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
         if self.emoji.is_none()
@@ -505,10 +516,7 @@ impl TextSystem {
             }
         }
         for &id in &sans_ids {
-            if !mono_ids.contains(&id)
-                && !next.contains(&id)
-                && family_covers_cjk(collection, source_cache, id)
-            {
+            if !mono_ids.contains(&id) && !next.contains(&id) && family_covers_cjk(collection, source_cache, id) {
                 next.push(id);
             }
         }
@@ -607,7 +615,14 @@ impl TextSystem {
     pub(crate) fn load_symbol_fonts(&mut self) {
         let text = "\u{2318}\u{2713}\u{FE0F}\u{1F600}";
         let routes = fallback::routes(text);
-        self.load_fallbacks(text, elaris_ui_core::tok::TextStyle::new(14.0, 400.0), &crate::layout::span_map::SpanMap::empty(), &[], &routes, None);
+        self.load_fallbacks(
+            text,
+            elaris_ui_core::tok::TextStyle::new(14.0, 400.0),
+            &crate::layout::span_map::SpanMap::empty(),
+            &[],
+            &routes,
+            None,
+        );
     }
 }
 
@@ -643,22 +658,19 @@ pub(crate) fn emoji_family_list(list: &str) -> Vec<FontFamilyName<'_>> {
             && ((trimmed.starts_with('"') && trimmed.ends_with('"'))
                 || (trimmed.starts_with('\'') && trimmed.ends_with('\''))))
     {
-        css_or_named(trimmed)
-            .into_iter()
-            .filter(|f| matches!(f, FontFamilyName::Named(_)))
-            .collect()
+        css_or_named(trimmed).into_iter().filter(|f| matches!(f, FontFamilyName::Named(_))).collect()
     } else {
         vec![FontFamilyName::named(trimmed)]
     }
 }
 
-
-
 /// Whether the slot `list` names a family the collection has, or `ui-monospace`, whose
 /// families load with the text that asks for them (`family_list` then falls back to sans).
 fn slot_resolves(collection: &mut Collection, aliases: &super::aliases::FamilyAliases, list: &str) -> bool {
     names_system_mono(list)
-        || css_or_named(list).iter().any(|f| matches!(f, FontFamilyName::Named(name) if aliases.resolve_id(collection, name).is_some()))
+        || css_or_named(list)
+            .iter()
+            .any(|f| matches!(f, FontFamilyName::Named(name) if aliases.resolve_id(collection, name).is_some()))
 }
 
 /// `Family::Named`'s families: one literal name, or a CSS list when it has a comma.

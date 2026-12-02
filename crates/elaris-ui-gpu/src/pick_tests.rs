@@ -2,7 +2,12 @@ use super::{by_display, by_name, by_pci, dev_numbers, driver_name, pci_address, 
 use std::path::Path;
 
 fn adapter(name: &str, backend: wgpu::Backend, pci: &str) -> wgpu::AdapterInfo {
-    wgpu::AdapterInfo { name: name.into(), backend, device_pci_bus_id: pci.into(), ..wgpu::AdapterInfo::new(wgpu::DeviceType::Other, backend) }
+    wgpu::AdapterInfo {
+        name: name.into(),
+        backend,
+        device_pci_bus_id: pci.into(),
+        ..wgpu::AdapterInfo::new(wgpu::DeviceType::Other, backend)
+    }
 }
 
 /// glibc's `makedev`.
@@ -109,7 +114,11 @@ fn the_gpu_driving_the_primary_display_is_picked() {
     assert_eq!(by_display(&[(0x10de, 0x2c05)], &adapters), Some(0), "only the discrete card drives a display");
     assert_eq!(by_display(&[(0x10de, 0x2c05), (0x1002, 0x13c0)], &adapters), Some(0), "both do: the primary display's");
     assert_eq!(by_display(&[(0x1002, 0x13c0), (0x10de, 0x2c05)], &adapters), Some(1), "the laptop panel is primary");
-    assert_eq!(by_display(&[(0x8086, 0x56a0), (0x10de, 0x2c05)], &adapters), Some(0), "the primary display's GPU has no adapter: the next display's");
+    assert_eq!(
+        by_display(&[(0x8086, 0x56a0), (0x10de, 0x2c05)], &adapters),
+        Some(0),
+        "the primary display's GPU has no adapter: the next display's"
+    );
     assert_eq!(by_display(&[(0x1002, 0x13c0)], &adapters), Some(1), "a laptop panel");
     assert_eq!(by_display(&[(0x1414, 0x8c)], &adapters), None, "never the software adapter");
     assert_eq!(by_display(&[(0x8086, 0x56a0)], &adapters), None, "no adapter drives it");
@@ -136,18 +145,9 @@ fn dxgi_hardware_classifier_excludes_flagged_software_and_headless_warp() {
     // Adapter list classification:
     assert!(!has_hardware_dxgi_in(&[]));
     assert!(!has_hardware_dxgi_in(&[(WARP_VENDOR_ID, WARP_DEVICE_ID, true)]));
-    assert!(!has_hardware_dxgi_in(&[
-        (WARP_VENDOR_ID, WARP_DEVICE_ID, false),
-        (WARP_VENDOR_ID, WARP_DEVICE_ID, true),
-    ]));
-    assert!(has_hardware_dxgi_in(&[
-        (0x10DE, 0x2C05, false),
-        (WARP_VENDOR_ID, WARP_DEVICE_ID, true),
-    ]));
-    assert!(has_hardware_dxgi_in(&[
-        (0x1AB8, 0x4005, false),
-        (WARP_VENDOR_ID, WARP_DEVICE_ID, true),
-    ]));
+    assert!(!has_hardware_dxgi_in(&[(WARP_VENDOR_ID, WARP_DEVICE_ID, false), (WARP_VENDOR_ID, WARP_DEVICE_ID, true),]));
+    assert!(has_hardware_dxgi_in(&[(0x10DE, 0x2C05, false), (WARP_VENDOR_ID, WARP_DEVICE_ID, true),]));
+    assert!(has_hardware_dxgi_in(&[(0x1AB8, 0x4005, false), (WARP_VENDOR_ID, WARP_DEVICE_ID, true),]));
 }
 
 #[test]

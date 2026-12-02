@@ -9,17 +9,12 @@ use elaris_ui::{El, KeyEvent, TextStyle, Tx, el, row};
 
 use super::DateTimeFieldState;
 use super::bind::{Bind, Erased, FocusFn, KeyFn, LensFn, TxFn, ValueFn, erase_lens, state, typed};
-use super::machine::{
-    DateSegment, DateTimeSegment, DateTimeSpec, TimeSegment, TimeSpec, date_segments,
-    time_segments,
+use super::machine::{DateSegment, DateTimeSegment, DateTimeSpec, TimeSegment, TimeSpec, date_segments, time_segments};
+use super::picker::{
+    DtPickerConfig, DtPickerHooks, DtPickerOptions, build_picker_button, make_toggle_handler, wrap_with_picker_popover,
 };
 use super::segment_ui::{
-    SegmentProps, build_segment, field_colors_and_height, leading_icon, seg_key, section_divider,
-    separator,
-};
-use super::picker::{
-    DtPickerConfig, DtPickerHooks, DtPickerOptions, build_picker_button, make_toggle_handler,
-    wrap_with_picker_popover,
+    SegmentProps, build_segment, field_colors_and_height, leading_icon, section_divider, seg_key, separator,
 };
 use super::value::{DateOrder, DateTimeValue, DateValue, HourCycle, Weekday};
 use super::wiring::DateTimeWiring;
@@ -525,7 +520,9 @@ impl DateTimeField {
         }
 
         let field_el = field_shell(k, box_el, self.plain, self.visual_state, show_invalid, self.state.is_focused());
-        if let Some(layer) = layer && built_in_picker {
+        if let Some(layer) = layer
+            && built_in_picker
+        {
             let hooks = wire.map(|w| DtPickerHooks {
                 bind: w.bind,
                 lens: w.lens,

@@ -74,4 +74,3 @@ fn register_with(
     }
     added.into_iter().map(|(id, _)| id).collect()
 }
-

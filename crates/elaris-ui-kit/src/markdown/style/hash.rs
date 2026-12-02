@@ -94,16 +94,75 @@ impl std::hash::Hash for MarkdownStyle {
             task,
             diagram,
         } = *self;
-        (text, muted, accent, link_underline, code_bg, code_block_fill, code_block_border, quote_rule, rule).hash(state);
-        (body, headings, heading_color, code_block, (code_text, plain_code_text, inline_code_text, strong_color), shell, link_hover, list_outside, list_nested.map(|n| n.map(f32_bits)), table_align).hash(state);
-        (f32_bits(quote.width), f32_bits(quote.pad), quote.text).hash(state);
-        [inline_code_scale, inline_code_weight, inline_code_pad, code_block_pad[0], code_block_pad[1], code_block_radius, list_indent, list_gap, strong_weight, table_min_column]
-            .map(f32_bits)
+        (text, muted, accent, link_underline, code_bg, code_block_fill, code_block_border, quote_rule, rule)
             .hash(state);
-        (table_outline, table_rule, table_col_rule, table_row_hover, table_shrink, table_head_fill, table_head_text, table_head_rule, table_head_weight.map(f32_bits), table_tabular, table_font).hash(state);
-        ([f32_bits(table_pad[0]), f32_bits(table_pad[1])], table_flush_left, table_head_pad.map(|p| p.map(f32_bits)), table_full_width, paragraph_margin.map(f32_bits), heading_margin.map(|m| m.map(f32_bits)), image_margin.map(f32_bits), table_margin.map(f32_bits), code_margin.map(f32_bits), block_margin.map(|m| m.map(f32_bits))).hash(state);
+        (
+            body,
+            headings,
+            heading_color,
+            code_block,
+            (code_text, plain_code_text, inline_code_text, strong_color),
+            shell,
+            link_hover,
+            list_outside,
+            list_nested.map(|n| n.map(f32_bits)),
+            table_align,
+        )
+            .hash(state);
+        (f32_bits(quote.width), f32_bits(quote.pad), quote.text).hash(state);
+        [
+            inline_code_scale,
+            inline_code_weight,
+            inline_code_pad,
+            code_block_pad[0],
+            code_block_pad[1],
+            code_block_radius,
+            list_indent,
+            list_gap,
+            strong_weight,
+            table_min_column,
+        ]
+        .map(f32_bits)
+        .hash(state);
+        (
+            table_outline,
+            table_rule,
+            table_col_rule,
+            table_row_hover,
+            table_shrink,
+            table_head_fill,
+            table_head_text,
+            table_head_rule,
+            table_head_weight.map(f32_bits),
+            table_tabular,
+            table_font,
+        )
+            .hash(state);
+        (
+            [f32_bits(table_pad[0]), f32_bits(table_pad[1])],
+            table_flush_left,
+            table_head_pad.map(|p| p.map(f32_bits)),
+            table_full_width,
+            paragraph_margin.map(f32_bits),
+            heading_margin.map(|m| m.map(f32_bits)),
+            image_margin.map(f32_bits),
+            table_margin.map(f32_bits),
+            code_margin.map(f32_bits),
+            block_margin.map(|m| m.map(f32_bits)),
+        )
+            .hash(state);
         table_frame.map(|TableFrame { fill, ring, pad }| (fill, ring, f32_bits(pad))).hash(state);
-        (table_bar, text_width.map(f32_bits), prose_width.map(f32_bits), prose_center, f32_bits(wide_fade), f32_bits(table_fade), f32_bits(math_scale), link_icon.map(|l| l.map(f32_bits))).hash(state);
+        (
+            table_bar,
+            text_width.map(f32_bits),
+            prose_width.map(f32_bits),
+            prose_center,
+            f32_bits(wide_fade),
+            f32_bits(table_fade),
+            f32_bits(math_scale),
+            link_icon.map(|l| l.map(f32_bits)),
+        )
+            .hash(state);
         match table_body {
             None => 0u8.hash(state),
             Some(TableBody { fill, radius, shadows }) => {
@@ -114,7 +173,8 @@ impl std::hash::Hash for MarkdownStyle {
                 }
             }
         }
-        (diff_add, diff_remove, diff_add_text, diff_remove_text, diff_hues, diff_hunk, syntax, highlight, selection).hash(state);
+        (diff_add, diff_remove, diff_add_text, diff_remove_text, diff_hues, diff_hunk, syntax, highlight, selection)
+            .hash(state);
         (
             highlight_bg,
             highlight_fg,
@@ -125,8 +185,37 @@ impl std::hash::Hash for MarkdownStyle {
         )
             .hash(state);
         crate::tokens::kit::hash_anim_pair(hover_motion, state);
-        let TaskPaint { fill_on, border_on, border_off, fill_off, hover, focus_ring, mark, check, radius, motion, hover_motion: task_hover_motion, size, left, top, active } = task;
-        (fill_on, border_on, border_off, fill_off, hover, focus_ring, mark, check as *const Icon as usize, f32_bits(radius), f32_bits(motion.duration), f32_bits(motion.bounce)).hash(state);
+        let TaskPaint {
+            fill_on,
+            border_on,
+            border_off,
+            fill_off,
+            hover,
+            focus_ring,
+            mark,
+            check,
+            radius,
+            motion,
+            hover_motion: task_hover_motion,
+            size,
+            left,
+            top,
+            active,
+        } = task;
+        (
+            fill_on,
+            border_on,
+            border_off,
+            fill_off,
+            hover,
+            focus_ring,
+            mark,
+            check as *const Icon as usize,
+            f32_bits(radius),
+            f32_bits(motion.duration),
+            f32_bits(motion.bounce),
+        )
+            .hash(state);
         crate::tokens::kit::hash_anim_pair(task_hover_motion, state);
         (f32_bits(size), left.map(f32_bits), top.map(f32_bits)).hash(state);
         active.map(|a| (a.mark, a.ink, a.fill, a.border)).hash(state);
@@ -148,7 +237,8 @@ impl std::hash::Hash for MarkdownStyle {
             hover,
             hover_neighbours,
         } = diagram;
-        (text, muted, surface, surface_border, node_fill, node_border, line, cluster_fill, note_fill, note_border).hash(state);
+        (text, muted, surface, surface_border, node_fill, node_border, line, cluster_fill, note_fill, note_border)
+            .hash(state);
         (font, f32_bits(max_width), f32_bits(min_scale), max_items, hover, hover_neighbours).hash(state);
     }
 }

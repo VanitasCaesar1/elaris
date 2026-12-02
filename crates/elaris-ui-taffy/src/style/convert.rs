@@ -258,8 +258,14 @@ impl CompactStyle {
         }
         match (&self.extra, &other.extra) {
             (Some(a), Some(b)) => a == b,
-            (Some(a), None) => (other.justify_content_u8 & !JUSTIFY_WHOLE_ROWS) == pack_align_content(a.justify_content) && other.eq_style_ignoring_whole(a),
-            (None, Some(b)) => (self.justify_content_u8 & !JUSTIFY_WHOLE_ROWS) == pack_align_content(b.justify_content) && self.eq_style_ignoring_whole(b),
+            (Some(a), None) => {
+                (other.justify_content_u8 & !JUSTIFY_WHOLE_ROWS) == pack_align_content(a.justify_content)
+                    && other.eq_style_ignoring_whole(a)
+            }
+            (None, Some(b)) => {
+                (self.justify_content_u8 & !JUSTIFY_WHOLE_ROWS) == pack_align_content(b.justify_content)
+                    && self.eq_style_ignoring_whole(b)
+            }
             (None, None) => unreachable!(),
         }
     }

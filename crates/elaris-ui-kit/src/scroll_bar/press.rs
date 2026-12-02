@@ -23,8 +23,12 @@ pub(super) enum BarPress {
         cur_to: f32,
         cur_at: f64,
     },
-    Pages { toward: i32 },
-    Arrow { toward: i32 },
+    Pages {
+        toward: i32,
+    },
+    Arrow {
+        toward: i32,
+    },
 }
 
 /// Quarter-row steered offset for a continuous thumb drag or fine nudge.
@@ -55,11 +59,7 @@ pub(super) fn steer_drag(shown: f32, to: f32, last_to: f32, dt: f64, max: f32, p
 /// `None` falls back to the linear `0.9 * visible` page step.
 pub(super) fn page_step(visible: f32, pitch: f32) -> Option<f32> {
     let raw = visible * 0.9;
-    if pitch > 0.0 && raw >= pitch {
-        Some(((raw / pitch - 0.25).round() + 0.25) * pitch)
-    } else {
-        None
-    }
+    if pitch > 0.0 && raw >= pitch { Some(((raw / pitch - 0.25).round() + 0.25) * pitch) } else { None }
 }
 
 fn scroll_page(target: &str, at: ScrollPos, t: Track, toward: i32, tx: &mut elaris_ui::Tx) {
@@ -67,8 +67,7 @@ fn scroll_page(target: &str, at: ScrollPos, t: Track, toward: i32, tx: &mut elar
     // Rows under `track_offset(top, ..)` (such as a sticky header) are not in view; page by the
     // visible span below `top` so a page does not jump past unseen rows.
     let visible = (at.viewport[a] - t.top).max(0.0);
-    let step = page_step(visible, t.row_pitch)
-        .or_else(|| (t.x || t.top > 0.0).then(|| (visible * 0.9).max(1.0)));
+    let step = page_step(visible, t.row_pitch).or_else(|| (t.x || t.top > 0.0).then(|| (visible * 0.9).max(1.0)));
     if let Some(step) = step {
         let to = (at.offset[a] + step * toward as f32).clamp(0.0, at.max[a]);
         if t.x {
@@ -143,7 +142,10 @@ impl Bar {
         let along = match (t.thumb_only, t.x, self.rtl()) {
             // The hit element is the moving thumb, not the track. Use travel from the press
             // rather than its changing local coordinates. Don't move on down.
-            (true, _, _) if d.phase == Phase::Down => { d.data = top; t.arrow + top }
+            (true, _, _) if d.phase == Phase::Down => {
+                d.data = top;
+                t.arrow + top
+            }
             (true, false, _) => t.arrow + d.data + d.dy,
             (true, true, false) => t.arrow + d.data + d.dx,
             (true, true, true) => t.arrow + d.data - d.dx,
@@ -156,7 +158,11 @@ impl Bar {
         let on_arrow = |toward: i32| {
             t.arrow > 0.0
                 && (0.0..=style.strip()).contains(&across)
-                && if toward < 0 { (0.0..t.arrow).contains(&along) } else { (strip_len - t.arrow..=strip_len).contains(&along) }
+                && if toward < 0 {
+                    (0.0..t.arrow).contains(&along)
+                } else {
+                    (strip_len - t.arrow..=strip_len).contains(&along)
+                }
         };
         let now = tx.clock();
         let scroll_to = |to: f32, tx: &mut elaris_ui::Tx| {
@@ -180,11 +186,8 @@ impl Bar {
                     // `system_scroller_jumps` / the platform jump modifier (Shift on Windows and
                     // `ScrollBarStyle::windows`, Option/Alt elsewhere). A press on the thumb holds
                     // it where it was caught; a jump centres it there.
-                    let jump_mod = if t.shift_jumps || cfg!(target_os = "windows") {
-                        tx.mods().shift
-                    } else {
-                        tx.mods().alt
-                    };
+                    let jump_mod =
+                        if t.shift_jumps || cfg!(target_os = "windows") { tx.mods().shift } else { tx.mods().alt };
                     if !on_thumb && jumps == jump_mod {
                         BarPress::Pages { toward: if y < top { -1 } else { 1 } }
                     } else {

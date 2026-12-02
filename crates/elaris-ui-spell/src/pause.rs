@@ -46,9 +46,7 @@ pub(crate) fn step(seq: &mut Seq, state: Pause, event: Event) -> (Pause, Option<
             (Pause::Typing { attempt, caret, until }, Some(Effect::WakeAt { attempt, at: until }))
         }
         (Pause::Typing { .. }, Event::CaretMoved) => (Pause::Settled, Some(Effect::Redraw)),
-        (Pause::Typing { attempt, until, .. }, Event::Tick { attempt: a, now })
-            if attempt == a && now >= until =>
-        {
+        (Pause::Typing { attempt, until, .. }, Event::Tick { attempt: a, now }) if attempt == a && now >= until => {
             (Pause::Settled, Some(Effect::Redraw))
         }
         (state, _) => (state, None),
@@ -146,11 +144,7 @@ pub fn tick(watch: &mut Option<Watch>, now: f64) -> (Option<f64>, bool) {
                 w.wake = None;
                 (None, true)
             } else {
-                let wake = w
-                    .pending_wake
-                    .take()
-                    .filter(|&(a, _)| a == attempt)
-                    .map(|(_, at)| at);
+                let wake = w.pending_wake.take().filter(|&(a, _)| a == attempt).map(|(_, at)| at);
                 w.wake = None;
                 (wake, false)
             }

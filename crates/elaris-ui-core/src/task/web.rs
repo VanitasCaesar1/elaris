@@ -253,7 +253,9 @@ fn drain_all() {
                 _ => None,
             },
             _ => None,
-        }) else { continue };
+        }) else {
+            continue;
+        };
         let served = drain();
         QUEUE.with(|q| {
             if let Some(slot) = q.borrow_mut().drains.get_mut(i) {

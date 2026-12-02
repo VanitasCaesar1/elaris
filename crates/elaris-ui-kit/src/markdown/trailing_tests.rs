@@ -12,10 +12,7 @@ fn meta_style() -> TextStyle {
 }
 
 fn find_rect<S: 'static>(rt: &Runtime<S>, key: &str) -> Option<[f32; 4]> {
-    rt.elements()
-        .into_iter()
-        .find(|e| e.key.as_deref() == Some(key))
-        .map(|e| e.rect)
+    rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).map(|e| e.rect)
 }
 
 #[test]
@@ -31,18 +28,10 @@ fn markdown_last_paragraph_fits_on_last_line_on_frame1() {
             .padding(12.0)
             .gap(16.0)
             .child(Markdown::new(s.src).render(&s.style).key("plain-md"))
-            .child(
-                Markdown::new(s.src)
-                    .trailing_on_last_line(8.0, ts)
-                    .render(&s.style)
-                    .key("ts-md"),
-            )
+            .child(Markdown::new(s.src).trailing_on_last_line(8.0, ts).render(&s.style).key("ts-md"))
     }
 
-    let state = State {
-        style: MarkdownStyle::neutral(true),
-        src: "First paragraph here.\n\nShort **closing** line.",
-    };
+    let state = State { style: MarkdownStyle::neutral(true), src: "First paragraph here.\n\nShort **closing** line." };
     let mut rt = Runtime::new(state, view, (360.0, 320.0), Env::new(true, 1.0));
     rt.frame(0.0);
 
@@ -150,17 +139,12 @@ fn markdown_non_paragraph_last_blocks_and_empty_place_trailing_row_below() {
         src: &'static str,
     }
     fn view(s: &State, _: &mut Cx<State>) -> El {
-        col()
-            .w(300.0)
-            .padding(12.0)
-            .gap(12.0)
-            .child(Markdown::new(s.src).render(&s.style).key("plain"))
-            .child(
-                Markdown::new(s.src)
-                    .trailing_on_last_line(8.0, text("12:34").key("ts").font(meta_style()))
-                    .render(&s.style)
-                    .key("with-ts"),
-            )
+        col().w(300.0).padding(12.0).gap(12.0).child(Markdown::new(s.src).render(&s.style).key("plain")).child(
+            Markdown::new(s.src)
+                .trailing_on_last_line(8.0, text("12:34").key("ts").font(meta_style()))
+                .render(&s.style)
+                .key("with-ts"),
+        )
     }
 
     let style = MarkdownStyle::neutral(true);
@@ -173,12 +157,7 @@ fn markdown_non_paragraph_last_blocks_and_empty_place_trailing_row_below() {
     ];
 
     for (name, src) in cases {
-        let mut rt = Runtime::new(
-            State { style: style.clone(), src },
-            view,
-            (340.0, 320.0),
-            Env::new(true, 1.0),
-        );
+        let mut rt = Runtime::new(State { style: style.clone(), src }, view, (340.0, 320.0), Env::new(true, 1.0));
         rt.frame(0.0);
 
         let plain = find_rect(&rt, "plain").unwrap();
@@ -207,15 +186,9 @@ fn markdown_trailing_element_receives_pointer_press() {
         clicks: usize,
     }
     fn view(s: &State, _: &mut Cx<State>) -> El {
-        let btn = row()
-            .key("ts-click")
-            .on_press(|s: &mut State| s.clicks += 1)
-            .child(text("12:34").font(meta_style()));
+        let btn = row().key("ts-click").on_press(|s: &mut State| s.clicks += 1).child(text("12:34").font(meta_style()));
         col().w(300.0).padding(12.0).child(
-            Markdown::new("Hello from **Markdown**!")
-                .selectable(true)
-                .trailing_on_last_line(8.0, btn)
-                .render(&s.style),
+            Markdown::new("Hello from **Markdown**!").selectable(true).trailing_on_last_line(8.0, btn).render(&s.style),
         )
     }
 

@@ -29,7 +29,8 @@ pub struct Pulled {
 /// views, only when some video's state does. Order-free, so paint order doesn't count.
 #[doc(hidden)]
 pub fn fold(signature: u64, generation: u64, key: usize) -> u64 {
-    signature.wrapping_add((generation ^ (key as u64).rotate_left(32)).wrapping_mul(0x9e37_79b9_7f4a_7c15).rotate_left(31))
+    signature
+        .wrapping_add((generation ^ (key as u64).rotate_left(32)).wrapping_mul(0x9e37_79b9_7f4a_7c15).rotate_left(31))
 }
 
 /// [`fold`] for an element that isn't pulled this frame (out of sight, transparent): what it
@@ -152,7 +153,12 @@ impl Shared {
 
     /// Runs on the UI thread for each element that draws this player, once per frame.
     #[doc(hidden)]
-    pub fn pull(self: &Arc<Self>, surface: &NativeSurface, clock: Clock, wake: &Arc<elaris_ui_core::live::Wake>) -> Pulled {
+    pub fn pull(
+        self: &Arc<Self>,
+        surface: &NativeSurface,
+        clock: Clock,
+        wake: &Arc<elaris_ui_core::live::Wake>,
+    ) -> Pulled {
         self.register(wake);
         if self.kind == Kind::Audio {
             // Nothing to draw: the element only re-runs its view when the state changes.
@@ -340,7 +346,10 @@ fn push_placeholder(surface: &NativeSurface) {
         width: w as u32,
         height: h as u32,
         format: Format::Bgra,
-        color: ColorInfo { matrix: crate::native_surface::Matrix::Bt709, transfer: crate::native_surface::Transfer::Srgb },
+        color: ColorInfo {
+            matrix: crate::native_surface::Matrix::Bt709,
+            transfer: crate::native_surface::Transfer::Srgb,
+        },
         planes: [rgba, Vec::new()],
     };
     surface.push_bytes(frame, u64::MAX).ok();

@@ -16,8 +16,8 @@ use super::fonts::script_fonts::ScriptFallbackMap;
 use super::{InlineBox, InlineBoxRun, RichLayoutOptions, Span, SpanStyle, TextSystem};
 
 mod ink;
-pub use ink::{TextInk, ink};
 use elaris_ui_core::tok::TextStyle;
+pub use ink::{TextInk, ink};
 
 /// The primary font's `(ascent, descent)` per em for `style`, or `None` if unavailable.
 #[doc(hidden)]
@@ -83,13 +83,15 @@ thread_local! {
 
 /// Trims this thread's fallback measurement `TextSystem` (when one was created) at rest.
 pub(crate) fn rest() {
-    MEASURER.try_with(|cell| {
-        if let Ok(mut slot) = cell.try_borrow_mut()
-            && let Some(m) = slot.as_mut()
-        {
-            m.text.rest();
-        }
-    }).ok();
+    MEASURER
+        .try_with(|cell| {
+            if let Ok(mut slot) = cell.try_borrow_mut()
+                && let Some(m) = slot.as_mut()
+            {
+                m.text.rest();
+            }
+        })
+        .ok();
 }
 
 /// Runs `f` (a window's or overlay's `setup` or view) with [`measure`] and the rest using
@@ -122,7 +124,9 @@ fn with_global<R>(f: impl FnOnce(&mut Option<Fonts>) -> R) -> R {
         Ok(mut slot) => {
             let before = slot.as_ref().map(epoch_of);
             let r = f(&mut slot);
-            if let Some(after) = slot.as_ref().map(epoch_of) && Some(after) != before {
+            if let Some(after) = slot.as_ref().map(epoch_of)
+                && Some(after) != before
+            {
                 GLOBAL_EPOCH.store(after, Ordering::Release);
             }
             r
@@ -218,7 +222,9 @@ pub(crate) fn note_fonts_with_emoji(
     }
     let global_fg = with_global(|slot| apply_fonts(slot, fonts, families, emoji_family, script_fallbacks, None, || 0));
     THREAD_FONTS.with_borrow_mut(|slot| {
-        apply_fonts(slot, fonts, families, emoji_family, script_fallbacks, Some(global_fg), || SCOPES.fetch_add(1, Ordering::Relaxed));
+        apply_fonts(slot, fonts, families, emoji_family, script_fallbacks, Some(global_fg), || {
+            SCOPES.fetch_add(1, Ordering::Relaxed)
+        });
     });
 }
 
@@ -462,11 +468,7 @@ pub fn measure(text: &str, spans: &[Span], style: TextStyle, max_width: Option<f
 /// Visual lines of `text` laid out in `style` at `max_width` points: each line's UTF-8 byte
 /// range (without trailing line-break characters) and its baseline offset from the top in points.
 #[doc(hidden)]
-pub fn measure_lines(
-    text: &str,
-    style: TextStyle,
-    max_width: Option<f32>,
-) -> Vec<(std::ops::Range<usize>, f32)> {
+pub fn measure_lines(text: &str, style: TextStyle, max_width: Option<f32>) -> Vec<(std::ops::Range<usize>, f32)> {
     if text.is_empty() {
         return Vec::new();
     }
@@ -568,14 +570,8 @@ pub fn measure_inline_with(
     if boxes.is_empty() {
         return measure_with(text, spans, style, max_width, options);
     }
-    let runs: Vec<InlineBoxRun> = boxes
-        .iter()
-        .map(|&(at, slot)| InlineBoxRun {
-            at: at.min(u32::MAX as usize) as u32,
-            slot,
-            child: 0,
-        })
-        .collect();
+    let runs: Vec<InlineBoxRun> =
+        boxes.iter().map(|&(at, slot)| InlineBoxRun { at: at.min(u32::MAX as usize) as u32, slot, child: 0 }).collect();
     with_text(|t| {
         let l = t.layout_inline_with(text, spans, &runs, style, 1.0, max_width, options);
         let w = if max_width.is_some() { l.width() } else { l.full_width() };
@@ -603,7 +599,8 @@ pub fn advance(text: &str, style: TextStyle) -> f32 {
 #[doc(hidden)]
 pub fn line_starts(text: &str, size: f32, weight: f32, width: f32) -> Vec<usize> {
     with_text(|t| {
-        let l = t.layout_rich_with(text, &[], TextStyle::new(size, weight), 1.0, Some(width), RichLayoutOptions::default());
+        let l =
+            t.layout_rich_with(text, &[], TextStyle::new(size, weight), 1.0, Some(width), RichLayoutOptions::default());
         l.lines().map(|line| line.text_range().start).collect()
     })
 }
@@ -634,10 +631,18 @@ pub(super) fn with_text<R>(f: impl FnOnce(&mut TextSystem) -> R) -> R {
         let current = font_epoch();
         if m.as_ref().is_none_or(|m| m.generation != current) {
             let faces = crate::fonts::full_faces::count() as u64;
-            let (base_epoch, fonts_generation, fonts, (sans, mono), emoji_family, script_fallbacks) = with_state(|slot| {
-                let f = ensure_fonts(slot);
-                (epoch_of(f), f.fonts_generation, f.fonts.clone(), f.families.clone(), f.emoji_family.clone(), f.script_fallbacks.clone())
-            });
+            let (base_epoch, fonts_generation, fonts, (sans, mono), emoji_family, script_fallbacks) =
+                with_state(|slot| {
+                    let f = ensure_fonts(slot);
+                    (
+                        epoch_of(f),
+                        f.fonts_generation,
+                        f.fonts.clone(),
+                        f.families.clone(),
+                        f.emoji_family.clone(),
+                        f.script_fallbacks.clone(),
+                    )
+                });
             let epoch = combine_face_epoch(base_epoch, faces);
             match m.as_mut() {
                 // Only the families, emoji family, script fallbacks, or runtime-added faces changed: the loaded fonts stay.

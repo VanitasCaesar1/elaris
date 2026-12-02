@@ -148,7 +148,9 @@ impl Client {
     /// window's rows still draw them.
     pub fn rest(&self) {
         self.0.resting.store(true, Ordering::Relaxed);
-        let all_rest = CLIENTS.lock().is_ok_and(|list| list.iter().filter_map(std::sync::Weak::upgrade).all(|c| c.resting.load(Ordering::Relaxed)));
+        let all_rest = CLIENTS.lock().is_ok_and(|list| {
+            list.iter().filter_map(std::sync::Weak::upgrade).all(|c| c.resting.load(Ordering::Relaxed))
+        });
         if all_rest
             && let Some(c) = CACHE.get()
             && let Ok(mut guard) = c.lock()
@@ -219,7 +221,12 @@ fn finish_job(key: MathKey, rendered: Option<raster::Rasterized>) {
     GENERATION.fetch_add(1, Ordering::Release);
     let wakers: Vec<Waker> = CLIENTS
         .lock()
-        .map(|list| list.iter().filter_map(std::sync::Weak::upgrade).filter_map(|c| c.waker.lock().ok().and_then(|w| w.clone())).collect())
+        .map(|list| {
+            list.iter()
+                .filter_map(std::sync::Weak::upgrade)
+                .filter_map(|c| c.waker.lock().ok().and_then(|w| w.clone()))
+                .collect()
+        })
         .unwrap_or_default();
     for w in wakers {
         w();
@@ -260,8 +267,7 @@ pub fn may_have_math_fence(src: &str) -> bool {
         return false;
     }
     let b = src.as_bytes();
-    b.windows(5).any(|w| w.eq_ignore_ascii_case(b"latex"))
-        || b.windows(4).any(|w| w.eq_ignore_ascii_case(b"math"))
+    b.windows(5).any(|w| w.eq_ignore_ascii_case(b"latex")) || b.windows(4).any(|w| w.eq_ignore_ascii_case(b"math"))
 }
 
 /// Fast check for whether `src` might hold any math: a `latex` or `math` fence, or the `$`,
@@ -307,9 +313,7 @@ pub(crate) fn is_rendered(source: &str) -> bool {
     let Some(c) = CACHE.get() else {
         return false;
     };
-    c.lock()
-        .ok()
-        .is_some_and(|guard| guard.rendered_srcs.contains_key(trimmed))
+    c.lock().ok().is_some_and(|guard| guard.rendered_srcs.contains_key(trimmed))
 }
 
 /// Looks up `(source, body_pt, ink, scale)` without blocking the UI thread, enqueueing a
@@ -393,22 +397,13 @@ pub(crate) fn view(
         None => scroll_wide,
     };
     if !needs_scroll {
-        return col()
-            .dir(Direction::Ltr)
-            .w_full()
-            .py(DISPLAY_PAD_Y)
-            .center()
-            .child(img);
+        return col().dir(Direction::Ltr).w_full().py(DISPLAY_PAD_Y).center().child(img);
     }
     let mut scroller = col().key("scroll").w_full().scroll_x();
     if wide_fade > 0.0 {
         scroller = scroller.scroll_edge_fade(wide_fade);
     }
-    col()
-        .dir(Direction::Ltr)
-        .w_full()
-        .py(DISPLAY_PAD_Y)
-        .child(scroller.child(img))
+    col().dir(Direction::Ltr).w_full().py(DISPLAY_PAD_Y).child(scroller.child(img))
 }
 
 /// Synchronous host-sandbox helper for external proof/fuzz harnesses (never called from the UI).

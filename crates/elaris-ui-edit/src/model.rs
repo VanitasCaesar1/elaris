@@ -168,11 +168,8 @@ const fn nonneg_pt(v: f32) -> f32 {
 }
 
 impl CodeBlockStyle {
-    pub const DEFAULT: Self = Self {
-        layout: elaris_ui_text::CodeBlockLayout::DEFAULT,
-        line_number_color: None,
-        gutter_divider: None,
-    };
+    pub const DEFAULT: Self =
+        Self { layout: elaris_ui_text::CodeBlockLayout::DEFAULT, line_number_color: None, gutter_divider: None };
 
     /// Default code-block configuration (no line numbers, default padding, zero outer margin).
     pub const fn new() -> Self {

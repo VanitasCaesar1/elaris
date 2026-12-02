@@ -92,7 +92,9 @@ pub enum ToastStackState {
 
 impl ToastStackState {
     /// The toasts lay out one above the other.
-    pub fn expanded(self) -> bool { self != ToastStackState::Collapsed }
+    pub fn expanded(self) -> bool {
+        self != ToastStackState::Collapsed
+    }
 }
 
 pub enum ToastEvent<O> {
@@ -146,19 +148,35 @@ pub struct ToastPlacement {
 }
 
 impl<O> Default for ToastStack<O> {
-    fn default() -> Self { Self { issued: 0, entries: Vec::new(), stack: ToastStackState::Collapsed, page: ToastPage::Shown } }
+    fn default() -> Self {
+        Self { issued: 0, entries: Vec::new(), stack: ToastStackState::Collapsed, page: ToastPage::Shown }
+    }
 }
 
 impl<O> ToastStack<O> {
     /// Oldest first; the last is in front.
-    pub fn entries(&self) -> &[ToastEntry<O>] { &self.entries }
-    pub fn entries_mut(&mut self) -> &mut [ToastEntry<O>] { &mut self.entries }
+    pub fn entries(&self) -> &[ToastEntry<O>] {
+        &self.entries
+    }
+    pub fn entries_mut(&mut self) -> &mut [ToastEntry<O>] {
+        &mut self.entries
+    }
     /// The toast in front.
-    pub fn front(&self) -> Option<&ToastEntry<O>> { self.entries.last() }
-    pub fn stack(&self) -> ToastStackState { self.stack }
+    pub fn front(&self) -> Option<&ToastEntry<O>> {
+        self.entries.last()
+    }
+    pub fn stack(&self) -> ToastStackState {
+        self.stack
+    }
     /// The timer that comes due first.
     pub fn next_due(&self) -> Option<f64> {
-        self.entries.iter().filter_map(|e| match e.timer { ToastTimer::Running { due } => Some(due), _ => None }).reduce(f64::min)
+        self.entries
+            .iter()
+            .filter_map(|e| match e.timer {
+                ToastTimer::Running { due } => Some(due),
+                _ => None,
+            })
+            .reduce(f64::min)
     }
 
     /// Where toast `id` sits, given each toast's own height by id (`height`).
@@ -181,10 +199,14 @@ impl<O> ToastStack<O> {
     }
 
     /// Whether the window shows.
-    pub fn page(&self) -> ToastPage { self.page }
+    pub fn page(&self) -> ToastPage {
+        self.page
+    }
 
     /// No toast's time runs: the stack is expanded or held, or the window is hidden.
-    fn paused(&self) -> bool { self.stack.expanded() || self.page == ToastPage::Hidden }
+    fn paused(&self) -> bool {
+        self.stack.expanded() || self.page == ToastPage::Hidden
+    }
 
     pub fn step(&mut self, event: ToastEvent<O>) -> Effects<ToastEffect> {
         let (was, before) = (self.paused(), self.entries.len());
@@ -224,18 +246,24 @@ impl<O> ToastStack<O> {
                 (Effects::none(), now)
             }
             ToastEvent::Hotkey { now } => {
-                if self.stack == ToastStackState::Collapsed { self.stack = ToastStackState::Expanded; }
+                if self.stack == ToastStackState::Collapsed {
+                    self.stack = ToastStackState::Expanded;
+                }
                 (Effects::none(), now)
             }
             ToastEvent::Escape { now } => {
-                if self.stack == ToastStackState::Expanded { self.stack = ToastStackState::Collapsed; }
+                if self.stack == ToastStackState::Expanded {
+                    self.stack = ToastStackState::Collapsed;
+                }
                 (Effects::none(), now)
             }
             ToastEvent::Tick { now } => {
                 let mut closed = Effects::none();
                 self.entries.retain(|e| {
                     let due = matches!(e.timer, ToastTimer::Running { due } if now + 1e-3 >= due);
-                    if due { closed.push(ToastEffect::Closed(e.id)); }
+                    if due {
+                        closed.push(ToastEffect::Closed(e.id));
+                    }
                     !due
                 });
                 (closed, now)
@@ -251,7 +279,9 @@ impl<O> ToastStack<O> {
             self.stack = ToastStackState::Collapsed;
         }
         self.retime(was, now);
-        if let Some(due) = self.next_due() { effects.push(ToastEffect::WakeAt(due)); }
+        if let Some(due) = self.next_due() {
+            effects.push(ToastEffect::WakeAt(due));
+        }
         effects
     }
 
@@ -278,12 +308,16 @@ impl<O> ToastStack<O> {
         match (was, self.paused()) {
             (false, true) => {
                 for e in &mut self.entries {
-                    if let ToastTimer::Running { due } = e.timer { e.timer = ToastTimer::Paused { left: (due - now).max(0.0) }; }
+                    if let ToastTimer::Running { due } = e.timer {
+                        e.timer = ToastTimer::Paused { left: (due - now).max(0.0) };
+                    }
                 }
             }
             (true, false) => {
                 for e in &mut self.entries {
-                    if let ToastTimer::Paused { left } = e.timer { e.timer = ToastTimer::Running { due: now + left }; }
+                    if let ToastTimer::Paused { left } = e.timer {
+                        e.timer = ToastTimer::Running { due: now + left };
+                    }
                 }
             }
             _ => {}

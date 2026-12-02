@@ -155,10 +155,7 @@ impl MonthGrid {
 
     /// Returns whether `date` appears anywhere in this 6 x 7 grid.
     pub fn contains(&self, date: DateValue) -> bool {
-        self.weeks
-            .iter()
-            .flatten()
-            .any(|cell| cell.is_some_and(|day| day.date == date))
+        self.weeks.iter().flatten().any(|cell| cell.is_some_and(|day| day.date == date))
     }
 }
 
@@ -219,37 +216,33 @@ impl DateConstraints {
 
     pub(crate) fn clamp(&self, date: DateValue) -> DateValue {
         let mut out = date;
-        if let Some(lo) = self.min && out < lo {
+        if let Some(lo) = self.min
+            && out < lo
+        {
             out = lo;
         }
-        if let Some(hi) = self.max && out > hi {
+        if let Some(hi) = self.max
+            && out > hi
+        {
             out = hi;
         }
         out
     }
 
     pub(crate) fn can_go_prev_month(&self, month: CalendarMonth) -> bool {
-        month
-            .add_months(-1)
-            .is_some_and(|prev| self.min.is_none_or(|lo| prev.last_day() >= lo))
+        month.add_months(-1).is_some_and(|prev| self.min.is_none_or(|lo| prev.last_day() >= lo))
     }
 
     pub(crate) fn can_go_next_month(&self, month: CalendarMonth) -> bool {
-        month
-            .add_months(1)
-            .is_some_and(|next| self.max.is_none_or(|hi| next.first_day() <= hi))
+        month.add_months(1).is_some_and(|next| self.max.is_none_or(|hi| next.first_day() <= hi))
     }
 
     pub(crate) fn can_go_prev_year(&self, month: CalendarMonth) -> bool {
-        month
-            .add_years(-1)
-            .is_some_and(|prev| self.min.is_none_or(|lo| prev.last_day() >= lo))
+        month.add_years(-1).is_some_and(|prev| self.min.is_none_or(|lo| prev.last_day() >= lo))
     }
 
     pub(crate) fn can_go_next_year(&self, month: CalendarMonth) -> bool {
-        month
-            .add_years(1)
-            .is_some_and(|next| self.max.is_none_or(|hi| next.first_day() <= hi))
+        month.add_years(1).is_some_and(|next| self.max.is_none_or(|hi| next.first_day() <= hi))
     }
 }
 

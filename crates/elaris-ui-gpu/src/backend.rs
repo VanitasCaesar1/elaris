@@ -27,7 +27,8 @@ const METAL: u8 = 2;
 static CHOSEN: AtomicU8 = AtomicU8::new(UNSET);
 
 /// The backend an app that chooses none draws with: the native one on macOS with the feature.
-const DEFAULT: GpuBackend = if cfg!(all(target_os = "macos", feature = "metal-backend")) { GpuBackend::Metal } else { GpuBackend::Wgpu };
+const DEFAULT: GpuBackend =
+    if cfg!(all(target_os = "macos", feature = "metal-backend")) { GpuBackend::Metal } else { GpuBackend::Wgpu };
 
 /// Makes GPUs from now on with `backend`, process-wide. Returns `true` when the active backend
 /// changed, so a caller with a prewarm running on the old backend can start it over.
@@ -40,7 +41,13 @@ pub fn choose(backend: GpuBackend) -> bool {
     #[cfg(all(target_vendor = "apple", feature = "metal-backend"))]
     {
         let before = current();
-        CHOSEN.store(match backend { GpuBackend::Wgpu => WGPU, GpuBackend::Metal => METAL }, Ordering::Relaxed);
+        CHOSEN.store(
+            match backend {
+                GpuBackend::Wgpu => WGPU,
+                GpuBackend::Metal => METAL,
+            },
+            Ordering::Relaxed,
+        );
         current() != before
     }
     #[cfg(not(all(target_vendor = "apple", feature = "metal-backend")))]
@@ -95,9 +102,15 @@ pub fn current() -> GpuBackend {
     let unavailable = UNAVAILABLE.get().is_some();
     let backend = gate(requested, os_major(), unavailable);
     #[cfg(all(target_vendor = "apple", feature = "metal-backend"))]
-    if backend == GpuBackend::Wgpu && requested == GpuBackend::Metal && !unavailable && !defaulted(env().as_deref(), chosen()) {
+    if backend == GpuBackend::Wgpu
+        && requested == GpuBackend::Metal
+        && !unavailable
+        && !defaulted(env().as_deref(), chosen())
+    {
         static SAID: std::sync::Once = std::sync::Once::new();
-        SAID.call_once(|| eprintln!("rune: Rune's Metal backend needs macOS {MACOS_FLOOR} or iOS {IOS_FLOOR}; drawing with wgpu"));
+        SAID.call_once(|| {
+            eprintln!("rune: Rune's Metal backend needs macOS {MACOS_FLOOR} or iOS {IOS_FLOOR}; drawing with wgpu")
+        });
     }
     backend
 }
@@ -130,14 +143,26 @@ fn os_major() -> Option<u32> {
         let mut len = buf.len();
         // SAFETY: sysctlbyname writes at most `len` bytes into `buf` and the length it wrote into `len`.
         #[allow(unsafe_code)]
-        let ok = unsafe { libc::sysctlbyname(c"kern.osproductversion".as_ptr(), buf.as_mut_ptr().cast(), &mut len, std::ptr::null_mut(), 0) } == 0;
-        if !ok { return None; }
+        let ok = unsafe {
+            libc::sysctlbyname(
+                c"kern.osproductversion".as_ptr(),
+                buf.as_mut_ptr().cast(),
+                &mut len,
+                std::ptr::null_mut(),
+                0,
+            )
+        } == 0;
+        if !ok {
+            return None;
+        }
         String::from_utf8_lossy(&buf[..len.saturating_sub(1)]).split('.').next()?.trim().parse().ok()
     })
 }
 
 #[cfg(not(all(target_vendor = "apple", feature = "metal-backend")))]
-fn os_major() -> Option<u32> { None }
+fn os_major() -> Option<u32> {
+    None
+}
 
 /// What `RUNE_GPU_LOG` calls the backend `adapter` is on.
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
@@ -192,7 +217,9 @@ pub fn wgpu_for(wanted: wgpu::Features) -> bool {
         if !missing.is_empty() && DEFAULT == GpuBackend::Metal && defaulted(env().as_deref(), chosen()) {
             *MISSING.lock().unwrap_or_else(|e| e.into_inner()) = missing;
             static SAID: std::sync::Once = std::sync::Once::new();
-            SAID.call_once(|| eprintln!("rune: the compositor wants {missing}, which Rune's Metal backend lacks; drawing with wgpu"));
+            SAID.call_once(|| {
+                eprintln!("rune: the compositor wants {missing}, which Rune's Metal backend lacks; drawing with wgpu")
+            });
             return true;
         }
     }

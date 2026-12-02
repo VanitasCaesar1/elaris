@@ -119,12 +119,7 @@ pub struct Candidate {
 }
 
 impl Candidate {
-    pub fn from_info(
-        index: usize,
-        info: &wgpu::AdapterInfo,
-        surface_supported: bool,
-        translucent: bool,
-    ) -> Self {
+    pub fn from_info(index: usize, info: &wgpu::AdapterInfo, surface_supported: bool, translucent: bool) -> Self {
         Self {
             index,
             name: info.name.clone(),
@@ -172,9 +167,7 @@ pub fn order_fallbacks(
 ) -> Vec<usize> {
     let mut usable: Vec<&Candidate> = candidates
         .iter()
-        .filter(|candidate| {
-            candidate.surface_supported && !tried.iter().any(|seen| seen.same_adapter(candidate))
-        })
+        .filter(|candidate| candidate.surface_supported && !tried.iter().any(|seen| seen.same_adapter(candidate)))
         .collect();
     usable.sort_by_key(|candidate| {
         let is_cpu = candidate.device_type == wgpu::DeviceType::Cpu;
@@ -182,20 +175,10 @@ pub fn order_fallbacks(
         let display_rank = if is_cpu {
             usize::MAX
         } else {
-            displays
-                .iter()
-                .position(|ids| *ids == (candidate.vendor, candidate.device))
-                .unwrap_or(usize::MAX)
+            displays.iter().position(|ids| *ids == (candidate.vendor, candidate.device)).unwrap_or(usize::MAX)
         };
         let lacks_translucent = want_translucent && !candidate.translucent;
-        (
-            is_cpu,
-            not_compositor,
-            display_rank,
-            lacks_translucent,
-            power_rank(candidate.device_type),
-            candidate.index,
-        )
+        (is_cpu, not_compositor, display_rank, lacks_translucent, power_rank(candidate.device_type), candidate.index)
     });
     usable.into_iter().map(|candidate| candidate.index).collect()
 }
@@ -230,9 +213,7 @@ impl State {
     /// The first adapter's failure message once the chain has moved into fallbacks.
     pub fn first_error(&self) -> Option<&str> {
         match self {
-            Self::NeedFallbacks { first_error } | Self::Trying { first_error, .. } => {
-                Some(first_error)
-            }
+            Self::NeedFallbacks { first_error } | Self::Trying { first_error, .. } => Some(first_error),
             Self::First { .. } | Self::Done | Self::Exhausted { .. } => None,
         }
     }
@@ -356,14 +337,8 @@ pub enum GpuMode {
 /// - `GivenUp`: the fallback stack is exhausted (or pinned/unavailable).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LossState {
-    Clean {
-        mode: GpuMode,
-    },
-    Counting {
-        mode: GpuMode,
-        losses: u8,
-        last_loss: Instant,
-    },
+    Clean { mode: GpuMode },
+    Counting { mode: GpuMode, losses: u8, last_loss: Instant },
     GivenUp,
 }
 
@@ -431,17 +406,11 @@ impl LossState {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LossEvent {
     /// The window needs a replacement device/surface at `now` under `policy`.
-    Replace {
-        now: Instant,
-        policy: Policy,
-        software_available: bool,
-    },
+    Replace { now: Instant, policy: Policy, software_available: bool },
     /// The replacement attempt itself failed at `now`. When the chain just entered
     /// `Clean { mode: Software }`, counts that failed switch as the first software loss so it
     /// does not grant a free extra try.
-    ReplaceFailed {
-        now: Instant,
-    },
+    ReplaceFailed { now: Instant },
     /// The window is now drawing on a software adapter (`DeviceType::Cpu`), e.g. after an
     /// initial or `SurfaceRefused` fallback landed on software.
     OnSoftware,
@@ -454,10 +423,7 @@ pub enum LossEvent {
 pub enum LossEffect {
     /// Recreate the device and surface in `mode`; `switched_to_software` is true on the single
     /// transition from `Hardware` to `Software` so the caller logs it once.
-    Replace {
-        mode: GpuMode,
-        switched_to_software: bool,
-    },
+    Replace { mode: GpuMode, switched_to_software: bool },
     /// The fallback stack is exhausted (or pinned/unavailable): give the window up.
     GiveUp,
 }
@@ -479,10 +445,7 @@ pub fn step_loss(state: &mut LossState, event: LossEvent) -> Effects<LossEffect>
                 && decide(policy, Failure::RepeatedDeviceLost) == Decision::MoveOn
             {
                 *state = LossState::Clean { mode: GpuMode::Software };
-                Effects::one(LossEffect::Replace {
-                    mode: GpuMode::Software,
-                    switched_to_software: true,
-                })
+                Effects::one(LossEffect::Replace { mode: GpuMode::Software, switched_to_software: true })
             } else {
                 *state = LossState::GivenUp;
                 Effects::one(LossEffect::GiveUp)
@@ -493,8 +456,7 @@ pub fn step_loss(state: &mut LossState, event: LossEvent) -> Effects<LossEffect>
             Effects::none()
         }
         (
-            LossState::Clean { mode: GpuMode::Hardware }
-            | LossState::Counting { mode: GpuMode::Hardware, .. },
+            LossState::Clean { mode: GpuMode::Hardware } | LossState::Counting { mode: GpuMode::Hardware, .. },
             LossEvent::OnSoftware,
         ) => {
             *state = LossState::Clean { mode: GpuMode::Software };

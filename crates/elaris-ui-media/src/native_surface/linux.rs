@@ -44,9 +44,7 @@ fn vk_access(access: AccessMask) -> ash::vk::AccessFlags {
         AccessMask::None => ash::vk::AccessFlags::empty(),
         AccessMask::TransferRead => ash::vk::AccessFlags::TRANSFER_READ,
         AccessMask::MemoryWrite => ash::vk::AccessFlags::MEMORY_WRITE,
-        AccessMask::MemoryReadWrite => {
-            ash::vk::AccessFlags::MEMORY_READ | ash::vk::AccessFlags::MEMORY_WRITE
-        }
+        AccessMask::MemoryReadWrite => ash::vk::AccessFlags::MEMORY_READ | ash::vk::AccessFlags::MEMORY_WRITE,
     }
 }
 
@@ -168,10 +166,7 @@ impl Dmabuf {
     pub fn new(buffer: Arc<DmabufBuffer>) -> Self {
         Self {
             buffer,
-            state: Arc::new(DmabufState {
-                release: Mutex::new(Release::Unasked),
-                copies: Mutex::new(Vec::new()),
-            }),
+            state: Arc::new(DmabufState { release: Mutex::new(Release::Unasked), copies: Mutex::new(Vec::new()) }),
         }
     }
 
@@ -226,7 +221,10 @@ pub fn import_target() -> Option<ImportTarget> {
 
 /// Remembers `device`'s GPU for [`import_target`].
 pub(crate) fn note_device(device: &wgpu::Device) {
-    let target = device.features().contains(wgpu::Features::VULKAN_EXTERNAL_MEMORY_DMA_BUF).then(|| ImportTarget { render_node: render_node(device) });
+    let target = device
+        .features()
+        .contains(wgpu::Features::VULKAN_EXTERNAL_MEMORY_DMA_BUF)
+        .then(|| ImportTarget { render_node: render_node(device) });
     *crate::lock::lock(&TARGET) = target;
 }
 
@@ -342,11 +340,8 @@ impl Importer {
         }
         let (queue_family_index, external_queue_family) = {
             // SAFETY: only queries immutable Vulkan queue-family and enabled-extension metadata.
-            let hal = unsafe { device.as_hal::<Vulkan>() }
-                .ok_or("dmabufs need wgpu's Vulkan backend")?;
-            let has_foreign = hal
-                .enabled_device_extensions()
-                .contains(&ash::ext::queue_family_foreign::NAME);
+            let hal = unsafe { device.as_hal::<Vulkan>() }.ok_or("dmabufs need wgpu's Vulkan backend")?;
+            let has_foreign = hal.enabled_device_extensions().contains(&ash::ext::queue_family_foreign::NAME);
             (hal.queue_family_index(), ExternalQueueFamily::from_extension_support(has_foreign))
         };
         let reads = ReadWorker::spawn_device("rune-dmabuf-read", device.clone(), READ_TIMEOUT)
@@ -405,15 +400,12 @@ impl Importer {
                 .src_access_mask(vk_access(m.src_access))
                 .dst_access_mask(vk_access(m.dst_access))
         });
-        let memory_barriers: &[vk::MemoryBarrier<'_>] =
-            memory_barrier.as_ref().map_or(&[], std::slice::from_ref);
+        let memory_barriers: &[vk::MemoryBarrier<'_>] = memory_barrier.as_ref().map_or(&[], std::slice::from_ref);
         let label = match phase {
             TransferPhase::Acquire => "dmabuf acquire barrier",
             TransferPhase::Release => "dmabuf release barrier",
         };
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(label) });
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(label) });
         // SAFETY: borrows the raw Vulkan device only to record `vkCmdPipelineBarrier`.
         let hal_device = unsafe { self.device.as_hal::<Vulkan>() }?;
         let image_barriers = &self.image_barriers;
@@ -498,8 +490,16 @@ impl Importer {
 
     /// Rune's copy of `frame` on this device, made the first time; the producer hears once the
     /// GPU has finished it. Returns the textures and whether they belong to this importer's pool.
-    fn import(&mut self, queue: &wgpu::Queue, surface: usize, frame: &Dmabuf, batch: bool) -> Result<([wgpu::Texture; 2], bool), String> {
-        if let Some((_, copy, lease)) = crate::lock::lock(&frame.state.copies).iter().find(|(d, _, _)| *d == self.device) {
+    fn import(
+        &mut self,
+        queue: &wgpu::Queue,
+        surface: usize,
+        frame: &Dmabuf,
+        batch: bool,
+    ) -> Result<([wgpu::Texture; 2], bool), String> {
+        if let Some((_, copy, lease)) =
+            crate::lock::lock(&frame.state.copies).iter().find(|(d, _, _)| *d == self.device)
+        {
             // Another window on the same device may have copied this frame into its own pool;
             // only mark it reusable when it belongs to this importer's pool so we never pin
             // another window's pooled texture inside this renderer's `Prepared::binds`.
@@ -588,7 +588,9 @@ impl Importer {
     #[allow(unsafe_code)]
     fn source(&mut self, buffer: &Arc<DmabufBuffer>) -> Result<wgpu::Texture, String> {
         self.opened.retain(|(live, _)| live.strong_count() > 0);
-        if let Some((_, texture)) = self.opened.iter().find(|(live, _)| std::ptr::eq(live.as_ptr(), Arc::as_ptr(buffer))) {
+        if let Some((_, texture)) =
+            self.opened.iter().find(|(live, _)| std::ptr::eq(live.as_ptr(), Arc::as_ptr(buffer)))
+        {
             return Ok(texture.clone());
         }
         let [width, height] = buffer.size;
@@ -612,8 +614,10 @@ impl Importer {
         // SAFETY: `fd` is a linear single-plane ARGB8888 dmabuf of `width` × `height` whose rows,
         // offset and length `DmabufBuffer::new` checked; the device has
         // `VULKAN_EXTERNAL_MEMORY_DMA_BUF` (`Importer::new`).
-        let raw = unsafe { hal.texture_from_dmabuf_fd(fd, &hal_desc, plane.modifier, u64::from(plane.stride), u64::from(plane.offset)) }
-            .map_err(|e| format!("import dmabuf: {e}"))?;
+        let raw = unsafe {
+            hal.texture_from_dmabuf_fd(fd, &hal_desc, plane.modifier, u64::from(plane.stride), u64::from(plane.offset))
+        }
+        .map_err(|e| format!("import dmabuf: {e}"))?;
         drop(hal);
         // Register as `COPY_SRC` (`VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL`) so wgpu's tracker emits
         // no `UNDEFINED -> TRANSFER_SRC_OPTIMAL` barrier of its own: `flush_batch` brackets every
@@ -623,7 +627,9 @@ impl Importer {
         // `flush_batch` acquires `raw` into `TRANSFER_SRC_OPTIMAL` before every wgpu copy.
         let texture = unsafe { self.device.create_texture_from_hal::<Vulkan>(raw, &desc, wgpu::TextureUses::COPY_SRC) };
         self.opened.push((Arc::downgrade(buffer), texture.clone()));
-        let bytes = |opened: &[(Weak<DmabufBuffer>, wgpu::Texture)]| opened.iter().filter_map(|(b, _)| b.upgrade()).map(|b| b.bytes()).sum::<u64>();
+        let bytes = |opened: &[(Weak<DmabufBuffer>, wgpu::Texture)]| {
+            opened.iter().filter_map(|(b, _)| b.upgrade()).map(|b| b.bytes()).sum::<u64>()
+        };
         while self.opened.len() > OPENED || (self.opened.len() > 1 && bytes(&self.opened) > OPENED_BYTES) {
             self.opened.remove(0);
         }
@@ -654,7 +660,10 @@ impl WaylandSurface {
     /// `surface` is a live `wl_surface` proxy on the connection of the windows that draw the
     /// surface, and stays live for as long as `keep` does.
     #[allow(unsafe_code)]
-    pub unsafe fn new(surface: std::ptr::NonNull<std::ffi::c_void>, keep: Arc<dyn std::any::Any + Send + Sync>) -> Self {
+    pub unsafe fn new(
+        surface: std::ptr::NonNull<std::ffi::c_void>,
+        keep: Arc<dyn std::any::Any + Send + Sync>,
+    ) -> Self {
         Self { surface, _keep: keep, resized: None, backdrop: None }
     }
 
@@ -716,7 +725,13 @@ impl NativeSurface {
         if shown {
             // The surface draws one opaque texel over its whole place, which the window punches
             // out: the subsurface shows the content.
-            let opaque = ByteFrame { width: 1, height: 1, format: Format::Bgra, color: ColorInfo::default(), planes: [vec![0, 0, 0, 255], Vec::new()] };
+            let opaque = ByteFrame {
+                width: 1,
+                height: 1,
+                format: Format::Bgra,
+                color: ColorInfo::default(),
+                planes: [vec![0, 0, 0, 255], Vec::new()],
+            };
             self.push_bytes(opaque, 0).expect("a 1x1 BGRA frame is valid");
         }
     }

@@ -280,10 +280,8 @@ impl QueueState {
     }
 }
 
-static WORKER: (Mutex<QueueState>, Condvar) = (
-    Mutex::new(QueueState { cmds: VecDeque::new(), running: false }),
-    Condvar::new(),
-);
+static WORKER: (Mutex<QueueState>, Condvar) =
+    (Mutex::new(QueueState { cmds: VecDeque::new(), running: false }), Condvar::new());
 
 #[cfg(test)]
 pub(super) fn test_running_queue(cmds: Vec<WorkerCmd>) -> Mutex<QueueState> {
@@ -296,9 +294,7 @@ fn has_queued_decode(cmds: &VecDeque<WorkerCmd>) -> bool {
 
 /// Enqueues a decode turn for `stream` at `generation`, lazily spawning `rune-anim` if idle.
 pub(super) fn enqueue(stream: Arc<StreamMotion>, generation: u64) {
-    enqueue_with(stream, generation, || {
-        std::thread::Builder::new().name("rune-anim".into()).spawn(worker_loop)
-    });
+    enqueue_with(stream, generation, || std::thread::Builder::new().name("rune-anim".into()).spawn(worker_loop));
 }
 
 fn enqueue_with(
@@ -363,9 +359,7 @@ impl Drop for AnimWorkerGuard<'_> {
                 true
             }
         };
-        if respawn
-            && std::thread::Builder::new().name("rune-anim".into()).spawn(worker_loop).is_err()
-        {
+        if respawn && std::thread::Builder::new().name("rune-anim".into()).spawn(worker_loop).is_err() {
             let stale = stop_and_take(self.queue);
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(stale))).ok();
         }

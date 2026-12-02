@@ -1,6 +1,6 @@
-use super::{ErrorLog, Note, cached_instance, with_error_scopes_using};
 #[cfg(target_os = "windows")]
 use super::instance_is_current;
+use super::{ErrorLog, Note, cached_instance, with_error_scopes_using};
 
 /// An invalid pipeline set every frame logs once, not once a frame.
 #[test]
@@ -8,7 +8,9 @@ fn a_repeated_error_is_logged_once() {
     let mut log = ErrorLog::default();
     let error = "[Invalid RenderPipeline \"uber\"] is invalid due to a previous error.";
     assert_eq!(log.note(error), Note::First);
-    for _ in 0..300 { assert_eq!(log.note(error), Note::Quiet); }
+    for _ in 0..300 {
+        assert_eq!(log.note(error), Note::Quiet);
+    }
 }
 
 /// Different errors are each logged, up to a limit, then one line says the rest are muted.
@@ -16,7 +18,10 @@ fn a_repeated_error_is_logged_once() {
 fn different_errors_are_logged_until_the_limit() {
     let mut log = ErrorLog::default();
     let notes: Vec<Note> = (0..8).map(|n| log.note(&format!("error {n}"))).collect();
-    assert_eq!(notes, [Note::First, Note::New, Note::New, Note::New, Note::Mute, Note::Quiet, Note::Quiet, Note::Quiet]);
+    assert_eq!(
+        notes,
+        [Note::First, Note::New, Note::New, Note::New, Note::Mute, Note::Quiet, Note::Quiet, Note::Quiet]
+    );
     assert_eq!(log.note("error 0"), Note::Quiet);
 }
 
@@ -46,14 +51,8 @@ fn error_scopes_are_pushed_and_popped_in_strict_reverse_order_without_short_circ
             "ran"
         },
         |guard| {
-            let (top_id, filter) = stack
-                .borrow_mut()
-                .pop()
-                .expect("pop_error_scope called on empty stack");
-            assert_eq!(
-                top_id, guard,
-                "Mismatched pop_error_scope call: error scopes must be popped in reverse order"
-            );
+            let (top_id, filter) = stack.borrow_mut().pop().expect("pop_error_scope called on empty stack");
+            assert_eq!(top_id, guard, "Mismatched pop_error_scope call: error scopes must be popped in reverse order");
             popped.borrow_mut().push(filter);
             // Return Some for every scope to prove popping never short-circuits.
             Some(filter)
@@ -64,19 +63,11 @@ fn error_scopes_are_pushed_and_popped_in_strict_reverse_order_without_short_circ
     assert!(stack.borrow().is_empty(), "every pushed scope must be popped");
     assert_eq!(
         *pushed.borrow(),
-        [
-            wgpu::ErrorFilter::Validation,
-            wgpu::ErrorFilter::OutOfMemory,
-            wgpu::ErrorFilter::Internal,
-        ]
+        [wgpu::ErrorFilter::Validation, wgpu::ErrorFilter::OutOfMemory, wgpu::ErrorFilter::Internal,]
     );
     assert_eq!(
         *popped.borrow(),
-        [
-            wgpu::ErrorFilter::Internal,
-            wgpu::ErrorFilter::OutOfMemory,
-            wgpu::ErrorFilter::Validation,
-        ]
+        [wgpu::ErrorFilter::Internal, wgpu::ErrorFilter::OutOfMemory, wgpu::ErrorFilter::Validation,]
     );
     assert_eq!(errors.internal, Some(wgpu::ErrorFilter::Internal));
     assert_eq!(errors.memory, Some(wgpu::ErrorFilter::OutOfMemory));
@@ -129,8 +120,5 @@ fn dxgi_instance_is_current_reports_true_for_fresh_dx12_instance() {
     let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
     desc.backends = wgpu::Backends::DX12;
     let instance = wgpu::Instance::new(desc);
-    assert!(
-        instance_is_current(&instance),
-        "a freshly created DX12 instance must have a current DXGI factory"
-    );
+    assert!(instance_is_current(&instance), "a freshly created DX12 instance must have a current DXGI factory");
 }

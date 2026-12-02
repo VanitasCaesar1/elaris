@@ -55,13 +55,7 @@ impl TextSystem {
     /// non-evicted pages, so a loop-only step can update it in place without allocating or
     /// evicting a glyph page.
     #[doc(hidden)]
-    pub fn icon_anim_slots_ready(
-        &self,
-        icon: &'static Icon,
-        sized: (u32, f32),
-        facing: Facing,
-        scope_id: u64,
-    ) -> bool {
+    pub fn icon_anim_slots_ready(&self, icon: &'static Icon, sized: (u32, f32), facing: Facing, scope_id: u64) -> bool {
         self.icon_anim_slots_ready_scaled(icon, sized, facing, 1.0, scope_id)
     }
 
@@ -107,7 +101,16 @@ impl TextSystem {
         scope_id: u64,
     ) -> bool {
         let icon = icon::swapped(icon);
-        self.animated_icons.slots_ready(&self.atlas, icon as *const Icon as usize, sized, facing, stroke_scale, rate, playback, scope_id)
+        self.animated_icons.slots_ready(
+            &self.atlas,
+            icon as *const Icon as usize,
+            sized,
+            facing,
+            stroke_scale,
+            rate,
+            playback,
+            scope_id,
+        )
     }
 
     /// Evaluates monochrome animated `icon` into a double-buffered glyph-atlas tile, flipping
@@ -124,7 +127,17 @@ impl TextSystem {
         mount_t: f64,
         scope_id: u64,
     ) -> Option<AnimatedQuad> {
-        self.animated_icon_quad_with_rate(icon, sized, origin, facing, 1.0, AnimRate::ICON_DEFAULT, t, mount_t, scope_id)
+        self.animated_icon_quad_with_rate(
+            icon,
+            sized,
+            origin,
+            facing,
+            1.0,
+            AnimRate::ICON_DEFAULT,
+            t,
+            mount_t,
+            scope_id,
+        )
     }
 
     /// [`Self::animated_icon_quad`] with an explicit `stroke_scale` (`El::icon_stroke_scale`).
@@ -141,7 +154,17 @@ impl TextSystem {
         mount_t: f64,
         scope_id: u64,
     ) -> Option<AnimatedQuad> {
-        self.animated_icon_quad_with_rate(icon, sized, origin, facing, stroke_scale, AnimRate::ICON_DEFAULT, t, mount_t, scope_id)
+        self.animated_icon_quad_with_rate(
+            icon,
+            sized,
+            origin,
+            facing,
+            stroke_scale,
+            AnimRate::ICON_DEFAULT,
+            t,
+            mount_t,
+            scope_id,
+        )
     }
 
     /// [`Self::animated_icon_quad_scaled`] with an explicit sampling [`AnimRate`].
@@ -160,7 +183,18 @@ impl TextSystem {
         scope_id: u64,
     ) -> Option<AnimatedQuad> {
         let icon = icon::swapped(icon);
-        self.animated_icons.frame_quad(&mut self.atlas, icon as *const Icon as usize, sized, origin, facing, stroke_scale, rate, t, mount_t, scope_id)
+        self.animated_icons.frame_quad(
+            &mut self.atlas,
+            icon as *const Icon as usize,
+            sized,
+            origin,
+            facing,
+            stroke_scale,
+            rate,
+            t,
+            mount_t,
+            scope_id,
+        )
     }
 
     /// [`Self::animated_icon_quad_with_rate`] with explicit [`PlaybackInput`].
@@ -180,7 +214,19 @@ impl TextSystem {
         scope_id: u64,
     ) -> Option<AnimatedQuad> {
         let icon = icon::swapped(icon);
-        self.animated_icons.frame_quad_controlled(&mut self.atlas, icon as *const Icon as usize, sized, origin, facing, stroke_scale, rate, t, mount_t, input, scope_id)
+        self.animated_icons.frame_quad_controlled(
+            &mut self.atlas,
+            icon as *const Icon as usize,
+            sized,
+            origin,
+            facing,
+            stroke_scale,
+            rate,
+            t,
+            mount_t,
+            input,
+            scope_id,
+        )
     }
 
     /// Loop-step variant of [`Self::animated_icon_quad`] that updates only pre-allocated slots in
@@ -197,7 +243,17 @@ impl TextSystem {
         mount_t: f64,
         scope_id: u64,
     ) -> Option<AnimatedQuad> {
-        self.animated_icon_quad_in_place_with_rate(icon, sized, origin, facing, 1.0, AnimRate::ICON_DEFAULT, t, mount_t, scope_id)
+        self.animated_icon_quad_in_place_with_rate(
+            icon,
+            sized,
+            origin,
+            facing,
+            1.0,
+            AnimRate::ICON_DEFAULT,
+            t,
+            mount_t,
+            scope_id,
+        )
     }
 
     /// [`Self::animated_icon_quad_in_place`] with an explicit `stroke_scale` (`El::icon_stroke_scale`).
@@ -214,7 +270,17 @@ impl TextSystem {
         mount_t: f64,
         scope_id: u64,
     ) -> Option<AnimatedQuad> {
-        self.animated_icon_quad_in_place_with_rate(icon, sized, origin, facing, stroke_scale, AnimRate::ICON_DEFAULT, t, mount_t, scope_id)
+        self.animated_icon_quad_in_place_with_rate(
+            icon,
+            sized,
+            origin,
+            facing,
+            stroke_scale,
+            AnimRate::ICON_DEFAULT,
+            t,
+            mount_t,
+            scope_id,
+        )
     }
 
     /// [`Self::animated_icon_quad_in_place_scaled`] with an explicit sampling [`AnimRate`].
@@ -233,7 +299,18 @@ impl TextSystem {
         scope_id: u64,
     ) -> Option<AnimatedQuad> {
         let icon = icon::swapped(icon);
-        self.animated_icons.frame_quad_in_place(self.atlas.in_place(), icon as *const Icon as usize, sized, origin, facing, stroke_scale, rate, t, mount_t, scope_id)
+        self.animated_icons.frame_quad_in_place(
+            self.atlas.in_place(),
+            icon as *const Icon as usize,
+            sized,
+            origin,
+            facing,
+            stroke_scale,
+            rate,
+            t,
+            mount_t,
+            scope_id,
+        )
     }
 
     /// [`Self::animated_icon_quad_in_place_with_rate`] with explicit [`PlaybackInput`].
@@ -253,7 +330,19 @@ impl TextSystem {
         scope_id: u64,
     ) -> Option<AnimatedQuad> {
         let icon = icon::swapped(icon);
-        self.animated_icons.frame_quad_in_place_controlled(self.atlas.in_place(), icon as *const Icon as usize, sized, origin, facing, stroke_scale, rate, t, mount_t, input, scope_id)
+        self.animated_icons.frame_quad_in_place_controlled(
+            self.atlas.in_place(),
+            icon as *const Icon as usize,
+            sized,
+            origin,
+            facing,
+            stroke_scale,
+            rate,
+            t,
+            mount_t,
+            input,
+            scope_id,
+        )
     }
 
     /// The atlas quad for `icon` at `px` device pixels square, top-left at `origin`.
@@ -263,7 +352,13 @@ impl TextSystem {
 
     /// [`Self::icon_quad`], drawn facing `facing` (`El::mirror_in_rtl` mirrors it).
     #[doc(hidden)]
-    pub fn icon_quad_facing(&mut self, icon: &'static Icon, px: u32, origin: [f32; 2], facing: Facing) -> Option<GlyphQuad> {
+    pub fn icon_quad_facing(
+        &mut self,
+        icon: &'static Icon,
+        px: u32,
+        origin: [f32; 2],
+        facing: Facing,
+    ) -> Option<GlyphQuad> {
         self.icon_quad_sized(icon, (px, px as f32), origin, facing)
     }
 
@@ -283,7 +378,13 @@ impl TextSystem {
     /// [`Self::icon_quad_facing`] for an icon `size` device pixels across on a `px` canvas, `px`
     /// the size rounded up: the drawing keeps its exact scale where the size isn't whole.
     #[doc(hidden)]
-    pub fn icon_quad_sized(&mut self, icon: &'static Icon, sized: (u32, f32), origin: [f32; 2], facing: Facing) -> Option<GlyphQuad> {
+    pub fn icon_quad_sized(
+        &mut self,
+        icon: &'static Icon,
+        sized: (u32, f32),
+        origin: [f32; 2],
+        facing: Facing,
+    ) -> Option<GlyphQuad> {
         self.icon_quad_sized_scaled(icon, sized, origin, facing, 1.0)
     }
 
@@ -315,7 +416,10 @@ impl TextSystem {
                 }
                 e
             }
-            None => match self.cached_icon(icon, px, key).unwrap_or_else(|| rasterize_icon(icon, (px, size), facing, stroke_scale, &mut self.atlas)) {
+            None => match self
+                .cached_icon(icon, px, key)
+                .unwrap_or_else(|| rasterize_icon(icon, (px, size), facing, stroke_scale, &mut self.atlas))
+            {
                 Rasterized::Placed(g) => {
                     self.atlas.icons.insert(key, Some(g));
                     Some(g)

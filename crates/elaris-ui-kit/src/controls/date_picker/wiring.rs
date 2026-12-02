@@ -6,13 +6,11 @@ use elaris_ui::{Direction, El, Key, KeyEvent, Tx};
 
 use super::calendar::day_key;
 use super::field_state::{DateFieldState, DateSpec};
+use crate::DateValue;
 use crate::controls::time_field::bind::{Bind, Erased, FocusFn, KeyFn, LensFn, ValueFn};
-use crate::controls::time_field::machine::{
-    DateSegment, EditEffect, EditEvent, date_segments, neighbor, step,
-};
+use crate::controls::time_field::machine::{DateSegment, EditEffect, EditEvent, date_segments, neighbor, step};
 use crate::controls::time_field::segment_ui::seg_key;
 use crate::controls::time_field::value::{MAX_YEAR, MIN_YEAR};
-use crate::DateValue;
 
 pub(super) struct DateWiring {
     pub(super) bind: Rc<dyn Bind>,
@@ -36,7 +34,9 @@ fn notify(
     on_change: &Option<ValueFn<DateValue>>,
     on_commit: &Option<ValueFn<DateValue>>,
 ) {
-    if let Some(v) = changed && let Some(cb) = on_change {
+    if let Some(v) = changed
+        && let Some(cb) = on_change
+    {
         cb(s, v, tx);
     }
     if let Some(cb) = on_commit {
@@ -88,13 +88,8 @@ impl DateWiring {
             )
             .role("group");
 
-        let (lens, on_change, on_commit, spec, read_only) = (
-            Rc::clone(&self.lens),
-            self.on_change.clone(),
-            self.on_commit.clone(),
-            self.spec.clone(),
-            self.read_only,
-        );
+        let (lens, on_change, on_commit, spec, read_only) =
+            (Rc::clone(&self.lens), self.on_change.clone(), self.on_commit.clone(), self.spec.clone(), self.read_only);
         self.bind.focus_within_change(
             e,
             Rc::new(move |s: &mut Erased, within: bool, tx: &mut Tx| {
@@ -137,7 +132,9 @@ impl DateWiring {
         e = self.bind.key(
             e,
             Rc::new(move |s: &mut Erased, ev: &KeyEvent, tx: &mut Tx| {
-                if let Some(hook) = &on_key && hook(s, ev, tx) {
+                if let Some(hook) = &on_key
+                    && hook(s, ev, tx)
+                {
                     return true;
                 }
                 handle_date_key(
@@ -159,12 +156,8 @@ impl DateWiring {
         );
 
         if !self.read_only {
-            let (lens, on_change, on_commit, spec) = (
-                Rc::clone(&self.lens),
-                self.on_change.clone(),
-                self.on_commit.clone(),
-                self.spec.clone(),
-            );
+            let (lens, on_change, on_commit, spec) =
+                (Rc::clone(&self.lens), self.on_change.clone(), self.on_commit.clone(), self.spec.clone());
             e = self.bind.step(
                 e,
                 Rc::new(move |s: &mut Erased, delta: i32, tx: &mut Tx| {
@@ -173,12 +166,8 @@ impl DateWiring {
                 }),
             );
 
-            let (lens, on_change, on_commit, spec) = (
-                Rc::clone(&self.lens),
-                self.on_change.clone(),
-                self.on_commit.clone(),
-                self.spec.clone(),
-            );
+            let (lens, on_change, on_commit, spec) =
+                (Rc::clone(&self.lens), self.on_change.clone(), self.on_commit.clone(), self.spec.clone());
             e = self.bind.step_limit(
                 e,
                 Rc::new(move |s: &mut Erased, to_max: bool, tx: &mut Tx| {
@@ -187,12 +176,8 @@ impl DateWiring {
                 }),
             );
 
-            let (lens, on_change, on_commit, spec) = (
-                Rc::clone(&self.lens),
-                self.on_change.clone(),
-                self.on_commit.clone(),
-                self.spec.clone(),
-            );
+            let (lens, on_change, on_commit, spec) =
+                (Rc::clone(&self.lens), self.on_change.clone(), self.on_commit.clone(), self.spec.clone());
             e = self.bind.set_value(
                 e,
                 Rc::new(move |s: &mut Erased, target: f64, tx: &mut Tx| {
@@ -283,7 +268,9 @@ fn handle_date_key(
             let _ = step(&mut st.phase, EditEvent::Settled(seg));
             st.clear_segment(seg, spec.allow_empty);
             let changed = st.sync_after_edit(spec);
-            if let Some(v) = changed && let Some(cb) = on_change {
+            if let Some(v) = changed
+                && let Some(cb) = on_change
+            {
                 cb(s, v, tx);
             }
             true
@@ -306,11 +293,8 @@ fn handle_date_key(
             if read_only {
                 return false;
             }
-            let Some(digit) = txt
-                .chars()
-                .next()
-                .filter(|c| txt.len() == 1 && c.is_ascii_digit())
-                .and_then(|c| c.to_digit(10))
+            let Some(digit) =
+                txt.chars().next().filter(|c| txt.len() == 1 && c.is_ascii_digit()).and_then(|c| c.to_digit(10))
             else {
                 return false;
             };
@@ -327,7 +311,9 @@ fn handle_date_key(
                 if let EditEffect::ApplyDigit { segment, value, advance } = eff {
                     lens(s).apply_segment_number(segment, value);
                     let changed = lens(s).sync_after_edit(spec);
-                    if let Some(v) = changed && let Some(cb) = on_change {
+                    if let Some(v) = changed
+                        && let Some(cb) = on_change
+                    {
                         cb(s, v, tx);
                     }
                     if advance && let Some(next) = neighbor(&segs, segment, 1) {

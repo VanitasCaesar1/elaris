@@ -7,8 +7,8 @@ use elaris_ui::{Direction, El, Key, KeyEvent, Tx};
 use super::DateTimeFieldState;
 use super::bind::{Bind, Erased, FocusFn, KeyFn, LensFn, ValueFn};
 use super::machine::{
-    DateSegment, DateTimeSegment, DateTimeSpec, EditEffect, EditEvent, TimeSegment,
-    date_segments, date_time_segments, neighbor, step,
+    DateSegment, DateTimeSegment, DateTimeSpec, EditEffect, EditEvent, TimeSegment, date_segments, date_time_segments,
+    neighbor, step,
 };
 use super::segment_ui::seg_key;
 use super::value::{DateTimeValue, HourCycle, MAX_YEAR, MIN_YEAR};
@@ -32,7 +32,9 @@ fn notify(
     on_change: &Option<ValueFn<DateTimeValue>>,
     on_commit: &Option<ValueFn<DateTimeValue>>,
 ) {
-    if let Some(v) = changed && let Some(cb) = on_change {
+    if let Some(v) = changed
+        && let Some(cb) = on_change
+    {
         cb(s, v, tx);
     }
     if let Some(cb) = on_commit {
@@ -44,25 +46,23 @@ impl DateTimeWiring {
         let first_seg = DateTimeSegment::Date(date_segments(self.spec.order)[0]);
         let first_key = seg_key(&self.prefix, first_seg.key_suffix());
         let (lens, prefix) = (Rc::clone(&self.lens), Rc::clone(&self.prefix));
-        e = self.bind.press(
-            e.hit(),
-            Rc::new(move |s: &mut Erased, tx: &mut Tx| {
-                let target = lens(s)
-                    .phase
-                    .active_segment()
-                    .map(|seg| seg_key(&prefix, seg.key_suffix()))
-                    .unwrap_or_else(|| first_key.clone());
-                tx.focus(target, false);
-            }),
-        ).role("group");
+        e = self
+            .bind
+            .press(
+                e.hit(),
+                Rc::new(move |s: &mut Erased, tx: &mut Tx| {
+                    let target = lens(s)
+                        .phase
+                        .active_segment()
+                        .map(|seg| seg_key(&prefix, seg.key_suffix()))
+                        .unwrap_or_else(|| first_key.clone());
+                    tx.focus(target, false);
+                }),
+            )
+            .role("group");
 
-        let (lens, on_change, on_commit, spec, read_only) = (
-            Rc::clone(&self.lens),
-            self.on_change.clone(),
-            self.on_commit.clone(),
-            self.spec,
-            self.read_only,
-        );
+        let (lens, on_change, on_commit, spec, read_only) =
+            (Rc::clone(&self.lens), self.on_change.clone(), self.on_commit.clone(), self.spec, self.read_only);
         self.bind.focus_within_change(
             e,
             Rc::new(move |s: &mut Erased, within: bool, tx: &mut Tx| {
@@ -90,8 +90,6 @@ impl DateTimeWiring {
             }),
         );
 
-
-
         let (lens, on_change, on_commit, on_key, spec, prefix, read_only) = (
             Rc::clone(&self.lens),
             self.on_change.clone(),
@@ -104,7 +102,9 @@ impl DateTimeWiring {
         e = self.bind.key(
             e,
             Rc::new(move |s: &mut Erased, ev: &KeyEvent, tx: &mut Tx| {
-                if let Some(hook) = &on_key && hook(s, ev, tx) {
+                if let Some(hook) = &on_key
+                    && hook(s, ev, tx)
+                {
                     return true;
                 }
                 handle_date_time_key(s, ev, tx, seg, &lens, &on_change, &on_commit, &spec, &prefix, read_only)
@@ -112,12 +112,8 @@ impl DateTimeWiring {
         );
 
         if !self.read_only {
-            let (lens, on_change, on_commit, spec) = (
-                Rc::clone(&self.lens),
-                self.on_change.clone(),
-                self.on_commit.clone(),
-                self.spec,
-            );
+            let (lens, on_change, on_commit, spec) =
+                (Rc::clone(&self.lens), self.on_change.clone(), self.on_commit.clone(), self.spec);
             e = self.bind.step(
                 e,
                 Rc::new(move |s: &mut Erased, delta: i32, tx: &mut Tx| {
@@ -126,12 +122,8 @@ impl DateTimeWiring {
                 }),
             );
 
-            let (lens, on_change, on_commit, spec) = (
-                Rc::clone(&self.lens),
-                self.on_change.clone(),
-                self.on_commit.clone(),
-                self.spec,
-            );
+            let (lens, on_change, on_commit, spec) =
+                (Rc::clone(&self.lens), self.on_change.clone(), self.on_commit.clone(), self.spec);
             e = self.bind.step_limit(
                 e,
                 Rc::new(move |s: &mut Erased, to_max: bool, tx: &mut Tx| {
@@ -141,12 +133,8 @@ impl DateTimeWiring {
             );
 
             if seg != DateTimeSegment::Time(TimeSegment::Period) {
-                let (lens, on_change, on_commit, spec) = (
-                    Rc::clone(&self.lens),
-                    self.on_change.clone(),
-                    self.on_commit.clone(),
-                    self.spec,
-                );
+                let (lens, on_change, on_commit, spec) =
+                    (Rc::clone(&self.lens), self.on_change.clone(), self.on_commit.clone(), self.spec);
                 e = self.bind.set_value(
                     e,
                     Rc::new(move |s: &mut Erased, target: f64, tx: &mut Tx| {
@@ -226,7 +214,9 @@ fn handle_date_time_key(
             let _ = step(&mut st.phase, EditEvent::Settled(seg));
             st.clear_segment(seg, spec);
             let changed = st.sync_after_edit(spec);
-            if let Some(v) = changed && let Some(cb) = on_change {
+            if let Some(v) = changed
+                && let Some(cb) = on_change
+            {
                 cb(s, v, tx);
             }
             true
@@ -240,7 +230,10 @@ fn handle_date_time_key(
             true
         }
         Key::Text(txt) => {
-            let is_sep = matches!((seg, txt.as_str()), (DateTimeSegment::Date(_), "-" | "/" | " ") | (DateTimeSegment::Time(_), ":"));
+            let is_sep = matches!(
+                (seg, txt.as_str()),
+                (DateTimeSegment::Date(_), "-" | "/" | " ") | (DateTimeSegment::Time(_), ":")
+            );
             if is_sep {
                 if let Some(next) = neighbor(&segs, seg, 1) {
                     tx.focus(seg_key(prefix, next.key_suffix()), true);
@@ -262,19 +255,25 @@ fn handle_date_time_key(
                     let st = lens(s);
                     let _ = step(&mut st.phase, EditEvent::Settled(seg));
                     st.time.set_period(pm);
-                    if spec.is_bounded() && let Some(dt) = st.assembled(spec) {
+                    if spec.is_bounded()
+                        && let Some(dt) = st.assembled(spec)
+                    {
                         let clamped = spec.clamp(dt);
                         st.sync_slots_from(clamped);
                     }
                     let changed = st.sync_after_edit(spec);
-                    if let Some(v) = changed && let Some(cb) = on_change {
+                    if let Some(v) = changed
+                        && let Some(cb) = on_change
+                    {
                         cb(s, v, tx);
                     }
                     return true;
                 }
                 return false;
             }
-            let Some(digit) = txt.chars().next().filter(|c| txt.len() == 1 && c.is_ascii_digit()).and_then(|c| c.to_digit(10)) else {
+            let Some(digit) =
+                txt.chars().next().filter(|c| txt.len() == 1 && c.is_ascii_digit()).and_then(|c| c.to_digit(10))
+            else {
                 return false;
             };
             let (max_digits, min, max, zero_to_max) = match seg {
@@ -288,15 +287,15 @@ fn handle_date_time_key(
                 DateTimeSegment::Time(TimeSegment::Minute | TimeSegment::Second) => (2, 0, 59, false),
                 DateTimeSegment::Time(TimeSegment::Period) => unreachable!(),
             };
-            let effects = step(
-                &mut lens(s).phase,
-                EditEvent::Digit { segment: seg, digit, max_digits, min, max, zero_to_max },
-            );
+            let effects =
+                step(&mut lens(s).phase, EditEvent::Digit { segment: seg, digit, max_digits, min, max, zero_to_max });
             for eff in effects {
                 if let EditEffect::ApplyDigit { segment, value, advance } = eff {
                     lens(s).apply_segment_number(segment, value, spec);
                     let changed = lens(s).sync_after_edit(spec);
-                    if let Some(v) = changed && let Some(cb) = on_change {
+                    if let Some(v) = changed
+                        && let Some(cb) = on_change
+                    {
                         cb(s, v, tx);
                     }
                     if advance && let Some(next) = neighbor(&segs, segment, 1) {

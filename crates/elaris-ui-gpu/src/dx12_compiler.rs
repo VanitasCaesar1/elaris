@@ -22,9 +22,7 @@ pub fn pick() -> wgpu::Dx12Compiler {
     #[cfg(target_os = "windows")]
     {
         static COMPILER: std::sync::OnceLock<wgpu::Dx12Compiler> = std::sync::OnceLock::new();
-        COMPILER
-            .get_or_init(|| from_exe(std::env::current_exe().ok().as_deref()))
-            .clone()
+        COMPILER.get_or_init(|| from_exe(std::env::current_exe().ok().as_deref())).clone()
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -61,9 +59,7 @@ pub fn from_exe_dir(exe_dir: &std::path::Path) -> wgpu::Dx12Compiler {
         return wgpu::Dx12Compiler::Fxc;
     }
     match candidate.to_str() {
-        Some(dxc_path) => wgpu::Dx12Compiler::DynamicDxc {
-            dxc_path: dxc_path.to_owned(),
-        },
+        Some(dxc_path) => wgpu::Dx12Compiler::DynamicDxc { dxc_path: dxc_path.to_owned() },
         None => wgpu::Dx12Compiler::Fxc,
     }
 }

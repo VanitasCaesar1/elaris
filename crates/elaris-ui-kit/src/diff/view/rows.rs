@@ -49,7 +49,14 @@ impl View {
         )
     }
 
-    pub(super) fn split<'a>(&self, st: &'a DiffState, i: usize, f: usize, old: Option<Cell<'a>>, new: Option<Cell<'a>>) -> El {
+    pub(super) fn split<'a>(
+        &self,
+        st: &'a DiffState,
+        i: usize,
+        f: usize,
+        old: Option<Cell<'a>>,
+        new: Option<Cell<'a>>,
+    ) -> El {
         let digits = st.digits(f);
         let single = st.single_column(f);
         let half = |side: Side, c: Option<Cell<'a>>| -> El {
@@ -72,7 +79,8 @@ impl View {
             }
             let copy = st.copy_side() == side;
             let number = n.unwrap_or_else(|| cell.source().1);
-            h = l.apply_hover_motion(h.fill(fill).hover(l.hover).hover_group())
+            h = l
+                .apply_hover_motion(h.fill(fill).hover(l.hover).hover_group())
                 .role("listitem")
                 .label(self.label(DiffLabel::Line { kind: cell.kind, number, text: cell.text }))
                 .child(self.bar(kind))
@@ -109,10 +117,27 @@ impl View {
     /// A line-number cell: pressing it selects the line, shift-pressing extends the selection
     /// to it, and dragging down the numbers selects the lines passed.
     #[allow(clippy::too_many_arguments)]
-    fn number(&self, st: &DiffState, i: usize, f: usize, n: Option<u32>, side: Side, kind: LineKind, selected: bool, digits: u32) -> El {
+    fn number(
+        &self,
+        st: &DiffState,
+        i: usize,
+        f: usize,
+        n: Option<u32>,
+        side: Side,
+        kind: LineKind,
+        selected: bool,
+        digits: u32,
+    ) -> El {
         let l = &self.look;
         let unified = st.mode() == DiffMode::Unified;
-        let mut c = row().w(l.number_w(digits)).min_h(l.line_h()).self_stretch().px(8.0).justify_end().items_start().a11y_hidden();
+        let mut c = row()
+            .w(l.number_w(digits))
+            .min_h(l.line_h())
+            .self_stretch()
+            .px(8.0)
+            .justify_end()
+            .items_start()
+            .a11y_hidden();
         if !unified {
             c = c.fill(l.gutter_fill(kind, selected));
         }
@@ -125,7 +150,8 @@ impl View {
             unified.then(|| st.row_line(st.rows[i], other).map(|n| LineRef::new(other, n))).flatten()
         });
         let Some(at) = at else { return c };
-        self.bind.bind_number_drag(c.cursor(Cursor::Pointer), GutterDrag { file: f, at, side, unified, row_at: i as u32 })
+        self.bind
+            .bind_number_drag(c.cursor(Cursor::Pointer), GutterDrag { file: f, at, side, unified, row_at: i as u32 })
     }
 
     /// The "+" that appears by the numbers of the hovered line.
@@ -153,11 +179,8 @@ impl View {
             (Side::New, _, Some(n)) => (Side::New, n),
             _ => c.source(),
         };
-        let syntax: Vec<(Range<usize>, Color)> = st
-            .highlights_for(f, src, n, c.text)
-            .into_iter()
-            .map(|(r, p)| (r, l.syntax.paint(p)))
-            .collect();
+        let syntax: Vec<(Range<usize>, Color)> =
+            st.highlights_for(f, src, n, c.text).into_iter().map(|(r, p)| (r, l.syntax.paint(p))).collect();
         let word = l.tints(c.kind).map(|t| t.word);
         let spans = layer(c.text.len(), &syntax, word.map_or(&[][..], |_| c.changes), word);
         let split_unwrapped = !st.wraps() && st.mode() == DiffMode::Split;
@@ -175,13 +198,14 @@ impl View {
         if split_unwrapped {
             box_el = box_el.items_start().clip_soft(0.0);
         }
-        let mut code = self.bind.bind_code_hover(
-            box_el.child(t),
-            side,
-            format!("{row_key}.{}", side as u8),
-        );
+        let mut code = self.bind.bind_code_hover(box_el.child(t), side, format!("{row_key}.{}", side as u8));
         if c.no_newline {
-            let mut eof = text(self.label(DiffLabel::NoNewlineAtEndOfFile)).font(l.small).color(l.muted).opacity(0.6).key("eof").pb(2.0);
+            let mut eof = text(self.label(DiffLabel::NoNewlineAtEndOfFile))
+                .font(l.small)
+                .color(l.muted)
+                .opacity(0.6)
+                .key("eof")
+                .pb(2.0);
             if split_unwrapped {
                 eof = eof.nowrap().live_offset(st.split_scroll_x());
             }

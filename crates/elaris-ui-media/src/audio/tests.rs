@@ -165,11 +165,7 @@ impl SinkDevice for FakeDevice {
 
     fn pace(&self) -> Duration {
         let s = self.state.0.lock().unwrap();
-        if s.write_permits == Some(0) {
-            Duration::from_millis(2)
-        } else {
-            Duration::ZERO
-        }
+        if s.write_permits == Some(0) { Duration::from_millis(2) } else { Duration::ZERO }
     }
 }
 
@@ -503,11 +499,7 @@ fn concurrent_push_and_position_reads_stay_monotonic_within_timeout() {
         let mut last_heard = 0u64;
         for _ in 0..120 {
             let pos = audio.position();
-            assert!(
-                pos.heard_frames() >= last_heard,
-                "heard_frames regressed: {} < {last_heard}",
-                pos.heard_frames()
-            );
+            assert!(pos.heard_frames() >= last_heard, "heard_frames regressed: {} < {last_heard}", pos.heard_frames());
             last_heard = pos.heard_frames();
             let _ = audio.take_events();
             std::thread::sleep(Duration::from_millis(1));
@@ -515,10 +507,8 @@ fn concurrent_push_and_position_reads_stay_monotonic_within_timeout() {
         producer.join().unwrap();
         tx.send(()).ok();
     });
-    rx.recv_timeout(Duration::from_secs(10))
-        .expect("concurrent push/position stress test timed out");
+    rx.recv_timeout(Duration::from_secs(10)).expect("concurrent push/position stress test timed out");
 }
-
 
 #[test]
 fn dropping_last_audio_output_inside_waker_exits_worker_without_self_join_panic() {

@@ -133,7 +133,7 @@ mod wasm {
         fn fetch_bytes(url: &str) -> js_sys::Promise;
     }
 
-    pub(in crate) const OFF_THREAD: bool = false;
+    pub(crate) const OFF_THREAD: bool = false;
 
     #[derive(Default)]
     struct State {
@@ -146,13 +146,13 @@ mod wasm {
         static STATE: RefCell<State> = RefCell::default();
     }
 
-    pub(in crate) fn set_tags(tags: Vec<String>) {
+    pub(crate) fn set_tags(tags: Vec<String>) {
         STATE.with_borrow_mut(|s| s.tags = tags);
     }
 
     /// Whether every dictionary checking text now is in; one not asked for yet is fetched, and the
     /// window asking (`wake`) is woken once it arrives.
-    pub(in crate) fn prepare(wake: Option<&Arc<elaris_ui_core::live::Wake>>) -> bool {
+    pub(crate) fn prepare(wake: Option<&Arc<elaris_ui_core::live::Wake>>) -> bool {
         let tags = crate::languages();
         let (ready, to_load) = STATE.with_borrow_mut(|s| s.store.prepare(&tags, wake));
         for tag in to_load {
@@ -196,25 +196,20 @@ mod wasm {
     fn with_ready<R>(f: impl FnOnce(&[&spellbook::Dictionary]) -> R) -> Option<R> {
         let active = crate::languages();
         STATE.with_borrow(|s| {
-            let ready: Vec<&spellbook::Dictionary> = s
-                .store
-                .active_ready(&active)
-                .into_iter()
-                .map(|d| &**d)
-                .collect();
+            let ready: Vec<&spellbook::Dictionary> = s.store.active_ready(&active).into_iter().map(|d| &**d).collect();
             (!ready.is_empty()).then(|| f(&ready))
         })
     }
 
-    pub(in crate) fn misspelled(text: &str) -> Vec<(usize, usize)> {
+    pub(crate) fn misspelled(text: &str) -> Vec<(usize, usize)> {
         with_ready(|dicts| crate::hunspell::misspelled(dicts, text)).unwrap_or_default()
     }
 
-    pub(in crate) fn suggest(word: &str) -> Vec<String> {
+    pub(crate) fn suggest(word: &str) -> Vec<String> {
         with_ready(|dicts| crate::hunspell::suggest(dicts, word)).unwrap_or_default()
     }
 
-    pub(in crate) fn learn(word: &str) {
+    pub(crate) fn learn(word: &str) {
         let active = crate::languages();
         STATE.with_borrow_mut(|s| {
             s.store.for_each_active_ready_mut(&active, |d| {
@@ -223,12 +218,12 @@ mod wasm {
         });
     }
 
-    pub(in crate) fn available() -> Vec<String> {
+    pub(crate) fn available() -> Vec<String> {
         STATE.with_borrow(|s| s.tags.clone())
     }
 
     /// The browser's preferred languages (`navigator.languages`).
-    pub(in crate) fn preferred() -> Vec<String> {
+    pub(crate) fn preferred() -> Vec<String> {
         let navigator = js_sys::Reflect::get(&js_sys::global(), &"navigator".into()).ok();
         let languages = navigator.and_then(|n| js_sys::Reflect::get(&n, &"languages".into()).ok());
         languages
@@ -237,13 +232,18 @@ mod wasm {
             .unwrap_or_default()
     }
 
-    pub(in crate) fn english_name(tag: &str) -> String { tag.to_owned() }
-    pub(in crate) fn name_in(_: &str, _: &str) -> Option<String> { None }
-    pub(in crate) fn sort_in<T>(_: &mut [(String, T)], _: &str) -> bool { false }
+    pub(crate) fn english_name(tag: &str) -> String {
+        tag.to_owned()
+    }
+    pub(crate) fn name_in(_: &str, _: &str) -> Option<String> {
+        None
+    }
+    pub(crate) fn sort_in<T>(_: &mut [(String, T)], _: &str) -> bool {
+        false
+    }
 }
 
 #[cfg(all(target_arch = "wasm32", feature = "hunspell"))]
 pub(super) use wasm::{
-    OFF_THREAD, available, english_name, learn, misspelled, name_in, preferred, prepare, set_tags,
-    sort_in, suggest,
+    OFF_THREAD, available, english_name, learn, misspelled, name_in, preferred, prepare, set_tags, sort_in, suggest,
 };

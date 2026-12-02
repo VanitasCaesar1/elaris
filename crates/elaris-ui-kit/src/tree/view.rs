@@ -2,7 +2,10 @@ use std::borrow::Cow;
 use std::f32::consts::FRAC_PI_2;
 use std::rc::Rc;
 
-use elaris_ui::{Color, El, GrowthSpec, Icon, Key, KeyEvent, PointerPress, ScrollSpec, Span, TextStyle, Tx, col, el, icon, rich, row, text};
+use elaris_ui::{
+    Color, El, GrowthSpec, Icon, Key, KeyEvent, PointerPress, ScrollSpec, Span, TextStyle, Tx, col, el, icon, rich,
+    row, text,
+};
 
 use crate::list_nav::allows_list_mods;
 use crate::{Checkbox, Kit, ScrollBarStyle};
@@ -133,8 +136,12 @@ impl TreeItem {
         // What the trailing counts and badge show, said in words; the glyphs and dot stay out.
         let mut said = Vec::new();
         if let Some((add, del)) = self.changes {
-            if add > 0 { said.push(format!("{add} added")); }
-            if del > 0 { said.push(format!("{del} removed")); }
+            if add > 0 {
+                said.push(format!("{add} added"));
+            }
+            if del > 0 {
+                said.push(format!("{del} removed"));
+            }
         }
         said.extend(self.badge.clone());
         e = e.description(said.join(", "));
@@ -145,7 +152,12 @@ impl TreeItem {
         if style.guides {
             for level in 0..r.depth {
                 let x = pad + level as f32 * style.indent + chevron_w * 0.5 - 0.5;
-                let mut guide = el().key(format!("guide{level}")).pin(Some(x), Some(0.0), None, Some(0.0)).w(1.0).fill(style.guide).a11y_hidden();
+                let mut guide = el()
+                    .key(format!("guide{level}"))
+                    .pin(Some(x), Some(0.0), None, Some(0.0))
+                    .w(1.0)
+                    .fill(style.guide)
+                    .a11y_hidden();
                 if let Some(o) = style.guides_hover {
                     guide = guide.group_opacity(0.0, o);
                 }
@@ -185,7 +197,15 @@ impl TreeItem {
             .highlight
             .as_deref()
             .and_then(|q| find_ci(&self.label, q))
-            .map(|(a, b)| vec![Span { color: Some(c.text_base), weight: Some(650.0), bg: Some(k.alpha(c.text_accent, 0.22)), bg_pad: 1.0, ..Span::new(a, b) }])
+            .map(|(a, b)| {
+                vec![Span {
+                    color: Some(c.text_base),
+                    weight: Some(650.0),
+                    bg: Some(k.alpha(c.text_accent, 0.22)),
+                    bg_pad: 1.0,
+                    ..Span::new(a, b)
+                }]
+            })
             .unwrap_or_default();
         let full = self.label.clone();
         let label = if spans.is_empty() { text(self.label) } else { rich(self.label, spans) };
@@ -238,7 +258,11 @@ fn find_ci(s: &str, q: &str) -> Option<(usize, usize)> {
     // ASCII folds byte for byte, so a search never has to lower a whole row: every mounted row
     // runs this on every build.
     if s.is_ascii() && q.is_ascii() {
-        return s.as_bytes().windows(q.len()).position(|w| w.eq_ignore_ascii_case(q.as_bytes())).map(|a| (a, a + q.len()));
+        return s
+            .as_bytes()
+            .windows(q.len())
+            .position(|w| w.eq_ignore_ascii_case(q.as_bytes()))
+            .map(|a| (a, a + q.len()));
     }
     let (sl, ql) = (s.to_lowercase(), q.to_lowercase());
     // Lowercasing can change byte lengths outside ASCII; only trust a same-length mapping.
@@ -359,7 +383,6 @@ impl TreeStyle {
     }
 }
 
-
 type RowFn<T> = Rc<dyn for<'a> Fn(&T, &TreeRow<'a>) -> TreeItem>;
 type IdFn<S> = Rc<dyn Fn(&mut S, &str, &mut Tx)>;
 type ToggleFn<S> = Rc<dyn Fn(&mut S, &str, bool, &mut Tx)>;
@@ -391,7 +414,8 @@ struct TreeHandlers<S, T> {
 
 impl<S: 'static, T: 'static> TreeBind for TreeHandlers<S, T> {
     fn bind_virtual_rows(&self, rows: El, count: usize, style: TreeStyle, kit: Rc<Kit>) -> El {
-        let (get_key, get, get_mut, label) = (self.get.clone(), self.get.clone(), self.get_mut.clone(), self.label.clone());
+        let (get_key, get, get_mut, label) =
+            (self.get.clone(), self.get.clone(), self.get_mut.clone(), self.label.clone());
         let (row_fn, sel, open, toggle, menu, checkboxes) = (
             self.row.clone(),
             self.on_select.clone(),
@@ -440,8 +464,12 @@ impl<S: 'static, T: 'static> TreeBind for TreeHandlers<S, T> {
             let (pick, sel, toggle, get_mut) = (id.clone(), sel.clone(), toggle.clone(), get_mut.clone());
             e = e.on_press_tx(move |s: &mut S, tx: &mut Tx| {
                 let toggled = get_mut(s).meta.click_row(&pick, openable, tx.mods());
-                if let Some(f) = &sel { f(s, &pick, tx); }
-                if let (Some(f), Some(open)) = (&toggle, toggled) { f(s, &pick, open, tx); }
+                if let Some(f) = &sel {
+                    f(s, &pick, tx);
+                }
+                if let (Some(f), Some(open)) = (&toggle, toggled) {
+                    f(s, &pick, open, tx);
+                }
             });
             if !openable && let Some(f) = open.clone() {
                 let target = id.clone();
@@ -471,12 +499,8 @@ impl<S: 'static, T: 'static> TreeBind for TreeHandlers<S, T> {
 
     fn bind_root_key(&self, root: El, rtl: bool) -> El {
         let (get_mut, label) = (self.get_mut.clone(), self.label.clone());
-        let (on_select, on_open, on_toggle, checkboxes) = (
-            self.on_select.clone(),
-            self.on_open.clone(),
-            self.on_toggle.clone(),
-            self.checkboxes.clone(),
-        );
+        let (on_select, on_open, on_toggle, checkboxes) =
+            (self.on_select.clone(), self.on_open.clone(), self.on_toggle.clone(), self.checkboxes.clone());
         root.on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
             if let Some((get_chk, set_chk)) = &checkboxes
                 && matches!(&ev.key, Key::Text(t) if t == " ")
@@ -508,12 +532,18 @@ impl<S: 'static, T: 'static> TreeBind for TreeHandlers<S, T> {
             match out {
                 TreeKey::Ignored => false,
                 TreeKey::Handled => {
-                    if let (Some(f), Some(id)) = (&on_select, moved) { f(s, &id, tx); }
-                    if let (Some(f), Some((id, open))) = (&on_toggle, toggled) { f(s, &id, open, tx); }
+                    if let (Some(f), Some(id)) = (&on_select, moved) {
+                        f(s, &id, tx);
+                    }
+                    if let (Some(f), Some((id, open))) = (&on_toggle, toggled) {
+                        f(s, &id, open, tx);
+                    }
                     true
                 }
                 TreeKey::Open(id) => {
-                    if let Some(f) = &on_open { f(s, &id, tx); }
+                    if let Some(f) = &on_open {
+                        f(s, &id, tx);
+                    }
                     true
                 }
             }
@@ -541,12 +571,7 @@ impl TreeCore {
     fn build(self, tree_key: String, count: usize, cursor: Option<String>, k: &Kit, bind: &dyn TreeBind) -> El {
         let style = self.style.unwrap_or_else(|| TreeStyle::from_kit(k));
         let kit = Rc::new(k.clone());
-        let rows = bind.bind_virtual_rows(
-            col().key("rows").w_full().growth(GrowthSpec::default()),
-            count,
-            style,
-            kit,
-        );
+        let rows = bind.bind_virtual_rows(col().key("rows").w_full().growth(GrowthSpec::default()), count, style, kit);
         let viewport = bind
             .bind_viewport_layout(
                 col().key("viewport").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }),
@@ -733,12 +758,21 @@ impl<S: 'static, T: 'static> Tree<S, T> {
         self.core.scroll_bar = TreeScrollBar::Styled(style);
         self
     }
-    pub fn style(mut self, s: TreeStyle) -> Self { self.core.style = Some(s); self }
+    pub fn style(mut self, s: TreeStyle) -> Self {
+        self.core.style = Some(s);
+        self
+    }
     /// The tree's accessibility label ("Files").
-    pub fn name(mut self, n: impl Into<String>) -> Self { self.core.name = Some(n.into()); self }
+    pub fn name(mut self, n: impl Into<String>) -> Self {
+        self.core.name = Some(n.into());
+        self
+    }
     /// It lies in a right-to-left window: Left opens a folder and Right closes it
     /// ([`TreeModel::set_right_to_left`]).
-    pub fn right_to_left(mut self, on: bool) -> Self { self.core.rtl = on; self }
+    pub fn right_to_left(mut self, on: bool) -> Self {
+        self.core.rtl = on;
+        self
+    }
 
     /// The tree, filling the height its parent gives it (set one with `.h(..)` or `.grow(..)`).
     pub fn build(self, s: &S, k: &Kit) -> El {

@@ -3,9 +3,13 @@
 //! `createImageBitmap` otherwise) off the main thread, and the straight RGBA lands through the
 //! same mip path as `ImageCache::rgba`. On native a URL without a scheme is a path and a `file:`
 //! URL names one; both load like `ImageCache::file`.
-use super::{Image, ImageCache, ImageError, Input, icon_pixels};
 #[cfg(any(test, target_arch = "wasm32"))]
 use super::Decoded;
+#[cfg(test)]
+use super::MAX_SIDE;
+use super::{Image, ImageCache, ImageError, Input, icon_pixels};
+#[cfg(target_arch = "wasm32")]
+use super::{ImageLimits, animated, header};
 #[cfg(any(test, target_arch = "wasm32"))]
 use crate::mips::maybe_downsample_rgba;
 #[cfg(test)]
@@ -14,10 +18,6 @@ use crate::mips::mip_chain;
 use crate::mips::mip_chain_with_intrinsic;
 #[cfg(any(target_arch = "wasm32", all(test, feature = "svg")))]
 use crate::svg::svg_rgba_with_size;
-#[cfg(test)]
-use super::MAX_SIDE;
-#[cfg(target_arch = "wasm32")]
-use super::{ImageLimits, animated, header};
 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen(module = "/src/from_url.js")]
@@ -112,12 +112,18 @@ pub(super) fn land(url: &str, fetched: Fetched, px: u32) -> Result<Decoded, Imag
 /// Like [`land`], optionally downsampling raster pixels to fit `max_raster_px` before building
 /// mips.
 #[cfg(test)]
-pub(super) fn land_scaled(url: &str, fetched: Fetched, px: u32, max_raster_px: Option<u32>) -> Result<Decoded, ImageError> {
+pub(super) fn land_scaled(
+    url: &str,
+    fetched: Fetched,
+    px: u32,
+    max_raster_px: Option<u32>,
+) -> Result<Decoded, ImageError> {
     #[cfg(not(any(feature = "svg", target_arch = "wasm32")))]
     let _ = px;
     match fetched {
-        Fetched::Rgba(w, h, bytes) => maybe_downsample_rgba(w, h, bytes, max_raster_px)
-            .and_then(|(w, h, bytes)| mip_chain(w, h, &bytes)),
+        Fetched::Rgba(w, h, bytes) => {
+            maybe_downsample_rgba(w, h, bytes, max_raster_px).and_then(|(w, h, bytes)| mip_chain(w, h, &bytes))
+        }
         #[cfg(any(feature = "svg", target_arch = "wasm32"))]
         Fetched::Svg(bytes) => svg_rgba_with_size(&bytes, px)
             .and_then(|(w, h, intrinsic, bytes)| mip_chain_with_intrinsic(w, h, &bytes, Some(intrinsic))),
@@ -266,7 +272,9 @@ pub(super) async fn decode_and_land_in_browser(
     if !keep_going() {
         return None;
     }
-    if let Fetched::Rgba(w, h, _) = &fetched && !limits.fits(*w, *h, 4) {
+    if let Fetched::Rgba(w, h, _) = &fetched
+        && !limits.fits(*w, *h, 4)
+    {
         return Some(Err(ImageError(format!("{label}: exceeds pixel budget"))));
     }
     land_in_slices(label, fetched, 0, max_raster_px, keep_going).await
@@ -385,9 +393,7 @@ async fn decode_one_animated_frame(
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false);
             if is_limit {
-                let why = e
-                    .dyn_ref::<js_sys::Error>()
-                    .map_or_else(|| format!("{e:?}"), |e| String::from(e.message()));
+                let why = e.dyn_ref::<js_sys::Error>().map_or_else(|| format!("{e:?}"), |e| String::from(e.message()));
                 FrameDecodeError::Limit(ImageError(format!("{label}: {why}")))
             } else {
                 FrameDecodeError::Decode
@@ -422,23 +428,36 @@ async fn browser_reply(url: &str, promise: js_sys::Promise) -> Result<Fetched, I
 /// The file a native `url` names: a path with no scheme, or a `file:` URL.
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(super) fn file_path(url: &str) -> Result<std::path::PathBuf, ImageError> {
-    let scheme = url.split_once(':').map(|(s, _)| s)
+    let scheme = url
+        .split_once(':')
+        .map(|(s, _)| s)
         // A one-letter "scheme" is a Windows drive.
-        .filter(|s| s.len() > 1 && s.starts_with(|c: char| c.is_ascii_alphabetic())
-            && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.')));
+        .filter(|s| {
+            s.len() > 1
+                && s.starts_with(|c: char| c.is_ascii_alphabetic())
+                && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+        });
     let Some(scheme) = scheme else { return Ok(url.into()) };
-    let unsupported = || ImageError(format!("{url}: only web fetches URLs; on native fetch the bytes and call ImageCache::load"));
-    if !scheme.eq_ignore_ascii_case("file") { return Err(unsupported()); }
+    let unsupported =
+        || ImageError(format!("{url}: only web fetches URLs; on native fetch the bytes and call ImageCache::load"));
+    if !scheme.eq_ignore_ascii_case("file") {
+        return Err(unsupported());
+    }
     let rest = &url[scheme.len() + 1..];
     let path = match rest.strip_prefix("//") {
         Some(rest) => rest.strip_prefix("localhost").unwrap_or(rest),
         None => rest,
     };
-    if !path.starts_with('/') { return Err(unsupported()); }
+    if !path.starts_with('/') {
+        return Err(unsupported());
+    }
     let path = percent_decode(path).ok_or_else(|| ImageError(format!("{url}: not a valid file URL")))?;
     // `file:///C:/x` names `C:/x` on Windows.
     #[cfg(windows)]
-    let path = match path.as_bytes() { [b'/', d, b':', ..] if d.is_ascii_alphabetic() => path[1..].to_owned(), _ => path };
+    let path = match path.as_bytes() {
+        [b'/', d, b':', ..] if d.is_ascii_alphabetic() => path[1..].to_owned(),
+        _ => path,
+    };
     Ok(path.into())
 }
 
@@ -454,7 +473,10 @@ fn percent_decode(s: &str) -> Option<String> {
     let mut out = Vec::with_capacity(s.len());
     let mut bytes = s.bytes();
     while let Some(b) = bytes.next() {
-        if b != b'%' { out.push(b); continue; }
+        if b != b'%' {
+            out.push(b);
+            continue;
+        }
         let digit = |b: Option<u8>| (b? as char).to_digit(16);
         out.push((digit(bytes.next())? * 16 + digit(bytes.next())?) as u8);
     }

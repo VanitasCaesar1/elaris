@@ -3,8 +3,8 @@
 
 use std::ops::Range;
 
-use parley::{Alignment, PositionedLayoutItem};
 use elaris_ui_core::tok::{Family, TextStyle};
+use parley::{Alignment, PositionedLayoutItem};
 use skrifa::{FontRef, MetadataProvider, string::StringId};
 
 use crate::fonts::system_fonts::tests::{make_test_font, register_test_font};
@@ -135,11 +135,9 @@ fn overlapping_span_families_flatten_with_later_winning() {
     register_test_font(&mut ts, beta);
 
     let text = "ABCDEF";
-    let styles = [
-        SpanStyle::new(1, 5).family("Alpha Face"),
-        SpanStyle::new(3, 5).family("Beta Face"),
-    ];
-    let layout = ts.layout_rich_styled(text, &[], &styles, TextStyle::new(14.0, 400.0), 1.0, None, RichLayoutOptions::default());
+    let styles = [SpanStyle::new(1, 5).family("Alpha Face"), SpanStyle::new(3, 5).family("Beta Face")];
+    let layout =
+        ts.layout_rich_styled(text, &[], &styles, TextStyle::new(14.0, 400.0), 1.0, None, RichLayoutOptions::default());
     assert_eq!(families_covering(&layout, 0..1), vec!["Inter"]);
     assert_eq!(families_covering(&layout, 1..3), vec!["Alpha Face"]);
     assert_eq!(families_covering(&layout, 3..5), vec!["Beta Face"]);
@@ -193,10 +191,7 @@ fn span_opentype_features_apply_per_span_and_layer_on_element_features() {
     let layered = ts.layout_rich_styled(
         "0111 0111",
         &[],
-        &[
-            SpanStyle::new(0, 4).features_css("'zero' 1"),
-            SpanStyle::new(5, 9).feature(*b"tnum", 0),
-        ],
+        &[SpanStyle::new(0, 4).features_css("'zero' 1"), SpanStyle::new(5, 9).feature(*b"tnum", 0)],
         base.features("'tnum' 1"),
         1.0,
         None,
@@ -219,10 +214,7 @@ fn span_opentype_features_apply_per_span_and_layer_on_element_features() {
     let overlap = ts.layout_rich_styled(
         "0111 0111",
         &[],
-        &[
-            SpanStyle::new(0, 9).feature(*b"tnum", 1),
-            SpanStyle::new(0, 4).feature(*b"zero", 1),
-        ],
+        &[SpanStyle::new(0, 9).feature(*b"tnum", 1), SpanStyle::new(0, 4).feature(*b"zero", 1)],
         base,
         1.0,
         None,
@@ -448,16 +440,10 @@ fn by_paragraph_layout_preserves_span_family_and_features_per_line() {
     let style = TextStyle::new(14.0, 400.0);
     let content = "Line1 0\nLine2 0";
     let l2_start = content.find("Line2").unwrap();
-    let styles = [
-        SpanStyle::new(0, 5).family("IBM Plex Mono"),
-        SpanStyle::new(l2_start + 6, l2_start + 7).feature(*b"zero", 1),
-    ];
-    let input = TextInput {
-        span_styles: &styles,
-        by_paragraph: true,
-        by_line: true,
-        ..TextInput::plain(content, &[], style)
-    };
+    let styles =
+        [SpanStyle::new(0, 5).family("IBM Plex Mono"), SpanStyle::new(l2_start + 6, l2_start + 7).feature(*b"zero", 1)];
+    let input =
+        TextInput { span_styles: &styles, by_paragraph: true, by_line: true, ..TextInput::plain(content, &[], style) };
     let layout = ts.layout_text(&input, false, 1.0, Some(400.0), Alignment::Start, None);
     let TextLayout::Paragraphs(paras) = layout else { panic!("expected Paragraphs layout") };
     assert_eq!(paras.paragraphs.len(), 2);
@@ -502,16 +488,20 @@ fn rtl_interlinear_span_family_shapes_pointed_hebrew_and_latin_gloss() {
 #[test]
 fn span_named_system_family_loads_lazily_when_installed() {
     let installed = installed_families();
-    let Some(sys_fam) = installed
-        .iter()
-        .map(|f| f.name())
-        .find(|name| *name != "Inter" && !name.is_empty() && name.is_ascii())
+    let Some(sys_fam) =
+        installed.iter().map(|f| f.name()).find(|name| *name != "Inter" && !name.is_empty() && name.is_ascii())
     else {
         return;
     };
     let mut ts = TextSystem::new(&[INTER], ("Inter", "Inter"));
     let style = TextStyle::new(14.0, 400.0);
-    let elem = ts.layout_rich("ABC", &[], style.family(Family::Named(Box::leak(sys_fam.to_owned().into_boxed_str()))), 1.0, None);
+    let elem = ts.layout_rich(
+        "ABC",
+        &[],
+        style.family(Family::Named(Box::leak(sys_fam.to_owned().into_boxed_str()))),
+        1.0,
+        None,
+    );
     let elem_fams = families_covering(&elem, 0..3);
 
     let mut ts2 = TextSystem::new(&[INTER], ("Inter", "Inter"));

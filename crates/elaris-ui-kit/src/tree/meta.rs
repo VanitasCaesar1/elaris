@@ -217,14 +217,18 @@ impl TreeMeta {
         }
         // A cursor or anchor inside a closing folder moves up to it.
         if !open {
-            if let Some(c) = self.cursor && self.is_under(c, i) {
+            if let Some(c) = self.cursor
+                && self.is_under(c, i)
+            {
                 if !self.multi && self.nodes[c].selected {
                     self.select_only(i);
                 } else {
                     self.cursor = Some(i);
                 }
             }
-            if let Some(a) = self.anchor && self.is_under(a, i) {
+            if let Some(a) = self.anchor
+                && self.is_under(a, i)
+            {
                 self.anchor = Some(i);
             }
         }

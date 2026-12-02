@@ -21,22 +21,22 @@ mod brackets;
 mod edit;
 mod gutter;
 mod highlight;
-mod view;
 #[cfg(test)]
 mod tests;
+mod view;
 
 use std::hash::Hash;
 use std::panic::Location;
 use std::rc::Rc;
 
 use elaris_ui::{
-    ClipboardContent, Color, FieldMenuContext, KeyEvent, LineFill, PointerPress, PopupMenu,
-    SelectionStyle, Span, TextEdit, TextStyle, Tx,
+    ClipboardContent, Color, FieldMenuContext, KeyEvent, LineFill, PointerPress, PopupMenu, SelectionStyle, Span,
+    TextEdit, TextStyle, Tx,
 };
 
 use self::bind::{
-    Bind, CopyFn, FieldMenuBuildFn, FieldMenuPickFn, FocusFn, KeyFn, LensFn, PasteFn,
-    SecondaryFn, TxFn, erase_lens, state, typed,
+    Bind, CopyFn, FieldMenuBuildFn, FieldMenuPickFn, FocusFn, KeyFn, LensFn, PasteFn, SecondaryFn, TxFn, erase_lens,
+    state, typed,
 };
 use self::highlight::HighlightSource;
 use crate::syntax::{Highlight, Highlighter, SyntaxTheme};
@@ -435,10 +435,7 @@ impl CodeEditor {
     }
 
     /// Connects the editor to the app-owned [`TextEdit`].
-    pub fn on_edit<S: 'static>(
-        mut self,
-        f: impl for<'a> Fn(&'a mut S) -> &'a mut TextEdit + 'static,
-    ) -> Self {
+    pub fn on_edit<S: 'static>(mut self, f: impl for<'a> Fn(&'a mut S) -> &'a mut TextEdit + 'static) -> Self {
         self.bind = Some(typed::<S>());
         self.lens = Some(erase_lens(f));
         self
@@ -453,10 +450,7 @@ impl CodeEditor {
 
     /// Intercepts keys on the focused editor before built-in code-editing shortcuts (`Tab`,
     /// `Enter`, auto-close pairs). Return `true` to consume the key.
-    pub fn on_key<S: 'static>(
-        mut self,
-        f: impl Fn(&mut S, &KeyEvent, &mut Tx) -> bool + 'static,
-    ) -> Self {
+    pub fn on_key<S: 'static>(mut self, f: impl Fn(&mut S, &KeyEvent, &mut Tx) -> bool + 'static) -> Self {
         self.bind.get_or_insert_with(typed::<S>);
         self.on_key = Some(Rc::new(move |s, ev, tx| f(state::<S>(s), ev, tx)));
         self
@@ -497,10 +491,7 @@ impl CodeEditor {
     }
 
     /// Secondary press (right-click, context menu) on the inner editor.
-    pub fn on_secondary_press<S: 'static>(
-        mut self,
-        f: impl Fn(&mut S, PointerPress, &mut Tx) + 'static,
-    ) -> Self {
+    pub fn on_secondary_press<S: 'static>(mut self, f: impl Fn(&mut S, PointerPress, &mut Tx) + 'static) -> Self {
         self.bind.get_or_insert_with(typed::<S>);
         self.on_secondary = Some(Rc::new(move |s, p, tx| f(state::<S>(s), p, tx)));
         self
@@ -533,5 +524,4 @@ impl CodeEditor {
         self.on_focus_change = Some(Rc::new(move |s, focused, tx| f(state::<S>(s), focused, tx)));
         self
     }
-
 }

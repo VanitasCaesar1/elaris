@@ -13,9 +13,9 @@ use elaris_ui_image::Pixels;
 #[cfg(any(target_os = "macos", target_os = "windows", all(test, not(target_arch = "wasm32"))))]
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::{Condvar, Mutex};
-use std::sync::{Arc, OnceLock};
 
 /// Default longest-side thumbnail cap in pixels.
 const DEFAULT_MAX_SIZE: u32 = 320;
@@ -529,11 +529,8 @@ impl BatchState {
             if slot.outcome.get().is_some() {
                 continue;
             }
-            let buf = if pos == last {
-                rgba.take().unwrap_or_default()
-            } else {
-                rgba.as_ref().cloned().unwrap_or_default()
-            };
+            let buf =
+                if pos == last { rgba.take().unwrap_or_default() } else { rgba.as_ref().cloned().unwrap_or_default() };
             // Store pixels before publishing the outcome so any observer seeing `is_ready()`
             // already observes the populated pixel buffer and dimensions.
             slot.pixels.set(width, height, buf);
@@ -587,7 +584,11 @@ impl BatchState {
     }
 
     #[cfg(any(target_os = "macos", target_os = "windows", all(test, not(target_arch = "wasm32"))))]
-    fn drive_decoder<D>(&self, mut decoder: D, mut decode: impl FnMut(&mut D, f64, u32, ThumbnailPrecision) -> Result<DecodedFrame, String>) {
+    fn drive_decoder<D>(
+        &self,
+        mut decoder: D,
+        mut decode: impl FnMut(&mut D, f64, u32, ThumbnailPrecision) -> Result<DecodedFrame, String>,
+    ) {
         for step in &self.plan {
             if self.is_cancelled() {
                 drop(decoder);
@@ -669,11 +670,7 @@ impl BatchState {
 fn make_frames(times: &[f64]) -> Vec<Thumbnail> {
     times
         .iter()
-        .map(|&requested_time| Thumbnail {
-            requested_time,
-            pixels: Pixels::new(),
-            outcome: Arc::new(OnceLock::new()),
-        })
+        .map(|&requested_time| Thumbnail { requested_time, pixels: Pixels::new(), outcome: Arc::new(OnceLock::new()) })
         .collect()
 }
 
@@ -693,10 +690,7 @@ fn build_plan(times: &[f64]) -> (Vec<DecodeStep>, Vec<usize>) {
         let clamped = if t <= 0.0 { 0.0 } else { t };
         by_time.entry(clamped.to_bits()).or_default().push(idx);
     }
-    let plan = by_time
-        .into_iter()
-        .map(|(bits, slots)| DecodeStep { at: f64::from_bits(bits), slots })
-        .collect();
+    let plan = by_time.into_iter().map(|(bits, slots)| DecodeStep { at: f64::from_bits(bits), slots }).collect();
     (plan, invalid)
 }
 
@@ -872,9 +866,8 @@ mod unwind_tests {
                 Ok(DecodedFrame { width: 1, height: 1, rgba: vec![1, 2, 3, 255], actual_time: at })
             }
         }
-        let healthy = Thumbnails::request("healthy.mp4")
-            .at(0.0)
-            .start_with_decoder(Arc::new(|_, _, _, _| Ok(Box::new(OkDec))));
+        let healthy =
+            Thumbnails::request("healthy.mp4").at(0.0).start_with_decoder(Arc::new(|_, _, _, _| Ok(Box::new(OkDec))));
         let (tx, rx) = mpsc::channel();
         let waiter = healthy.clone();
         std::thread::spawn(move || {

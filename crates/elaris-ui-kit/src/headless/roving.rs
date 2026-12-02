@@ -252,14 +252,11 @@ impl RovingFocus {
             };
         }
 
-        let activate = ev.key == Key::Enter
-            || (self.space_activates && matches!(&ev.key, Key::Text(t) if t == " "));
+        let activate = ev.key == Key::Enter || (self.space_activates && matches!(&ev.key, Key::Text(t) if t == " "));
         if activate {
             self.type_ahead.reset();
-            let target = self
-                .active
-                .filter(|&i| i < len && !is_disabled(i))
-                .or_else(|| Self::first_enabled(len, &is_disabled));
+            let target =
+                self.active.filter(|&i| i < len && !is_disabled(i)).or_else(|| Self::first_enabled(len, &is_disabled));
             return match target {
                 Some(idx) => {
                     self.active = Some(idx);
@@ -322,17 +319,12 @@ fn resolve_step(
         NavStep::PageDown(page) => {
             let page = page.max(1);
             let target = valid_at.map_or(0, |cur| cur.saturating_add(page).min(len - 1));
-            (target..len)
-                .find(|&i| !is_disabled(i))
-                .or_else(|| (0..target).rev().find(|&i| !is_disabled(i)))
+            (target..len).find(|&i| !is_disabled(i)).or_else(|| (0..target).rev().find(|&i| !is_disabled(i)))
         }
         NavStep::PageUp(page) => {
             let page = page.max(1);
             let target = valid_at.map_or(0, |cur| cur.saturating_sub(page));
-            (0..=target)
-                .rev()
-                .find(|&i| !is_disabled(i))
-                .or_else(|| ((target + 1)..len).find(|&i| !is_disabled(i)))
+            (0..=target).rev().find(|&i| !is_disabled(i)).or_else(|| ((target + 1)..len).find(|&i| !is_disabled(i)))
         }
     }
 }

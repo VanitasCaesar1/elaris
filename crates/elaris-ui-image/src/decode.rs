@@ -5,8 +5,14 @@ use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::{Mutex, Weak};
 
+#[cfg(not(target_arch = "wasm32"))]
+use crate::DecodeFailure;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::MAX_ALLOC;
 use crate::animated;
 use crate::avif;
+#[cfg(target_arch = "wasm32")]
+use crate::from_url;
 #[cfg(any(not(target_arch = "wasm32"), feature = "png"))]
 use crate::icc;
 #[cfg(not(target_arch = "wasm32"))]
@@ -17,13 +23,7 @@ use crate::mips::{maybe_downsample_rgba, mip_chain, mip_chain_with_intrinsic};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::pixels;
 use crate::svg::svg_rgba_with_size_and_limits;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::DecodeFailure;
-use crate::{Decoded, ImageError, ImageLimits, State, MAX_SIDE};
-#[cfg(not(target_arch = "wasm32"))]
-use crate::MAX_ALLOC;
-#[cfg(target_arch = "wasm32")]
-use crate::from_url;
+use crate::{Decoded, ImageError, ImageLimits, MAX_SIDE, State};
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) enum JobTarget {
@@ -148,9 +148,13 @@ fn decode_jobs() {
 #[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
 pub(crate) fn browser_decodes(bytes: &[u8]) -> bool {
     #[cfg(any(not(target_arch = "wasm32"), feature = "png"))]
-    { !bytes.starts_with(b"\x89PNG\r\n\x1a\n") && !bytes.starts_with(b"icns") && !is_svg(bytes) }
+    {
+        !bytes.starts_with(b"\x89PNG\r\n\x1a\n") && !bytes.starts_with(b"icns") && !is_svg(bytes)
+    }
     #[cfg(all(target_arch = "wasm32", not(feature = "png")))]
-    { !is_svg(bytes) }
+    {
+        !is_svg(bytes)
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -173,7 +177,9 @@ pub(crate) async fn decode_encoded_in_browser(
 }
 
 /// Whether anything still holds the image (a handle or its drawn `Pixels`).
-pub(crate) fn wanted(state: &std::sync::Weak<State>) -> bool { state.strong_count() > 0 }
+pub(crate) fn wanted(state: &std::sync::Weak<State>) -> bool {
+    state.strong_count() > 0
+}
 
 fn px_capped(size_pt: f32, scale: f32, max: f32) -> u32 {
     let px = (size_pt * scale).ceil();
@@ -190,12 +196,16 @@ pub(crate) fn scaled_pixels(size_pt: f32, scale: f32) -> u32 {
 
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn has_svg_extension(path: &std::path::Path) -> bool {
-    path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("svg") || e.eq_ignore_ascii_case("svgz"))
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("svg") || e.eq_ignore_ascii_case("svgz"))
 }
 
 /// Gzip (SVGZ), or markup after an optional BOM and whitespace. No raster format starts with `<`.
 pub(crate) fn is_svg(bytes: &[u8]) -> bool {
-    if bytes.starts_with(&[0x1f, 0x8b]) { return true; }
+    if bytes.starts_with(&[0x1f, 0x8b]) {
+        return true;
+    }
     let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
     bytes.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'<')
 }
@@ -212,18 +222,30 @@ pub(crate) fn read_regular_file_checked(path: &std::path::Path) -> Result<Vec<u8
     use std::io::Read;
     let err = |e: std::io::Error| {
         let msg = format!("{}: {e}", path.display());
-        if e.kind() == std::io::ErrorKind::NotFound { DecodeFailure::not_found(msg) } else { DecodeFailure::from(ImageError(msg)) }
+        if e.kind() == std::io::ErrorKind::NotFound {
+            DecodeFailure::not_found(msg)
+        } else {
+            DecodeFailure::from(ImageError(msg))
+        }
     };
     let meta = std::fs::metadata(path).map_err(err)?;
-    if !meta.is_file() { return Err(DecodeFailure::from(ImageError(format!("{}: not a regular file", path.display())))); }
-    if meta.len() > MAX_ALLOC { return Err(DecodeFailure::from(ImageError(format!("{}: file is too large", path.display())))); }
+    if !meta.is_file() {
+        return Err(DecodeFailure::from(ImageError(format!("{}: not a regular file", path.display()))));
+    }
+    if meta.len() > MAX_ALLOC {
+        return Err(DecodeFailure::from(ImageError(format!("{}: file is too large", path.display()))));
+    }
     let file = std::fs::File::open(path).map_err(err)?;
     let handle_meta = file.metadata().map_err(err)?;
-    if !handle_meta.is_file() { return Err(DecodeFailure::from(ImageError(format!("{}: not a regular file", path.display())))); }
+    if !handle_meta.is_file() {
+        return Err(DecodeFailure::from(ImageError(format!("{}: not a regular file", path.display()))));
+    }
     let cap = handle_meta.len().min(MAX_ALLOC) as usize;
     let mut out = Vec::with_capacity(cap.min(64 * 1024));
     file.take(MAX_ALLOC + 1).read_to_end(&mut out).map_err(err)?;
-    if out.len() as u64 > MAX_ALLOC { return Err(DecodeFailure::from(ImageError(format!("{}: file is too large", path.display())))); }
+    if out.len() as u64 > MAX_ALLOC {
+        return Err(DecodeFailure::from(ImageError(format!("{}: file is too large", path.display()))));
+    }
     Ok(out)
 }
 
@@ -232,7 +254,9 @@ pub(crate) fn hash_limits(hash: &mut blake3::Hasher, limits: ImageLimits) {
     hash.update(&limits.max_pixels().to_le_bytes());
     hash.update(&limits.max_alloc().to_le_bytes());
     match limits.stream_animations_over() {
-        None => { hash.update(&[0]); }
+        None => {
+            hash.update(&[0]);
+        }
         Some(bytes) => {
             hash.update(&[1]);
             hash.update(&bytes.to_le_bytes());
@@ -273,13 +297,17 @@ fn decode_alive(
     limits: ImageLimits,
     alive: &dyn Fn() -> bool,
 ) -> Option<Result<Decoded, ImageError>> {
-    if !alive() { return None; }
+    if !alive() {
+        return None;
+    }
     if is_svg(&bytes) {
         let (w, h, intrinsic, rgba) = match svg_rgba_with_size_and_limits(&bytes, max_px.unwrap_or(0), limits) {
             Ok(v) => v,
             Err(e) => return Some(Err(e)),
         };
-        if !alive() { return None; }
+        if !alive() {
+            return None;
+        }
         return Some(mip_chain_with_intrinsic(w, h, &rgba, Some(intrinsic)));
     }
     let (w, h, rgba) = if avif::is_avif(&bytes) {
@@ -287,7 +315,9 @@ fn decode_alive(
             Ok(v) => v,
             Err(e) => return Some(Err(e)),
         };
-        if !alive() { return None; }
+        if !alive() {
+            return None;
+        }
         if max_px.is_some() {
             match maybe_downsample_rgba(w, h, rgba, max_px) {
                 Ok(v) => v,
@@ -312,13 +342,17 @@ fn decode_alive(
                 animated::AnimatedDecode::NotAnimated => {}
             }
         }
-        if !alive() { return None; }
+        if !alive() {
+            return None;
+        }
         match decode_still_raster_with_limits(&bytes, limits, max_px) {
             Ok(v) => v,
             Err(e) => return Some(Err(e)),
         }
     };
-    if !alive() { return None; }
+    if !alive() {
+        return None;
+    }
     Some(mip_chain(w, h, &rgba))
 }
 
@@ -331,7 +365,8 @@ fn decode_still_raster_with_limits(
     use image::ImageDecoder;
     let error = |e: image::ImageError| ImageError(e.to_string());
     let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
-        .with_guessed_format().map_err(|e| ImageError(e.to_string()))?;
+        .with_guessed_format()
+        .map_err(|e| ImageError(e.to_string()))?;
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(budget.max_side());
     limits.max_image_height = Some(budget.max_side());
@@ -389,7 +424,8 @@ fn decode_still_raster_with_limits(
 #[doc(hidden)]
 pub fn png_rgba8(bytes: &[u8]) -> image::ImageResult<image::RgbaImage> {
     use image::ImageDecoder;
-    let mut decoder = image::codecs::png::PngDecoder::with_limits(std::io::Cursor::new(bytes), image::Limits::default())?;
+    let mut decoder =
+        image::codecs::png::PngDecoder::with_limits(std::io::Cursor::new(bytes), image::Limits::default())?;
     let icc = decoder.icc_profile().ok().flatten();
     let mut rgba = image::DynamicImage::from_decoder(decoder)?.into_rgba8();
     icc::convert_rgba_to_srgb(icc.as_deref(), &mut rgba);
@@ -408,21 +444,28 @@ pub fn png_rgba_bytes(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
 fn icns_png_with_limits(bytes: &[u8], limits: ImageLimits) -> Result<&[u8], ImageError> {
     let invalid = || ImageError("invalid ICNS container or no supported PNG representation".into());
     let len = u32::from_be_bytes(bytes.get(4..8).ok_or_else(invalid)?.try_into().unwrap()) as usize;
-    if len != bytes.len() { return Err(invalid()); }
+    if len != bytes.len() {
+        return Err(invalid());
+    }
     let mut pos = 8;
     let mut best = None;
     let mut area = 0u64;
     while pos < len {
         let header = bytes.get(pos..pos + 8).ok_or_else(invalid)?;
         let size = u32::from_be_bytes(header[4..8].try_into().unwrap()) as usize;
-        if size < 8 { return Err(invalid()); }
+        if size < 8 {
+            return Err(invalid());
+        }
         let end = pos.checked_add(size).filter(|end| *end <= len).ok_or_else(invalid)?;
         let chunk = &bytes[pos + 8..end];
         if chunk.starts_with(b"\x89PNG\r\n\x1a\n") && chunk.len() >= 24 {
             let w = u32::from_be_bytes(chunk[16..20].try_into().unwrap());
             let h = u32::from_be_bytes(chunk[20..24].try_into().unwrap());
             let candidate = u64::from(w) * u64::from(h);
-            if limits.fits(w, h, 4) && candidate > area { best = Some(chunk); area = candidate; }
+            if limits.fits(w, h, 4) && candidate > area {
+                best = Some(chunk);
+                area = candidate;
+            }
         }
         pos = end;
     }
@@ -468,10 +511,7 @@ mod unwind_tests {
             [0xE8; 32],
             Input::Hook(Box::new(|| mip_chain(1, 1, &[40, 50, 60, 255]).map_err(DecodeFailure::from))),
         );
-        assert!(
-            rx.recv_timeout(Duration::from_millis(500)).is_ok(),
-            "decoder slots leaked after panicking wakers"
-        );
+        assert!(rx.recv_timeout(Duration::from_millis(500)).is_ok(), "decoder slots leaked after panicking wakers");
         assert_eq!(img.wait(), Ok([1, 1]));
     }
 }

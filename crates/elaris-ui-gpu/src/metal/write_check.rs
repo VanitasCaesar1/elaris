@@ -6,7 +6,10 @@
 use std::ops::Range;
 
 use objc2_metal::MTLTexture;
-use wgpu::{BufferUsages, Extent3d, Origin3d, TexelCopyBufferLayout, TextureAspect, TextureDimension, TextureFormat, TextureUsages};
+use wgpu::{
+    BufferUsages, Extent3d, Origin3d, TexelCopyBufferLayout, TextureAspect, TextureDimension, TextureFormat,
+    TextureUsages,
+};
 
 use super::resource::TextureRaw;
 
@@ -76,13 +79,23 @@ pub(super) struct Span {
 }
 
 impl Span {
-    pub(super) fn bytes(&self) -> Range<usize> { self.offset..self.end }
-    pub(super) fn offset(&self) -> usize { self.offset }
-    pub(super) fn row(&self) -> usize { self.row }
-    pub(super) fn image(&self) -> usize { self.image }
+    pub(super) fn bytes(&self) -> Range<usize> {
+        self.offset..self.end
+    }
+    pub(super) fn offset(&self) -> usize {
+        self.offset
+    }
+    pub(super) fn row(&self) -> usize {
+        self.row
+    }
+    pub(super) fn image(&self) -> usize {
+        self.image
+    }
 
     /// The same bytes once copied out of the data on their own, so they start at zero.
-    pub(super) fn rebased(self) -> Span { Span { offset: 0, end: self.end - self.offset, ..self } }
+    pub(super) fn rebased(self) -> Span {
+        Span { offset: 0, end: self.end - self.offset, ..self }
+    }
 }
 
 /// Why a write or copy was refused; wgpu-core reports each as a validation error.
@@ -146,13 +159,26 @@ use WriteError::*;
 /// empty region, which writes nothing once the rest is valid. An unset `bytes_per_row` or
 /// `rows_per_image` is tightly packed, and `rows_per_image` counts block rows, as
 /// `wgpu_types::TexelCopyBufferLayout::get_buffer_texture_copy_info` has it.
-pub(super) fn check_write(place: Place, size: Extent3d, layout: TexelCopyBufferLayout, len: usize) -> Result<Option<Span>, WriteError> {
+pub(super) fn check_write(
+    place: Place,
+    size: Extent3d,
+    layout: TexelCopyBufferLayout,
+    len: usize,
+) -> Result<Option<Span>, WriteError> {
     let (target, aspect) = (place.target, place.aspect);
-    if !place.usage.contains(TextureUsages::COPY_DST) { return Err(Usage) }
+    if !place.usage.contains(TextureUsages::COPY_DST) {
+        return Err(Usage);
+    }
     region(target, place.mip, place.origin, size, whole_only(target))?;
-    if target.format.aspect_specific_format(aspect).is_none() { return Err(Aspect) }
-    if !depth_stencil_copyable(target.format, aspect, Direction::BufferToTexture) { return Err(DepthStencil) }
-    if target.samples > 1 { return Err(Multisampled) }
+    if target.format.aspect_specific_format(aspect).is_none() {
+        return Err(Aspect);
+    }
+    if !depth_stencil_copyable(target.format, aspect, Direction::BufferToTexture) {
+        return Err(DepthStencil);
+    }
+    if target.samples > 1 {
+        return Err(Multisampled);
+    }
     let block = target.format.block_copy_size(Some(aspect)).ok_or(Format)?;
     let span = linear(target.format, block, layout, size, len as u64)?;
     Ok((!is_empty(size)).then_some(span))
@@ -169,17 +195,27 @@ pub(super) fn check_texel_copy(
 ) -> Result<Option<Span>, WriteError> {
     let (format, aspect) = (place.target.format, place.aspect);
     region(place.target, place.mip, place.origin, size, whole_only(place.target))?;
-    if format.aspect_specific_format(aspect).is_none() { return Err(Aspect) }
+    if format.aspect_specific_format(aspect).is_none() {
+        return Err(Aspect);
+    }
     let (texture, buffer_usage) = match direction {
         Direction::BufferToTexture => (TextureUsages::COPY_DST, BufferUsages::COPY_SRC),
         Direction::TextureToBuffer => (TextureUsages::COPY_SRC, BufferUsages::COPY_DST),
     };
-    if !place.usage.contains(texture) || !buffer.usage.contains(buffer_usage) { return Err(Usage) }
-    if !depth_stencil_copyable(format, aspect, direction) { return Err(DepthStencil) }
-    if place.target.samples != 1 { return Err(Multisampled) }
+    if !place.usage.contains(texture) || !buffer.usage.contains(buffer_usage) {
+        return Err(Usage);
+    }
+    if !depth_stencil_copyable(format, aspect, direction) {
+        return Err(DepthStencil);
+    }
+    if place.target.samples != 1 {
+        return Err(Multisampled);
+    }
     let block = format.block_copy_size(Some(aspect)).ok_or(Format)?;
     let offset_alignment = if format.is_depth_stencil_format() { 4 } else { block };
-    if !layout.offset.is_multiple_of(u64::from(offset_alignment)) { return Err(UnalignedOffset) }
+    if !layout.offset.is_multiple_of(u64::from(offset_alignment)) {
+        return Err(UnalignedOffset);
+    }
     if layout.bytes_per_row.is_some_and(|row| !row.is_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)) {
         return Err(UnalignedBytesPerRow);
     }
@@ -190,66 +226,122 @@ pub(super) fn check_texel_copy(
 /// Checks an encoder copy of `size` from `src` to `dst`; `same` when they are one texture.
 /// False for an empty region, which copies nothing once the rest is valid.
 pub(super) fn check_texture_copy(src: Place, dst: Place, same: bool, size: Extent3d) -> Result<bool, WriteError> {
-    if src.target.format.remove_srgb_suffix() != dst.target.format.remove_srgb_suffix() { return Err(Formats) }
+    if src.target.format.remove_srgb_suffix() != dst.target.format.remove_srgb_suffix() {
+        return Err(Formats);
+    }
     region(src.target, src.mip, src.origin, size, whole_only(src.target))?;
     region(dst.target, dst.mip, dst.origin, size, whole_only(dst.target))?;
     if same {
         // wgpu-core counts a 1D or 3D copy as one layer at `origin.z`.
         let layers = if src.target.dimension == TextureDimension::D2 { size.depth_or_array_layers } else { 1 };
-        let apart = src.origin.z >= dst.origin.z.saturating_add(layers) || dst.origin.z >= src.origin.z.saturating_add(layers);
-        if !apart && src.mip == dst.mip { return Err(SameSubresource) }
+        let apart =
+            src.origin.z >= dst.origin.z.saturating_add(layers) || dst.origin.z >= src.origin.z.saturating_add(layers);
+        if !apart && src.mip == dst.mip {
+            return Err(SameSubresource);
+        }
     }
     for place in [src, dst] {
-        if place.target.format.aspect_specific_format(place.aspect).is_none() { return Err(Aspect) }
-        if !whole_aspect(place.target.format, place.aspect) { return Err(PartialAspect) }
+        if place.target.format.aspect_specific_format(place.aspect).is_none() {
+            return Err(Aspect);
+        }
+        if !whole_aspect(place.target.format, place.aspect) {
+            return Err(PartialAspect);
+        }
     }
-    if src.target.samples != dst.target.samples { return Err(Samples) }
-    if !src.usage.contains(TextureUsages::COPY_SRC) || !dst.usage.contains(TextureUsages::COPY_DST) { return Err(Usage) }
+    if src.target.samples != dst.target.samples {
+        return Err(Samples);
+    }
+    if !src.usage.contains(TextureUsages::COPY_SRC) || !dst.usage.contains(TextureUsages::COPY_DST) {
+        return Err(Usage);
+    }
     Ok(size.width != 0 && size.height != 0 && size.depth_or_array_layers != 0)
 }
 
 /// Checks an encoder copy of `size` bytes (the rest of `src` when unset) from `from` in `src`
 /// to `to` in `dst`; `same` when they are one buffer. Returns the size, which may be zero.
-pub(super) fn check_buffer_copy(src: BufferSide, from: u64, dst: BufferSide, to: u64, size: Option<u64>, same: bool) -> Result<u64, WriteError> {
-    if same { return Err(SameBuffer) }
-    if !src.usage.contains(BufferUsages::COPY_SRC) || !dst.usage.contains(BufferUsages::COPY_DST) { return Err(Usage) }
-    if from > src.size { return Err(OutOfBounds) }
+pub(super) fn check_buffer_copy(
+    src: BufferSide,
+    from: u64,
+    dst: BufferSide,
+    to: u64,
+    size: Option<u64>,
+    same: bool,
+) -> Result<u64, WriteError> {
+    if same {
+        return Err(SameBuffer);
+    }
+    if !src.usage.contains(BufferUsages::COPY_SRC) || !dst.usage.contains(BufferUsages::COPY_DST) {
+        return Err(Usage);
+    }
+    if from > src.size {
+        return Err(OutOfBounds);
+    }
     let size = size.unwrap_or(src.size - from);
     let align = wgpu::COPY_BUFFER_ALIGNMENT;
-    if !(size.is_multiple_of(align) && from.is_multiple_of(align) && to.is_multiple_of(align)) { return Err(UnalignedBuffer) }
-    if size > src.size - from || to > dst.size || size > dst.size - to { return Err(OutOfBounds) }
+    if !(size.is_multiple_of(align) && from.is_multiple_of(align) && to.is_multiple_of(align)) {
+        return Err(UnalignedBuffer);
+    }
+    if size > src.size - from || to > dst.size || size > dst.size - to {
+        return Err(OutOfBounds);
+    }
     Ok(size)
 }
 
 /// Checks an encoder clear of `size` bytes (the rest of `buffer` when unset) at `offset`, as
 /// wgpu-core's `clear_buffer` does. Returns the size, which may be zero.
 pub(super) fn check_clear_buffer(buffer: BufferSide, offset: u64, size: Option<u64>) -> Result<u64, WriteError> {
-    if !buffer.usage.contains(BufferUsages::COPY_DST) { return Err(Usage) }
+    if !buffer.usage.contains(BufferUsages::COPY_DST) {
+        return Err(Usage);
+    }
     let align = wgpu::COPY_BUFFER_ALIGNMENT;
-    if !offset.is_multiple_of(align) { return Err(UnalignedBuffer) }
+    if !offset.is_multiple_of(align) {
+        return Err(UnalignedBuffer);
+    }
     let size = size.unwrap_or(buffer.size.saturating_sub(offset));
-    if !size.is_multiple_of(align) { return Err(UnalignedBuffer) }
-    if offset.checked_add(size).is_none_or(|end| end > buffer.size) { return Err(OutOfBounds) }
+    if !size.is_multiple_of(align) {
+        return Err(UnalignedBuffer);
+    }
+    if offset.checked_add(size).is_none_or(|end| end > buffer.size) {
+        return Err(OutOfBounds);
+    }
     Ok(size)
 }
 
 /// Checks an encoder resolve of `count` timestamp queries from `first` in a set of `queries`
 /// into `destination` at `offset`, as wgpu-core's `resolve_query_set` does: an empty range is
 /// checked too, then resolves nothing.
-pub(super) fn check_resolve_query_set(queries: u32, first: u32, count: u32, destination: BufferSide, offset: u64) -> Result<(), WriteError> {
-    if !offset.is_multiple_of(wgpu::QUERY_RESOLVE_BUFFER_ALIGNMENT) { return Err(UnalignedResolve) }
-    if !destination.usage.contains(BufferUsages::QUERY_RESOLVE) { return Err(Usage) }
+pub(super) fn check_resolve_query_set(
+    queries: u32,
+    first: u32,
+    count: u32,
+    destination: BufferSide,
+    offset: u64,
+) -> Result<(), WriteError> {
+    if !offset.is_multiple_of(wgpu::QUERY_RESOLVE_BUFFER_ALIGNMENT) {
+        return Err(UnalignedResolve);
+    }
+    if !destination.usage.contains(BufferUsages::QUERY_RESOLVE) {
+        return Err(Usage);
+    }
     // Sums and products of u32s widened to u64 can't overflow.
-    if u64::from(first) + u64::from(count) > u64::from(queries) { return Err(QueryRange) }
+    if u64::from(first) + u64::from(count) > u64::from(queries) {
+        return Err(QueryRange);
+    }
     let bytes = u64::from(count) * u64::from(wgpu::QUERY_SIZE);
-    if offset.checked_add(bytes).is_none_or(|end| end > destination.size) { return Err(OutOfBounds) }
+    if offset.checked_add(bytes).is_none_or(|end| end > destination.size) {
+        return Err(OutOfBounds);
+    }
     Ok(())
 }
 
-fn is_empty(size: Extent3d) -> bool { size.width == 0 || size.height == 0 || size.depth_or_array_layers == 0 }
+fn is_empty(size: Extent3d) -> bool {
+    size.width == 0 || size.height == 0 || size.depth_or_array_layers == 0
+}
 
 /// Whether copies of `target` must cover whole mips: depth, stencil and multisampled textures.
-fn whole_only(target: Target) -> bool { target.format.is_depth_stencil_format() || target.samples > 1 }
+fn whole_only(target: Target) -> bool {
+    target.format.is_depth_stencil_format() || target.samples > 1
+}
 
 /// Whether `aspect` is every aspect `format` has, as a texture-to-texture copy needs.
 fn whole_aspect(format: TextureFormat, aspect: TextureAspect) -> bool {
@@ -267,8 +359,10 @@ fn depth_stencil_copyable(format: TextureFormat, aspect: TextureAspect, directio
     let depth_only = aspect == TextureAspect::DepthOnly;
     match direction {
         Direction::TextureToBuffer => !(format == F::Depth24Plus || format == F::Depth24PlusStencil8 && depth_only),
-        Direction::BufferToTexture => !(matches!(format, F::Depth24Plus | F::Depth32Float)
-            || matches!(format, F::Depth24PlusStencil8 | F::Depth32FloatStencil8) && depth_only),
+        Direction::BufferToTexture => {
+            !(matches!(format, F::Depth24Plus | F::Depth32Float)
+                || matches!(format, F::Depth24PlusStencil8 | F::Depth32FloatStencil8) && depth_only)
+        }
     }
 }
 
@@ -277,7 +371,9 @@ fn depth_stencil_copyable(format: TextureFormat, aspect: TextureAspect, directio
 /// `validate_texture_copy_range`, x, y and z are checked in turn, each for a partial copy before
 /// running past the edge, and the blocks after all three.
 fn region(target: Target, mip: u32, at: Origin3d, size: Extent3d, whole: bool) -> Result<(), WriteError> {
-    if mip >= target.mips { return Err(Mip) }
+    if mip >= target.mips {
+        return Err(Mip);
+    }
     let (bw, bh) = target.format.block_dimensions();
     let (bw, bh) = (u64::from(bw), u64::from(bh));
     let level = |n: u32| u64::from(n.checked_shr(mip).unwrap_or(0).max(1));
@@ -290,15 +386,23 @@ fn region(target: Target, mip: u32, at: Origin3d, size: Extent3d, whole: bool) -
     };
     let (w, h, d) = (u64::from(size.width), u64::from(size.height), u64::from(size.depth_or_array_layers));
     let fits = |at: u32, len: u64, extent: u64, whole: bool| {
-        if whole && (at != 0 || len != extent) { return Err(PartialCopy) }
+        if whole && (at != 0 || len != extent) {
+            return Err(PartialCopy);
+        }
         // A sum of two u32s widened to u64 can't overflow.
-        if u64::from(at) + len > extent { return Err(OutOfBounds) }
+        if u64::from(at) + len > extent {
+            return Err(OutOfBounds);
+        }
         Ok(())
     };
     fits(at.x, w, width, whole)?;
     fits(at.y, h, height, whole)?;
     fits(at.z, d, depth, false)?;
-    if !(u64::from(at.x).is_multiple_of(bw) && u64::from(at.y).is_multiple_of(bh) && w.is_multiple_of(bw) && h.is_multiple_of(bh)) {
+    if !(u64::from(at.x).is_multiple_of(bw)
+        && u64::from(at.y).is_multiple_of(bh)
+        && w.is_multiple_of(bw)
+        && h.is_multiple_of(bh))
+    {
         return Err(Unaligned);
     }
     Ok(())
@@ -307,7 +411,13 @@ fn region(target: Target, mip: u32, at: Origin3d, size: Extent3d, whole: bool) -
 /// The bytes `size` of `format` (`block` bytes a texel block) spans in `len` bytes laid out as
 /// `layout`: `get_buffer_texture_copy_info`'s strides and `bytes_in_copy`, then the strides
 /// `validate_linear_texture_data` requires set and the bounds it adds.
-fn linear(format: TextureFormat, block: u32, layout: TexelCopyBufferLayout, size: Extent3d, len: u64) -> Result<Span, WriteError> {
+fn linear(
+    format: TextureFormat,
+    block: u32,
+    layout: TexelCopyBufferLayout,
+    size: Extent3d,
+    len: u64,
+) -> Result<Span, WriteError> {
     let (bw, bh) = format.block_dimensions();
     let width_blocks = u64::from(size.width.div_ceil(bw));
     let height_blocks = u64::from(size.height.div_ceil(bh));
@@ -332,10 +442,16 @@ fn linear(format: TextureFormat, block: u32, layout: TexelCopyBufferLayout, size
         Some(0) | None => layers * last_image,
         Some(n) => n.checked_mul(image).and_then(|n| n.checked_add(last_image)).ok_or(Overflow)?,
     };
-    if layout.bytes_per_row.is_none() && (layers > 1 || height_blocks > 1) { return Err(UnspecifiedBytesPerRow) }
-    if layout.rows_per_image.is_none() && layers > 1 { return Err(UnspecifiedRowsPerImage) }
+    if layout.bytes_per_row.is_none() && (layers > 1 || height_blocks > 1) {
+        return Err(UnspecifiedBytesPerRow);
+    }
+    if layout.rows_per_image.is_none() && layers > 1 {
+        return Err(UnspecifiedRowsPerImage);
+    }
     let end = layout.offset.checked_add(need).ok_or(Overflow)?;
-    if end > len { return Err(DataTooShort) }
+    if end > len {
+        return Err(DataTooShort);
+    }
     let usize_of = |n: u64| usize::try_from(n).map_err(|_| Overflow);
     Ok(Span { offset: usize_of(layout.offset)?, end: usize_of(end)?, row: usize_of(row)?, image: usize_of(image)? })
 }

@@ -179,7 +179,9 @@ impl Scene {
         for &slot in &self.order {
             let i = slot as usize;
             let Some(p) = self.nodes[i].last else { continue };
-            if !self.nodes[i].alive { continue; }
+            if !self.nodes[i].alive {
+                continue;
+            }
             let w = self.world_dual(i);
             let o = self.origin_dual(i);
             let ideal = [o[0].x, o[1].x, o[0].x + w[2].x - w[0].x, o[1].x + w[3].x - w[1].x];

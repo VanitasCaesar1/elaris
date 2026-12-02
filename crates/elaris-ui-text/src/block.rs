@@ -82,9 +82,7 @@ impl Block {
             | (Block::Quote, Block::Quote)
             | (Block::Code, Block::Code)
             | (Block::Rule, Block::Rule) => true,
-            (Block::Heading(a), Block::Heading(b)) => {
-                a.clamp(1, MAX_HEADING_LEVEL) == b.clamp(1, MAX_HEADING_LEVEL)
-            }
+            (Block::Heading(a), Block::Heading(b)) => a.clamp(1, MAX_HEADING_LEVEL) == b.clamp(1, MAX_HEADING_LEVEL),
             _ => false,
         }
     }
@@ -209,13 +207,7 @@ pub fn code_run_digits(blocks: &[Block], idx: usize) -> u8 {
 }
 
 impl CodeBlockLayout {
-    pub const DEFAULT: Self = Self {
-        pad_x: None,
-        pad_y: None,
-        margin_y: 0.0,
-        line_numbers: false,
-        digits_override: 0,
-    };
+    pub const DEFAULT: Self = Self { pad_x: None, pad_y: None, margin_y: 0.0, line_numbers: false, digits_override: 0 };
 
     #[inline]
     pub const fn is_default(self) -> bool {
@@ -248,11 +240,7 @@ impl CodeBlockLayout {
 
     /// Outer vertical margin in device px reserved above and below a contiguous code run.
     pub fn margin_y_px(self, scale: f32) -> f32 {
-        if self.margin_y.is_finite() && self.margin_y > 0.0 {
-            (self.margin_y * scale).round()
-        } else {
-            0.0
-        }
+        if self.margin_y.is_finite() && self.margin_y > 0.0 { (self.margin_y * scale).round() } else { 0.0 }
     }
 
     /// Vertical padding in device px applied when painting the code background rect: configured
@@ -277,12 +265,7 @@ impl CodeBlockLayout {
         };
         let pad_x_px = (pad_x_pt * scale).round();
         if !self.line_numbers {
-            return CodeLineGeometry {
-                text_x: pad_x_px,
-                right_pad: pad_x_px,
-                number_right_x: 0.0,
-                divider_x: None,
-            };
+            return CodeLineGeometry { text_x: pad_x_px, right_pad: pad_x_px, number_right_x: 0.0, divider_x: None };
         }
         let d = digits.max(2) as f32;
         let num_w_pt = (d * font_size * 0.65).ceil();

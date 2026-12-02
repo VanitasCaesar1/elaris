@@ -72,11 +72,7 @@ impl Dismiss {
 
     /// Creates an Escape-only dismissal without mounting an outside-press scrim.
     pub fn escape_only_tx<S: 'static>(on_dismiss: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
-        Self {
-            scrim: None,
-            wrap: Box::new(move |e: El| e.on_escape(on_dismiss)),
-            wheel_outside: false,
-        }
+        Self { scrim: None, wrap: Box::new(move |e: El| e.on_escape(on_dismiss)), wheel_outside: false }
     }
 
     /// Dismisses a modal surface on a non-momentum wheel outside it and forwards that wheel to

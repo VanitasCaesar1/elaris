@@ -1,8 +1,8 @@
 use elaris_ui::accesskit::{Action, ActionData};
 use elaris_ui::{Cx, El, Env, Key, KeyEvent, Mods, Runtime, col};
 
-use super::*;
 use super::super::{DateValue, TimeValue};
+use super::*;
 
 struct Harness {
     dt: DateTimeFieldState,
@@ -112,20 +112,14 @@ fn combined_digit_entry_crosses_date_into_time_segments() {
     assert_eq!(focused_key(&rt).as_deref(), Some("dt-minute"));
     type_str(&mut rt, "30");
 
-    let expected = DateTimeValue::new(
-        DateValue::new(2026, 4, 15).unwrap(),
-        TimeValue::hm(14, 30).unwrap(),
-    );
+    let expected = DateTimeValue::new(DateValue::new(2026, 4, 15).unwrap(), TimeValue::hm(14, 30).unwrap());
     assert_eq!(rt.state.dt.value(), Some(expected));
     assert_eq!(rt.state.changes.last().copied().flatten(), Some(expected));
 }
 
 #[test]
 fn stepping_month_and_year_clamps_leap_days() {
-    let initial = DateTimeValue::new(
-        DateValue::new(2024, 1, 31).unwrap(),
-        TimeValue::hm(10, 0).unwrap(),
-    );
+    let initial = DateTimeValue::new(DateValue::new(2024, 1, 31).unwrap(), TimeValue::hm(10, 0).unwrap());
     let mut rt = mount(Harness::with(Some(initial)));
 
     // 2024-01-31 -> step Month up -> 2024-02-29 (leap year).
@@ -145,7 +139,8 @@ fn stepping_month_and_year_clamps_leap_days() {
 fn combined_min_max_clamps_across_date_and_time() {
     let min = DateTimeValue::new(DateValue::new(2026, 5, 10).unwrap(), TimeValue::hm(9, 0).unwrap());
     let max = DateTimeValue::new(DateValue::new(2026, 5, 10).unwrap(), TimeValue::hm(17, 0).unwrap());
-    let mut h = Harness::with(Some(DateTimeValue::new(DateValue::new(2026, 5, 10).unwrap(), TimeValue::hm(10, 0).unwrap())));
+    let mut h =
+        Harness::with(Some(DateTimeValue::new(DateValue::new(2026, 5, 10).unwrap(), TimeValue::hm(10, 0).unwrap())));
     h.min = Some(min);
     h.max = Some(max);
     let mut rt = mount(h);
@@ -274,7 +269,13 @@ fn build_with_picker_opens_calendar_popover_picks_date_and_preserves_time() {
     let min = DateTimeValue::new(DateValue::new(2026, 4, 10).unwrap(), TimeValue::hm(9, 0).unwrap());
     let max = DateTimeValue::new(DateValue::new(2026, 4, 20).unwrap(), TimeValue::hm(12, 0).unwrap());
     let mut rt = Runtime::new(
-        PickerApp { dt: DateTimeFieldState::new(Some(initial)), min: Some(min), max: Some(max), changes: Vec::new(), commits: Vec::new() },
+        PickerApp {
+            dt: DateTimeFieldState::new(Some(initial)),
+            min: Some(min),
+            max: Some(max),
+            changes: Vec::new(),
+            commits: Vec::new(),
+        },
         picker_view,
         (480.0, 420.0),
         Env::new(true, 1.0),

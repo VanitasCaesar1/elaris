@@ -79,7 +79,10 @@ fn monochrome_stroke_scale_scales_explicit_default_nested_and_respects_non_scali
     let def_half = vertical_thickness_cov(&icon_coverage_scaled(&DEFAULT_WIDTH_LINE, px, 0.5), px, 0..px as usize);
     let def_one = vertical_thickness_cov(&icon_coverage_scaled(&DEFAULT_WIDTH_LINE, px, 1.0), px, 0..px as usize);
     let def_two = vertical_thickness_cov(&icon_coverage_scaled(&DEFAULT_WIDTH_LINE, px, 2.0), px, 0..px as usize);
-    assert!(def_half < def_one && def_one < def_two, "default stroke-width must scale: {def_half} < {def_one} < {def_two}");
+    assert!(
+        def_half < def_one && def_one < def_two,
+        "default stroke-width must scale: {def_half} < {def_one} < {def_two}"
+    );
 
     // Nested groups scale stroke-width once, matching a flat element.
     assert_eq!(icon_coverage_scaled(&NESTED_GROUP_LINE, px, 0.5), icon_coverage_scaled(&STROKE_LINE, px, 0.5));
@@ -123,8 +126,12 @@ fn monochrome_atlas_and_animated_cache_keys_distinguish_and_reuse_stroke_scales(
     assert!(anim_two > anim_half * 3.0, "animated rest coverage must scale: {anim_half} vs {anim_two}");
 
     assert_eq!(text.icon_kind(&ANIM_STROKE), crate::IconKind::AnimatedMono);
-    let a1 = text.animated_icon_quad_scaled(&ANIM_STROKE, (32, 32.0), [0.0, 0.0], Facing::Upright, 1.0, 0.0, 0.0, 1).unwrap();
-    let a2 = text.animated_icon_quad_scaled(&ANIM_STROKE, (32, 32.0), [0.0, 0.0], Facing::Upright, 2.0, 0.0, 0.0, 1).unwrap();
+    let a1 = text
+        .animated_icon_quad_scaled(&ANIM_STROKE, (32, 32.0), [0.0, 0.0], Facing::Upright, 1.0, 0.0, 0.0, 1)
+        .unwrap();
+    let a2 = text
+        .animated_icon_quad_scaled(&ANIM_STROKE, (32, 32.0), [0.0, 0.0], Facing::Upright, 2.0, 0.0, 0.0, 1)
+        .unwrap();
     assert_ne!(a1.quad.uv, a2.quad.uv, "animated slots must key by stroke_scale");
     assert!(text.icon_anim_slots_ready_scaled(&ANIM_STROKE, (32, 32.0), Facing::Upright, 2.0, 1));
 }
@@ -193,15 +200,30 @@ mod color_svg {
         assert_eq!(text.color_icons.image_count(), 3);
 
         // Default stroke-width (omitted, SVG default 1).
-        let d_half = vertical_thickness_rgba(text.color_icon_scaled(&COLOR_DEFAULT, px, Color::WHITE, false, 0.5).unwrap(), 0..px as usize);
-        let d_one = vertical_thickness_rgba(text.color_icon_scaled(&COLOR_DEFAULT, px, Color::WHITE, false, 1.0).unwrap(), 0..px as usize);
-        let d_two = vertical_thickness_rgba(text.color_icon_scaled(&COLOR_DEFAULT, px, Color::WHITE, false, 2.0).unwrap(), 0..px as usize);
+        let d_half = vertical_thickness_rgba(
+            text.color_icon_scaled(&COLOR_DEFAULT, px, Color::WHITE, false, 0.5).unwrap(),
+            0..px as usize,
+        );
+        let d_one = vertical_thickness_rgba(
+            text.color_icon_scaled(&COLOR_DEFAULT, px, Color::WHITE, false, 1.0).unwrap(),
+            0..px as usize,
+        );
+        let d_two = vertical_thickness_rgba(
+            text.color_icon_scaled(&COLOR_DEFAULT, px, Color::WHITE, false, 2.0).unwrap(),
+            0..px as usize,
+        );
         assert!(d_half < d_one && d_one < d_two, "default color stroke must scale: {d_half} < {d_one} < {d_two}");
 
         // Inline style="..." and <style> block.
         for ic in [&COLOR_INLINE_STYLE, &COLOR_CSS_BLOCK] {
-            let s_half = vertical_thickness_rgba(text.color_icon_scaled(ic, px, Color::WHITE, false, 0.5).unwrap(), 0..px as usize);
-            let s_two = vertical_thickness_rgba(text.color_icon_scaled(ic, px, Color::WHITE, false, 2.0).unwrap(), 0..px as usize);
+            let s_half = vertical_thickness_rgba(
+                text.color_icon_scaled(ic, px, Color::WHITE, false, 0.5).unwrap(),
+                0..px as usize,
+            );
+            let s_two = vertical_thickness_rgba(
+                text.color_icon_scaled(ic, px, Color::WHITE, false, 2.0).unwrap(),
+                0..px as usize,
+            );
             assert!(s_two > s_half * 3.0, "{}: CSS stroke-width must scale: {s_half} vs {s_two}", ic.name);
         }
 
@@ -212,12 +234,24 @@ mod color_svg {
         let top_2 = vertical_thickness_rgba(&ns_2, 0..24);
         let bot_1 = vertical_thickness_rgba(&ns_1, 24..48);
         let bot_2 = vertical_thickness_rgba(&ns_2, 24..48);
-        assert!((top_1 - top_2).abs() < 0.2, "non-scaling-stroke must keep inherited unscaled width: {top_1} vs {top_2}");
-        assert!((bot_2 - bot_1 * 2.0).abs() < 0.35, "nested group must scale once (2x), not squared: {bot_1} -> {bot_2}");
+        assert!(
+            (top_1 - top_2).abs() < 0.2,
+            "non-scaling-stroke must keep inherited unscaled width: {top_1} vs {top_2}"
+        );
+        assert!(
+            (bot_2 - bot_1 * 2.0).abs() < 0.35,
+            "nested group must scale once (2x), not squared: {bot_1} -> {bot_2}"
+        );
 
         // icon_one_color + stroke_scale work together.
-        let one_half = vertical_thickness_rgba(text.color_icon_scaled(&COLOR_EXPLICIT, px, Color::WHITE, true, 0.5).unwrap(), 0..px as usize);
-        let one_two = vertical_thickness_rgba(text.color_icon_scaled(&COLOR_EXPLICIT, px, Color::WHITE, true, 2.0).unwrap(), 0..px as usize);
+        let one_half = vertical_thickness_rgba(
+            text.color_icon_scaled(&COLOR_EXPLICIT, px, Color::WHITE, true, 0.5).unwrap(),
+            0..px as usize,
+        );
+        let one_two = vertical_thickness_rgba(
+            text.color_icon_scaled(&COLOR_EXPLICIT, px, Color::WHITE, true, 2.0).unwrap(),
+            0..px as usize,
+        );
         assert!(one_two > one_half * 3.0, "one-color silhouette must honor stroke_scale: {one_half} vs {one_two}");
     }
 }

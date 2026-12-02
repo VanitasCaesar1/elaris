@@ -116,10 +116,7 @@ fn shared_importer_pools_copies_and_prunes_on_resize_and_clear() {
     // 1. Streaming 10 synchronous frames cycling 2 shared textures at 16x16 reuses leased
     // slots (2 slots when frames complete synchronously, always <= COPY_SLOTS) and keeps
     // Prepared::binds bounded well below KEPT_BINDS.
-    let ring_16 = [
-        make_shared_texture(&gpu.device, "t16a", 16, 16),
-        make_shared_texture(&gpu.device, "t16b", 16, 16),
-    ];
+    let ring_16 = [make_shared_texture(&gpu.device, "t16a", 16, 16), make_shared_texture(&gpu.device, "t16b", 16, 16)];
     let mut frame_id = 0u64;
     for i in 0..10usize {
         frame_id += 1;
@@ -150,14 +147,15 @@ fn shared_importer_pools_copies_and_prunes_on_resize_and_clear() {
     let tex_32_old = make_shared_texture(&gpu.device, "t32old", 32, 32);
     frame_id += 1;
     surface
-        .push_shared(
-            SharedTexture::named(&tex_32_old.name, 32, 32).release_fence(&fence.name, frame_id),
-            frame_id,
-        )
+        .push_shared(SharedTexture::named(&tex_32_old.name, 32, 32).release_fence(&fence.name, frame_id), frame_id)
         .unwrap();
     let _ = render(&gpu, &mut renderer, &[draw(&surface, [0.0, 0.0, 32.0, 32.0])], (32, 32));
     let imp = renderer.windows_importer().unwrap();
-    assert_eq!(imp.cached_texture_names(), vec![tex_32_old.name.as_str()], "old-size shared handles evicted immediately");
+    assert_eq!(
+        imp.cached_texture_names(),
+        vec![tex_32_old.name.as_str()],
+        "old-size shared handles evicted immediately"
+    );
     assert_eq!(imp.copy_pool_counts(), vec![(surface.key(), [32, 32], 1)], "copy ring reset lazily on resize");
     assert_eq!(renderer.kept_bind_counts(), vec![0], "old-size bind groups cleared on resize");
 
@@ -167,10 +165,7 @@ fn shared_importer_pools_copies_and_prunes_on_resize_and_clear() {
     for _ in 0..=STALE_IMPORTS {
         frame_id += 1;
         surface
-            .push_shared(
-                SharedTexture::named(&tex_32_new.name, 32, 32).release_fence(&fence.name, frame_id),
-                frame_id,
-            )
+            .push_shared(SharedTexture::named(&tex_32_new.name, 32, 32).release_fence(&fence.name, frame_id), frame_id)
             .unwrap();
         let _ = render(&gpu, &mut renderer, &[draw(&surface, [0.0, 0.0, 32.0, 32.0])], (32, 32));
     }
@@ -205,9 +200,7 @@ fn shared_fence_zero_and_renderer_drop_retire_safely() {
     // SurfaceRenderer while the copy + Signal are queued on the GPU.
     let in_flight = {
         let mut renderer = SurfaceRenderer::new(&gpu.device, OFFSCREEN_FORMAT);
-        surface
-            .push_shared(SharedTexture::named(&tex.name, 16, 16).release_fence(&fence.name, 0), 0)
-            .unwrap();
+        surface.push_shared(SharedTexture::named(&tex.name, 16, 16).release_fence(&fence.name, 0), 0).unwrap();
         let target = Offscreen::new(&gpu.device, 16, 16);
         renderer.prepare(&gpu.device, &gpu.queue, &[draw(&surface, [0.0, 0.0, 16.0, 16.0])], (16, 16));
         assert_eq!(surface.last_error(), None);
@@ -219,7 +212,10 @@ fn shared_fence_zero_and_renderer_drop_retire_safely() {
                     view: &target.view,
                     depth_slice: None,
                     resolve_target: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
                 })],
                 ..Default::default()
             });
@@ -228,9 +224,7 @@ fn shared_fence_zero_and_renderer_drop_retire_safely() {
         renderer.submit(&gpu.queue, encoder);
 
         // Also queue a higher value right before dropping SurfaceRenderer with no wait.
-        surface
-            .push_shared(SharedTexture::named(&tex.name, 16, 16).release_fence(&fence.name, 7), 7)
-            .unwrap();
+        surface.push_shared(SharedTexture::named(&tex.name, 16, 16).release_fence(&fence.name, 7), 7).unwrap();
         renderer.prepare(&gpu.device, &gpu.queue, &[draw(&surface, [0.0, 0.0, 16.0, 16.0])], (16, 16));
         assert_eq!(surface.last_error(), None);
         in_flight
@@ -270,11 +264,7 @@ fn shared_importer_batches_multiple_surfaces_and_fence_retirement_into_one_submi
             )
             .unwrap();
     }
-    let draws: Vec<_> = surfaces
-        .iter()
-        .enumerate()
-        .map(|(i, s)| draw(s, [i as f32 * 16.0, 0.0, 16.0, 16.0]))
-        .collect();
+    let draws: Vec<_> = surfaces.iter().enumerate().map(|(i, s)| draw(s, [i as f32 * 16.0, 0.0, 16.0, 16.0])).collect();
     renderer.prepare(&gpu.device, &gpu.queue, &draws, (48, 16));
     let imp = renderer.windows_importer().expect("windows importer");
     assert_eq!(imp.submit_count(), 1, "3 shared surfaces in one prepare must batch into 1 submit");

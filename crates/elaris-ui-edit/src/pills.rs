@@ -8,8 +8,12 @@ impl TextEdit {
         let t = &self.text;
         self.marks.iter().filter_map(move |m| {
             let id = m.mark.pill_id()?;
-            (m.start < m.end && m.end <= t.len() && t.is_char_boundary(m.start) && t.is_char_boundary(m.end) && !t.as_bytes()[m.start..m.end].contains(&b'\n'))
-                .then(|| (m.range(), id))
+            (m.start < m.end
+                && m.end <= t.len()
+                && t.is_char_boundary(m.start)
+                && t.is_char_boundary(m.end)
+                && !t.as_bytes()[m.start..m.end].contains(&b'\n'))
+            .then(|| (m.range(), id))
         })
     }
 
@@ -25,7 +29,10 @@ impl TextEdit {
     /// cover any pill it cuts into. Line breaks in `label` become spaces; an empty label or a
     /// secure field inserts nothing.
     pub fn replace_with_pill(&mut self, range: Range<usize>, id: impl Into<String>, label: &str) {
-        let label: String = label.chars().map(|c| if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') { ' ' } else { c }).collect();
+        let label: String = label
+            .chars()
+            .map(|c| if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') { ' ' } else { c })
+            .collect();
         if self.secure || label.is_empty() {
             return;
         }

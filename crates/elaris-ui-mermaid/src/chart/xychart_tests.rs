@@ -43,7 +43,10 @@ fn the_value_axis_rounds_out_and_takes_in_zero() {
 #[test]
 fn bars_rise_with_their_values_upright_and_on_their_side() {
     let paint = DiagramStyle::neutral(false);
-    for (src, horizontal) in [("xychart-beta\nx-axis [low, high]\nbar [1, 9]", false), ("xychart-beta horizontal\nx-axis [low, high]\nbar [1, 9]", true)] {
+    for (src, horizontal) in [
+        ("xychart-beta\nx-axis [low, high]\nbar [1, 9]", false),
+        ("xychart-beta horizontal\nx-axis [low, high]\nbar [1, 9]", true),
+    ] {
         let s = crate::scene(src, &paint, None).unwrap();
         let at = |t: &str| s.labels.iter().find(|l| l.text == t).unwrap().at;
         if horizontal {

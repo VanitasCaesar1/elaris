@@ -16,9 +16,16 @@ pub(crate) fn hidden_axes(font: &FontRef<'_>, weight: f32) -> Vec<parley::FontVa
     if hidden.is_empty() {
         return Vec::new();
     }
-    let instances: Vec<Vec<f32>> = font.named_instances().iter().map(|i| i.user_coords().collect::<Vec<f32>>()).filter(|v| v.len() == axes.len()).collect();
-    let at_defaults = |v: &&Vec<f32>| (0..axes.len()).all(|i| i == wght || axes[i].2 || (v[i] - axes[i].1).abs() < 1e-3);
-    let mut points: Vec<(f32, Vec<f32>)> = instances.iter().filter(at_defaults).map(|v| (v[wght], hidden.iter().map(|&i| v[i]).collect())).collect();
+    let instances: Vec<Vec<f32>> = font
+        .named_instances()
+        .iter()
+        .map(|i| i.user_coords().collect::<Vec<f32>>())
+        .filter(|v| v.len() == axes.len())
+        .collect();
+    let at_defaults =
+        |v: &&Vec<f32>| (0..axes.len()).all(|i| i == wght || axes[i].2 || (v[i] - axes[i].1).abs() < 1e-3);
+    let mut points: Vec<(f32, Vec<f32>)> =
+        instances.iter().filter(at_defaults).map(|v| (v[wght], hidden.iter().map(|&i| v[i]).collect())).collect();
     if points.is_empty() {
         points = instances.iter().map(|v| (v[wght], hidden.iter().map(|&i| v[i]).collect())).collect();
     }

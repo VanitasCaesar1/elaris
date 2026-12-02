@@ -1,11 +1,11 @@
-use parley::layout::Affinity;
 use elaris_ui_core::color::Color;
+use parley::layout::Affinity;
 
 use crate::layout::hash;
 use crate::layout::rich::TextInput;
 use crate::{
-    Alignment, Flow, PillChip, TextDir, TextLayout, TextStyle, TextSystem, cursor_from_point,
-    cursor_geometry, range_boxes,
+    Alignment, Flow, PillChip, TextDir, TextLayout, TextStyle, TextSystem, cursor_from_point, cursor_geometry,
+    range_boxes,
 };
 
 fn body() -> TextStyle {
@@ -22,7 +22,9 @@ fn spec<'a>(content: &'a str, text_indent: f32, dir: TextDir, pretty: bool, by_p
         span_boxes: &[],
         inline_boxes: &[],
         line_widgets: &[],
-        no_wrap_ranges: &[], span_styles: &[], element_features: &[],
+        no_wrap_ranges: &[],
+        span_styles: &[],
+        element_features: &[],
         text_indent,
         style: body(),
         shape_key: None,
@@ -42,8 +44,18 @@ fn positive_indent_shifts_only_first_line_and_shrinks_available_advance() {
 Second paragraph starts after an explicit newline and stays flush.";
     for scale in [1.0f32, 2.0] {
         let max_w = 200.0 * scale;
-        let plain = ts.layout_for_spec(&spec(sample, 0.0, TextDir::Fixed(Flow::Ltr), false, false), scale, Some(max_w), Alignment::Start);
-        let indented = ts.layout_for_spec(&spec(sample, 24.0, TextDir::Fixed(Flow::Ltr), false, false), scale, Some(max_w), Alignment::Start);
+        let plain = ts.layout_for_spec(
+            &spec(sample, 0.0, TextDir::Fixed(Flow::Ltr), false, false),
+            scale,
+            Some(max_w),
+            Alignment::Start,
+        );
+        let indented = ts.layout_for_spec(
+            &spec(sample, 24.0, TextDir::Fixed(Flow::Ltr), false, false),
+            scale,
+            Some(max_w),
+            Alignment::Start,
+        );
 
         assert!(indented.len() >= 3, "expected multiple wrapped lines");
         let l0 = indented.get(0).unwrap();
@@ -70,11 +82,22 @@ Second paragraph starts after an explicit newline and stays flush.";
 #[test]
 fn negative_hanging_indent_pulls_line_zero_left_and_widens_first_line_advance() {
     let mut ts = TextSystem::default();
-    let sample = "10:42 Ada: This compact chat message hangs its timestamp into the left padding and wraps its body cleanly.";
+    let sample =
+        "10:42 Ada: This compact chat message hangs its timestamp into the left padding and wraps its body cleanly.";
     for scale in [1.0f32, 2.0] {
         let max_w = 180.0 * scale;
-        let plain = ts.layout_for_spec(&spec(sample, 0.0, TextDir::Fixed(Flow::Ltr), false, false), scale, Some(max_w), Alignment::Start);
-        let hanging = ts.layout_for_spec(&spec(sample, -48.0, TextDir::Fixed(Flow::Ltr), false, false), scale, Some(max_w), Alignment::Start);
+        let plain = ts.layout_for_spec(
+            &spec(sample, 0.0, TextDir::Fixed(Flow::Ltr), false, false),
+            scale,
+            Some(max_w),
+            Alignment::Start,
+        );
+        let hanging = ts.layout_for_spec(
+            &spec(sample, -48.0, TextDir::Fixed(Flow::Ltr), false, false),
+            scale,
+            Some(max_w),
+            Alignment::Start,
+        );
 
         assert!(hanging.len() >= 2, "expected hanging paragraph to wrap");
         let l0 = hanging.get(0).unwrap();
@@ -105,8 +128,18 @@ fn rtl_mirrors_positive_and_negative_indent_to_inline_start_edge() {
     let scale = 1.0;
     let max_w = 180.0;
 
-    let pos = ts.layout_for_spec(&spec(arabic, 28.0, TextDir::Fixed(Flow::Rtl), false, false), scale, Some(max_w), Alignment::Start);
-    let neg = ts.layout_for_spec(&spec(arabic, -28.0, TextDir::Fixed(Flow::Rtl), false, false), scale, Some(max_w), Alignment::Start);
+    let pos = ts.layout_for_spec(
+        &spec(arabic, 28.0, TextDir::Fixed(Flow::Rtl), false, false),
+        scale,
+        Some(max_w),
+        Alignment::Start,
+    );
+    let neg = ts.layout_for_spec(
+        &spec(arabic, -28.0, TextDir::Fixed(Flow::Rtl), false, false),
+        scale,
+        Some(max_w),
+        Alignment::Start,
+    );
     assert!(pos.is_rtl() && neg.is_rtl());
     assert!(pos.len() >= 2 && neg.len() >= 2);
 
@@ -115,7 +148,11 @@ fn rtl_mirrors_positive_and_negative_indent_to_inline_start_edge() {
     let p1 = *pos.get(1).unwrap().metrics();
     let p0_right = p0.offset + p0.advance;
     let p1_right = p1.offset + p1.advance;
-    assert!((p0_right - (max_w - 28.0)).abs() < 1.5, "RTL positive indent right edge={p0_right}, expected {}", max_w - 28.0);
+    assert!(
+        (p0_right - (max_w - 28.0)).abs() < 1.5,
+        "RTL positive indent right edge={p0_right}, expected {}",
+        max_w - 28.0
+    );
     assert!((p1_right - max_w).abs() < 1.5, "RTL line 1 right edge={p1_right}, expected {max_w}");
 
     // Negative RTL indent shifts line 0's right (inline-start) edge outward past `max_w` by 28 px,
@@ -138,7 +175,12 @@ fn hit_testing_caret_and_selection_boxes_on_indented_and_hanging_lines_ltr_and_r
     let max_w = 180.0;
 
     // 1. LTR hanging indent (-48).
-    let hang = ts.layout_for_spec(&spec(ltr, -48.0, TextDir::Fixed(Flow::Ltr), false, false), scale, Some(max_w), Alignment::Start);
+    let hang = ts.layout_for_spec(
+        &spec(ltr, -48.0, TextDir::Fixed(Flow::Ltr), false, false),
+        scale,
+        Some(max_w),
+        Alignment::Start,
+    );
     let m0 = *hang.get(0).unwrap().metrics();
     let y0 = (m0.block_min_coord + m0.block_max_coord) * 0.5;
     let c0 = parley::editing::Cursor::from_byte_index(&hang, 0, Affinity::Downstream);
@@ -166,7 +208,12 @@ fn hit_testing_caret_and_selection_boxes_on_indented_and_hanging_lines_ltr_and_r
     assert!(boxes[1].0.x0.abs() < 1.0, "line 1 selection box: {:?}", boxes[1].0);
 
     // 2. LTR positive indent (+32).
-    let pos = ts.layout_for_spec(&spec(ltr, 32.0, TextDir::Fixed(Flow::Ltr), false, false), scale, Some(max_w), Alignment::Start);
+    let pos = ts.layout_for_spec(
+        &spec(ltr, 32.0, TextDir::Fixed(Flow::Ltr), false, false),
+        scale,
+        Some(max_w),
+        Alignment::Start,
+    );
     let pm0 = *pos.get(0).unwrap().metrics();
     let py0 = (pm0.block_min_coord + pm0.block_max_coord) * 0.5;
     let p_bb0 = cursor_geometry(&parley::editing::Cursor::from_byte_index(&pos, 0, Affinity::Downstream), &pos, 1.5);
@@ -175,17 +222,31 @@ fn hit_testing_caret_and_selection_boxes_on_indented_and_hanging_lines_ltr_and_r
 
     // 3. RTL hanging indent (-28).
     let arabic = "مرحبا بالعالم هذه فقرة عربية طويلة نسبيا تلتف عبر عدة أسطر";
-    let rtl_hang = ts.layout_for_spec(&spec(arabic, -28.0, TextDir::Fixed(Flow::Rtl), false, false), scale, Some(max_w), Alignment::Start);
+    let rtl_hang = ts.layout_for_spec(
+        &spec(arabic, -28.0, TextDir::Fixed(Flow::Rtl), false, false),
+        scale,
+        Some(max_w),
+        Alignment::Start,
+    );
     let rm0 = *rtl_hang.get(0).unwrap().metrics();
     let ry0 = (rm0.block_min_coord + rm0.block_max_coord) * 0.5;
-    let r_bb0 = cursor_geometry(&parley::editing::Cursor::from_byte_index(&rtl_hang, 0, Affinity::Downstream), &rtl_hang, 1.5);
+    let r_bb0 =
+        cursor_geometry(&parley::editing::Cursor::from_byte_index(&rtl_hang, 0, Affinity::Downstream), &rtl_hang, 1.5);
     assert!((r_bb0.x0 as f32 - (max_w + 28.0)).abs() < 2.0, "RTL hanging byte 0 caret: {:?}", r_bb0);
     let rtl_hit_start = cursor_from_point(&rtl_hang, max_w + 27.0, ry0);
     assert_eq!(rtl_hit_start.index(), 0, "clicking right hanging edge in RTL hits byte 0");
     let rtl_boxes = range_boxes(&rtl_hang, 0, arabic.len(), false);
     assert!(rtl_boxes.len() >= 2);
-    assert!((rtl_boxes[0].0.x1 as f32 - (max_w + 28.0)).abs() < 2.0, "RTL line 0 selection extends into hanging right edge: {:?}", rtl_boxes[0].0);
-    assert!((rtl_boxes[1].0.x1 as f32 - max_w).abs() < 2.0, "RTL line 1 selection ends at container edge: {:?}", rtl_boxes[1].0);
+    assert!(
+        (rtl_boxes[0].0.x1 as f32 - (max_w + 28.0)).abs() < 2.0,
+        "RTL line 0 selection extends into hanging right edge: {:?}",
+        rtl_boxes[0].0
+    );
+    assert!(
+        (rtl_boxes[1].0.x1 as f32 - max_w).abs() < 2.0,
+        "RTL line 1 selection ends at container edge: {:?}",
+        rtl_boxes[1].0
+    );
 }
 
 #[test]
@@ -194,13 +255,11 @@ fn pretty_wrap_respects_positive_and_negative_first_line_indent() {
     let prose = "A short prose paragraph designed to end with a single orphan word.";
     let max_w = 190.0;
 
-    for (indent, align) in [
-        (24.0, Alignment::Start),
-        (-32.0, Alignment::Start),
-        (24.0, Alignment::Center),
-        (-32.0, Alignment::End),
-    ] {
-        let laid = ts.layout_for_spec(&spec(prose, indent, TextDir::Fixed(Flow::Ltr), true, false), 1.0, Some(max_w), align);
+    for (indent, align) in
+        [(24.0, Alignment::Start), (-32.0, Alignment::Start), (24.0, Alignment::Center), (-32.0, Alignment::End)]
+    {
+        let laid =
+            ts.layout_for_spec(&spec(prose, indent, TextDir::Fixed(Flow::Ltr), true, false), 1.0, Some(max_w), align);
         assert!(laid.len() >= 2);
         let l0 = *laid.get(0).unwrap().metrics();
         assert!((l0.indent - indent).abs() < 0.5);
@@ -208,9 +267,16 @@ fn pretty_wrap_respects_positive_and_negative_first_line_indent() {
             let m = line.metrics();
             let used = m.advance - m.hanging_advance;
             let avail = max_w - if i == 0 { indent } else { 0.0 };
-            assert!(used <= avail + 1.5, "line {i} overflowed under pretty wrap (indent={indent}, align={align:?}): used={used} avail={avail}");
+            assert!(
+                used <= avail + 1.5,
+                "line {i} overflowed under pretty wrap (indent={indent}, align={align:?}): used={used} avail={avail}"
+            );
             if align == Alignment::End {
-                assert!((m.offset + used - max_w).abs() < 2.0, "End alignment stayed anchored to max_w: offset={} used={used}", m.offset);
+                assert!(
+                    (m.offset + used - max_w).abs() < 2.0,
+                    "End alignment stayed anchored to max_w: offset={} used={used}",
+                    m.offset
+                );
             }
         }
     }
@@ -232,8 +298,18 @@ fn cache_key_separates_indents_and_rebreaks_without_reshaping() {
 
     let before = ts.shaped;
     let l0 = ts.layout_for_spec(&s0, 1.0, Some(180.0), Alignment::Start);
-    let l_pos = ts.layout_for_spec(&spec(sample, 24.0, TextDir::Fixed(Flow::Ltr), false, false), 1.0, Some(180.0), Alignment::Start);
-    let l_neg = ts.layout_for_spec(&spec(sample, -24.0, TextDir::Fixed(Flow::Ltr), false, false), 1.0, Some(180.0), Alignment::Start);
+    let l_pos = ts.layout_for_spec(
+        &spec(sample, 24.0, TextDir::Fixed(Flow::Ltr), false, false),
+        1.0,
+        Some(180.0),
+        Alignment::Start,
+    );
+    let l_neg = ts.layout_for_spec(
+        &spec(sample, -24.0, TextDir::Fixed(Flow::Ltr), false, false),
+        1.0,
+        Some(180.0),
+        Alignment::Start,
+    );
     let l0_again = ts.layout_for_spec(&s0, 1.0, Some(180.0), Alignment::Start);
 
     assert_eq!(ts.shaped - before, 1, "changing text_indent must rebreak without reshaping");
@@ -250,7 +326,12 @@ fn edge_cases_empty_zero_negative_zero_huge_and_non_finite() {
 
     // Empty string with positive and negative indent stays finite and places caret at indent.
     for indent in [0.0, 24.0, -24.0, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
-        let l = ts.layout_for_spec(&spec("", indent, TextDir::Fixed(Flow::Ltr), false, false), 1.0, Some(max_w), Alignment::Start);
+        let l = ts.layout_for_spec(
+            &spec("", indent, TextDir::Fixed(Flow::Ltr), false, false),
+            1.0,
+            Some(max_w),
+            Alignment::Start,
+        );
         let bb = cursor_geometry(&parley::editing::Cursor::from_byte_index(&l, 0, Affinity::Downstream), &l, 1.5);
         assert!(bb.x0.is_finite() && bb.x1.is_finite());
         let expected = if indent.is_finite() { indent } else { 0.0 };
@@ -259,17 +340,35 @@ fn edge_cases_empty_zero_negative_zero_huge_and_non_finite() {
 
     // 0.0 and -0.0 produce identical layouts.
     let sample = "Edge test words wrapping neatly.";
-    let lz = ts.layout_for_spec(&spec(sample, 0.0, TextDir::Fixed(Flow::Ltr), false, false), 1.0, Some(100.0), Alignment::Start);
-    let lnz = ts.layout_for_spec(&spec(sample, -0.0, TextDir::Fixed(Flow::Ltr), false, false), 1.0, Some(100.0), Alignment::Start);
+    let lz = ts.layout_for_spec(
+        &spec(sample, 0.0, TextDir::Fixed(Flow::Ltr), false, false),
+        1.0,
+        Some(100.0),
+        Alignment::Start,
+    );
+    let lnz = ts.layout_for_spec(
+        &spec(sample, -0.0, TextDir::Fixed(Flow::Ltr), false, false),
+        1.0,
+        Some(100.0),
+        Alignment::Start,
+    );
     assert_eq!(lz.get(0).unwrap().metrics().offset, lnz.get(0).unwrap().metrics().offset);
 
     // Huge positive and negative indents never panic or produce NaN and still place text on line 0.
     for huge in [10_000.0, -10_000.0, 1e20, -1e20] {
-        let l = ts.layout_for_spec(&spec(sample, huge, TextDir::Fixed(Flow::Ltr), true, false), 1.0, Some(120.0), Alignment::Start);
+        let l = ts.layout_for_spec(
+            &spec(sample, huge, TextDir::Fixed(Flow::Ltr), true, false),
+            1.0,
+            Some(120.0),
+            Alignment::Start,
+        );
         assert!(!l.is_empty());
         let m0 = *l.get(0).unwrap().metrics();
         assert!(m0.offset.is_finite() && m0.advance.is_finite() && m0.indent.is_finite());
-        assert!(!l.get(0).unwrap().text_range().is_empty(), "line 0 keeps at least its first word under huge indent {huge}");
+        assert!(
+            !l.get(0).unwrap().text_range().is_empty(),
+            "line 0 keeps at least its first word under huge indent {huge}"
+        );
     }
 }
 
@@ -278,25 +377,51 @@ fn by_paragraph_indents_only_first_paragraph_and_rebreaks_on_indent_change() {
     let mut ts = TextSystem::default();
     let multi = "First paragraph wraps onto another line when narrow.
 Second paragraph stays unindented.";
-    let first = ts.layout_text(&spec(multi, 24.0, TextDir::Fixed(Flow::Ltr), false, true), true, 1.0, Some(160.0), Alignment::Start, None);
+    let first = ts.layout_text(
+        &spec(multi, 24.0, TextDir::Fixed(Flow::Ltr), false, true),
+        true,
+        1.0,
+        Some(160.0),
+        Alignment::Start,
+        None,
+    );
     let TextLayout::Paragraphs(pl) = &first else { panic!("expected ParagraphLayout") };
     assert_eq!(pl.paragraphs.len(), 2);
     assert!((pl.paragraphs[0].layout.get(0).unwrap().metrics().offset - 24.0).abs() < 0.5);
     assert_eq!(pl.paragraphs[1].layout.get(0).unwrap().metrics().offset, 0.0);
 
     // Updating text_indent rebreaks paragraph 0 instead of reusing the stale offset.
-    let updated = ts.layout_text(&spec(multi, -32.0, TextDir::Fixed(Flow::Ltr), false, true), true, 1.0, Some(160.0), Alignment::Start, Some(&first));
+    let updated = ts.layout_text(
+        &spec(multi, -32.0, TextDir::Fixed(Flow::Ltr), false, true),
+        true,
+        1.0,
+        Some(160.0),
+        Alignment::Start,
+        Some(&first),
+    );
     let TextLayout::Paragraphs(pl2) = &updated else { panic!("expected ParagraphLayout") };
     assert!((pl2.paragraphs[0].layout.get(0).unwrap().metrics().offset - (-32.0)).abs() < 0.5);
     assert_eq!(pl2.paragraphs[1].layout.get(0).unwrap().metrics().offset, 0.0);
 
     // Blank first paragraph still places byte-0 caret at the indented start.
-    let blank_first = ts.layout_text(&spec("
-Second line", 20.0, TextDir::Fixed(Flow::Ltr), false, true), true, 1.0, Some(160.0), Alignment::Start, None);
+    let blank_first = ts.layout_text(
+        &spec(
+            "
+Second line",
+            20.0,
+            TextDir::Fixed(Flow::Ltr),
+            false,
+            true,
+        ),
+        true,
+        1.0,
+        Some(160.0),
+        Alignment::Start,
+        None,
+    );
     let caret = blank_first.view().caret(0, Affinity::Downstream, 1.5);
     assert!((caret.x0 as f32 - 20.0).abs() < 0.5, "blank first paragraph caret={:?}", caret);
 }
-
 
 #[test]
 fn misplaced_pills_single_paragraph_scales_sublinearly_and_keeps_every_pill_whole() {
@@ -317,12 +442,8 @@ fn misplaced_pills_single_paragraph_scales_sublinearly_and_keeps_every_pill_whol
                 pills.len()
             );
         }
-        let line_of = |byte: usize| {
-            layout
-                .lines()
-                .position(|l| l.text_range().contains(&byte))
-                .expect("pill byte on a line")
-        };
+        let line_of =
+            |byte: usize| layout.lines().position(|l| l.text_range().contains(&byte)).expect("pill byte on a line");
         for (pi, p) in pills.iter().enumerate() {
             assert_eq!(
                 line_of(p.start as usize),
@@ -361,7 +482,8 @@ fn misplaced_pills_single_paragraph_scales_sublinearly_and_keeps_every_pill_whol
                 start,
                 end,
                 icon: None,
-                icon_anim_rate: None, icon_playback: None,
+                icon_anim_rate: None,
+                icon_playback: None,
                 image: None,
                 bg: None,
                 fg: None,
@@ -389,7 +511,13 @@ fn misplaced_pills_single_paragraph_scales_sublinearly_and_keeps_every_pill_whol
     let mut dense = String::new();
     let mut dense_pills = Vec::with_capacity(60);
     for i in 0..60 {
-        dense.push_str(if i == 0 { "hello world " } else if i % 2 == 0 { " ok " } else { " hello world " });
+        dense.push_str(if i == 0 {
+            "hello world "
+        } else if i % 2 == 0 {
+            " ok "
+        } else {
+            " hello world "
+        });
         let start = dense.len() as u32;
         dense.push_str(if i % 2 == 0 { "@alice_smith" } else { "@bob_jones_dev" });
         let end = dense.len() as u32;
@@ -397,7 +525,8 @@ fn misplaced_pills_single_paragraph_scales_sublinearly_and_keeps_every_pill_whol
             start,
             end,
             icon: None,
-            icon_anim_rate: None, icon_playback: None,
+            icon_anim_rate: None,
+            icon_playback: None,
             image: None,
             bg: None,
             fg: None,

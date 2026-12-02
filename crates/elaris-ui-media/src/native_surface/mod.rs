@@ -9,6 +9,8 @@ mod completion_tests;
 mod dmabuf_barrier;
 #[cfg(test)]
 mod dmabuf_barrier_tests;
+#[cfg(target_os = "windows")]
+mod dxbc;
 #[cfg(test)]
 #[path = "tests.rs"]
 mod gpu_tests;
@@ -16,29 +18,27 @@ mod gpu_tests;
 mod importer_tests;
 #[cfg(target_os = "linux")]
 pub mod linux;
-#[cfg(test)]
-mod observer_tests;
-#[cfg(test)]
-mod place_tests;
 #[cfg(target_os = "macos")]
 pub mod macos;
-#[cfg(target_os = "windows")]
-mod dxbc;
+#[cfg(test)]
+mod observer_tests;
 mod pipeline;
+#[cfg(test)]
+mod place_tests;
 #[cfg(test)]
 mod transfer_tests;
 #[cfg(target_os = "windows")]
 pub mod windows;
-pub use pipeline::ImportedSurface;
-pub use pipeline::SurfaceImporter;
-pub use pipeline::SurfaceRenderer;
-#[doc(hidden)]
-pub use pipeline::Building;
+use elaris_ui_core::time::Instant;
 #[doc(hidden)]
 pub use elaris_ui_image::place;
 pub use elaris_ui_image::place::ImageFilter;
 pub use elaris_ui_image::place::SurfaceFit;
-use elaris_ui_core::time::Instant;
+#[doc(hidden)]
+pub use pipeline::Building;
+pub use pipeline::ImportedSurface;
+pub use pipeline::SurfaceImporter;
+pub use pipeline::SurfaceRenderer;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -146,7 +146,8 @@ impl Orient {
     pub fn from_transform(a: f64, b: f64, c: f64, d: f64) -> Self {
         let m = [a, b, c, d].map(|v| v.round());
         let unit = m.iter().all(|v| v.abs() <= 1.0) && m.iter().zip([a, b, c, d]).all(|(r, v)| (r - v).abs() < 1e-3);
-        let quarter = (m[0] != 0.0 && m[3] != 0.0 && m[1] == 0.0 && m[2] == 0.0) || (m[0] == 0.0 && m[3] == 0.0 && m[1] != 0.0 && m[2] != 0.0);
+        let quarter = (m[0] != 0.0 && m[3] != 0.0 && m[1] == 0.0 && m[2] == 0.0)
+            || (m[0] == 0.0 && m[3] == 0.0 && m[1] != 0.0 && m[2] != 0.0);
         // Orthogonal, so the inverse is the transpose: [a b; c d].
         if unit && quarter { Self(m.map(|v| v as i8)) } else { Self::UP }
     }
@@ -257,7 +258,11 @@ impl NativeSurface {
     }
     /// Pull this frame's picture from the surface's video, if it has one.
     #[doc(hidden)]
-    pub fn pull_video(&self, clock: crate::video::Clock, wake: &Arc<elaris_ui_core::live::Wake>) -> Option<crate::video::Pulled> {
+    pub fn pull_video(
+        &self,
+        clock: crate::video::Clock,
+        wake: &Arc<elaris_ui_core::live::Wake>,
+    ) -> Option<crate::video::Pulled> {
         let video = self.video()?;
         Some(video.pull(self, clock, wake))
     }
@@ -386,7 +391,12 @@ impl NativeSurface {
         self.push_oriented(buffer, frame_id, Orient::UP)
     }
     #[cfg(target_os = "macos")]
-    pub(crate) fn push_oriented(&self, buffer: macos::PixelBuffer, frame_id: u64, orient: Orient) -> Result<(), String> {
+    pub(crate) fn push_oriented(
+        &self,
+        buffer: macos::PixelBuffer,
+        frame_id: u64,
+        orient: Orient,
+    ) -> Result<(), String> {
         let (size, format, color) = buffer.info()?;
         self.replace(Frame { id: frame_id, source: Source::PixelBuffer(buffer), size, format, color, orient });
         Ok(())
@@ -430,14 +440,27 @@ impl NativeSurface {
     /// Shows a decoded NV12 picture (`video::windows`), sampled in place once its fence reaches
     /// `value`.
     #[cfg(target_os = "windows")]
-    pub(crate) fn push_decoded(&self, planes: Arc<windows::DecodedPlanes>, value: u64, frame_id: u64, format: Format, color: ColorInfo, orient: Orient) {
+    pub(crate) fn push_decoded(
+        &self,
+        planes: Arc<windows::DecodedPlanes>,
+        value: u64,
+        frame_id: u64,
+        format: Format,
+        color: ColorInfo,
+        orient: Orient,
+    ) {
         let size = planes.size;
         self.replace(Frame { id: frame_id, size, format, color, orient, source: Source::Decoded(planes, value) });
     }
     /// Shows the current decoded frame of a browser `<video>` element (`video::web`), copied into
     /// a pooled `Rgba8Unorm` GPU texture when imported.
     #[cfg(all(target_arch = "wasm32", feature = "web-video"))]
-    pub(crate) fn push_web_video(&self, video: web_sys::HtmlVideoElement, size: [u32; 2], frame_id: u64) -> Result<Option<elaris_ui_core::Waker>, String> {
+    pub(crate) fn push_web_video(
+        &self,
+        video: web_sys::HtmlVideoElement,
+        size: [u32; 2],
+        frame_id: u64,
+    ) -> Result<Option<elaris_ui_core::Waker>, String> {
         if size.contains(&0) || size.iter().any(|v| *v > 16384) {
             return Err("video size must be 1..16384".into());
         }

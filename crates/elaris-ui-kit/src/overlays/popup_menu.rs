@@ -15,7 +15,9 @@ type ResolveFn<S> = Rc<dyn Fn(&mut S, Option<&str>, &mut Tx)>;
 fn path_slug(path: &[usize]) -> String {
     let mut out = String::new();
     for (i, idx) in path.iter().enumerate() {
-        if i > 0 { out.push('-'); }
+        if i > 0 {
+            out.push('-');
+        }
         out.push_str(&idx.to_string());
     }
     out
@@ -36,9 +38,8 @@ fn map_entries<S: 'static>(
             PopupEntry::Separator => MenuEntry::Separator,
             PopupEntry::Item(item) => {
                 let id = item.id().to_owned();
-                let mut row = MenuItem::new(item.title())
-                    .key(format!("{menu_key}-item-{id}"))
-                    .disabled(!item.is_enabled());
+                let mut row =
+                    MenuItem::new(item.title()).key(format!("{menu_key}-item-{id}")).disabled(!item.is_enabled());
                 if item.is_checked() {
                     row = row.checked(true);
                 }

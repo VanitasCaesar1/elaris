@@ -73,7 +73,8 @@ pub(crate) fn draw(p: &Pie, paint: &DiagramStyle) -> Option<Scene> {
     let pct_font = bold(small);
     let total: f64 = p.slices.iter().map(|s| s.1).sum();
     let names: Vec<Measured> = p.slices.iter().map(|s| measure(&s.0, paint.font)).collect();
-    let values: Vec<Option<Measured>> = p.slices.iter().map(|s| p.show_data.then(|| measure(&number(s.1), paint.font))).collect();
+    let values: Vec<Option<Measured>> =
+        p.slices.iter().map(|s| p.show_data.then(|| measure(&number(s.1), paint.font))).collect();
     let row_h = paint.font.line_height.max(SWATCH) + 6.0;
     let legend_w = names
         .iter()
@@ -118,7 +119,11 @@ pub(crate) fn draw(p: &Pie, paint: &DiagramStyle) -> Option<Scene> {
         let room_across = 2.0 * R * 0.66 * (sweep / 2.0).min(90.0).to_radians().sin();
         if p.slices.len() == 1 || m.size[0] + 6.0 <= room_across {
             let mid = (a + sweep / 2.0).to_radians();
-            let at = if p.slices.len() == 1 { centre } else { [centre[0] + R * 0.66 * mid.cos(), centre[1] + R * 0.66 * mid.sin()] };
+            let at = if p.slices.len() == 1 {
+                centre
+            } else {
+                [centre[0] + R * 0.66 * mid.cos(), centre[1] + R * 0.66 * mid.sin()]
+            };
             c.label(&m, at, pct_font, ink(solid(paint, hue(i))), Align::Center);
         }
         a += sweep;
@@ -130,7 +135,13 @@ pub(crate) fn draw(p: &Pie, paint: &DiagramStyle) -> Option<Scene> {
         c.fill(rounded_rect(x, mid - SWATCH / 2.0, x + SWATCH, mid + SWATCH / 2.0, 3.0), solid(paint, hue(i)));
         c.label_at(n, [x + SWATCH + 8.0, mid - n.size[1] / 2.0], paint.font, paint.text, Align::Start);
         if let Some(v) = v {
-            c.label_at(v, [x + SWATCH + 16.0 + n.size[0], mid - v.size[1] / 2.0], paint.font, paint.muted, Align::Start);
+            c.label_at(
+                v,
+                [x + SWATCH + 16.0 + n.size[0], mid - v.size[1] / 2.0],
+                paint.font,
+                paint.muted,
+                Align::Start,
+            );
         }
     }
     c.finish(1.0, paint)

@@ -102,7 +102,6 @@ fn write_uniform(
 }
 
 impl SurfaceRenderer {
-
     pub fn prepare(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, draws: &[SurfaceDraw], viewport: (u32, u32)) {
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -174,18 +173,24 @@ impl SurfaceRenderer {
                     },
                     d.opacity,
                 ],
-                sampling: [if exact { 1.0 } else { 0.0 }, sampling_dims[0], sampling_dims[1], if mirrored { 1.0 } else { 0.0 }],
+                sampling: [
+                    if exact { 1.0 } else { 0.0 },
+                    sampling_dims[0],
+                    sampling_dims[1],
+                    if mirrored { 1.0 } else { 0.0 },
+                ],
                 orient: f.orient.0.map(f32::from),
             };
             let uniform_bytes: [u8; UNIFORM_BYTES] = bytemuck::cast(u);
             // The same draw with a new picture keeps its uniform buffer, and its bind group too
             // when the picture is in textures it bound before with the same filter.
-            if let Some(p) = self.draws.get_mut(count).filter(|p| p.surface.key() == d.surface.key() || Arc::ptr_eq(&p.imported, &imported)) {
+            if let Some(p) = self
+                .draws
+                .get_mut(count)
+                .filter(|p| p.surface.key() == d.surface.key() || Arc::ptr_eq(&p.imported, &imported))
+            {
                 *p.drawn.get_mut() = false;
-                if p.uniform_cache
-                    .get_mut()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .update_full(uniform_bytes, staging_lost)
+                if p.uniform_cache.get_mut().unwrap_or_else(|e| e.into_inner()).update_full(uniform_bytes, staging_lost)
                 {
                     write_uniform(
                         self.staging.as_ref(),
@@ -201,7 +206,8 @@ impl SurfaceRenderer {
                 if prev_filter != filter || textures_changed {
                     let same_stream = p.imported.frame.size == imported.frame.size
                         && p.imported.frame.format == imported.frame.format
-                        && std::mem::discriminant(&p.imported.frame.source) == std::mem::discriminant(&imported.frame.source);
+                        && std::mem::discriminant(&p.imported.frame.source)
+                            == std::mem::discriminant(&imported.frame.source);
                     if !same_stream {
                         p.binds.clear();
                     }
@@ -319,7 +325,10 @@ impl SurfaceRenderer {
     /// Whether the last frame drew surface `key` inside an isolated layer, where a punch
     /// can't reach the window; None when it didn't draw it.
     pub fn drew_isolated(&self, key: usize) -> Option<bool> {
-        self.draws.iter().find(|d| d.surface.key() == key).map(|d| d.isolated.load(std::sync::atomic::Ordering::Relaxed))
+        self.draws
+            .iter()
+            .find(|d| d.surface.key() == key)
+            .map(|d| d.isolated.load(std::sync::atomic::Ordering::Relaxed))
     }
 
     /// Draws `index` in the window's own pass: punched out when asked, else as any other.
@@ -338,7 +347,13 @@ impl SurfaceRenderer {
 
     /// Draws `index` inside an isolated layer.
     #[doc(hidden)]
-    pub fn draw_isolated(&self, pass: &mut wgpu::RenderPass<'_>, index: usize, format: wgpu::TextureFormat, blend: Blend) {
+    pub fn draw_isolated(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        index: usize,
+        format: wgpu::TextureFormat,
+        blend: Blend,
+    ) {
         self.draws[index].isolated.store(true, std::sync::atomic::Ordering::Relaxed);
         self.draw_blended(pass, index, format, blend);
     }
@@ -352,11 +367,7 @@ impl SurfaceRenderer {
         let viewport: [u8; 16] = bytemuck::cast([bounds[2], bounds[3], bounds[0], bounds[1]]);
         let staging_lost = self.staging.as_ref().map_or(0, elaris_ui_staging::Staging::lost);
         let p = &self.draws[index];
-        if p.uniform_cache
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .update_viewport(viewport, staging_lost)
-        {
+        if p.uniform_cache.lock().unwrap_or_else(|e| e.into_inner()).update_viewport(viewport, staging_lost) {
             write_uniform(
                 self.staging.as_ref(),
                 queue,
@@ -375,7 +386,13 @@ impl SurfaceRenderer {
         self.draw_blended(pass, index, format, Blend::SourceOver);
     }
     #[doc(hidden)]
-    pub fn draw_blended(&self, pass: &mut wgpu::RenderPass<'_>, index: usize, format: wgpu::TextureFormat, blend: Blend) {
+    pub fn draw_blended(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        index: usize,
+        format: wgpu::TextureFormat,
+        blend: Blend,
+    ) {
         self.draws[index].drawn.store(true, std::sync::atomic::Ordering::Relaxed);
         if self.draws[index].layered {
             return;
@@ -384,7 +401,9 @@ impl SurfaceRenderer {
             let (f, pipeline) = self.additive.as_ref().expect("prepared dissolve surface");
             assert_eq!(*f, format);
             pipeline
-        } else if format == self.format { &self.pipeline } else {
+        } else if format == self.format {
+            &self.pipeline
+        } else {
             &self.extra.iter().find(|(f, _)| *f == format).expect("SurfaceRenderer::add_format first").1
         });
         pass.set_bind_group(0, &self.draws[index].bind, &[]);
@@ -494,21 +513,25 @@ impl SurfaceRenderer {
                 }
                 let buffers = queries.pool.acquire_buffers(&device, super::TIMESTAMP_BYTES);
                 let mut timestamps = device.create_command_encoder(&Default::default());
-                timestamps.resolve_query_set(&queries.pool.queries, queries.start..queries.start + 2, &buffers.resolve, 0);
+                timestamps.resolve_query_set(
+                    &queries.pool.queries,
+                    queries.start..queries.start + 2,
+                    &buffers.resolve,
+                    0,
+                );
                 timestamps.copy_buffer_to_buffer(&buffers.resolve, 0, &buffers.readback, 0, super::TIMESTAMP_BYTES);
                 let readback = buffers.readback.clone();
                 timestamps.map_buffer_on_submit(&readback, wgpu::MapMode::Read, .., move |status| {
                     // Nothing in a wgpu callback may panic: a map aborted while a thread unwinds
                     // runs it then, and a second panic aborts the process.
-                    let times = status
-                        .as_ref()
-                        .ok()
-                        .and_then(|_| buffers.readback.slice(..).get_mapped_range().ok())
-                        .and_then(|bytes| {
-                            let a = u64::from_le_bytes(bytes.get(0..8)?.try_into().ok()?);
-                            let b = u64::from_le_bytes(bytes.get(8..16)?.try_into().ok()?);
-                            (b >= a && b != 0).then_some((a as f64 * seconds_per_tick, b as f64 * seconds_per_tick))
-                        });
+                    let times =
+                        status.as_ref().ok().and_then(|_| buffers.readback.slice(..).get_mapped_range().ok()).and_then(
+                            |bytes| {
+                                let a = u64::from_le_bytes(bytes.get(0..8)?.try_into().ok()?);
+                                let b = u64::from_le_bytes(bytes.get(8..16)?.try_into().ok()?);
+                                (b >= a && b != 0).then_some((a as f64 * seconds_per_tick, b as f64 * seconds_per_tick))
+                            },
+                        );
                     if status.is_ok() {
                         buffers.readback.unmap();
                         queries.pool.recycle_buffers(buffers);
@@ -571,7 +594,13 @@ impl SurfaceRenderer {
     }
 }
 
-fn bind_group(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, sampler: &wgpu::Sampler, uniform: &wgpu::Buffer, textures: &[wgpu::Texture; 2]) -> wgpu::BindGroup {
+fn bind_group(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    sampler: &wgpu::Sampler,
+    uniform: &wgpu::Buffer,
+    textures: &[wgpu::Texture; 2],
+) -> wgpu::BindGroup {
     let views = textures.each_ref().map(|t| t.create_view(&Default::default()));
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("video frame"),
@@ -591,13 +620,16 @@ mod abi_tests {
 
     #[test]
     fn wgsl_video_uniforms_layout_matches_rust() {
-        use wgpu::naga::{TypeInner, front::wgsl, proc::Layouter, valid::{Capabilities, ValidationFlags, Validator}};
+        use wgpu::naga::{
+            TypeInner,
+            front::wgsl,
+            proc::Layouter,
+            valid::{Capabilities, ValidationFlags, Validator},
+        };
 
         let source = include_str!("../video.wgsl");
         let module = wgsl::parse_str(source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(source)));
-        Validator::new(ValidationFlags::all(), Capabilities::default())
-            .validate(&module)
-            .expect("validate video.wgsl");
+        Validator::new(ValidationFlags::all(), Capabilities::default()).validate(&module).expect("validate video.wgsl");
         let mut layouter = Layouter::default();
         layouter.update(module.to_ctx()).expect("layout video.wgsl");
 

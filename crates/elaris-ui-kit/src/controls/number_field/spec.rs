@@ -57,12 +57,10 @@ impl Spec {
             other => other,
         };
         let step = if step.is_finite() && step > 0.0 { step } else { 1.0 };
-        let page_step = page_step
-            .filter(|v| v.is_finite() && *v > 0.0)
-            .unwrap_or_else(|| {
-                let scaled = step * 10.0;
-                if scaled.is_finite() { scaled } else { step }
-            });
+        let page_step = page_step.filter(|v| v.is_finite() && *v > 0.0).unwrap_or_else(|| {
+            let scaled = step * 10.0;
+            if scaled.is_finite() { scaled } else { step }
+        });
         let decimals = decimals.map(|d| d.min(MAX_DECIMALS));
         Spec { min, max, step, page_step, decimals, fixed_decimals, allow_empty }
     }
@@ -141,11 +139,7 @@ impl Spec {
         }
         let trimmed = state.edit.text.trim();
         let next = if trimmed.is_empty() {
-            if self.allow_empty {
-                None
-            } else {
-                state.value.map(|v| self.finalize(v))
-            }
+            if self.allow_empty { None } else { state.value.map(|v| self.finalize(v)) }
         } else if let Some(parsed) = parse_commit_number(trimmed) {
             Some(self.finalize(parsed))
         } else {
@@ -189,7 +183,11 @@ impl Spec {
     }
 
     /// Applies an absolute numeric value from assistive technology (`ActionData::NumericValue`).
-    pub(super) fn set_numeric(&self, state: &mut NumberFieldState, target: f64) -> Option<(Option<Option<f64>>, Option<f64>)> {
+    pub(super) fn set_numeric(
+        &self,
+        state: &mut NumberFieldState,
+        target: f64,
+    ) -> Option<(Option<Option<f64>>, Option<f64>)> {
         if !target.is_finite() {
             return None;
         }

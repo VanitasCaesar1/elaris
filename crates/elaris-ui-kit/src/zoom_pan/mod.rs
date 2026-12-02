@@ -95,29 +95,46 @@ pub struct ZoomPan {
 
 impl Default for ZoomPan {
     fn default() -> ZoomPan {
-        ZoomPan { view: View::default(), gesture: Gesture::default(), geom: Cell::default(), pan: Live::new([0.0, 0.0]) }
+        ZoomPan {
+            view: View::default(),
+            gesture: Gesture::default(),
+            geom: Cell::default(),
+            pan: Live::new([0.0, 0.0]),
+        }
     }
 }
 
 impl std::fmt::Debug for ZoomPan {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ZoomPan").field("view", &self.view).field("gesture", &self.gesture).field("geom", &self.geom).finish()
+        f.debug_struct("ZoomPan")
+            .field("view", &self.view)
+            .field("gesture", &self.gesture)
+            .field("geom", &self.geom)
+            .finish()
     }
 }
 
 impl ZoomPan {
-    pub fn new() -> ZoomPan { ZoomPan::default() }
+    pub fn new() -> ZoomPan {
+        ZoomPan::default()
+    }
 
     /// The scale the content draws at: 1 is its own size. Read it in the view to drop detail
     /// that would be unreadable (12 pt labels are 3 pt at 0.25). [`Canvas::scaled`] passes the
     /// scale of the build it is in, so a resize of a fitted pane is seen in the same frame.
-    pub fn scale(&self) -> f32 { self.resolved().0 }
+    pub fn scale(&self) -> f32 {
+        self.resolved().0
+    }
 
     /// True until the user pans or zooms (and again after a fit): the view refits on resize.
-    pub fn fitted(&self) -> bool { self.view == View::Fit }
+    pub fn fitted(&self) -> bool {
+        self.view == View::Fit
+    }
 
     /// True while a drag pans the content.
-    pub fn panning(&self) -> bool { self.gesture.panning() }
+    pub fn panning(&self) -> bool {
+        self.gesture.panning()
+    }
 
     /// Where the content draws in the pane, `[x, y, w, h]` in the pane's points.
     pub fn content_rect(&self) -> [f32; 4] {
@@ -151,7 +168,9 @@ impl ZoomPan {
     /// Zoom to `scale` (clamped to the limits) keeping the content point under `at` (pane points
     /// from its top-left) where it is.
     pub fn zoom_at(&mut self, scale: f32, at: [f32; 2], tx: &mut Tx) {
-        if scale.is_nan() { return; }
+        if scale.is_nan() {
+            return;
+        }
         let g = self.geom.get();
         let (from, pan) = self.resolved();
         let next = g.clamp_scale(scale);
@@ -188,7 +207,9 @@ impl ZoomPan {
     fn hold(&mut self, scale: f32, pan: [f32; 2], tx: &mut Tx) -> bool {
         let g = self.geom.get();
         let next = (scale, g.clamp_pan(scale, pan));
-        if next == self.resolved() { return false; }
+        if next == self.resolved() {
+            return false;
+        }
         self.view = View::Held { scale: next.0, pan: next.1 };
         self.pan.set(next.1);
         tx.instant();
@@ -200,7 +221,9 @@ impl ZoomPan {
     fn pan_live(&mut self, delta: [f32; 2], tx: &mut Tx) -> bool {
         let held = matches!(self.view, View::Held { .. });
         let moved = self.pan_by(delta, tx);
-        if moved && held { tx.live_only(); }
+        if moved && held {
+            tx.live_only();
+        }
         moved
     }
 
@@ -210,7 +233,10 @@ impl ZoomPan {
         self.geom.set(geom);
         let (scale, pan) = self.resolved();
         self.pan.set(pan);
-        (scale, [(geom.viewport[0] - geom.content[0] * scale) / 2.0, (geom.viewport[1] - geom.content[1] * scale) / 2.0])
+        (
+            scale,
+            [(geom.viewport[0] - geom.content[0] * scale) / 2.0, (geom.viewport[1] - geom.content[1] * scale) / 2.0],
+        )
     }
 
     /// True when the content overflows the pane on either axis, so a drag can pan it.
@@ -226,8 +252,12 @@ impl ZoomPan {
         let panning = self.gesture.panning();
         for effect in gesture::step(&mut self.gesture, event) {
             match effect {
-                Effect::Pan(delta) if panning => { self.pan_live(delta, tx); }
-                Effect::Pan(delta) => { self.pan_by(delta, tx); }
+                Effect::Pan(delta) if panning => {
+                    self.pan_live(delta, tx);
+                }
+                Effect::Pan(delta) => {
+                    self.pan_by(delta, tx);
+                }
                 Effect::Fit => self.fit(tx),
                 Effect::Restore(view) => {
                     self.view = view;
@@ -266,9 +296,13 @@ impl ZoomPan {
     /// `+`/`=` and `-`/`_` step by √2 about the middle, `0` fits; bare or with ⌘/Ctrl.
     fn key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
         let m = ev.mods;
-        if m.alt { return false; }
+        if m.alt {
+            return false;
+        }
         let c = match &ev.key {
-            elaris_ui::Key::Text(t) if !m.cmd && !m.ctrl && !m.logo => t.chars().next().filter(|_| t.chars().count() == 1),
+            elaris_ui::Key::Text(t) if !m.cmd && !m.ctrl && !m.logo => {
+                t.chars().next().filter(|_| t.chars().count() == 1)
+            }
             elaris_ui::Key::Command(c) => Some(*c),
             _ => None,
         };

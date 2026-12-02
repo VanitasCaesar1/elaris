@@ -66,12 +66,8 @@ pub struct Gradient {
 }
 
 fn normalize_stops(raw: &[(f32, Color)]) -> Vec<(f32, Color)> {
-    let mut stops: Vec<(f32, Color)> = raw
-        .iter()
-        .copied()
-        .filter(|(t, _)| t.is_finite())
-        .map(|(t, c)| (t.clamp(0.0, 1.0), c))
-        .collect();
+    let mut stops: Vec<(f32, Color)> =
+        raw.iter().copied().filter(|(t, _)| t.is_finite()).map(|(t, c)| (t.clamp(0.0, 1.0), c)).collect();
     if stops.is_empty() {
         return stops;
     }
@@ -107,23 +103,12 @@ impl Gradient {
 
     /// A radial gradient from `center` (`0.0`) to `radius` (`1.0`) in shape coordinates.
     /// Pass an `f32` for a circle or `[rx, ry]` / `(rx, ry)` for an ellipse.
-    pub fn radial(
-        center: [f32; 2],
-        radius: impl Into<RadialRadius>,
-        stops: impl AsRef<[(f32, Color)]>,
-    ) -> Gradient {
+    pub fn radial(center: [f32; 2], radius: impl Into<RadialRadius>, stops: impl AsRef<[(f32, Color)]>) -> Gradient {
         let [rx, ry] = radius.into().0;
-        let valid = center[0].is_finite()
-            && center[1].is_finite()
-            && rx.is_finite()
-            && ry.is_finite()
-            && rx > 0.0
-            && ry > 0.0;
+        let valid =
+            center[0].is_finite() && center[1].is_finite() && rx.is_finite() && ry.is_finite() && rx > 0.0 && ry > 0.0;
         let stops = if valid { normalize_stops(stops.as_ref()) } else { Vec::new() };
-        Gradient {
-            kind: GradientKind::Radial { center, radius: [rx, ry], rotation: 0.0 },
-            stops,
-        }
+        Gradient { kind: GradientKind::Radial { center, radius: [rx, ry], rotation: 0.0 }, stops }
     }
 
     /// Whether this gradient has no valid stops (or invalid geometry) and paints nothing.
@@ -177,10 +162,7 @@ impl Gradient {
     /// Returns a copy whose stop alphas are multiplied by `alpha` (clamped to `0.0..=1.0`).
     pub fn with_alpha(&self, alpha: f32) -> Gradient {
         let a = if alpha.is_finite() { alpha.clamp(0.0, 1.0) } else { 1.0 };
-        Gradient {
-            kind: self.kind,
-            stops: self.stops.iter().map(|&(t, c)| (t, Color { a: c.a * a, ..c })).collect(),
-        }
+        Gradient { kind: self.kind, stops: self.stops.iter().map(|&(t, c)| (t, Color { a: c.a * a, ..c })).collect() }
     }
 
     /// Returns a copy rotated clockwise by `radians` about `pivot` in shape coordinates.
@@ -223,10 +205,18 @@ pub fn rounded_rect_points(rect: [f32; 4], radii: [f32; 4]) -> Vec<[f32; 2]> {
     }
     let mut r = radii.map(|v| if v.is_finite() { v.max(0.0) } else { 0.0 });
     let mut f = 1.0f32;
-    if r[0] + r[1] > w { f = f.min(w / (r[0] + r[1])); }
-    if r[2] + r[3] > w { f = f.min(w / (r[2] + r[3])); }
-    if r[0] + r[3] > h { f = f.min(h / (r[0] + r[3])); }
-    if r[1] + r[2] > h { f = f.min(h / (r[1] + r[2])); }
+    if r[0] + r[1] > w {
+        f = f.min(w / (r[0] + r[1]));
+    }
+    if r[2] + r[3] > w {
+        f = f.min(w / (r[2] + r[3]));
+    }
+    if r[0] + r[3] > h {
+        f = f.min(h / (r[0] + r[3]));
+    }
+    if r[1] + r[2] > h {
+        f = f.min(h / (r[1] + r[2]));
+    }
     for v in &mut r {
         *v *= f;
     }
@@ -287,12 +277,8 @@ impl super::Shape {
         if gradient.is_empty() {
             return self;
         }
-        let contours: Vec<Vec<[f32; 2]>> = path
-            .subpaths
-            .iter()
-            .filter(|sub| sub.points.len() >= 3)
-            .map(|sub| sub.points.clone())
-            .collect();
+        let contours: Vec<Vec<[f32; 2]>> =
+            path.subpaths.iter().filter(|sub| sub.points.len() >= 3).map(|sub| sub.points.clone()).collect();
         if !contours.is_empty() {
             self.ops.push(super::Op::FillCompoundGradient { contours, rule, gradient });
         }
@@ -352,53 +338,54 @@ impl super::Shape {
         }
         let (sin, cos) = radians.sin_cos();
         let rot = |p: [f32; 2]| rotate_point(p, pivot, sin, cos);
-        let ops = self.ops.iter().map(|op| match op {
-            super::Op::Stroke { points, closed, width, cap, color } => super::Op::Stroke {
-                points: points.iter().copied().map(rot).collect(),
-                closed: *closed,
-                width: *width,
-                cap: *cap,
-                color: *color,
-            },
-            super::Op::Fill { points, color } => super::Op::Fill {
-                points: points.iter().copied().map(rot).collect(),
-                color: *color,
-            },
-            super::Op::FillCompound { contours, rule, color } => super::Op::FillCompound {
-                contours: contours.iter().map(|c| c.iter().copied().map(rot).collect()).collect(),
-                rule: *rule,
-                color: *color,
-            },
-            super::Op::FillArea { area, color } => super::Op::FillArea {
-                area: area.rotated(radians, pivot),
-                color: *color,
-            },
-            super::Op::Rect { rect, radii, color } => super::Op::Fill {
-                points: rounded_rect_points(*rect, *radii).into_iter().map(rot).collect(),
-                color: *color,
-            },
-            super::Op::Tris { points, colors } => super::Op::Tris {
-                points: points.iter().copied().map(rot).collect(),
-                colors: colors.clone(),
-            },
-            super::Op::FillGradient { points, gradient } => super::Op::FillGradient {
-                points: points.iter().copied().map(rot).collect(),
-                gradient: gradient.rotated(radians, pivot),
-            },
-            super::Op::FillCompoundGradient { contours, rule, gradient } => super::Op::FillCompoundGradient {
-                contours: contours.iter().map(|c| c.iter().copied().map(rot).collect()).collect(),
-                rule: *rule,
-                gradient: gradient.rotated(radians, pivot),
-            },
-            super::Op::FillAreaGradient { area, gradient } => super::Op::FillAreaGradient {
-                area: area.rotated(radians, pivot),
-                gradient: gradient.rotated(radians, pivot),
-            },
-            super::Op::RectGradient { rect, radii, gradient } => super::Op::FillGradient {
-                points: rounded_rect_points(*rect, *radii).into_iter().map(rot).collect(),
-                gradient: gradient.rotated(radians, pivot),
-            },
-        }).collect();
+        let ops = self
+            .ops
+            .iter()
+            .map(|op| match op {
+                super::Op::Stroke { points, closed, width, cap, color } => super::Op::Stroke {
+                    points: points.iter().copied().map(rot).collect(),
+                    closed: *closed,
+                    width: *width,
+                    cap: *cap,
+                    color: *color,
+                },
+                super::Op::Fill { points, color } => {
+                    super::Op::Fill { points: points.iter().copied().map(rot).collect(), color: *color }
+                }
+                super::Op::FillCompound { contours, rule, color } => super::Op::FillCompound {
+                    contours: contours.iter().map(|c| c.iter().copied().map(rot).collect()).collect(),
+                    rule: *rule,
+                    color: *color,
+                },
+                super::Op::FillArea { area, color } => {
+                    super::Op::FillArea { area: area.rotated(radians, pivot), color: *color }
+                }
+                super::Op::Rect { rect, radii, color } => super::Op::Fill {
+                    points: rounded_rect_points(*rect, *radii).into_iter().map(rot).collect(),
+                    color: *color,
+                },
+                super::Op::Tris { points, colors } => {
+                    super::Op::Tris { points: points.iter().copied().map(rot).collect(), colors: colors.clone() }
+                }
+                super::Op::FillGradient { points, gradient } => super::Op::FillGradient {
+                    points: points.iter().copied().map(rot).collect(),
+                    gradient: gradient.rotated(radians, pivot),
+                },
+                super::Op::FillCompoundGradient { contours, rule, gradient } => super::Op::FillCompoundGradient {
+                    contours: contours.iter().map(|c| c.iter().copied().map(rot).collect()).collect(),
+                    rule: *rule,
+                    gradient: gradient.rotated(radians, pivot),
+                },
+                super::Op::FillAreaGradient { area, gradient } => super::Op::FillAreaGradient {
+                    area: area.rotated(radians, pivot),
+                    gradient: gradient.rotated(radians, pivot),
+                },
+                super::Op::RectGradient { rect, radii, gradient } => super::Op::FillGradient {
+                    points: rounded_rect_points(*rect, *radii).into_iter().map(rot).collect(),
+                    gradient: gradient.rotated(radians, pivot),
+                },
+            })
+            .collect();
         super::Shape { ops, view_box: self.view_box }
     }
 }

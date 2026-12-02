@@ -93,7 +93,9 @@ impl MathCache {
     /// finish). Eviction never wakes a window or moves a row's version: a row showing the bitmap
     /// keeps its pixels, and only a row that builds again asks for it anew.
     fn evictable(&self, key: &MathKey) -> bool {
-        self.entries.get(key).is_some_and(|c| !matches!(c.entry, CacheEntry::Pending) && c.used.saturating_add(KEEP_COMMITS) < self.commit)
+        self.entries.get(key).is_some_and(|c| {
+            !matches!(c.entry, CacheEntry::Pending) && c.used.saturating_add(KEEP_COMMITS) < self.commit
+        })
     }
 
     pub(super) fn insert(&mut self, key: MathKey, entry: CacheEntry) {
@@ -154,7 +156,15 @@ impl Default for Finished {
 
 impl Finished {
     pub(super) fn with_limits(max_entries: usize, max_bytes: usize) -> Self {
-        Finished { by_src: HashMap::new(), order: BTreeMap::new(), count: 0, floor: 0, bytes: 0, max_entries, max_bytes }
+        Finished {
+            by_src: HashMap::new(),
+            order: BTreeMap::new(),
+            count: 0,
+            floor: 0,
+            bytes: 0,
+            max_entries,
+            max_bytes,
+        }
     }
 
     /// The count `src` last finished at, or the floor when it isn't listed.
@@ -181,7 +191,8 @@ impl Finished {
 
     /// Keeps only the sources `keep` says to.
     pub(super) fn retain(&mut self, keep: impl Fn(&Arc<str>) -> bool) {
-        let gone: Vec<(u64, Arc<str>)> = self.order.iter().filter(|(_, s)| !keep(s)).map(|(&n, s)| (n, s.clone())).collect();
+        let gone: Vec<(u64, Arc<str>)> =
+            self.order.iter().filter(|(_, s)| !keep(s)).map(|(&n, s)| (n, s.clone())).collect();
         for (at, src) in gone {
             self.order.remove(&at);
             self.drop_src(at, &src);

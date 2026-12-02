@@ -89,9 +89,7 @@ fn config_validation_rejects_out_of_range_parameters() {
 
 #[test]
 fn silent_stream_lifecycle_and_idempotent_stop() {
-    let cfg = AudioInputConfig::new(44_100, 2)
-        .device_id("virtual-mic")
-        .buffer_duration(Duration::from_millis(100));
+    let cfg = AudioInputConfig::new(44_100, 2).device_id("virtual-mic").buffer_duration(Duration::from_millis(100));
     let stream = AudioInputStream::open_silent(cfg).unwrap();
     assert_eq!(stream.sample_rate(), 44_100);
     assert_eq!(stream.channels(), 2);
@@ -118,11 +116,9 @@ fn silent_stream_lifecycle_and_idempotent_stop() {
 fn synthetic_stream_delivers_samples_backpressure_and_meters() {
     let wakes = Arc::new(AtomicUsize::new(0));
     let wakes_ref = Arc::clone(&wakes);
-    let cfg = AudioInputConfig::new(48_000, 1)
-        .buffer_capacity_samples(64)
-        .waker(Arc::new(move || {
-            wakes_ref.fetch_add(1, Ordering::SeqCst);
-        }));
+    let cfg = AudioInputConfig::new(48_000, 1).buffer_capacity_samples(64).waker(Arc::new(move || {
+        wakes_ref.fetch_add(1, Ordering::SeqCst);
+    }));
     let (stream, feeder) = AudioInputStream::open_synthetic(cfg).unwrap();
     assert!(feeder.is_active());
     assert_eq!(stream.capacity_samples(), 64);

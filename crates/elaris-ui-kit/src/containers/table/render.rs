@@ -17,13 +17,7 @@ pub(super) fn build_row_el(
 ) -> El {
     let style = &spec.style;
     let selected = st.is_selected(id);
-    let mut r = row()
-        .key(id.to_owned())
-        .role("row")
-        .focus_selected(selected)
-        .w_full()
-        .h(style.row_height)
-        .center_y();
+    let mut r = row().key(id.to_owned()).role("row").focus_selected(selected).w_full().h(style.row_height).center_y();
     if spec.plan.grid_coords {
         r = r.row_index(i + 1);
     }
@@ -53,7 +47,8 @@ pub(super) fn build_row_el(
             }
             &ColumnItem::Col { index: j, sticky_left, frozen_last, in_base_window } => {
                 let c = &spec.cols[j];
-                let mut el = cell_el(c, spec.sizes[j], cell(&c.id), style, spec.selectable_cells, spec.selection).key(c.id.clone());
+                let mut el = cell_el(c, spec.sizes[j], cell(&c.id), style, spec.selectable_cells, spec.selection)
+                    .key(c.id.clone());
                 if spec.plan.grid_coords {
                     el = el.column_index(j + 1);
                 }
@@ -102,7 +97,8 @@ fn cell_el(c: &TableColumn, w: Width, cell: Cell, style: &TableStyle, selectable
         }
         CellContent::El(e) => e,
     };
-    justify(sized(row().role("gridcell").h_full().px(style.cell_pad).center_y().clip_soft(0.0), c, w), c.align).child(inner)
+    justify(sized(row().role("gridcell").h_full().px(style.cell_pad).center_y().clip_soft(0.0), c, w), c.align)
+        .child(inner)
 }
 
 pub(super) fn header_row(
@@ -119,12 +115,7 @@ pub(super) fn header_row(
     if plan.frozen_active {
         rule = rule.paint_order(1);
     }
-    let mut h = row()
-        .key("header")
-        .role("row")
-        .w_full()
-        .h(style.header_height)
-        .child(rule);
+    let mut h = row().key("header").role("row").w_full().h(style.header_height).child(rule);
     let last = columns.len().saturating_sub(1);
     let header_bg = Color { a: 1.0, ..k.c.bg_base };
     for item in &plan.items {
@@ -151,7 +142,13 @@ pub(super) fn header_row(
         }
         let mut cell = justify(
             sized(
-                row().role("columnheader").label(c.accessible_label().to_owned()).sorted(sorted.map(|d| d == SortDir::Ascending)).h_full().px(style.cell_pad).center_y(),
+                row()
+                    .role("columnheader")
+                    .label(c.accessible_label().to_owned())
+                    .sorted(sorted.map(|d| d == SortDir::Ascending))
+                    .h_full()
+                    .px(style.cell_pad)
+                    .center_y(),
                 c,
                 sizes[j],
             ),
@@ -182,7 +179,9 @@ pub(super) fn header_row(
         if c.resizable {
             cell = cell.child(resize_handle(c.clone(), style.rule, j == last, bind));
         } else if j != last {
-            cell = cell.child(el().key("rule").pin(None, Some(8.0), Some(0.0), Some(8.0)).w(1.0).fill(style.rule).a11y_hidden());
+            cell = cell.child(
+                el().key("rule").pin(None, Some(8.0), Some(0.0), Some(8.0)).w(1.0).fill(style.rule).a11y_hidden(),
+            );
         }
         h = h.child(cell);
     }

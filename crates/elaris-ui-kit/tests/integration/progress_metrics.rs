@@ -2,10 +2,7 @@ use elaris_ui::render::{KIND_RECT, unpack_clip_radii};
 use elaris_ui::{Cx, El, Env, Runtime, col};
 use elaris_ui_kit::{Kit, Progress, ProgressMetrics};
 
-fn find_fill_instance<S: 'static>(
-    rt: &Runtime<S>,
-    fill_rect: [f32; 4],
-) -> &elaris_ui::render::Instance {
+fn find_fill_instance<S: 'static>(rt: &Runtime<S>, fill_rect: [f32; 4]) -> &elaris_ui::render::Instance {
     // Match from the back so at value = 1.0 (when fill matches track's rect) we pick fill.
     rt.instances
         .iter()

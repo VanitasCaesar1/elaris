@@ -52,14 +52,7 @@ pub type MenuItem = ListboxItem;
 impl ListboxItem {
     /// Creates an item with a stable `id` and accessible `label`.
     pub fn new(id: impl Into<String>, label: impl Into<String>) -> Self {
-        Self {
-            id: id.into(),
-            label: label.into(),
-            description: None,
-            selected: false,
-            disabled: false,
-            visual: None,
-        }
+        Self { id: id.into(), label: label.into(), description: None, selected: false, disabled: false, visual: None }
     }
 
     /// Optional accessible description (`aria-description`).
@@ -262,9 +255,8 @@ impl Listbox {
             }));
         }
         if self.bind_press.is_none() {
-            self.bind_press = Some(Rc::new(|e: El, f| {
-                e.on_press_tx(move |s: &mut S, tx: &mut Tx| f(s as &mut AnyState, tx))
-            }));
+            self.bind_press =
+                Some(Rc::new(|e: El, f| e.on_press_tx(move |s: &mut S, tx: &mut Tx| f(s as &mut AnyState, tx))));
         }
     }
 
@@ -281,11 +273,7 @@ impl Listbox {
             Orientation::Horizontal => row(),
             Orientation::Vertical => col(),
         });
-        root = root
-            .key(self.key.clone())
-            .role(self.container_role)
-            .orientation(self.orientation)
-            .focus_group();
+        root = root.key(self.key.clone()).role(self.container_role).orientation(self.orientation).focus_group();
         if self.multiselectable {
             root = root.multiselectable(true);
         }
@@ -296,11 +284,8 @@ impl Listbox {
             root = root.active_descendant(format!("{}-item-{idx}", self.key));
         }
 
-        let nav_meta: Rc<[(String, String, bool)]> = self
-            .items
-            .iter()
-            .map(|it| (it.id.clone(), it.label.clone(), it.disabled))
-            .collect();
+        let nav_meta: Rc<[(String, String, bool)]> =
+            self.items.iter().map(|it| (it.id.clone(), it.label.clone(), it.disabled)).collect();
 
         if let Some(bind_key) = self.bind_key {
             let key_prefix = self.key.clone();
@@ -318,15 +303,10 @@ impl Listbox {
             let handler = Rc::new(move |s: &mut AnyState, ev: &KeyEvent, tx: &mut Tx| -> bool {
                 let current = controlled_active.or_else(|| {
                     let prefix = format!("{key_prefix}-item-");
-                    tx.focused()
-                        .and_then(|k| k.strip_prefix(&prefix))
-                        .and_then(|n| n.parse::<usize>().ok())
+                    tx.focused().and_then(|k| k.strip_prefix(&prefix)).and_then(|n| n.parse::<usize>().ok())
                 });
-                let mut roving = RovingFocus::new()
-                    .axis(axis)
-                    .wrap(wrap)
-                    .space_activates(space_activates)
-                    .active(current);
+                let mut roving =
+                    RovingFocus::new().axis(axis).wrap(wrap).space_activates(space_activates).active(current);
                 match roving.handle_key(
                     ev,
                     tx.key_direction(),
@@ -402,10 +382,7 @@ impl Listbox {
             {
                 let cb = on_choose.clone();
                 let id = item.id;
-                row_el = bind_press(
-                    row_el,
-                    Rc::new(move |s: &mut AnyState, tx: &mut Tx| cb(s, i, &id, tx)),
-                );
+                row_el = bind_press(row_el, Rc::new(move |s: &mut AnyState, tx: &mut Tx| cb(s, i, &id, tx)));
             }
             root = root.child(row_el);
         }

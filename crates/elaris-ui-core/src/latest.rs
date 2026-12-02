@@ -250,10 +250,7 @@ impl<T: Send + 'static> Latest<T> {
     }
 
     fn with(waker: Option<Waker>) -> Self {
-        let inner = Arc::new(Inner {
-            slot: Mutex::new(Slot::new(waker)),
-            changed: Condvar::new(),
-        });
+        let inner = Arc::new(Inner { slot: Mutex::new(Slot::new(waker)), changed: Condvar::new() });
         Latest {
             inner,
             debounce: Duration::ZERO,
@@ -377,7 +374,9 @@ impl<T: Send + 'static> Latest<T> {
             let old_request = slot.wait(due, work);
             self.inner.changed.notify_all();
             let submit = !slot.driven;
-            if submit { slot.driven = true; }
+            if submit {
+                slot.driven = true;
+            }
             drop(slot);
             if submit && !self.pool.submit(self.inner.clone()) {
                 // The OS refused a worker: the newest request waits for the next submit.
@@ -401,7 +400,8 @@ impl<T: Send + 'static> Latest<T> {
                     if guard(&inner.slot).runs(attempt) {
                         inner.land(attempt, Ok(work()));
                     }
-                }).ok();
+                })
+                .ok();
             });
             drop(old_key);
             drop(old_request);

@@ -8,8 +8,7 @@
 #[cfg(target_os = "linux")]
 mod linux_null_sink {
     use elaris_ui_media::{
-        AudioBackend, AudioEvent, AudioOutput, AudioOutputSpec, AudioOutputState, AudioPushError,
-        SampleFormat,
+        AudioBackend, AudioEvent, AudioOutput, AudioOutputSpec, AudioOutputState, AudioPushError, SampleFormat,
     };
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -66,9 +65,7 @@ mod linux_null_sink {
         audio.play();
         // Wait until steady playback is underway (past initial null-sink wakeup) before starting
         // the 10-second drift span.
-        wait_until("steady playback start", Duration::from_secs(5), || {
-            audio.heard_frames() >= u64::from(rate) / 4
-        });
+        wait_until("steady playback start", Duration::from_secs(5), || audio.heard_frames() >= u64::from(rate) / 4);
         let start_wall = elaris_ui_core::time::now();
         let start_heard = audio.heard_frames();
         let mut last_heard = start_heard;
@@ -88,11 +85,7 @@ mod linux_null_sink {
                 }
             }
             let pos = audio.position();
-            assert!(
-                pos.heard_frames() >= last_heard,
-                "heard_frames regressed: {} < {last_heard}",
-                pos.heard_frames()
-            );
+            assert!(pos.heard_frames() >= last_heard, "heard_frames regressed: {} < {last_heard}", pos.heard_frames());
             last_heard = pos.heard_frames();
             let lat = pos.latency();
             if !lat.is_zero() {
@@ -120,15 +113,11 @@ mod linux_null_sink {
 
         let wall_elapsed = start_wall.elapsed();
         let heard_delta_frames = audio.heard_frames() - start_heard;
-        let heard_elapsed = Duration::from_nanos(
-            ((u128::from(heard_delta_frames) * 1_000_000_000) / u128::from(rate)) as u64,
-        );
+        let heard_elapsed =
+            Duration::from_nanos(((u128::from(heard_delta_frames) * 1_000_000_000) / u128::from(rate)) as u64);
         let drift_ms = (heard_elapsed.as_secs_f64() - wall_elapsed.as_secs_f64()) * 1_000.0;
-        let avg_latency_ms = if latency_samples > 0 {
-            (latency_sum_us as f64 / latency_samples as f64) / 1_000.0
-        } else {
-            0.0
-        };
+        let avg_latency_ms =
+            if latency_samples > 0 { (latency_sum_us as f64 / latency_samples as f64) / 1_000.0 } else { 0.0 };
         println!(
             "PULSE_NULL_10S: wall={:.3}s heard={:.3}s drift={:+.1}ms avg_latency={:.1}ms min_latency={:.1}ms max_latency={:.1}ms",
             wall_elapsed.as_secs_f64(),
@@ -138,10 +127,7 @@ mod linux_null_sink {
             if min_latency == Duration::MAX { 0.0 } else { min_latency.as_secs_f64() * 1_000.0 },
             max_latency.as_secs_f64() * 1_000.0,
         );
-        assert!(
-            drift_ms.abs() < 250.0,
-            "10 s clock drift too large: {drift_ms:+.1} ms"
-        );
+        assert!(drift_ms.abs() < 250.0, "10 s clock drift too large: {drift_ms:+.1} ms");
 
         // Pause: heard_frames freezes; adjust volume while paused; resume without jump.
         audio.pause();
@@ -155,8 +141,7 @@ mod linux_null_sink {
         let resumed_start = elaris_ui_core::time::now();
         wait_until("resume advances", Duration::from_secs(2), || audio.heard_frames() > paused_heard);
         let resumed_heard = audio.heard_frames();
-        let resume_jump_ms =
-            ((resumed_heard - paused_heard) as f64 / f64::from(rate)) * 1_000.0;
+        let resume_jump_ms = ((resumed_heard - paused_heard) as f64 / f64::from(rate)) * 1_000.0;
         let resume_wall_ms = resumed_start.elapsed().as_secs_f64() * 1_000.0;
         assert!(
             resume_jump_ms <= resume_wall_ms + 120.0,
@@ -168,19 +153,14 @@ mod linux_null_sink {
         assert_eq!(audio.state(), AudioOutputState::Playing);
         assert_eq!(audio.heard_frames(), 0);
         std::thread::sleep(Duration::from_millis(40));
-        assert!(
-            !audio.take_events().contains(&AudioEvent::Underrun),
-            "flush must not emit spurious Underrun"
-        );
+        assert!(!audio.take_events().contains(&AudioEvent::Underrun), "flush must not emit spurious Underrun");
 
         // Push 150 ms and finish(): drains cleanly to Ended and wakes once.
         let wakes_before = wakes.load(Ordering::SeqCst);
         let tail = sine_chunk(0, 7_200, rate);
         assert_eq!(audio.push_i16(&tail), Ok(7_200));
         audio.finish();
-        wait_until("drain to Ended", Duration::from_secs(5), || {
-            audio.state() == AudioOutputState::Ended
-        });
+        wait_until("drain to Ended", Duration::from_secs(5), || audio.state() == AudioOutputState::Ended);
         assert_eq!(audio.heard_frames(), 7_200);
         assert!(audio.take_events().contains(&AudioEvent::Ended));
         assert!(wakes.load(Ordering::SeqCst) > wakes_before);
@@ -224,10 +204,7 @@ mod linux_null_sink {
             matches!(audio.state(), AudioOutputState::DeviceLost(_))
         });
         let events = audio.take_events();
-        let lost_count = events
-            .iter()
-            .filter(|e| matches!(e, AudioEvent::DeviceLost(_)))
-            .count();
+        let lost_count = events.iter().filter(|e| matches!(e, AudioEvent::DeviceLost(_))).count();
         assert_eq!(lost_count, 1, "expected exactly one DeviceLost event, got {events:?}");
         let wakes_after = wakes.load(Ordering::SeqCst);
         assert!(wakes_after >= 1);
@@ -267,9 +244,7 @@ mod linux_null_sink {
         assert_eq!(audio.push_i16(&chunk), Ok(9_600));
         audio.play();
         audio.finish();
-        wait_until("ALSA null drains to Ended", Duration::from_secs(5), || {
-            audio.state() == AudioOutputState::Ended
-        });
+        wait_until("ALSA null drains to Ended", Duration::from_secs(5), || audio.state() == AudioOutputState::Ended);
         assert_eq!(audio.heard_frames(), 9_600);
         assert!(audio.take_events().contains(&AudioEvent::Ended));
         println!("ALSA_NULL_TEST: backend={:?} heard_frames={}", audio.backend(), audio.heard_frames());
@@ -293,9 +268,7 @@ mod linux_null_sink {
         assert_eq!(silent.push_i16(&[0i16; 960]), Ok(480));
         silent.play();
         silent.finish();
-        wait_until("silent drains to Ended", Duration::from_secs(2), || {
-            silent.state() == AudioOutputState::Ended
-        });
+        wait_until("silent drains to Ended", Duration::from_secs(2), || silent.state() == AudioOutputState::Ended);
         assert_eq!(silent.heard_frames(), 480);
         println!("MISSING_LIBS_TEST: OpenFailed({msg}) and open_silent drained 480 frames");
     }

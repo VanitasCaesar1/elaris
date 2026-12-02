@@ -39,7 +39,11 @@ fn a_faces_glyphs_at_one_size_share_one_hinting_instance() {
 fn a_kept_hinting_instance_draws_what_a_new_one_draws() {
     let f = font();
     // A new thread has kept nothing: each of its outlines comes from an instance made for it.
-    let fresh = |ch: char| std::thread::spawn(move || skrifa_hinted(&font(), 3, 0, &[], glyph(ch), 13.0, HintKind::Vertical).unwrap()).join().unwrap();
+    let fresh = |ch: char| {
+        std::thread::spawn(move || skrifa_hinted(&font(), 3, 0, &[], glyph(ch), 13.0, HintKind::Vertical).unwrap())
+            .join()
+            .unwrap()
+    };
     for ch in ['g', 'L', 'g', 'o', 'L'] {
         let kept = skrifa_hinted(&f, 3, 0, &[], glyph(ch), 13.0, HintKind::Vertical).unwrap();
         assert_eq!(format!("{kept:?}"), format!("{:?}", fresh(ch)), "{ch}");

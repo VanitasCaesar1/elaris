@@ -86,11 +86,7 @@ impl Accordion {
                     .border(1.0, c.border_base)
                     .token_motion(k.motion.control)
                     .child(text(title).key("title").font(k.ty.text_small).color(c.text_base).a11y_hidden());
-                if item.state == State::Rest {
-                    k.apply_hover_motion(trigger.hover(c.hover))
-                } else {
-                    trigger
-                }
+                if item.state == State::Rest { k.apply_hover_motion(trigger.hover(c.hover)) } else { trigger }
             });
             let mut e = col().key(format!("item{i}")).items_stretch().child(trigger);
             if i > 0 {

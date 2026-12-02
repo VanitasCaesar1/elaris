@@ -72,7 +72,9 @@ pub(super) fn parse_small_numbers<const N: usize>(s: &str) -> Option<SmallVec<N>
     for (i, &b) in bytes.iter().enumerate() {
         let sign_split = (b == b'-' || b == b'+') && !matches!(prev, b'e' | b'E');
         let sep = b == b',' || b.is_ascii_whitespace();
-        if (sep || (sign_split && start.is_some())) && let Some(st) = start.take() {
+        if (sep || (sign_split && start.is_some()))
+            && let Some(st) = start.take()
+        {
             if out.len == N {
                 return None;
             }
@@ -125,7 +127,9 @@ pub(super) fn parse_bounded_numbers(s: &str, max: usize) -> Option<Vec<f32>> {
     for (i, &b) in bytes.iter().enumerate() {
         let sign_split = (b == b'-' || b == b'+') && !matches!(prev, b'e' | b'E');
         let sep = b == b',' || b.is_ascii_whitespace();
-        if (sep || (sign_split && start.is_some())) && let Some(st) = start.take() {
+        if (sep || (sign_split && start.is_some()))
+            && let Some(st) = start.take()
+        {
             if out.len() >= max {
                 return None;
             }
@@ -244,7 +248,12 @@ impl<'a> XmlScanner<'a> {
                     return Some(Some(Tok::Open { tag, attrs, self_closing: true }));
                 }
                 let attr_start = i;
-                while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'=' && bytes[i] != b'>' && bytes[i] != b'/' {
+                while i < bytes.len()
+                    && !bytes[i].is_ascii_whitespace()
+                    && bytes[i] != b'='
+                    && bytes[i] != b'>'
+                    && bytes[i] != b'/'
+                {
                     i += 1;
                 }
                 let attr_name = &self.src[attr_start..i];

@@ -11,10 +11,10 @@
 //! Recording costs a lock the first time a name is reached and nothing after; the totals stop
 //! once the first frame presents.
 
+use crate::time::Instant;
 use std::cell::RefCell;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use crate::time::Instant;
 
 #[derive(Default)]
 struct Book {
@@ -112,7 +112,9 @@ fn page_mark(name: &str) {
     use wasm_bindgen::JsCast;
     let Ok(performance) = js_sys::Reflect::get(&js_sys::global(), &"performance".into()) else { return };
     let Ok(mark) = js_sys::Reflect::get(&performance, &"mark".into()) else { return };
-    if let Some(mark) = mark.dyn_ref::<js_sys::Function>() { mark.call1(&performance, &name.into()).ok(); }
+    if let Some(mark) = mark.dyn_ref::<js_sys::Function>() {
+        mark.call1(&performance, &name.into()).ok();
+    }
 }
 
 /// [`mark`] behind a flag of the call site's own, for a step that runs every frame.
@@ -159,7 +161,13 @@ fn add_metric(book: &mut Book, name: &'static str, amount: u64) {
 /// Adds `amount` to total `name` while totals are kept.
 #[doc(hidden)]
 pub fn add(name: &'static str, amount: u64) {
-    if with_local(|s| if !s.totals_done { add_metric(&mut s.book, name, amount); }).is_some() {
+    if with_local(|s| {
+        if !s.totals_done {
+            add_metric(&mut s.book, name, amount);
+        }
+    })
+    .is_some()
+    {
         return;
     }
     if !counting() {
@@ -226,8 +234,7 @@ static ON_DISPLAY: AtomicBool = AtomicBool::new(false);
 pub fn presented() -> bool {
     if let Some((first, complete)) = with_local(|s| {
         let first = !std::mem::replace(&mut s.totals_done, true);
-        let complete = !std::mem::replace(&mut s.missed, false)
-            && !std::mem::replace(&mut s.text_complete, true);
+        let complete = !std::mem::replace(&mut s.missed, false) && !std::mem::replace(&mut s.text_complete, true);
         (first, complete)
     }) {
         if first {

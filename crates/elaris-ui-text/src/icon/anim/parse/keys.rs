@@ -1,7 +1,7 @@
 //! Keyframe values, key times, key splines and SMIL clock values, each bounded before use.
 
-use super::*;
 use super::scan::{parse_finite, parse_small_numbers};
+use super::*;
 
 pub(super) fn uniform_key_times(count: usize, mode: CalcMode) -> Vec<f32> {
     if mode == CalcMode::Discrete {
@@ -22,7 +22,12 @@ pub(super) fn paced_key_times(values: &TrackValues) -> Vec<f32> {
             for pair in vals.windows(2) {
                 let (a, b) = (pair[0], pair[1]);
                 let len = a.len.max(b.len) as usize;
-                let sq: f32 = (0..len).map(|i| { let d = b.v[i] - a.v[i]; d * d }).sum();
+                let sq: f32 = (0..len)
+                    .map(|i| {
+                        let d = b.v[i] - a.v[i];
+                        d * d
+                    })
+                    .sum();
                 total += sq.sqrt();
                 dists.push(total);
             }
@@ -69,7 +74,11 @@ pub(super) fn clamp_key_val(mut kv: KeyVal, attr: AttrKind, is_delta: bool) -> K
             kv.v[0] = if is_delta { kv.v[0].clamp(-1.0, 1.0) } else { kv.v[0].clamp(0.0, 1.0) };
         }
         AttrKind::StrokeWidth => {
-            kv.v[0] = if is_delta { kv.v[0].clamp(-MAX_STROKE_WIDTH, MAX_STROKE_WIDTH) } else { kv.v[0].clamp(0.0, MAX_STROKE_WIDTH) };
+            kv.v[0] = if is_delta {
+                kv.v[0].clamp(-MAX_STROKE_WIDTH, MAX_STROKE_WIDTH)
+            } else {
+                kv.v[0].clamp(0.0, MAX_STROKE_WIDTH)
+            };
         }
         AttrKind::StrokeDashoffset => {
             kv.v[0] = kv.v[0].clamp(-MAX_DASH_VAL, MAX_DASH_VAL);
@@ -78,7 +87,14 @@ pub(super) fn clamp_key_val(mut kv: KeyVal, attr: AttrKind, is_delta: bool) -> K
         AttrKind::R | AttrKind::Rx | AttrKind::Ry | AttrKind::Width | AttrKind::Height => {
             kv.v[0] = if is_delta { kv.v[0].clamp(-MAX_COORD, MAX_COORD) } else { kv.v[0].clamp(0.0, MAX_COORD) };
         }
-        AttrKind::Cx | AttrKind::Cy | AttrKind::X | AttrKind::Y | AttrKind::X1 | AttrKind::Y1 | AttrKind::X2 | AttrKind::Y2 => {
+        AttrKind::Cx
+        | AttrKind::Cy
+        | AttrKind::X
+        | AttrKind::Y
+        | AttrKind::X1
+        | AttrKind::Y1
+        | AttrKind::X2
+        | AttrKind::Y2 => {
             kv.v[0] = kv.v[0].clamp(-MAX_COORD, MAX_COORD);
         }
         AttrKind::Transform(TransformKind::Scale) => {

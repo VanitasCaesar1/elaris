@@ -254,7 +254,11 @@ impl<'a> ClipDefs<'a> {
             let cur_rule = clip_rule_attr(el).unwrap_or(inherited_rule);
 
             if let Some((_, ref mut def, clip_rule)) = active {
-                if clip_subdepth == 0 && is_shape_tag(tag) && !is_hidden_clip_child(el) && def.shapes.len() < MAX_CLIP_SHAPES {
+                if clip_subdepth == 0
+                    && is_shape_tag(tag)
+                    && !is_hidden_clip_child(el)
+                    && def.shapes.len() < MAX_CLIP_SHAPES
+                {
                     def.shapes.push(ClipShape {
                         el,
                         transform: attr(el, "transform").map(transform),
@@ -327,9 +331,8 @@ impl<'a> ClipDefs<'a> {
         }
         let mut bbox_cell = Some(bbox);
         let mut cached_bbox: Option<Option<BBox>> = None;
-        let mut get_bbox = || -> Option<BBox> {
-            *cached_bbox.get_or_insert_with(|| bbox_cell.take().and_then(|f| f()))
-        };
+        let mut get_bbox =
+            || -> Option<BBox> { *cached_bbox.get_or_insert_with(|| bbox_cell.take().and_then(|f| f())) };
         let mut visiting = Vec::with_capacity(MAX_CLIP_DEPTH);
         self.rasterize_def(id, ctm, origin, px, &mut get_bbox, &mut visiting)
     }
@@ -397,10 +400,11 @@ impl<'a> ClipDefs<'a> {
                     let mut shape_buf = vec![0u8; len];
                     paint_shape(&shape, sctm, origin, px, None, cs.clip_rule, 1.0, &mut scratch, &mut shape_buf);
                     let mut child_bbox_cached: Option<Option<BBox>> = None;
-                    let mut child_bbox = || -> Option<BBox> {
-                        *child_bbox_cached.get_or_insert_with(|| shape_bbox(cs.el, &els))
-                    };
-                    if let Some(child_mask) = self.rasterize_def(child_clip_id, sctm, origin, px, &mut child_bbox, visiting) {
+                    let mut child_bbox =
+                        || -> Option<BBox> { *child_bbox_cached.get_or_insert_with(|| shape_bbox(cs.el, &els)) };
+                    if let Some(child_mask) =
+                        self.rasterize_def(child_clip_id, sctm, origin, px, &mut child_bbox, visiting)
+                    {
                         mul_mask(&mut shape_buf, &child_mask);
                     }
                     union(&mut mask, &shape_buf, 1.0);
@@ -611,7 +615,8 @@ fn group_bbox(after_group: &str) -> Option<BBox> {
         let open = !el.ends_with('/');
         let &(up_ctm, up_paints) = scopes.last()?;
         let ctm = attr(el, "transform").map_or(up_ctm, |t| then(transform(t), up_ctm));
-        let paints = up_paints && ctm_is_safe(ctm) && attr(el, "display") != Some("none") && !NON_RENDERING.contains(&tag);
+        let paints =
+            up_paints && ctm_is_safe(ctm) && attr(el, "display") != Some("none") && !NON_RENDERING.contains(&tag);
         if tag == "g" || tag == "a" || tag == "svg" {
             if open {
                 scopes.push((ctm, paints));

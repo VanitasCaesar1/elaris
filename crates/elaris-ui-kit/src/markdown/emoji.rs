@@ -89,11 +89,14 @@ impl Renderer {
     /// Each of [`Self::emoji_hits`] with the width it draws at in `font`.
     fn emoji_sized(&self, inl: &Inline, font: TextStyle) -> Vec<(Range<usize>, Pixels, f32)> {
         let h = font.size * HEIGHT_EM;
-        self.emoji_hits(inl).into_iter().map(|(range, px)| {
-            let (pw, ph) = px.size();
-            let w = if pw > 0 && ph > 0 { h * pw as f32 / ph as f32 } else { h };
-            (range, px, w)
-        }).collect()
+        self.emoji_hits(inl)
+            .into_iter()
+            .map(|(range, px)| {
+                let (pw, ph) = px.size();
+                let w = if pw > 0 && ph > 0 { h * pw as f32 / ph as f32 } else { h };
+                (range, px, w)
+            })
+            .collect()
     }
 
     /// `e`, the text of `inl` in `font`, with each shortcode the app has a picture for drawn as it.

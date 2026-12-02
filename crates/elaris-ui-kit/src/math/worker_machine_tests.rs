@@ -19,8 +19,17 @@ enum Ev {
     PostFails,
 }
 
-const ALPHABET: [Ev; 9] =
-    [Ev::Enqueue, Ev::Ready, Ev::InitErr, Ev::Answer, Ev::Error, Ev::Tick(300.0), Ev::Tick(10_000.0), Ev::SpawnFails, Ev::PostFails];
+const ALPHABET: [Ev; 9] = [
+    Ev::Enqueue,
+    Ev::Ready,
+    Ev::InitErr,
+    Ev::Answer,
+    Ev::Error,
+    Ev::Tick(300.0),
+    Ev::Tick(10_000.0),
+    Ev::SpawnFails,
+    Ev::PostFails,
+];
 
 /// The web worker's logic before the state machine, transcribed: `ensure_worker`, `pump`,
 /// `handle_message` and `handle_failure` over a model worker.
@@ -307,7 +316,10 @@ fn every_event_sequence_up_to_six_matches_the_transcribed_dev_logic() {
 
 #[test]
 fn restarts_back_off_from_the_second_crash_in_a_row_and_cap() {
-    assert_eq!([1, 2, 3, 4, 7, 8, 40, u32::MAX].map(backoff_ms), [0.0, 250.0, 500.0, 1000.0, 8000.0, 8000.0, 8000.0, 8000.0]);
+    assert_eq!(
+        [1, 2, 3, 4, 7, 8, 40, u32::MAX].map(backoff_ms),
+        [0.0, 250.0, 500.0, 1000.0, 8000.0, 8000.0, 8000.0, 8000.0]
+    );
 }
 
 #[test]
@@ -326,7 +338,11 @@ fn a_worker_that_crashes_while_starting_is_restarted_ever_more_slowly_not_in_a_l
     }
     let gaps: Vec<f64> = spawned_at.windows(2).map(|w| w[1] - w[0]).collect();
     assert_eq!(gaps, [0.0, 250.0, 500.0, 1000.0, 2000.0]);
-    assert_eq!(sim.out.iter().filter(|o| matches!(o, Out::Finish(_, false))).count(), 6, "each crash fails what was waiting");
+    assert_eq!(
+        sim.out.iter().filter(|o| matches!(o, Out::Finish(_, false))).count(),
+        6,
+        "each crash fails what was waiting"
+    );
 }
 
 #[test]

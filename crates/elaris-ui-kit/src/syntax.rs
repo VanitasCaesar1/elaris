@@ -371,7 +371,8 @@ impl CachedStream {
             let saved_end = self.highlights.last().map(|(r, _)| r.end);
             let mut tail_capped = false;
             push_highlights(&mut self.highlights, &mut tail_capped, step.tail());
-            if let (Some(orig), Some(cur)) = (saved_end, self.settled.checked_sub(1).and_then(|i| self.highlights.get(i)))
+            if let (Some(orig), Some(cur)) =
+                (saved_end, self.settled.checked_sub(1).and_then(|i| self.highlights.get(i)))
                 && cur.0.end != orig
             {
                 self.merged_tail_end = Some(orig);
@@ -489,9 +490,7 @@ impl Lexers {
     }
 
     fn evict_streams(&mut self) {
-        while self.streams.len() > MAX_STREAMS
-            || (self.streams.len() > 1 && self.stream_bytes() > STREAM_CACHE_BYTES)
-        {
+        while self.streams.len() > MAX_STREAMS || (self.streams.len() > 1 && self.stream_bytes() > STREAM_CACHE_BYTES) {
             self.streams.remove(0);
         }
     }
@@ -588,9 +587,7 @@ impl Highlighter {
         let code = &code[..coloured_len(code)];
         let key = hash_of((self.id, lang, code));
         if let Some(out) = CACHE.with_borrow_mut(|c| {
-            c.get(&key)
-                .filter(|e| e.id == self.id && e.lang.as_deref() == lang && e.src == code)
-                .map(|e| e.out.clone())
+            c.get(&key).filter(|e| e.id == self.id && e.lang.as_deref() == lang && e.src == code).map(|e| e.out.clone())
         }) {
             return out;
         }
@@ -600,7 +597,11 @@ impl Highlighter {
         };
         let bytes = code.len() + out.len() * size_of::<Highlight>() + 96;
         CACHE.with_borrow_mut(|c| {
-            c.insert(key, Entry { id: self.id, lang: lang.map(Into::into), src: code.to_owned(), out: out.clone() }, bytes);
+            c.insert(
+                key,
+                Entry { id: self.id, lang: lang.map(Into::into), src: code.to_owned(), out: out.clone() },
+                bytes,
+            );
         });
         out
     }
@@ -626,7 +627,9 @@ impl fmt::Debug for Highlighter {
 /// An app highlighter's ranges, sorted, in bounds, on character boundaries and not
 /// overlapping, at most [`MAX_TOKENS`] of them.
 fn tidy(mut v: Vec<Highlight>, src: &str) -> Vec<Highlight> {
-    v.retain(|(r, _)| r.start < r.end && r.end <= src.len() && src.is_char_boundary(r.start) && src.is_char_boundary(r.end));
+    v.retain(|(r, _)| {
+        r.start < r.end && r.end <= src.len() && src.is_char_boundary(r.start) && src.is_char_boundary(r.end)
+    });
     v.sort_by_key(|(r, _)| r.start);
     let mut last = 0;
     v.retain(|(r, _)| {
@@ -651,13 +654,21 @@ struct Entry {
 }
 
 fn rest_syntax_cache() {
-    CACHE.try_with(|c| {
-        if let Ok(mut c) = c.try_borrow_mut() { c.rest(); }
-    }).ok();
+    CACHE
+        .try_with(|c| {
+            if let Ok(mut c) = c.try_borrow_mut() {
+                c.rest();
+            }
+        })
+        .ok();
     #[cfg(feature = "syntax")]
-    LEXERS.try_with(|l| {
-        if let Ok(mut l) = l.try_borrow_mut() { l.rest(); }
-    }).ok();
+    LEXERS
+        .try_with(|l| {
+            if let Ok(mut l) = l.try_borrow_mut() {
+                l.rest();
+            }
+        })
+        .ok();
 }
 
 thread_local! {

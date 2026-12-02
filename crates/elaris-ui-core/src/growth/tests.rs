@@ -152,7 +152,13 @@ fn a_fold_lands_rather_than_creeping_its_last_sixteenth() {
         let mut t = GrowTrack { whole: true, ..GrowTrack::settled(from) };
         t.set_kind(false, true, Some((FoldGlide { spring: FOLD, feather: None }, 900.0)));
         t.retarget(to);
-        let hs: Vec<f32> = (0..60).map(|_| { t.step(GROWTH, &edge::FEATHER, false); t.step(GROWTH, &edge::FEATHER, false); t.h }).collect();
+        let hs: Vec<f32> = (0..60)
+            .map(|_| {
+                t.step(GROWTH, &edge::FEATHER, false);
+                t.step(GROWTH, &edge::FEATHER, false);
+                t.h
+            })
+            .collect();
         let creeping = hs.iter().filter(|&&h| h != to && (h - to).abs() < SETTLE).count();
         assert!(creeping <= 2, "{from} -> {to}: {creeping} frames within a sixteenth of a point: {hs:?}");
         assert!(!t.moving() && t.h == to);

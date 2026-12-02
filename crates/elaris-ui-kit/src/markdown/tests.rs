@@ -19,10 +19,46 @@ fn spans_with(src: &str, style: &MarkdownStyle, highlighter: Highlighter) -> Vec
         }
     }
     let (blocks, sources, tasks, _, _) = doc_cached(src);
-    let r = Renderer { s: style.clone(), highlights: Vec::new(), reveal: 0.0, streaming: false, on_link: None, on_link_secondary: None, on_link_hover: None, link_menu: true, link_look: None, link_help: None, link_ring: None, code_link: None, on_task: None,
-        tasks_read_only: false, selectable: false, scroll_wide: false, wrap_anywhere: false, hard_breaks: false, tentative: None, highlighter, sources: sources.clone(),
-        next_source: Cell::new(0), next_diff: Cell::new(0), tasks, next_task: Cell::new(0), current_block_key: RefCell::new("b0".into()),
-        #[cfg(feature = "mermaid")] diagram_frame: None, code_frame: None, diff_frame: None, quote_frame: None, link_favicon: None, emoji: None, images: None, on_image: None, missing_image: MissingImage::Glyph, trailing_last_line: RefCell::new(None), flow: Cell::default() };
+    let r = Renderer {
+        s: style.clone(),
+        highlights: Vec::new(),
+        reveal: 0.0,
+        streaming: false,
+        on_link: None,
+        on_link_secondary: None,
+        on_link_hover: None,
+        link_menu: true,
+        link_look: None,
+        link_help: None,
+        link_ring: None,
+        code_link: None,
+        on_task: None,
+        tasks_read_only: false,
+        selectable: false,
+        scroll_wide: false,
+        wrap_anywhere: false,
+        hard_breaks: false,
+        tentative: None,
+        highlighter,
+        sources: sources.clone(),
+        next_source: Cell::new(0),
+        next_diff: Cell::new(0),
+        tasks,
+        next_task: Cell::new(0),
+        current_block_key: RefCell::new("b0".into()),
+        #[cfg(feature = "mermaid")]
+        diagram_frame: None,
+        code_frame: None,
+        diff_frame: None,
+        quote_frame: None,
+        link_favicon: None,
+        emoji: None,
+        images: None,
+        on_image: None,
+        missing_image: MissingImage::Glyph,
+        trailing_last_line: RefCell::new(None),
+        flow: Cell::default(),
+    };
     let mut found = Vec::new();
     codes(&blocks, &mut found);
     assert_eq!(found.len(), sources.len(), "one source per code block");
@@ -49,7 +85,12 @@ fn known_languages_are_coloured_and_others_stay_plain() {
     let (ts, s) = &got[0];
     assert_eq!(coloured(ts, s, style.syntax.color(Syntax::Keyword)), ["const "]);
     assert_eq!(coloured(ts, s, style.syntax.color(Syntax::Number)), ["1"]);
-    assert!(s.iter().all(|s| s.color.is_some() && s.weight.is_none() && !s.italic && !s.mono && s.size.is_none() && s.bg.is_none()));
+    assert!(s.iter().all(|s| s.color.is_some()
+        && s.weight.is_none()
+        && !s.italic
+        && !s.mono
+        && s.size.is_none()
+        && s.bg.is_none()));
     for (code, s) in &got[1..4] {
         assert!(s.is_empty(), "{code:?} stays plain");
     }
@@ -89,7 +130,8 @@ fn a_highlighter_gets_each_fence_language_as_written() {
     let style = MarkdownStyle::neutral(true);
     let src = "```Kotlin title=\"a.kt\"\nval x = 1\n```\n\n```\nbare fence\n```\n\n    indented code\n\n```rust,ignore\nfn f() {}\n```\n\n```diff\n+a\n```";
     let got = spans_with(src, &style, h);
-    let want = [(Some("Kotlin"), "val x = 1"), (None, "bare fence"), (None, "indented code"), (Some("rust"), "fn f() {}")];
+    let want =
+        [(Some("Kotlin"), "val x = 1"), (None, "bare fence"), (None, "indented code"), (Some("rust"), "fn f() {}")];
     assert_eq!(SEEN.take(), want.map(|(l, c)| (l.map(str::to_owned), c.to_owned())), "diff fences keep their own look");
     for (code, s) in &got {
         assert_eq!(coloured(code, s, style.syntax.color(Syntax::Keyword)), [&code[0..1]]);
@@ -106,7 +148,16 @@ fn without_a_highlighter_the_output_is_the_builtin_ones() {
     let got = spans(src, &style);
     let k = |s| style.syntax.color(s);
     let ts: Vec<_> = got[0].1.iter().map(|s| (s.start, s.end, s.color.unwrap())).collect();
-    assert_eq!(ts, [(0, 6, k(Syntax::Keyword)), (6, 8, k(Syntax::Variable)), (8, 10, k(Syntax::Operator)), (10, 11, k(Syntax::Number)), (11, 12, k(Syntax::Punctuation))]);
+    assert_eq!(
+        ts,
+        [
+            (0, 6, k(Syntax::Keyword)),
+            (6, 8, k(Syntax::Variable)),
+            (8, 10, k(Syntax::Operator)),
+            (10, 11, k(Syntax::Number)),
+            (11, 12, k(Syntax::Punctuation))
+        ]
+    );
     assert!(got[1].1.is_empty() && got[2].1.is_empty());
     let h = Highlighter::new(|_, _| panic!("colour is off"));
     assert!(spans_with(src, &style.clone().syntax_highlight(false), h).iter().all(|(_, s)| s.is_empty()));
@@ -151,7 +202,10 @@ fn highlighting_never_moves_a_glyph() {
         out.iter().map(|q| (q.rect.map(f32::to_bits), q.uv.map(f32::to_bits), q.byte)).collect::<Vec<_>>()
     };
     for (lang, code) in [
-        ("tsx", "export function Card({ title }: { title: string }) {\n  return <div className=\"card\">{title.toUpperCase()}</div>; // done\n}"),
+        (
+            "tsx",
+            "export function Card({ title }: { title: string }) {\n  return <div className=\"card\">{title.toUpperCase()}</div>; // done\n}",
+        ),
         ("rust", "fn main() { let v: Vec<u8> = vec![1, 2, 3]; println!(\"{v:?} → ok\"); }"),
         ("sh", "FOO=1 npm run build --if-present && echo \"$HOME/${X}\" | tee out.txt # café"),
         ("yaml", "name: rune\nlist: [a, 1, {b: c}]\nscript: |\n  echo hi"),
@@ -180,7 +234,8 @@ fn parses() -> (usize, usize) {
 fn a_column_of_forty_documents_parses_each_once() {
     fn view(_: &(), _: &mut elaris_ui::Cx<()>) -> El {
         let style = MarkdownStyle::neutral(true);
-        col().children((0..40).map(|i| Markdown::new(format!("para {i}\n\n- item")).render(&style).key(format!("m{i}"))))
+        col()
+            .children((0..40).map(|i| Markdown::new(format!("para {i}\n\n- item")).render(&style).key(format!("m{i}"))))
     }
     let before = parses();
     let mut rt = elaris_ui::Runtime::new((), view, (400.0, 800.0), elaris_ui::Env::default());
@@ -224,7 +279,12 @@ fn a_stream_reparses_from_its_last_block_and_matches_a_whole_parse() {
 /// A long stream keeps only its newest string, so it never pushes other documents out.
 #[test]
 fn a_stream_drops_the_strings_it_grew_from() {
-    let mut rt = elaris_ui::Runtime::new((), |_: &(), _: &mut elaris_ui::Cx<()>| elaris_ui::el(), (10.0, 10.0), elaris_ui::Env::default());
+    let mut rt = elaris_ui::Runtime::new(
+        (),
+        |_: &(), _: &mut elaris_ui::Cx<()>| elaris_ui::el(),
+        (10.0, 10.0),
+        elaris_ui::Env::default(),
+    );
     let mut commit = || {
         rt.invalidate();
         rt.frame(0.01);
@@ -238,7 +298,9 @@ fn a_stream_drops_the_strings_it_grew_from() {
     let mut stream = String::new();
     for i in 0.. {
         stream += &format!("Line {i} of a streamed answer, with a few more words.\n\n");
-        if stream.len() >= 50_000 { break; }
+        if stream.len() >= 50_000 {
+            break;
+        }
     }
     for end in (50..=stream.len()).step_by(50).chain([stream.len()]) {
         commit();
@@ -260,7 +322,10 @@ fn a_reference_definition_parses_whole() {
     doc_cached("[x]\n\nsome text");
     doc_cached("[x]\n\nsome text\n\n[x]: https://example.com");
     assert_eq!(parses().0 - before.0, 2);
-    assert_eq!(parse_cached("[x]\n\nsome text\n\n[x]: https://example.com")[0], parse("[x]\n\nsome text\n\n[x]: https://example.com")[0]);
+    assert_eq!(
+        parse_cached("[x]\n\nsome text\n\n[x]: https://example.com")[0],
+        parse("[x]\n\nsome text\n\n[x]: https://example.com")[0]
+    );
 }
 
 #[test]
@@ -268,20 +333,67 @@ fn link_spans_come_before_inner_inline_styles_so_bold_em_and_code_keep_theirs() 
     let style = MarkdownStyle::neutral(true);
     let bg = Color { r: 1.0, g: 0.0, b: 0.5, a: 1.0 };
     let look: LinkLook = Rc::new(move |url| {
-        url.starts_with("session:").then(|| (Span::new(0, 0).color(Color::WHITE).weight(500.0).bg(bg, 3.0), LinkPaint::new()))
+        url.starts_with("session:")
+            .then(|| (Span::new(0, 0).color(Color::WHITE).weight(500.0).bg(bg, 3.0), LinkPaint::new()))
     });
     let (blocks, sources, tasks, _, _) = doc_cached("[**bold** *em* `code` plain](session:1)");
     let Block::Para(inl) = &blocks[0] else { panic!() };
-    let r = Renderer { s: style.clone(), highlights: Vec::new(), reveal: 0.0, streaming: false, on_link: None, on_link_secondary: None, on_link_hover: None, link_menu: true, link_look: Some(look), link_help: None, link_ring: None, code_link: None, on_task: None,
-        tasks_read_only: false, selectable: false, scroll_wide: false, wrap_anywhere: false, hard_breaks: false, tentative: None, highlighter: Highlighter::builtin(), sources,
-        next_source: Cell::new(0), next_diff: Cell::new(0), tasks, next_task: Cell::new(0), current_block_key: RefCell::new("b0".into()),
-        #[cfg(feature = "mermaid")] diagram_frame: None, code_frame: None, diff_frame: None, quote_frame: None, link_favicon: None, emoji: None, images: None, on_image: None, missing_image: MissingImage::Glyph, trailing_last_line: RefCell::new(None), flow: Cell::default() };
+    let r = Renderer {
+        s: style.clone(),
+        highlights: Vec::new(),
+        reveal: 0.0,
+        streaming: false,
+        on_link: None,
+        on_link_secondary: None,
+        on_link_hover: None,
+        link_menu: true,
+        link_look: Some(look),
+        link_help: None,
+        link_ring: None,
+        code_link: None,
+        on_task: None,
+        tasks_read_only: false,
+        selectable: false,
+        scroll_wide: false,
+        wrap_anywhere: false,
+        hard_breaks: false,
+        tentative: None,
+        highlighter: Highlighter::builtin(),
+        sources,
+        next_source: Cell::new(0),
+        next_diff: Cell::new(0),
+        tasks,
+        next_task: Cell::new(0),
+        current_block_key: RefCell::new("b0".into()),
+        #[cfg(feature = "mermaid")]
+        diagram_frame: None,
+        code_frame: None,
+        diff_frame: None,
+        quote_frame: None,
+        link_favicon: None,
+        emoji: None,
+        images: None,
+        on_image: None,
+        missing_image: MissingImage::Glyph,
+        trailing_last_line: RefCell::new(None),
+        flow: Cell::default(),
+    };
     let spans = r.spans(inl, style.body);
     // The link span is first so `flatten_spans` applies inner Strong/Em/Code over it.
-    assert_eq!((spans[0].start, spans[0].end, spans[0].color, spans[0].weight, spans[0].bg, spans[0].bg_pad), (0, inl.text.len() as u32, Some(Color::WHITE), Some(500.0), Some(bg), 3.0));
-    assert!(spans.iter().any(|s| &inl.text[s.start as usize..s.end as usize] == "bold" && s.weight == Some(style.strong_weight)));
+    assert_eq!(
+        (spans[0].start, spans[0].end, spans[0].color, spans[0].weight, spans[0].bg, spans[0].bg_pad),
+        (0, inl.text.len() as u32, Some(Color::WHITE), Some(500.0), Some(bg), 3.0)
+    );
+    assert!(
+        spans
+            .iter()
+            .any(|s| &inl.text[s.start as usize..s.end as usize] == "bold" && s.weight == Some(style.strong_weight))
+    );
     assert!(spans.iter().any(|s| &inl.text[s.start as usize..s.end as usize] == "em" && s.italic && s.color.is_none()));
-    assert!(spans.iter().any(|s| &inl.text[s.start as usize..s.end as usize] == "code" && s.mono && s.size == Some(style.body.size * style.inline_code_scale) && s.bg.is_none()));
+    assert!(spans.iter().any(|s| &inl.text[s.start as usize..s.end as usize] == "code"
+        && s.mono
+        && s.size == Some(style.body.size * style.inline_code_scale)
+        && s.bg.is_none()));
 }
 
 #[test]
@@ -299,11 +411,8 @@ fn pure_markdown_caches_its_built_subtree_keeps_paths_and_invalidates_on_change(
     fn view(s: &State, _: &mut Cx<State>) -> El {
         let _ = s.tick;
         let style = MarkdownStyle::neutral(true).text(s.accent);
-        let hl = if s.query.is_empty() {
-            Vec::new()
-        } else {
-            find(&s.a, s.query, Case::Insensitive).into_iter().collect()
-        };
+        let hl =
+            if s.query.is_empty() { Vec::new() } else { find(&s.a, s.query, Case::Insensitive).into_iter().collect() };
         col().w_full().h_full().children([
             // Two unkeyed Markdown siblings (even with identical text initially) keep `#0` and `#1`
             // without duplicate-key warnings, plus a `.key("third")` sibling.
@@ -373,11 +482,12 @@ fn link_help_gives_each_link_its_own_tooltip() {
     }
     let mut rt = Runtime::new((), view, (400.0, 200.0), Env::new(true, 2.0));
     rt.frame(0.0);
-    let links: Vec<(Option<String>, Option<String>)> = rt.elements().into_iter().filter(|e| e.role == "link").map(|e| (e.key, e.help)).collect();
-    assert_eq!(links, [
-        (Some("https://example.com/docs".into()), Some("example.com/docs".into())),
-        (Some("notes".into()), None),
-    ]);
+    let links: Vec<(Option<String>, Option<String>)> =
+        rt.elements().into_iter().filter(|e| e.role == "link").map(|e| (e.key, e.help)).collect();
+    assert_eq!(
+        links,
+        [(Some("https://example.com/docs".into()), Some("example.com/docs".into())), (Some("notes".into()), None),]
+    );
 }
 
 #[test]
@@ -402,7 +512,8 @@ fn markdown_link_help_shows_on_keyboard_focus_and_in_web_a11y_mirror() {
 
     // The web accessibility mirror exposes the link's text, href, and help description.
     let items: Vec<serde_json::Value> = serde_json::from_str(&rt.a11y_json()).unwrap();
-    let run = items.iter()
+    let run = items
+        .iter()
         .filter_map(|it| it["u"].as_array())
         .flatten()
         .find(|r| r.get("h").is_some())
@@ -418,8 +529,8 @@ fn markdown_link_help_shows_on_keyboard_focus_and_in_web_a11y_mirror() {
 /// sideways table's own bar hands a vertical wheel to the pane as it did before the bar existed.
 #[test]
 fn a_wheel_over_a_table_s_scroll_bar_scrolls_its_own_pane() {
-    use std::cell::Cell;
     use elaris_ui::{Cx, Env, Runtime, ScrollPos, ScrollSpec};
+    use std::cell::Cell;
     thread_local! {
         static LEFT: Cell<f32> = const { Cell::new(0.0) };
         static RIGHT: Cell<f32> = const { Cell::new(0.0) };
@@ -449,11 +560,21 @@ Quis autem vel eum iure reprehenderit qui in ea voluptate velit esse quam.";
 
     fn panes(_: &(), _: &mut Cx<()>) -> El {
         let style = MarkdownStyle::neutral(true).text_width(120.0).table_scroll_bar(Color::BLACK, Color::BLACK);
-        let pane = |key: &str, at: fn(ScrollPos)| col().key(key.to_owned()).w(200.0).h(400.0)
-            .child(col().key("list").w_full().h_full().scroll(ScrollSpec { stick_bottom: false })
-                .on_scroll_offset(at)
-                .child(Markdown::new(DOC).scroll_wide(true).render(&style)));
-        row().key("root").w_full().h_full()
+        let pane = |key: &str, at: fn(ScrollPos)| {
+            col().key(key.to_owned()).w(200.0).h(400.0).child(
+                col()
+                    .key("list")
+                    .w_full()
+                    .h_full()
+                    .scroll(ScrollSpec { stick_bottom: false })
+                    .on_scroll_offset(at)
+                    .child(Markdown::new(DOC).scroll_wide(true).render(&style)),
+            )
+        };
+        row()
+            .key("root")
+            .w_full()
+            .h_full()
             .child(pane("left", |p| LEFT.with(|c| c.set(p.offset[1]))))
             .child(pane("right", |p| RIGHT.with(|c| c.set(p.offset[1]))))
     }
@@ -462,16 +583,29 @@ Quis autem vel eum iure reprehenderit qui in ea voluptate velit esse quam.";
     rt.frame(0.0);
     // The right pane's table bar: the strip under its rows, in the pane that holds it.
     let bars = |rt: &Runtime<()>| -> Vec<([f32; 4], f32)> {
-        rt.elements().into_iter().filter(|e| e.key.as_deref() == Some("scroll-bar")).map(|e| (e.rect, e.opacity)).collect()
+        rt.elements()
+            .into_iter()
+            .filter(|e| e.key.as_deref() == Some("scroll-bar"))
+            .map(|e| (e.rect, e.opacity))
+            .collect()
     };
-    let bar = bars(&rt).iter().filter(|(r, _)| r[0] > 200.0).max_by(|a, b| a.0[0].total_cmp(&b.0[0]))
-        .map(|(r, _)| *r).unwrap_or_else(|| panic!("both tables scroll sideways: {:?}", bars(&rt)));
+    let bar = bars(&rt)
+        .iter()
+        .filter(|(r, _)| r[0] > 200.0)
+        .max_by(|a, b| a.0[0].total_cmp(&b.0[0]))
+        .map(|(r, _)| *r)
+        .unwrap_or_else(|| panic!("both tables scroll sideways: {:?}", bars(&rt)));
     // An overlay bar shows while the pointer is over its table, which is when a wheel there
     // reaches its track at all.
     rt.pointer_move(bar[0] + bar[2] / 2.0, bar[1] + bar[3] / 2.0);
-    for _ in 0..30 { rt.frame(1.0 / 60.0); }
+    for _ in 0..30 {
+        rt.frame(1.0 / 60.0);
+    }
     let shown = bars(&rt);
-    assert!(shown.iter().any(|(r, o)| r[0] > 200.0 && *o > 0.9), "the right table's bar is up under the pointer: {shown:?}");
+    assert!(
+        shown.iter().any(|(r, o)| r[0] > 200.0 && *o > 0.9),
+        "the right table's bar is up under the pointer: {shown:?}"
+    );
     assert!(shown.iter().any(|(r, o)| r[0] < 200.0 && *o == 0.0), "the left table's bar stays hidden: {shown:?}");
     rt.wheel(bar[0] + bar[2] / 2.0, bar[1] + bar[3] / 2.0, -30.0);
     rt.frame(1.0 / 60.0);
@@ -491,9 +625,12 @@ fn lists_and_quotes_in_fit_content_containers_keep_their_natural_width_and_wrap_
     fn fit_view(c: &FitCase, _: &mut Cx<FitCase>) -> El {
         let style = MarkdownStyle::neutral(true);
         col().w_full().items_end().child(
-            col().key("bubble").max_w(c.max_w).min_w(0.0).px(12.0).child(
-                Markdown::new(c.src).streaming(c.streaming).render(&style).key("md").min_w(0.0),
-            ),
+            col()
+                .key("bubble")
+                .max_w(c.max_w)
+                .min_w(0.0)
+                .px(12.0)
+                .child(Markdown::new(c.src).streaming(c.streaming).render(&style).key("md").min_w(0.0)),
         )
     }
 
@@ -503,21 +640,29 @@ fn lists_and_quotes_in_fit_content_containers_keep_their_natural_width_and_wrap_
     // each instead of collapsing to one word wide (both memoised and streaming/unmemoised paths).
     let ordered = "1. Yes, they were all through me. Choose option a\n2. Option a";
     for streaming in [false, true] {
-        let mut rt = Runtime::new(FitCase { src: ordered, max_w: 680.0, streaming }, fit_view, (800.0, 600.0), Env::new(true, 1.0));
+        let mut rt = Runtime::new(
+            FitCase { src: ordered, max_w: 680.0, streaming },
+            fit_view,
+            (800.0, 600.0),
+            Env::new(true, 1.0),
+        );
         rt.frame(0.0);
         let els = rt.elements();
         let bubble = els.iter().find(|e| e.key.as_deref() == Some("bubble")).unwrap();
-        let first = els.iter().find(|e| e.text.as_deref() == Some("Yes, they were all through me. Choose option a")).unwrap();
+        let first =
+            els.iter().find(|e| e.text.as_deref() == Some("Yes, they were all through me. Choose option a")).unwrap();
         let second = els.iter().find(|e| e.text.as_deref() == Some("Option a")).unwrap();
         assert!(
             first.rect[3] <= line * 1.5,
             "streaming={streaming}: first item should fit on one line (line={line}), got rect={:?}, bubble={:?}",
-            first.rect, bubble.rect
+            first.rect,
+            bubble.rect
         );
         assert!(
             second.rect[3] <= line * 1.5,
             "streaming={streaming}: second item should fit on one line (line={line}), got rect={:?}, bubble={:?}",
-            second.rect, bubble.rect
+            second.rect,
+            bubble.rect
         );
         assert!(
             bubble.rect[2] > 200.0 && bubble.rect[2] < 680.0,
@@ -527,14 +672,20 @@ fn lists_and_quotes_in_fit_content_containers_keep_their_natural_width_and_wrap_
         assert!(
             first.rect[0] + first.rect[2] <= bubble.rect[0] + bubble.rect[2] + 0.5,
             "streaming={streaming}: item text must not spill past bubble: first={:?}, bubble={:?}",
-            first.rect, bubble.rect
+            first.rect,
+            bubble.rect
         );
     }
 
     // 2. Unordered, task, nested lists, and blockquotes also size to their natural width.
     let mixed = "- Unordered item with several words here\n  - Nested child item with several words\n- [ ] Task item with several words here\n\n> Blockquote text with several words here";
     {
-        let mut rt = Runtime::new(FitCase { src: mixed, max_w: 680.0, streaming: false }, fit_view, (800.0, 600.0), Env::new(true, 1.0));
+        let mut rt = Runtime::new(
+            FitCase { src: mixed, max_w: 680.0, streaming: false },
+            fit_view,
+            (800.0, 600.0),
+            Env::new(true, 1.0),
+        );
         rt.frame(0.0);
         let els = rt.elements();
         let bubble = els.iter().find(|e| e.key.as_deref() == Some("bubble")).unwrap();
@@ -548,12 +699,14 @@ fn lists_and_quotes_in_fit_content_containers_keep_their_natural_width_and_wrap_
             assert!(
                 item.rect[3] <= line * 1.5,
                 "{needle:?} should fit on one line (line={line}), got rect={:?}, bubble={:?}",
-                item.rect, bubble.rect
+                item.rect,
+                bubble.rect
             );
             assert!(
                 item.rect[0] + item.rect[2] <= bubble.rect[0] + bubble.rect[2] + 0.5,
                 "{needle:?} must not spill past bubble: item={:?}, bubble={:?}",
-                item.rect, bubble.rect
+                item.rect,
+                bubble.rect
             );
         }
         assert!(bubble.rect[2] < 680.0, "bubble should fit content, got {:?}", bubble.rect);
@@ -561,31 +714,30 @@ fn lists_and_quotes_in_fit_content_containers_keep_their_natural_width_and_wrap_
 
     // 3. Narrow fit-content container wraps long list items and stays within max_w.
     {
-        let mut rt = Runtime::new(FitCase { src: ordered, max_w: 180.0, streaming: false }, fit_view, (800.0, 600.0), Env::new(true, 1.0));
+        let mut rt = Runtime::new(
+            FitCase { src: ordered, max_w: 180.0, streaming: false },
+            fit_view,
+            (800.0, 600.0),
+            Env::new(true, 1.0),
+        );
         rt.frame(0.0);
         let els = rt.elements();
         let bubble = els.iter().find(|e| e.key.as_deref() == Some("bubble")).unwrap();
-        let first = els.iter().find(|e| e.text.as_deref() == Some("Yes, they were all through me. Choose option a")).unwrap();
+        let first =
+            els.iter().find(|e| e.text.as_deref() == Some("Yes, they were all through me. Choose option a")).unwrap();
         let second = els.iter().find(|e| e.text.as_deref() == Some("Option a")).unwrap();
-        assert!(
-            bubble.rect[2] <= 180.5,
-            "bubble must respect max_w(180.0), got {:?}",
-            bubble.rect
-        );
+        assert!(bubble.rect[2] <= 180.5, "bubble must respect max_w(180.0), got {:?}", bubble.rect);
         assert!(
             first.rect[3] >= line * 1.9,
             "first item should wrap in narrow container (line={line}), got {:?}",
             first.rect
         );
-        assert!(
-            second.rect[3] <= line * 1.5,
-            "short second item should still fit on one line, got {:?}",
-            second.rect
-        );
+        assert!(second.rect[3] <= line * 1.5, "short second item should still fit on one line, got {:?}", second.rect);
         assert!(
             first.rect[0] + first.rect[2] <= bubble.rect[0] + bubble.rect[2] + 0.5,
             "wrapped text must stay inside bubble: first={:?}, bubble={:?}",
-            first.rect, bubble.rect
+            first.rect,
+            bubble.rect
         );
     }
 }
@@ -649,12 +801,14 @@ fn lists_and_quotes_in_fixed_and_stretched_containers_fill_their_parent_width() 
         assert!(
             (task_item.rect[2] - (expected_w - task_inset)).abs() < 0.5,
             "{label}: task item body should span remaining width {}, got {:?}",
-            expected_w - task_inset, task_item.rect
+            expected_w - task_inset,
+            task_item.rect
         );
         assert!(
             (quote_item.rect[2] - (expected_w - quote_inset)).abs() < 0.5,
             "{label}: quote body should span remaining width {}, got {:?}",
-            expected_w - quote_inset, quote_item.rect
+            expected_w - quote_inset,
+            quote_item.rect
         );
         assert!(
             (quote_item.rect[0] - quote_inset).abs() < 0.5,
@@ -728,9 +882,7 @@ fn inline_code_at_block_end_keeps_its_closing_pad_in_width_wrap_and_alignment() 
         fixed_w: Option<f32>,
     }
     fn view(c: &Case, _: &mut Cx<Case>) -> El {
-        let style = MarkdownStyle::neutral(true)
-            .inline_code_bg(CODE_BG)
-            .inline_code_pad(c.pad);
+        let style = MarkdownStyle::neutral(true).inline_code_bg(CODE_BG).inline_code_pad(c.pad);
         let box_el = match c.fixed_w {
             Some(w) => col().key("box").w(w),
             None => col().key("box").max_w(c.max_w).min_w(0.0),
@@ -741,7 +893,10 @@ fn inline_code_at_block_end_keeps_its_closing_pad_in_width_wrap_and_alignment() 
         let want = CODE_BG.premul(1.0);
         rt.instances
             .iter()
-            .filter(|i| i.params[1] == elaris_ui::render::KIND_RECT && i.fill.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-3))
+            .filter(|i| {
+                i.params[1] == elaris_ui::render::KIND_RECT
+                    && i.fill.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-3)
+            })
             .map(|i| i.rect)
             .collect()
     };
@@ -769,7 +924,8 @@ fn inline_code_at_block_end_keeps_its_closing_pad_in_width_wrap_and_alignment() 
         assert!(
             (growth - 8.0).abs() < 1.0,
             "{label}: +4 pt inline_code_pad should grow fit-content box by ~8 pt (both sides), got {growth:.2} ({} -> {})",
-            box_a.rect[2], box_b.rect[2]
+            box_a.rect[2],
+            box_b.rect[2]
         );
         let chips = chip_rects(&rt_a);
         assert_eq!(chips.len(), 1, "{label}: one code chip rect");
@@ -897,18 +1053,10 @@ fn task_list_checkbox_gap_stays_consistent_across_nesting_depths() {
         ),
         (
             "default-nested-16-28",
-            MarkdownStyle::neutral(true)
-                .inline_code_bg(CODE_BG)
-                .list_nested_indent(16.0, 28.0),
+            MarkdownStyle::neutral(true).inline_code_bg(CODE_BG).list_nested_indent(16.0, 28.0),
             8.0,
         ),
-        (
-            "narrow-list-24",
-            MarkdownStyle::neutral(true)
-                .inline_code_bg(CODE_BG)
-                .list(24.0, 4.0),
-            8.0,
-        ),
+        ("narrow-list-24", MarkdownStyle::neutral(true).inline_code_bg(CODE_BG).list(24.0, 4.0), 8.0),
     ];
 
     for (label, style, expected_gap) in cases {
@@ -931,10 +1079,13 @@ fn task_list_checkbox_gap_stays_consistent_across_nesting_depths() {
 
         let mut depth0_gap: Option<f32> = None;
         for (item_label, needle) in needles {
-            let text_el = els
-                .iter()
-                .find(|e| e.text.as_deref().is_some_and(|t| t.contains(needle)))
-                .unwrap_or_else(|| panic!("{label}/{item_label}: missing text {needle:?}; texts={:?}", els.iter().filter_map(|e| e.text.as_deref()).collect::<Vec<_>>()));
+            let text_el =
+                els.iter().find(|e| e.text.as_deref().is_some_and(|t| t.contains(needle))).unwrap_or_else(|| {
+                    panic!(
+                        "{label}/{item_label}: missing text {needle:?}; texts={:?}",
+                        els.iter().filter_map(|e| e.text.as_deref()).collect::<Vec<_>>()
+                    )
+                });
             let row_prefix = text_el.path.rsplit_once("/#1/b0").expect("task paragraph path").0;
             let ctrl = controls
                 .iter()
@@ -945,7 +1096,8 @@ fn task_list_checkbox_gap_stays_consistent_across_nesting_depths() {
             assert!(
                 gap >= 6.0 && (gap - expected_gap).abs() < 0.5,
                 "{label}/{item_label}: expected checkbox-to-text gap ~{expected_gap} (>= 6 pt), got {gap:.2} (ctrl={:?}, text={:?})",
-                ctrl.rect, text_el.rect
+                ctrl.rect,
+                text_el.rect
             );
             if let Some(base) = depth0_gap {
                 assert!(
@@ -967,7 +1119,10 @@ fn task_list_checkbox_gap_stays_consistent_across_nesting_depths() {
         let chips: Vec<[f32; 4]> = rt
             .instances
             .iter()
-            .filter(|i| i.params[1] == elaris_ui::render::KIND_RECT && i.fill.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-3))
+            .filter(|i| {
+                i.params[1] == elaris_ui::render::KIND_RECT
+                    && i.fill.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-3)
+            })
             .map(|i| i.rect)
             .collect();
         assert_eq!(chips.len(), 2, "{label}: expected two inline-code chips (W1A, W2)");
@@ -977,7 +1132,8 @@ fn task_list_checkbox_gap_stays_consistent_across_nesting_depths() {
             assert!(
                 chip_gap >= 6.0 && (chip_gap - expected_gap).abs() <= 1.0,
                 "{label}: inline-code chip {idx} gap should be ~{expected_gap} (>= 6 pt), got {chip_gap:.2} (ctrl={:?}, chip={:?})",
-                ctrl.rect, chips[idx]
+                ctrl.rect,
+                chips[idx]
             );
         }
     }

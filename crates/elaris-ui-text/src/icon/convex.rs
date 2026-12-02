@@ -63,10 +63,12 @@ pub(super) fn map(ctm: Transform, p: V) -> V {
 /// `SkAutoConicToQuads` at a quarter pixel: each quad's control and end, in pairs.
 pub(super) fn conic_quads(p: [V; 3], w: f32) -> Vec<V> {
     let pt = |v: V| tiny_skia_path::Point::from_xy(v.x, v.y);
-    let Some(q) = tiny_skia_path::path_geometry::AutoConicToQuads::compute(pt(p[0]), pt(p[1]), pt(p[2]), w, 0.25) else { return vec![p[1], p[2]] };
+    let Some(q) = tiny_skia_path::path_geometry::AutoConicToQuads::compute(pt(p[0]), pt(p[1]), pt(p[2]), w, 0.25)
+    else {
+        return vec![p[1], p[2]];
+    };
     q.points[1..1 + 2 * q.len as usize].iter().map(|a| V::new(a.x, a.y)).collect()
 }
-
 
 /// Whether Ganesh hands a stroke of `path` to its convex tessellator: one closed contour
 /// (`SkPathPriv::IsClosedSingleContour`) that Skia's convexity test passes.

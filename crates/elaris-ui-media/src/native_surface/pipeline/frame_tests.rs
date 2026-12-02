@@ -1,20 +1,14 @@
 use super::super::gpu_tests::{Gpu, OFFSCREEN_FORMAT, Offscreen, bgra_ramp, draw, pixel, render};
 use super::super::*;
-use super::frame::{UNIFORM_BYTES, UniformCache};
 use super::TIMING_SLOTS;
+use super::frame::{UNIFORM_BYTES, UniformCache};
 
 fn solid_bgra(width: u32, height: u32, bgra: [u8; 4]) -> ByteFrame {
     let mut plane = Vec::with_capacity((width * height * 4) as usize);
     for _ in 0..(width * height) {
         plane.extend_from_slice(&bgra);
     }
-    ByteFrame {
-        width,
-        height,
-        format: Format::Bgra,
-        color: ColorInfo::default(),
-        planes: [plane, Vec::new()],
-    }
+    ByteFrame { width, height, format: Format::Bgra, color: ColorInfo::default(), planes: [plane, Vec::new()] }
 }
 
 fn render_with_staging(
@@ -40,7 +34,10 @@ fn render_with_staging(
                 view: &target.view,
                 depth_slice: None,
                 resolve_target: None,
-                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
             })],
             timestamp_writes: renderer.timestamp_writes(),
             ..Default::default()
@@ -123,7 +120,8 @@ fn uniform_updates_apply_for_every_mutating_property_and_target_round_trip() {
     // 3. Reprojecting via target() into a shifted layer origin [8, 4, 16, 8] places the
     //    node at [0, 0] of the layer target; leaving the layer on the next frame (without
     //    calling target()) must restore the window viewport so the node returns to [8, 4].
-    let p_layer = render_with_staging(&gpu, &mut renderer, &staging, &[d.clone()], (16, 8), Some([8.0, 4.0, 16.0, 8.0]));
+    let p_layer =
+        render_with_staging(&gpu, &mut renderer, &staging, &[d.clone()], (16, 8), Some([8.0, 4.0, 16.0, 8.0]));
     assert_eq!(pixel(&p_layer, 16, 0, 0), src[0], "target() must shift viewport origin");
     assert_eq!(pixel(&p_layer, 16, 8, 4), [0, 0, 0, 0]);
 
@@ -249,7 +247,10 @@ fn timing_pool_reuses_resolve_and_readback_buffers_on(gpu: Gpu) {
                     view: &target.view,
                     depth_slice: None,
                     resolve_target: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
                 })],
                 timestamp_writes: renderer.timestamp_writes(),
                 ..Default::default()
@@ -303,7 +304,10 @@ fn timing_pool_reuses_resolve_and_readback_buffers_on(gpu: Gpu) {
                     view: &target.view,
                     depth_slice: None,
                     resolve_target: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
                 })],
                 timestamp_writes: renderer.timestamp_writes(),
                 ..Default::default()
@@ -314,9 +318,7 @@ fn timing_pool_reuses_resolve_and_readback_buffers_on(gpu: Gpu) {
     }
     let mut timed = 0usize;
     for _ in 0..burst {
-        let t = gpu
-            .wait(&done_rx, std::time::Duration::from_secs(10))
-            .expect("burst frame completion");
+        let t = gpu.wait(&done_rx, std::time::Duration::from_secs(10)).expect("burst frame completion");
         if let Some((start, end)) = t.gpu_start_seconds.zip(t.gpu_end_seconds) {
             assert!(end >= start && end > 0.0, "invalid burst timestamps: {t:?}");
             timed += 1;
@@ -382,13 +384,7 @@ fn checkerboard_bgra(width: u32, height: u32) -> ByteFrame {
             plane.extend_from_slice(&[v, v, v, 255]);
         }
     }
-    ByteFrame {
-        width,
-        height,
-        format: Format::Bgra,
-        color: ColorInfo::default(),
-        planes: [plane, Vec::new()],
-    }
+    ByteFrame { width, height, format: Format::Bgra, color: ColorInfo::default(), planes: [plane, Vec::new()] }
 }
 
 fn image_filter_nearest_upscale_downscale_and_dynamic_toggle_on(gpu: Gpu) {

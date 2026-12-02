@@ -63,13 +63,8 @@ pub(super) enum Container {
     Table(Table, Vec<Inline>, Vec<SpanMap>, Vec<Vec<SpanMap>>, Vec<SpanMap>),
 }
 
-pub(super) type OpenTable<'a> = (
-    &'a mut Table,
-    &'a mut Vec<Inline>,
-    &'a mut Vec<SpanMap>,
-    &'a mut Vec<Vec<SpanMap>>,
-    &'a mut Vec<SpanMap>,
-);
+pub(super) type OpenTable<'a> =
+    (&'a mut Table, &'a mut Vec<Inline>, &'a mut Vec<SpanMap>, &'a mut Vec<Vec<SpanMap>>, &'a mut Vec<SpanMap>);
 
 #[derive(Clone, Copy)]
 pub(super) enum InlineKind {
@@ -335,7 +330,9 @@ impl Builder {
                     item_maps.push(maps);
                 }
             }
-            Container::List(start, items, item_maps) => self.push(Block::List { start, items }, BlockMap::List(item_maps)),
+            Container::List(start, items, item_maps) => {
+                self.push(Block::List { start, items }, BlockMap::List(item_maps))
+            }
             Container::Quote => self.push(Block::Quote(blocks), BlockMap::Quote(maps)),
             Container::Table(mut t, cells, head, mut rows, cell_maps) => {
                 if !cells.is_empty() {
@@ -364,7 +361,9 @@ impl Builder {
             if !overlap.is_empty() {
                 let source = if src.len() == out.len() {
                     src.start + (overlap.start - out.start)..src.start + (overlap.end - out.start)
-                } else { src.clone() };
+                } else {
+                    src.clone()
+                };
                 alt_map.push(source, overlap.start - start..overlap.end - start);
             }
         }
@@ -456,7 +455,10 @@ pub(in crate::markdown) fn build_deep_tail(src: &str, range: Range<usize>) -> (B
         }
         pos = if nl < end { nl + 1 } else { end };
     }
-    (Block::Para(Inline { text: out, spans: Vec::new(), links: Vec::new() }), BlockMap::DeepTail { lines: lines.max(1), map })
+    (
+        Block::Para(Inline { text: out, spans: Vec::new(), links: Vec::new() }),
+        BlockMap::DeepTail { lines: lines.max(1), map },
+    )
 }
 
 pub(in crate::markdown) fn line_indent_cols(line: &[u8]) -> (usize, bool, bool) {
@@ -464,12 +466,20 @@ pub(in crate::markdown) fn line_indent_cols(line: &[u8]) -> (usize, bool, bool) 
     let mut cols = 0usize;
     while i < line.len() {
         match line[i] {
-            b' ' => { cols += 1; i += 1; }
-            b'\t' => { cols += 4; i += 1; }
+            b' ' => {
+                cols += 1;
+                i += 1;
+            }
+            b'\t' => {
+                cols += 4;
+                i += 1;
+            }
             b'>' => {
                 cols += 2;
                 i += 1;
-                if i < line.len() && line[i] == b' ' { i += 1; }
+                if i < line.len() && line[i] == b' ' {
+                    i += 1;
+                }
             }
             b'\r' => i += 1,
             _ => break,

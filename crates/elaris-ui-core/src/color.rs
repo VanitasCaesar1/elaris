@@ -1,7 +1,7 @@
 //! Colour in linear sRGB with straight alpha. Authored in OKLCH, animated in Oklab.
 
-pub use elaris_ui_motion::{srgb_decode, srgb_encode};
 use elaris_ui_motion::{linear_to_oklab, oklab_to_linear};
+pub use elaris_ui_motion::{srgb_decode, srgb_encode};
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Color {
@@ -45,7 +45,13 @@ fn extended_srgb_encode(c: f32) -> f32 {
 /// An `f32`'s bits for hashing a type that compares its floats with `==`: `-0.0` hashes as
 /// `0.0`, which it equals, and every NaN alike.
 pub(crate) fn hash_bits(x: f32) -> u32 {
-    if x == 0.0 { 0 } else if x.is_nan() { f32::NAN.to_bits() } else { x.to_bits() }
+    if x == 0.0 {
+        0
+    } else if x.is_nan() {
+        f32::NAN.to_bits()
+    } else {
+        x.to_bits()
+    }
 }
 
 /// Hashes as `==` compares (see `hash_bits`), so a colour can be a `memo` version.

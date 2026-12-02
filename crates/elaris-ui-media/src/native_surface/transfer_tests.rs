@@ -1,5 +1,5 @@
-use super::*;
 use super::gpu_tests::{Gpu, draw, pixel};
+use super::*;
 
 macro_rules! on_each_backend {
     ($wgpu:ident, $metal:ident, $body:ident) => {
@@ -77,7 +77,10 @@ fn render_into(
                 view: &view,
                 depth_slice: None,
                 resolve_target: None,
-                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
             })],
             timestamp_writes: renderer.timestamp_writes(),
             ..Default::default()
@@ -87,10 +90,19 @@ fn render_into(
         }
     }
     encoder.copy_texture_to_buffer(
-        wgpu::TexelCopyTextureInfo { texture: &texture, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+        wgpu::TexelCopyTextureInfo {
+            texture: &texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
         wgpu::TexelCopyBufferInfo {
             buffer: &buffer,
-            layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(padded_row), rows_per_image: Some(size.1) },
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(padded_row),
+                rows_per_image: Some(size.1),
+            },
         },
         wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
     );
@@ -171,8 +183,15 @@ fn video_transfers_match_reference_in_linear_and_srgb_blend_on(gpu: Gpu) {
                             native,
                         );
                         let draws = [draw(&surface, [0.0, 0.0, 8.0, 8.0])];
-                        let lin_px = render_into(&gpu, &mut linear_renderer, &draws, (8, 8), wgpu::TextureFormat::Rgba8UnormSrgb);
-                        let srgb_px = render_into(&gpu, &mut srgb_renderer, &draws, (8, 8), wgpu::TextureFormat::Rgba8Unorm);
+                        let lin_px = render_into(
+                            &gpu,
+                            &mut linear_renderer,
+                            &draws,
+                            (8, 8),
+                            wgpu::TextureFormat::Rgba8UnormSrgb,
+                        );
+                        let srgb_px =
+                            render_into(&gpu, &mut srgb_renderer, &draws, (8, 8), wgpu::TextureFormat::Rgba8Unorm);
                         let reference = nv12_reference(codes[0], codes[1], codes[2], format, color).map(srgb_u8);
 
                         let lin_p = pixel(&lin_px, 8, 4, 4);
@@ -195,7 +214,11 @@ fn video_transfers_match_reference_in_linear_and_srgb_blend_on(gpu: Gpu) {
                         assert_eq!(srgb_p[3], 255);
 
                         // sRGB NV12 full-range neutral chroma passes through exact in sRGB blend mode.
-                        if format == Format::Nv12Full && transfer == Transfer::Srgb && codes[1] == 128 && codes[2] == 128 {
+                        if format == Format::Nv12Full
+                            && transfer == Transfer::Srgb
+                            && codes[1] == 128
+                            && codes[2] == 128
+                        {
                             assert_eq!(
                                 [srgb_p[0], srgb_p[1], srgb_p[2]],
                                 [codes[0]; 3],
@@ -225,7 +248,8 @@ fn video_transfers_match_reference_in_linear_and_srgb_blend_on(gpu: Gpu) {
                     native,
                 );
                 let draws = [draw(&surface, [0.0, 0.0, 8.0, 8.0])];
-                let lin_px = render_into(&gpu, &mut linear_renderer, &draws, (8, 8), wgpu::TextureFormat::Rgba8UnormSrgb);
+                let lin_px =
+                    render_into(&gpu, &mut linear_renderer, &draws, (8, 8), wgpu::TextureFormat::Rgba8UnormSrgb);
                 let srgb_px = render_into(&gpu, &mut srgb_renderer, &draws, (8, 8), wgpu::TextureFormat::Rgba8Unorm);
                 let expected = srgb_u8(linear(v as f32 / 255.0, transfer));
                 let lin_p = pixel(&lin_px, 8, 4, 4);
@@ -241,7 +265,11 @@ fn video_transfers_match_reference_in_linear_and_srgb_blend_on(gpu: Gpu) {
                     );
                 }
                 if transfer == Transfer::Srgb {
-                    assert_eq!([srgb_p[0], srgb_p[1], srgb_p[2]], [v; 3], "sRGB BGRA must pass through exact in sRGB blend");
+                    assert_eq!(
+                        [srgb_p[0], srgb_p[1], srgb_p[2]],
+                        [v; 3],
+                        "sRGB BGRA must pass through exact in sRGB blend"
+                    );
                 }
             }
         }
@@ -270,8 +298,14 @@ fn video_transfers_match_reference_in_linear_and_srgb_blend_on(gpu: Gpu) {
         let lin_p = pixel(&lin_px, 8, 4, 4);
         let srgb_p = pixel(&srgb_px, 8, 4, 4);
         for c in 0..3 {
-            assert!(lin_p[c].abs_diff(expected_lin) <= 1, "linear premul BGRA BT.709: got {lin_p:?}, want {expected_lin}");
-            assert!(srgb_p[c].abs_diff(expected_srgb) <= 1, "srgb premul BGRA BT.709: got {srgb_p:?}, want {expected_srgb}");
+            assert!(
+                lin_p[c].abs_diff(expected_lin) <= 1,
+                "linear premul BGRA BT.709: got {lin_p:?}, want {expected_lin}"
+            );
+            assert!(
+                srgb_p[c].abs_diff(expected_srgb) <= 1,
+                "srgb premul BGRA BT.709: got {srgb_p:?}, want {expected_srgb}"
+            );
         }
         assert_eq!(lin_p[3], 128);
         assert_eq!(srgb_p[3], 128);
@@ -288,7 +322,13 @@ fn byte_frames_do_not_retain_stale_binds_on(gpu: Gpu) {
     let surface = NativeSurface::new();
     for id in 1..=12u64 {
         publish(&surface, synthetic(16, 16, id), id, cfg!(target_os = "macos"));
-        let _ = render_into(&gpu, &mut renderer, &[draw(&surface, [0.0, 0.0, 16.0, 16.0])], (16, 16), wgpu::TextureFormat::Rgba8UnormSrgb);
+        let _ = render_into(
+            &gpu,
+            &mut renderer,
+            &[draw(&surface, [0.0, 0.0, 16.0, 16.0])],
+            (16, 16),
+            wgpu::TextureFormat::Rgba8UnormSrgb,
+        );
     }
     assert_eq!(renderer.kept_bind_counts(), vec![0], "one-shot textures must not be retained in Prepared::binds");
 }

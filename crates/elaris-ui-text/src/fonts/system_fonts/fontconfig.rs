@@ -14,7 +14,9 @@ use std::hash::Hash;
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
-use parley::fontique::{Collection, CollectionOptions, FallbackKey, FamilyId, GenericFamily, Language, Script, SourceKind};
+use parley::fontique::{
+    Collection, CollectionOptions, FallbackKey, FamilyId, GenericFamily, Language, Script, SourceKind,
+};
 
 use super::blobs;
 use super::coverage::{canonical_script_cache_key, script_tags};
@@ -38,13 +40,7 @@ struct PathCache<K> {
 
 impl<K: Eq + Hash + Clone> PathCache<K> {
     fn new(max_entries: usize, max_bytes: usize) -> Self {
-        Self {
-            map: HashMap::new(),
-            order: VecDeque::new(),
-            bytes: 0,
-            max_entries,
-            max_bytes,
-        }
+        Self { map: HashMap::new(), order: VecDeque::new(), bytes: 0, max_entries, max_bytes }
     }
 
     fn paths_bytes(paths: &[PathBuf]) -> usize {
@@ -101,12 +97,7 @@ fn with_system<R>(f: impl FnOnce(&mut Collection) -> R) -> R {
 /// Starts building fontconfig's process-wide system collection and preloading common fallback
 /// families (symbols, colour emoji, CJK, monospace) on a single background thread.
 pub(super) fn prewarm() {
-    SYSTEM.prewarm_and_then(
-        "rune-font-prewarm",
-        super::system_fonts_enabled,
-        build_system,
-        preload_common_fallbacks,
-    );
+    SYSTEM.prewarm_and_then("rune-font-prewarm", super::system_fonts_enabled, build_system, preload_common_fallbacks);
 }
 
 /// Resolves and memory-maps the common Linux fallback families on the prewarm background worker,
@@ -211,10 +202,7 @@ pub(super) fn family_files(names: &[&str]) -> Vec<PathBuf> {
     let mut out = Vec::new();
     for name in names {
         let key = name.to_lowercase();
-        let cached = family_cache()
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(&key);
+        let cached = family_cache().lock().unwrap_or_else(|e| e.into_inner()).get(&key);
         let paths = match cached {
             Some(paths) => paths,
             None => {
@@ -225,10 +213,7 @@ pub(super) fn family_files(names: &[&str]) -> Vec<PathBuf> {
                     }
                     paths
                 });
-                family_cache()
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .insert(key, resolved.clone());
+                family_cache().lock().unwrap_or_else(|e| e.into_inner()).insert(key, resolved.clone());
                 resolved
             }
         };
@@ -258,10 +243,7 @@ pub(super) fn installed_families_from_collection(system: &mut Collection) -> Vec
                 super::installed::push_weight_range(&mut weights, axis.min, axis.max);
             }
         }
-        let monospace = family
-            .default_font()
-            .or_else(|| family.fonts().first())
-            .is_some_and(font_is_monospace);
+        let monospace = family.default_font().or_else(|| family.fonts().first()).is_some_and(font_is_monospace);
         out.push(super::installed::RawFamily { name, monospace, weights });
     }
     out
@@ -347,10 +329,7 @@ pub(super) fn fallback_family_files(chars: &[char], locale: Option<&str>) -> Vec
     let mut out = Vec::new();
     for script in scripts {
         let key = canonical_script_cache_key(script, locale);
-        let cached = script_cache()
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(&key);
+        let cached = script_cache().lock().unwrap_or_else(|e| e.into_inner()).get(&key);
         let paths = match cached {
             Some(paths) => paths,
             None => {
@@ -365,10 +344,7 @@ pub(super) fn fallback_family_files(chars: &[char], locale: Option<&str>) -> Vec
                     }
                     paths
                 });
-                script_cache()
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .insert(key, resolved.clone());
+                script_cache().lock().unwrap_or_else(|e| e.into_inner()).insert(key, resolved.clone());
                 resolved
             }
         };

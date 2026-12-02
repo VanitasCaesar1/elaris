@@ -119,10 +119,7 @@ impl CompactStyle {
             return;
         }
         self.modify_cold(|s| {
-            s.gap = Size {
-                width: LengthPercentage::length(column),
-                height: LengthPercentage::length(row),
-            };
+            s.gap = Size { width: LengthPercentage::length(column), height: LengthPercentage::length(row) };
         });
     }
 
@@ -306,14 +303,8 @@ impl CompactStyle {
     #[inline(always)]
     pub fn set_grid_cell(&mut self, column: usize) {
         self.modify_cold(|s| {
-            s.grid_column = Line {
-                start: line(column as i16 + 1),
-                end: span(1),
-            };
-            s.grid_row = Line {
-                start: line(1),
-                end: span(1),
-            };
+            s.grid_column = Line { start: line(column as i16 + 1), end: span(1) };
+            s.grid_row = Line { start: line(1), end: span(1) };
         });
     }
 
@@ -341,47 +332,67 @@ impl CompactStyle {
     /// content lay out inside.
     #[inline(always)]
     pub fn set_border(&mut self, [top, right, bottom, left]: [f32; 4]) {
-        if self.extra.is_none() && top == 0.0 && right == 0.0 && bottom == 0.0 && left == 0.0 { return; }
+        if self.extra.is_none() && top == 0.0 && right == 0.0 && bottom == 0.0 && left == 0.0 {
+            return;
+        }
         let l = LengthPercentage::length;
         self.modify_cold(|s| s.border = Rect { left: l(left), right: l(right), top: l(top), bottom: l(bottom) });
     }
 
     #[inline(always)]
     pub fn set_margin_left(&mut self, m: f32) {
-        if self.extra.is_none() && m == 0.0 { return; }
+        if self.extra.is_none() && m == 0.0 {
+            return;
+        }
         self.modify_cold(|s| s.margin.left = LengthPercentageAuto::length(m));
     }
 
     #[inline(always)]
     pub fn set_margin_right(&mut self, m: f32) {
-        if self.extra.is_none() && m == 0.0 { return; }
+        if self.extra.is_none() && m == 0.0 {
+            return;
+        }
         self.modify_cold(|s| s.margin.right = LengthPercentageAuto::length(m));
     }
 
     #[inline(always)]
     pub fn set_margin_top(&mut self, m: f32) {
-        if self.extra.is_none() && m == 0.0 { return; }
+        if self.extra.is_none() && m == 0.0 {
+            return;
+        }
         self.modify_cold(|s| s.margin.top = LengthPercentageAuto::length(m));
     }
 
     #[inline(always)]
     pub fn set_margin_bottom(&mut self, m: f32) {
-        if self.extra.is_none() && m == 0.0 { return; }
+        if self.extra.is_none() && m == 0.0 {
+            return;
+        }
         self.modify_cold(|s| s.margin.bottom = LengthPercentageAuto::length(m));
     }
 
     #[inline(always)]
     pub fn set_margin_x(&mut self, m: f32) {
-        if self.extra.is_none() && m == 0.0 { return; }
+        if self.extra.is_none() && m == 0.0 {
+            return;
+        }
         let v = LengthPercentageAuto::length(m);
-        self.modify_cold(|s| { s.margin.left = v; s.margin.right = v; });
+        self.modify_cold(|s| {
+            s.margin.left = v;
+            s.margin.right = v;
+        });
     }
 
     #[inline(always)]
     pub fn set_margin_y(&mut self, m: f32) {
-        if self.extra.is_none() && m == 0.0 { return; }
+        if self.extra.is_none() && m == 0.0 {
+            return;
+        }
         let v = LengthPercentageAuto::length(m);
-        self.modify_cold(|s| { s.margin.top = v; s.margin.bottom = v; });
+        self.modify_cold(|s| {
+            s.margin.top = v;
+            s.margin.bottom = v;
+        });
     }
 
     /// Moves this style's outer box sizing and placement onto a fresh column wrapper style and

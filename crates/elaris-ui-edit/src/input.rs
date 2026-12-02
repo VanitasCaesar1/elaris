@@ -13,7 +13,8 @@ impl TextEdit {
         self.sync_invariants();
         let before = self.snapshot();
         let (a, b) = self.range();
-        let inserted_marks = self.typing.take_at((self.anchor, self.focus)).unwrap_or_else(|| self.inherited_marks_at(a));
+        let inserted_marks =
+            self.typing.take_at((self.anchor, self.focus)).unwrap_or_else(|| self.inherited_marks_at(a));
         self.apply_text_and_attr_replace((a, b), "\n", &inserted_marks, Some(block_for_new_line), soft);
         self.record_change(before, EditKind::LineBreak);
     }
@@ -23,11 +24,7 @@ impl TextEdit {
         let forward = i > self.focus;
         let i = self.out_of_pill(i, forward);
         let i = self.out_of_display_transform(i, forward);
-        let i = if extend {
-            self.extend_out_of_rule(i, forward)
-        } else {
-            self.out_of_rule(i, forward)
-        };
+        let i = if extend { self.extend_out_of_rule(i, forward) } else { self.out_of_rule(i, forward) };
         self.focus = i;
         if !extend {
             self.anchor = i;
@@ -40,7 +37,13 @@ impl TextEdit {
 
     /// Moves the caret to `i` (on `side` of it, from a visual step), or collapses a selection to
     /// the end the arrow points at (`right`).
-    fn move_h(&mut self, (i, side): (usize, parley::Affinity), extend: bool, right: bool, layout: Option<TextFlow<'_>>) {
+    fn move_h(
+        &mut self,
+        (i, side): (usize, parley::Affinity),
+        extend: bool,
+        right: bool,
+        layout: Option<TextFlow<'_>>,
+    ) {
         let (a, b) = self.range();
         if !extend && a != b {
             let to = self.collapse_to(layout, right);
@@ -49,7 +52,9 @@ impl TextEdit {
             self.affinity = parley::Affinity::Downstream;
         } else {
             self.set(i, extend);
-            if self.focus == i { self.affinity = side; }
+            if self.focus == i {
+                self.affinity = side;
+            }
         }
         self.typing = Typing::Inherited;
     }
@@ -62,7 +67,13 @@ impl TextEdit {
         if self.is_masked() {
             return if right { b } else { a };
         }
-        let d = super::caret_motion::collapse_edge(layout, self.display_index(a), self.display_index(b), self.display_index(self.focus), right);
+        let d = super::caret_motion::collapse_edge(
+            layout,
+            self.display_index(a),
+            self.display_index(b),
+            self.display_index(self.focus),
+            right,
+        );
         self.model_index(d)
     }
 
@@ -86,21 +97,29 @@ impl TextEdit {
 
     pub(super) fn key_inner(&mut self, ev: &KeyEvent, layout: Option<TextFlow<'_>>, read_only: bool) -> EditOutcome {
         let mut out = EditOutcome::default();
-        if matches!(ev.key, Key::Modifier { .. } | Key::Media(_)) { return out; }
+        if matches!(ev.key, Key::Modifier { .. } | Key::Media(_)) {
+            return out;
+        }
         // Any key but Up and Down lets the column go.
         let column = std::mem::take(&mut self.column);
         self.sync_invariants();
         let m = ev.mods;
         self.normalize_hidden_selection();
-        if self.is_hidden_multiline() && matches!(ev.key, Key::Left | Key::Right | Key::Up | Key::Down | Key::Home | Key::End) {
+        if self.is_hidden_multiline()
+            && matches!(ev.key, Key::Left | Key::Right | Key::Up | Key::Down | Key::Home | Key::End)
+        {
             self.focus = self.text.len();
             self.anchor = if m.shift { 0 } else { self.focus };
             return out;
         }
         if let Some(c) = ev.control_binding() {
             let (key, line) = match c {
-                'a' => (Key::Left, true), 'e' => (Key::Right, true), 'b' => (Key::Left, false),
-                'f' => (Key::Right, false), 'p' => (Key::Up, false), 'n' => (Key::Down, false),
+                'a' => (Key::Left, true),
+                'e' => (Key::Right, true),
+                'b' => (Key::Left, false),
+                'f' => (Key::Right, false),
+                'p' => (Key::Up, false),
+                'n' => (Key::Down, false),
                 'd' if !read_only => (Key::Delete, false),
                 'h' if !read_only => (Key::Backspace, false),
                 'd' | 'h' => return out,
@@ -114,17 +133,33 @@ impl TextEdit {
                     }
                     let (a, b) = self.range();
                     let end = if a == b { self.line_edge(layout, true) } else { b };
-                    let to = if end > a { end } else if a < self.text.len() { next_char(&self.text, a) } else { a };
-                    if to > a { self.replace((a, to), "", EditKind::DeleteRun); }
+                    let to = if end > a {
+                        end
+                    } else if a < self.text.len() {
+                        next_char(&self.text, a)
+                    } else {
+                        a
+                    };
+                    if to > a {
+                        self.replace((a, to), "", EditKind::DeleteRun);
+                    }
                     return out;
                 }
             };
             self.column = column;
-            return self.key_inner(&KeyEvent { key, mods: Mods { shift: m.shift, cmd: line, ..Mods::default() } }, layout, read_only);
+            return self.key_inner(
+                &KeyEvent { key, mods: Mods { shift: m.shift, cmd: line, ..Mods::default() } },
+                layout,
+                read_only,
+            );
         }
-        if ev.is_command_chord() || ev.is_window_menu_chord() { return out; }
+        if ev.is_command_chord() || ev.is_window_menu_chord() {
+            return out;
+        }
         // Typing, deleting and line breaks join the open undo step (`history::step`); any other key closes it.
-        if !matches!(&ev.key, Key::Text(_) | Key::Backspace | Key::Delete | Key::Enter) { self.break_history_group(); }
+        if !matches!(&ev.key, Key::Text(_) | Key::Backspace | Key::Delete | Key::Enter) {
+            self.break_history_group();
+        }
         // ⌘ moves to a line's edge on macOS. Elsewhere Ctrl, which also sets `cmd`, moves by
         // word as Option does on macOS; `cmd` with no Ctrl (a script) keeps the line edge.
         let word = m.alt || (m.ctrl && !cfg!(target_os = "macos"));
@@ -183,7 +218,10 @@ impl TextEdit {
                             Block::Code => {
                                 // Return on a blank last line leaves the block, as on an empty
                                 // list item; anywhere else it inserts a newline.
-                                if a == b && line_range.is_empty() && self.blocks.get(line_idx + 1) != Some(&Block::Code) {
+                                if a == b
+                                    && line_range.is_empty()
+                                    && self.blocks.get(line_idx + 1) != Some(&Block::Code)
+                                {
                                     self.set_block(Block::Paragraph);
                                 } else {
                                     self.insert_newline(Block::Code, false);
@@ -319,16 +357,36 @@ impl TextEdit {
             Key::Left | Key::Right | Key::Up | Key::Down | Key::Home | Key::End if !self.secondary.is_empty() => {
                 self.multi_navigate(ev, layout, column);
             }
-            Key::Left if !line && let Some(to) = self.visual_step(layout, false, word) => self.move_h(to, m.shift, false, layout),
+            Key::Left if !line && let Some(to) = self.visual_step(layout, false, word) => {
+                self.move_h(to, m.shift, false, layout)
+            }
             Key::Left => {
-                let i = if line { self.line_edge(layout, false) } else if word { self.prev_word(self.focus) } else { self.prev_visible_char(self.focus) };
+                let i = if line {
+                    self.line_edge(layout, false)
+                } else if word {
+                    self.prev_word(self.focus)
+                } else {
+                    self.prev_visible_char(self.focus)
+                };
                 self.move_h((i, parley::Affinity::Downstream), m.shift, false, layout);
             }
-            Key::Right if !read_only && !m.shift && !m.cmd && !m.alt && !m.ctrl && self.at_end_of_trailing_block() => self.leave_trailing_block(),
-            Key::Down if !read_only && !m.shift && !m.cmd && !m.alt && !m.ctrl && self.at_end_of_trailing_block() => self.leave_trailing_block(),
-            Key::Right if !line && let Some(to) = self.visual_step(layout, true, word) => self.move_h(to, m.shift, true, layout),
+            Key::Right if !read_only && !m.shift && !m.cmd && !m.alt && !m.ctrl && self.at_end_of_trailing_block() => {
+                self.leave_trailing_block()
+            }
+            Key::Down if !read_only && !m.shift && !m.cmd && !m.alt && !m.ctrl && self.at_end_of_trailing_block() => {
+                self.leave_trailing_block()
+            }
+            Key::Right if !line && let Some(to) = self.visual_step(layout, true, word) => {
+                self.move_h(to, m.shift, true, layout)
+            }
             Key::Right => {
-                let i = if line { self.line_edge(layout, true) } else if word { self.next_word(self.focus) } else { self.next_visible_char(self.focus) };
+                let i = if line {
+                    self.line_edge(layout, true)
+                } else if word {
+                    self.next_word(self.focus)
+                } else {
+                    self.next_visible_char(self.focus)
+                };
                 self.move_h((i, parley::Affinity::Downstream), m.shift, true, layout);
             }
             // Home and End go to the text's ends on macOS unless `line_home_end` opts into
@@ -395,7 +453,20 @@ impl TextEdit {
                 }
                 _ => {}
             },
-            Key::Function(_) | Key::ContextMenu | Key::Insert | Key::PrintScreen | Key::CapsLock | Key::NumLock | Key::ScrollLock | Key::ModeChange | Key::GroupNext | Key::Pause | Key::Media(_) | Key::BrowserBack | Key::BrowserForward | Key::Modifier { .. } => {}
+            Key::Function(_)
+            | Key::ContextMenu
+            | Key::Insert
+            | Key::PrintScreen
+            | Key::CapsLock
+            | Key::NumLock
+            | Key::ScrollLock
+            | Key::ModeChange
+            | Key::GroupNext
+            | Key::Pause
+            | Key::Media(_)
+            | Key::BrowserBack
+            | Key::BrowserForward
+            | Key::Modifier { .. } => {}
         }
         out
     }
@@ -509,7 +580,10 @@ impl TextEdit {
     }
 
     pub fn ime(&mut self, ev: &Ime) -> EditOutcome {
-        if self.secure { self.cancel_composition(); return EditOutcome::default(); }
+        if self.secure {
+            self.cancel_composition();
+            return EditOutcome::default();
+        }
         self.sync_invariants();
         for effect in ime::step(&mut self.composition, ime::Event::Ime(ev)) {
             match effect {
@@ -519,7 +593,10 @@ impl TextEdit {
                 }
                 // Reconversion: the composition that follows replaces the selection.
                 ime::Effect::Select(range) => {
-                    let (a, b) = (Self::clamp_char_boundary(&self.text, range.start), Self::clamp_char_boundary(&self.text, range.end));
+                    let (a, b) = (
+                        Self::clamp_char_boundary(&self.text, range.start),
+                        Self::clamp_char_boundary(&self.text, range.end),
+                    );
                     self.break_history_group();
                     self.set_selection(a, b);
                 }
@@ -533,7 +610,9 @@ impl TextEdit {
     /// way a browser's field groups them.
     pub(super) fn commit_composed(&mut self, s: &str) {
         let clean = self.sanitize(s);
-        if clean.is_empty() { return; }
+        if clean.is_empty() {
+            return;
+        }
         let kind = if clean.contains(['\r', '\n']) { EditKind::LineBreak } else { EditKind::Text };
         if !self.secondary.is_empty() && !self.secure {
             self.multi_insert(&clean, kind);
@@ -687,11 +766,7 @@ impl TextEdit {
 
         // Add `frag.marks` shifted by `ins_at`.
         for m in &frag.marks {
-            self.marks.push(MarkRange {
-                start: ins_at + m.start,
-                end: ins_at + m.end,
-                mark: m.mark.clone(),
-            });
+            self.marks.push(MarkRange { start: ins_at + m.start, end: ins_at + m.end, mark: m.mark.clone() });
         }
         self.typing = Typing::Inherited;
         self.sync_invariants();

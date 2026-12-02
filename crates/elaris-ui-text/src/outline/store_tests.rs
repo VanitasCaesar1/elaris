@@ -22,11 +22,17 @@ fn outlines_and_empty_glyphs_cache_and_reset_when_unpinned() {
     let mut calls = 0usize;
 
     // Real outline builds once and stays cached.
-    let g1 = match store.glyph(key(1), || { calls += 1; Some(built_dummy(42)) }) {
+    let g1 = match store.glyph(key(1), || {
+        calls += 1;
+        Some(built_dummy(42))
+    }) {
         Found::Outline(g) => g,
         _ => panic!("expected Outline"),
     };
-    let g1_again = match store.glyph(key(1), || { calls += 1; Some(built_dummy(99)) }) {
+    let g1_again = match store.glyph(key(1), || {
+        calls += 1;
+        Some(built_dummy(99))
+    }) {
         Found::Outline(g) => g,
         _ => panic!("expected cached Outline"),
     };
@@ -35,8 +41,20 @@ fn outlines_and_empty_glyphs_cache_and_reset_when_unpinned() {
     assert_eq!(g1.bbox, g1_again.bbox);
 
     // Empty glyph (None) caches so repeated lookups do not rebuild.
-    assert!(matches!(store.glyph(key(2), || { calls += 1; None }), Found::Empty));
-    assert!(matches!(store.glyph(key(2), || { calls += 1; None }), Found::Empty));
+    assert!(matches!(
+        store.glyph(key(2), || {
+            calls += 1;
+            None
+        }),
+        Found::Empty
+    ));
+    assert!(matches!(
+        store.glyph(key(2), || {
+            calls += 1;
+            None
+        }),
+        Found::Empty
+    ));
     assert_eq!(calls, 2);
 
     // Limit to 1 row (1024 texels), fill it until Found::Full, then verify pinned vs unpinned begin_frame.
@@ -80,7 +98,10 @@ fn failed_none_glyph_lookups_stay_bounded_without_evicting_live_outlines() {
     assert!(!store.full, "pruning None misses must not force a full GPU texture reset");
     for &(i, record) in &live_records {
         let mut rebuilt = false;
-        let Found::Outline(g) = store.glyph(key(i), || { rebuilt = true; Some(built_dummy(999)) }) else {
+        let Found::Outline(g) = store.glyph(key(i), || {
+            rebuilt = true;
+            Some(built_dummy(999))
+        }) else {
             panic!("live outline {i} disappeared");
         };
         assert!(!rebuilt, "live outline {i} must remain cached");
@@ -90,8 +111,20 @@ fn failed_none_glyph_lookups_stay_bounded_without_evicting_live_outlines() {
     // Fresh None lookup after pruning is still cached on repeat.
     let mut misses = 0usize;
     let fresh = key(9_999_999);
-    assert!(matches!(store.glyph(fresh, || { misses += 1; None }), Found::Empty));
-    assert!(matches!(store.glyph(fresh, || { misses += 1; None }), Found::Empty));
+    assert!(matches!(
+        store.glyph(fresh, || {
+            misses += 1;
+            None
+        }),
+        Found::Empty
+    ));
+    assert!(matches!(
+        store.glyph(fresh, || {
+            misses += 1;
+            None
+        }),
+        Found::Empty
+    ));
     assert_eq!(misses, 1, "fresh None lookup must still be cached");
 }
 

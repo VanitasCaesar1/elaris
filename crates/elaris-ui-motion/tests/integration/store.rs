@@ -1,5 +1,5 @@
 use elaris_ui_motion::prelude::*;
-use elaris_ui_motion::{Keyframes, MotionEvent, PropClass, Prop};
+use elaris_ui_motion::{Keyframes, MotionEvent, Prop, PropClass};
 
 const X: Prop<f32> = Prop::custom(64, PropClass::Spatial);
 const N: NodeId = NodeId(7);
@@ -194,10 +194,13 @@ fn settle_and_completion_events() {
 #[test]
 fn removing_an_animating_track_completes_it_unfinished() {
     let completions = |s: &AnimationStore| -> Vec<(u64, bool)> {
-        s.events().iter().filter_map(|e| match e {
-            MotionEvent::Completed { token, finished, .. } => Some((*token, *finished)),
-            _ => None,
-        }).collect()
+        s.events()
+            .iter()
+            .filter_map(|e| match e {
+                MotionEvent::Completed { token, finished, .. } => Some((*token, *finished)),
+                _ => None,
+            })
+            .collect()
     };
     let mut s = AnimationStore::new();
     s.set(N, X, 0.0);
@@ -232,7 +235,12 @@ fn removing_an_animating_track_completes_it_unfinished() {
 fn fling_into_a_bound_hands_off_velocity_smoothly() {
     let mut s = AnimationStore::new();
     s.set(N, X, 0.0);
-    s.release(N, X, 3000.0, Release::DecayClamped { decay: Decay::IOS_NORMAL, min: 0.0, max: 500.0, spring: motion::GLIDE });
+    s.release(
+        N,
+        X,
+        3000.0,
+        Release::DecayClamped { decay: Decay::IOS_NORMAL, min: 0.0, max: 500.0, spring: motion::GLIDE },
+    );
     // Find the handoff by walking finely; velocity must stay continuous across it.
     let mut prev = state(&s);
     let mut max_dv: f32 = 0.0;
@@ -254,7 +262,12 @@ fn rubber_band_then_spring_back() {
     let over = elaris_ui_motion::rubber_band_clamp(-120.0, 0.0, 500.0, 800.0);
     assert!(over < 0.0 && over > -120.0 * 0.55);
     s.set(N, X, over);
-    s.release(N, X, 0.0, Release::DecayClamped { decay: Decay::IOS_NORMAL, min: 0.0, max: 500.0, spring: motion::GLIDE });
+    s.release(
+        N,
+        X,
+        0.0,
+        Release::DecayClamped { decay: Decay::IOS_NORMAL, min: 0.0, max: 500.0, spring: motion::GLIDE },
+    );
     s.tick_at(5.0);
     s.tick_at(5.1);
     assert_eq!(s.get(N, X), Some(0.0));
@@ -492,7 +505,10 @@ fn reduced_motion_leaves_zero_duration_curves_and_keyframes_instant() {
     s.animate(N, prop::FILL, Color::hex(0x0000ff), Curve::tween(0.0, Easing::EASE_IN_OUT));
     s.tick_at(0.0);
     let fill = s.get(N, prop::FILL).unwrap();
-    assert!((fill.b - 1.0).abs() < 1e-3 && fill.r < 1e-3, "0 s colour tween must stay instant under reduced motion: {fill:?}");
+    assert!(
+        (fill.b - 1.0).abs() < 1e-3 && fill.r < 1e-3,
+        "0 s colour tween must stay instant under reduced motion: {fill:?}"
+    );
     assert!(!s.is_animating(N, prop::FILL));
 
     // Instant keyframes (Move / 0 s segments) must not gain a reduced-motion fade.
@@ -668,10 +684,7 @@ fn additive_other_collapse_and_under_cap_stack_stay_c1_continuous() {
     let (mut added, mut merged, t0) = run_additive_vs_merged(OTHER, 2.0, 9, 100.0);
     let t_add = find_settle_time(&mut added, OTHER, t0);
     let t_mrg = find_settle_time(&mut merged, OTHER, t0);
-    assert!(
-        (t_add - t_mrg).abs() <= 0.004,
-        "Other additive collapse settle {t_add:.4} must match merged {t_mrg:.4}"
-    );
+    assert!((t_add - t_mrg).abs() <= 0.004, "Other additive collapse settle {t_add:.4} must match merged {t_mrg:.4}");
 }
 
 /// Additive collapse (9th additive retarget, past MAX_ADDITIVE = 8) uses `class.eps(pixel_scale)`

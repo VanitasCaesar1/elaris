@@ -104,7 +104,9 @@ impl Slots {
         self.map.retain(|key, slot| {
             visits.tick();
             let kept = keep(key, slot, pages);
-            if !kept { pages[slot.page].live_slots -= 1; }
+            if !kept {
+                pages[slot.page].live_slots -= 1;
+            }
             kept
         });
     }

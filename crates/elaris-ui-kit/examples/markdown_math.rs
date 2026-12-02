@@ -33,7 +33,10 @@ struct State {
 fn view(_: &State, cx: &mut Cx<State>) -> El {
     let k = Kit::neutral(cx.system_dark());
     col().w_full().h_full().fill(k.c.page).child(
-        col().w_full().h_full().scroll(ScrollSpec { stick_bottom: false })
+        col()
+            .w_full()
+            .h_full()
+            .scroll(ScrollSpec { stick_bottom: false })
             .child(col().w_full().padding(24.0).child(Markdown::new(DOC).build(&k))),
     )
 }
@@ -48,5 +51,9 @@ fn poll(s: &mut State, _: f64, _: &mut Tx) -> bool {
 
 fn main() {
     let init = || State { math: math::Client::default() };
-    elaris_ui::run(AppSpec { setup: Some(setup), poll: Some(poll), ..AppSpec::new("Math", (640.0, 760.0), init, view) });
+    elaris_ui::run(AppSpec {
+        setup: Some(setup),
+        poll: Some(poll),
+        ..AppSpec::new("Math", (640.0, 760.0), init, view)
+    });
 }

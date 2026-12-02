@@ -10,12 +10,16 @@ use super::{Renderer, hash_of};
 const INLINE_MATH_SIZE: f32 = 1.1 / 1.21;
 
 fn rest_pad_sizes() {
-    PAD_SIZES.try_with(|c| {
-        if let Ok(mut c) = c.try_borrow_mut() {
-            c.clear();
-            if c.capacity() > 32 { c.shrink_to(0); }
-        }
-    }).ok();
+    PAD_SIZES
+        .try_with(|c| {
+            if let Ok(mut c) = c.try_borrow_mut() {
+                c.clear();
+                if c.capacity() > 32 {
+                    c.shrink_to(0);
+                }
+            }
+        })
+        .ok();
 }
 
 thread_local! {
@@ -113,10 +117,7 @@ impl Renderer {
                     if let Some(color) = s.strong_color {
                         if in_link.is_some_and(|l| l.color.is_some()) {
                             // Inside a coloured link: keep the link's ink.
-                        } else if links
-                            .get(links.partition_point(|l| l.end <= a32))
-                            .is_some_and(|l| l.start < b32)
-                        {
+                        } else if links.get(links.partition_point(|l| l.end <= a32)).is_some_and(|l| l.start < b32) {
                             // Emit the colour before links so any nested link keeps its own ink
                             // while the strong span still sets weight across the whole run.
                             strong_colors.push(Span::new(a, b).color(color));
@@ -213,7 +214,9 @@ impl Renderer {
         }
         e = e.text_highlights(self.text_highlights_for(&inl.text, map));
         let e = self.select(self.wire_link(self.link_icons(e, inl), inl));
-        if !self.selectable { return e; }
+        if !self.selectable {
+            return e;
+        }
         inl.spans.iter().filter(|s| matches!(s.2, Style::CodePad)).fold(e, |e, s| e.uncopied(s.0..s.1))
     }
 
@@ -238,7 +241,12 @@ impl Renderer {
                 let size = font.size * INLINE_MATH_SIZE;
                 if let crate::math::MathStatus::Ready(r) = crate::math::poll_inline(raw, size, ink, self.s.math_scale) {
                     let m = r.margin_pt;
-                    let image = elaris_ui::InlineImage::new(r.pixels, r.width_pt - 2.0 * m, r.baseline_pt - m, r.height_pt - r.baseline_pt - m);
+                    let image = elaris_ui::InlineImage::new(
+                        r.pixels,
+                        r.width_pt - 2.0 * m,
+                        r.baseline_pt - m,
+                        r.height_pt - r.baseline_pt - m,
+                    );
                     e = e.inline_image(a..b, image.bleed(m));
                 }
             }
@@ -263,7 +271,9 @@ impl Renderer {
         // A copy puts a blank line around a paragraph, one newline around a list item's first
         // with its marker before it.
         let e = match self.flow.get().lead {
-            Some((cols, lead, before)) => e.copy_prefix(format!("{}{}", " ".repeat(cols), lead.marker())).copy_breaks(before, 1),
+            Some((cols, lead, before)) => {
+                e.copy_prefix(format!("{}{}", " ".repeat(cols), lead.marker())).copy_breaks(before, 1)
+            }
             None => e.copy_breaks(2, 2),
         };
         self.select_inline(e, inl, map)

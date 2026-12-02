@@ -98,7 +98,12 @@ pub(crate) fn reads_as_code(s: &str) -> bool {
 fn has_mark(t: &str) -> bool {
     let b = t.as_bytes();
     let call = b.windows(2).any(|w| w[1] == b'(' && (w[0].is_ascii_alphanumeric() || w[0] == b'_' || w[0] == b'$'));
-    call || t.contains("=>") || t.contains(" = ") || t.contains("...") || t.contains("[]") || t.contains("::") || t.contains("{ ")
+    call || t.contains("=>")
+        || t.contains(" = ")
+        || t.contains("...")
+        || t.contains("[]")
+        || t.contains("::")
+        || t.contains("{ ")
 }
 
 /// The words of prose `s` that are code on their own: file paths and identifiers.
@@ -148,13 +153,18 @@ fn code_word(w: &str) -> bool {
 }
 
 fn ident(w: &str) -> bool {
-    !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$') && !w.starts_with(|c: char| c.is_ascii_digit())
+    !w.is_empty()
+        && w.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
+        && !w.starts_with(|c: char| c.is_ascii_digit())
 }
 
 /// `lowerCamel`: two lower-case letters, then an upper-case one followed by a lower-case one.
 fn camel(w: &str) -> bool {
     let b = w.as_bytes();
-    b.len() >= 5 && b[0].is_ascii_lowercase() && b[1].is_ascii_lowercase() && b.windows(2).any(|p| p[0].is_ascii_uppercase() && p[1].is_ascii_lowercase())
+    b.len() >= 5
+        && b[0].is_ascii_lowercase()
+        && b[1].is_ascii_lowercase()
+        && b.windows(2).any(|p| p[0].is_ascii_uppercase() && p[1].is_ascii_lowercase())
 }
 
 fn snake(w: &str) -> bool {
@@ -169,7 +179,10 @@ fn path(w: &str) -> bool {
     let file = w.rsplit('/').next().unwrap_or(w);
     let named = file.rsplit_once('.').is_some_and(|(stem, ext)| {
         let stem = stem.rsplit('.').next().unwrap_or(stem);
-        (stem.len() >= 2 || stem.starts_with(['_', '.'])) && (1..=6).contains(&ext.len()) && ext.starts_with(|c: char| c.is_ascii_alphabetic()) && ext.chars().all(|c| c.is_ascii_alphanumeric())
+        (stem.len() >= 2 || stem.starts_with(['_', '.']))
+            && (1..=6).contains(&ext.len())
+            && ext.starts_with(|c: char| c.is_ascii_alphabetic())
+            && ext.chars().all(|c| c.is_ascii_alphanumeric())
     });
     let slashes = w.matches('/').count();
     let rooted = w.starts_with(['/', '~', '@']) || w.starts_with("./") || w.starts_with("../");

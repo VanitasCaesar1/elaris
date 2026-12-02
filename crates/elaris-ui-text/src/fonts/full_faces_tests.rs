@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
+use elaris_ui_core::tok::Family;
 use parley::PositionedLayoutItem;
 use parley::fontique::Blob;
-use elaris_ui_core::tok::Family;
 
 use super::{MAX_FONT_BYTES, Registry};
 use crate::*;

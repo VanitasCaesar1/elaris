@@ -125,12 +125,7 @@ unsafe extern "C" {
         in_flags: u32,
         out_aq: *mut *mut c_void,
     ) -> i32;
-    fn AudioQueueSetProperty(
-        in_aq: *mut c_void,
-        in_id: u32,
-        in_data: *const c_void,
-        in_data_size: u32,
-    ) -> i32;
+    fn AudioQueueSetProperty(in_aq: *mut c_void, in_id: u32, in_data: *const c_void, in_data_size: u32) -> i32;
     fn AudioQueueAllocateBuffer(
         in_aq: *mut c_void,
         in_buffer_byte_size: u32,
@@ -163,17 +158,8 @@ fn cfstring_to_rust_and_release(cf: *const c_void) -> Option<String> {
             None
         } else {
             let mut buf = vec![0u8; max_bytes as usize];
-            let ok = CFStringGetCString(
-                cf,
-                buf.as_mut_ptr().cast::<c_char>(),
-                max_bytes,
-                K_CF_STRING_ENCODING_UTF8,
-            );
-            if ok != 0 {
-                CStr::from_ptr(buf.as_ptr().cast::<c_char>()).to_str().ok().map(str::to_owned)
-            } else {
-                None
-            }
+            let ok = CFStringGetCString(cf, buf.as_mut_ptr().cast::<c_char>(), max_bytes, K_CF_STRING_ENCODING_UTF8);
+            if ok != 0 { CStr::from_ptr(buf.as_ptr().cast::<c_char>()).to_str().ok().map(str::to_owned) } else { None }
         }
     };
     // SAFETY: Balances the +1 retain count from `AudioObjectGetPropertyData`.
@@ -190,9 +176,8 @@ fn read_cfstring_property(object: u32, selector: u32) -> Option<String> {
     let mut cf: *const c_void = std::ptr::null();
     let mut size = size_of::<*const c_void>() as u32;
     // SAFETY: `address` is valid and `size` matches the pointer-sized out-buffer.
-    let status = unsafe {
-        AudioObjectGetPropertyData(object, &address, 0, std::ptr::null(), &mut size, (&raw mut cf).cast())
-    };
+    let status =
+        unsafe { AudioObjectGetPropertyData(object, &address, 0, std::ptr::null(), &mut size, (&raw mut cf).cast()) };
     if status != 0 {
         return None;
     }
@@ -248,14 +233,9 @@ fn read_nominal_sample_rate(device: u32) -> u32 {
     let mut rate = 0.0f64;
     let mut size = size_of::<f64>() as u32;
     // SAFETY: `size` matches the 8-byte `f64` out-buffer.
-    let status = unsafe {
-        AudioObjectGetPropertyData(device, &address, 0, std::ptr::null(), &mut size, (&raw mut rate).cast())
-    };
-    if status == 0 && rate.is_finite() && rate > 0.0 {
-        rate.round() as u32
-    } else {
-        0
-    }
+    let status =
+        unsafe { AudioObjectGetPropertyData(device, &address, 0, std::ptr::null(), &mut size, (&raw mut rate).cast()) };
+    if status == 0 && rate.is_finite() && rate > 0.0 { rate.round() as u32 } else { 0 }
 }
 
 pub(crate) fn default_input_device_id() -> Option<u32> {
@@ -461,10 +441,8 @@ pub(super) fn open_stream(
         reserved: 0,
     };
 
-    let ctx_ptr = Box::into_raw(Box::new(CallbackContext {
-        shared: Arc::clone(shared),
-        stopping: AtomicBool::new(false),
-    }));
+    let ctx_ptr =
+        Box::into_raw(Box::new(CallbackContext { shared: Arc::clone(shared), stopping: AtomicBool::new(false) }));
     let mut queue: *mut c_void = std::ptr::null_mut();
     // SAFETY: Passes valid ASBD, C callback, and heap-allocated `CallbackContext`.
     let status = unsafe {
@@ -487,13 +465,7 @@ pub(super) fn open_stream(
     if let Some(uid) = device_id {
         // SAFETY: Creates a temporary UTF-8 `CFStringRef` and assigns it as the queue's device.
         let cf_uid = unsafe {
-            CFStringCreateWithBytes(
-                std::ptr::null(),
-                uid.as_ptr(),
-                uid.len() as isize,
-                K_CF_STRING_ENCODING_UTF8,
-                0,
-            )
+            CFStringCreateWithBytes(std::ptr::null(), uid.as_ptr(), uid.len() as isize, K_CF_STRING_ENCODING_UTF8, 0)
         };
         if cf_uid.is_null() {
             dispose_queue(SendQueue(queue), SendCtx(ctx_ptr));
@@ -534,9 +506,7 @@ pub(super) fn open_stream(
         let enq_status = unsafe { AudioQueueEnqueueBuffer(queue, buf, 0, std::ptr::null()) };
         if enq_status != 0 {
             dispose_queue(SendQueue(queue), SendCtx(ctx_ptr));
-            return Err(AudioInputError::OpenFailed(format!(
-                "AudioQueueEnqueueBuffer failed (OSStatus {enq_status})"
-            )));
+            return Err(AudioInputError::OpenFailed(format!("AudioQueueEnqueueBuffer failed (OSStatus {enq_status})")));
         }
     }
 

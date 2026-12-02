@@ -41,9 +41,7 @@ pub enum GlyphEffect {
 impl GlyphEffect {
     pub(crate) fn key_bits(self) -> (u8, u32) {
         match self {
-            GlyphEffect::Stroke { width_px } => {
-                (STROKE_KEY, u32::from(quantize_px(width_px)) << 16)
-            }
+            GlyphEffect::Stroke { width_px } => (STROKE_KEY, u32::from(quantize_px(width_px)) << 16),
             GlyphEffect::Shadow { stroke_px, blur_px } => {
                 let s = u32::from(quantize_px(stroke_px));
                 let b = u32::from(quantize_px(blur_px));
@@ -57,11 +55,7 @@ impl GlyphEffect {
 /// hits the same atlas cache entry.
 #[inline]
 fn quantize_px(px: f32) -> u16 {
-    if !px.is_finite() || px <= 0.0 {
-        0
-    } else {
-        (px * 16.0).round().clamp(1.0, 65535.0) as u16
-    }
+    if !px.is_finite() || px <= 0.0 { 0 } else { (px * 16.0).round().clamp(1.0, 65535.0) as u16 }
 }
 
 struct SkiaPen {
@@ -73,7 +67,9 @@ struct SkiaPen {
 }
 
 impl SkiaPen {
-    fn map(&self, x: f32, y: f32) -> (f32, f32) { (x + y * self.lean + self.phase_x, -y + self.shift_y) }
+    fn map(&self, x: f32, y: f32) -> (f32, f32) {
+        (x + y * self.lean + self.phase_x, -y + self.shift_y)
+    }
 }
 
 impl OutlinePen for SkiaPen {
@@ -253,11 +249,7 @@ pub(crate) fn blur_alpha(src: &[u8], w: u32, h: u32, sigma: f32) -> Option<(Vec<
         for (bx, dst) in drow.iter_mut().enumerate() {
             // `bx` corresponds to source x `sx = bx as isize - r as isize`.
             let sx = bx as isize - r as isize;
-            let mut acc = if sx >= 0 && (sx as usize) < wu {
-                srow[sx as usize] as f32 * kernel[0]
-            } else {
-                0.0
-            };
+            let mut acc = if sx >= 0 && (sx as usize) < wu { srow[sx as usize] as f32 * kernel[0] } else { 0.0 };
             let lo = (sx - r as isize).max(0) as usize;
             let hi = (sx + r as isize + 1).min(wu as isize).max(0) as usize;
             for (x, &v) in srow[lo..hi].iter().enumerate() {
@@ -307,7 +299,8 @@ fn bitmap_or_color_alpha(
         .or_else(|| crate::raster::bitmap::rasterize_color_rgba(font, glyph, ppem))
     {
         let (w, h) = (at.width, at.height);
-        if w > 0 && h > 0 && w <= MAX_EFFECT_DIM && h <= MAX_EFFECT_DIM && rgba.len() == (w as usize) * (h as usize) * 4 {
+        if w > 0 && h > 0 && w <= MAX_EFFECT_DIM && h <= MAX_EFFECT_DIM && rgba.len() == (w as usize) * (h as usize) * 4
+        {
             let alpha: Vec<u8> = rgba.as_chunks::<4>().0.iter().map(|px| px[3]).collect();
             if alpha.iter().any(|&v| v != 0) {
                 return Some((alpha, w, h, at.left, at.top));
@@ -316,7 +309,13 @@ fn bitmap_or_color_alpha(
     }
     let (alpha, at) = crate::raster::bitmap::rasterize_alpha(font, glyph, ppem)?;
     let (w, h) = (at.width, at.height);
-    if w == 0 || h == 0 || w > MAX_EFFECT_DIM || h > MAX_EFFECT_DIM || alpha.len() != (w as usize) * (h as usize) || !alpha.iter().any(|&v| v != 0) {
+    if w == 0
+        || h == 0
+        || w > MAX_EFFECT_DIM
+        || h > MAX_EFFECT_DIM
+        || alpha.len() != (w as usize) * (h as usize)
+        || !alpha.iter().any(|&v| v != 0)
+    {
         return None;
     }
     Some((alpha, w, h, at.left, at.top))
@@ -370,10 +369,7 @@ impl TextSystem {
         let Ok(font_ref) = FontRef::from_index(font.data.as_ref(), font.index) else {
             return Placed::Other;
         };
-        let (phase_x, shift_y) = (
-            subpx as f32 / coretext_match::PHASES,
-            subpy as f32 / GLIDE_PHASES as f32,
-        );
+        let (phase_x, shift_y) = (subpx as f32 / coretext_match::PHASES, subpy as f32 / GLIDE_PHASES as f32);
         let raster = match effect {
             GlyphEffect::Stroke { width_px } => {
                 let extra = if face.bold { synthetic_bold::stroke(font_size) } else { 0.0 };
@@ -483,11 +479,8 @@ impl TextSystem {
             self.atlas.map.insert(key, Residency::Blank);
             return Placed::Other;
         };
-        let alpha = if image.color {
-            image.data.as_chunks::<4>().0.iter().map(|px| px[3]).collect()
-        } else {
-            image.data
-        };
+        let alpha =
+            if image.color { image.data.as_chunks::<4>().0.iter().map(|px| px[3]).collect() } else { image.data };
         let sigma = (blur_px * 0.5).min(MAX_SIGMA_PX);
         let mask = if sigma > 0.05 {
             blur_alpha(&alpha, image.w, image.h, sigma)

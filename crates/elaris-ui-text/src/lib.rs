@@ -14,12 +14,14 @@ use std::hash::Hash;
 use std::rc::Rc;
 
 use parley::fontique::{Collection, CollectionOptions, FallbackKey, FamilyId, Script, SourceCache};
-use parley::{Alignment, FontContext, FontFamilyName, FontStyle, FontWeight, Layout, LayoutContext, PositionedLayoutItem};
+use parley::{
+    Alignment, FontContext, FontFamilyName, FontStyle, FontWeight, Layout, LayoutContext, PositionedLayoutItem,
+};
 use skrifa::FontRef;
 
 use elaris_ui_core::color::Color;
-use elaris_ui_core::{HashMap as FxHashMap, HashSet as FxHashSet};
 use elaris_ui_core::tok::{Family, TextStyle};
+use elaris_ui_core::{HashMap as FxHashMap, HashSet as FxHashSet};
 
 mod atlas;
 mod block;
@@ -72,6 +74,11 @@ pub use direction::TextDir;
 pub use direction::first_strong_char;
 #[doc(hidden)]
 pub use direction::paragraph_ranges;
+pub use elaris_ui_motion::AnimLoop;
+pub use elaris_ui_motion::AnimPlayback;
+pub use elaris_ui_motion::AnimRate;
+pub use elaris_ui_motion::PlaybackClock;
+pub use elaris_ui_motion::PlaybackSample;
 pub use fonts::collate::compare_names;
 #[doc(hidden)]
 pub use fonts::face_weights;
@@ -183,11 +190,11 @@ pub use layout::line_metrics::stream_height_lag;
 pub use layout::line_metrics::text_width;
 pub use layout::ltr_units::ltr_units;
 #[doc(hidden)]
+pub use layout::pill_chips::PillIcon;
+#[doc(hidden)]
 pub use layout::pill_chips::bare_icons;
 #[doc(hidden)]
 pub use layout::pill_chips::pill_chips;
-#[doc(hidden)]
-pub use layout::pill_chips::PillIcon;
 pub use layout::pill_chips::pill_chips_with_images;
 #[doc(hidden)]
 pub use layout::pretty::pretty_wrap;
@@ -226,11 +233,11 @@ pub use layout::span::TextHighlight;
 #[doc(hidden)]
 pub use layout::span::flatten_spans;
 #[doc(hidden)]
+pub use layout::span::is_hidden_size;
+#[doc(hidden)]
 pub use layout::span::parse_css_features;
 #[doc(hidden)]
 pub use layout::span::push_feature;
-#[doc(hidden)]
-pub use layout::span::is_hidden_size;
 #[doc(hidden)]
 pub use layout::span::replaced_pill_index;
 #[doc(hidden)]
@@ -303,25 +310,20 @@ pub use raster::macos::smoothing::ApplePipeline;
 pub use raster::support::SmoothingSupport;
 #[doc(hidden)]
 pub use raster::support::note_dual_source;
-pub use elaris_ui_motion::AnimLoop;
-pub use elaris_ui_motion::AnimPlayback;
-pub use elaris_ui_motion::AnimRate;
-pub use elaris_ui_motion::PlaybackClock;
-pub use elaris_ui_motion::PlaybackSample;
 
+use atlas::glyph_emit::Face;
 use atlas::{AtlasGlyph, COLOR_GLYPH_BUDGET, ColorGlyph, GlyphKey, GlyphMap, IconKey, Rasterized};
 #[cfg(test)]
 use atlas::{MAX_OVERFLOW_PAGES, MAX_STEADY_PAGES};
 use atlas::{glyph_cache, glyph_emit};
-use atlas::glyph_emit::Face;
 #[cfg(all(target_arch = "wasm32", feature = "embedded-fonts"))]
 use fonts::default_fonts;
 use fonts::default_fonts::DEFAULT_FONTS;
+#[cfg(test)]
+use fonts::fallback::Route;
 use fonts::hidden_axes::hidden_axes;
 #[cfg(target_arch = "wasm32")]
 use fonts::platform_face;
-#[cfg(test)]
-use fonts::fallback::Route;
 #[cfg(test)]
 use fonts::system_fonts::{CJK_FONT_FILES, system_font_files};
 use fonts::system_fonts::{LoadedFiles, family_list, named_list, names_system_mono};
@@ -330,9 +332,9 @@ use fonts::{fallback, families, system_fonts, system_weight};
 use icon::anim::AnimatedIcons;
 use icon::color::ColorIcons;
 use icon::rasterize_icon;
-use layout::cache::{Cache, Entry};
 #[cfg(test)]
 use layout::cache::STALE_BYTES;
+use layout::cache::{Cache, Entry};
 use layout::decorations::Decoration;
 use layout::id::LayoutIds;
 use layout::rich::mono_tab_stops;
@@ -468,7 +470,6 @@ pub struct TextSystem {
     /// Masks kept across launches (`mask_cache`).
     masks: mask_cache::Masks,
 }
-
 
 #[cfg(all(test, target_os = "macos"))]
 mod core_text_tests;

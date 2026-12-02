@@ -86,7 +86,9 @@ pub fn first_strong_char(text: &str, across: bool) -> Option<Direction> {
     let mut isolates = 0u32;
     for c in text.chars() {
         match classes.get(c) {
-            BidiClass::LeftToRightIsolate | BidiClass::RightToLeftIsolate | BidiClass::FirstStrongIsolate => isolates += 1,
+            BidiClass::LeftToRightIsolate | BidiClass::RightToLeftIsolate | BidiClass::FirstStrongIsolate => {
+                isolates += 1
+            }
             BidiClass::PopDirectionalIsolate => isolates = isolates.saturating_sub(1),
             BidiClass::ParagraphSeparator if across => isolates = 0,
             BidiClass::ParagraphSeparator if isolates == 0 => return None,

@@ -71,8 +71,20 @@ pub struct CubicBezier {
 
 impl CubicBezier {
     pub const fn new(x1: f32, y1: f32, x2: f32, y2: f32) -> Self {
-        let x1 = if x1 < 0.0 { 0.0 } else if x1 > 1.0 { 1.0 } else { x1 };
-        let x2 = if x2 < 0.0 { 0.0 } else if x2 > 1.0 { 1.0 } else { x2 };
+        let x1 = if x1 < 0.0 {
+            0.0
+        } else if x1 > 1.0 {
+            1.0
+        } else {
+            x1
+        };
+        let x2 = if x2 < 0.0 {
+            0.0
+        } else if x2 > 1.0 {
+            1.0
+        } else {
+            x2
+        };
         CubicBezier { x1, y1, x2, y2 }
     }
 

@@ -248,11 +248,8 @@ impl<S: 'static> SortableList<S> {
     /// Builds the sortable list element.
     pub fn build(mut self, k: &Kit) -> El {
         let measure = for_list(&self.key);
-        let active_scroll_key = if self.scroll.is_some() {
-            Some(scroll_viewport_key(&self.key))
-        } else {
-            self.external_scroll_key.clone()
-        };
+        let active_scroll_key =
+            if self.scroll.is_some() { Some(scroll_viewport_key(&self.key)) } else { self.external_scroll_key.clone() };
 
         let mut measured_groups = Vec::new();
         let content = std::mem::replace(&mut self.content, ListContent::Flat(Vec::new()));
@@ -262,15 +259,8 @@ impl<S: 'static> SortableList<S> {
         match content {
             ListContent::Flat(items) => {
                 let body_rect = Live::new([0.0; 4]);
-                let (group_el, measured_items) = self.build_items_column(
-                    None,
-                    items,
-                    &body_rect,
-                    &measure,
-                    &active_scroll_key,
-                    &static_layout,
-                    k,
-                );
+                let (group_el, measured_items) =
+                    self.build_items_column(None, items, &body_rect, &measure, &active_scroll_key, &static_layout, k);
                 measured_groups.push(MeasuredGroup {
                     id: None,
                     label: String::new(),
@@ -283,13 +273,7 @@ impl<S: 'static> SortableList<S> {
             }
             ListContent::Grouped(groups) => {
                 for group in groups {
-                    let (group_el, mg) = self.build_group(
-                        group,
-                        &measure,
-                        &active_scroll_key,
-                        &static_layout,
-                        k,
-                    );
+                    let (group_el, mg) = self.build_group(group, &measure, &active_scroll_key, &static_layout, k);
                     measured_groups.push(mg);
                     body_children.push(group_el);
                 }
@@ -298,12 +282,7 @@ impl<S: 'static> SortableList<S> {
 
         measure.sync_groups(measured_groups);
 
-        let mut list = col()
-            .key(self.key.clone())
-            .role("list")
-            .w_full()
-            .gap(self.group_gap)
-            .children(body_children);
+        let mut list = col().key(self.key.clone()).role("list").w_full().gap(self.group_gap).children(body_children);
         if let Some(ref label) = self.label {
             list = list.label(label.clone());
         }
@@ -331,16 +310,11 @@ impl<S: 'static> SortableList<S> {
         let header_rect = Live::new([0.0; 4]);
         let body_rect = Live::new([0.0; 4]);
 
-        let target_on_header = self
-            .snapshot
-            .target()
-            .is_some_and(|t| t.on_header && t.group.as_deref() == Some(gid.as_str()));
+        let target_on_header =
+            self.snapshot.target().is_some_and(|t| t.on_header && t.group.as_deref() == Some(gid.as_str()));
 
         let header_content = group.header.unwrap_or_else(|| {
-            el().w_full()
-                .px(8.0)
-                .py(4.0)
-                .child(text(&glabel).font(k.ty.small_medium).color(k.c.text_muted))
+            el().w_full().px(8.0).py(4.0).child(text(&glabel).font(k.ty.small_medium).color(k.c.text_muted))
         });
         let mut header_el = el()
             .key(group_header_key(&self.key, &gid))
@@ -360,10 +334,8 @@ impl<S: 'static> SortableList<S> {
                 .collect();
             (None, m_items)
         } else if group.items.is_empty() {
-            let targeted = self
-                .snapshot
-                .target()
-                .is_some_and(|t| !t.on_header && t.group.as_deref() == Some(gid.as_str()));
+            let targeted =
+                self.snapshot.target().is_some_and(|t| !t.on_header && t.group.as_deref() == Some(gid.as_str()));
             let placeholder = group.empty_placeholder.unwrap_or_else(|| {
                 el().w_full()
                     .min_h(36.0)
@@ -405,13 +377,8 @@ impl<S: 'static> SortableList<S> {
             items: measured_items,
         };
 
-        let mut group_col = col()
-            .key(group_key(&self.key, &gid))
-            .role("group")
-            .label(glabel)
-            .w_full()
-            .gap(self.gap)
-            .child(header_el);
+        let mut group_col =
+            col().key(group_key(&self.key, &gid)).role("group").label(glabel).w_full().gap(self.gap).child(header_el);
         if let Some(items_el) = items_el {
             group_col = group_col.child(items_el);
         }
@@ -433,9 +400,10 @@ impl<S: 'static> SortableList<S> {
         let mut measured_items = Vec::with_capacity(count);
         let mut children = Vec::with_capacity(count);
 
-        let active_target = self.snapshot.target().filter(|t| {
-            !t.on_header && t.group.as_deref() == group_id && !self.is_target_noop(t)
-        });
+        let active_target = self
+            .snapshot
+            .target()
+            .filter(|t| !t.on_header && t.group.as_deref() == group_id && !self.is_target_noop(t));
         let held = self.snapshot.is_held();
         let lifted_kbd_id = self.snapshot.keyboard_lifted_id();
         let pointer_drag_id = match self.snapshot.phase() {
@@ -445,11 +413,7 @@ impl<S: 'static> SortableList<S> {
 
         for (index, item) in items.into_iter().enumerate() {
             let rect = Live::new([0.0; 4]);
-            measured_items.push(MeasuredItem {
-                id: item.id.clone(),
-                label: item.label.clone(),
-                rect: rect.clone(),
-            });
+            measured_items.push(MeasuredItem { id: item.id.clone(), label: item.label.clone(), rect: rect.clone() });
 
             let is_pointer_dragged = pointer_drag_id == Some(item.id.as_str());
             let is_kbd_lifted = lifted_kbd_id == Some(item.id.as_str());
@@ -510,12 +474,7 @@ impl<S: 'static> SortableList<S> {
             Some(gid) => format!("{}-body-{gid}", self.key),
             None => format!("{}-body", self.key),
         };
-        let body = col()
-            .key(body_key)
-            .w_full()
-            .gap(self.gap)
-            .drawn_rect_into(body_rect)
-            .children(children);
+        let body = col().key(body_key).w_full().gap(self.gap).drawn_rect_into(body_rect).children(children);
         (body, measured_items)
     }
 
@@ -544,11 +503,7 @@ fn build_static_layout(content: &ListContent) -> SortableLayout {
             collapsed: false,
             items: items
                 .iter()
-                .map(|it| SortableItemLayout {
-                    id: it.id.clone(),
-                    label: it.label.clone(),
-                    rect: [0.0; 4],
-                })
+                .map(|it| SortableItemLayout { id: it.id.clone(), label: it.label.clone(), rect: [0.0; 4] })
                 .collect(),
         }],
         ListContent::Grouped(groups) => groups
@@ -562,11 +517,7 @@ fn build_static_layout(content: &ListContent) -> SortableLayout {
                 items: g
                     .items
                     .iter()
-                    .map(|it| SortableItemLayout {
-                        id: it.id.clone(),
-                        label: it.label.clone(),
-                        rect: [0.0; 4],
-                    })
+                    .map(|it| SortableItemLayout { id: it.id.clone(), label: it.label.clone(), rect: [0.0; 4] })
                     .collect(),
             })
             .collect(),

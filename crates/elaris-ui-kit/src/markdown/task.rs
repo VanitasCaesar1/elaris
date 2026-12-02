@@ -83,7 +83,17 @@ impl MarkdownStyle {
     /// its first line). Checked, they fill `fill_on` with a `mark` in it; unchecked, they fill
     /// `fill_off` inside a `border_off` outline. 16 points, 8 in and centred by default.
     #[allow(clippy::too_many_arguments)]
-    pub fn task_checkbox(mut self, size: f32, radius: f32, left: f32, top: Option<f32>, fill_on: Color, mark: Color, fill_off: Color, border_off: Color) -> Self {
+    pub fn task_checkbox(
+        mut self,
+        size: f32,
+        radius: f32,
+        left: f32,
+        top: Option<f32>,
+        fill_on: Color,
+        mark: Color,
+        fill_off: Color,
+        border_off: Color,
+    ) -> Self {
         let t = &mut self.task;
         (t.size, t.radius, t.left, t.top) = (size.max(0.0), radius.max(0.0), Some(left.max(0.0)), top);
         (t.fill_on, t.border_on, t.mark, t.fill_off, t.border_off) = (fill_on, fill_on, mark, fill_off, border_off);
@@ -136,7 +146,13 @@ impl MarkdownStyle {
 pub(super) fn active_mark(look: TaskActive, size: f32) -> El {
     let side = |want: f32| {
         let w = want.round().max(1.0);
-        if (size.round() - w).rem_euclid(2.0) == 0.0 { w } else if want > w { w + 1.0 } else { (w - 1.0).max(1.0) }
+        if (size.round() - w).rem_euclid(2.0) == 0.0 {
+            w
+        } else if want > w {
+            w + 1.0
+        } else {
+            (w - 1.0).max(1.0)
+        }
     };
     match look.mark {
         TaskActiveMark::Dot => {

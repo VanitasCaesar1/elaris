@@ -255,12 +255,23 @@ impl MarkdownStyle {
             syntax: SyntaxTheme::from_kit(k),
             highlight: true,
             selection: k.selection(),
-            highlight_bg: if k.dark { k.alpha(c.warning.icon, 0.24) } else { elaris_ui::oklcha(0.86, 0.15, 85.0, 0.42) },
+            highlight_bg: if k.dark {
+                k.alpha(c.warning.icon, 0.24)
+            } else {
+                elaris_ui::oklcha(0.86, 0.15, 85.0, 0.42)
+            },
             highlight_fg: None,
             highlight_ring: None,
-            highlight_current_bg: if k.dark { k.alpha(c.warning.icon, 0.40) } else { elaris_ui::oklcha(0.82, 0.17, 75.0, 0.58) },
+            highlight_current_bg: if k.dark {
+                k.alpha(c.warning.icon, 0.40)
+            } else {
+                elaris_ui::oklcha(0.82, 0.17, 75.0, 0.58)
+            },
             highlight_current_fg: None,
-            highlight_current_ring: Some((if k.dark { c.warning.icon } else { elaris_ui::oklch(0.66, 0.16, 70.0) }, 1.0)),
+            highlight_current_ring: Some((
+                if k.dark { c.warning.icon } else { elaris_ui::oklch(0.66, 0.16, 70.0) },
+                1.0,
+            )),
             task: TaskPaint {
                 fill_on: c.surface_weak,
                 border_on: c.std_border,

@@ -234,7 +234,15 @@ impl Scene {
         let mut p = self.nodes[i].parent;
         while p != NONE {
             let n = &self.nodes[p as usize];
-            for prop in [prop::FRAME.id, prop::TRAVEL.id, prop::OFFSET.id, prop::PRESENCE.id, prop::SCALE.id, prop::OPACITY.id, prop::BLUR.id] {
+            for prop in [
+                prop::FRAME.id,
+                prop::TRAVEL.id,
+                prop::OFFSET.id,
+                prop::PRESENCE.id,
+                prop::SCALE.id,
+                prop::OPACITY.id,
+                prop::BLUR.id,
+            ] {
                 if n.tracks[prop.0 as usize].is_some_and(|t| self.store.is_active(t)) {
                     return true;
                 }
@@ -326,10 +334,7 @@ impl Scene {
         let own_mask = self.values(i, prop::MASK.id).map_or(Sides::ZERO, Sides::read_lanes);
 
         let applied_own = if n.path.is_some() { Vec2::ZERO } else { own_offset };
-        let offset = Vec2::new(
-            applied_own.x + s[2] + s[4] * world.w,
-            applied_own.y + s[3] + s[5] * world.h,
-        );
+        let offset = Vec2::new(applied_own.x + s[2] + s[4] * world.w, applied_own.y + s[3] + s[5] * world.h);
         let shown = world.translated(offset);
         let sc = (own_scale * s[1]).max(0.0);
         let mut blur = (own_blur + s[6]).max(0.0);
@@ -400,9 +405,10 @@ impl Scene {
         // its parent's trailing edge also moves with the parent's width.
         let still = !self.nodes[i].ride_trailing
             && self.nodes[i].ride_vertical == 0.0
-            && (parent == NONE || self.rests[parent as usize].origin == self.nodes[parent as usize].origin) && [prop::TRAVEL.id, prop::FRAME.id, prop::PRESENCE.id, prop::OFFSET.id]
-            .iter()
-            .all(|p| self.nodes[i].tracks[p.0 as usize].is_none_or(|t| self.store.is_settled(t)));
+            && (parent == NONE || self.rests[parent as usize].origin == self.nodes[parent as usize].origin)
+            && [prop::TRAVEL.id, prop::FRAME.id, prop::PRESENCE.id, prop::OFFSET.id]
+                .iter()
+                .all(|p| self.nodes[i].tracks[p.0 as usize].is_none_or(|t| self.store.is_settled(t)));
         let rest = if still { shown } else { self.rest_of(i, reduced) };
         let n = &mut self.nodes[i];
         // `(n.origin, n.world.w, n.world.h)` equals unquantized `shown` and backs `Scene::exact_rect`.

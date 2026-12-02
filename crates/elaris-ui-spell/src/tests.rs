@@ -30,10 +30,7 @@ fn regional_variants_and_underscores_match_available_dictionaries() {
 
 #[test]
 fn exact_and_bare_matches_win_over_regional_fallback() {
-    assert_eq!(
-        default_languages(&s(&["de-DE", "de", "de-AT"]), &s(&["de-AT"])),
-        s(&["de-AT"])
-    );
+    assert_eq!(default_languages(&s(&["de-DE", "de", "de-AT"]), &s(&["de-AT"])), s(&["de-AT"]));
     assert_eq!(
         default_languages(&s(&["de-DE", "de"]), &s(&["de-AT"])),
         s(&["de"]),
@@ -185,13 +182,18 @@ fn pause_caret_moved_clears_pending_wake_and_stale_attempt_is_ignored() {
 
 #[test]
 fn web_dict_waiters_survive_sibling_dict_completing_and_deduplicate() {
-    use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
     use elaris_ui_core::live::Wake;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
 
     let make_wake = || -> (Arc<Wake>, Arc<AtomicUsize>) {
         let count = Arc::new(AtomicUsize::new(0));
         let c = count.clone();
-        let wake = Wake::new(Arc::new(move || { c.fetch_add(1, Ordering::Relaxed); }));
+        let wake = Wake::new(Arc::new(move || {
+            c.fetch_add(1, Ordering::Relaxed);
+        }));
         (wake, count)
     };
     let notify = |waiters: Vec<std::sync::Weak<Wake>>| {

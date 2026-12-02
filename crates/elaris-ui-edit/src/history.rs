@@ -21,7 +21,6 @@ pub(super) struct Snapshot {
     soft_breaks: Vec<u32>,
 }
 
-
 /// Whether a [`TextEdit::undo_group`] is open, and what its one step undoes to. Never cloned
 /// or compared, so cloning or comparing a [`TextEdit`] mid-group stays clean.
 #[derive(Default)]
@@ -191,7 +190,14 @@ fn shared(s: &str) -> Arc<Wiped> {
 
 /// An edit's undo step into history: joined to the open step when typing may join it, else a
 /// step of its own; the oldest steps go to keep the history in its bounds, never the newest.
-fn push_change(history: &mut Arc<History>, rich: bool, change: Change, prior: Prior, kind: EditKind, mid: impl FnOnce(usize, usize) -> String) {
+fn push_change(
+    history: &mut Arc<History>,
+    rich: bool,
+    change: Change,
+    prior: Prior,
+    kind: EditKind,
+    mid: impl FnOnce(usize, usize) -> String,
+) {
     // A rich contenteditable creates its first text node here; a plain field just types.
     let into_empty = rich && prior.empty;
     let h = Arc::make_mut(history);
@@ -325,7 +331,9 @@ impl TextEdit {
 
     /// End a typing group on a pointer selection or focus change.
     pub fn break_history_group(&mut self) {
-        if self.history.run != Run::Closed { Arc::make_mut(&mut self.history).run = Run::Closed; }
+        if self.history.run != Run::Closed {
+            Arc::make_mut(&mut self.history).run = Run::Closed;
+        }
     }
 
     pub(super) fn snapshot_now(&self) -> Snapshot {
@@ -365,7 +373,11 @@ impl TextEdit {
         // What the edit left, read in place: copying a long document to compare it costs more
         // than the edit.
         let after = self.meta_now();
-        if before.text.as_str() == self.text && before.marks == after.marks && before.blocks == after.blocks && before.soft_breaks == after.soft_breaks {
+        if before.text.as_str() == self.text
+            && before.marks == after.marks
+            && before.blocks == after.blocks
+            && before.soft_breaks == after.soft_breaks
+        {
             return;
         }
         let change = Change::to_text(&before, &self.text, after);
@@ -393,7 +405,11 @@ impl TextEdit {
             return;
         };
         let after = self.meta_now();
-        if r.removed.as_str() == inserted && r.meta.marks == after.marks && r.meta.blocks == after.blocks && r.meta.soft_breaks == after.soft_breaks {
+        if r.removed.as_str() == inserted
+            && r.meta.marks == after.marks
+            && r.meta.blocks == after.blocks
+            && r.meta.soft_breaks == after.soft_breaks
+        {
             return;
         }
         // The bytes the replacement really changed, as a diff of the two documents finds them.
@@ -496,24 +512,40 @@ impl TextEdit {
 
     /// Undo one typing group or discrete edit. Active IME composition is cancelled first.
     pub fn undo(&mut self) {
-        if !self.recording() { return; }
+        if !self.recording() {
+            return;
+        }
         self.break_history_group();
-        if self.preedit().is_some() { self.cancel_composition(); return; }
+        if self.preedit().is_some() {
+            self.cancel_composition();
+            return;
+        }
         let h = Arc::make_mut(&mut self.history);
         let Some(change) = h.undo.pop_back() else { return };
         // Public model text may have been replaced by the app. Never restore stale history.
-        if !change.leads_to(&self.text, true) { *h = History::default(); return; }
+        if !change.leads_to(&self.text, true) {
+            *h = History::default();
+            return;
+        }
         self.restore((change.at, change.inserted.len(), &change.removed), &change.before);
         Arc::make_mut(&mut self.history).redo.push(change);
     }
 
     pub fn redo(&mut self) {
-        if !self.recording() { return; }
+        if !self.recording() {
+            return;
+        }
         self.break_history_group();
-        if self.preedit().is_some() { self.cancel_composition(); return; }
+        if self.preedit().is_some() {
+            self.cancel_composition();
+            return;
+        }
         let h = Arc::make_mut(&mut self.history);
         let Some(change) = h.redo.pop() else { return };
-        if !change.leads_to(&self.text, false) { *h = History::default(); return; }
+        if !change.leads_to(&self.text, false) {
+            *h = History::default();
+            return;
+        }
         self.restore((change.at, change.removed.len(), &change.inserted), &change.after);
         Arc::make_mut(&mut self.history).undo.push_back(change);
     }
@@ -547,10 +579,14 @@ impl TextEdit {
             steps <= max_steps && bytes <= max_bytes
         };
         // The newest undo step first: it's the way back from what was done last.
-        let newest = self.history.undo.back().map(|c| { fits(c); change_json(c) });
+        let newest = self.history.undo.back().map(|c| {
+            fits(c);
+            change_json(c)
+        });
         let redo: Vec<_> = self.history.redo.iter().rev().take_while(|c| fits(c)).map(change_json).collect();
         let older = self.history.undo.len().saturating_sub(1);
-        let mut undo: Vec<_> = self.history.undo.iter().take(older).rev().take_while(|c| fits(c)).map(change_json).collect();
+        let mut undo: Vec<_> =
+            self.history.undo.iter().take(older).rev().take_while(|c| fits(c)).map(change_json).collect();
         undo.reverse();
         undo.extend(newest);
         let redo: Vec<_> = redo.into_iter().rev().collect();
@@ -571,13 +607,20 @@ impl TextEdit {
             Some(2) => read_v2(v),
             Some(1) => read_v1(v),
             _ => None,
-        }) else { return false };
+        }) else {
+            return false;
+        };
         if !chain_holds(&doc, &undo, &redo) {
             return false;
         }
         self.sync_invariants();
         let now = self.snapshot_now();
-        let same = |m: &Meta| *doc == now.text.as_str() && m.marks == now.marks && m.blocks == now.blocks && m.soft_breaks == now.soft_breaks;
+        let same = |m: &Meta| {
+            *doc == now.text.as_str()
+                && m.marks == now.marks
+                && m.blocks == now.blocks
+                && m.soft_breaks == now.soft_breaks
+        };
         let leads_here = undo.last().map(|c| &c.after).or_else(|| redo.last().map(|c| &c.before)).is_some_and(same);
         if !leads_here {
             let Some(last) = undo.last().map(|c| c.after.clone()) else { return false };
@@ -585,7 +628,15 @@ impl TextEdit {
                 return false;
             }
             redo.clear();
-            let stored = Snapshot { text: Arc::new(Wiped(doc.to_string())), anchor: last.anchor, focus: last.focus, secondary: last.secondary, marks: last.marks, blocks: last.blocks, soft_breaks: last.soft_breaks };
+            let stored = Snapshot {
+                text: Arc::new(Wiped(doc.to_string())),
+                anchor: last.anchor,
+                focus: last.focus,
+                secondary: last.secondary,
+                marks: last.marks,
+                blocks: last.blocks,
+                soft_breaks: last.soft_breaks,
+            };
             undo.push(Change::between(&stored, &now));
         }
         let mut h = History { undo: undo.into(), redo, bytes: 0, run: Run::Closed };
@@ -623,16 +674,24 @@ fn read_v1(v: &serde_json::Value) -> Option<(Zeroizing<String>, Vec<Change>, Vec
 fn chain_holds(doc: &str, undo: &[Change], redo: &[Change]) -> bool {
     let mut text = doc.to_owned();
     for c in undo.iter().rev() {
-        if !c.leads_to(&text, true) || !meta_holds(&c.after, &text) { return false; }
+        if !c.leads_to(&text, true) || !meta_holds(&c.after, &text) {
+            return false;
+        }
         text.replace_range(c.at..c.at + c.inserted.len(), &c.removed);
-        if !meta_holds(&c.before, &text) { return false; }
+        if !meta_holds(&c.before, &text) {
+            return false;
+        }
     }
     text.clear();
     text.push_str(doc);
     for c in redo.iter().rev() {
-        if !c.leads_to(&text, false) || !meta_holds(&c.before, &text) { return false; }
+        if !c.leads_to(&text, false) || !meta_holds(&c.before, &text) {
+            return false;
+        }
         text.replace_range(c.at..c.at + c.removed.len(), &c.inserted);
-        if !meta_holds(&c.after, &text) { return false; }
+        if !meta_holds(&c.after, &text) {
+            return false;
+        }
     }
     text.zeroize();
     true
@@ -643,7 +702,8 @@ fn chain_holds(doc: &str, undo: &[Change], redo: &[Change]) -> bool {
 fn meta_holds(m: &Meta, text: &str) -> bool {
     let at = |n: usize| text.is_char_boundary(n);
     let lines = text.split('\n').count();
-    at(m.anchor) && at(m.focus)
+    at(m.anchor)
+        && at(m.focus)
         && m.secondary.iter().all(|&(a, f)| at(a) && at(f))
         && m.marks.iter().all(|r| at(r.start) && at(r.end) && r.start < r.end)
         && (m.blocks.is_empty() || m.blocks.len() == lines)
@@ -741,14 +801,14 @@ fn meta_from(v: &serde_json::Value) -> Option<Meta> {
             _ => None,
         })
         .collect::<Option<Vec<_>>>()?;
-    let soft_breaks = v["s"].as_array()?.iter().map(|n| n.as_u64().and_then(|n| u32::try_from(n).ok())).collect::<Option<Vec<_>>>()?;
+    let soft_breaks = v["s"]
+        .as_array()?
+        .iter()
+        .map(|n| n.as_u64().and_then(|n| u32::try_from(n).ok()))
+        .collect::<Option<Vec<_>>>()?;
     let secondary = match v.get("sc") {
         None | Some(serde_json::Value::Null) => Vec::new(),
-        Some(sc) => sc
-            .as_array()?
-            .iter()
-            .map(|pair| Some((n(&pair[0])?, n(&pair[1])?)))
-            .collect::<Option<Vec<_>>>()?,
+        Some(sc) => sc.as_array()?.iter().map(|pair| Some((n(&pair[0])?, n(&pair[1])?))).collect::<Option<Vec<_>>>()?,
     };
     Some(Meta { anchor: n(&v["a"])?, focus: n(&v["f"])?, secondary, marks, blocks, soft_breaks })
 }
@@ -757,8 +817,18 @@ fn meta_from(v: &serde_json::Value) -> Option<Meta> {
 fn snapshot_from(v: &serde_json::Value) -> Option<Snapshot> {
     let text = v["t"].as_str()?.to_owned();
     let m = meta_from(v)?;
-    if !meta_holds(&m, &text) { return None; }
-    Some(Snapshot { text: Arc::new(Wiped(text)), anchor: m.anchor, focus: m.focus, secondary: m.secondary, marks: m.marks, blocks: m.blocks, soft_breaks: m.soft_breaks })
+    if !meta_holds(&m, &text) {
+        return None;
+    }
+    Some(Snapshot {
+        text: Arc::new(Wiped(text)),
+        anchor: m.anchor,
+        focus: m.focus,
+        secondary: m.secondary,
+        marks: m.marks,
+        blocks: m.blocks,
+        soft_breaks: m.soft_breaks,
+    })
 }
 
 #[cfg(test)]

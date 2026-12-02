@@ -19,10 +19,7 @@ fn image_limits_clamps_above_global_caps_and_computes_rav1d_limit() {
     assert_eq!(def.rav1d_frame_size_limit(), Some(MAX_SIDE * MAX_SIDE));
 
     // Values above global caps clamp down.
-    let clamped = ImageLimits::new()
-        .with_max_side(u32::MAX)
-        .with_max_pixels(u64::MAX)
-        .with_max_alloc(u64::MAX);
+    let clamped = ImageLimits::new().with_max_side(u32::MAX).with_max_pixels(u64::MAX).with_max_alloc(u64::MAX);
     assert_eq!(clamped, def);
 
     // Effective pixel budget takes the minimum of max_pixels, max_side^2, and max_alloc / 4.
@@ -49,7 +46,9 @@ fn image_cache_load_with_limits_enforces_budgets_and_isolates_cache_keys() {
     // Tighter side, pixel, and byte budgets reject before decoding.
     assert!(cache.load_with_limits(png_bytes.clone(), ImageLimits::new().with_max_side(31)).wait().is_err());
     assert!(cache.load_with_limits(png_bytes.clone(), ImageLimits::new().with_max_pixels(32 * 16 - 1)).wait().is_err());
-    assert!(cache.load_with_limits(png_bytes.clone(), ImageLimits::new().with_max_alloc(32 * 16 * 4 - 1)).wait().is_err());
+    assert!(
+        cache.load_with_limits(png_bytes.clone(), ImageLimits::new().with_max_alloc(32 * 16 * 4 - 1)).wait().is_err()
+    );
 
     // Exact budget and default load succeed on the same cache (no cross-contamination).
     let exact = ImageLimits::new().with_max_side(32).with_max_pixels(32 * 16).with_max_alloc(32 * 16 * 4);
@@ -60,7 +59,12 @@ fn image_cache_load_with_limits_enforces_budgets_and_isolates_cache_keys() {
     assert_eq!(full.id(), default_limited.id(), "default ImageLimits shares cache key with load()");
 
     // load_scaled_with_limits rejects oversized sources and downsamples sources within budget.
-    assert!(cache.load_scaled_with_limits(png_bytes.clone(), 8.0, 1.0, ImageLimits::new().with_max_pixels(100)).wait().is_err());
+    assert!(
+        cache
+            .load_scaled_with_limits(png_bytes.clone(), 8.0, 1.0, ImageLimits::new().with_max_pixels(100))
+            .wait()
+            .is_err()
+    );
     assert_eq!(cache.load_scaled_with_limits(png_bytes, 8.0, 1.0, exact).wait(), Ok([8, 4]));
 
     // SVG also respects per-load ImageLimits.

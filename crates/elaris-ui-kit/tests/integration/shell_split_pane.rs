@@ -41,34 +41,25 @@ impl Default for App {
 
 fn view(s: &App, _: &mut Cx<App>) -> El {
     let k = Kit::neutral(true);
-    let pane_a = el()
-        .key("pane-a")
-        .hit()
-        .cursor(Cursor::Pointer)
-        .fill(Color::TRANSPARENT)
-        .on_pointer_move_local(|s: &mut App, _, tx| {
+    let pane_a = el().key("pane-a").hit().cursor(Cursor::Pointer).fill(Color::TRANSPARENT).on_pointer_move_local(
+        |s: &mut App, _, tx| {
             s.pane_a_moves += 1;
             tx.live_only();
-        });
+        },
+    );
     let right = if s.show_inner {
-        let pane_b = el()
-            .key("pane-b")
-            .hit()
-            .cursor(Cursor::Pointer)
-            .fill(Color::TRANSPARENT)
-            .on_pointer_move_local(|s: &mut App, _, tx| {
+        let pane_b = el().key("pane-b").hit().cursor(Cursor::Pointer).fill(Color::TRANSPARENT).on_pointer_move_local(
+            |s: &mut App, _, tx| {
                 s.pane_b_moves += 1;
                 tx.live_only();
-            });
-        let pane_c = el()
-            .key("pane-c")
-            .hit()
-            .cursor(Cursor::Pointer)
-            .fill(Color::TRANSPARENT)
-            .on_pointer_move_local(|s: &mut App, _, tx| {
+            },
+        );
+        let pane_c = el().key("pane-c").hit().cursor(Cursor::Pointer).fill(Color::TRANSPARENT).on_pointer_move_local(
+            |s: &mut App, _, tx| {
                 s.pane_c_moves += 1;
                 tx.live_only();
-            });
+            },
+        );
         SplitPane::vertical(s.inner, pane_b, pane_c)
             .key("inner-split")
             .min_sizes(80.0, 90.0)
@@ -111,11 +102,7 @@ fn find_a11y<'a>(node: &'a serde_json::Value, key: &str) -> Option<&'a serde_jso
     if node.get("key").and_then(|v| v.as_str()) == Some(key) {
         return Some(node);
     }
-    node.get("children")
-        .and_then(|c| c.as_array())
-        .into_iter()
-        .flatten()
-        .find_map(|child| find_a11y(child, key))
+    node.get("children").and_then(|c| c.as_array()).into_iter().flatten().find_map(|child| find_a11y(child, key))
 }
 
 fn press_key(rt: &mut Runtime<App>, key: Key, shift: bool) {

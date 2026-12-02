@@ -161,13 +161,7 @@ fn static_hovered_shows_readout_and_blank_label_is_unnamed() {
                     .hovered(Some(1))
                     .build(&k),
             )
-            .child(
-                BarChart::new("sbar")
-                    .label("")
-                    .bar("Rust", 42.0)
-                    .hovered(Some(0))
-                    .build(&k),
-            )
+            .child(BarChart::new("sbar").label("").bar("Rust", 42.0).hovered(Some(0)).build(&k))
     }
     let mut rt = Runtime::new(Harness::default(), static_view, (420.0, 500.0), Env::new(true, 1.0));
     rt.frame(0.0);

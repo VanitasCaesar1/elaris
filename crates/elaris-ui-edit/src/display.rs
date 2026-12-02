@@ -122,12 +122,7 @@ impl TextEdit {
                     });
                 }
                 Mark::Italic => {
-                    spans.push(Span {
-                        start: r_start,
-                        end: r_end,
-                        italic: true,
-                        ..Span::default()
-                    });
+                    spans.push(Span { start: r_start, end: r_end, italic: true, ..Span::default() });
                 }
                 Mark::Underline => {
                     spans.push(Span {
@@ -153,12 +148,7 @@ impl TextEdit {
                 }
                 Mark::Color(hex) => {
                     if let Some(c) = elaris_ui_core::color::hex(hex) {
-                        spans.push(Span {
-                            start: r_start,
-                            end: r_end,
-                            color: Some(c),
-                            ..Span::default()
-                        });
+                        spans.push(Span { start: r_start, end: r_end, color: Some(c), ..Span::default() });
                     }
                 }
                 Mark::Link(url) => {

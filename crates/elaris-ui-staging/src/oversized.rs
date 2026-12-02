@@ -87,7 +87,10 @@ pub(crate) fn step(state: &mut State, event: Event) -> Option<Effect> {
             *state = State::SeenOnce { idle_flushes: 0 };
             Some(Effect::Chunk(Disposition::OneShot))
         }
-        (State::SeenOnce { .. } | State::Pooled | State::IdleCounting { .. }, Event::OversizedWrite { poolable: true }) => {
+        (
+            State::SeenOnce { .. } | State::Pooled | State::IdleCounting { .. },
+            Event::OversizedWrite { poolable: true },
+        ) => {
             *state = State::Pooled;
             Some(Effect::Chunk(Disposition::Recycle))
         }

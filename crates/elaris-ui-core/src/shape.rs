@@ -61,53 +61,16 @@ pub enum FillRule {
 #[doc(hidden)]
 #[derive(Clone, Debug, PartialEq)]
 pub enum Op {
-    Stroke {
-        points: Vec<[f32; 2]>,
-        closed: bool,
-        width: f32,
-        cap: LineCap,
-        color: Color,
-    },
-    Fill {
-        points: Vec<[f32; 2]>,
-        color: Color,
-    },
-    FillCompound {
-        contours: Vec<Vec<[f32; 2]>>,
-        rule: FillRule,
-        color: Color,
-    },
-    FillArea {
-        area: Area,
-        color: Color,
-    },
-    Rect {
-        rect: [f32; 4],
-        radii: [f32; 4],
-        color: Color,
-    },
-    Tris {
-        points: Vec<[f32; 2]>,
-        colors: Vec<Color>,
-    },
-    FillGradient {
-        points: Vec<[f32; 2]>,
-        gradient: Gradient,
-    },
-    FillCompoundGradient {
-        contours: Vec<Vec<[f32; 2]>>,
-        rule: FillRule,
-        gradient: Gradient,
-    },
-    FillAreaGradient {
-        area: Area,
-        gradient: Gradient,
-    },
-    RectGradient {
-        rect: [f32; 4],
-        radii: [f32; 4],
-        gradient: Gradient,
-    },
+    Stroke { points: Vec<[f32; 2]>, closed: bool, width: f32, cap: LineCap, color: Color },
+    Fill { points: Vec<[f32; 2]>, color: Color },
+    FillCompound { contours: Vec<Vec<[f32; 2]>>, rule: FillRule, color: Color },
+    FillArea { area: Area, color: Color },
+    Rect { rect: [f32; 4], radii: [f32; 4], color: Color },
+    Tris { points: Vec<[f32; 2]>, colors: Vec<Color> },
+    FillGradient { points: Vec<[f32; 2]>, gradient: Gradient },
+    FillCompoundGradient { contours: Vec<Vec<[f32; 2]>>, rule: FillRule, gradient: Gradient },
+    FillAreaGradient { area: Area, gradient: Gradient },
+    RectGradient { rect: [f32; 4], radii: [f32; 4], gradient: Gradient },
 }
 
 /// A list of strokes and fills, painted in order over the element's fill and under its text.
@@ -154,13 +117,7 @@ impl Shape {
     ) -> Shape {
         let points = points.into();
         if points.len() >= 2 && width > 0.0 {
-            self.ops.push(Op::Stroke {
-                points,
-                closed,
-                width,
-                cap,
-                color,
-            });
+            self.ops.push(Op::Stroke { points, closed, width, cap, color });
         }
         self
     }
@@ -196,11 +153,7 @@ impl Shape {
     /// );
     /// assert!(!square.is_empty());
     /// ```
-    pub fn triangles(
-        mut self,
-        points: impl Into<Vec<[f32; 2]>>,
-        colors: impl Into<Vec<Color>>,
-    ) -> Shape {
+    pub fn triangles(mut self, points: impl Into<Vec<[f32; 2]>>, colors: impl Into<Vec<Color>>) -> Shape {
         let mut points = points.into();
         let mut colors = colors.into();
         let count = points.len() / 3;
@@ -270,12 +223,8 @@ impl Shape {
     /// assert!(!shape.is_empty());
     /// ```
     pub fn fill_path_with(mut self, path: &Path, rule: FillRule, color: Color) -> Shape {
-        let contours: Vec<Vec<[f32; 2]>> = path
-            .subpaths
-            .iter()
-            .filter(|sub| sub.points.len() >= 3)
-            .map(|sub| sub.points.clone())
-            .collect();
+        let contours: Vec<Vec<[f32; 2]>> =
+            path.subpaths.iter().filter(|sub| sub.points.len() >= 3).map(|sub| sub.points.clone()).collect();
         if !contours.is_empty() {
             self.ops.push(Op::FillCompound { contours, rule, color });
         }
@@ -366,7 +315,13 @@ impl Shape {
     #[doc(hidden)]
     pub fn overlaps(&self) -> bool {
         let pieces = |op: &Op| match op {
-            Op::Stroke { points, closed, .. } => if *closed { points.len() } else { points.len() - 1 },
+            Op::Stroke { points, closed, .. } => {
+                if *closed {
+                    points.len()
+                } else {
+                    points.len() - 1
+                }
+            }
             Op::Fill { .. }
             | Op::FillCompound { .. }
             | Op::FillArea { .. }
@@ -404,7 +359,11 @@ impl Shape {
             let open: f32 = points.windows(2).map(|w| dist(w[0], w[1])).sum();
             open + if closed && points.len() > 2 { dist(points[points.len() - 1], points[0]) } else { 0.0 }
         };
-        let total: f32 = self.ops.iter().map(|op| if let Op::Stroke { points, closed, .. } = op { len(points, *closed) } else { 0.0 }).sum();
+        let total: f32 = self
+            .ops
+            .iter()
+            .map(|op| if let Op::Stroke { points, closed, .. } = op { len(points, *closed) } else { 0.0 })
+            .sum();
         let (from, at) = (start * total, t * total);
         let mut done = 0.0;
         let mut ops = Vec::new();
@@ -422,7 +381,13 @@ impl Shape {
                         }
                         let cut = slice(&ring, lo - done, hi - done);
                         if cut.len() >= 2 {
-                            ops.push(Op::Stroke { points: cut, closed: false, width: *width, cap: *cap, color: *color });
+                            ops.push(Op::Stroke {
+                                points: cut,
+                                closed: false,
+                                width: *width,
+                                cap: *cap,
+                                color: *color,
+                            });
                         }
                     }
                     done += l;
@@ -452,11 +417,7 @@ impl Shape {
                 Op::Rect { rect, radii, color } => {
                     let a = fill_fade(total, done, at, t);
                     if a > 0.0 {
-                        ops.push(Op::Rect {
-                            rect: *rect,
-                            radii: *radii,
-                            color: Color { a: color.a * a, ..*color },
-                        });
+                        ops.push(Op::Rect { rect: *rect, radii: *radii, color: Color { a: color.a * a, ..*color } });
                     }
                 }
                 Op::Tris { points, colors } => {
@@ -571,19 +532,13 @@ impl Path {
     }
 
     fn last(&self) -> [f32; 2] {
-        self.subpaths
-            .last()
-            .and_then(|s| s.points.last().copied())
-            .unwrap_or([0.0, 0.0])
+        self.subpaths.last().and_then(|s| s.points.last().copied()).unwrap_or([0.0, 0.0])
     }
 
     fn current(&mut self) -> &mut Subpath {
         if self.subpaths.last().is_none_or(|s| s.closed) {
             let start = self.last();
-            self.subpaths.push(Subpath {
-                points: vec![start],
-                closed: false,
-            });
+            self.subpaths.push(Subpath { points: vec![start], closed: false });
         }
         self.subpaths.last_mut().expect("pushed above")
     }
@@ -591,10 +546,7 @@ impl Path {
     pub fn move_to(mut self, p: [f32; 2]) -> Path {
         match self.subpaths.last_mut() {
             Some(s) if s.points.len() == 1 && !s.closed => s.points[0] = p,
-            _ => self.subpaths.push(Subpath {
-                points: vec![p],
-                closed: false,
-            }),
+            _ => self.subpaths.push(Subpath { points: vec![p], closed: false }),
         }
         self
     }

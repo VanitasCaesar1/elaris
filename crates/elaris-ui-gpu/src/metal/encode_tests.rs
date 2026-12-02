@@ -2,23 +2,38 @@
 //! bytes wgpu describes, and invalid ones panic before any Metal blit is recorded, as wgpu's
 //! validation would refuse them.
 
-use wgpu::{BufferUsages as B, Extent3d, Origin3d, TexelCopyBufferLayout, TextureDimension, TextureFormat, TextureUsages as T};
+use wgpu::{
+    BufferUsages as B, Extent3d, Origin3d, TexelCopyBufferLayout, TextureDimension, TextureFormat, TextureUsages as T,
+};
 
 use super::bench::gpu;
 use super::compute_tests::timed;
 
-fn size(width: u32, height: u32, depth: u32) -> Extent3d { Extent3d { width, height, depth_or_array_layers: depth } }
+fn size(width: u32, height: u32, depth: u32) -> Extent3d {
+    Extent3d { width, height, depth_or_array_layers: depth }
+}
 
-fn at(x: u32, y: u32, z: u32) -> Origin3d { Origin3d { x, y, z } }
+fn at(x: u32, y: u32, z: u32) -> Origin3d {
+    Origin3d { x, y, z }
+}
 
 fn layout(offset: u64, bytes_per_row: Option<u32>, rows_per_image: Option<u32>) -> TexelCopyBufferLayout {
     TexelCopyBufferLayout { offset, bytes_per_row, rows_per_image }
 }
 
 /// Bytes that are never zero, so a texel left unwritten shows.
-fn pattern(len: usize, seed: usize) -> Vec<u8> { (0..len).map(|i| ((i * 7 + seed) % 255 + 1) as u8).collect() }
+fn pattern(len: usize, seed: usize) -> Vec<u8> {
+    (0..len).map(|i| ((i * 7 + seed) % 255 + 1) as u8).collect()
+}
 
-fn texture(device: &wgpu::Device, format: TextureFormat, dimension: TextureDimension, extent: Extent3d, mips: u32, usage: T) -> wgpu::Texture {
+fn texture(
+    device: &wgpu::Device,
+    format: TextureFormat,
+    dimension: TextureDimension,
+    extent: Extent3d,
+    mips: u32,
+    usage: T,
+) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
         label: Some("copy test"),
         size: extent,
@@ -36,7 +51,12 @@ fn rgba(device: &wgpu::Device, extent: Extent3d, mips: u32) -> wgpu::Texture {
 }
 
 fn buffer(device: &wgpu::Device, len: u64, usage: B) -> wgpu::Buffer {
-    device.create_buffer(&wgpu::BufferDescriptor { label: Some("copy test"), size: len, usage, mapped_at_creation: false })
+    device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("copy test"),
+        size: len,
+        usage,
+        mapped_at_creation: false,
+    })
 }
 
 /// A `COPY_SRC | COPY_DST` buffer holding `data`.
@@ -63,7 +83,16 @@ fn image(texture: &wgpu::Texture, mip: u32, origin: Origin3d) -> wgpu::TexelCopy
 }
 
 #[allow(clippy::too_many_arguments)]
-fn upload(device: &wgpu::Device, queue: &wgpu::Queue, src: &wgpu::Buffer, l: TexelCopyBufferLayout, dst: &wgpu::Texture, mip: u32, origin: Origin3d, extent: Extent3d) {
+fn upload(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    src: &wgpu::Buffer,
+    l: TexelCopyBufferLayout,
+    dst: &wgpu::Texture,
+    mip: u32,
+    origin: Origin3d,
+    extent: Extent3d,
+) {
     let mut enc = device.create_command_encoder(&Default::default());
     enc.copy_buffer_to_texture(wgpu::TexelCopyBufferInfo { buffer: src, layout: l }, image(dst, mip, origin), extent);
     queue.submit([enc.finish()]);
@@ -71,7 +100,16 @@ fn upload(device: &wgpu::Device, queue: &wgpu::Queue, src: &wgpu::Buffer, l: Tex
 
 /// The region read back into a fresh zeroed buffer of `len` bytes laid out as `l`.
 #[allow(clippy::too_many_arguments)]
-fn download(device: &wgpu::Device, queue: &wgpu::Queue, src: &wgpu::Texture, mip: u32, origin: Origin3d, extent: Extent3d, l: TexelCopyBufferLayout, len: u64) -> Vec<u8> {
+fn download(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    src: &wgpu::Texture,
+    mip: u32,
+    origin: Origin3d,
+    extent: Extent3d,
+    l: TexelCopyBufferLayout,
+    len: u64,
+) -> Vec<u8> {
     let dst = buffer(device, len, B::COPY_SRC | B::COPY_DST);
     let mut enc = device.create_command_encoder(&Default::default());
     enc.copy_texture_to_buffer(image(src, mip, origin), wgpu::TexelCopyBufferInfo { buffer: &dst, layout: l }, extent);
@@ -120,13 +158,20 @@ fn keep_buffer_texture_round_trips_layers_mips_and_offsets() {
     let data = pattern(256 * 6, 9);
     upload(&device, &queue, &filled(&device, &queue, &data), up, &tex, 1, Origin3d::ZERO, extent);
     let down = layout(4, Some(256), Some(4));
-    assert_same_texels(&data, up, &download(&device, &queue, &tex, 1, Origin3d::ZERO, extent, down, 4096), down, extent);
+    assert_same_texels(
+        &data,
+        up,
+        &download(&device, &queue, &tex, 1, Origin3d::ZERO, extent, down, 4096),
+        down,
+        extent,
+    );
 }
 
 #[test]
 fn keep_a_3d_texture_round_trips_depth_slices() {
     let (device, queue) = gpu();
-    let tex = texture(&device, TextureFormat::Rgba8Unorm, TextureDimension::D3, size(8, 4, 4), 1, T::COPY_SRC | T::COPY_DST);
+    let tex =
+        texture(&device, TextureFormat::Rgba8Unorm, TextureDimension::D3, size(8, 4, 4), 1, T::COPY_SRC | T::COPY_DST);
     let extent = size(8, 4, 2);
     let up = layout(0, Some(256), Some(6));
     let data = pattern(256 * 10, 3);
@@ -157,7 +202,13 @@ fn keep_queue_write_texture_staged_honours_rows_per_image() {
     let data = pattern(4 + 20 * 6 + 20 * 3 + 12, 7);
     queue.write_texture(tex.as_image_copy(), &data, up, extent);
     let down = layout(0, Some(256), Some(4));
-    assert_same_texels(&data, up, &download(&device, &queue, &tex, 0, Origin3d::ZERO, extent, down, 256 * 8), down, extent);
+    assert_same_texels(
+        &data,
+        up,
+        &download(&device, &queue, &tex, 0, Origin3d::ZERO, extent, down, 256 * 8),
+        down,
+        extent,
+    );
 }
 
 #[test]
@@ -185,9 +236,11 @@ fn keep_texture_to_texture_copies_regions_between_layers_and_mips() {
 #[test]
 fn a_3d_texture_copies_to_and_from_a_2d_array_one_slice_per_layer() {
     let (device, queue) = gpu();
-    let volume = texture(&device, TextureFormat::Rgba8Unorm, TextureDimension::D3, size(4, 4, 4), 1, T::COPY_SRC | T::COPY_DST);
+    let volume =
+        texture(&device, TextureFormat::Rgba8Unorm, TextureDimension::D3, size(4, 4, 4), 1, T::COPY_SRC | T::COPY_DST);
     let array = rgba(&device, size(4, 4, 3), 1);
-    let back = texture(&device, TextureFormat::Rgba8Unorm, TextureDimension::D3, size(4, 4, 4), 1, T::COPY_SRC | T::COPY_DST);
+    let back =
+        texture(&device, TextureFormat::Rgba8Unorm, TextureDimension::D3, size(4, 4, 4), 1, T::COPY_SRC | T::COPY_DST);
     let whole = layout(0, Some(256), Some(4));
     let data = pattern(256 * 16, 23);
     upload(&device, &queue, &filled(&device, &queue, &data), whole, &volume, 0, Origin3d::ZERO, size(4, 4, 4));
@@ -199,8 +252,20 @@ fn a_3d_texture_copies_to_and_from_a_2d_array_one_slice_per_layer() {
     enc.copy_texture_to_texture(image(&array, 0, Origin3d::ZERO), image(&back, 0, Origin3d::ZERO), size(4, 4, 3));
     queue.submit([enc.finish()]);
     let from = layout(offset_of(whole, size(4, 4, 4), 0, 0, 1) as u64, Some(256), Some(4));
-    assert_same_texels(&data, from, &download(&device, &queue, &array, 0, Origin3d::ZERO, size(4, 4, 3), whole, 256 * 12), whole, size(4, 4, 3));
-    assert_same_texels(&data, from, &download(&device, &queue, &back, 0, Origin3d::ZERO, size(4, 4, 3), whole, 256 * 12), whole, size(4, 4, 3));
+    assert_same_texels(
+        &data,
+        from,
+        &download(&device, &queue, &array, 0, Origin3d::ZERO, size(4, 4, 3), whole, 256 * 12),
+        whole,
+        size(4, 4, 3),
+    );
+    assert_same_texels(
+        &data,
+        from,
+        &download(&device, &queue, &back, 0, Origin3d::ZERO, size(4, 4, 3), whole, 256 * 12),
+        whole,
+        size(4, 4, 3),
+    );
 }
 
 #[test]
@@ -234,8 +299,16 @@ fn keep_zero_size_copies_write_nothing() {
     enc.copy_buffer_to_buffer(&src, 1024, &dst, 0, None);
     for empty in [size(0, 4, 1), size(8, 0, 1), size(8, 4, 0)] {
         let l = layout(0, Some(256), Some(4));
-        enc.copy_buffer_to_texture(wgpu::TexelCopyBufferInfo { buffer: &src, layout: l }, image(&to, 0, Origin3d::ZERO), empty);
-        enc.copy_texture_to_buffer(image(&from, 0, Origin3d::ZERO), wgpu::TexelCopyBufferInfo { buffer: &dst, layout: l }, empty);
+        enc.copy_buffer_to_texture(
+            wgpu::TexelCopyBufferInfo { buffer: &src, layout: l },
+            image(&to, 0, Origin3d::ZERO),
+            empty,
+        );
+        enc.copy_texture_to_buffer(
+            image(&from, 0, Origin3d::ZERO),
+            wgpu::TexelCopyBufferInfo { buffer: &dst, layout: l },
+            empty,
+        );
         enc.copy_texture_to_texture(image(&from, 0, Origin3d::ZERO), image(&to, 0, Origin3d::ZERO), empty);
     }
     queue.submit([enc.finish()]);
@@ -248,7 +321,14 @@ fn keep_zero_size_copies_write_nothing() {
 fn keep_texture_copies_between_srgb_variants_layers_of_one_texture_and_whole_depth() {
     let (device, queue) = gpu();
     let tex = rgba(&device, size(4, 4, 2), 2);
-    let srgb = texture(&device, TextureFormat::Rgba8UnormSrgb, TextureDimension::D2, size(4, 4, 1), 1, T::COPY_SRC | T::COPY_DST);
+    let srgb = texture(
+        &device,
+        TextureFormat::Rgba8UnormSrgb,
+        TextureDimension::D2,
+        size(4, 4, 1),
+        1,
+        T::COPY_SRC | T::COPY_DST,
+    );
     let data = pattern(256 * 4, 19);
     let whole = layout(0, Some(256), Some(4));
     upload(&device, &queue, &filled(&device, &queue, &data), whole, &tex, 0, Origin3d::ZERO, size(4, 4, 1));
@@ -293,31 +373,45 @@ fn reject_a_buffer_copied_into_itself() {
 
 #[test]
 #[should_panic(expected = "copy_buffer_to_buffer: invalid copy (UnalignedBuffer)")]
-fn reject_an_unaligned_buffer_copy_size() { copy_buffers(B::COPY_SRC, B::COPY_DST, (64, 0), (64, 0), Some(6)) }
+fn reject_an_unaligned_buffer_copy_size() {
+    copy_buffers(B::COPY_SRC, B::COPY_DST, (64, 0), (64, 0), Some(6))
+}
 
 #[test]
 #[should_panic(expected = "copy_buffer_to_buffer: invalid copy (UnalignedBuffer)")]
-fn reject_an_unaligned_buffer_copy_offset() { copy_buffers(B::COPY_SRC, B::COPY_DST, (64, 2), (64, 0), Some(8)) }
+fn reject_an_unaligned_buffer_copy_offset() {
+    copy_buffers(B::COPY_SRC, B::COPY_DST, (64, 2), (64, 0), Some(8))
+}
 
 #[test]
 #[should_panic(expected = "copy_buffer_to_buffer: invalid copy (Usage)")]
-fn reject_a_buffer_copy_without_copy_src() { copy_buffers(B::COPY_DST, B::COPY_DST, (64, 0), (64, 0), Some(8)) }
+fn reject_a_buffer_copy_without_copy_src() {
+    copy_buffers(B::COPY_DST, B::COPY_DST, (64, 0), (64, 0), Some(8))
+}
 
 #[test]
 #[should_panic(expected = "copy_buffer_to_buffer: invalid copy (OutOfBounds)")]
-fn reject_a_buffer_copy_past_the_source() { copy_buffers(B::COPY_SRC, B::COPY_DST, (64, 32), (256, 0), Some(64)) }
+fn reject_a_buffer_copy_past_the_source() {
+    copy_buffers(B::COPY_SRC, B::COPY_DST, (64, 32), (256, 0), Some(64))
+}
 
 #[test]
 #[should_panic(expected = "copy_buffer_to_buffer: invalid copy (OutOfBounds)")]
-fn reject_a_buffer_copy_past_the_destination() { copy_buffers(B::COPY_SRC, B::COPY_DST, (256, 0), (64, 32), Some(64)) }
+fn reject_a_buffer_copy_past_the_destination() {
+    copy_buffers(B::COPY_SRC, B::COPY_DST, (256, 0), (64, 32), Some(64))
+}
 
 #[test]
 #[should_panic(expected = "copy_buffer_to_buffer: invalid copy (OutOfBounds)")]
-fn reject_a_source_offset_past_the_end_with_an_unset_size() { copy_buffers(B::COPY_SRC, B::COPY_DST, (64, 128), (64, 0), None) }
+fn reject_a_source_offset_past_the_end_with_an_unset_size() {
+    copy_buffers(B::COPY_SRC, B::COPY_DST, (64, 128), (64, 0), None)
+}
 
 #[test]
 #[should_panic(expected = "copy_buffer_to_buffer: invalid copy (OutOfBounds)")]
-fn reject_a_buffer_copy_whose_end_wraps() { copy_buffers(B::COPY_SRC, B::COPY_DST, (64, 0), (64, u64::MAX - 3), Some(8)) }
+fn reject_a_buffer_copy_whose_end_wraps() {
+    copy_buffers(B::COPY_SRC, B::COPY_DST, (64, 0), (64, u64::MAX - 3), Some(8))
+}
 
 #[track_caller]
 fn to_texture(len: u64, l: TexelCopyBufferLayout, mip: u32, origin: Origin3d, extent: Extent3d) {
@@ -339,64 +433,106 @@ fn from_texture(len: u64, l: TexelCopyBufferLayout, mip: u32, origin: Origin3d, 
 
 #[test]
 #[should_panic(expected = "copy_buffer_to_texture: invalid copy (UnalignedBytesPerRow)")]
-fn reject_an_encoder_copy_with_unaligned_bytes_per_row() { to_texture(4096, layout(0, Some(32), None), 0, Origin3d::ZERO, size(8, 4, 1)) }
+fn reject_an_encoder_copy_with_unaligned_bytes_per_row() {
+    to_texture(4096, layout(0, Some(32), None), 0, Origin3d::ZERO, size(8, 4, 1))
+}
 
 #[test]
 #[should_panic(expected = "copy_texture_to_buffer: invalid copy (UnspecifiedBytesPerRow)")]
-fn reject_a_multi_row_copy_without_bytes_per_row() { from_texture(4096, layout(0, None, None), 0, Origin3d::ZERO, size(8, 4, 1)) }
+fn reject_a_multi_row_copy_without_bytes_per_row() {
+    from_texture(4096, layout(0, None, None), 0, Origin3d::ZERO, size(8, 4, 1))
+}
 
 #[test]
 #[should_panic(expected = "copy_buffer_to_texture: invalid copy (UnspecifiedRowsPerImage)")]
-fn reject_a_multi_layer_copy_without_rows_per_image() { to_texture(4096, layout(0, Some(256), None), 0, Origin3d::ZERO, size(8, 4, 2)) }
+fn reject_a_multi_layer_copy_without_rows_per_image() {
+    to_texture(4096, layout(0, Some(256), None), 0, Origin3d::ZERO, size(8, 4, 2))
+}
 
 #[test]
 #[should_panic(expected = "copy_buffer_to_texture: invalid copy (RowsPerImage)")]
-fn reject_a_short_rows_per_image() { to_texture(4096, layout(0, Some(256), Some(3)), 0, Origin3d::ZERO, size(8, 4, 2)) }
+fn reject_a_short_rows_per_image() {
+    to_texture(4096, layout(0, Some(256), Some(3)), 0, Origin3d::ZERO, size(8, 4, 2))
+}
 
 #[test]
 #[should_panic(expected = "copy_buffer_to_texture: invalid copy (UnalignedOffset)")]
-fn reject_a_buffer_offset_off_the_texel_size() { to_texture(4096, layout(2, None, None), 0, Origin3d::ZERO, size(1, 1, 1)) }
+fn reject_a_buffer_offset_off_the_texel_size() {
+    to_texture(4096, layout(2, None, None), 0, Origin3d::ZERO, size(1, 1, 1))
+}
 
 #[test]
 #[should_panic(expected = "copy_buffer_to_texture: invalid copy (DataTooShort)")]
-fn reject_a_copy_past_the_end_of_the_source_buffer() { to_texture(256 * 3, layout(0, Some(256), Some(4)), 0, Origin3d::ZERO, size(8, 4, 1)) }
+fn reject_a_copy_past_the_end_of_the_source_buffer() {
+    to_texture(256 * 3, layout(0, Some(256), Some(4)), 0, Origin3d::ZERO, size(8, 4, 1))
+}
 
 #[test]
 #[should_panic(expected = "copy_texture_to_buffer: invalid copy (DataTooShort)")]
-fn reject_a_copy_past_the_end_of_the_destination_buffer() { from_texture(1024, layout(1024 - 28, None, None), 0, Origin3d::ZERO, size(8, 1, 1)) }
+fn reject_a_copy_past_the_end_of_the_destination_buffer() {
+    from_texture(1024, layout(1024 - 28, None, None), 0, Origin3d::ZERO, size(8, 1, 1))
+}
 
 #[test]
 #[should_panic(expected = "copy_texture_to_buffer: invalid copy (Overflow)")]
-fn reject_an_offset_that_overflows() { from_texture(1024, layout(u64::MAX - 3, None, None), 0, Origin3d::ZERO, size(8, 1, 1)) }
+fn reject_an_offset_that_overflows() {
+    from_texture(1024, layout(u64::MAX - 3, None, None), 0, Origin3d::ZERO, size(8, 1, 1))
+}
 
 #[test]
 #[should_panic(expected = "copy_texture_to_buffer: invalid copy (OutOfBounds)")]
-fn reject_a_region_past_the_texture() { from_texture(4096, layout(0, Some(256), Some(4)), 0, at(4, 0, 0), size(8, 4, 1)) }
+fn reject_a_region_past_the_texture() {
+    from_texture(4096, layout(0, Some(256), Some(4)), 0, at(4, 0, 0), size(8, 4, 1))
+}
 
 #[test]
 #[should_panic(expected = "copy_texture_to_buffer: invalid copy (OutOfBounds)")]
-fn reject_layers_past_the_texture() { from_texture(4096, layout(0, Some(256), Some(4)), 0, at(0, 0, 1), size(8, 4, 2)) }
+fn reject_layers_past_the_texture() {
+    from_texture(4096, layout(0, Some(256), Some(4)), 0, at(0, 0, 1), size(8, 4, 2))
+}
 
 #[test]
 #[should_panic(expected = "copy_buffer_to_texture: invalid copy (OutOfBounds)")]
-fn reject_a_region_past_a_smaller_mip() { to_texture(4096, layout(0, Some(256), Some(4)), 1, Origin3d::ZERO, size(8, 4, 1)) }
+fn reject_a_region_past_a_smaller_mip() {
+    to_texture(4096, layout(0, Some(256), Some(4)), 1, Origin3d::ZERO, size(8, 4, 1))
+}
 
 #[test]
 #[should_panic(expected = "copy_buffer_to_texture: invalid copy (Mip)")]
-fn reject_a_missing_mip_level() { to_texture(4096, layout(0, None, None), 2, Origin3d::ZERO, size(1, 1, 1)) }
+fn reject_a_missing_mip_level() {
+    to_texture(4096, layout(0, None, None), 2, Origin3d::ZERO, size(1, 1, 1))
+}
 
 #[test]
 #[should_panic(expected = "copy_buffer_to_texture: invalid copy (Usage)")]
 fn reject_a_buffer_to_texture_copy_without_copy_dst() {
     let (device, _queue) = gpu();
     let src = buffer(&device, 256, B::COPY_SRC);
-    let tex = texture(&device, TextureFormat::Rgba8Unorm, TextureDimension::D2, size(4, 4, 1), 1, T::COPY_SRC | T::TEXTURE_BINDING);
+    let tex = texture(
+        &device,
+        TextureFormat::Rgba8Unorm,
+        TextureDimension::D2,
+        size(4, 4, 1),
+        1,
+        T::COPY_SRC | T::TEXTURE_BINDING,
+    );
     let mut enc = device.create_command_encoder(&Default::default());
-    enc.copy_buffer_to_texture(wgpu::TexelCopyBufferInfo { buffer: &src, layout: layout(0, None, None) }, tex.as_image_copy(), size(1, 1, 1));
+    enc.copy_buffer_to_texture(
+        wgpu::TexelCopyBufferInfo { buffer: &src, layout: layout(0, None, None) },
+        tex.as_image_copy(),
+        size(1, 1, 1),
+    );
 }
 
 #[track_caller]
-fn copy_textures(device: &wgpu::Device, src: &wgpu::Texture, (from_mip, from): (u32, Origin3d), dst: &wgpu::Texture, (to_mip, to): (u32, Origin3d), extent: Extent3d) {
+fn copy_textures(
+    device: &wgpu::Device,
+    src: &wgpu::Texture,
+    (from_mip, from): (u32, Origin3d),
+    dst: &wgpu::Texture,
+    (to_mip, to): (u32, Origin3d),
+    extent: Extent3d,
+) {
     let mut enc = device.create_command_encoder(&Default::default());
     enc.copy_texture_to_texture(image(src, from_mip, from), image(dst, to_mip, to), extent);
 }
@@ -414,10 +550,23 @@ fn reject_a_texture_copy_between_formats() {
 #[should_panic(expected = "copy_texture_to_texture: invalid copy (Samples)")]
 fn reject_a_texture_copy_between_sample_counts() {
     let (device, _queue) = gpu();
-    let src = texture(&device, TextureFormat::Rgba8Unorm, TextureDimension::D2, size(4, 4, 1), 1, T::COPY_SRC | T::RENDER_ATTACHMENT);
+    let src = texture(
+        &device,
+        TextureFormat::Rgba8Unorm,
+        TextureDimension::D2,
+        size(4, 4, 1),
+        1,
+        T::COPY_SRC | T::RENDER_ATTACHMENT,
+    );
     let dst = device.create_texture(&wgpu::TextureDescriptor {
-        label: None, size: size(4, 4, 1), mip_level_count: 1, sample_count: 4, dimension: TextureDimension::D2,
-        format: TextureFormat::Rgba8Unorm, usage: T::COPY_DST | T::RENDER_ATTACHMENT, view_formats: &[],
+        label: None,
+        size: size(4, 4, 1),
+        mip_level_count: 1,
+        sample_count: 4,
+        dimension: TextureDimension::D2,
+        format: TextureFormat::Rgba8Unorm,
+        usage: T::COPY_DST | T::RENDER_ATTACHMENT,
+        view_formats: &[],
     });
     copy_textures(&device, &src, (0, Origin3d::ZERO), &dst, (0, Origin3d::ZERO), size(4, 4, 1));
 }
@@ -450,7 +599,14 @@ fn reject_a_texture_copy_onto_the_same_layer() {
 #[should_panic(expected = "copy_texture_to_texture: invalid copy (Usage)")]
 fn reject_a_texture_copy_without_copy_src() {
     let (device, _queue) = gpu();
-    let src = texture(&device, TextureFormat::Rgba8Unorm, TextureDimension::D2, size(4, 4, 1), 1, T::COPY_DST | T::TEXTURE_BINDING);
+    let src = texture(
+        &device,
+        TextureFormat::Rgba8Unorm,
+        TextureDimension::D2,
+        size(4, 4, 1),
+        1,
+        T::COPY_DST | T::TEXTURE_BINDING,
+    );
     let dst = rgba(&device, size(4, 4, 1), 1);
     copy_textures(&device, &src, (0, Origin3d::ZERO), &dst, (0, Origin3d::ZERO), size(4, 4, 1));
 }
@@ -496,43 +652,72 @@ fn clear(usage: B, len: u64, offset: u64, size: Option<u64>) {
 /// Before, an offset past the end wrapped `raw.size - offset` (a debug-build overflow panic).
 #[test]
 #[should_panic(expected = "clear_buffer: invalid clear (OutOfBounds)")]
-fn reject_a_clear_offset_past_the_end() { clear(B::COPY_DST, 64, 128, None) }
+fn reject_a_clear_offset_past_the_end() {
+    clear(B::COPY_DST, 64, 128, None)
+}
 
 /// Before, `fillBuffer` wrote past the end of the buffer.
 #[test]
 #[should_panic(expected = "clear_buffer: invalid clear (OutOfBounds)")]
-fn reject_a_clear_past_the_end() { clear(B::COPY_DST, 64, 32, Some(64)) }
+fn reject_a_clear_past_the_end() {
+    clear(B::COPY_DST, 64, 32, Some(64))
+}
 
 #[test]
 #[should_panic(expected = "clear_buffer: invalid clear (OutOfBounds)")]
-fn reject_an_empty_clear_past_the_end() { clear(B::COPY_DST, 64, 128, Some(0)) }
+fn reject_an_empty_clear_past_the_end() {
+    clear(B::COPY_DST, 64, 128, Some(0))
+}
 
 #[test]
 #[should_panic(expected = "clear_buffer: invalid clear (UnalignedBuffer)")]
-fn reject_an_unaligned_clear_offset() { clear(B::COPY_DST, 64, 2, Some(8)) }
+fn reject_an_unaligned_clear_offset() {
+    clear(B::COPY_DST, 64, 2, Some(8))
+}
 
 #[test]
 #[should_panic(expected = "clear_buffer: invalid clear (UnalignedBuffer)")]
-fn reject_an_unaligned_clear_size() { clear(B::COPY_DST, 64, 0, Some(6)) }
+fn reject_an_unaligned_clear_size() {
+    clear(B::COPY_DST, 64, 0, Some(6))
+}
 
 #[test]
 #[should_panic(expected = "clear_buffer: invalid clear (Usage)")]
-fn reject_a_clear_without_copy_dst() { clear(B::COPY_SRC, 64, 0, None) }
+fn reject_a_clear_without_copy_dst() {
+    clear(B::COPY_SRC, 64, 0, None)
+}
 
 /// A compute pass whose boundaries sample timestamps 0 and 1 of a set of 4.
 fn sampled_queries(device: &wgpu::Device, queue: &wgpu::Queue) -> wgpu::QuerySet {
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: None, source: wgpu::ShaderSource::Wgsl("@compute @workgroup_size(1) fn noop() {}".into()),
+        label: None,
+        source: wgpu::ShaderSource::Wgsl("@compute @workgroup_size(1) fn noop() {}".into()),
     });
-    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[], immediate_size: 0 });
+    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: None,
+        bind_group_layouts: &[],
+        immediate_size: 0,
+    });
     let noop = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-        label: None, layout: Some(&layout), module: &module, entry_point: None, compilation_options: Default::default(), cache: None,
+        label: None,
+        layout: Some(&layout),
+        module: &module,
+        entry_point: None,
+        compilation_options: Default::default(),
+        cache: None,
     });
-    let queries = device.create_query_set(&wgpu::QuerySetDescriptor { label: None, ty: wgpu::QueryType::Timestamp, count: 4 });
+    let queries =
+        device.create_query_set(&wgpu::QuerySetDescriptor { label: None, ty: wgpu::QueryType::Timestamp, count: 4 });
     let mut enc = device.create_command_encoder(&Default::default());
     {
-        let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: None, timestamp_writes: Some(wgpu::ComputePassTimestampWrites {
-            query_set: &queries, beginning_of_pass_write_index: Some(0), end_of_pass_write_index: Some(1) }) });
+        let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: None,
+            timestamp_writes: Some(wgpu::ComputePassTimestampWrites {
+                query_set: &queries,
+                beginning_of_pass_write_index: Some(0),
+                end_of_pass_write_index: Some(1),
+            }),
+        });
         pass.set_pipeline(&noop);
         pass.dispatch_workgroups(1, 1, 1);
     }
@@ -569,7 +754,8 @@ fn keep_resolve_query_set_writing_only_its_range() {
 #[track_caller]
 fn reject_resolve(usage: B, len: u64, range: std::ops::Range<u32>, offset: u64, expected: &str) {
     let Some((device, _queue)) = timed() else { return };
-    let queries = device.create_query_set(&wgpu::QuerySetDescriptor { label: None, ty: wgpu::QueryType::Timestamp, count: 4 });
+    let queries =
+        device.create_query_set(&wgpu::QuerySetDescriptor { label: None, ty: wgpu::QueryType::Timestamp, count: 4 });
     let dst = buffer(&device, len, usage);
     let Err(err) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut enc = device.create_command_encoder(&Default::default());
@@ -577,11 +763,8 @@ fn reject_resolve(usage: B, len: u64, range: std::ops::Range<u32>, offset: u64, 
     })) else {
         panic!("resolve_query_set should panic ({expected})");
     };
-    let msg = err
-        .downcast_ref::<String>()
-        .map(String::as_str)
-        .or_else(|| err.downcast_ref::<&str>().copied())
-        .unwrap_or("");
+    let msg =
+        err.downcast_ref::<String>().map(String::as_str).or_else(|| err.downcast_ref::<&str>().copied()).unwrap_or("");
     assert!(msg.contains(expected), "expected panic containing {expected:?}, got {msg:?}");
 }
 

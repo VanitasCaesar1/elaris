@@ -189,7 +189,11 @@ pub fn pick_software(instance: &wgpu::Instance, surface: Option<&wgpu::Surface<'
     Ok(log(Pick { adapter, reason: Reason::SoftwareFallback, compositor: None }, None))
 }
 
-fn request(instance: &wgpu::Instance, surface: Option<&wgpu::Surface<'_>>, power_preference: wgpu::PowerPreference) -> Result<wgpu::Adapter, String> {
+fn request(
+    instance: &wgpu::Instance,
+    surface: Option<&wgpu::Surface<'_>>,
+    power_preference: wgpu::PowerPreference,
+) -> Result<wgpu::Adapter, String> {
     pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
         power_preference,
         force_fallback_adapter: false,
@@ -221,8 +225,9 @@ fn by_pci(pci: &str, adapters: &[(wgpu::AdapterInfo, bool)]) -> Option<usize> {
 mod dxgi {
     use super::{Pick, Reason};
     use windows::Win32::Graphics::Dxgi::{
-        CreateDXGIFactory1, DXGI_ADAPTER_DESC1, DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_GPU_PREFERENCE, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE,
-        DXGI_GPU_PREFERENCE_MINIMUM_POWER, IDXGIAdapter1, IDXGIFactory1, IDXGIFactory6,
+        CreateDXGIFactory1, DXGI_ADAPTER_DESC1, DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_GPU_PREFERENCE,
+        DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, DXGI_GPU_PREFERENCE_MINIMUM_POWER, IDXGIAdapter1, IDXGIFactory1,
+        IDXGIFactory6,
     };
     use windows::core::Interface;
     // Unused when the vendored wgpu-hal's inherent `expose_adapter` takes the call.
@@ -241,7 +246,10 @@ mod dxgi {
 
         #[allow(dead_code)]
         pub(super) trait ExposeAdapter {
-            unsafe fn expose_adapter(&self, _: &windows::Win32::Graphics::Dxgi::IDXGIAdapter1) -> Option<wgpu::hal::ExposedAdapter<wgpu::hal::api::Dx12>> {
+            unsafe fn expose_adapter(
+                &self,
+                _: &windows::Win32::Graphics::Dxgi::IDXGIAdapter1,
+            ) -> Option<wgpu::hal::ExposedAdapter<wgpu::hal::api::Dx12>> {
                 UNPATCHED.with(|unpatched| unpatched.set(true));
                 None
             }
@@ -253,7 +261,11 @@ mod dxgi {
     /// `wgpu-hal` is unpatched, or an automatic choice can't run D3D12 or present to `surface`
     /// (the caller then asks wgpu). For `WGPU_ADAPTER_NAME` the answer is final: the adapter it
     /// names, or the error saying why not, without making a device on any other adapter.
-    pub(super) fn pick(instance: &wgpu::Instance, surface: Option<&wgpu::Surface<'_>>, presented: bool) -> Option<Result<(Pick, usize), String>> {
+    pub(super) fn pick(
+        instance: &wgpu::Instance,
+        surface: Option<&wgpu::Surface<'_>>,
+        presented: bool,
+    ) -> Option<Result<(Pick, usize), String>> {
         // SAFETY: wgpu's DX12 instance, borrowed for this call.
         let hal = unsafe { instance.as_hal::<wgpu::hal::api::Dx12>() }?;
         // SAFETY: a DXGI factory and its adapters, asked for their descriptions.
@@ -269,14 +281,9 @@ mod dxgi {
             })
             .collect();
         let is_hardware = |d: &DXGI_ADAPTER_DESC1| {
-            super::is_hardware_dxgi_adapter(
-                d.VendorId,
-                d.DeviceId,
-                d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0,
-            )
+            super::is_hardware_dxgi_adapter(d.VendorId, d.DeviceId, d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0)
         };
-        let hardware: Vec<&(IDXGIAdapter1, DXGI_ADAPTER_DESC1)> =
-            all.iter().filter(|(_, d)| is_hardware(d)).collect();
+        let hardware: Vec<&(IDXGIAdapter1, DXGI_ADAPTER_DESC1)> = all.iter().filter(|(_, d)| is_hardware(d)).collect();
         let count = hardware.len();
         let by_preference = |preference: DXGI_GPU_PREFERENCE| -> Option<IDXGIAdapter1> {
             let factory6 = factory.cast::<IDXGIFactory6>().ok()?;
@@ -328,7 +335,11 @@ mod dxgi {
             return Some(Err(error));
         }
         let (adapter, reason) = if let Some(power) = wgpu::PowerPreference::from_env() {
-            let preference = if power == wgpu::PowerPreference::HighPerformance { DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE } else { DXGI_GPU_PREFERENCE_MINIMUM_POWER };
+            let preference = if power == wgpu::PowerPreference::HighPerformance {
+                DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE
+            } else {
+                DXGI_GPU_PREFERENCE_MINIMUM_POWER
+            };
             (by_preference(preference)?, Reason::EnvPower)
         } else if let Some(found) = super::display_devices()
             .iter()
@@ -337,7 +348,10 @@ mod dxgi {
             // Every device takes the GPU a window would get; `presented` only names the reason.
             (found.0.clone(), if surface.is_some() || presented { Reason::Display } else { Reason::WindowGpu })
         } else {
-            (by_preference(DXGI_GPU_PREFERENCE_MINIMUM_POWER).or_else(|| hardware.first().map(|h| h.0.clone()))?, Reason::LowPower)
+            (
+                by_preference(DXGI_GPU_PREFERENCE_MINIMUM_POWER).or_else(|| hardware.first().map(|h| h.0.clone()))?,
+                Reason::LowPower,
+            )
         };
         // SAFETY: `adapter` comes from a DXGI factory in this process, as `expose_adapter` asks.
         let exposed = unsafe { hal.expose_adapter(&adapter) }?;
@@ -372,7 +386,10 @@ mod dxgi {
     /// Picks a DXGI software adapter (`DXGI_ADAPTER_FLAG_SOFTWARE`, i.e. WARP) without creating a
     /// device on any hardware adapter. Returns `None` when the instance is not DX12 or `wgpu-hal`
     /// is unpatched so the caller falls through to wgpu's `force_fallback_adapter`.
-    pub(super) fn pick_software(instance: &wgpu::Instance, surface: Option<&wgpu::Surface<'_>>) -> Option<Result<Pick, String>> {
+    pub(super) fn pick_software(
+        instance: &wgpu::Instance,
+        surface: Option<&wgpu::Surface<'_>>,
+    ) -> Option<Result<Pick, String>> {
         // SAFETY: wgpu's DX12 instance, borrowed for this call.
         let hal = unsafe { instance.as_hal::<wgpu::hal::api::Dx12>() }?;
         // SAFETY: a DXGI factory and its adapters, asked for their descriptions.
@@ -412,7 +429,9 @@ mod dxgi {
 /// primary display's first) that has one.
 fn by_display(displays: &[(u32, u32)], adapters: &[(wgpu::AdapterInfo, bool)]) -> Option<usize> {
     displays.iter().find_map(|ids| {
-        adapters.iter().position(|(info, usable)| *usable && info.device_type != wgpu::DeviceType::Cpu && (info.vendor, info.device) == *ids)
+        adapters.iter().position(|(info, usable)| {
+            *usable && info.device_type != wgpu::DeviceType::Cpu && (info.vendor, info.device) == *ids
+        })
     })
 }
 
@@ -438,9 +457,7 @@ pub(crate) const fn is_hardware_dxgi_adapter(vendor_id: u32, device_id: u32, sof
 pub fn has_hardware_dxgi_in(adapters: &[(u32, u32, bool)]) -> bool {
     adapters
         .iter()
-        .any(|&(vendor_id, device_id, software_flag)| {
-            is_hardware_dxgi_adapter(vendor_id, device_id, software_flag)
-        })
+        .any(|&(vendor_id, device_id, software_flag)| is_hardware_dxgi_adapter(vendor_id, device_id, software_flag))
 }
 
 /// Zero-device DXGI check on Windows: returns `Some(true)` if any hardware DXGI adapter exists
@@ -455,11 +472,7 @@ pub fn dxgi_has_hardware_adapter() -> Option<bool> {
 
 /// Fallback policy for an optional user-supplied adapter name (`WGPU_ADAPTER_NAME`).
 pub const fn policy_for_adapter_name(adapter_name: Option<&str>) -> crate::fallback::Policy {
-    if adapter_name.is_some() {
-        crate::fallback::Policy::Pinned
-    } else {
-        crate::fallback::Policy::Automatic
-    }
+    if adapter_name.is_some() { crate::fallback::Policy::Pinned } else { crate::fallback::Policy::Automatic }
 }
 
 /// Fallback policy derived from the process environment (`WGPU_ADAPTER_NAME` pins the adapter).
@@ -477,14 +490,21 @@ pub fn power_rank(device: wgpu::DeviceType) -> u8 {
 #[cfg(target_os = "windows")]
 #[allow(unsafe_code)]
 pub fn display_devices() -> Vec<(u32, u32)> {
-    use windows_sys::Win32::Graphics::Gdi::{DISPLAY_DEVICE_ATTACHED_TO_DESKTOP, DISPLAY_DEVICE_PRIMARY_DEVICE, DISPLAY_DEVICEW, EnumDisplayDevicesW};
+    use windows_sys::Win32::Graphics::Gdi::{
+        DISPLAY_DEVICE_ATTACHED_TO_DESKTOP, DISPLAY_DEVICE_PRIMARY_DEVICE, DISPLAY_DEVICEW, EnumDisplayDevicesW,
+    };
     let mut found = Vec::new();
     for index in 0.. {
         // SAFETY: `DISPLAY_DEVICEW` is a plain Win32 C struct where all-zero bytes are valid.
-        let mut device = DISPLAY_DEVICEW { cb: std::mem::size_of::<DISPLAY_DEVICEW>() as u32, ..unsafe { std::mem::zeroed() } };
+        let mut device =
+            DISPLAY_DEVICEW { cb: std::mem::size_of::<DISPLAY_DEVICEW>() as u32, ..unsafe { std::mem::zeroed() } };
         // SAFETY: `device` is a DISPLAY_DEVICEW with `cb` set, as the call requires.
-        if unsafe { EnumDisplayDevicesW(std::ptr::null(), index, &mut device, 0) } == 0 { break; }
-        if device.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP == 0 { continue; }
+        if unsafe { EnumDisplayDevicesW(std::ptr::null(), index, &mut device, 0) } == 0 {
+            break;
+        }
+        if device.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP == 0 {
+            continue;
+        }
         let len = device.DeviceID.iter().position(|&c| c == 0).unwrap_or(device.DeviceID.len());
         let Some(ids) = pci_ids(&String::from_utf16_lossy(&device.DeviceID[..len])) else { continue };
         if device.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE != 0 {
@@ -507,10 +527,13 @@ pub fn display_devices() -> Vec<(u32, u32)> {
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 fn pci_ids(id: &str) -> Option<(u32, u32)> {
     let rest = id.get(..4).filter(|p| p.eq_ignore_ascii_case("PCI\\")).and_then(|_| id.get(4..))?;
-    let field = |key: &str| rest.split('&').find_map(|part| {
-        let value = part.get(..key.len()).filter(|k| k.eq_ignore_ascii_case(key)).and_then(|_| part.get(key.len()..))?;
-        u32::from_str_radix(value, 16).ok()
-    });
+    let field = |key: &str| {
+        rest.split('&').find_map(|part| {
+            let value =
+                part.get(..key.len()).filter(|k| k.eq_ignore_ascii_case(key)).and_then(|_| part.get(key.len()..))?;
+            u32::from_str_radix(value, 16).ok()
+        })
+    };
     Some((field("VEN_")?, field("DEV_")?))
 }
 
@@ -518,9 +541,17 @@ fn log(pick: Pick, adapters: Option<usize>) -> Pick {
     static FIRST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
     if gpu_log() || (adapters.is_some_and(|n| n > 1) && FIRST.swap(false, std::sync::atomic::Ordering::Relaxed)) {
         let info = pick.adapter.get_info();
-        let pci = if info.device_pci_bus_id.is_empty() { String::new() } else { format!(", {}", info.device_pci_bus_id) };
+        let pci =
+            if info.device_pci_bus_id.is_empty() { String::new() } else { format!(", {}", info.device_pci_bus_id) };
         let compositor = pick.compositor.as_deref().map(|c| format!("; compositor on {c}")).unwrap_or_default();
-        eprintln!("rune: GPU {:?} ({}; {:?}, {:?}{pci}): {}{compositor}", info.name, crate::backend::label(&pick.adapter), info.backend, info.device_type, pick.reason.describe());
+        eprintln!(
+            "rune: GPU {:?} ({}; {:?}, {:?}{pci}): {}{compositor}",
+            info.name,
+            crate::backend::label(&pick.adapter),
+            info.backend,
+            info.device_type,
+            pick.reason.describe()
+        );
     }
     pick
 }
@@ -617,7 +648,9 @@ mod dmabuf {
     use wayland_client::globals::{GlobalListContents, registry_queue_init};
     use wayland_client::protocol::wl_registry::WlRegistry;
     use wayland_client::{Connection, Dispatch, Proxy, QueueHandle};
-    use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_dmabuf_feedback_v1::{self, ZwpLinuxDmabufFeedbackV1};
+    use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_dmabuf_feedback_v1::{
+        self, ZwpLinuxDmabufFeedbackV1,
+    };
     use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
 
     #[derive(Default)]
@@ -627,15 +660,38 @@ mod dmabuf {
     }
 
     impl Dispatch<WlRegistry, GlobalListContents> for State {
-        fn event(_: &mut Self, _: &WlRegistry, _: <WlRegistry as Proxy>::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
+        fn event(
+            _: &mut Self,
+            _: &WlRegistry,
+            _: <WlRegistry as Proxy>::Event,
+            _: &GlobalListContents,
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+        }
     }
 
     impl Dispatch<ZwpLinuxDmabufV1, ()> for State {
-        fn event(_: &mut Self, _: &ZwpLinuxDmabufV1, _: <ZwpLinuxDmabufV1 as Proxy>::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+        fn event(
+            _: &mut Self,
+            _: &ZwpLinuxDmabufV1,
+            _: <ZwpLinuxDmabufV1 as Proxy>::Event,
+            _: &(),
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+        }
     }
 
     impl Dispatch<ZwpLinuxDmabufFeedbackV1, ()> for State {
-        fn event(state: &mut Self, _: &ZwpLinuxDmabufFeedbackV1, event: zwp_linux_dmabuf_feedback_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        fn event(
+            state: &mut Self,
+            _: &ZwpLinuxDmabufFeedbackV1,
+            event: zwp_linux_dmabuf_feedback_v1::Event,
+            _: &(),
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
             match event {
                 zwp_linux_dmabuf_feedback_v1::Event::MainDevice { device } => state.main = Some(device),
                 zwp_linux_dmabuf_feedback_v1::Event::Done => state.done = true,
@@ -655,7 +711,9 @@ mod dmabuf {
         let feedback = dmabuf.get_default_feedback(&queue.handle(), ());
         let mut state = State::default();
         for _ in 0..4 {
-            if state.done { break; }
+            if state.done {
+                break;
+            }
             queue.roundtrip(&mut state).ok()?;
         }
         feedback.destroy();

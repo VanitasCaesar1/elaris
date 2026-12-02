@@ -23,8 +23,8 @@ use zeno::Point;
 
 use super::{Facing, Icon};
 use crate::atlas::{ATLAS_SIZE, Atlas, GlyphQuad, InPlaceAtlas};
-use eval::{LayerPool, NodeOverrides, RenderScope};
 pub(super) use eval::local_ctm_is_safe;
+use eval::{LayerPool, NodeOverrides, RenderScope};
 use parse::CompiledAnim;
 pub(crate) use parse::{CompileOutcome, compile, may_be_animated};
 use slot::{EvalResult, ProbedFrame, ProbedMeta, SlotEntry, SlotKey, make_quad, slot_key, touch_entry_slots};
@@ -185,7 +185,13 @@ impl AnimatedIcons {
 
     /// Renders `icon_ptr`'s `t = 0.0` resting frame (for reduced motion / static fallback),
     /// distinguishing hostile-cap rejection from benign SVGs with unsupported SMIL attributes.
-    pub(crate) fn render_rest_coverage(icon: &Icon, px: u32, size: f32, origin: Point, stroke_scale: f32) -> RestCoverage {
+    pub(crate) fn render_rest_coverage(
+        icon: &Icon,
+        px: u32,
+        size: f32,
+        origin: Point,
+        stroke_scale: f32,
+    ) -> RestCoverage {
         let plan = match compile(icon.body, icon.view) {
             CompileOutcome::Animated(plan) => plan,
             CompileOutcome::StaticOnly => return RestCoverage::StaticFallback,
@@ -199,7 +205,19 @@ impl AnimatedIcons {
         let mut layers = LayerPool::default();
         let mut ov = Vec::new();
         let mut scopes = Vec::with_capacity(parse::MAX_DEPTH);
-        plan.render_into(px, size, origin, stroke_scale, 0.0, 0.0, &mut cov, &mut buf, &mut layers, &mut ov, &mut scopes);
+        plan.render_into(
+            px,
+            size,
+            origin,
+            stroke_scale,
+            0.0,
+            0.0,
+            &mut cov,
+            &mut buf,
+            &mut layers,
+            &mut ov,
+            &mut scopes,
+        );
         RestCoverage::Rendered(cov)
     }
 
@@ -504,7 +522,19 @@ impl AnimatedIcons {
         mount_t: f64,
         scope_id: u64,
     ) -> Option<AnimatedQuad> {
-        self.frame_quad_controlled(atlas, icon_ptr, sized, origin, facing, stroke_scale, rate, t, mount_t, PlaybackInput::auto(), scope_id)
+        self.frame_quad_controlled(
+            atlas,
+            icon_ptr,
+            sized,
+            origin,
+            facing,
+            stroke_scale,
+            rate,
+            t,
+            mount_t,
+            PlaybackInput::auto(),
+            scope_id,
+        )
     }
 
     /// Evaluates `icon_ptr` at runtime time `t` under `input` during a full paint, allocating its
@@ -547,7 +577,18 @@ impl AnimatedIcons {
         }
 
         let eval = self.eval_into_scratch(
-            key, icon_ptr, px, snapped_size, facing, stroke_scale, rate, t, sample_t, hold_end, advancing, input,
+            key,
+            icon_ptr,
+            px,
+            snapped_size,
+            facing,
+            stroke_scale,
+            rate,
+            t,
+            sample_t,
+            hold_end,
+            advancing,
+            input,
         )?;
         let state = eval.state;
 
@@ -648,7 +689,19 @@ impl AnimatedIcons {
         mount_t: f64,
         scope_id: u64,
     ) -> Option<AnimatedQuad> {
-        self.frame_quad_in_place_controlled(atlas, icon_ptr, sized, origin, facing, stroke_scale, rate, t, mount_t, PlaybackInput::auto(), scope_id)
+        self.frame_quad_in_place_controlled(
+            atlas,
+            icon_ptr,
+            sized,
+            origin,
+            facing,
+            stroke_scale,
+            rate,
+            t,
+            mount_t,
+            PlaybackInput::auto(),
+            scope_id,
+        )
     }
 
     /// Loop-step variant of [`Self::frame_quad_controlled`] taking [`InPlaceAtlas`], which by
@@ -687,7 +740,18 @@ impl AnimatedIcons {
             return None;
         }
         let eval = self.eval_into_scratch(
-            key, icon_ptr, px, snapped_size, facing, stroke_scale, rate, t, sample_t, hold_end, advancing, input,
+            key,
+            icon_ptr,
+            px,
+            snapped_size,
+            facing,
+            stroke_scale,
+            rate,
+            t,
+            sample_t,
+            hold_end,
+            advancing,
+            input,
         )?;
         let state = eval.state;
         let upload_gen = atlas.upload_gen();

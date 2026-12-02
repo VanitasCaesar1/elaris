@@ -6,10 +6,12 @@ use elaris_ui::Color;
 
 use super::lenient::{Lenient, Reader};
 use crate::canvas::Scene;
-use crate::layout::draw::{ClusterSpec, Dir, DrawNode, Edge, Head, Line, class_box, draw_layered};
 use crate::error::{ParseFail, SourceLine};
+use crate::layout::draw::{ClusterSpec, Dir, DrawNode, Edge, Head, Line, class_box, draw_layered};
 use crate::layout::layered::Spacing;
-use crate::{DiagramStyle, EdgeStyle, Hover, NodeStyle, StyleSheet, clean, clean_quoted, keyword, parse_title_rest, statements};
+use crate::{
+    DiagramStyle, EdgeStyle, Hover, NodeStyle, StyleSheet, clean, clean_quoted, keyword, parse_title_rest, statements,
+};
 
 #[derive(Debug)]
 pub(crate) struct ClassNode {
@@ -57,7 +59,11 @@ const RELS: &[(&str, Head, Head, Line)] = &[
     ("..", Head::None, Head::None, Line::Dotted),
 ];
 
-pub(crate) fn parse(header: SourceLine<'_>, body: &[SourceLine<'_>], max_items: usize) -> Result<ClassDiagram, ParseFail> {
+pub(crate) fn parse(
+    header: SourceLine<'_>,
+    body: &[SourceLine<'_>],
+    max_items: usize,
+) -> Result<ClassDiagram, ParseFail> {
     let mut p = Parser {
         d: ClassDiagram { title: None, dir: Dir::Down, classes: Vec::new(), edges: Vec::new(), namespaces: Vec::new() },
         ids: HashMap::new(),
@@ -115,7 +121,8 @@ impl Lenient for Parser {
 
 impl Parser {
     fn budget(&mut self) -> Option<()> {
-        if self.limit.is_none() && self.d.classes.len() + self.d.edges.len() + self.d.namespaces.len() >= self.max_items {
+        if self.limit.is_none() && self.d.classes.len() + self.d.edges.len() + self.d.namespaces.len() >= self.max_items
+        {
             self.limit = Some(ParseFail::ItemLimit { limit: self.max_items, kind: "items" });
         }
         self.limit.is_none().then_some(())
@@ -293,7 +300,17 @@ impl Parser {
         } else {
             (from, to, start_h, end_h)
         };
-        self.d.edges.push(Edge { from, to, label, line, start, end, minlen: 1, style: EdgeStyle::default(), on_cluster: [None; 2] });
+        self.d.edges.push(Edge {
+            from,
+            to,
+            label,
+            line,
+            start,
+            end,
+            minlen: 1,
+            style: EdgeStyle::default(),
+            on_cluster: [None; 2],
+        });
         Some(())
     }
 
@@ -364,7 +381,11 @@ fn find_colon_outside_quotes(s: &str) -> Option<usize> {
     for (i, ch) in s.char_indices() {
         if ch == '"' {
             quoted = !quoted;
-        } else if ch == ':' && !quoted && s.as_bytes().get(i + 1) != Some(&b':') && i.checked_sub(1).and_then(|p| s.as_bytes().get(p)) != Some(&b':') {
+        } else if ch == ':'
+            && !quoted
+            && s.as_bytes().get(i + 1) != Some(&b':')
+            && i.checked_sub(1).and_then(|p| s.as_bytes().get(p)) != Some(&b':')
+        {
             return Some(i);
         }
     }
@@ -420,8 +441,13 @@ fn parse_side(s: &str, left: bool) -> Option<(String, Option<String>)> {
 const SPACING: Spacing = Spacing { node: 38.0, rank: 48.0, cluster: 16.0 };
 
 pub(crate) fn draw(d: &ClassDiagram, paint: &DiagramStyle, hover: Option<(Hover, Color)>) -> Option<Scene> {
-    let nodes: Vec<DrawNode> = d.classes.iter().map(|c| class_box(c.stereo.as_deref(), &c.label, &c.fields, &c.methods, c.namespace, c.style, paint)).collect();
-    let clusters: Vec<ClusterSpec> = d.namespaces.iter().map(|n| ClusterSpec { title: n.title.clone(), parent: None }).collect();
+    let nodes: Vec<DrawNode> = d
+        .classes
+        .iter()
+        .map(|c| class_box(c.stereo.as_deref(), &c.label, &c.fields, &c.methods, c.namespace, c.style, paint))
+        .collect();
+    let clusters: Vec<ClusterSpec> =
+        d.namespaces.iter().map(|n| ClusterSpec { title: n.title.clone(), parent: None }).collect();
     draw_layered(d.dir, &nodes, &d.edges, &clusters, &SPACING, paint, hover)
 }
 

@@ -2,8 +2,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use elaris_ui::ScrollBars;
 
-use super::*;
 use super::tests::{frames, opacity};
+use super::*;
 
 fn find_track<S>(rt: &elaris_ui::Runtime<S>, track_key: &str) -> elaris_ui::ElementInfo {
     rt.elements()
@@ -21,24 +21,14 @@ fn find_thumb<S>(rt: &elaris_ui::Runtime<S>, track_key: &str) -> elaris_ui::Elem
 }
 
 fn content_rect<S>(rt: &elaris_ui::Runtime<S>) -> [f32; 4] {
-    rt.elements()
-        .into_iter()
-        .find(|e| e.key.as_deref() == Some("canvas"))
-        .unwrap()
-        .rect
+    rt.elements().into_iter().find(|e| e.key.as_deref() == Some("canvas")).unwrap().rect
 }
 
 fn xy_view(size: &(f32, f32), _: &mut elaris_ui::Cx<(f32, f32)>) -> El {
     let k = Kit::neutral(true);
     let (w, h) = *size;
     col().size(200.0, 120.0).child(
-        col()
-            .key("scroll")
-            .w_full()
-            .h(120.0)
-            .scroll_xy()
-            .child(el().key("canvas").size(w, h))
-            .scroll_bars_xy(&k),
+        col().key("scroll").w_full().h(120.0).scroll_xy().child(el().key("canvas").size(w, h)).scroll_bars_xy(&k),
     )
 }
 
@@ -181,10 +171,7 @@ fn xy_styled_rtl_hover_target_and_extreme_sizes() {
     const TROUGH: Color = Color { r: 0.15, g: 0.15, b: 0.15, a: 1.0 };
     // Even if orientations are swapped by caller, vertical stays vertical and horizontal stays horizontal.
     fn rtl_xy(_: &(), _: &mut elaris_ui::Cx<()>) -> El {
-        let base = ScrollBarStyle::native(Color::WHITE, Color::WHITE)
-            .inside()
-            .always_visible()
-            .track(TROUGH);
+        let base = ScrollBarStyle::native(Color::WHITE, Color::WHITE).inside().always_visible().track(TROUGH);
         col().size(200.0, 120.0).dir(elaris_ui::Direction::Rtl).child(
             col()
                 .key("scroll")
@@ -203,8 +190,18 @@ fn xy_styled_rtl_hover_target_and_extreme_sizes() {
     assert_eq!(ht.fill, TROUGH);
     // RTL vertical bar sits on the left edge; horizontal bar clears the bottom-left corner.
     assert_eq!(vt.rect[0], 0.0, "RTL vertical track sits on left edge: {:?}", vt.rect);
-    assert!(ht.rect[0] >= vt.rect[0] + vt.rect[2], "RTL horizontal track clears bottom-left corner: {:?} vs {:?}", ht.rect, vt.rect);
-    assert!(vt.rect[1] + vt.rect[3] < ht.rect[1], "RTL vertical track stops above horizontal: {:?} vs {:?}", vt.rect, ht.rect);
+    assert!(
+        ht.rect[0] >= vt.rect[0] + vt.rect[2],
+        "RTL horizontal track clears bottom-left corner: {:?} vs {:?}",
+        ht.rect,
+        vt.rect
+    );
+    assert!(
+        vt.rect[1] + vt.rect[3] < ht.rect[1],
+        "RTL vertical track stops above horizontal: {:?} vs {:?}",
+        vt.rect,
+        ht.rect
+    );
 
     // scroll_bar_hover reveals both bars when styled with hover_target().
     fn hover_target_xy(_: &(), _: &mut elaris_ui::Cx<()>) -> El {
@@ -232,7 +229,8 @@ fn xy_styled_rtl_hover_target_and_extreme_sizes() {
     assert!(opacity(&rt, "scroll-bar") > 0.99 && opacity(&rt, "scroll-bar-x") > 0.99);
 
     // Huge content clamps both thumbs to MIN_THUMB.
-    let mut rt = elaris_ui::Runtime::new((100_000.0f32, 100_000.0f32), xy_view, (200.0, 120.0), elaris_ui::Env::new(true, 1.0));
+    let mut rt =
+        elaris_ui::Runtime::new((100_000.0f32, 100_000.0f32), xy_view, (200.0, 120.0), elaris_ui::Env::new(true, 1.0));
     rt.set_system_scroll_bars(ScrollBars::Always);
     frames(&mut rt, 2);
     assert_eq!(find_thumb(&rt, "scroll-bar").rect[3], MIN_THUMB);
@@ -279,12 +277,7 @@ fn legacy_scroll_bar_impl_without_xy_methods_compiles_and_falls_back_to_vertical
     fn legacy_view(styled: &bool, _: &mut elaris_ui::Cx<bool>) -> El {
         let k = Kit::neutral(true);
         let vp = LegacyViewport(
-            col()
-                .key("scroll")
-                .w_full()
-                .h(120.0)
-                .scroll_xy()
-                .child(el().key("canvas").size(800.0, 600.0)),
+            col().key("scroll").w_full().h(120.0).scroll_xy().child(el().key("canvas").size(800.0, 600.0)),
         );
         let wrapped = if *styled {
             let v = ScrollBarStyle::from_kit(&k).always_visible().width(9.0).hover_width(9.0);

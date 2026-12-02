@@ -63,7 +63,9 @@ impl Pool {
         }
         state.threads += 1;
         #[cfg(test)]
-        { state.started += 1; }
+        {
+            state.started += 1;
+        }
         drop(state);
         let pool = self.clone();
         #[cfg(test)]
@@ -81,16 +83,15 @@ impl Pool {
         let mut state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         state.threads -= 1;
         #[cfg(test)]
-        { state.started -= 1; }
+        {
+            state.started -= 1;
+        }
         if state.threads > 0 {
             return true;
         }
         // No worker is alive to drain the queue: take the task back if it wasn't already run.
-        let removed = state
-            .queue
-            .iter()
-            .position(|queued| Arc::ptr_eq(queued, &task))
-            .and_then(|idx| state.queue.remove(idx));
+        let removed =
+            state.queue.iter().position(|queued| Arc::ptr_eq(queued, &task)).and_then(|idx| state.queue.remove(idx));
         drop(state);
         removed.is_none()
     }
@@ -121,7 +122,9 @@ impl Pool {
                         false
                     } else {
                         #[cfg(test)]
-                        { state.started += 1; }
+                        {
+                            state.started += 1;
+                        }
                         true
                     }
                 };
@@ -140,7 +143,9 @@ impl Pool {
                         let mut state = self.pool.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
                         state.threads -= 1;
                         #[cfg(test)]
-                        { state.started -= 1; }
+                        {
+                            state.started -= 1;
+                        }
                     }
                 }
             }
@@ -155,7 +160,8 @@ impl Pool {
                 continue;
             }
             state.idle += 1;
-            let (next, wait) = self.ready.wait_timeout(state, self.idle_exit).unwrap_or_else(|poisoned| poisoned.into_inner());
+            let (next, wait) =
+                self.ready.wait_timeout(state, self.idle_exit).unwrap_or_else(|poisoned| poisoned.into_inner());
             state = next;
             state.idle -= 1;
             if wait.timed_out() && state.queue.is_empty() {

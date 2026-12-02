@@ -50,12 +50,7 @@ fn is_apng(bytes: &[u8]) -> bool {
             break;
         }
         if kind == b"acTL" && len == 8 {
-            let num_frames = u32::from_be_bytes([
-                bytes[pos + 8],
-                bytes[pos + 9],
-                bytes[pos + 10],
-                bytes[pos + 11],
-            ]);
+            let num_frames = u32::from_be_bytes([bytes[pos + 8], bytes[pos + 9], bytes[pos + 10], bytes[pos + 11]]);
             return num_frames > 1;
         }
         if kind == b"IDAT" || kind == b"IEND" {
@@ -76,11 +71,7 @@ pub(crate) fn plays_from_repetition_count(repetition_count: f64) -> Option<u32> 
         return None;
     }
     let repeats = repetition_count.trunc();
-    if repeats >= f64::from(u32::MAX) {
-        Some(u32::MAX)
-    } else {
-        Some((repeats as u32).saturating_add(1))
-    }
+    if repeats >= f64::from(u32::MAX) { Some(u32::MAX) } else { Some((repeats as u32).saturating_add(1)) }
 }
 
 /// Decision for a single frame decoded by WebCodecs `ImageDecoder`.
@@ -144,9 +135,7 @@ impl BrowserAnimationBuilder {
                 if !self.limits.fits(src_w, src_h, 4) {
                     return Err(ImageError("exceeds pixel budget".into()));
                 }
-                let (out_w, out_h) = self
-                    .max_raster_px
-                    .map_or((src_w, src_h), |m| scaled_dimensions(src_w, src_h, m));
+                let (out_w, out_h) = self.max_raster_px.map_or((src_w, src_h), |m| scaled_dimensions(src_w, src_h, m));
                 self.first_src_size = Some((src_w, src_h));
                 self.per_frame = eager_frame_bytes(out_w, out_h);
                 Ok(BrowserFrameStep::Continue)
@@ -169,11 +158,7 @@ impl BrowserAnimationBuilder {
     /// [`BrowserFrameStep::FallBackToStill`] immediately if the declared frame count exceeds the
     /// eager memory budget so remaining frames are not decoded unnecessarily.
     pub(crate) fn push_frame(&mut self, duration_us: f64, mips: Vec<Mip>) -> BrowserFrameStep {
-        let ms = if duration_us.is_finite() && duration_us > 0.0 {
-            duration_us / 1000.0
-        } else {
-            0.0
-        };
+        let ms = if duration_us.is_finite() && duration_us > 0.0 { duration_us / 1000.0 } else { 0.0 };
         self.elapsed += scan::frame_duration_secs(ms);
         self.ends.push(self.elapsed);
         if self.first_mips.is_none() {

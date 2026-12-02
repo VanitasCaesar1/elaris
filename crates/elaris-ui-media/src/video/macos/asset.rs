@@ -16,7 +16,9 @@ use objc2_av_foundation::{
     AVURLAssetReferenceRestrictionsKey, AVURLAssetShouldSupportAliasDataReferencesKey,
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
-use objc2_core_graphics::{CGBitmapContextCreate, CGColorSpace, CGContext, CGImage, CGImageAlphaInfo, CGImageByteOrderInfo, kCGColorSpaceSRGB};
+use objc2_core_graphics::{
+    CGBitmapContextCreate, CGColorSpace, CGContext, CGImage, CGImageAlphaInfo, CGImageByteOrderInfo, kCGColorSpaceSRGB,
+};
 use objc2_core_media::{CMTime, CMTimeFlags, kCMTimePositiveInfinity};
 use objc2_foundation::{NSDictionary, NSNumber, NSString, NSURL};
 
@@ -27,7 +29,8 @@ pub(in crate::video) fn extension(source: &MediaSource) -> Option<String> {
         MediaSource::Url(url) => {
             let path = url.split(['?', '#']).next().unwrap_or_default();
             // The last segment of the path, never the host.
-            let path = path.split_once("://").map_or(path, |(_, rest)| rest.split_once('/').map_or("", |(_, path)| path));
+            let path =
+                path.split_once("://").map_or(path, |(_, rest)| rest.split_once('/').map_or("", |(_, path)| path));
             path.rsplit('/').next().unwrap_or_default().to_string()
         }
     };
@@ -45,8 +48,9 @@ fn foreign_audio(source: &MediaSource, kind: Kind) -> bool {
 /// that can only fail.
 pub(super) fn unsupported_format(source: &MediaSource, kind: Kind) -> Option<String> {
     let ext = extension(source)?;
-    (!foreign_audio(source, kind) && matches!(ext.as_str(), "ogg" | "oga" | "ogv" | "opus" | "spx" | "webm" | "mkv" | "mka"))
-        .then(|| format!(".{ext} isn't supported on macOS (AVFoundation can't read it); use mp3, m4a, wav, mp4 or mov"))
+    (!foreign_audio(source, kind)
+        && matches!(ext.as_str(), "ogg" | "oga" | "ogv" | "opus" | "spx" | "webm" | "mkv" | "mka"))
+    .then(|| format!(".{ext} isn't supported on macOS (AVFoundation can't read it); use mp3, m4a, wav, mp4 or mov"))
 }
 
 fn url(source: &MediaSource) -> Result<Retained<NSURL>, String> {
@@ -110,7 +114,10 @@ fn asset(source: &MediaSource, headers: &[(String, String)]) -> Result<Retained<
     }
     let names: Vec<_> = headers.iter().map(|(name, _)| NSString::from_str(name)).collect();
     let values: Vec<_> = headers.iter().map(|(_, value)| NSString::from_str(value)).collect();
-    let fields = NSDictionary::from_slices(&names.iter().map(|n| &**n).collect::<Vec<_>>(), &values.iter().map(|v| &**v).collect::<Vec<_>>());
+    let fields = NSDictionary::from_slices(
+        &names.iter().map(|n| &**n).collect::<Vec<_>>(),
+        &values.iter().map(|v| &**v).collect::<Vec<_>>(),
+    );
     // Long-standing and widely used, though missing from AVFoundation's headers.
     let key = NSString::from_str("AVURLAssetHTTPHeaderFieldsKey");
     let fields: &AnyObject = &fields;
@@ -122,7 +129,12 @@ fn asset(source: &MediaSource, headers: &[(String, String)]) -> Result<Retained<
 /// Opens a clip and reads its facts, blocking. Audio AVFoundation can't read plays from a WAV
 /// decoded from it: up front for a foreign extension, or when its own asset has no audio track
 /// and its bytes are Ogg or WebM.
-pub(super) fn open(source: &MediaSource, headers: &[(String, String)], kind: Kind, decoded: &Decoded) -> Result<(Retained<AVURLAsset>, Meta), String> {
+pub(super) fn open(
+    source: &MediaSource,
+    headers: &[(String, String)],
+    kind: Kind,
+    decoded: &Decoded,
+) -> Result<(Retained<AVURLAsset>, Meta), String> {
     let opened = |asset: Retained<AVURLAsset>| meta(&asset, kind).map(|meta| (asset, meta));
     #[cfg(feature = "ogg-audio")]
     {
@@ -153,7 +165,11 @@ pub(super) fn open(source: &MediaSource, headers: &[(String, String)], kind: Kin
 }
 
 /// The asset a player opens: the decoded WAV once there is one.
-pub(super) fn player_asset(source: &MediaSource, headers: &[(String, String)], decoded: &Decoded) -> Result<Retained<AVURLAsset>, String> {
+pub(super) fn player_asset(
+    source: &MediaSource,
+    headers: &[(String, String)],
+    decoded: &Decoded,
+) -> Result<Retained<AVURLAsset>, String> {
     #[cfg(feature = "ogg-audio")]
     if let Some(Ok(Some(wav))) = decoded.get() {
         return asset(&MediaSource::File(wav.path().into()), &[]);
@@ -166,7 +182,11 @@ pub(super) fn player_asset(source: &MediaSource, headers: &[(String, String)], d
 /// Fetches a clip and decodes it to a WAV. When sniffing, bytes that aren't Ogg or WebM give
 /// `None`, and a fetch that fails gives `None` too, leaving AVFoundation's error to report.
 #[cfg(feature = "ogg-audio")]
-fn decode_foreign(source: &MediaSource, headers: &[(String, String)], sniff: bool) -> Result<Option<foreign::Wav>, String> {
+fn decode_foreign(
+    source: &MediaSource,
+    headers: &[(String, String)],
+    sniff: bool,
+) -> Result<Option<foreign::Wav>, String> {
     let bytes = match fetch(source, headers) {
         Ok(bytes) => bytes,
         Err(_) if sniff => return Ok(None),
@@ -334,7 +354,11 @@ fn draw_cgimage(image: &CGImage, info: u32) -> Result<(u32, u32, Vec<u8>), Strin
     // SAFETY: `bytes` has length `w * h * 4` matching 8-bpc 32-bpp `info` with stride `w * 4`, and outlives `context`.
     let context = unsafe { CGBitmapContextCreate(bytes.as_mut_ptr().cast(), w, h, 8, w * 4, space.as_deref(), info) }
         .ok_or("CGBitmapContextCreate failed")?;
-    CGContext::draw_image(Some(&context), CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(w as f64, h as f64)), Some(image));
+    CGContext::draw_image(
+        Some(&context),
+        CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(w as f64, h as f64)),
+        Some(image),
+    );
     drop(context);
     Ok((w as u32, h as u32, bytes))
 }
@@ -347,12 +371,20 @@ fn bgra(image: &CGImage) -> Result<ByteFrame, String> {
         width,
         height,
         format: Format::Bgra,
-        color: ColorInfo { matrix: crate::native_surface::Matrix::Bt709, transfer: crate::native_surface::Transfer::Srgb },
+        color: ColorInfo {
+            matrix: crate::native_surface::Matrix::Bt709,
+            transfer: crate::native_surface::Transfer::Srgb,
+        },
         planes: [bytes, Vec::new()],
     })
 }
 
-pub(in crate::video) fn probe(native: &mut Native, source: &MediaSource, headers: &[(String, String)], kind: Kind) -> Result<Meta, String> {
+pub(in crate::video) fn probe(
+    native: &mut Native,
+    source: &MediaSource,
+    headers: &[(String, String)],
+    kind: Kind,
+) -> Result<Meta, String> {
     let (asset, meta) = open(source, headers, kind, &native.decoded)?;
     if kind == Kind::Video {
         native.generator = Some(generator(&asset, None));
@@ -360,7 +392,12 @@ pub(in crate::video) fn probe(native: &mut Native, source: &MediaSource, headers
     Ok(meta)
 }
 
-pub(in crate::video) fn decode(native: &mut Native, source: &MediaSource, headers: &[(String, String)], at: f64) -> Result<(ByteFrame, f64), String> {
+pub(in crate::video) fn decode(
+    native: &mut Native,
+    source: &MediaSource,
+    headers: &[(String, String)],
+    at: f64,
+) -> Result<(ByteFrame, f64), String> {
     if native.generator.is_none() {
         let asset = asset(source, headers)?;
         native.generator = Some(generator(&asset, None));
@@ -378,7 +415,6 @@ pub(crate) fn test_frames(source: &MediaSource, at: f64) -> Result<(ByteFrame, B
     unsafe { raw.setAppliesPreferredTrackTransform(false) };
     Ok((image(&generator(&asset, None), at)?.0, image(&raw, at)?.0, orient(&asset)))
 }
-
 
 /// AVFoundation still-frame generator for a single thumbnail batch.
 pub(in crate::video) struct ThumbnailDecoder {
@@ -428,7 +464,12 @@ pub(in crate::video) fn open_thumbnails(
 }
 
 impl ThumbnailDecoder {
-    pub(in crate::video) fn decode(&mut self, at: f64, max_size: u32, _: ThumbnailPrecision) -> Result<DecodedFrame, String> {
+    pub(in crate::video) fn decode(
+        &mut self,
+        at: f64,
+        max_size: u32,
+        _: ThumbnailPrecision,
+    ) -> Result<DecodedFrame, String> {
         autoreleasepool(|_| {
             let target = if self.duration > 0.0 { at.min(self.duration) } else { at }.max(0.0);
             let (cg, actual_time) = match copy_cgimage(&self.generator, target) {

@@ -67,8 +67,11 @@ use std::hash::{Hash, Hasher};
 use std::ops::Range;
 use std::rc::Rc;
 
+use elaris_ui::{
+    Align, Color, Cursor, El, Family, Link, LinkPaint, Span, TextHighlight, TextStyle, Tx, col, el, icon, rich, row,
+    text,
+};
 use pulldown_cmark::{Alignment, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
-use elaris_ui::{Align, Color, Cursor, El, Family, Link, LinkPaint, Span, TextHighlight, TextStyle, Tx, col, el, icon, rich, row, text};
 
 use crate::Kit;
 
@@ -94,33 +97,34 @@ mod task;
 
 pub use find::{Case, Rendered, find};
 pub use image::{ImageFrame, MissingImage};
+#[cfg(feature = "mermaid")]
+pub(crate) use style::DiagramPaint;
 pub use style::MarkdownStyle;
 pub use table::TableShrink;
 pub use task::TaskActiveMark;
-#[cfg(feature = "mermaid")] pub(crate) use style::DiagramPaint;
 
 use crate::budget::Budget;
-use crate::syntax::{Highlighter, SyntaxTheme};
 pub use crate::syntax::Syntax;
-use links::{CodeLink, LinkHelp, LinkLook, LinkRing, LinkWire};
+use crate::syntax::{Highlighter, SyntaxTheme};
 pub use cache::parse_cached;
+pub use highlight::{Highlight, HighlightItem};
+use links::{CodeLink, LinkHelp, LinkLook, LinkRing, LinkWire};
 #[cfg(test)]
 use memo::{block_builds, reset_block_builds};
-pub use highlight::{Highlight, HighlightItem};
 pub use parser::parse;
 
 use autolink::autolink_inline;
 #[cfg(test)]
 use cache::stream_cached;
-use cache::{doc_cached, doc_cached_with_meta, stream_cached_with_meta};
 #[cfg(test)]
 use cache::{CACHE, PARSES, REPARSED_BLOCKS, STREAMS};
-use task::{TaskPaint, TaskState, active_box, active_mark};
-use parser::{BlockMap, CLOSE, Cut, LINK_CLOSE, PAD, ParsedDoc, Source, SpanMap, parse_doc_with, unpadded};
+use cache::{doc_cached, doc_cached_with_meta, stream_cached_with_meta};
 #[cfg(test)]
 use parser::parse_doc;
+use parser::{BlockMap, CLOSE, Cut, LINK_CLOSE, PAD, ParsedDoc, Source, SpanMap, parse_doc_with, unpadded};
 use render::{Renderer, hash_of, rendered_keys, source_copy};
 use stream::parse_streaming_with;
+use task::{TaskPaint, TaskState, active_box, active_mark};
 
 /// An inline style run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -153,7 +157,10 @@ pub enum Block {
     Para(Inline),
     Heading(u8, Inline),
     Code(String),
-    List { start: Option<u64>, items: Vec<Vec<Block>> },
+    List {
+        start: Option<u64>,
+        items: Vec<Vec<Block>>,
+    },
     Quote(Vec<Block>),
     Rule,
     /// A GFM table.
@@ -165,7 +172,11 @@ pub enum Block {
     /// An image (`![alt](src "title")`) that stands as a block of its own, as `markdown.css`'s
     /// `img { display: block }` sets one: a paragraph around it splits into the text before
     /// and after it. An image inside a link or emphasis stays its alt text in the line.
-    Image { src: String, alt: String, title: String },
+    Image {
+        src: String,
+        alt: String,
+        title: String,
+    },
 }
 
 /// A GFM table. Rows may have fewer cells than there are columns.
@@ -324,10 +335,45 @@ thread_local! {
 
 impl Markdown {
     pub fn new(src: impl Into<String>) -> Markdown {
-        Markdown { src: src.into(), style: None, block_keys: Vec::new(), highlights: Vec::new(), autolink: true, reveal: -1.0, streaming: false, on_link: None, on_link_secondary: None, on_link_hover: None, link_menu: true, link_look: None, link_help: None, link_ring: None, code_link: None,
-            on_task: None, tasks_read_only: false, selectable: false, copy_source: false, scroll_wide: false, wrap_code: false, wrap_anywhere: false, hard_breaks: false, tentative: None, highlighter: Highlighter::builtin(),
+        Markdown {
+            src: src.into(),
+            style: None,
+            block_keys: Vec::new(),
+            highlights: Vec::new(),
+            autolink: true,
+            reveal: -1.0,
+            streaming: false,
+            on_link: None,
+            on_link_secondary: None,
+            on_link_hover: None,
+            link_menu: true,
+            link_look: None,
+            link_help: None,
+            link_ring: None,
+            code_link: None,
+            on_task: None,
+            tasks_read_only: false,
+            selectable: false,
+            copy_source: false,
+            scroll_wide: false,
+            wrap_code: false,
+            wrap_anywhere: false,
+            hard_breaks: false,
+            tentative: None,
+            highlighter: Highlighter::builtin(),
             #[cfg(feature = "mermaid")]
-            diagram_frame: None, code_frame: None, diff_frame: None, code_wrap: None, quote_frame: None, link_favicon: None, emoji: None, images: None, on_image: None, missing_image: MissingImage::Glyph, trailing_last_line: None }
+            diagram_frame: None,
+            code_frame: None,
+            diff_frame: None,
+            code_wrap: None,
+            quote_frame: None,
+            link_favicon: None,
+            emoji: None,
+            images: None,
+            on_image: None,
+            missing_image: MissingImage::Glyph,
+            trailing_last_line: None,
+        }
     }
     /// Highlight UTF-8 byte ranges of the Markdown source string (see [`find`]).
     ///
@@ -715,7 +761,8 @@ impl Markdown {
                 } else {
                     parse_doc_with(&self.src, false, self.hard_breaks)
                 };
-                let meta: Rc<[Rc<memo::PreBlock>]> = b.iter().enumerate().map(|(i, blk)| memo::precompute_block(blk, m.get(i))).collect();
+                let meta: Rc<[Rc<memo::PreBlock>]> =
+                    b.iter().enumerate().map(|(i, blk)| memo::precompute_block(blk, m.get(i))).collect();
                 ((Rc::new(b), s.into(), t.into(), st.into(), m.into()), meta)
             }
         };
@@ -726,26 +773,63 @@ impl Markdown {
             for (offset, key) in &self.block_keys {
                 by_start.entry(*offset).or_insert(key.as_str());
             }
-            starts
-                .iter()
-                .map(|at| by_start.get(at).map_or_else(String::new, |&k| k.to_owned()))
-                .collect::<Vec<_>>()
+            starts.iter().map(|at| by_start.get(at).map_or_else(String::new, |&k| k.to_owned())).collect::<Vec<_>>()
         };
         let dirs = bidi::Dirs::new(&blocks);
         let root_dir = dirs.of_slice(&blocks).or(self.tentative);
-        let code_frame = (self.code_frame.is_some() || self.code_wrap.is_some() || self.wrap_code)
-            .then(|| CodeWire { frame: self.code_frame, wrap: self.code_wrap, wrap_default: self.wrap_code });
-        let r = Renderer { s: style.clone(), highlights: self.highlights, reveal: self.reveal, streaming: self.streaming, on_link: self.on_link, on_link_secondary: self.on_link_secondary, on_link_hover: self.on_link_hover, link_menu: self.link_menu, link_look: self.link_look, link_help: self.link_help, link_ring: self.link_ring, code_link: self.code_link,
-            on_task: self.on_task, tasks_read_only: self.tasks_read_only, selectable: self.selectable, scroll_wide: self.scroll_wide, wrap_anywhere: self.wrap_anywhere, hard_breaks: self.hard_breaks, tentative: self.tentative,
-            highlighter: self.highlighter, sources, next_source: Cell::new(0), next_diff: Cell::new(0), tasks, next_task: Cell::new(0),
+        let code_frame = (self.code_frame.is_some() || self.code_wrap.is_some() || self.wrap_code).then(|| CodeWire {
+            frame: self.code_frame,
+            wrap: self.code_wrap,
+            wrap_default: self.wrap_code,
+        });
+        let r = Renderer {
+            s: style.clone(),
+            highlights: self.highlights,
+            reveal: self.reveal,
+            streaming: self.streaming,
+            on_link: self.on_link,
+            on_link_secondary: self.on_link_secondary,
+            on_link_hover: self.on_link_hover,
+            link_menu: self.link_menu,
+            link_look: self.link_look,
+            link_help: self.link_help,
+            link_ring: self.link_ring,
+            code_link: self.code_link,
+            on_task: self.on_task,
+            tasks_read_only: self.tasks_read_only,
+            selectable: self.selectable,
+            scroll_wide: self.scroll_wide,
+            wrap_anywhere: self.wrap_anywhere,
+            hard_breaks: self.hard_breaks,
+            tentative: self.tentative,
+            highlighter: self.highlighter,
+            sources,
+            next_source: Cell::new(0),
+            next_diff: Cell::new(0),
+            tasks,
+            next_task: Cell::new(0),
             current_block_key: RefCell::new("b0".into()),
             #[cfg(feature = "mermaid")]
-            diagram_frame: self.diagram_frame, code_frame, diff_frame: self.diff_frame, quote_frame: self.quote_frame, link_favicon: self.link_favicon, emoji: self.emoji, images: self.images, on_image: self.on_image, missing_image: self.missing_image, trailing_last_line: RefCell::new(self.trailing_last_line), flow: Cell::default() };
+            diagram_frame: self.diagram_frame,
+            code_frame,
+            diff_frame: self.diff_frame,
+            quote_frame: self.quote_frame,
+            link_favicon: self.link_favicon,
+            emoji: self.emoji,
+            images: self.images,
+            on_image: self.on_image,
+            missing_image: self.missing_image,
+            trailing_last_line: RefCell::new(self.trailing_last_line),
+            flow: Cell::default(),
+        };
         // The document reads the way its first words do; until any arrive, the way it was asked.
         let root = memo::with_renderer(&r, || {
-            bidi::directed(r.blocks_with_dirs(&blocks, Some(&meta), &maps, &keys, true, &dirs), root_dir).selection_group(self.selectable)
+            bidi::directed(r.blocks_with_dirs(&blocks, Some(&meta), &maps, &keys, true, &dirs), root_dir)
+                .selection_group(self.selectable)
         });
-        if !(self.selectable && self.copy_source) { return root; }
+        if !(self.selectable && self.copy_source) {
+            return root;
+        }
         let names: Rc<[String]> = rendered_keys(blocks.len(), &keys).into();
         let src: Rc<str> = self.src.into();
         root.selection_copy(move |sel| source_copy(&src, &starts, &names, sel))

@@ -37,8 +37,8 @@ fn grouped_layout_with_empty() -> SortableLayout {
                 body_rect: Some([0.0, 28.0, 200.0, 100.0]),
                 collapsed: false,
                 items: vec![
-                    item("t1", "Alpha", 28.0, 36.0),  // mid = 46
-                    item("t2", "Beta", 68.0, 60.0),   // mid = 98
+                    item("t1", "Alpha", 28.0, 36.0), // mid = 46
+                    item("t2", "Beta", 68.0, 60.0),  // mid = 98
                 ],
             },
             SortableGroupLayout {
@@ -187,10 +187,7 @@ fn cross_group_pointer_moves_empty_group_header_and_collapsed() {
         &layout,
     );
     state.step(SortableEvent::PointerMove { point: [50.0, 232.0], dt_secs: 0.0, repeat: false }, &layout);
-    assert_eq!(
-        state.target(),
-        Some(&SortableTarget { group: Some("done".into()), index: 1, gap: 1, on_header: true })
-    );
+    assert_eq!(state.target(), Some(&SortableTarget { group: Some("done".into()), index: 1, gap: 1, on_header: true }));
     let effects: Vec<_> = state.step(SortableEvent::PointerUp { cancelled: false }, &layout).into_iter().collect();
     assert_eq!(
         effects,
@@ -236,10 +233,7 @@ fn cross_group_pointer_moves_empty_group_header_and_collapsed() {
         &layout,
     );
     state.step(SortableEvent::PointerMove { point: [50.0, 232.0], dt_secs: 0.0, repeat: false }, &layout);
-    assert_eq!(
-        state.target(),
-        Some(&SortableTarget { group: Some("done".into()), index: 1, gap: 1, on_header: true })
-    );
+    assert_eq!(state.target(), Some(&SortableTarget { group: Some("done".into()), index: 1, gap: 1, on_header: true }));
 }
 
 #[test]
@@ -261,21 +255,32 @@ fn keyboard_lift_step_across_groups_commit_and_cancel_with_aria_announcements() 
         .into_iter()
         .collect();
     assert_eq!(state.keyboard_lifted_id(), Some("t1"));
-    assert!(matches!(&lift_fx[..], [SortableEffect::Announce(msg)] if msg.contains("Picked up Alpha in To Do, position 1 of 2")));
+    assert!(
+        matches!(&lift_fx[..], [SortableEffect::Announce(msg)] if msg.contains("Picked up Alpha in To Do, position 1 of 2"))
+    );
 
     // Step 1: down within "todo" -> index 1.
     let fx: Vec<_> = state.step(SortableEvent::KeyboardStep(KeyboardStep::Down), &layout).into_iter().collect();
-    assert_eq!(state.target(), Some(&SortableTarget { group: Some("todo".into()), index: 1, gap: 2, on_header: false }));
+    assert_eq!(
+        state.target(),
+        Some(&SortableTarget { group: Some("todo".into()), index: 1, gap: 2, on_header: false })
+    );
     assert!(fx.iter().any(|e| matches!(e, SortableEffect::Announce(m) if m.contains("Alpha, To Do, position 2 of 2"))));
 
     // Step 2: cross group boundary into EMPTY group "empty" -> index 0!
     let fx: Vec<_> = state.step(SortableEvent::KeyboardStep(KeyboardStep::Down), &layout).into_iter().collect();
-    assert_eq!(state.target(), Some(&SortableTarget { group: Some("empty".into()), index: 0, gap: 0, on_header: false }));
+    assert_eq!(
+        state.target(),
+        Some(&SortableTarget { group: Some("empty".into()), index: 0, gap: 0, on_header: false })
+    );
     assert!(fx.iter().any(|e| matches!(e, SortableEffect::Announce(m) if m.contains("In Progress, position 1 of 1"))));
 
     // Step 3: cross into "done" -> index 0 (before Gamma).
     state.step(SortableEvent::KeyboardStep(KeyboardStep::Down), &layout);
-    assert_eq!(state.target(), Some(&SortableTarget { group: Some("done".into()), index: 0, gap: 0, on_header: false }));
+    assert_eq!(
+        state.target(),
+        Some(&SortableTarget { group: Some("done".into()), index: 0, gap: 0, on_header: false })
+    );
 
     // Commit drops Alpha into "done" at index 0 with Focus + ScrollIntoView + Announce.
     let commit_fx: Vec<_> = state.step(SortableEvent::KeyboardCommit, &layout).into_iter().collect();
@@ -288,7 +293,11 @@ fn keyboard_lift_step_across_groups_commit_and_cancel_with_aria_announcements() 
         to_index: 0,
     })));
     assert!(commit_fx.contains(&SortableEffect::Focus("t1".into())));
-    assert!(commit_fx.iter().any(|e| matches!(e, SortableEffect::Announce(m) if m.contains("Dropped Alpha in Done, position 1 of 2"))));
+    assert!(
+        commit_fx
+            .iter()
+            .any(|e| matches!(e, SortableEffect::Announce(m) if m.contains("Dropped Alpha in Done, position 1 of 2")))
+    );
 
     // Lift again, step down, then Cancel (Escape) -> no Commit, cancel announcement emitted.
     state.step(
@@ -304,7 +313,9 @@ fn keyboard_lift_step_across_groups_commit_and_cancel_with_aria_announcements() 
     let cancel_fx: Vec<_> = state.step(SortableEvent::Cancel, &layout).into_iter().collect();
     assert_eq!(state.phase(), &SortablePhase::Idle);
     assert!(!cancel_fx.iter().any(|e| matches!(e, SortableEffect::Commit(_))));
-    assert!(matches!(&cancel_fx[..], [SortableEffect::Announce(m)] if m.contains("Reorder cancelled") && m.contains("Alpha")));
+    assert!(
+        matches!(&cancel_fx[..], [SortableEffect::Announce(m)] if m.contains("Reorder cancelled") && m.contains("Alpha"))
+    );
 }
 
 #[test]
@@ -333,16 +344,17 @@ fn keyboard_direct_move_crosses_into_empty_group_and_announces() {
         to_group: Some("empty".into()),
         to_index: 0,
     })));
-    assert!(fx.iter().any(|e| matches!(e, SortableEffect::Announce(m) if m.contains("Moved Beta to In Progress, position 1 of 1"))));
+    assert!(
+        fx.iter().any(
+            |e| matches!(e, SortableEffect::Announce(m) if m.contains("Moved Beta to In Progress, position 1 of 1"))
+        )
+    );
 }
 
 #[test]
 fn edge_auto_scroll_velocity_scaling_clamping_and_stop() {
-    let cfg = AutoScrollConfig::new()
-        .edge_zone(40.0)
-        .min_speed(60.0)
-        .max_speed(600.0)
-        .interval(Duration::from_millis(16));
+    let cfg =
+        AutoScrollConfig::new().edge_zone(40.0).min_speed(60.0).max_speed(600.0).interval(Duration::from_millis(16));
     let vp = [0.0, 100.0, 200.0, 200.0]; // y in 100..300
 
     // Centre dead zone (y = 200): no scroll.

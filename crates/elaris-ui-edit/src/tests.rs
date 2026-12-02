@@ -1,5 +1,5 @@
-use super::*;
 use super::history::{HISTORY_BYTES, HISTORY_STEPS};
+use super::*;
 
 fn k(key: Key) -> KeyEvent {
     KeyEvent { key, mods: Mods::default() }
@@ -47,7 +47,8 @@ fn secure_unicode_editing_has_no_history_or_export() {
     e.ime(&Ime::Commit("commit".into()));
     assert!(e.preedit().is_none());
     assert_eq!(e.text, "h界x");
-    e.undo(); e.redo();
+    e.undo();
+    e.redo();
     assert_eq!(e.text, "h界x");
     assert!(e.history.undo.is_empty() && e.history.redo.is_empty());
     assert!(!format!("{e:?}").contains("h界x"));
@@ -322,10 +323,7 @@ fn multiline_secure_edit_inserts_newlines_keeps_pasted_lines_and_masks_to_fixed_
     assert_eq!(e.text, "-----BEGIN FAKE KEY-----\nAAAAB3NzaC1yc2E\tline2");
     assert!(!e.key(&k(Key::Enter), None).submit, "plain Enter in multi-line secure field inserts a newline");
     e.key(&k(Key::Text("-----END FAKE KEY-----".into())), None);
-    assert_eq!(
-        e.text,
-        "-----BEGIN FAKE KEY-----\nAAAAB3NzaC1yc2E\tline2\n-----END FAKE KEY-----"
-    );
+    assert_eq!(e.text, "-----BEGIN FAKE KEY-----\nAAAAB3NzaC1yc2E\tline2\n-----END FAKE KEY-----");
     assert!(
         e.key(&KeyEvent { key: Key::Enter, mods: Mods { cmd: true, ..Mods::default() } }, None).submit,
         "Cmd+Enter still submits a multi-line secure field"
@@ -367,7 +365,10 @@ fn caret_and_backspace_step_over_whole_emoji() {
     let mut e = TextEdit::new(&text);
     e.key(&k(Key::Home), None);
     let mut stops = vec![e.focus];
-    for _ in 0..5 { e.key(&k(Key::Right), None); stops.push(e.focus); }
+    for _ in 0..5 {
+        e.key(&k(Key::Right), None);
+        stops.push(e.focus);
+    }
     let ends = [0, 1, 1 + family.len(), 1 + family.len() + flag.len(), text.len(), text.len()];
     assert_eq!(stops, ends);
     for want in [format!("a{family}{flag}"), format!("a{family}"), "a".into()] {
@@ -379,7 +380,9 @@ fn caret_and_backspace_step_over_whole_emoji() {
 #[test]
 fn history_groups_typing_and_restores_unicode_selection() {
     let mut e = TextEdit::new("");
-    for s in ["h", "é", "🙂"] { e.key(&k(Key::Text(s.into())), None); }
+    for s in ["h", "é", "🙂"] {
+        e.key(&k(Key::Text(s.into())), None);
+    }
     undo(&mut e, false);
     assert_eq!((&*e.text, e.anchor, e.focus), ("", 0, 0));
     undo(&mut e, true);
@@ -435,11 +438,15 @@ fn history_deletion_cut_and_ime_are_atomic() {
 #[test]
 fn history_is_bounded_shared_and_cleared_after_send() {
     let mut e = TextEdit::new("");
-    for _ in 0..HISTORY_STEPS + 12 { e.paste("é"); }
+    for _ in 0..HISTORY_STEPS + 12 {
+        e.paste("é");
+    }
     let rendered = e.clone();
     assert!(Arc::ptr_eq(&e.history, &rendered.history));
     assert_eq!(e.history.undo.len(), HISTORY_STEPS);
-    for _ in 0..HISTORY_STEPS + 1 { e.undo(); }
+    for _ in 0..HISTORY_STEPS + 1 {
+        e.undo();
+    }
     assert_eq!(e.text, "é".repeat(12));
     assert_eq!(rendered.text, "é".repeat(HISTORY_STEPS + 12));
     e.paste(&"a".repeat(HISTORY_BYTES));
@@ -461,7 +468,9 @@ fn history_is_bounded_shared_and_cleared_after_send() {
     assert_eq!(e.text, "external", "external model replacement cannot restore stale history");
 }
 
-fn chord(s: &str, mods: Mods) -> KeyEvent { KeyEvent { key: Key::Text(s.into()), mods } }
+fn chord(s: &str, mods: Mods) -> KeyEvent {
+    KeyEvent { key: Key::Text(s.into()), mods }
+}
 
 #[test]
 fn command_chords_type_nothing() {
@@ -507,7 +516,9 @@ fn paste_keeps_single_line_fields_on_one_line() {
     let mut single = TextEdit::new("");
     single.set_single_line(true);
     let mut multi = TextEdit::new("");
-    for e in [&mut secure, &mut single, &mut multi] { e.paste("a\tb\r\nc\u{2028}d"); }
+    for e in [&mut secure, &mut single, &mut multi] {
+        e.paste("a\tb\r\nc\u{2028}d");
+    }
     assert_eq!(secure.text, "abcd");
     assert_eq!(single.text, "abcd");
     assert_eq!(multi.text, "a\tb\nc\u{2028}d");
@@ -535,17 +546,28 @@ fn control_letters_edit_like_appkit_fields() {
     let ctrl = |c: &str| KeyEvent { key: Key::Text(c.into()), mods: Mods { ctrl: true, ..Mods::default() } };
     let mut e = TextEdit::new("one two\nthree");
     e.set(4, false);
-    e.key(&ctrl("a"), None); assert_eq!(e.focus, 0);
-    e.key(&ctrl("e"), None); assert_eq!(e.focus, 7);
-    e.key(&ctrl("b"), None); e.key(&ctrl("b"), None); assert_eq!(e.focus, 5);
-    e.key(&ctrl("f"), None); assert_eq!(e.focus, 6);
-    e.key(&ctrl("h"), None); assert_eq!(e.text, "one to\nthree");
-    e.key(&ctrl("d"), None); assert_eq!(e.text, "one t\nthree");
+    e.key(&ctrl("a"), None);
+    assert_eq!(e.focus, 0);
+    e.key(&ctrl("e"), None);
+    assert_eq!(e.focus, 7);
+    e.key(&ctrl("b"), None);
+    e.key(&ctrl("b"), None);
+    assert_eq!(e.focus, 5);
+    e.key(&ctrl("f"), None);
+    assert_eq!(e.focus, 6);
+    e.key(&ctrl("h"), None);
+    assert_eq!(e.text, "one to\nthree");
+    e.key(&ctrl("d"), None);
+    assert_eq!(e.text, "one t\nthree");
     e.set(0, false);
-    e.key(&ctrl("k"), None); assert_eq!(e.text, "\nthree");
-    e.key(&ctrl("k"), None); assert_eq!(e.text, "three", "at a line's end Ctrl-K joins the next line");
-    e.key(&ctrl("n"), None); assert_eq!(e.focus, 5);
-    e.key(&ctrl("x"), None); assert_eq!(e.text, "three", "other Control letters never type");
+    e.key(&ctrl("k"), None);
+    assert_eq!(e.text, "\nthree");
+    e.key(&ctrl("k"), None);
+    assert_eq!(e.text, "three", "at a line's end Ctrl-K joins the next line");
+    e.key(&ctrl("n"), None);
+    assert_eq!(e.focus, 5);
+    e.key(&ctrl("x"), None);
+    assert_eq!(e.text, "three", "other Control letters never type");
 }
 
 #[test]
@@ -599,10 +621,7 @@ fn inline_marks_shift_split_inherit_and_respect_boundaries() {
     assert!(e.has_mark(&Mark::Bold));
     e.toggle_mark(Mark::Bold);
     assert!(!e.has_mark(&Mark::Bold));
-    assert_eq!(
-        e.marks(),
-        &[MarkRange::new(1..3, Mark::Bold), MarkRange::new(5..7, Mark::Bold)]
-    );
+    assert_eq!(e.marks(), &[MarkRange::new(1..3, Mark::Bold), MarkRange::new(5..7, Mark::Bold)]);
 
     // Selecting across the gap (1..7) reports Bold is not active on the whole range,
     // so toggling Bold applies it to the whole selection and merges the runs.
@@ -649,10 +668,7 @@ fn pending_typing_style_and_command_shortcuts() {
 
     e.key(&k(Key::Text("hi".into())), None);
     assert_eq!(e.text, "hi");
-    assert_eq!(
-        e.marks(),
-        &[MarkRange::new(0..2, Mark::Bold), MarkRange::new(0..2, Mark::Italic)]
-    );
+    assert_eq!(e.marks(), &[MarkRange::new(0..2, Mark::Bold), MarkRange::new(0..2, Mark::Italic)]);
 
     // Toggle Bold off on empty selection at index 2, then type " there".
     e.key(&KeyEvent { key: Key::Command('b'), mods: Mods { cmd: true, ..Mods::default() } }, None);
@@ -660,10 +676,7 @@ fn pending_typing_style_and_command_shortcuts() {
     assert!(e.has_mark(&Mark::Italic));
     e.key(&k(Key::Text(" there".into())), None);
     assert_eq!(e.text, "hi there");
-    assert_eq!(
-        e.marks(),
-        &[MarkRange::new(0..2, Mark::Bold), MarkRange::new(0..8, Mark::Italic)]
-    );
+    assert_eq!(e.marks(), &[MarkRange::new(0..2, Mark::Bold), MarkRange::new(0..8, Mark::Italic)]);
 
     // Moving the caret clears pending typing style.
     e.toggle_mark(Mark::Underline);
@@ -877,13 +890,7 @@ fn html_import_export_and_paste_safe_subset() {
     dest.set(7, false);
     dest.paste_html("<b>rich</b> <i>paste</i>", "rich paste");
     assert_eq!(dest.text, "prefix rich paste suffix");
-    assert_eq!(
-        dest.marks(),
-        &[
-            MarkRange::new(7..11, Mark::Bold),
-            MarkRange::new(12..17, Mark::Italic),
-        ]
-    );
+    assert_eq!(dest.marks(), &[MarkRange::new(7..11, Mark::Bold), MarkRange::new(12..17, Mark::Italic),]);
 }
 
 fn cmd(c: char) -> KeyEvent {
@@ -901,7 +908,10 @@ fn assert_invariants(e: &TextEdit, ctx: &str) {
     let lines = 1 + t.bytes().filter(|&b| b == b'\n').count();
     assert_eq!(e.blocks().len(), lines, "{ctx}: one block per line");
     assert!(e.blocks().iter().all(|b| b.list_level().is_none_or(|l| l <= MAX_LIST_LEVEL)), "{ctx}: list levels");
-    assert!(e.blocks().iter().all(|b| b.heading_level().is_none_or(|l| (1..=MAX_HEADING_LEVEL).contains(&l))), "{ctx}: heading levels");
+    assert!(
+        e.blocks().iter().all(|b| b.heading_level().is_none_or(|l| (1..=MAX_HEADING_LEVEL).contains(&l))),
+        "{ctx}: heading levels"
+    );
     for (idx, &blk) in e.blocks().iter().enumerate() {
         if blk == Block::Rule {
             assert!(e.line_range(idx).is_empty(), "{ctx}: rule line {idx} must be empty");
@@ -946,7 +956,12 @@ fn word_moves_stop_where_chromium_stops() {
         ("src/util/format.ts", &[16, 15, 9, 8, 4, 3, 0], &[3, 4, 8, 9, 15, 16, 18], &[3, 4, 8, 9, 15, 16, 18]),
         ("aaa bbb ccc", &[8, 4, 0], &[3, 7, 11], &[4, 8, 11]),
         ("hello, world! it's done", &[19, 14, 12, 7, 5, 0], &[5, 6, 12, 13, 18, 23], &[5, 7, 12, 14, 19, 23]),
-        ("x = a.b(c) + 1.5;", &[16, 13, 11, 9, 8, 7, 6, 5, 4, 2, 0], &[1, 3, 5, 6, 7, 8, 9, 10, 12, 16, 17], &[2, 4, 5, 6, 7, 8, 9, 11, 13, 16, 17]),
+        (
+            "x = a.b(c) + 1.5;",
+            &[16, 13, 11, 9, 8, 7, 6, 5, 4, 2, 0],
+            &[1, 3, 5, 6, 7, 8, 9, 10, 12, 16, 17],
+            &[2, 4, 5, 6, 7, 8, 9, 11, 13, 16, 17],
+        ),
         ("can't stop", &[6, 0], &[5, 10], &[6, 10]),
         ("foo-bar baz", &[8, 4, 3, 0], &[3, 4, 7, 11], &[3, 4, 8, 11]),
         ("user@example.com path", &[17, 13, 12, 5, 4, 0], &[4, 5, 12, 13, 16, 21], &[4, 5, 12, 13, 17, 21]),

@@ -45,7 +45,9 @@ impl Keyed {
     /// under `<key>.bad` and removed, so the store starts empty instead of failing every load.
     pub(super) fn load(&self) -> BTreeMap<String, Value> {
         let Ok(Some(text)) = self.store.get(&self.key) else { return BTreeMap::new() };
-        if let Ok(values) = serde_json::from_str(&text) { return values; }
+        if let Ok(values) = serde_json::from_str(&text) {
+            return values;
+        }
         self.store.set(&format!("{}.bad", self.key), &text).ok();
         self.store.remove(&self.key).ok();
         BTreeMap::new()

@@ -64,7 +64,10 @@ impl Shelves {
             return Some(self.take_from_band(bi, fi, w));
         }
         // 2. Smallest coalesced empty band tall enough: split off top `h` rows.
-        if let Some(bi) = self.bands.iter().enumerate()
+        if let Some(bi) = self
+            .bands
+            .iter()
+            .enumerate()
             .filter(|(_, b)| b.live == 0 && b.h >= h)
             .min_by_key(|(_, b)| b.h)
             .map(|(i, _)| i)
@@ -78,12 +81,7 @@ impl Shelves {
                 self.bands[bi].free.push((w, IMAGE_ATLAS_SIZE));
             }
             if rem > 0 {
-                self.bands.insert(bi + 1, Band {
-                    y: y + h,
-                    h: rem,
-                    free: vec![(0, IMAGE_ATLAS_SIZE)],
-                    live: 0,
-                });
+                self.bands.insert(bi + 1, Band { y: y + h, h: rem, free: vec![(0, IMAGE_ATLAS_SIZE)], live: 0 });
             }
             return Some((0, y));
         }
@@ -110,7 +108,9 @@ impl Shelves {
             self.used_rows = 0;
             return;
         }
-        let Ok(idx) = self.bands.binary_search_by_key(&y, |b| b.y) else { return; };
+        let Ok(idx) = self.bands.binary_search_by_key(&y, |b| b.y) else {
+            return;
+        };
         let band = &mut self.bands[idx];
         band.live = band.live.saturating_sub(1);
         if band.live == 0 {
@@ -146,7 +146,9 @@ impl Shelves {
     }
 
     fn find_active_band(&self, w: u32, h: u32, max_h: u32) -> Option<(usize, usize)> {
-        self.bands.iter().enumerate()
+        self.bands
+            .iter()
+            .enumerate()
             .filter(|(_, b)| b.live > 0 && b.h >= h && b.h <= max_h)
             .filter_map(|(bi, b)| {
                 let fi = b.free.iter().position(|&(a, c)| c - a >= w)?;
@@ -187,8 +189,7 @@ impl PendingData {
             PendingData::StreamFrame(mips) => {
                 let need = (w as usize).checked_mul(h as usize)?.checked_mul(4)?;
                 let mip = mips.get(level)?;
-                (mip.width == w && mip.height == h && mip.pixels.len() == need)
-                    .then_some(mip.pixels.as_slice())
+                (mip.width == w && mip.height == h && mip.pixels.len() == need).then_some(mip.pixels.as_slice())
             }
         }
     }
@@ -231,8 +232,11 @@ pub struct ImagePage {
 
 impl ImagePage {
     fn initial_size(w: u32, h: u32) -> (u32, u32) {
-        if w > IMAGE_ATLAS_SIZE || h > IMAGE_ATLAS_SIZE { (w, h) }
-        else { (IMAGE_ATLAS_SIZE, h.next_power_of_two().max(IMAGE_PAGE_START_ROWS)) }
+        if w > IMAGE_ATLAS_SIZE || h > IMAGE_ATLAS_SIZE {
+            (w, h)
+        } else {
+            (IMAGE_ATLAS_SIZE, h.next_power_of_two().max(IMAGE_PAGE_START_ROWS))
+        }
     }
 
     pub(crate) fn initial_bytes(w: u32, h: u32) -> usize {
@@ -248,11 +252,7 @@ impl ImagePage {
 
     /// Logical RGBA8 footprint of this page's texture in bytes, or 0 when inactive.
     pub fn pixel_bytes(&self) -> usize {
-        if self.active {
-            (self.width as usize).saturating_mul(self.height as usize).saturating_mul(4)
-        } else {
-            0
-        }
+        if self.active { (self.width as usize).saturating_mul(self.height as usize).saturating_mul(4) } else { 0 }
     }
 
     /// CPU heap bytes currently retained in `self.data`.
@@ -296,7 +296,9 @@ impl ImagePage {
     }
 
     pub(crate) fn queue_pending(&mut self, write: PendingWrite) {
-        if let Some(existing) = self.pending.iter_mut().find(|p| p.x == write.x && p.y == write.y && p.w == write.w && p.h == write.h) {
+        if let Some(existing) =
+            self.pending.iter_mut().find(|p| p.x == write.x && p.y == write.y && p.w == write.w && p.h == write.h)
+        {
             *existing = write;
         } else {
             self.pending.push(write);
@@ -321,7 +323,9 @@ impl ImagePage {
     }
 
     pub(crate) fn shrink_to_fit_rows(&mut self) {
-        if !self.active || !self.is_shelf() { return; }
+        if !self.active || !self.is_shelf() {
+            return;
+        }
         let target_h = self.shelves.used_rows().next_power_of_two().clamp(IMAGE_PAGE_START_ROWS, IMAGE_ATLAS_SIZE);
         if target_h < self.height {
             self.height = target_h;
@@ -335,7 +339,9 @@ impl ImagePage {
     }
 
     pub(crate) fn allocate(&mut self, w: u32, h: u32) -> Option<(u32, u32)> {
-        if !self.active { return None; }
+        if !self.active {
+            return None;
+        }
         if !self.is_shelf() {
             return self.shelves.alloc_standalone(self.width, self.height, w, h);
         }

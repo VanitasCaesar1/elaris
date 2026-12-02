@@ -217,7 +217,13 @@ fn keyboard_stepping_page_and_home_end_work_for_stepped_and_continuous() {
 #[test]
 fn accesskit_set_value_increment_and_decrement_update_value() {
     // Continuous slider takes exact SetValue and steps by 1/20th.
-    let mut rt = mount(Harness { value: 0.5, range: 0.0..=100.0, step: 0.0, value_text: Some("50%".into()), ..Default::default() });
+    let mut rt = mount(Harness {
+        value: 0.5,
+        range: 0.0..=100.0,
+        step: 0.0,
+        value_text: Some("50%".into()),
+        ..Default::default()
+    });
     let tree = rt.accessibility_json();
     let node = find_a11y(&tree, "slider").expect("slider a11y node");
     assert_eq!(node["role"], "slider");
@@ -351,10 +357,15 @@ fn edge_ranges_non_finite_values_reduced_motion_and_sizes_stay_safe() {
     rm.pointer_up(r[0] + r[2] - 9.0, r[1] + r[3] * 0.5);
     rm.frame(1.0 / 60.0);
     let k_after = rm.elements().into_iter().find(|e| e.key.as_deref() == Some("knob")).unwrap();
-    assert!(((k_after.rect[0] + k_after.rect[2]) - (r[0] + r[2])).abs() < 1.0, "reduced motion lands at end in one frame");
+    assert!(
+        ((k_after.rect[0] + k_after.rect[2]) - (r[0] + r[2])).abs() < 1.0,
+        "reduced motion lands at end in one frame"
+    );
     assert!(!k_after.moving, "knob position must not animate under reduced motion");
     rm.pointer_leave();
-    for _ in 0..30 { rm.frame(1.0 / 60.0); }
+    for _ in 0..30 {
+        rm.frame(1.0 / 60.0);
+    }
     assert!(!rm.frame(1.0 / 60.0), "settled slider schedules no idle frames");
 
     // ControlSize scales hit height cleanly.

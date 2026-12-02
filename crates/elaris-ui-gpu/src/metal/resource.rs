@@ -13,15 +13,15 @@ use objc2_foundation::NSString;
 #[cfg(debug_assertions)]
 use objc2_metal::MTLResource;
 use objc2_metal::{
-    MTLBuffer, MTLCompareFunction, MTLDevice, MTLPixelFormat, MTLResourceOptions, MTLSamplerAddressMode, MTLSamplerBorderColor,
-    MTLSamplerDescriptor, MTLSamplerMinMagFilter, MTLSamplerMipFilter, MTLSamplerState, MTLStorageMode, MTLTexture, MTLTextureDescriptor,
-    MTLTextureType, MTLTextureUsage,
+    MTLBuffer, MTLCompareFunction, MTLDevice, MTLPixelFormat, MTLResourceOptions, MTLSamplerAddressMode,
+    MTLSamplerBorderColor, MTLSamplerDescriptor, MTLSamplerMinMagFilter, MTLSamplerMipFilter, MTLSamplerState,
+    MTLStorageMode, MTLTexture, MTLTextureDescriptor, MTLTextureType, MTLTextureUsage,
 };
 use wgpu::custom::*;
 
-use crate::lazy_init::{LazyInit, SubresourceRange};
 use super::store::Store;
 use super::{Obj, Owner, Shared, send_sync};
+use crate::lazy_init::{LazyInit, SubresourceRange};
 
 pub(crate) fn pixel_format(format: wgpu::TextureFormat) -> MTLPixelFormat {
     use MTLPixelFormat as M;
@@ -185,11 +185,15 @@ impl Live {
 }
 
 impl Drop for Live {
-    fn drop(&mut self) { self.0.fetch_sub(1, Ordering::Relaxed); }
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
 }
 
 impl Drop for BufferRaw {
-    fn drop(&mut self) { self.live.fetch_sub(1, Ordering::Relaxed); }
+    fn drop(&mut self) {
+        self.live.fetch_sub(1, Ordering::Relaxed);
+    }
 }
 
 impl BufferRaw {
@@ -201,9 +205,14 @@ impl BufferRaw {
 
     /// A shared buffer of `size` zeroed bytes.
     pub(super) fn new(shared: &Shared, size: u64, label: Option<&str>) -> Self {
-        let raw = shared.device.newBufferWithLength_options(size.max(4) as usize, MTLResourceOptions::StorageModeShared).expect("a Metal buffer");
+        let raw = shared
+            .device
+            .newBufferWithLength_options(size.max(4) as usize, MTLResourceOptions::StorageModeShared)
+            .expect("a Metal buffer");
         #[cfg(debug_assertions)]
-        if let Some(label) = label { raw.setLabel(Some(&NSString::from_str(label))); }
+        if let Some(label) = label {
+            raw.setLabel(Some(&NSString::from_str(label)));
+        }
         #[cfg(not(debug_assertions))]
         let _ = label;
         Self::from(shared, raw, size)
@@ -213,10 +222,17 @@ impl BufferRaw {
     pub(super) fn with_bytes(shared: &Shared, data: &[u8], label: Option<&str>) -> Self {
         // SAFETY: `data` is valid for its length, which is nonzero.
         let raw = unsafe {
-            shared.device.newBufferWithBytes_length_options(NonNull::from(data).cast(), data.len(), MTLResourceOptions::StorageModeShared)
-        }.expect("a Metal buffer");
+            shared.device.newBufferWithBytes_length_options(
+                NonNull::from(data).cast(),
+                data.len(),
+                MTLResourceOptions::StorageModeShared,
+            )
+        }
+        .expect("a Metal buffer");
         #[cfg(debug_assertions)]
-        if let Some(label) = label { raw.setLabel(Some(&NSString::from_str(label))); }
+        if let Some(label) = label {
+            raw.setLabel(Some(&NSString::from_str(label)));
+        }
         #[cfg(not(debug_assertions))]
         let _ = label;
         Self::from(shared, raw, data.len() as u64)
@@ -231,17 +247,24 @@ impl BufferRaw {
     pub(super) fn write(&self, offset: u64, data: &[u8]) {
         assert!(self.fits(offset, data.len()), "a write past the end of a buffer");
         // SAFETY: in bounds, checked above, of storage that lives as long as `raw`.
-        unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), self.contents.as_ptr().add(offset as usize), data.len()) };
+        unsafe {
+            std::ptr::copy_nonoverlapping(data.as_ptr(), self.contents.as_ptr().add(offset as usize), data.len())
+        };
     }
 
     /// Copies `range` of `other`, a buffer of the same size, into the same range here.
     pub(super) fn copy_from(&self, other: &BufferRaw, range: Range<u64>) {
-        if range.is_empty() { return }
+        if range.is_empty() {
+            return;
+        }
         assert!(range.end <= self.size && range.end <= other.size, "a copy past the end of a buffer");
         // SAFETY: in bounds of both, checked above; distinct allocations.
         unsafe {
-            std::ptr::copy_nonoverlapping(other.contents.as_ptr().add(range.start as usize), self.contents.as_ptr().add(range.start as usize),
-                (range.end - range.start) as usize)
+            std::ptr::copy_nonoverlapping(
+                other.contents.as_ptr().add(range.start as usize),
+                self.contents.as_ptr().add(range.start as usize),
+                (range.end - range.start) as usize,
+            )
         };
     }
 
@@ -259,14 +282,19 @@ impl MetalBuffer {
     }
 
     /// The storage commands recorded now read.
-    pub(super) fn raw(&self) -> Arc<BufferRaw> { self.store.current() }
+    pub(super) fn raw(&self) -> Arc<BufferRaw> {
+        self.store.current()
+    }
 }
 
 impl BufferInterface for MetalBuffer {
     fn map_async(&self, _: wgpu::MapMode, _: Range<wgpu::BufferAddress>, callback: BufferMapCallback) {
         self.shared.map_after_work(callback);
     }
-    fn get_mapped_range(&self, range: Range<wgpu::BufferAddress>) -> Result<DispatchBufferMappedRange, wgpu::MapRangeError> {
+    fn get_mapped_range(
+        &self,
+        range: Range<wgpu::BufferAddress>,
+    ) -> Result<DispatchBufferMappedRange, wgpu::MapRangeError> {
         Ok(DispatchBufferMappedRange::custom(self.store.current().range(range)))
     }
     fn unmap(&self) {}
@@ -274,7 +302,9 @@ impl BufferInterface for MetalBuffer {
 }
 
 impl BufferMappedRangeInterface for MappedRange {
-    fn len(&self) -> usize { self.len }
+    fn len(&self) -> usize {
+        self.len
+    }
     unsafe fn read_slice(&self) -> &[u8] {
         // SAFETY: `self.at..self.at + self.len` was bounds-checked in `BufferRaw::range` against
         // the storage `_raw` keeps alive, and the caller guarantees no concurrent writes.
@@ -320,20 +350,39 @@ fn descriptor_texture_type(dimension: wgpu::TextureDimension, layers: u32, sampl
 impl TextureRaw {
     /// A drawable's texture, which a surface hands out for one frame.
     pub(super) fn drawable(raw: Obj<dyn MTLTexture>, format: wgpu::TextureFormat) -> Self {
-        TextureRaw { raw, format, dimension: wgpu::TextureDimension::D2, raw_type: MTLTextureType::Type2D, sample_count: 1,
-            layers: 1, mips: 1, drawable: true, shared_storage: false, uses: None, lazy_init: None, owner: None, live: None }
+        TextureRaw {
+            raw,
+            format,
+            dimension: wgpu::TextureDimension::D2,
+            raw_type: MTLTextureType::Type2D,
+            sample_count: 1,
+            layers: 1,
+            mips: 1,
+            drawable: true,
+            shared_storage: false,
+            uses: None,
+            lazy_init: None,
+            owner: None,
+            live: None,
+        }
     }
 
-    pub(super) fn is_shared(&self) -> bool { self.shared_storage }
+    pub(super) fn is_shared(&self) -> bool {
+        self.shared_storage
+    }
 
-    pub(super) fn is_lazy(&self) -> bool { self.lazy_init.is_some() }
+    pub(super) fn is_lazy(&self) -> bool {
+        self.lazy_init.is_some()
+    }
 
     /// Whether this texture uses shared storage with CPU writes and has no active encoder or
     /// in-flight GPU reference; reaps completed command buffers once if needed, running no
     /// callbacks (the writer asking may hold a lock one takes).
     pub(super) fn is_idle(&self, shared: &Shared) -> bool {
         let Some(uses) = &self.uses else { return false };
-        if uses.load(Ordering::Acquire) == 0 { return true }
+        if uses.load(Ordering::Acquire) == 0 {
+            return true;
+        }
         shared.reap();
         uses.load(Ordering::Acquire) == 0
     }
@@ -361,11 +410,26 @@ impl MetalTexture {
         }
         let layers = if desc.dimension == wgpu::TextureDimension::D3 { 1 } else { desc.size.depth_or_array_layers };
         let raw_type = descriptor_texture_type(desc.dimension, layers, sample_count);
-        let (mtl, is_shared) = device_texture(&shared.device, shared.shared_textures(), desc, layers, raw_type, sample_count);
-        let uses = (is_shared && desc.usage.contains(wgpu::TextureUsages::COPY_DST)).then(|| Arc::new(AtomicUsize::new(0)));
+        let (mtl, is_shared) =
+            device_texture(&shared.device, shared.shared_textures(), desc, layers, raw_type, sample_count);
+        let uses =
+            (is_shared && desc.usage.contains(wgpu::TextureUsages::COPY_DST)).then(|| Arc::new(AtomicUsize::new(0)));
         let lazy_init = lazy_clear_texture(desc, is_shared).then(|| LazyInit::new(desc.mip_level_count, layers));
-        let raw = TextureRaw { raw: mtl, format: desc.format, dimension: desc.dimension, raw_type, sample_count, layers,
-            mips: desc.mip_level_count, drawable: false, shared_storage: is_shared, uses, lazy_init, owner: None, live: Some(live) };
+        let raw = TextureRaw {
+            raw: mtl,
+            format: desc.format,
+            dimension: desc.dimension,
+            raw_type,
+            sample_count,
+            layers,
+            mips: desc.mip_level_count,
+            drawable: false,
+            shared_storage: is_shared,
+            uses,
+            lazy_init,
+            owner: None,
+            live: Some(live),
+        };
         MetalTexture { raw: Arc::new(raw), shared: Some(shared.clone()) }
     }
 
@@ -375,9 +439,21 @@ impl MetalTexture {
         let layers = if desc.dimension == wgpu::TextureDimension::D3 { 1 } else { desc.size.depth_or_array_layers };
         let raw_type = descriptor_texture_type(desc.dimension, layers, sample_count);
         // At least one of each, as Metal's textures have: views count down from these.
-        let raw = TextureRaw { raw, format: desc.format, dimension: desc.dimension, raw_type, sample_count,
-            layers: desc.size.depth_or_array_layers.max(1), mips: desc.mip_level_count.max(1), drawable: false, shared_storage: false,
-            uses: None, lazy_init: None, owner: Some(owner), live: None };
+        let raw = TextureRaw {
+            raw,
+            format: desc.format,
+            dimension: desc.dimension,
+            raw_type,
+            sample_count,
+            layers: desc.size.depth_or_array_layers.max(1),
+            mips: desc.mip_level_count.max(1),
+            drawable: false,
+            shared_storage: false,
+            uses: None,
+            lazy_init: None,
+            owner: Some(owner),
+            live: None,
+        };
         MetalTexture { raw: Arc::new(raw), shared: None }
     }
 }
@@ -417,9 +493,15 @@ fn device_texture(
         }
     }
     let mut usage = MTLTextureUsage::Unknown;
-    if desc.usage.intersects(U::TEXTURE_BINDING | U::STORAGE_BINDING) { usage |= MTLTextureUsage::ShaderRead; }
-    if desc.usage.contains(U::STORAGE_BINDING) { usage |= MTLTextureUsage::ShaderWrite; }
-    if desc.usage.contains(U::RENDER_ATTACHMENT) { usage |= MTLTextureUsage::RenderTarget; }
+    if desc.usage.intersects(U::TEXTURE_BINDING | U::STORAGE_BINDING) {
+        usage |= MTLTextureUsage::ShaderRead;
+    }
+    if desc.usage.contains(U::STORAGE_BINDING) {
+        usage |= MTLTextureUsage::ShaderWrite;
+    }
+    if desc.usage.contains(U::RENDER_ATTACHMENT) {
+        usage |= MTLTextureUsage::RenderTarget;
+    }
     if desc.view_formats.iter().any(|f| *f != desc.format) || desc.format.is_combined_depth_stencil_format() {
         usage |= MTLTextureUsage::PixelFormatView;
     }
@@ -428,7 +510,9 @@ fn device_texture(
     d.setStorageMode(if shared { MTLStorageMode::Shared } else { MTLStorageMode::Private });
     let raw = device.newTextureWithDescriptor(&d).expect("a Metal texture");
     #[cfg(debug_assertions)]
-    if let Some(label) = desc.label { raw.setLabel(Some(&NSString::from_str(label))); }
+    if let Some(label) = desc.label {
+        raw.setLabel(Some(&NSString::from_str(label)));
+    }
     (raw, shared)
 }
 
@@ -441,16 +525,22 @@ impl TextureInterface for MetalTexture {
         let layers = desc.array_layer_count.unwrap_or_else(|| t.layers.saturating_sub(desc.base_array_layer)).max(1);
         let raw_format = view_pixel_format(t.format, desc.format, desc.aspect);
         let raw_type = texture_type(dimension, t.sample_count);
-        let whole = raw_format == pixel_format(t.format) && raw_type == t.raw_type && desc.base_mip_level == 0 && mips == t.mips
-            && desc.base_array_layer == 0 && layers == t.layers;
+        let whole = raw_format == pixel_format(t.format)
+            && raw_type == t.raw_type
+            && desc.base_mip_level == 0
+            && mips == t.mips
+            && desc.base_array_layer == 0
+            && layers == t.layers;
         let raw = if whole {
             t.raw.clone()
         } else {
             let levels = NSRange::new(desc.base_mip_level as usize, mips as usize);
             let slices = NSRange::new(desc.base_array_layer as usize, layers as usize);
             // SAFETY: the ranges are within the texture, as wgpu's validation would require.
-            let view = unsafe { t.raw.newTextureViewWithPixelFormat_textureType_levels_slices(raw_format, raw_type, levels, slices) }
-                .expect("a Metal texture view");
+            let view = unsafe {
+                t.raw.newTextureViewWithPixelFormat_textureType_levels_slices(raw_format, raw_type, levels, slices)
+            }
+            .expect("a Metal texture view");
             #[cfg(debug_assertions)]
             if let Some(label) = desc.label {
                 view.setLabel(Some(&NSString::from_str(label)));
@@ -461,9 +551,18 @@ impl TextureInterface for MetalTexture {
         };
         let texture = t.is_lazy().then(|| self.raw.clone());
         let range = SubresourceRange { base_mip: desc.base_mip_level, mips, base_layer: desc.base_array_layer, layers };
-        DispatchTextureView::custom(MetalView { raw: Arc::new(ViewRaw {
-            raw, format, aspect: desc.aspect, drawable: t.drawable, uses: t.uses.clone(), texture, range, owner: t.owner.clone(),
-        }) })
+        DispatchTextureView::custom(MetalView {
+            raw: Arc::new(ViewRaw {
+                raw,
+                format,
+                aspect: desc.aspect,
+                drawable: t.drawable,
+                uses: t.uses.clone(),
+                texture,
+                range,
+                owner: t.owner.clone(),
+            }),
+        })
     }
     fn destroy(&self) {}
 }
@@ -515,14 +614,18 @@ impl MetalSampler {
         d.setLodMinClamp(desc.lod_min_clamp);
         d.setLodMaxClamp(desc.lod_max_clamp);
         d.setMaxAnisotropy(usize::from(desc.anisotropy_clamp.max(1)));
-        if let Some(function) = desc.compare { d.setCompareFunction(compare(function)); }
+        if let Some(function) = desc.compare {
+            d.setCompareFunction(compare(function));
+        }
         d.setBorderColor(match desc.border_color {
             Some(wgpu::SamplerBorderColor::OpaqueBlack) => MTLSamplerBorderColor::OpaqueBlack,
             Some(wgpu::SamplerBorderColor::OpaqueWhite) => MTLSamplerBorderColor::OpaqueWhite,
             _ => MTLSamplerBorderColor::TransparentBlack,
         });
         #[cfg(debug_assertions)]
-        if let Some(label) = desc.label { d.setLabel(Some(&NSString::from_str(label))); }
+        if let Some(label) = desc.label {
+            d.setLabel(Some(&NSString::from_str(label)));
+        }
         MetalSampler { raw: Arc::new(SamplerRaw(device.newSamplerStateWithDescriptor(&d).expect("a Metal sampler"))) }
     }
 }

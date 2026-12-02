@@ -1,13 +1,14 @@
 //! A delayed entrance (`Scene::insert_delayed`) holds the whole insertion effect, then plays
 //! every part of it on one presence progress.
-use elaris_ui_motion::prelude::*;
 use elaris_ui_motion::Phase;
+use elaris_ui_motion::prelude::*;
 
 const HZ: f64 = 120.0;
 const RISE: f32 = 12.0;
 
 fn spec() -> NodeSpec {
-    NodeSpec::new(Rect::new(0.0, 0.0, 100.0, 40.0)).transition(Transition::offset(0.0, RISE).combined(Transition::opacity()))
+    NodeSpec::new(Rect::new(0.0, 0.0, 100.0, 40.0))
+        .transition(Transition::offset(0.0, RISE).combined(Transition::opacity()))
 }
 
 fn scene() -> Scene {

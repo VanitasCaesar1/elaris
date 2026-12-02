@@ -18,7 +18,9 @@ pub fn prev_char(s: &str, i: usize) -> usize {
 pub(crate) fn prev_backspace(s: &str, i: usize) -> usize {
     let start = prev_char(s, i);
     let cluster = &s[start..i];
-    let emoji = cluster.chars().any(|c| matches!(c as u32, 0xFE0F | 0x20E3 | 0x1F3FB..=0x1F3FF | 0x1F1E6..=0x1F1FF | 0xE0020..=0xE007F))
+    let emoji = cluster
+        .chars()
+        .any(|c| matches!(c as u32, 0xFE0F | 0x20E3 | 0x1F3FB..=0x1F3FF | 0x1F1E6..=0x1F1FF | 0xE0020..=0xE007F))
         || (cluster.contains('\u{200D}') && cluster.chars().any(elaris_ui_text::is_pictographic));
     if cluster == "\r\n" || emoji {
         return start;
@@ -67,7 +69,9 @@ impl TextEdit {
         } else {
             let mut chars = s.chars().peekable();
             while let Some(c) = chars.next() {
-                if c == '\r' && chars.peek() == Some(&'\n') { continue; }
+                if c == '\r' && chars.peek() == Some(&'\n') {
+                    continue;
+                }
                 out.push(c);
             }
         }
@@ -113,24 +117,18 @@ impl TextEdit {
         let line_b_range = self.line_range(line_b);
 
         // Determine the surviving block for `line_a` when `a..b` merges `line_a..=line_b`.
-        let merged_block = if line_a < line_b
-            && line_a_range.is_empty()
-            && a == line_a_range.start
-            && b == line_b_range.start
-        {
-            self.blocks.get(line_b).copied().unwrap_or(Block::Paragraph)
-        } else {
-            self.blocks.get(line_a).copied().unwrap_or(Block::Paragraph)
-        };
-        let merged_soft = if line_a < line_b
-            && line_a_range.is_empty()
-            && a == line_a_range.start
-            && b == line_b_range.start
-        {
-            self.soft_breaks.binary_search(&(line_b as u32)).is_ok() && line_a > 0
-        } else {
-            self.soft_breaks.binary_search(&(line_a as u32)).is_ok()
-        };
+        let merged_block =
+            if line_a < line_b && line_a_range.is_empty() && a == line_a_range.start && b == line_b_range.start {
+                self.blocks.get(line_b).copied().unwrap_or(Block::Paragraph)
+            } else {
+                self.blocks.get(line_a).copied().unwrap_or(Block::Paragraph)
+            };
+        let merged_soft =
+            if line_a < line_b && line_a_range.is_empty() && a == line_a_range.start && b == line_b_range.start {
+                self.soft_breaks.binary_search(&(line_b as u32)).is_ok() && line_a > 0
+            } else {
+                self.soft_breaks.binary_search(&(line_a as u32)).is_ok()
+            };
 
         let removed_lines = line_b - line_a;
         let added_lines = count_newlines(s.as_bytes());
@@ -190,18 +188,10 @@ impl TextEdit {
             } else {
                 // `m` overlaps `a..b` (or touches inside it).
                 if m.start < a {
-                    updated_marks.push(MarkRange {
-                        start: m.start,
-                        end: a,
-                        mark: m.mark.clone(),
-                    });
+                    updated_marks.push(MarkRange { start: m.start, end: a, mark: m.mark.clone() });
                 }
                 if m.end > b {
-                    updated_marks.push(MarkRange {
-                        start: a + ins_len,
-                        end: m.end - del_len + ins_len,
-                        mark: m.mark,
-                    });
+                    updated_marks.push(MarkRange { start: a + ins_len, end: m.end - del_len + ins_len, mark: m.mark });
                 }
             }
         }
@@ -215,11 +205,7 @@ impl TextEdit {
                         continue;
                     }
                 }
-                updated_marks.push(MarkRange {
-                    start: a,
-                    end: a + ins_len,
-                    mark: im.clone(),
-                });
+                updated_marks.push(MarkRange { start: a, end: a + ins_len, mark: im.clone() });
             }
         }
         self.marks = updated_marks;
@@ -240,11 +226,7 @@ impl TextEdit {
             if matches!(self.blocks.get(line_idx), Some(Block::Code | Block::Rule)) {
                 Vec::new()
             } else {
-                self.marks
-                    .iter()
-                    .filter(|m| m.start <= a && a < m.end)
-                    .map(|m| m.mark.clone())
-                    .collect()
+                self.marks.iter().filter(|m| m.start <= a && a < m.end).map(|m| m.mark.clone()).collect()
             }
         } else {
             self.inherited_marks_at(a)
@@ -318,7 +300,9 @@ impl TextEdit {
         self.sync_invariants();
         // Backspace or Delete next to a pill, or a selection into one, takes it whole.
         let (a, b) = self.cover_pills(a, b);
-        if kind == EditKind::Other { self.break_history_group(); }
+        if kind == EditKind::Other {
+            self.break_history_group();
+        }
         if &self.text[a..b] == s
             && self.typing == Typing::Inherited
             && !self.marks.iter().any(|m| m.mark.is_pill() && m.start < b && a < m.end)

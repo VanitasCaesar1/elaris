@@ -35,9 +35,15 @@ impl Image {
 
     /// The shared static pixel handle, ready to pass to `El::pixels` after decoding. While
     /// any clone of it lives (an element drawing it), the cache hands back this image.
-    pub(crate) fn state(&self) -> &Arc<State> { &self.0 }
-    pub fn pixels(&self) -> &Pixels { &self.1 }
-    pub fn id(&self) -> ImageId { self.0.id }
+    pub(crate) fn state(&self) -> &Arc<State> {
+        &self.0
+    }
+    pub fn pixels(&self) -> &Pixels {
+        &self.1
+    }
+    pub fn id(&self) -> ImageId {
+        self.0.id
+    }
     pub fn size(&self) -> Option<[u32; 2]> {
         let mip = self.decoded()?.ok()?.mips.first()?;
         Some([mip.width, mip.height])
@@ -102,8 +108,12 @@ impl Image {
     pub fn is_animated(&self) -> bool {
         self.decoded().and_then(Result::ok).is_some_and(|d| d.motion.is_some())
     }
-    pub fn is_ready(&self) -> bool { self.0.decoded.get().is_some() }
-    pub fn error(&self) -> Option<&ImageError> { self.0.decoded.get()?.as_ref().err().map(|f| &f.error) }
+    pub fn is_ready(&self) -> bool {
+        self.0.decoded.get().is_some()
+    }
+    pub fn error(&self) -> Option<&ImageError> {
+        self.0.decoded.get()?.as_ref().err().map(|f| &f.error)
+    }
     /// Returns `true` when this image finished resolving and failed specifically because the
     /// requested icon or file was not found (as opposed to still pending, decoded, or failing
     /// due to a corrupt file or decode error).
@@ -135,7 +145,12 @@ impl Image {
             Some(decoded) => decoded,
             None => {
                 static NOT_READY: std::sync::OnceLock<ImageError> = std::sync::OnceLock::new();
-                return Err(NOT_READY.get_or_init(|| ImageError("Image::wait cannot block on web before decode finishes; use is_ready and the cache waker".into())));
+                return Err(NOT_READY.get_or_init(|| {
+                    ImageError(
+                        "Image::wait cannot block on web before decode finishes; use is_ready and the cache waker"
+                            .into(),
+                    )
+                }));
             }
         };
         #[cfg(not(target_arch = "wasm32"))]
@@ -196,17 +211,28 @@ impl Input {
             return None;
         }
         match self {
-            Input::Encoded(bytes) => decode_with_limits_alive(bytes, ImageLimits::new(), alive).map(|r| r.map_err(DecodeFailure::from)),
-            Input::EncodedLimited(bytes, limits) => decode_with_limits_alive(bytes, limits, alive).map(|r| r.map_err(DecodeFailure::from)),
-            Input::EncodedScaled(bytes, max_px) => decode_scaled_with_limits_alive(bytes, max_px, ImageLimits::new(), alive).map(|r| r.map_err(DecodeFailure::from)),
-            Input::EncodedScaledLimited(bytes, max_px, limits) => decode_scaled_with_limits_alive(bytes, max_px, limits, alive).map(|r| r.map_err(DecodeFailure::from)),
+            Input::Encoded(bytes) => {
+                decode_with_limits_alive(bytes, ImageLimits::new(), alive).map(|r| r.map_err(DecodeFailure::from))
+            }
+            Input::EncodedLimited(bytes, limits) => {
+                decode_with_limits_alive(bytes, limits, alive).map(|r| r.map_err(DecodeFailure::from))
+            }
+            Input::EncodedScaled(bytes, max_px) => {
+                decode_scaled_with_limits_alive(bytes, max_px, ImageLimits::new(), alive)
+                    .map(|r| r.map_err(DecodeFailure::from))
+            }
+            Input::EncodedScaledLimited(bytes, max_px, limits) => {
+                decode_scaled_with_limits_alive(bytes, max_px, limits, alive).map(|r| r.map_err(DecodeFailure::from))
+            }
             Input::Rgba(w, h, bytes) => Some(mip_chain(w, h, &bytes).map_err(DecodeFailure::from)),
             Input::Svg(bytes, px) => {
                 let (w, h, intrinsic, rgba) = match svg_rgba_with_size(&bytes, px) {
                     Ok(v) => v,
                     Err(e) => return Some(Err(DecodeFailure::from(e))),
                 };
-                if !alive() { return None; }
+                if !alive() {
+                    return None;
+                }
                 Some(mip_chain_with_intrinsic(w, h, &rgba, Some(intrinsic)).map_err(DecodeFailure::from))
             }
             #[cfg(not(target_arch = "wasm32"))]
@@ -220,16 +246,21 @@ impl Input {
                     Ok(b) => b,
                     Err(e) => return Some(Err(e)),
                 };
-                if !alive() { return None; }
+                if !alive() {
+                    return None;
+                }
                 if has_svg_extension(&path) || is_svg(&bytes) {
                     let (w, h, intrinsic, rgba) = match svg_rgba_with_size(&bytes, px) {
                         Ok(v) => v,
                         Err(e) => return Some(Err(DecodeFailure::from(e))),
                     };
-                    if !alive() { return None; }
+                    if !alive() {
+                        return None;
+                    }
                     Some(mip_chain_with_intrinsic(w, h, &rgba, Some(intrinsic)).map_err(DecodeFailure::from))
                 } else {
-                    decode_with_limits_alive(Arc::from(bytes), ImageLimits::new(), alive).map(|r| r.map_err(DecodeFailure::from))
+                    decode_with_limits_alive(Arc::from(bytes), ImageLimits::new(), alive)
+                        .map(|r| r.map_err(DecodeFailure::from))
                 }
             }
             #[cfg(not(target_arch = "wasm32"))]
@@ -241,7 +272,9 @@ impl Input {
                 Input::File(path, px).decode(alive)
             }
             #[cfg(target_arch = "wasm32")]
-            Input::Icon(..) => Some(Err(DecodeFailure::from(ImageError("filesystem images are unsupported on web".into())))),
+            Input::Icon(..) => {
+                Some(Err(DecodeFailure::from(ImageError("filesystem images are unsupported on web".into()))))
+            }
             // Fetched asynchronously by `ImageCache::request`.
             #[cfg(target_arch = "wasm32")]
             Input::Url(url, _) => Some(Err(DecodeFailure::from(ImageError(format!("{url}: fetched, not decoded"))))),
@@ -252,7 +285,9 @@ impl Input {
                 if release.recv().is_err() {
                     return Some(Err(DecodeFailure::from(ImageError("test gate dropped".into()))));
                 }
-                if !alive() { return None; }
+                if !alive() {
+                    return None;
+                }
                 input.decode(alive)
             }
             #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -265,8 +300,12 @@ impl Input {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn decode_caught(self, alive: &dyn Fn() -> bool) -> Option<Result<Decoded, DecodeFailure>> {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.decode(alive))).unwrap_or_else(|panic| {
-            let why = panic.downcast_ref::<&str>().copied().or_else(|| panic.downcast_ref::<String>().map(String::as_str));
-            Some(Err(DecodeFailure::from(ImageError(format!("image decoder panicked: {}", why.unwrap_or("no message"))))))
+            let why =
+                panic.downcast_ref::<&str>().copied().or_else(|| panic.downcast_ref::<String>().map(String::as_str));
+            Some(Err(DecodeFailure::from(ImageError(format!(
+                "image decoder panicked: {}",
+                why.unwrap_or("no message")
+            )))))
         })
     }
 }

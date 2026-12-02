@@ -169,7 +169,12 @@ mod tests {
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn wgsl_spring_layouts_match_rust() {
-        use wgpu::naga::{TypeInner, front::wgsl, proc::Layouter, valid::{Capabilities, ValidationFlags, Validator}};
+        use wgpu::naga::{
+            TypeInner,
+            front::wgsl,
+            proc::Layouter,
+            valid::{Capabilities, ValidationFlags, Validator},
+        };
 
         // `springs.wgsl` is concatenated after `shader.wgsl`; stub the vertex interface it references.
         const STUB: &str = r#"

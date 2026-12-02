@@ -6,9 +6,7 @@ use std::rc::Rc;
 
 use elaris_ui::{Env, LinkPaint, Runtime, col};
 
-use super::parser::{
-    BREAK_CLOSE, CLOSE, LINK_CLOSE, backward_scan_steps, parse_doc, reset_backward_scan_steps,
-};
+use super::parser::{BREAK_CLOSE, CLOSE, LINK_CLOSE, backward_scan_steps, parse_doc, reset_backward_scan_steps};
 use super::*;
 
 #[test]
@@ -19,11 +17,7 @@ fn backward_code_pad_scan_is_linear_at_100k_and_preserves_nested_cjk_breaks() {
     let (blocks, ..) = parse_doc(&src, true);
     let steps = backward_scan_steps();
     assert_eq!(blocks.len(), 1);
-    assert!(
-        steps <= 4 * n,
-        "backward span scan must stay O(n): got {steps} steps for n={n} (cap {})",
-        4 * n
-    );
+    assert!(steps <= 4 * n, "backward span scan must stay O(n): got {steps} steps for n={n} (cap {})", 4 * n);
 
     // Neighbouring cases: plain and outer-formatted inline code before CJK / em-dash extend the
     // closing `CodePad` with `\u{200b}` (`BREAK_CLOSE`), while inline code inside a link keeps
@@ -31,34 +25,22 @@ fn backward_code_pad_scan_is_linear_at_100k_and_preserves_nested_cjk_breaks() {
     for md in ["`code`漢字", "**`code`**（漢字）", "**`code`**—tail", "*`code`*—tail"] {
         let (b, ..) = parse_doc(md, true);
         let Block::Para(inl) = &b[0] else { panic!("expected para for {md}") };
-        let close_pads: Vec<&str> = inl
-            .spans
-            .iter()
-            .filter(|s| s.2 == Style::CodePad)
-            .map(|s| &inl.text[s.0..s.1])
-            .collect();
+        let close_pads: Vec<&str> =
+            inl.spans.iter().filter(|s| s.2 == Style::CodePad).map(|s| &inl.text[s.0..s.1]).collect();
         assert_eq!(close_pads.len(), 2, "{md}: {close_pads:?}");
         assert_eq!(close_pads[1], BREAK_CLOSE, "{md} must extend closing CodePad to BREAK_CLOSE");
     }
 
     let (plain_ascii, ..) = parse_doc("**`code`** plain", true);
     let Block::Para(inl_ascii) = &plain_ascii[0] else { panic!() };
-    let ascii_pads: Vec<&str> = inl_ascii
-        .spans
-        .iter()
-        .filter(|s| s.2 == Style::CodePad)
-        .map(|s| &inl_ascii.text[s.0..s.1])
-        .collect();
+    let ascii_pads: Vec<&str> =
+        inl_ascii.spans.iter().filter(|s| s.2 == Style::CodePad).map(|s| &inl_ascii.text[s.0..s.1]).collect();
     assert_eq!(ascii_pads[1], CLOSE, "space after code needs no zero-width break");
 
     let (in_link, ..) = parse_doc("[`code`](https://example.com)漢字", true);
     let Block::Para(inl_link) = &in_link[0] else { panic!() };
-    let link_pads: Vec<&str> = inl_link
-        .spans
-        .iter()
-        .filter(|s| s.2 == Style::CodePad)
-        .map(|s| &inl_link.text[s.0..s.1])
-        .collect();
+    let link_pads: Vec<&str> =
+        inl_link.spans.iter().filter(|s| s.2 == Style::CodePad).map(|s| &inl_link.text[s.0..s.1]).collect();
     assert_eq!(link_pads[1], LINK_CLOSE, "code inside a link keeps LINK_CLOSE");
 
     let (before_link, ..) = parse_doc("*outer **`code`**[漢字](https://example.com)*", true);
@@ -93,10 +75,7 @@ fn five_thousand_links_in_one_paragraph_merge_spans_linearly_and_keep_precedence
 
     let (blocks, sources, tasks, ..) = doc_cached(&src);
     let Block::Para(inl) = &blocks[0] else { panic!("expected single paragraph") };
-    let cl: CodeLink = (
-        Rc::new(|code: &str| code.ends_with(".rs").then(|| format!("file:{code}"))),
-        code_link_ink,
-    );
+    let cl: CodeLink = (Rc::new(|code: &str| code.ends_with(".rs").then(|| format!("file:{code}"))), code_link_ink);
     let look: LinkLook = Rc::new(move |url: &str| {
         url.contains("/1").then(|| (Span::new(0, 0).color(custom_link_ink).weight(500.0), LinkPaint::new()))
     });
@@ -195,12 +174,7 @@ fn block_keys_first_offset_wins_and_five_thousand_adversarial_keys_resolve_linea
         |&(src, beta_at, gamma_at), _| {
             col().w(320.0).child(
                 Markdown::new(src)
-                    .block_keys([
-                        (0, ""),
-                        (beta_at, "b0"),
-                        (beta_at, "second-ignored"),
-                        (gamma_at, "b0"),
-                    ])
+                    .block_keys([(0, ""), (beta_at, "b0"), (beta_at, "second-ignored"), (gamma_at, "b0")])
                     .render(&MarkdownStyle::neutral(true))
                     .key("md"),
             )
@@ -219,9 +193,8 @@ fn block_keys_first_offset_wins_and_five_thousand_adversarial_keys_resolve_linea
 
     // 5,000 blocks where the first half are empty fallbacks and the second half claim `b0..b2499`.
     let count = 5_000usize;
-    let keys: Vec<String> = (0..count)
-        .map(|i| if i < count / 2 { String::new() } else { format!("b{}", i - count / 2) })
-        .collect();
+    let keys: Vec<String> =
+        (0..count).map(|i| if i < count / 2 { String::new() } else { format!("b{}", i - count / 2) }).collect();
     let resolved = rendered_keys(count, &keys);
     assert_eq!(resolved.len(), count);
     assert_eq!(resolved[0], format!("b{}", count / 2));
@@ -261,11 +234,5 @@ fn tabbed_non_mono_code_shifts_highlights_without_losing_keys_or_styles() {
         .filter(|e| e.role == "mark")
         .map(|e| (e.key.unwrap_or_default(), e.label.unwrap_or_default()))
         .collect();
-    assert_eq!(
-        marks,
-        vec![
-            ("hl-alpha".to_owned(), "alpha".to_owned()),
-            ("hl-beta".to_owned(), "beta".to_owned()),
-        ]
-    );
+    assert_eq!(marks, vec![("hl-alpha".to_owned(), "alpha".to_owned()), ("hl-beta".to_owned(), "beta".to_owned()),]);
 }

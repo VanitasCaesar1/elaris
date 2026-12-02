@@ -124,7 +124,15 @@ impl Opus {
         let decoder = opuscule::Decoder::new(opuscule::SampleRate::Hz48000, layout);
         // 120 ms, the longest packet.
         let buffer = vec![0.0; 5760 * channels];
-        Ok(Self { decoder, channels, pre_skip, skip: pre_skip, gain: 10f32.powf(gain_db / 20.0), buffer, out: Vec::new() })
+        Ok(Self {
+            decoder,
+            channels,
+            pre_skip,
+            skip: pre_skip,
+            gain: 10f32.powf(gain_db / 20.0),
+            buffer,
+            out: Vec::new(),
+        })
     }
 
     fn decode(&mut self, packet: &[u8]) -> Result<&[i16], String> {
@@ -256,7 +264,9 @@ mod tests {
     /// Each fixture is 0.5 s of a 440 Hz sine.
     #[test]
     fn decodes_ogg_vorbis_ogg_opus_and_webm_opus() {
-        for (name, rate, channels) in [("sine-vorbis.ogg", 22_050, 2), ("sine-opus.ogg", 48_000, 1), ("sine-opus.webm", 48_000, 1)] {
+        for (name, rate, channels) in
+            [("sine-vorbis.ogg", 22_050, 2), ("sine-opus.ogg", 48_000, 1), ("sine-opus.webm", 48_000, 1)]
+        {
             let bytes = fixture(name);
             assert!(sniff(&bytes), "{name}");
             let wav = Wav::decode(bytes).unwrap_or_else(|e| panic!("{name}: {e}"));

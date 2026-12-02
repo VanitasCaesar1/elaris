@@ -80,7 +80,6 @@ impl<T> Tracked<T> {
     pub fn version(this: &Self) -> u64 {
         version(this.id)
     }
-
 }
 
 impl<T> std::ops::Deref for Tracked<T> {
@@ -166,7 +165,10 @@ impl<A, T: FromIterator<A>> FromIterator<A> for Tracked<T> {
 }
 
 /// `for x in &tracked`: iterates the value, recording a read.
-impl<'a, T> IntoIterator for &'a Tracked<T> where &'a T: IntoIterator {
+impl<'a, T> IntoIterator for &'a Tracked<T>
+where
+    &'a T: IntoIterator,
+{
     type Item = <&'a T as IntoIterator>::Item;
     type IntoIter = <&'a T as IntoIterator>::IntoIter;
     fn into_iter(self) -> Self::IntoIter {
@@ -175,7 +177,10 @@ impl<'a, T> IntoIterator for &'a Tracked<T> where &'a T: IntoIterator {
 }
 
 /// `for x in &mut tracked`: iterates the value, counting as a write.
-impl<'a, T> IntoIterator for &'a mut Tracked<T> where &'a mut T: IntoIterator {
+impl<'a, T> IntoIterator for &'a mut Tracked<T>
+where
+    &'a mut T: IntoIterator,
+{
     type Item = <&'a mut T as IntoIterator>::Item;
     type IntoIter = <&'a mut T as IntoIterator>::IntoIter;
     fn into_iter(self) -> Self::IntoIter {
@@ -218,9 +223,7 @@ fn bump(id: u32) {
 /// Cell `id`'s version now.
 #[doc(hidden)]
 pub fn version(id: u32) -> u64 {
-    VERSIONS
-        .try_with(|v| v.borrow().get(id as usize).copied().unwrap_or(0))
-        .unwrap_or(0)
+    VERSIONS.try_with(|v| v.borrow().get(id as usize).copied().unwrap_or(0)).unwrap_or(0)
 }
 
 /// Whether every `(id, version)` pair still matches its cell's current version, checking all
@@ -262,11 +265,7 @@ pub fn resume(recording: u32) {
 #[doc(hidden)]
 pub fn end() -> Vec<(u32, u64)> {
     RECORDING.set(RECORDING.get().saturating_sub(1));
-    let mut ids = READS
-        .try_with(|r| r.borrow_mut().pop())
-        .ok()
-        .flatten()
-        .unwrap_or_default();
+    let mut ids = READS.try_with(|r| r.borrow_mut().pop()).ok().flatten().unwrap_or_default();
     ids.sort_unstable();
     ids.dedup();
     VERSIONS

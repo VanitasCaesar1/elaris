@@ -1,8 +1,8 @@
 use elaris_ui::{Cx, El, Env, Key, KeyEvent, Mods, Runtime, col, el, text};
 
 use super::*;
-use crate::shell::{Reorder, ReorderLanding, SidebarRow};
 use crate::Kit;
+use crate::shell::{Reorder, ReorderLanding, SidebarRow};
 
 #[derive(Clone, Debug, PartialEq)]
 struct Card {
@@ -56,15 +56,9 @@ impl GroupedApp {
 fn grouped_view(s: &GroupedApp, _: &mut Cx<GroupedApp>) -> El {
     let k = Kit::neutral(true);
     let groups = s.groups.iter().map(|g| {
-        SortableGroup::new(&g.id, &g.label)
-            .collapsed(g.collapsed)
-            .items(g.items.iter().map(|c| {
-                SortableItem::new(
-                    &c.id,
-                    &c.label,
-                    el().w_full().h(c.height).child(text(&c.label)),
-                )
-            }))
+        SortableGroup::new(&g.id, &g.label).collapsed(g.collapsed).items(
+            g.items.iter().map(|c| SortableItem::new(&c.id, &c.label, el().w_full().h(c.height).child(text(&c.label)))),
+        )
     });
     let list = SortableList::new("board")
         .label("Task board")
@@ -95,9 +89,7 @@ fn polite_announcements<S: 'static>(rt: &Runtime<S>) -> Vec<String> {
         .nodes
         .into_iter()
         .filter_map(|(_, n)| {
-            (n.live() == Some(elaris_ui::accesskit::Live::Polite))
-                .then(|| n.label().map(str::to_owned))
-                .flatten()
+            (n.live() == Some(elaris_ui::accesskit::Live::Polite)).then(|| n.label().map(str::to_owned)).flatten()
         })
         .collect()
 }
@@ -111,9 +103,11 @@ fn runtime_mixed_height_pointer_reorder_uses_measured_midpoints() {
     fn view(s: &FlatApp, _: &mut Cx<FlatApp>) -> El {
         let k = Kit::neutral(true);
         let list = SortableList::new("mixed")
-            .items(s.items.iter().map(|c| {
-                SortableItem::new(&c.id, &c.label, el().w_full().h(c.height).child(text(&c.label)))
-            }))
+            .items(
+                s.items
+                    .iter()
+                    .map(|c| SortableItem::new(&c.id, &c.label, el().w_full().h(c.height).child(text(&c.label)))),
+            )
             .gap(4.0)
             .state(&s.sortable, |s: &mut FlatApp| &mut s.sortable)
             .on_move(|s: &mut FlatApp, mv| {
@@ -172,11 +166,7 @@ fn runtime_scrolled_two_groups_edge_auto_scroll_and_cross_group_drop() {
                 label: "Backlog".into(),
                 collapsed: false,
                 items: (0..6)
-                    .map(|i| Card {
-                        id: format!("a{i}"),
-                        label: format!("Alpha {i}"),
-                        height: 36.0,
-                    })
+                    .map(|i| Card { id: format!("a{i}"), label: format!("Alpha {i}"), height: 36.0 })
                     .collect(),
             },
             GroupModel {
@@ -189,9 +179,8 @@ fn runtime_scrolled_two_groups_edge_auto_scroll_and_cross_group_drop() {
                 ],
             },
         ],
-        sortable: SortableState::new().auto_scroll(
-            AutoScrollConfig::new().edge_zone(40.0).max_speed(600.0).min_speed(120.0),
-        ),
+        sortable: SortableState::new()
+            .auto_scroll(AutoScrollConfig::new().edge_zone(40.0).max_speed(600.0).min_speed(120.0)),
         moves: Vec::new(),
         keyboard_mode: SortableKeyboardMode::Standard,
         scrollable: true,
@@ -264,12 +253,7 @@ fn runtime_pointer_drop_into_empty_group_and_onto_header() {
                     Card { id: "x2".into(), label: "Item 2".into(), height: 32.0 },
                 ],
             },
-            GroupModel {
-                id: "g2".into(),
-                label: "Empty".into(),
-                collapsed: false,
-                items: vec![],
-            },
+            GroupModel { id: "g2".into(), label: "Empty".into(), collapsed: false, items: vec![] },
         ],
         sortable: SortableState::new(),
         moves: Vec::new(),
@@ -319,12 +303,7 @@ fn runtime_keyboard_lift_move_commit_escape_and_alt_arrows_with_live_aria() {
                     Card { id: "k2".into(), label: "Two".into(), height: 32.0 },
                 ],
             },
-            GroupModel {
-                id: "g2".into(),
-                label: "Second".into(),
-                collapsed: false,
-                items: vec![],
-            },
+            GroupModel { id: "g2".into(), label: "Second".into(), collapsed: false, items: vec![] },
         ],
         sortable: SortableState::new(),
         moves: Vec::new(),
@@ -439,12 +418,7 @@ fn runtime_alt_arrows_only_mode_preserves_space_enter_and_exposes_a11y_actions()
         tree.nodes
             .iter()
             .find(|(_, n)| n.label() == Some(label))
-            .map(|(_, n)| {
-                n.custom_actions()
-                    .iter()
-                    .map(|a| a.description.clone())
-                    .collect()
-            })
+            .map(|(_, n)| n.custom_actions().iter().map(|a| a.description.clone()).collect())
             .unwrap_or_default()
     };
     assert_eq!(actions_of("First"), vec!["Move down"]);
@@ -465,22 +439,20 @@ fn existing_reorder_and_sidebar_row_reorder_remain_compatible() {
     }
     fn view(s: &SidebarApp, _: &mut Cx<SidebarApp>) -> El {
         let k = Kit::neutral(true);
-        col().size(220.0, 200.0).gap(2.0).children(
-            s.items.iter().enumerate().map(|(i, label)| {
-                SidebarRow::new(label.as_str())
-                    .reorder(
-                        &s.reorder,
-                        i,
-                        s.items.len(),
-                        |s: &mut SidebarApp| &mut s.reorder,
-                        |s: &mut SidebarApp, from, to| {
-                            let item = s.items.remove(from);
-                            s.items.insert(to, item);
-                        },
-                    )
-                    .build(&k)
-            }),
-        )
+        col().size(220.0, 200.0).gap(2.0).children(s.items.iter().enumerate().map(|(i, label)| {
+            SidebarRow::new(label.as_str())
+                .reorder(
+                    &s.reorder,
+                    i,
+                    s.items.len(),
+                    |s: &mut SidebarApp| &mut s.reorder,
+                    |s: &mut SidebarApp, from, to| {
+                        let item = s.items.remove(from);
+                        s.items.insert(to, item);
+                    },
+                )
+                .build(&k)
+        }))
     }
 
     let app = SidebarApp {

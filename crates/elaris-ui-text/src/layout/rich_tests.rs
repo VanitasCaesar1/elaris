@@ -40,7 +40,8 @@ fn wrap_anywhere_keeps_word_breaks_and_defaults_match_layout_rich() {
     let default = ts.layout_rich_with(WORDS, &[], style, 2.0, Some(240.0), RichLayoutOptions::default());
     assert!(Rc::ptr_eq(&plain, &default), "default options share the layout_rich cache entry");
     let aligned = ts.layout_aligned(WORDS, &[], style, 2.0, Some(240.0), Alignment::Center);
-    let with = ts.layout_rich_with(WORDS, &[], style, 2.0, Some(240.0), RichLayoutOptions::new().align(Alignment::Center));
+    let with =
+        ts.layout_rich_with(WORDS, &[], style, 2.0, Some(240.0), RichLayoutOptions::new().align(Alignment::Center));
     assert!(Rc::ptr_eq(&aligned, &with), "align matches layout_aligned");
 }
 
@@ -61,9 +62,15 @@ fn reference_mono_tab_widening(
         let (mut sz, mut wt, mut it) = (style.size, style.weight, style.italic);
         for s in spans {
             if (s.start as usize) <= at && at < s.end as usize {
-                if let Some(v) = s.size { sz = v; }
-                if let Some(v) = s.weight { wt = v; }
-                if s.italic { it = true; }
+                if let Some(v) = s.size {
+                    sz = v;
+                }
+                if let Some(v) = s.weight {
+                    wt = v;
+                }
+                if s.italic {
+                    it = true;
+                }
             }
         }
         let probe = TextStyle { family: default_family, size: sz, weight: wt, italic: it, ..style };
@@ -174,7 +181,9 @@ fn layout_rich_scans_spans_linearly_for_routed_and_spacing() {
     assert!((l_raw.height() - l_flat.height()).abs() < 1e-3);
     let line_metrics = |l: &Layout<Ink>| -> Vec<(usize, f32, f32)> {
         l.lines()
-            .flat_map(|line| line.runs().map(|r| (r.text_range().start, r.font_size(), r.advance())).collect::<Vec<_>>())
+            .flat_map(|line| {
+                line.runs().map(|r| (r.text_range().start, r.font_size(), r.advance())).collect::<Vec<_>>()
+            })
             .collect()
     };
     assert_eq!(line_metrics(&l_raw), line_metrics(&l_flat));
@@ -306,7 +315,8 @@ fn layout_cut_rich_preserves_pills_inline_images_and_padded_span_boxes() {
         start: 3,
         end: 8,
         icon: None,
-        icon_anim_rate: None, icon_playback: None,
+        icon_anim_rate: None,
+        icon_playback: None,
         image: None,
         bg: None,
         fg: None,
@@ -325,16 +335,14 @@ fn layout_cut_rich_preserves_pills_inline_images_and_padded_span_boxes() {
         })),
     };
     let pills = [img_pill];
-    let padded = [SpanBoxRun {
-        start: 9,
-        end: 14,
-        style: SpanBox::new().bg(Color::WHITE).pad_x(6.0, 6.0),
-    }];
+    let padded = [SpanBoxRun { start: 9, end: 14, style: SpanBox::new().bg(Color::WHITE).pad_x(6.0, 6.0) }];
     let spec = TextInput { pills: &pills, span_boxes: &padded, ..TextInput::plain(full, &[], style) };
 
     let cut_plain = ts.layout_cut(&spec, cut, &[], scale, None, Alignment::Start, true);
-    let cut_rich = ts.layout_cut_rich(&spec, cut, &[], &pills, &padded, &[], &[], &[], scale, None, Alignment::Start, true);
-    let cut_live = ts.layout_cut_live_rich(&spec, cut, &[], &pills, &padded, &[], &[], &[], scale, None, Alignment::Start);
+    let cut_rich =
+        ts.layout_cut_rich(&spec, cut, &[], &pills, &padded, &[], &[], &[], scale, None, Alignment::Start, true);
+    let cut_live =
+        ts.layout_cut_live_rich(&spec, cut, &[], &pills, &padded, &[], &[], &[], scale, None, Alignment::Start);
 
     // Inline image box is present in both cached and live rich cut layouts at 22pt * 2 = 44px.
     for (name, layout) in [("cached", &cut_rich), ("live", &cut_live)] {
@@ -344,10 +352,8 @@ fn layout_cut_rich_preserves_pills_inline_images_and_padded_span_boxes() {
         assert_eq!(icons[0].0, 0);
         assert!((icons[0].2[0] - 44.0).abs() < 0.5, "{name}: image width {:?} != 44px", icons[0].2);
         // Replaced bytes shape at HIDDEN_SIZE so they draw nothing.
-        let hidden = layout
-            .lines()
-            .flat_map(|l| l.runs())
-            .any(|r| r.text_range() == (3..8) && is_hidden_size(r.font_size()));
+        let hidden =
+            layout.lines().flat_map(|l| l.runs()).any(|r| r.text_range() == (3..8) && is_hidden_size(r.font_size()));
         assert!(hidden, "{name}: replaced bytes 3..8 must shape at HIDDEN_SIZE");
         // Padded SpanBox adds 12pt * 2 = 24px of spacer boxes.
         let span_pad_w: f32 = layout
@@ -365,7 +371,8 @@ fn layout_cut_rich_preserves_pills_inline_images_and_padded_span_boxes() {
     let mut plain_icons = Vec::new();
     bare_icons(&cut_plain, &pills, scale, [0.0, 0.0], &mut plain_icons);
     assert!(plain_icons.is_empty());
-    let cut_no_pad = ts.layout_cut_rich(&spec, cut, &[], &pills, &[], &[], &[], &[], scale, None, Alignment::Start, true);
+    let cut_no_pad =
+        ts.layout_cut_rich(&spec, cut, &[], &pills, &[], &[], &[], &[], scale, None, Alignment::Start, true);
     assert!(
         (cut_rich.full_width() - cut_no_pad.full_width() - 24.0).abs() < 1.0,
         "span box padding must add 24px: rich={} no_pad={}",
@@ -381,14 +388,7 @@ fn byte_order_ltr_ignores_bidi_override_and_reorders_nothing() {
     // U+202E RIGHT-TO-LEFT OVERRIDE reverses "def" under normal UAX #9 bidi.
     let spoof = "abc\u{202E}def";
 
-    let normal = ts.layout_rich_with(
-        spoof,
-        &[],
-        style,
-        1.0,
-        None,
-        RichLayoutOptions::new().direction(Direction::Ltr),
-    );
+    let normal = ts.layout_rich_with(spoof, &[], style, 1.0, None, RichLayoutOptions::new().direction(Direction::Ltr));
     let byte_ord = ts.layout_rich_with(
         spoof,
         &[],
@@ -454,8 +454,18 @@ fn byte_order_ltr_ignores_bidi_override_and_reorders_nothing() {
     // Hit-testing midpoints of 'a', 'd', 'e', 'f' returns exact logical bytes in order.
     for ch in ['a', 'b', 'c', 'd', 'e', 'f'] {
         let b = spoof.find(ch).unwrap();
-        let x0 = crate::cursor_geometry(&parley::Cursor::from_byte_index(&byte_ord, b, parley::Affinity::Downstream), &byte_ord, 1.0).x0 as f32;
-        let x1 = crate::cursor_geometry(&parley::Cursor::from_byte_index(&byte_ord, b + 1, parley::Affinity::Downstream), &byte_ord, 1.0).x0 as f32;
+        let x0 = crate::cursor_geometry(
+            &parley::Cursor::from_byte_index(&byte_ord, b, parley::Affinity::Downstream),
+            &byte_ord,
+            1.0,
+        )
+        .x0 as f32;
+        let x1 = crate::cursor_geometry(
+            &parley::Cursor::from_byte_index(&byte_ord, b + 1, parley::Affinity::Downstream),
+            &byte_ord,
+            1.0,
+        )
+        .x0 as f32;
         assert!(x1 > x0, "char '{ch}' must have positive LTR advance: {x0}..{x1}");
         let hit = crate::cursor_from_point(&byte_ord, x0 + (x1 - x0) * 0.25, 4.0);
         assert_eq!(hit.index(), b, "clicking left quarter of '{ch}' must hit byte {b}");
@@ -468,14 +478,8 @@ fn byte_order_ltr_keeps_mixed_latin_hebrew_and_arabic_in_logical_order() {
     let style = TextStyle::new(14.0, 400.0);
 
     for sample in ["abc שלום def", "abc مرحبا 123", "שלום"] {
-        let normal = ts.layout_rich_with(
-            sample,
-            &[],
-            style,
-            1.0,
-            None,
-            RichLayoutOptions::new().direction(Direction::Auto),
-        );
+        let normal =
+            ts.layout_rich_with(sample, &[], style, 1.0, None, RichLayoutOptions::new().direction(Direction::Auto));
         let byte_ord = ts.layout_rich_with(
             sample,
             &[],
@@ -519,11 +523,7 @@ fn byte_order_ltr_multi_paragraph_layout_preserves_logical_order() {
     let mut ts = TextSystem::default();
     let style = TextStyle::new(14.0, 400.0);
     let content = "line1 \u{202E}abc\nשלום world\nمرحبا 42";
-    let spec = TextInput {
-        by_paragraph: true,
-        dir: TextDir::ByteOrder,
-        ..TextInput::plain(content, &[], style)
-    };
+    let spec = TextInput { by_paragraph: true, dir: TextDir::ByteOrder, ..TextInput::plain(content, &[], style) };
     let laid = ts.layout_text(&spec, true, 1.0, Some(400.0), Alignment::Start, None);
     let flow = laid.view();
     assert_eq!(flow.flow(), Flow::Ltr);

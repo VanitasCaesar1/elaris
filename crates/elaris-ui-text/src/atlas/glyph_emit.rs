@@ -1,7 +1,7 @@
 //! Glyph emission: walking a laid-out paragraph's glyphs into atlas quads.
-use crate::*;
-use crate::raster::synthetic_bold;
 use super::fill::Residency;
+use crate::raster::synthetic_bold;
+use crate::*;
 
 /// Positions a device pixel that the glyphs of a gliding box draw at down the screen
 /// ([`TextSystem::set_glide`]): a glyph has at most this many masks for each x phase.
@@ -13,7 +13,11 @@ pub(super) fn first_line_in_band(layout: &Layout<Ink>, band_start: f32) -> usize
         let mut hi = layout.len();
         while lo < hi {
             let mid = (lo + hi) / 2;
-            if layout.get(mid).is_some_and(|l| l.metrics().block_max_coord < band_start) { lo = mid + 1 } else { hi = mid }
+            if layout.get(mid).is_some_and(|l| l.metrics().block_max_coord < band_start) {
+                lo = mid + 1
+            } else {
+                hi = mid
+            }
         }
     }
     lo
@@ -33,7 +37,9 @@ impl TextSystem {
     #[inline]
     pub(super) fn ink_at(&self, byte: u32, cursor: &mut usize) -> u32 {
         let spans = self.ink_spans.as_slice();
-        if let Some(&(a, b, ink)) = spans.get(*cursor) && byte >= a {
+        if let Some(&(a, b, ink)) = spans.get(*cursor)
+            && byte >= a
+        {
             if byte < b {
                 return ink;
             }
@@ -134,8 +140,11 @@ impl TextSystem {
                     };
                     let ink = if self.ink_spans.is_empty() { 0 } else { self.ink_at(cluster_byte, &mut cursor) };
                     let byte = if bytes { cluster_byte } else { 0 };
-                    let at = if k == 1.0 { [origin[0] + rel + g.x, baseline + g.y] }
-                        else { [origin[0] + (rel + g.x) * k, baseline + g.y * k] };
+                    let at = if k == 1.0 {
+                        [origin[0] + rel + g.x, baseline + g.y]
+                    } else {
+                        [origin[0] + (rel + g.x) * k, baseline + g.y * k]
+                    };
                     self.push_glyph(&face, &coords, g.id, at, k, ink, byte, out);
                     rel += g.advance;
                 }
@@ -204,14 +213,25 @@ impl TextSystem {
         for g in &run.glyphs[glyphs] {
             let face = &run.faces[g.face as usize];
             let baseline = (origin[1] + face.face.baseline * k).round();
-            let pen = if k == 1.0 { [origin[0] + g.x, baseline + g.y] } else { [origin[0] + g.x * k, baseline + g.y * k] };
+            let pen =
+                if k == 1.0 { [origin[0] + g.x, baseline + g.y] } else { [origin[0] + g.x * k, baseline + g.y * k] };
             self.push_glyph(&face.face, &face.coords, g.id, pen, k, ink, at as u32, out);
         }
     }
 
     /// Rasterizes (once) and appends one glyph at device position `at`, `k` times its size.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn push_glyph(&mut self, face: &Face, coords: &[i16], glyph: u32, at: [f32; 2], k: f32, ink: u32, byte: u32, out: &mut Vec<GlyphQuad>) -> Placed {
+    pub(crate) fn push_glyph(
+        &mut self,
+        face: &Face,
+        coords: &[i16],
+        glyph: u32,
+        at: [f32; 2],
+        k: f32,
+        ink: u32,
+        byte: u32,
+        out: &mut Vec<GlyphQuad>,
+    ) -> Placed {
         #[cfg(target_arch = "wasm32")]
         if crate::fonts::platform_face::is(&face.font) {
             if let Some(effect) = self.glyph_effect {
@@ -222,7 +242,9 @@ impl TextSystem {
         if let Some(effect) = self.glyph_effect {
             return self.push_effect_glyph(face, coords, glyph, at, k, ink, byte, effect, out);
         }
-        if self.emit == outline::Emit::Outline && let Some(placed) = self.push_outline(face, coords, glyph, at, k, ink, byte, out) {
+        if self.emit == outline::Emit::Outline
+            && let Some(placed) = self.push_outline(face, coords, glyph, at, k, ink, byte, out)
+        {
             return placed;
         }
         let [gx, gy] = at;
@@ -230,7 +252,11 @@ impl TextSystem {
         let (font, font_size, skew) = (&face.font, face.size * k, face.skew);
         let direct_write = self.direct_write();
         let windfoil = self.smoothing.look().is_some();
-        let radius = if direct_write { 0.0 } else { self.apple.radius(ink, font_size) * if windfoil { outline::TEXT_WEIGHT } else { 1.0 } };
+        let radius = if direct_write {
+            0.0
+        } else {
+            self.apple.radius(ink, font_size) * if windfoil { outline::TEXT_WEIGHT } else { 1.0 }
+        };
         let gamma = self.windows.bucket(ink);
         let ([fx, fy], [subpx, subpy]) = place(at, font_size, self.glide, direct_write || windfoil);
         let key = GlyphKey {
@@ -242,12 +268,18 @@ impl TextSystem {
             subpx,
             subpy,
             dilation: if direct_write { gamma as u32 } else { (radius as f32).to_bits() },
-            apple: if direct_write { DIRECT_WRITE_KEY | (self.smoothing == FontSmoothing::ClearType) as u8 } else { self.smoothing.outline_key().unwrap_or_else(|| self.apple.key()) },
+            apple: if direct_write {
+                DIRECT_WRITE_KEY | (self.smoothing == FontSmoothing::ClearType) as u8
+            } else {
+                self.smoothing.outline_key().unwrap_or_else(|| self.apple.key())
+            },
             skew,
             bold: face.bold,
         };
         let miss = elaris_ui_core::marks::counting() && !self.atlas.map.contains_key(&key);
-        if miss { elaris_ui_core::marks::add("text.glyphs", 1); }
+        if miss {
+            elaris_ui_core::marks::add("text.glyphs", 1);
+        }
         let _raster = elaris_ui_core::marks::Timed::start("text.raster_ns", miss);
         let entry = match self.atlas.map.get(&key) {
             Some(e) => {
@@ -272,7 +304,10 @@ impl TextSystem {
                         Placed::Atlas(a, [subpx, subpy])
                     }
                     Rasterized::Empty => Placed::Empty([subpx, subpy]),
-                    Rasterized::Unplaced => { elaris_ui_core::marks::text_missed(); Placed::Other }
+                    Rasterized::Unplaced => {
+                        elaris_ui_core::marks::text_missed();
+                        Placed::Other
+                    }
                 };
                 // A mask an earlier launch saved: no colour check, outline or fill.
                 if windfoil && let Some(placed) = self.cached_mask(&key, face) {
@@ -291,13 +326,13 @@ impl TextSystem {
                     return Placed::Other;
                 }
                 // COLR v1 / v0 first, then embedded colour bitmaps (`sbix` / `CBDT`).
-                let color_image = if has_colr {
-                    crate::raster::colr::rasterize(&font_ref, glyph, font_size, coords)
-                } else {
-                    None
-                }.or_else(|| {
-                    has_bitmap.then(|| crate::raster::bitmap::rasterize_color(&font_ref, glyph, font_size)).flatten()
-                });
+                let color_image =
+                    if has_colr { crate::raster::colr::rasterize(&font_ref, glyph, font_size, coords) } else { None }
+                        .or_else(|| {
+                            has_bitmap
+                                .then(|| crate::raster::bitmap::rasterize_color(&font_ref, glyph, font_size))
+                                .flatten()
+                        });
                 if let Some((pixels, at)) = color_image {
                     out.push(self.add_color_glyph(color_key, face, pixels, at).quad(gx, gy, glide, ink, byte));
                     return Placed::Other;
@@ -311,10 +346,26 @@ impl TextSystem {
                 }
                 let (phase_x, shift_y) = (subpx as f32 / coretext_match::PHASES, subpy as f32 / GLIDE_PHASES as f32);
                 #[cfg(target_os = "windows")]
-                let placed = (direct_write && !face.bold).then(|| self.windows.rasterize(&mut self.atlas, &windows::Job {
-                    font: &font_ref, blob: &font.data, key: (key.font, key.index, key.coords), coords, glyph: glyph as u16, ppem: font_size,
-                    phase_x, shift_y, skew, lum: gamma, lcd: self.smoothing == FontSmoothing::ClearType,
-                })).flatten();
+                let placed = (direct_write && !face.bold)
+                    .then(|| {
+                        self.windows.rasterize(
+                            &mut self.atlas,
+                            &windows::Job {
+                                font: &font_ref,
+                                blob: &font.data,
+                                key: (key.font, key.index, key.coords),
+                                coords,
+                                glyph: glyph as u16,
+                                ppem: font_size,
+                                phase_x,
+                                shift_y,
+                                skew,
+                                lum: gamma,
+                                lcd: self.smoothing == FontSmoothing::ClearType,
+                            },
+                        )
+                    })
+                    .flatten();
                 #[cfg(not(target_os = "windows"))]
                 let placed = None;
                 let placed = match placed {
@@ -336,10 +387,20 @@ impl TextSystem {
                             _ => Rasterized::Empty,
                         }
                     }
-                    None => self.apple.rasterize(&mut self.atlas, macos::smoothing::Job {
-                        font: &font_ref, key: (key.font, key.index, key.coords), coords, glyph: glyph as u16, ppem: font_size,
-                        phase_x, shift_y, radius, skew,
-                    }),
+                    None => self.apple.rasterize(
+                        &mut self.atlas,
+                        macos::smoothing::Job {
+                            font: &font_ref,
+                            key: (key.font, key.index, key.coords),
+                            coords,
+                            glyph: glyph as u16,
+                            ppem: font_size,
+                            phase_x,
+                            shift_y,
+                            radius,
+                            skew,
+                        },
+                    ),
                 };
                 match placed {
                     Rasterized::Placed(g) => {
@@ -350,7 +411,10 @@ impl TextSystem {
                         self.atlas.map.insert(key, Residency::Blank);
                         None
                     }
-                    Rasterized::Unplaced => { elaris_ui_core::marks::text_missed(); return Placed::Other }
+                    Rasterized::Unplaced => {
+                        elaris_ui_core::marks::text_missed();
+                        return Placed::Other;
+                    }
                 }
             }
         };
@@ -365,7 +429,13 @@ impl TextSystem {
 
     /// Keeps colour glyph `key`'s image, painted now or saved by an earlier launch, and notes its
     /// font so the cross-launch cache can name it by its bytes.
-    fn add_color_glyph(&mut self, key: GlyphKey, face: &Face, pixels: elaris_ui_image::pixels::Pixels, at: zeno::Placement) -> ColorGlyph {
+    fn add_color_glyph(
+        &mut self,
+        key: GlyphKey,
+        face: &Face,
+        pixels: elaris_ui_image::pixels::Pixels,
+        at: zeno::Placement,
+    ) -> ColorGlyph {
         self.note_mask_font(face);
         self.color_bytes = self.color_bytes.saturating_add((at.width as usize) * (at.height as usize) * 4);
         self.color_pixels.push(pixels);
@@ -381,14 +451,34 @@ impl TextSystem {
     /// (emoji). Asked for again each frame, as the glyph cache's phases are CoreGraphics'.
     #[cfg(target_arch = "wasm32")]
     #[allow(clippy::too_many_arguments)]
-    fn push_platform_glyph(&mut self, face: &Face, glyph: u32, at: [f32; 2], k: f32, ink: u32, byte: u32, out: &mut Vec<GlyphQuad>) -> Placed {
+    fn push_platform_glyph(
+        &mut self,
+        face: &Face,
+        glyph: u32,
+        at: [f32; 2],
+        k: f32,
+        ink: u32,
+        byte: u32,
+        out: &mut Vec<GlyphQuad>,
+    ) -> Placed {
         let size = face.size * k;
         let quarters = (at[0] * 4.0).round();
         let fx = (quarters / 4.0).floor();
         let phase = (quarters - fx * 4.0) as u8;
         let fy = at[1].round();
-        let key = GlyphKey { font: face.font.data.id(), index: face.font.index, glyph, size: size.to_bits(), coords: 0,
-            subpx: phase, subpy: 0, dilation: 0, apple: 0, skew: 0, bold: false };
+        let key = GlyphKey {
+            font: face.font.data.id(),
+            index: face.font.index,
+            glyph,
+            size: size.to_bits(),
+            coords: 0,
+            subpx: phase,
+            subpy: 0,
+            dilation: 0,
+            apple: 0,
+            skew: 0,
+            bold: false,
+        };
         if let Some(c) = self.color_glyphs.get_mut(&key) {
             c.used = true;
             out.push(c.quad(fx, fy, self.glide, ink, byte));
@@ -411,7 +501,14 @@ impl TextSystem {
             pixels.set(image.w, image.h, image.data);
             self.color_pixels.push(pixels);
             self.color_placed += 1;
-            let c = ColorGlyph { index: self.color_pixels.len() as u32, used: true, left: image.left, top: image.top, w: image.w, h: image.h };
+            let c = ColorGlyph {
+                index: self.color_pixels.len() as u32,
+                used: true,
+                left: image.left,
+                top: image.top,
+                w: image.w,
+                h: image.h,
+            };
             self.color_glyphs.insert(key, c);
             out.push(c.quad(fx, fy, self.glide, ink, byte));
             return Placed::Other;

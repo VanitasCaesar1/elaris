@@ -73,8 +73,7 @@ impl FamilyAliases {
             .map(|s| s.chars().collect::<String>())
             .filter(|s| !s.trim().is_empty())
             .collect();
-        let include_id1 = !has_typographic
-            || id1_names.iter().any(|name| name.to_lowercase() == canonical_lower);
+        let include_id1 = !has_typographic || id1_names.iter().any(|name| name.to_lowercase() == canonical_lower);
         if include_id1 {
             for name in id1_names {
                 self.insert(&name, canonical, canonical_lower);
@@ -132,10 +131,7 @@ impl FamilyAliases {
         if self.by_lower.is_empty() || collection.family_id(name).is_some() {
             return name;
         }
-        self.by_lower
-            .get(&name.to_lowercase())
-            .map(String::as_str)
-            .unwrap_or(name)
+        self.by_lower.get(&name.to_lowercase()).map(String::as_str).unwrap_or(name)
     }
 
     /// Rewrites any aliased `FontFamilyName::Named` entries in `families` to their canonical name

@@ -6,9 +6,8 @@ use std::sync::{Mutex, MutexGuard};
 use elaris_ui::{Cx, El, Env, Label, Runtime, TextEdit, col, el};
 use elaris_ui_kit::shell::{RowStatus, TabItem, TabItemStatus, TabOrientation, TabWords};
 use elaris_ui_kit::{
-    Combobox, ComboboxEvent, ComboboxOption, ComboboxState, Dialog, ImageZoom, Kit, Loader,
-    Popover, Preview, SidebarRow, Spinner, Stage, StageZoom, TabStrip, TextField, TextInput,
-    Toast, root,
+    Combobox, ComboboxEvent, ComboboxOption, ComboboxState, Dialog, ImageZoom, Kit, Loader, Popover, Preview,
+    SidebarRow, Spinner, Stage, StageZoom, TabStrip, TextField, TextInput, Toast, root,
 };
 
 struct LabelsReset(#[allow(dead_code)] MutexGuard<'static, ()>);
@@ -88,10 +87,7 @@ fn kit_accessible_names_and_tab_words_follow_set_labels_and_respect_overrides() 
         let options = [ComboboxOption::new("m1", "Model 1")];
 
         // Dialog default vs explicit close_label.
-        Dialog::new("dlg-default", "Titel")
-            .open(true)
-            .on_close(|_: &mut S| {})
-            .build(&k, &mut layer);
+        Dialog::new("dlg-default", "Titel").open(true).on_close(|_: &mut S| {}).build(&k, &mut layer);
         Dialog::new("dlg-custom", "Titel")
             .open(true)
             .close_label("Abbrechen")
@@ -119,7 +115,8 @@ fn kit_accessible_names_and_tab_words_follow_set_labels_and_respect_overrides() 
         let toast = Toast::new("t1", "Gespeichert").closable().build(&k);
 
         // Sidebar rows with statuses and close button.
-        let sb_busy = SidebarRow::new("Build").status(RowStatus::Busy).on_close(|_: &mut S, _| {}).build(&k).key("sb-busy");
+        let sb_busy =
+            SidebarRow::new("Build").status(RowStatus::Busy).on_close(|_: &mut S, _| {}).build(&k).key("sb-busy");
         let sb_attn = SidebarRow::new("Review").status(RowStatus::Attention).build(&k).key("sb-attn");
         let sb_unread = SidebarRow::new("Chat").status(RowStatus::Unread).build(&k).key("sb-unread");
 
@@ -133,40 +130,63 @@ fn kit_accessible_names_and_tab_words_follow_set_labels_and_respect_overrides() 
         let load = Loader::new().build(&k).key("load");
 
         // TabStrip default TabWords vs explicit partial override.
-        let tabs_def = TabStrip::new("tabs-def", TabOrientation::Horizontal).tabs(vec![
-            TabItem::new("a", "One").status(Some(TabItemStatus::Busy)),
-            TabItem::new("b", "Two").status(Some(TabItemStatus::Attention)),
-            TabItem::new("c", "Three").status(Some(TabItemStatus::Unread)),
-            TabItem::new("d", "Four").status(Some(TabItemStatus::Failed)),
-        ]).on_close(|_: &mut S, _, _| {}).build(&k);
-        let tabs_cus = TabStrip::new("tabs-cus", TabOrientation::Horizontal).tabs(vec![
-            TabItem::new("x", "Custom").status(Some(TabItemStatus::Busy)),
-        ]).words(TabWords { close: "Tab zu", busy: "Läuft", ..TabWords::default() })
-            .on_close(|_: &mut S, _, _| {}).build(&k);
+        let tabs_def = TabStrip::new("tabs-def", TabOrientation::Horizontal)
+            .tabs(vec![
+                TabItem::new("a", "One").status(Some(TabItemStatus::Busy)),
+                TabItem::new("b", "Two").status(Some(TabItemStatus::Attention)),
+                TabItem::new("c", "Three").status(Some(TabItemStatus::Unread)),
+                TabItem::new("d", "Four").status(Some(TabItemStatus::Failed)),
+            ])
+            .on_close(|_: &mut S, _, _| {})
+            .build(&k);
+        let tabs_cus = TabStrip::new("tabs-cus", TabOrientation::Horizontal)
+            .tabs(vec![TabItem::new("x", "Custom").status(Some(TabItemStatus::Busy))])
+            .words(TabWords { close: "Tab zu", busy: "Läuft", ..TabWords::default() })
+            .on_close(|_: &mut S, _, _| {})
+            .build(&k);
 
         // ImageZoom default vs custom labels + Stage default labels.
         let iz_def = Preview::new(|s: &mut S| &mut s.zoom_default, [100.0, 100.0], el().size(100.0, 100.0))
-            .build(&s.zoom_default, &k, [400.0, 300.0], true).key("iz-def");
+            .build(&s.zoom_default, &k, [400.0, 300.0], true)
+            .key("iz-def");
         let iz_cus = Preview::new(|s: &mut S| &mut s.zoom_custom, [100.0, 100.0], el().size(100.0, 100.0))
             .labels("Kleiner", "Passen", "Größer", "Weg")
-            .build(&s.zoom_custom, &k, [400.0, 300.0], true).key("iz-cus");
+            .build(&s.zoom_custom, &k, [400.0, 300.0], true)
+            .key("iz-cus");
         let stage = Stage::new(|s: &mut S| &mut s.stage, [100.0, 100.0], el().size(100.0, 100.0))
-            .build(&s.stage, &k, [300.0, 200.0]).key("stage");
+            .build(&s.stage, &k, [300.0, 200.0])
+            .key("stage");
 
-        let body = col().w_full().h_full().gap(4.0)
-            .child(pop).child(cb_def).child(cb_cus).child(toast)
-            .child(sb_busy).child(sb_attn).child(sb_unread)
-            .child(ti_clear).child(ti_copy).child(tf_copy)
-            .child(spin).child(load)
-            .child(tabs_def).child(tabs_cus)
-            .child(iz_def).child(iz_cus).child(stage);
+        let body = col()
+            .w_full()
+            .h_full()
+            .gap(4.0)
+            .child(pop)
+            .child(cb_def)
+            .child(cb_cus)
+            .child(toast)
+            .child(sb_busy)
+            .child(sb_attn)
+            .child(sb_unread)
+            .child(ti_clear)
+            .child(ti_copy)
+            .child(tf_copy)
+            .child(spin)
+            .child(load)
+            .child(tabs_def)
+            .child(tabs_cus)
+            .child(iz_def)
+            .child(iz_cus)
+            .child(stage);
         root(body, layer)
     }
 
     let mut rt = Runtime::new(S::default(), view, (800.0, 900.0), Env::new(true, 1.0));
     rt.frame(0.0);
     let els = rt.elements();
-    let by_path = |needle: &str| els.iter().find(|e| e.path.contains(needle)).unwrap_or_else(|| panic!("missing element containing {needle:?}"));
+    let by_path = |needle: &str| {
+        els.iter().find(|e| e.path.contains(needle)).unwrap_or_else(|| panic!("missing element containing {needle:?}"))
+    };
 
     // Dialog close buttons.
     assert_eq!(by_path("dlg-default-dialog/header/close").label.as_deref(), Some("Schließen"));
@@ -194,32 +214,79 @@ fn kit_accessible_names_and_tab_words_follow_set_labels_and_respect_overrides() 
     assert_eq!(by_path("load").label.as_deref(), Some("Wird geladen"));
 
     // Combobox search field (default vs custom).
-    let cb_def_field = els.iter().find(|e| e.path.contains("cb-def-content") && e.label.as_deref() == Some("Modelle durchsuchen"));
+    let cb_def_field =
+        els.iter().find(|e| e.path.contains("cb-def-content") && e.label.as_deref() == Some("Modelle durchsuchen"));
     assert!(cb_def_field.is_some(), "Combobox default search_label should resolve Label::Search(Some(..))");
-    let cb_cus_field = els.iter().find(|e| e.path.contains("cb-cus-content") && e.label.as_deref() == Some("Eigene Suche"));
+    let cb_cus_field =
+        els.iter().find(|e| e.path.contains("cb-cus-content") && e.label.as_deref() == Some("Eigene Suche"));
     assert!(cb_cus_field.is_some(), "Combobox explicit search_label must win");
 
     // TabStrip default TabWords vs explicit overrides.
-    let tab = |strip: &str, key: &str| els.iter().find(|e| e.path.contains(strip) && e.key.as_deref() == Some(key)).unwrap();
+    let tab =
+        |strip: &str, key: &str| els.iter().find(|e| e.path.contains(strip) && e.key.as_deref() == Some(key)).unwrap();
     assert_eq!(tab("tabs-def", "t-a").description.as_deref(), Some("Arbeitet"));
     assert_eq!(tab("tabs-def", "t-b").description.as_deref(), Some("Aufmerksamkeit"));
     assert_eq!(tab("tabs-def", "t-c").description.as_deref(), Some("Ungelesen"));
     assert_eq!(tab("tabs-def", "t-d").description.as_deref(), Some("Fehlgeschlagen"));
-    let tab_close_def = els.iter().find(|e| e.path.contains("tabs-def") && e.path.contains("t-a/") && e.role == "button").unwrap();
+    let tab_close_def =
+        els.iter().find(|e| e.path.contains("tabs-def") && e.path.contains("t-a/") && e.role == "button").unwrap();
     assert_eq!(tab_close_def.label.as_deref(), Some("Tab schließen"));
     assert_eq!(tab("tabs-cus", "t-x").description.as_deref(), Some("Läuft"));
-    let tab_close_cus = els.iter().find(|e| e.path.contains("tabs-cus") && e.path.contains("t-x/") && e.role == "button").unwrap();
+    let tab_close_cus =
+        els.iter().find(|e| e.path.contains("tabs-cus") && e.path.contains("t-x/") && e.role == "button").unwrap();
     assert_eq!(tab_close_cus.label.as_deref(), Some("Tab zu"));
 
     // ImageZoom controls (default vs custom).
     assert_eq!(by_path("iz-def").label.as_deref(), None);
-    assert_eq!(els.iter().find(|e| e.path.contains("iz-def") && e.key.as_deref() == Some("image-preview-zoom-out")).unwrap().label.as_deref(), Some("Verkleinern"));
-    assert_eq!(els.iter().find(|e| e.path.contains("iz-def") && e.key.as_deref() == Some("image-preview-zoom-in")).unwrap().label.as_deref(), Some("Vergrößern"));
-    assert_eq!(els.iter().find(|e| e.path.contains("iz-def") && e.key.as_deref() == Some("image-preview-close")).unwrap().label.as_deref(), Some("Schließen"));
+    assert_eq!(
+        els.iter()
+            .find(|e| e.path.contains("iz-def") && e.key.as_deref() == Some("image-preview-zoom-out"))
+            .unwrap()
+            .label
+            .as_deref(),
+        Some("Verkleinern")
+    );
+    assert_eq!(
+        els.iter()
+            .find(|e| e.path.contains("iz-def") && e.key.as_deref() == Some("image-preview-zoom-in"))
+            .unwrap()
+            .label
+            .as_deref(),
+        Some("Vergrößern")
+    );
+    assert_eq!(
+        els.iter()
+            .find(|e| e.path.contains("iz-def") && e.key.as_deref() == Some("image-preview-close"))
+            .unwrap()
+            .label
+            .as_deref(),
+        Some("Schließen")
+    );
     assert!(els.iter().any(|e| e.path.contains("iz-def") && e.help.as_deref() == Some("Anpassen")));
-    assert_eq!(els.iter().find(|e| e.path.contains("iz-cus") && e.key.as_deref() == Some("image-preview-zoom-out")).unwrap().label.as_deref(), Some("Kleiner"));
-    assert_eq!(els.iter().find(|e| e.path.contains("iz-cus") && e.key.as_deref() == Some("image-preview-zoom-in")).unwrap().label.as_deref(), Some("Größer"));
-    assert_eq!(els.iter().find(|e| e.path.contains("iz-cus") && e.key.as_deref() == Some("image-preview-close")).unwrap().label.as_deref(), Some("Weg"));
+    assert_eq!(
+        els.iter()
+            .find(|e| e.path.contains("iz-cus") && e.key.as_deref() == Some("image-preview-zoom-out"))
+            .unwrap()
+            .label
+            .as_deref(),
+        Some("Kleiner")
+    );
+    assert_eq!(
+        els.iter()
+            .find(|e| e.path.contains("iz-cus") && e.key.as_deref() == Some("image-preview-zoom-in"))
+            .unwrap()
+            .label
+            .as_deref(),
+        Some("Größer")
+    );
+    assert_eq!(
+        els.iter()
+            .find(|e| e.path.contains("iz-cus") && e.key.as_deref() == Some("image-preview-close"))
+            .unwrap()
+            .label
+            .as_deref(),
+        Some("Weg")
+    );
 
     // Stage zoom controls follow Label::ZoomIn / Label::ZoomOut.
     assert!(els.iter().any(|e| e.path.contains("stage") && e.label.as_deref() == Some("Vergrößern")));
@@ -246,7 +313,9 @@ fn drawn_popup_menu_uses_context_menu_and_key_labels() {
     use elaris_ui_kit::Menu;
 
     #[derive(Default)]
-    struct Demo { popup: Option<PopupMenuRequest> }
+    struct Demo {
+        popup: Option<PopupMenuRequest>,
+    }
     fn view(s: &Demo, _: &mut Cx<Demo>) -> El {
         let k = Kit::neutral(true);
         let mut layer = Vec::new();
@@ -254,7 +323,8 @@ fn drawn_popup_menu_uses_context_menu_and_key_labels() {
             let _ = Menu::from_popup_menu("pm", req, |s: &mut Demo, picked, tx: &mut Tx| {
                 s.popup = None;
                 tx.resolve_popup_menu(picked);
-            }).build(&k, &mut layer);
+            })
+            .build(&k, &mut layer);
         }
         root(el().w_full().h_full(), layer)
     }
@@ -263,7 +333,8 @@ fn drawn_popup_menu_uses_context_menu_and_key_labels() {
         .headless_runtime((400.0, 300.0), Env::new(true, 1.0));
     rt.frame(0.0);
     rt.update(|_, tx| {
-        let menu = PopupMenu::new().item(PopupItem::new("save", "Speichern").key_equivalent("ctrl+shift+s".parse().unwrap()));
+        let menu =
+            PopupMenu::new().item(PopupItem::new("save", "Speichern").key_equivalent("ctrl+shift+s".parse().unwrap()));
         tx.popup_menu(menu, (40.0, 40.0), |_: &mut Demo, _, _| {});
     });
     rt.frame(0.0);

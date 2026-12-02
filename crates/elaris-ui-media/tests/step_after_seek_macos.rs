@@ -31,7 +31,13 @@ fn main() {
         let _ = v.surface().pull_video(Clock::Display(elaris_ui_core::time::now()), wake);
     }
 
-    fn wait_until(what: &str, v: &Player, wake: &Arc<elaris_ui_core::live::Wake>, limit: Duration, mut pred: impl FnMut() -> bool) {
+    fn wait_until(
+        what: &str,
+        v: &Player,
+        wake: &Arc<elaris_ui_core::live::Wake>,
+        limit: Duration,
+        mut pred: impl FnMut() -> bool,
+    ) {
         let start = elaris_ui_core::time::now();
         while !pred() {
             assert!(
@@ -190,7 +196,9 @@ fn main() {
             let pushed = pushes.load(Ordering::SeqCst) - before_pushes;
             let got_k = (got_pts / fd).round() as i32;
             let want_k = (want_pts / fd).round() as i32;
-            println!("CFR[{shard}] {label:22} | seek={seek_t:.6} from={from_pts:.2} step={delta:+} -> got={got_pts:.2} (k={got_k}) want={want_pts:.2} (k={want_k}) pushes={pushed}");
+            println!(
+                "CFR[{shard}] {label:22} | seek={seek_t:.6} from={from_pts:.2} step={delta:+} -> got={got_pts:.2} (k={got_k}) want={want_pts:.2} (k={want_k}) pushes={pushed}"
+            );
             if (got_pts - want_pts).abs() >= 1e-3 || pushed != 1 {
                 failures.push(format!("CFR[{shard}] {label}: got={got_pts:.4} want={want_pts:.4} pushes={pushed}"));
             }
@@ -227,9 +235,13 @@ fn main() {
                     }
                     let got = v.presented_time().unwrap();
                     let pushed = pushes.load(Ordering::SeqCst) - before;
-                    println!("CFR[{shard}] step-after-step    | step={delta:+} -> got={got:.2} want={want:.2} pushes={pushed}");
+                    println!(
+                        "CFR[{shard}] step-after-step    | step={delta:+} -> got={got:.2} want={want:.2} pushes={pushed}"
+                    );
                     if (got - want).abs() >= 1e-3 || pushed != 1 {
-                        failures.push(format!("CFR[{shard}] step-after-step ({delta:+}): got={got:.4} want={want:.4} pushes={pushed}"));
+                        failures.push(format!(
+                            "CFR[{shard}] step-after-step ({delta:+}): got={got:.4} want={want:.4} pushes={pushed}"
+                        ));
                     }
                 }
             }
@@ -248,7 +260,10 @@ fn main() {
                     pull(&v, &wake);
                 }
                 let after_override = v.presented_time().unwrap();
-                assert!((after_override - 0.75).abs() < 1e-3, "cancelled snap must not step off 0.75, got {after_override}");
+                assert!(
+                    (after_override - 0.75).abs() < 1e-3,
+                    "cancelled snap must not step off 0.75, got {after_override}"
+                );
             }
         }
         assert!(failures.is_empty(), "CFR[{shard}] step-after-seek failures:\n{}", failures.join("\n"));
@@ -278,7 +293,9 @@ fn main() {
             }
             let got = vfr.presented_time().unwrap();
             let pushed = vfr_pushes.load(Ordering::SeqCst) - before;
-            println!("VFR {label:26} | seek={seek_t:.6} from={from_pts:.3} step={delta:+} -> got={got:.3} want={want_pts:.3} pushes={pushed}");
+            println!(
+                "VFR {label:26} | seek={seek_t:.6} from={from_pts:.3} step={delta:+} -> got={got:.3} want={want_pts:.3} pushes={pushed}"
+            );
             if (got - want_pts).abs() >= 1e-3 || pushed != 1 {
                 failures.push(format!("VFR {label}: got={got:.4} want={want_pts:.4} pushes={pushed}"));
             }

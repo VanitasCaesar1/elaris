@@ -365,9 +365,12 @@ fn steady_overflow_scene_keeps_pages_resident_without_per_frame_copies_and_recla
             let mut moved = 0usize;
             let mut rows_copied = 0usize;
             for (i, img) in imgs.iter().enumerate() {
-                let placed = atlas.place_at_with_copy_hook(img, [w as f32, h as f32], None, |_| {
-                    rows_copied += 1;
-                }).unwrap().0;
+                let placed = atlas
+                    .place_at_with_copy_hook(img, [w as f32, h as f32], None, |_| {
+                        rows_copied += 1;
+                    })
+                    .unwrap()
+                    .0;
                 if placed != prev_placed[i] {
                     moved += 1;
                     prev_placed[i] = placed;
@@ -383,7 +386,10 @@ fn steady_overflow_scene_keeps_pages_resident_without_per_frame_copies_and_recla
             assert_eq!(moved, 0, "{label} frame {frame}: no steady-state overflow slot may move");
             assert_eq!(copies_delta, 0, "{label} frame {frame}: steady-state overflow must not re-copy slots on CPU");
             assert_eq!(bytes_copied, 0, "{label} frame {frame}: steady-state overflow must copy 0 bytes");
-            assert_eq!(dirty_pages, 0, "{label} frame {frame}: steady-state overflow must leave every page.dirty == None");
+            assert_eq!(
+                dirty_pages, 0,
+                "{label} frame {frame}: steady-state overflow must leave every page.dirty == None"
+            );
             atlas.end_frame();
         }
 

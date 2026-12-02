@@ -4,8 +4,8 @@
 //! private `Vec` (zero allocation when single-caret). Overlapping or colliding carets merge
 //! deterministically, keeping the primary caret primary and secondary carets sorted and disjoint.
 
-use parley::Layout;
 use elaris_ui_text::{Ink, TextFlow};
+use parley::Layout;
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::*;
@@ -44,11 +44,7 @@ impl Caret {
 
     /// Ordered byte range `(start, end)` with `start <= end`.
     pub const fn range(self) -> (usize, usize) {
-        if self.anchor <= self.focus {
-            (self.anchor, self.focus)
-        } else {
-            (self.focus, self.anchor)
-        }
+        if self.anchor <= self.focus { (self.anchor, self.focus) } else { (self.focus, self.anchor) }
     }
 
     /// True when `anchor == focus` (no text selected).
@@ -134,11 +130,13 @@ impl TextEdit {
     /// layout queries. Empty in single-caret mode.
     #[doc(hidden)]
     pub fn secondary_carets(&self) -> impl Iterator<Item = (usize, usize, parley::Affinity)> + '_ {
-        self.secondary.iter().map(|c| (
-            Self::clamp_char_boundary(&self.text, c.anchor),
-            Self::clamp_char_boundary(&self.text, c.focus),
-            c.affinity,
-        ))
+        self.secondary.iter().map(|c| {
+            (
+                Self::clamp_char_boundary(&self.text, c.anchor),
+                Self::clamp_char_boundary(&self.text, c.focus),
+                c.affinity,
+            )
+        })
     }
 
     /// Secondary carets as raw `(anchor, focus)` pairs for change detection and undo snapshots.
@@ -275,7 +273,9 @@ impl TextEdit {
                 edge_col = c.column;
             }
         }
-        let target = if let Some(l) = layout && !self.is_masked() {
+        let target = if let Some(l) = layout
+            && !self.is_masked()
+        {
             let disp = self.display_index(edge_focus);
             l.move_line(disp, down, edge_col.goal()).and_then(|(j, x)| {
                 let m = self.model_index(j);
@@ -299,19 +299,13 @@ impl TextEdit {
     fn logical_vertical_step(&self, byte: usize, down: bool) -> Option<usize> {
         let line_idx = self.line_of_byte(byte);
         let line_count = 1 + count_newlines(self.text.as_bytes());
-        let target_line = if down {
-            (line_idx + 1 < line_count).then_some(line_idx + 1)?
-        } else {
-            line_idx.checked_sub(1)?
-        };
+        let target_line =
+            if down { (line_idx + 1 < line_count).then_some(line_idx + 1)? } else { line_idx.checked_sub(1)? };
         let cur_range = self.line_range(line_idx);
         let char_col = self.text[cur_range.start..byte.clamp(cur_range.start, cur_range.end)].chars().count();
         let target_range = self.line_range(target_line);
         let target_slice = &self.text[target_range.clone()];
-        let offset = target_slice
-            .char_indices()
-            .nth(char_col)
-            .map_or(target_slice.len(), |(i, _)| i);
+        let offset = target_slice.char_indices().nth(char_col).map_or(target_slice.len(), |(i, _)| i);
         Some(target_range.start + offset)
     }
 
@@ -346,18 +340,13 @@ impl TextEdit {
         }
         let forward = self.focus >= self.anchor;
         let existing: Vec<(usize, usize)> = self.carets().into_iter().map(Caret::range).collect();
-        let overlaps_existing = |s: usize, e: usize| {
-            existing.iter().any(|&(a, b)| if a == b { s <= a && a <= e } else { s < b && a < e })
-        };
+        let overlaps_existing =
+            |s: usize, e: usize| existing.iter().any(|&(a, b)| if a == b { s <= a && a <= e } else { s < b && a < e });
         let start_from = existing.iter().map(|&(_, b)| b).max().unwrap_or(pb);
         let found = self.text[start_from..]
             .match_indices(needle)
             .map(|(off, _)| (start_from + off, start_from + off + needle.len()))
-            .chain(
-                self.text[..start_from]
-                    .match_indices(needle)
-                    .map(|(off, _)| (off, off + needle.len())),
-            )
+            .chain(self.text[..start_from].match_indices(needle).map(|(off, _)| (off, off + needle.len())))
             .find(|&(s, e)| !overlaps_existing(s, e));
         let Some((s, e)) = found else {
             return false;
@@ -413,13 +402,7 @@ impl TextEdit {
             c.focus = Self::clamp_char_boundary(&self.text, c.focus);
             let (a, f) = self.snap_pair_to_pills(c.anchor, c.focus);
             let (a, f) = self.snap_pair_to_display_transforms(a, f);
-            entries.push(Entry {
-                primary: false,
-                anchor: a,
-                focus: f,
-                column: c.column,
-                affinity: c.affinity,
-            });
+            entries.push(Entry { primary: false, anchor: a, focus: f, column: c.column, affinity: c.affinity });
         }
         entries.sort_by_key(|e| {
             let (s, end) = e.range();
@@ -433,11 +416,7 @@ impl TextEdit {
                 if ranges_overlap((a1, b1), (a2, b2)) {
                     let start = a1.min(a2);
                     let end = b1.max(b2);
-                    let forward = if cur.primary {
-                        cur.focus >= cur.anchor
-                    } else {
-                        prev.focus >= prev.anchor
-                    };
+                    let forward = if cur.primary { cur.focus >= cur.anchor } else { prev.focus >= prev.anchor };
                     if cur.primary {
                         prev.primary = true;
                         prev.column = cur.column;
@@ -500,10 +479,7 @@ impl TextEdit {
         // to its boundaries again after syncing.
         for (_, r, _) in &mut edits {
             let (a, b) = *r;
-            *r = (
-                Self::clamp_char_boundary(&self.text, a.min(b)),
-                Self::clamp_char_boundary(&self.text, b.max(a)),
-            );
+            *r = (Self::clamp_char_boundary(&self.text, a.min(b)), Self::clamp_char_boundary(&self.text, b.max(a)));
             *r = self.cover_pills(r.0, r.1);
         }
         edits.sort_by_key(|&(p, (a, b), _)| (a, b, !p));
@@ -573,11 +549,7 @@ impl TextEdit {
         let carets = self.sorted_caret_ranges();
         let lines: Vec<&str> = s.split('\n').collect();
         let edits = if lines.len() == carets.len() {
-            carets
-                .into_iter()
-                .zip(lines)
-                .map(|((p, r), line)| (p, r, line.to_owned()))
-                .collect()
+            carets.into_iter().zip(lines).map(|((p, r), line)| (p, r, line.to_owned())).collect()
         } else {
             carets.into_iter().map(|(p, r)| (p, r, s.to_owned())).collect()
         };
@@ -611,7 +583,13 @@ impl TextEdit {
             if a >= this.text.len() {
                 return (a, a);
             }
-            let to = if word { this.next_word(a) } else if this.has_display_transforms() { this.display_delete_to(a) } else { next_char(&this.text, a) };
+            let to = if word {
+                this.next_word(a)
+            } else if this.has_display_transforms() {
+                this.display_delete_to(a)
+            } else {
+                next_char(&this.text, a)
+            };
             (a, to)
         });
     }

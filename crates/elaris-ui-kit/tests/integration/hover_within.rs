@@ -1,5 +1,5 @@
 //! `El::hover_motion_within` sets the hover curves kit controls' inner elements use.
-use elaris_ui::{Anim, Color, Cx, Curve, Easing, El, Env, Runtime, col, el, row, text};
+use elaris_ui::{Anim, Color, Curve, Cx, Easing, El, Env, Runtime, col, el, row, text};
 use elaris_ui_kit::{Kit, Popover, SegmentedControl, Switch, root};
 
 #[derive(Clone, Copy, PartialEq)]

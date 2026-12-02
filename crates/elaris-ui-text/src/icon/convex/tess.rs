@@ -145,7 +145,8 @@ fn coverage_at(depth: f32, initial_depth: f32, initial_coverage: f32, target_dep
     if nearly_equal(initial_depth, target_depth) {
         return target_coverage;
     }
-    ((depth - initial_depth) / (target_depth - initial_depth) * (target_coverage - initial_coverage) + initial_coverage).clamp(0.0, 1.0)
+    ((depth - initial_depth) / (target_depth - initial_depth) * (target_coverage - initial_coverage) + initial_coverage)
+        .clamp(0.0, 1.0)
 }
 
 impl Tess {
@@ -315,7 +316,9 @@ impl Tess {
             }
             _ => return None,
         }
-        let ring = (0..self.pts.len()).map(|i| RingPt { norm: self.norms[i], bisector: self.bisectors[i], index: i, orig_edge: i }).collect();
+        let ring = (0..self.pts.len())
+            .map(|i| RingPt { norm: self.norms[i], bisector: self.bisectors[i], index: i, orig_edge: i })
+            .collect();
         Some(Ring(ring))
     }
 
@@ -427,7 +430,11 @@ impl Tess {
             let curve = self.curve[original];
             let perp1_idx = self.add_pt(perp1, coverage, false, curve);
             next.0.push(RingPt { index: perp1_idx, orig_edge: original, ..RingPt::default() });
-            let perp2_idx = if duplicate(perp2, self.pts[perp1_idx]) { perp1_idx } else { self.add_pt(perp2, coverage, false, curve) };
+            let perp2_idx = if duplicate(perp2, self.pts[perp1_idx]) {
+                perp1_idx
+            } else {
+                self.add_pt(perp2, coverage, false, curve)
+            };
             if perp2_idx != perp1_idx {
                 if curve == Curve::Smooth {
                     if normal1.dot(normal2) < ROUND_CAP_THRESHOLD {
@@ -482,7 +489,14 @@ impl Tess {
     }
 
     /// `createInsetRings`: rings inward until `target_depth`, at most eight. The final ring.
-    fn inset_rings(&mut self, first: Ring, initial_depth: f32, initial_coverage: f32, target_depth: f32, target_coverage: f32) -> Option<Ring> {
+    fn inset_rings(
+        &mut self,
+        first: Ring,
+        initial_depth: f32,
+        initial_coverage: f32,
+        target_depth: f32,
+        target_coverage: f32,
+    ) -> Option<Ring> {
         if first.0.len() < 3 {
             return None;
         }
@@ -490,7 +504,15 @@ impl Tess {
         let mut i = 0;
         while i < 8 {
             let mut next = Ring::default();
-            let done = self.inset_ring(&current, &mut next, initial_depth, initial_coverage, target_depth, target_coverage, i == 0);
+            let done = self.inset_ring(
+                &current,
+                &mut next,
+                initial_depth,
+                initial_coverage,
+                target_depth,
+                target_coverage,
+                i == 0,
+            );
             current = next;
             if done {
                 break;
@@ -511,12 +533,28 @@ impl Tess {
 
     /// `createInsetRing`: true when done.
     #[allow(clippy::too_many_arguments)]
-    fn inset_ring(&mut self, last: &Ring, next: &mut Ring, initial_depth: f32, initial_coverage: f32, target_depth: f32, target_coverage: f32, force_new: bool) -> bool {
+    fn inset_ring(
+        &mut self,
+        last: &Ring,
+        next: &mut Ring,
+        initial_depth: f32,
+        initial_coverage: f32,
+        target_depth: f32,
+        target_coverage: f32,
+        force_new: bool,
+    ) -> bool {
         let n = last.0.len();
         let (mut min_dist, mut min_t, mut min_edge) = (f32::MAX, 0.0f32, usize::MAX);
         for cur in 0..n {
             let nx = (cur + 1) % n;
-            let Some(t) = intersect(self.pts[last.0[cur].index], last.0[cur].bisector, self.pts[last.0[nx].index], last.0[nx].bisector) else { continue };
+            let Some(t) = intersect(
+                self.pts[last.0[cur].index],
+                last.0[cur].bisector,
+                self.pts[last.0[nx].index],
+                last.0[nx].bisector,
+            ) else {
+                continue;
+            };
             if t <= 0.0 {
                 continue;
             }
@@ -537,8 +575,14 @@ impl Tess {
         }
         let mut cands: Vec<Candidate> = Vec::with_capacity(n);
         let mut dst = vec![0usize; n];
-        let along = |t: &Tess, i: usize| t.pt_along_bisector(last.0[i].index, last.0[i].bisector, last.0[i].orig_edge, depth);
-        let fresh = |t: &Tess, i: usize, pt: V| Candidate { pt, originating: Some(last.0[i].index), orig_edge: last.0[i].orig_edge, needs_new: !t.movable[last.0[i].index] };
+        let along =
+            |t: &Tess, i: usize| t.pt_along_bisector(last.0[i].index, last.0[i].bisector, last.0[i].orig_edge, depth);
+        let fresh = |t: &Tess, i: usize, pt: V| Candidate {
+            pt,
+            originating: Some(last.0[i].index),
+            orig_edge: last.0[i].orig_edge,
+            needs_new: !t.movable[last.0[i].index],
+        };
         // Where a point can't be placed Ganesh gives up on the ring (and fans a fill's).
         let Some(p0) = along(self, 0) else { return true };
         cands.push(fresh(self, 0, p0));

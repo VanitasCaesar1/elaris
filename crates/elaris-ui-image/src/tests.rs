@@ -3,8 +3,8 @@ use super::*;
 use std::sync::{Mutex, Weak, mpsc};
 
 // The crate's `image` module shadows the `image` crate that `use super::*` brings in.
-use ::image;
 use crate::freedesktop;
+use ::image;
 
 #[test]
 fn mips_filter_linear_premultiplied_pixels_including_odd_edges() {
@@ -62,10 +62,14 @@ fn image_wait_and_is_ready_see_decoded_pixels_already_stored() {
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn a_small_image_queued_behind_a_large_one_decodes_without_waiting_for_it() {
-    if std::thread::available_parallelism().map_or(1, |n| n.get()) < 2 { return; }
+    if std::thread::available_parallelism().map_or(1, |n| n.get()) < 2 {
+        return;
+    }
     let (tx, rx) = mpsc::channel();
     let caller = std::thread::current().id();
-    let cache = ImageCache::new(Arc::new(move || { tx.send(std::thread::current().id()).ok(); }));
+    let cache = ImageCache::new(Arc::new(move || {
+        tx.send(std::thread::current().id()).ok();
+    }));
     let (release, gate) = mpsc::channel();
     let input = Input::Rgba(128, 128, vec![128; 128 * 128 * 4].into());
     let large = cache.request([8; 32], Input::Gated(Box::new(input), gate));
@@ -86,7 +90,9 @@ fn a_small_image_queued_behind_a_large_one_decodes_without_waiting_for_it() {
 #[test]
 fn cache_deduplicates_and_wakes_after_async_completion() {
     let (tx, rx) = mpsc::channel();
-    let cache = ImageCache::new(Arc::new(move || { tx.send(()).unwrap(); }));
+    let cache = ImageCache::new(Arc::new(move || {
+        tx.send(()).unwrap();
+    }));
     let queued = || cache.rgba(65, 64, [20, 40, 60, 255].repeat(65 * 64));
     let first = queued();
     let second = queued();
@@ -114,7 +120,9 @@ fn a_fetch_is_wanted_while_a_handle_or_its_drawn_pixels_live() {
 #[test]
 fn drawn_pixels_keep_their_image_cached_after_the_handle_drops() {
     let (tx, rx) = mpsc::channel();
-    let cache = ImageCache::new(Arc::new(move || { tx.send(()).ok(); }));
+    let cache = ImageCache::new(Arc::new(move || {
+        tx.send(()).ok();
+    }));
     let image = cache.rgba(1, 1, vec![20, 40, 60, 255]);
     assert_eq!(image.size(), Some([1, 1]));
     assert_eq!(rx.try_recv(), Ok(()), "a fresh inline decode wakes before returning");
@@ -138,7 +146,11 @@ fn png_jpeg_and_icns_decode_and_malformed_containers_fail() {
         let mut encoded = std::io::Cursor::new(Vec::new());
         source.write_to(&mut encoded, format).unwrap();
         let bytes = encoded.into_inner();
-        assert_eq!(browser_decodes(&bytes), format == image::ImageFormat::Jpeg, "web decodes JPEG in the browser, PNG itself");
+        assert_eq!(
+            browser_decodes(&bytes),
+            format == image::ImageFormat::Jpeg,
+            "web decodes JPEG in the browser, PNG itself"
+        );
         let d = decode(&bytes).unwrap();
         assert_eq!((d.mips[0].width, d.mips[0].height), (8, 4));
         assert_eq!((d.mips.last().unwrap().width, d.mips.last().unwrap().height), (1, 1));
@@ -161,7 +173,8 @@ fn png_jpeg_and_icns_decode_and_malformed_containers_fail() {
 #[test]
 fn a_jpeg_turns_upright_by_its_exif_orientation() {
     // Red on the left, blue on the right, stored as the camera saw it.
-    let source = image::RgbImage::from_fn(16, 8, |x, _| if x < 8 { image::Rgb([255, 0, 0]) } else { image::Rgb([0, 0, 255]) });
+    let source =
+        image::RgbImage::from_fn(16, 8, |x, _| if x < 8 { image::Rgb([255, 0, 0]) } else { image::Rgb([0, 0, 255]) });
     let mut encoded = std::io::Cursor::new(Vec::new());
     source.write_to(&mut encoded, image::ImageFormat::Jpeg).unwrap();
     let jpeg = encoded.into_inner();
@@ -193,7 +206,9 @@ fn a_jpeg_turns_upright_by_its_exif_orientation() {
 #[test]
 fn a_decoder_panic_fails_its_image_and_the_worker_goes_on() {
     let (tx, rx) = mpsc::channel();
-    let cache = ImageCache::new(Arc::new(move || { tx.send(()).unwrap(); }));
+    let cache = ImageCache::new(Arc::new(move || {
+        tx.send(()).unwrap();
+    }));
     let broken = cache.request([7; 32], Input::Panic);
     rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
     assert_eq!(broken.error(), Some(&ImageError("image decoder panicked: decoder bug".into())));
@@ -206,7 +221,11 @@ fn a_decoder_panic_fails_its_image_and_the_worker_goes_on() {
 #[test]
 fn svg_rasterizes_at_the_requested_device_size_from_bytes_mime_files_and_svgz() {
     const SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="8" viewBox="0 0 16 8"><rect width="8" height="8" fill="#ff0000"/></svg>"##;
-    let crc = |data: &[u8]| !data.iter().fold(!0u32, |c, &b| (0..8).fold(c ^ b as u32, |c, _| (c >> 1) ^ (0xedb8_8320 & 0u32.wrapping_sub(c & 1))));
+    let crc = |data: &[u8]| {
+        !data
+            .iter()
+            .fold(!0u32, |c, &b| (0..8).fold(c ^ b as u32, |c, _| (c >> 1) ^ (0xedb8_8320 & 0u32.wrapping_sub(c & 1))))
+    };
     // Gzip with one stored deflate block.
     let mut svgz = vec![0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff, 1];
     svgz.extend_from_slice(&(SVG.len() as u16).to_le_bytes());
@@ -252,7 +271,8 @@ fn desktop_entries_resolve_the_closest_theme_size_then_scalable_then_pixmaps() {
     let entry = |icon: &str| {
         let path = root.join(format!("{}.desktop", icon.replace('/', "_")));
         std::fs::create_dir_all(&root).unwrap();
-        std::fs::write(&path, format!("[Desktop Entry]\nName=App\nIcon={icon}\n[Desktop Action new]\nIcon=other\n")).unwrap();
+        std::fs::write(&path, format!("[Desktop Entry]\nName=App\nIcon={icon}\n[Desktop Action new]\nIcon=other\n"))
+            .unwrap();
         path
     };
     let dirs = [user.clone(), system.clone()];
@@ -263,12 +283,20 @@ fn desktop_entries_resolve_the_closest_theme_size_then_scalable_then_pixmaps() {
     let svg = put(system.join("icons/hicolor/scalable/apps/editor.svg"));
     assert_eq!(freedesktop::icon_file(&entry("editor"), 48, &dirs), Some(at_64.clone()), "smallest size covering 48px");
     assert_eq!(freedesktop::icon_file(&entry("editor"), 90, &dirs), Some(at_2x), "48x48@2 is 96px");
-    assert_eq!(freedesktop::icon_file(&entry("editor.png"), 48, &dirs), Some(at_64), "an extension in Icon= is ignored");
+    assert_eq!(
+        freedesktop::icon_file(&entry("editor.png"), 48, &dirs),
+        Some(at_64),
+        "an extension in Icon= is ignored"
+    );
     std::fs::remove_dir_all(system.join("icons/hicolor/256x256")).unwrap();
     assert_eq!(freedesktop::icon_file(&entry("editor"), 512, &dirs), Some(svg), "scalable beats a too-small bitmap");
     let pixmap = put(system.join("pixmaps/legacy.png"));
     assert_eq!(freedesktop::icon_file(&entry("legacy"), 48, &dirs), Some(pixmap.clone()));
-    assert_eq!(freedesktop::icon_file(&entry(pixmap.to_str().unwrap()), 48, &dirs), Some(pixmap), "absolute Icon= path");
+    assert_eq!(
+        freedesktop::icon_file(&entry(pixmap.to_str().unwrap()), 48, &dirs),
+        Some(pixmap),
+        "absolute Icon= path"
+    );
     assert_eq!(freedesktop::icon_file(&entry("missing"), 48, &dirs), None);
     assert_eq!(freedesktop::icon_name("[Desktop Action x]\nIcon=no\n"), None, "only the main group counts");
     std::fs::remove_dir_all(&root).unwrap();
@@ -279,7 +307,9 @@ fn desktop_entries_resolve_the_closest_theme_size_then_scalable_then_pixmaps() {
 fn rgba_into_builds_mips_off_thread_and_atlas_selects_downscaled_level() {
     let (tx, rx) = mpsc::channel();
     let caller = std::thread::current().id();
-    let cache = ImageCache::new(Arc::new(move || { tx.send(std::thread::current().id()).ok(); }));
+    let cache = ImageCache::new(Arc::new(move || {
+        tx.send(std::thread::current().id()).ok();
+    }));
 
     // 256x256 1-pixel checkerboard (black/white), drawn at 37x37 px as in issue #1385.
     let board: Vec<u8> = (0..256u32 * 256)
@@ -313,7 +343,11 @@ fn rgba_into_builds_mips_off_thread_and_atlas_selects_downscaled_level() {
     for y in 0..64usize {
         for x in 0..64usize {
             let i = (placed.rect[1] as usize + y) * stride + (placed.rect[0] as usize + x) * 4;
-            assert_eq!(&page.data[i..i + 4], &[188, 188, 188, 255], "downscaled checkerboard mip is uniform linear-light grey");
+            assert_eq!(
+                &page.data[i..i + 4],
+                &[188, 188, 188, 255],
+                "downscaled checkerboard mip is uniform linear-light grey"
+            );
         }
     }
 
@@ -330,7 +364,9 @@ fn rgba_into_builds_mips_off_thread_and_atlas_selects_downscaled_level() {
 fn rgba_into_inline_fast_path_and_edge_inputs() {
     let (tx, rx) = mpsc::channel();
     let caller = std::thread::current().id();
-    let cache = ImageCache::new(Arc::new(move || { tx.send(std::thread::current().id()).ok(); }));
+    let cache = ImageCache::new(Arc::new(move || {
+        tx.send(std::thread::current().id()).ok();
+    }));
     let px = Pixels::new();
 
     // Small image (<= 64x64) completes inline on the calling thread.
@@ -367,7 +403,9 @@ fn rgba_into_is_latest_wins_against_set_replace_and_newer_rgba_into() {
     };
 
     let (tx, rx) = mpsc::channel();
-    let cache = ImageCache::new(Arc::new(move || { tx.send(()).ok(); }));
+    let cache = ImageCache::new(Arc::new(move || {
+        tx.send(()).ok();
+    }));
 
     // 1. A gated rgba_into superseded by Pixels::set must not overwrite the newer set frame.
     let px = Pixels::new();
@@ -421,7 +459,9 @@ fn rgba_into_is_latest_wins_against_set_replace_and_newer_rgba_into() {
 #[test]
 fn app_icon_reads_an_executables_icon() {
     let notepad = std::path::Path::new(r"C:\Windows\System32\notepad.exe");
-    if !notepad.is_file() { return; }
+    if !notepad.is_file() {
+        return;
+    }
     let (w, h, pixels) = app_icon_rgba(notepad, 48).unwrap();
     assert_eq!((w, h), (48, 48));
     assert!(pixels.as_chunks::<4>().0.iter().any(|p| p[3] > 0));
@@ -433,7 +473,10 @@ fn app_icon_rasterizes_calculator_off_the_main_thread_and_shares_handles() {
     let cache = ImageCache::new(Arc::new(|| {}));
     let icon = cache.app_icon("/System/Applications/Calculator.app", 32.0);
     assert!(Arc::ptr_eq(icon.state(), cache.app_icon("/System/Applications/Calculator.app", 32.0).state()));
-    assert!(!Arc::ptr_eq(icon.state(), cache.app_icon_scaled("/System/Applications/Calculator.app", 32.0, 1.0).state()));
+    assert!(!Arc::ptr_eq(
+        icon.state(),
+        cache.app_icon_scaled("/System/Applications/Calculator.app", 32.0, 1.0).state()
+    ));
     assert_eq!(icon.wait(), Ok([64, 64]));
     let pixels = &icon.decoded().unwrap().unwrap().mips[0].pixels;
     let opaque = pixels.as_chunks::<4>().0.iter().filter(|p| p[3] > 0).count();
@@ -456,8 +499,10 @@ fn a_small_app_icon_matches_the_large_one_scaled_down() {
             // Straight colour is noise where the icon is nearly transparent.
             let solid = small[(y * 32 + x) * 4 + 3] >= 200;
             for c in (if solid { 0 } else { 3 })..4 {
-                let block: u32 = (0..8).flat_map(|dy| (0..8).map(move |dx| (dx, dy)))
-                    .map(|(dx, dy)| u32::from(large[((y * 8 + dy) * 256 + x * 8 + dx) * 4 + c])).sum();
+                let block: u32 = (0..8)
+                    .flat_map(|dy| (0..8).map(move |dx| (dx, dy)))
+                    .map(|(dx, dy)| u32::from(large[((y * 8 + dy) * 256 + x * 8 + dx) * 4 + c]))
+                    .sum();
                 total += (block / 64).abs_diff(u32::from(small[(y * 32 + x) * 4 + c]));
                 count += 1;
             }
@@ -476,13 +521,17 @@ fn synthetic_app(dir: &std::path::Path) -> std::path::PathBuf {
     let app = dir.join("Synthetic.app");
     let resources = app.join("Contents/Resources");
     std::fs::create_dir_all(&resources).unwrap();
-    std::fs::write(app.join("Contents/Info.plist"), concat!(
-        r#"<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>"#,
-        "<key>CFBundleIdentifier</key><string>dev.rune.synthetic-icon</string>",
-        "<key>CFBundleName</key><string>Synthetic</string>",
-        "<key>CFBundlePackageType</key><string>APPL</string>",
-        "<key>CFBundleIconFile</key><string>icon</string></dict></plist>",
-    )).unwrap();
+    std::fs::write(
+        app.join("Contents/Info.plist"),
+        concat!(
+            r#"<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>"#,
+            "<key>CFBundleIdentifier</key><string>dev.rune.synthetic-icon</string>",
+            "<key>CFBundleName</key><string>Synthetic</string>",
+            "<key>CFBundlePackageType</key><string>APPL</string>",
+            "<key>CFBundleIconFile</key><string>icon</string></dict></plist>",
+        ),
+    )
+    .unwrap();
     let mut rgba = Vec::with_capacity(256 * 256 * 4);
     for y in 0..256u32 {
         for x in 0..256u32 {
@@ -513,10 +562,8 @@ fn intrinsic_size_exposes_svg_css_dimensions_independently_of_raster_size() {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let (release, gate) = mpsc::channel();
-        let pending = cache.request(
-            [9; 32],
-            Input::Gated(Box::new(Input::Rgba(4, 2, vec![255; 4 * 2 * 4].into())), gate),
-        );
+        let pending =
+            cache.request([9; 32], Input::Gated(Box::new(Input::Rgba(4, 2, vec![255; 4 * 2 * 4].into())), gate));
         assert_eq!(pending.intrinsic_size(), None, "pending image has no intrinsic size yet");
         release.send(()).unwrap();
         assert_eq!(pending.wait(), Ok([4, 2]));
@@ -608,9 +655,8 @@ fn load_scaled_downsamples_rasters_bounds_memory_and_never_upscales() {
     assert_eq!(thumb.size(), Some([64, 32]));
     assert_eq!(thumb.intrinsic_size(), Some([64.0, 32.0]));
 
-    let mip_bytes = |img: &Image| -> usize {
-        img.decoded().unwrap().unwrap().mips.iter().map(|m| m.pixels.len()).sum()
-    };
+    let mip_bytes =
+        |img: &Image| -> usize { img.decoded().unwrap().unwrap().mips.iter().map(|m| m.pixels.len()).sum() };
     let thumb_bytes = mip_bytes(&thumb);
     let full_bytes = mip_bytes(&full);
     assert!(thumb_bytes <= 64 * 32 * 4 * 2, "scaled mip chain stays bounded: {thumb_bytes}");
@@ -646,7 +692,8 @@ fn load_scaled_downsamples_rasters_bounds_memory_and_never_upscales() {
     assert_eq!(cache.load_scaled(tiny, 100_000.0, 2.0).wait(), Ok([16, 16]));
 
     // EXIF orientation is applied before downsampling.
-    let source = image::RgbImage::from_fn(16, 8, |x, _| if x < 8 { image::Rgb([255, 0, 0]) } else { image::Rgb([0, 0, 255]) });
+    let source =
+        image::RgbImage::from_fn(16, 8, |x, _| if x < 8 { image::Rgb([255, 0, 0]) } else { image::Rgb([0, 0, 255]) });
     let mut encoded = std::io::Cursor::new(Vec::new());
     source.write_to(&mut encoded, image::ImageFormat::Jpeg).unwrap();
     let jpeg = encoded.into_inner();
@@ -694,8 +741,10 @@ fn load_scaled_decodes_only_first_frame_of_animated_gif_and_apng() {
     {
         let mut enc = image::codecs::gif::GifEncoder::new(&mut gif);
         let delay = image::Delay::from_numer_denom_ms(100, 1);
-        let f0 = image::Frame::from_parts(image::RgbaImage::from_pixel(128, 64, image::Rgba([255, 0, 0, 255])), 0, 0, delay);
-        let f1 = image::Frame::from_parts(image::RgbaImage::from_pixel(128, 64, image::Rgba([0, 0, 255, 255])), 0, 0, delay);
+        let f0 =
+            image::Frame::from_parts(image::RgbaImage::from_pixel(128, 64, image::Rgba([255, 0, 0, 255])), 0, 0, delay);
+        let f1 =
+            image::Frame::from_parts(image::RgbaImage::from_pixel(128, 64, image::Rgba([0, 0, 255, 255])), 0, 0, delay);
         enc.encode_frames([f0, f1]).unwrap();
     }
     let full_gif = cache.load(gif.clone());
@@ -711,9 +760,7 @@ fn load_scaled_decodes_only_first_frame_of_animated_gif_and_apng() {
     // Two-frame 128x64 APNG: frame 0 green, frame 1 blue.
     let make_png = |rgba: [u8; 4]| {
         let mut out = std::io::Cursor::new(Vec::new());
-        image::RgbaImage::from_pixel(128, 64, image::Rgba(rgba))
-            .write_to(&mut out, image::ImageFormat::Png)
-            .unwrap();
+        image::RgbaImage::from_pixel(128, 64, image::Rgba(rgba)).write_to(&mut out, image::ImageFormat::Png).unwrap();
         out.into_inner()
     };
     let png_chunks = |data: &[u8]| -> Vec<([u8; 4], Vec<u8>)> {
@@ -796,7 +843,9 @@ fn load_scaled_decodes_only_first_frame_of_animated_gif_and_apng() {
 #[test]
 fn to_rgba_reads_decoded_pixels_back_straight_and_svg_at_its_intrinsic_size() {
     let cache = ImageCache::new(Arc::new(|| {}));
-    let source = image::RgbaImage::from_fn(3, 2, |x, y| image::Rgba([x as u8 * 100, y as u8 * 200, 30, [255, 128, 0][x as usize]]));
+    let source = image::RgbaImage::from_fn(3, 2, |x, y| {
+        image::Rgba([x as u8 * 100, y as u8 * 200, 30, [255, 128, 0][x as usize]])
+    });
     let mut png = Vec::new();
     source.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
     let image = cache.load(png);
@@ -881,10 +930,15 @@ fn to_rgba_roundtrip_error_across_all_256_values_and_alphas() {
                 continue;
             }
             let err = got[0].abs_diff(v);
-            if a == 255 { max_opaque = max_opaque.max(err); }
-            else {
-                if a >= 128 { max_a128 = max_a128.max(err); }
-                if a >= 32 { max_a32 = max_a32.max(err); }
+            if a == 255 {
+                max_opaque = max_opaque.max(err);
+            } else {
+                if a >= 128 {
+                    max_a128 = max_a128.max(err);
+                }
+                if a >= 32 {
+                    max_a32 = max_a32.max(err);
+                }
             }
         }
     }
@@ -900,7 +954,8 @@ fn to_rgba_roundtrips_every_supported_format() {
     let cache = ImageCache::new(Arc::new(|| {}));
 
     // 1. EXIF-rotated JPEG (16x8 rotated 90° CW -> 8x16, red top / blue bottom)
-    let jpg_src = image::RgbImage::from_fn(16, 8, |x, _| if x < 8 { image::Rgb([255, 0, 0]) } else { image::Rgb([0, 0, 255]) });
+    let jpg_src =
+        image::RgbImage::from_fn(16, 8, |x, _| if x < 8 { image::Rgb([255, 0, 0]) } else { image::Rgb([0, 0, 255]) });
     let mut jpg = Vec::new();
     jpg_src.write_to(&mut std::io::Cursor::new(&mut jpg), image::ImageFormat::Jpeg).unwrap();
     let mut tiff = b"II*\0".to_vec();
@@ -926,7 +981,9 @@ fn to_rgba_roundtrips_every_supported_format() {
 
     // 2. WebP (still)
     let mut webp = Vec::new();
-    let webp_src = image::RgbaImage::from_fn(3, 2, |x, _| if x == 0 { image::Rgba([255, 0, 0, 255]) } else { image::Rgba([0, 255, 0, 255]) });
+    let webp_src = image::RgbaImage::from_fn(3, 2, |x, _| {
+        if x == 0 { image::Rgba([255, 0, 0, 255]) } else { image::Rgba([0, 255, 0, 255]) }
+    });
     webp_src.write_to(&mut std::io::Cursor::new(&mut webp), image::ImageFormat::WebP).unwrap();
     let webp_img = cache.load(webp);
     assert_eq!(webp_img.wait(), Ok([3, 2]));

@@ -9,7 +9,9 @@ fn tree(viewport: [f32; 2], min_scale: f32) -> Geom {
     Geom { content: [784.0, 600.0], viewport, padding: 0.0, min_scale, max_scale: 8.0, grows: false }
 }
 
-fn close(a: f32, b: f32) -> bool { (a - b).abs() < 1e-3 }
+fn close(a: f32, b: f32) -> bool {
+    (a - b).abs() < 1e-3
+}
 
 #[test]
 fn untouched_fits_and_refits_on_resize() {

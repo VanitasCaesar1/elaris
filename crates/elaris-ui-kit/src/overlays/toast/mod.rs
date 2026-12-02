@@ -78,19 +78,21 @@ impl Toast {
         }
         top = top.child(content);
         if let Some(a) = self.close {
-            let b = k.interactive(k.focus_ring(
-                row()
-                    .key("close")
-                    .role("button")
-                    .label(elaris_ui::labels::label(elaris_ui::Label::Close))
-                    .size(20.0, 20.0)
-                    .center()
-                    .radius(4.0)
-                    .focusable(true)
-                    .child(icon(k.glyph.close, 16.0).color(c.icon_muted)),
-                2.0,
-                0.0,
-            ));
+            let b = k.interactive(
+                k.focus_ring(
+                    row()
+                        .key("close")
+                        .role("button")
+                        .label(elaris_ui::labels::label(elaris_ui::Label::Close))
+                        .size(20.0, 20.0)
+                        .center()
+                        .radius(4.0)
+                        .focusable(true)
+                        .child(icon(k.glyph.close, 16.0).color(c.icon_muted)),
+                    2.0,
+                    0.0,
+                ),
+            );
             top = top.child(a.apply(b, true));
         }
         let mut root = col()
@@ -142,4 +144,3 @@ impl Default for ToastRegion {
         Self::new()
     }
 }
-

@@ -1,8 +1,8 @@
 //! GFM tables: columns sized from their content with [`elaris_ui::text::measure`], then shared out by
 //! flex growth so every row's cells line up without a grid.
 
-use super::*;
 use super::style::{TableBody, TableFrame};
+use super::*;
 
 /// Estimated bytes of column widths kept beyond the tables on screen.
 const WIDTHS_BYTES: usize = 1 << 20;
@@ -59,7 +59,9 @@ pub(super) fn widest_first_widths(natural: &[f32], fit: &[f32], avail: f32) -> V
         let share = rem_avail / rem_count as f32;
         let (mut min_excess, mut max_excess) = (0.0f32, 0.0f32);
         for j in 0..n {
-            if frozen[j] { continue; }
+            if frozen[j] {
+                continue;
+            }
             let (lo, hi) = (fit[j].min(natural[j]), natural[j]);
             if share < lo {
                 min_excess += lo - share;
@@ -70,7 +72,9 @@ pub(super) fn widest_first_widths(natural: &[f32], fit: &[f32], avail: f32) -> V
         let net = min_excess - max_excess;
         let mut changed = false;
         for j in 0..n {
-            if frozen[j] { continue; }
+            if frozen[j] {
+                continue;
+            }
             let (lo, hi) = (fit[j].min(natural[j]), natural[j]);
             let freeze = if net > 0.0 {
                 (share < lo).then_some(lo)
@@ -122,12 +126,20 @@ pub(super) fn auto_layout(natural: &[f32], fit: &[f32], avail: f32, full: bool, 
 }
 
 fn rest_table_caches() {
-    WIDTHS.try_with(|c| {
-        if let Ok(mut c) = c.try_borrow_mut() { c.rest(); }
-    }).ok();
-    ROW_WIDTHS.try_with(|c| {
-        if let Ok(mut c) = c.try_borrow_mut() { c.rest(); }
-    }).ok();
+    WIDTHS
+        .try_with(|c| {
+            if let Ok(mut c) = c.try_borrow_mut() {
+                c.rest();
+            }
+        })
+        .ok();
+    ROW_WIDTHS
+        .try_with(|c| {
+            if let Ok(mut c) = c.try_borrow_mut() {
+                c.rest();
+            }
+        })
+        .ok();
 }
 
 thread_local! {
@@ -142,7 +154,13 @@ thread_local! {
 }
 
 fn font_key(f: TextStyle) -> (u32, u32, u32, u32, String) {
-    (f.size.to_bits(), f.weight.to_bits(), f.line_height.to_bits(), f.tracking.to_bits(), format!("{:?}{}{}{}", f.family, f.variations, f.features, f.italic))
+    (
+        f.size.to_bits(),
+        f.weight.to_bits(),
+        f.line_height.to_bits(),
+        f.tracking.to_bits(),
+        format!("{:?}{}{}{}", f.family, f.variations, f.features, f.italic),
+    )
 }
 
 /// `features` with tabular figures on, interned so the result is `'static` like a
@@ -342,7 +360,10 @@ impl MarkdownStyle {
 
 impl Renderer {
     fn head_font(&self) -> TextStyle {
-        self.cell_font(TextStyle { weight: self.s.table_head_weight.unwrap_or(self.s.strong_weight), ..self.s.table_font.unwrap_or(self.s.body) })
+        self.cell_font(TextStyle {
+            weight: self.s.table_head_weight.unwrap_or(self.s.strong_weight),
+            ..self.s.table_font.unwrap_or(self.s.body)
+        })
     }
 
     fn body_font(&self) -> TextStyle {
@@ -362,7 +383,14 @@ impl Renderer {
         if self.s.table_tabular { TextStyle { features: with_tnum(f.features), ..f } } else { f }
     }
 
-    pub(super) fn table(&self, t: &Table, pre: Option<&super::memo::PreTable>, head_maps: &[SpanMap], row_maps: &[Vec<SpanMap>], top_level: bool) -> El {
+    pub(super) fn table(
+        &self,
+        t: &Table,
+        pre: Option<&super::memo::PreTable>,
+        head_maps: &[SpanMap],
+        row_maps: &[Vec<SpanMap>],
+        top_level: bool,
+    ) -> El {
         let s = &self.s;
         // Only a top-level table under a prose measure centres and breaks out; one in a quote or
         // list stays flush at its indent, inside the measure that caps its container.
@@ -381,10 +409,12 @@ impl Renderer {
         // A frame's ring is `box-shadow: inset 0 0 0 0.5px`, which keeps its fractional width;
         // an outline is a border, which snaps to whole device pixels.
         let framed = s.table_frame.is_some();
-        let ringed = |e: El, c: Color| if framed {
-            e.box_shadow(elaris_ui::Shadow { spread: 0.5, color: c, inset: true, ..elaris_ui::Shadow::default() })
-        } else {
-            e.border(0.5, c)
+        let ringed = |e: El, c: Color| {
+            if framed {
+                e.box_shadow(elaris_ui::Shadow { spread: 0.5, color: c, inset: true, ..elaris_ui::Shadow::default() })
+            } else {
+                e.border(0.5, c)
+            }
         };
         // Sized exactly in the known text width, the rows scroll inside a frame that stays put,
         // as a web page's `overflow-x: auto` wrapper keeps its fill and ring while the table
@@ -420,11 +450,16 @@ impl Renderer {
         let head_font = self.head_font();
         let body_font = self.body_font();
         let head_pad = self.head_pad();
-        let build_head = || self.table_row(&t.head, head_maps, t, &cols, widths, head_font, s.table_head_text, head_pad, "columnheader").key("th");
+        let build_head = || {
+            self.table_row(&t.head, head_maps, t, &cols, widths, head_font, s.table_head_text, head_pad, "columnheader")
+                .key("th")
+        };
         let rule = |key: String| el().key(key).w_full().h(0.5).fill(s.table_rule).a11y_hidden();
         let row_at = |i: usize, cells: &[Inline]| {
             let rmap = row_maps.get(i).map_or(&[][..], Vec::as_slice);
-            let r = self.table_row(cells, rmap, t, &cols, widths, body_font, s.text, s.table_pad, "cell").key(format!("r{i}"));
+            let r = self
+                .table_row(cells, rmap, t, &cols, widths, body_font, s.text, s.table_pad, "cell")
+                .key(format!("r{i}"));
             match s.table_row_hover {
                 Some(c) => {
                     let r = r.hover(c);
@@ -450,7 +485,22 @@ impl Renderer {
             let r = (6.0 - inset).max(0.0);
             let head_extra = hash_of((1u8, round, r.to_bits()));
             let style_head = |h: El| if round { h.clip_corners([r, r, 0.0, 0.0]) } else { h.clip_soft(0.0) };
-            let head = match self.settled_table_row_digest(&t.head, pre.map(|p| &p.head), head_maps, &t.align, table_dir, &cols.natural, &cols.min, widths, head_font, s.table_head_text, head_pad, "columnheader", "th", head_extra) {
+            let head = match self.settled_table_row_digest(
+                &t.head,
+                pre.map(|p| &p.head),
+                head_maps,
+                &t.align,
+                table_dir,
+                &cols.natural,
+                &cols.min,
+                widths,
+                head_font,
+                s.table_head_text,
+                head_pad,
+                "columnheader",
+                "th",
+                head_extra,
+            ) {
                 Some(digest) => elaris_ui::memo::cached(digest, || {
                     super::memo::note_block_build();
                     style_head(build_head())
@@ -469,8 +519,34 @@ impl Renderer {
                     let rpre = pre.and_then(|p| p.rows.get(i));
                     let rkey = format!("r{i}");
                     let extra = hash_of((2u8, bordered));
-                    let style_row = |row: El| if bordered { row.border_sides([0.0, 0.0, 0.5, 0.0], s.table_rule).border_layout() } else { row };
-                    let row = match settled.then(|| self.settled_table_row_digest(cells, rpre, rmap, &t.align, table_dir, &cols.natural, &cols.min, widths, body_font, s.text, s.table_pad, "cell", &rkey, extra)).flatten() {
+                    let style_row = |row: El| {
+                        if bordered {
+                            row.border_sides([0.0, 0.0, 0.5, 0.0], s.table_rule).border_layout()
+                        } else {
+                            row
+                        }
+                    };
+                    let row = match settled
+                        .then(|| {
+                            self.settled_table_row_digest(
+                                cells,
+                                rpre,
+                                rmap,
+                                &t.align,
+                                table_dir,
+                                &cols.natural,
+                                &cols.min,
+                                widths,
+                                body_font,
+                                s.text,
+                                s.table_pad,
+                                "cell",
+                                &rkey,
+                                extra,
+                            )
+                        })
+                        .flatten()
+                    {
                         Some(digest) => elaris_ui::memo::cached(digest, || {
                             super::memo::note_block_build();
                             style_row(row_at(i, cells))
@@ -498,7 +574,22 @@ impl Renderer {
                 let h = h.fill(s.table_head_fill);
                 if ring.is_some() { h.clip_corners([r, r, b, b]) } else { h }
             };
-            let head = match self.settled_table_row_digest(&t.head, pre.map(|p| &p.head), head_maps, &t.align, table_dir, &cols.natural, &cols.min, widths, head_font, s.table_head_text, head_pad, "columnheader", "th", head_extra) {
+            let head = match self.settled_table_row_digest(
+                &t.head,
+                pre.map(|p| &p.head),
+                head_maps,
+                &t.align,
+                table_dir,
+                &cols.natural,
+                &cols.min,
+                widths,
+                head_font,
+                s.table_head_text,
+                head_pad,
+                "columnheader",
+                "th",
+                head_extra,
+            ) {
                 Some(digest) => elaris_ui::memo::cached(digest, || {
                     super::memo::note_block_build();
                     style_head(build_head())
@@ -508,7 +599,10 @@ impl Renderer {
             frame = frame.child(head);
             for (i, cells) in t.rows.iter().enumerate() {
                 let sep = rule(format!("s{i}"));
-                let sep = match s.table_head_rule { Some(c) if i == 0 => sep.fill(c), _ => sep };
+                let sep = match s.table_head_rule {
+                    Some(c) if i == 0 => sep.fill(c),
+                    _ => sep,
+                };
                 let settled = !self.streaming || !t.open || i + 1 < t.rows.len();
                 let rmap = row_maps.get(i).map_or(&[][..], Vec::as_slice);
                 let rpre = pre.and_then(|p| p.rows.get(i));
@@ -516,7 +610,27 @@ impl Renderer {
                 let round_bottom = ring.is_some() && s.table_row_hover.is_some() && i + 1 == t.rows.len();
                 let extra = if round_bottom { hash_of((4u8, true, r.to_bits())) } else { 4 };
                 let style_row = |row: El| if round_bottom { row.clip_corners([0.0, 0.0, r, r]) } else { row };
-                let row = match settled.then(|| self.settled_table_row_digest(cells, rpre, rmap, &t.align, table_dir, &cols.natural, &cols.min, widths, body_font, s.text, s.table_pad, "cell", &rkey, extra)).flatten() {
+                let row = match settled
+                    .then(|| {
+                        self.settled_table_row_digest(
+                            cells,
+                            rpre,
+                            rmap,
+                            &t.align,
+                            table_dir,
+                            &cols.natural,
+                            &cols.min,
+                            widths,
+                            body_font,
+                            s.text,
+                            s.table_pad,
+                            "cell",
+                            &rkey,
+                            extra,
+                        )
+                    })
+                    .flatten()
+                {
                     Some(digest) => elaris_ui::memo::cached(digest, || {
                         super::memo::note_block_build();
                         style_row(row_at(i, cells))
@@ -527,7 +641,10 @@ impl Renderer {
             }
             if ring.is_none() {
                 let end = rule("s-end".into());
-                frame = frame.child(match s.table_head_rule { Some(c) if t.rows.is_empty() => end.fill(c), _ => end });
+                frame = frame.child(match s.table_head_rule {
+                    Some(c) if t.rows.is_empty() => end.fill(c),
+                    _ => end,
+                });
             }
         }
         if let Some((widths, over)) = fixed {
@@ -581,7 +698,18 @@ impl Renderer {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn table_row(&self, cells: &[Inline], maps: &[SpanMap], t: &Table, cols: &Columns, widths: Option<&[f32]>, font: TextStyle, color: Color, [pad_x, pad_y]: [f32; 2], cell_role: &'static str) -> El {
+    fn table_row(
+        &self,
+        cells: &[Inline],
+        maps: &[SpanMap],
+        t: &Table,
+        cols: &Columns,
+        widths: Option<&[f32]>,
+        font: TextStyle,
+        color: Color,
+        [pad_x, pad_y]: [f32; 2],
+        cell_role: &'static str,
+    ) -> El {
         let empty = Inline::default();
         let total: f32 = cols.natural.iter().sum();
         let mut r = row().role("row").w_full();
@@ -589,7 +717,9 @@ impl Renderer {
         let widest_first = widths.is_none() && !self.scroll_wide && self.s.table_shrink == TableShrink::WidestFirst;
         let full = self.s.table_full_width && total > 0.0;
         let with_col_rule = |e: El, c: Option<Color>| match c {
-            Some(c) => e.child(el().key("rule").pin(Some(0.0), Some(0.0), None, Some(0.0)).w(0.5).fill(c).a11y_hidden()),
+            Some(c) => {
+                e.child(el().key("rule").pin(Some(0.0), Some(0.0), None, Some(0.0)).w(0.5).fill(c).a11y_hidden())
+            }
             None => e,
         };
         for (j, (natural, min)) in cols.natural.iter().zip(&cols.min).enumerate() {
@@ -607,9 +737,8 @@ impl Renderer {
             if self.wrap_anywhere {
                 cell_text = cell_text.wrap_anywhere();
             }
-            let content = self
-                .with_reveal(self.with_emoji(self.with_math(cell_text, inl, font, color), inl, font))
-                .w_full();
+            let content =
+                self.with_reveal(self.with_emoji(self.with_math(cell_text, inl, font, color), inl, font)).w_full();
             let content = super::bidi::directed(super::bidi::isolated(content, inl), dir);
             // Full width: each column's share of the row is its share of the natural width, so
             // a wider row widens columns in proportion and a narrower one shrinks them as
@@ -628,7 +757,11 @@ impl Renderer {
             };
             // Clipped: a word wider than a shrunk column (or a row still streaming in) must
             // not run into the next column.
-            let cell = cell.pl(self.pad_left(j, pad_x)).pr(pad_x).py(pad_y).clip_soft(0.0).child(self.select_inline(content, inl, maps.get(j)));
+            let cell = cell.pl(self.pad_left(j, pad_x)).pr(pad_x).py(pad_y).clip_soft(0.0).child(self.select_inline(
+                content,
+                inl,
+                maps.get(j),
+            ));
             let col_rule = self.s.table_col_rule.filter(|_| j > 0);
             if widest_first && full {
                 let share = natural / total;
@@ -671,7 +804,9 @@ impl Renderer {
         let body_rkeys: Vec<(u64, u64)> = rows
             .iter()
             .enumerate()
-            .map(|(i, c)| self.table_row_width_key(c, pre.and_then(|p| p.rows.get(i)), n, &body_fkey, inline_code_key, epoch))
+            .map(|(i, c)| {
+                self.table_row_width_key(c, pre.and_then(|p| p.rows.get(i)), n, &body_fkey, inline_code_key, epoch)
+            })
             .collect();
         let mut kh = super::memo::PairHasher::new();
         (
@@ -685,13 +820,19 @@ impl Renderer {
         )
             .hash(&mut kh);
         let key = kh.finish128();
-        if let Some(hit) = WIDTHS.with_borrow_mut(|c| c.get(&key).cloned()).filter(|h| h.natural.len() == n && h.min.len() == n && h.fit.len() == n) {
+        if let Some(hit) = WIDTHS
+            .with_borrow_mut(|c| c.get(&key).cloned())
+            .filter(|h| h.natural.len() == n && h.min.len() == n && h.fit.len() == n)
+        {
             return hit;
         }
         // Measure each row once per 128-bit `(cells, font)` key; adding or editing a row reuses
         // the cached widths of every unchanged row.
         let measure_row = |cells: &[Inline], rkey: (u64, u64), font: TextStyle| -> Rc<RowWidths> {
-            if let Some(hit) = ROW_WIDTHS.with_borrow_mut(|c| c.get(&rkey).cloned()).filter(|h| h.natural.len() == n && h.fit.len() == n) {
+            if let Some(hit) = ROW_WIDTHS
+                .with_borrow_mut(|c| c.get(&rkey).cloned())
+                .filter(|h| h.natural.len() == n && h.fit.len() == n)
+            {
                 return hit;
             }
             let (mut natural, mut fit) = (vec![0.0f32; n], vec![0.0f32; n]);
@@ -702,12 +843,14 @@ impl Renderer {
                 let spans = self.spans(inl, font);
                 // Unrounded, as a browser's table layout sums them; a hair over, so a cell at
                 // its column's natural width never wraps its last word.
-                let (min, max) = self.emoji_content_widths(inl, font, elaris_ui::text::content_widths(&inl.text, &spans, font));
+                let (min, max) =
+                    self.emoji_content_widths(inl, font, elaris_ui::text::content_widths(&inl.text, &spans, font));
                 // Closed code spans keep their non-hanging `CLOSE` padding in `inl.text`, so
                 // `content_widths` already counts it; only a streaming open code span whose
                 // closing pad was dropped by `stream::drop_closing_pad` still needs it added.
                 let in_link = |a: usize, b: usize| inl.links.iter().any(|l| l.0 <= a && b <= l.1);
-                let open_end = inl.spans.iter().any(|c| c.2 == Style::Code && c.1 >= inl.text.len() && !in_link(c.0, c.1));
+                let open_end =
+                    inl.spans.iter().any(|c| c.2 == Style::Code && c.1 >= inl.text.len() && !in_link(c.0, c.1));
                 let pad = if open_end { self.s.inline_code_pad } else { 0.0 };
                 natural[j] = max + pad + 0.01;
                 fit[j] = min + pad + 0.01;
@@ -731,7 +874,8 @@ impl Renderer {
             (natural, min, fit)
         };
         let (head_natural, head_min, head_fit) = fold_rows(&[(head_rkey, t.head.as_slice())], head);
-        let body_pairs: Vec<((u64, u64), &[Inline])> = body_rkeys.into_iter().zip(rows.iter().map(Vec::as_slice)).collect();
+        let body_pairs: Vec<((u64, u64), &[Inline])> =
+            body_rkeys.into_iter().zip(rows.iter().map(Vec::as_slice)).collect();
         let (body_natural, body_min, body_fit) = fold_rows(&body_pairs, body);
         let [head_x, body_x] = [self.head_pad()[0], self.s.table_pad[0]];
         let has_body = !rows.is_empty();
@@ -743,7 +887,11 @@ impl Renderer {
                 })
                 .collect()
         };
-        let cols = Rc::new(Columns { natural: padded(&head_natural, &body_natural), min: padded(&head_min, &body_min), fit: padded(&head_fit, &body_fit) });
+        let cols = Rc::new(Columns {
+            natural: padded(&head_natural, &body_natural),
+            min: padded(&head_min, &body_min),
+            fit: padded(&head_fit, &body_fit),
+        });
         WIDTHS.with_borrow_mut(|c| c.insert(key, cols.clone(), 12 * n + 64));
         cols
     }

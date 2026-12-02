@@ -5,17 +5,17 @@
 use super::buffer::{PcmBuffer, quantum_frames};
 use super::machine::{Effect, Event, PendingDevice, Phase, step};
 use super::{
-    AudioBackend, AudioEvent, AudioOutputError, AudioPushError, ClockFn, DRAIN_POLL_INTERVAL,
-    MAX_EVENTS, SampleFormat, SinkDevice, SinkError, ValidatedSpec,
+    AudioBackend, AudioEvent, AudioOutputError, AudioPushError, ClockFn, DRAIN_POLL_INTERVAL, MAX_EVENTS, SampleFormat,
+    SinkDevice, SinkError, ValidatedSpec,
 };
 use crate::video::WakerSlot;
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Condvar;
+use std::sync::{Arc, Mutex, PoisonError};
 #[cfg(not(target_arch = "wasm32"))]
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 pub(super) struct Inner {
     pub(super) phase: Phase,
@@ -177,11 +177,8 @@ impl Shared {
                 return Err(AudioPushError::Draining);
             }
             let accepted = push(&mut g.buffer)?;
-            let wake = if accepted > 0 {
-                apply_event(&mut g, self.sample_rate, Event::Pushed).wake_worker
-            } else {
-                false
-            };
+            let wake =
+                if accepted > 0 { apply_event(&mut g, self.sample_rate, Event::Pushed).wake_worker } else { false };
             (Ok(accepted), wake)
         };
         if wake_worker {
@@ -380,9 +377,7 @@ fn write_quantum(
                     StepOutcome { wake_worker: false, tell_waker: None }
                 }
             }
-            Err(SinkError::Lost(reason)) => {
-                apply_event(&mut g, shared.sample_rate, Event::DeviceLost { reason, now })
-            }
+            Err(SinkError::Lost(reason)) => apply_event(&mut g, shared.sample_rate, Event::DeviceLost { reason, now }),
         };
         let has_pending = g.phase.pending_device().is_some();
         let lost = lost || g.phase.is_lost();
@@ -437,7 +432,9 @@ fn handle_pending_device(shared: &Shared, device: &mut dyn SinkDevice, pending: 
                 let mut g = shared.inner.lock().unwrap_or_else(PoisonError::into_inner);
                 let outcome = match res {
                     Ok(()) | Err(SinkError::Underrun) => apply_event(&mut g, shared.sample_rate, Event::DeviceFlushed),
-                    Err(SinkError::Lost(reason)) => apply_event(&mut g, shared.sample_rate, Event::DeviceLost { reason, now }),
+                    Err(SinkError::Lost(reason)) => {
+                        apply_event(&mut g, shared.sample_rate, Event::DeviceLost { reason, now })
+                    }
                 };
                 (outcome.tell_waker, g.phase.is_lost())
             };
@@ -460,7 +457,9 @@ fn handle_pending_device(shared: &Shared, device: &mut dyn SinkDevice, pending: 
                         apply_event(&mut g, shared.sample_rate, Event::DeviceLost { reason, now })
                     }
                     (Ok(latency), _) => apply_event(&mut g, shared.sample_rate, Event::PauseFlushed { latency }),
-                    (Err(SinkError::Underrun), _) => apply_event(&mut g, shared.sample_rate, Event::PauseFlushed { latency: 0 }),
+                    (Err(SinkError::Underrun), _) => {
+                        apply_event(&mut g, shared.sample_rate, Event::PauseFlushed { latency: 0 })
+                    }
                 };
                 (outcome.tell_waker, g.phase.is_lost())
             };

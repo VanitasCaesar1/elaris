@@ -241,7 +241,14 @@ fn poster_pool_prunes_dead_jobs_before_running() {
     let live2 = Arc::new(AtomicBool::new(true));
 
     POOL.enqueue(
-        Job { id: 0, live: live0, gate: Some(gate.clone()), started: Some(started_tx), ran: ran.clone(), done: done.clone() },
+        Job {
+            id: 0,
+            live: live0,
+            gate: Some(gate.clone()),
+            started: Some(started_tx),
+            ran: ran.clone(),
+            done: done.clone(),
+        },
         |j| j.live.load(Ordering::Acquire),
         spawn(handles.clone()),
         run,
@@ -341,7 +348,14 @@ fn poster_pool_handles_spawn_failure_without_panicking() {
 
     let handles_ref = handles.clone();
     LIVE_WORKER_POOL.enqueue(
-        Job { id: 1, gate: Some(gate.clone()), started: Some(started_tx), ran: ran2.clone(), failed: failed2.clone(), done: done2.clone() },
+        Job {
+            id: 1,
+            gate: Some(gate.clone()),
+            started: Some(started_tx),
+            ran: ran2.clone(),
+            failed: failed2.clone(),
+            done: done2.clone(),
+        },
         |_| true,
         |work| {
             let h = std::thread::Builder::new().name("poster-survive-test".into()).spawn(work)?;

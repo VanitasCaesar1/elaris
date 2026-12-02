@@ -1,7 +1,7 @@
 //! A decoded image's pixels read back as straight RGBA, for a copy to the clipboard or a save.
-use std::borrow::Cow;
-use super::{Decoded, Image};
 use super::mips::{downsample_rgba_to, straight_rgba};
+use super::{Decoded, Image};
+use std::borrow::Cow;
 
 /// Borrowed or owned pixel data ready for off-thread PNG encoding without running
 /// linear-premultiplied un-premultiplication on the UI thread.
@@ -37,7 +37,9 @@ pub(crate) fn decoded_to_rgba(decoded: &Decoded) -> Option<(u32, u32, Vec<u8>)> 
     let Some([iw, ih]) = decoded.intrinsic else { return Some((full.0, full.1, rgba)) };
     let side = |v: f32| if v.is_finite() { v.round().max(1.0) as u32 } else { u32::MAX };
     let (nw, nh) = (side(iw), side(ih));
-    if nw > full.0 || nh > full.1 { return Some((full.0, full.1, rgba)); }
+    if nw > full.0 || nh > full.1 {
+        return Some((full.0, full.1, rgba));
+    }
     downsample_rgba_to(full.0, full.1, rgba, nw, nh).ok()
 }
 

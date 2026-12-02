@@ -5,8 +5,8 @@ use std::time::Duration;
 use super::*;
 
 // The crate's `image` module shadows the `image` crate that `use super::*` brings in.
-use ::image;
 use crate::decode::decode_with_limits_alive;
+use ::image;
 
 #[cfg(not(target_arch = "wasm32"))]
 static WORKER_BARRIER_LOCK: Mutex<()> = Mutex::new(());
@@ -104,12 +104,8 @@ fn encode_gif_frames(width: u32, height: u32, colors: &[[u8; 4]]) -> Vec<u8> {
     let mut enc = image::codecs::gif::GifEncoder::new(&mut gif);
     let delay = image::Delay::from_numer_denom_ms(100, 1);
     for &color in colors {
-        let frame = image::Frame::from_parts(
-            image::RgbaImage::from_pixel(width, height, image::Rgba(color)),
-            0,
-            0,
-            delay,
-        );
+        let frame =
+            image::Frame::from_parts(image::RgbaImage::from_pixel(width, height, image::Rgba(color)), 0, 0, delay);
         enc.encode_frame(frame).unwrap();
     }
     drop(enc);
@@ -204,10 +200,8 @@ fn decoded_bytes_and_is_animated_for_pending_error_still_and_scaled() {
 
     // Pending image reports 0 bytes and not animated until decode completes.
     let (release, gate) = mpsc::channel();
-    let pending = cache.request(
-        [0xA1; 32],
-        Input::Gated(Box::new(Input::Rgba(4, 4, vec![255; 4 * 4 * 4].into())), gate),
-    );
+    let pending =
+        cache.request([0xA1; 32], Input::Gated(Box::new(Input::Rgba(4, 4, vec![255; 4 * 4 * 4].into())), gate));
     assert_eq!(pending.decoded_bytes(), 0);
     assert!(!pending.is_animated());
     release.send(()).unwrap();
@@ -400,12 +394,14 @@ fn animation_decode_stops_between_frames_when_handle_drops() {
     // Allow entry + frame 0 (3 checks: entry, before next, after next), then cancel before frame 1.
     let checks = AtomicUsize::new(0);
     let gif_arc: Arc<[u8]> = Arc::from(gif.as_slice());
-    let outcome = animated::decode_with_limits(&gif_arc, None, ImageLimits::new(), &|| {
-        checks.fetch_add(1, Ordering::SeqCst) < 3
-    });
+    let outcome =
+        animated::decode_with_limits(&gif_arc, None, ImageLimits::new(), &|| checks.fetch_add(1, Ordering::SeqCst) < 3);
     assert!(matches!(outcome, animated::AnimatedDecode::Cancelled));
     let total_checks = checks.load(Ordering::SeqCst);
-    assert!(total_checks <= 5, "should stop right after frame 0 instead of decoding all 8 frames (checks={total_checks})");
+    assert!(
+        total_checks <= 5,
+        "should stop right after frame 0 instead of decoding all 8 frames (checks={total_checks})"
+    );
 
     // Through decode_with_limits_alive, cancellation must return None (never fall back to still).
     let checks2 = AtomicUsize::new(0);

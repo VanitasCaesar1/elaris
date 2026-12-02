@@ -76,7 +76,15 @@ impl DirectWrite {
             let factory2 = factory.cast().ok()?;
             let loader = factory.CreateInMemoryFontFileLoader().ok()?;
             factory.RegisterFontFileLoader(&loader).ok()?;
-            Some(DirectWrite { faces: HashMap::new(), sources: HashMap::new(), loader, factory2, factory, tables: Default::default(), scratch: Vec::new() })
+            Some(DirectWrite {
+                faces: HashMap::new(),
+                sources: HashMap::new(),
+                loader,
+                factory2,
+                factory,
+                tables: Default::default(),
+                scratch: Vec::new(),
+            })
         }
     }
 
@@ -101,8 +109,16 @@ impl DirectWrite {
         let transform = DWRITE_MATRIX { m11: 1.0, m12: 0.0, m21: -lean, m22: 1.0, dx: job.phase_x, dy: job.shift_y };
         // SAFETY: `run` borrows locals that outlive the analysis; the face is released below.
         let made = unsafe {
-            let analysis = self.factory2.CreateGlyphRunAnalysis(&run, Some(&transform), mode, DWRITE_MEASURING_MODE_NATURAL,
-                DWRITE_GRID_FIT_MODE_ENABLED, DWRITE_TEXT_ANTIALIAS_MODE_CLEARTYPE, 0.0, 0.0);
+            let analysis = self.factory2.CreateGlyphRunAnalysis(
+                &run,
+                Some(&transform),
+                mode,
+                DWRITE_MEASURING_MODE_NATURAL,
+                DWRITE_GRID_FIT_MODE_ENABLED,
+                DWRITE_TEXT_ANTIALIAS_MODE_CLEARTYPE,
+                0.0,
+                0.0,
+            );
             analysis.and_then(|a| {
                 let mut bounds = a.GetAlphaTextureBounds(DWRITE_TEXTURE_CLEARTYPE_3x1)?;
                 // Smoothed vertically, a glyph shifted down part of a pixel inks one more row.
@@ -173,7 +189,10 @@ impl DirectWrite {
         // so it reads the bytes in place instead of copying them.
         let resource = unsafe {
             let owner = owner::new(blob.clone());
-            let file = self.loader.CreateInMemoryFontFileReference(&self.factory, data.as_ptr().cast(), data.len() as u32, &owner).ok()?;
+            let file = self
+                .loader
+                .CreateInMemoryFontFileReference(&self.factory, data.as_ptr().cast(), data.len() as u32, &owner)
+                .ok()?;
             self.factory.CreateFontResource(&file, index).ok()?
         };
         Some(Source { resource, gasp: gasp(font), hinted: hinted(font) })
@@ -199,17 +218,27 @@ fn rendering_mode(source: &Source, ppem: f32) -> (DWRITE_RENDERING_MODE, f32) {
     if let Some(ranges) = &source.gasp
         && let Some(&(_, flags)) = ranges.iter().find(|&&(max, _)| (gdi.round() as i32) <= max as i32)
     {
-        let mode = if flags & SYMMETRIC_SMOOTHING != 0 { DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC } else { DWRITE_RENDERING_MODE_NATURAL };
+        let mode = if flags & SYMMETRIC_SMOOTHING != 0 {
+            DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC
+        } else {
+            DWRITE_RENDERING_MODE_NATURAL
+        };
         return (mode, ppem);
     }
-    if ppem > 20.0 || !source.hinted { (DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC, ppem) } else { (DWRITE_RENDERING_MODE_NATURAL, gdi) }
+    if ppem > 20.0 || !source.hinted {
+        (DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC, ppem)
+    } else {
+        (DWRITE_RENDERING_MODE_NATURAL, gdi)
+    }
 }
 
 fn gasp(font: &FontRef<'_>) -> Option<Vec<(u16, u16)>> {
     let t = font.table_data(Tag::new(b"gasp"))?;
     let t = t.as_bytes();
     let u16_at = |i: usize| t.get(i..i + 2).map(|b| u16::from_be_bytes([b[0], b[1]]));
-    if u16_at(0)? < 1 { return None; }
+    if u16_at(0)? < 1 {
+        return None;
+    }
     let n = u16_at(2)? as usize;
     (0..n).map(|i| Some((u16_at(4 + 4 * i)?, u16_at(6 + 4 * i)?))).collect()
 }

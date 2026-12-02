@@ -124,10 +124,7 @@ impl Inbox {
     /// queue (for when the window draws the clip itself again), and notes it as the one the
     /// layer shows. Presenting counts as being drawn, so the decoder doesn't park.
     pub(super) fn push_presented(&mut self, decoded: Decoded, now: Instant) {
-        step_layer(
-            &mut self.layer,
-            LayerEvent::NotePresented { pts: decoded.pts, generation: decoded.generation },
-        );
+        step_layer(&mut self.layer, LayerEvent::NotePresented { pts: decoded.pts, generation: decoded.generation });
         self.push(decoded);
         self.keep_newest();
         self.touched = Some(now);
@@ -160,7 +157,11 @@ impl Pipe {
     /// unlocked, since the UI thread locks it in every frame that draws the clip and for every
     /// seek it asks for. A seek asked for meanwhile is landed next, before the caller reads
     /// anything for the one before it, so only the newest is decoded.
-    pub(super) fn land_seeks<'a, E>(&'a self, mut inbox: MutexGuard<'a, Inbox>, mut seek: impl FnMut(SeekAsk) -> Result<(), E>) -> Result<MutexGuard<'a, Inbox>, E> {
+    pub(super) fn land_seeks<'a, E>(
+        &'a self,
+        mut inbox: MutexGuard<'a, Inbox>,
+        mut seek: impl FnMut(SeekAsk) -> Result<(), E>,
+    ) -> Result<MutexGuard<'a, Inbox>, E> {
         while let Some(ask) = inbox.seek.take() {
             inbox.flush();
             drop(inbox);

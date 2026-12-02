@@ -126,13 +126,8 @@ impl Wiring {
     }
 
     pub(super) fn bind_scrub(&self, e: El, rate: f32) -> El {
-        let (lens, on_change, on_commit, on_scrub, spec) = (
-            Rc::clone(&self.lens),
-            self.on_change.clone(),
-            self.on_commit.clone(),
-            self.on_scrub.clone(),
-            self.spec,
-        );
+        let (lens, on_change, on_commit, on_scrub, spec) =
+            (Rc::clone(&self.lens), self.on_change.clone(), self.on_commit.clone(), self.on_scrub.clone(), self.spec);
         self.bind.drag(
             e,
             Rc::new(move |s: &mut Erased, d: &mut Drag, tx: &mut Tx| {
@@ -145,12 +140,7 @@ impl Wiring {
                 };
                 let effects = {
                     let nf = lens(s);
-                    let ctx = ScrubContext {
-                        spec,
-                        rate,
-                        current_value: nf.value,
-                        current_text: &nf.edit.text,
-                    };
+                    let ctx = ScrubContext { spec, rate, current_value: nf.value, current_text: &nf.edit.text };
                     scrub::step(&mut nf.scrub, event, ctx)
                 };
                 apply_scrub_effects(
@@ -168,24 +158,14 @@ impl Wiring {
     }
 
     pub(super) fn bind_scrub_pointer_move(&self, e: El, rate: f32) -> El {
-        let (lens, on_change, on_commit, on_scrub, spec) = (
-            Rc::clone(&self.lens),
-            self.on_change.clone(),
-            self.on_commit.clone(),
-            self.on_scrub.clone(),
-            self.spec,
-        );
+        let (lens, on_change, on_commit, on_scrub, spec) =
+            (Rc::clone(&self.lens), self.on_change.clone(), self.on_commit.clone(), self.on_scrub.clone(), self.spec);
         self.bind.pointer_move(
             e,
             Rc::new(move |s: &mut Erased, p: PointerEvent, tx: &mut Tx| {
                 let effects = {
                     let nf = lens(s);
-                    let ctx = ScrubContext {
-                        spec,
-                        rate,
-                        current_value: nf.value,
-                        current_text: &nf.edit.text,
-                    };
+                    let ctx = ScrubContext { spec, rate, current_value: nf.value, current_text: &nf.edit.text };
                     scrub::step(&mut nf.scrub, ScrubEvent::PointerMoved { point: [p.window_x, p.window_y] }, ctx)
                 };
                 apply_scrub_effects(
@@ -245,9 +225,7 @@ fn apply_scrub_effects(
                 spec.restore_scrub(lens(s), restore_value, restore_text);
                 if let Some(cb) = on_scrub {
                     cb(s, start_numeric, ScrubPhase::Cancelled, tx);
-                } else if changed
-                    && let Some(cb) = on_change
-                {
+                } else if changed && let Some(cb) = on_change {
                     cb(s, restore_value, tx);
                 }
             }

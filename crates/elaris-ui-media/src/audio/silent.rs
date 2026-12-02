@@ -85,10 +85,6 @@ impl SinkDevice for SilentDevice {
     }
 
     fn pace(&self) -> Duration {
-        if self.buffered_frames < self.cap_frames {
-            Duration::ZERO
-        } else {
-            MAX_PACE
-        }
+        if self.buffered_frames < self.cap_frames { Duration::ZERO } else { MAX_PACE }
     }
 }

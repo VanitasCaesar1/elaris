@@ -2,22 +2,22 @@
 //! queue one.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock, Weak};
 #[cfg(all(test, not(target_arch = "wasm32")))]
 use std::sync::mpsc;
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 
+#[cfg(not(target_arch = "wasm32"))]
+use crate::ImageError;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::decode::{INLINE_RGBA_PIXELS, Job, JobTarget, decode_later};
 #[cfg(target_arch = "wasm32")]
 use crate::decode::{browser_decodes, decode_encoded_in_browser, wanted};
 use crate::decode::{hash_limits, icon_pixels, scaled_pixels};
-use crate::image::{Image, Input};
-use crate::pixels::Pixels;
-use crate::{DecodeFailure, ImageId, ImageLimits, State, MAX_SIDE};
-#[cfg(not(target_arch = "wasm32"))]
-use crate::ImageError;
 #[cfg(target_arch = "wasm32")]
 use crate::from_url;
+use crate::image::{Image, Input};
+use crate::pixels::Pixels;
+use crate::{DecodeFailure, ImageId, ImageLimits, MAX_SIDE, State};
 
 /// Construct once during app setup. The cache deduplicates by content, not a path or pointer;
 /// dropping all handles releases decoded pixels. Its images decode on the process's decoder
@@ -258,7 +258,9 @@ impl ImageCache {
             let weak = target.downgrade();
             let wake = self.wake.clone();
             wasm_bindgen_futures::spawn_local(async move {
-                let Some(Ok(decoded)) = from_url::mip_chain_in_slices(width, height, &bytes, || weak.is_current(ticket)).await else {
+                let Some(Ok(decoded)) =
+                    from_url::mip_chain_in_slices(width, height, &bytes, || weak.is_current(ticket)).await
+                else {
                     return;
                 };
                 if weak.store_mips_if_current(ticket, Arc::new(decoded)) {
@@ -307,7 +309,8 @@ impl ImageCache {
             && u64::from(*w) * u64::from(*h) <= INLINE_RGBA_PIXELS
         {
             drop(entries);
-            let image = Image::new(Arc::new(State { id, pixels: Pixels::from_url(None, srcset), decoded: OnceLock::new() }));
+            let image =
+                Image::new(Arc::new(State { id, pixels: Pixels::from_url(None, srcset), decoded: OnceLock::new() }));
             if let Some(decoded) = input.decode_caught(&|| true) {
                 image.finish(decoded);
             }
@@ -332,7 +335,11 @@ impl ImageCache {
         entries.insert(id, Arc::downgrade(image.state()));
         drop(entries);
         #[cfg(not(target_arch = "wasm32"))]
-        if !decode_later(Job { target: JobTarget::Image(Arc::downgrade(image.state())), input, waker: self.waker.clone() }) {
+        if !decode_later(Job {
+            target: JobTarget::Image(Arc::downgrade(image.state())),
+            input,
+            waker: self.waker.clone(),
+        }) {
             image.state().decoded.set(Err(DecodeFailure::from(ImageError("image worker stopped".into())))).ok();
         }
         #[cfg(target_arch = "wasm32")]
@@ -344,7 +351,9 @@ impl ImageCache {
             let wake = self.wake.clone();
             wasm_bindgen_futures::spawn_local(async move {
                 let alive = || wanted(&weak);
-                if !alive() { return; }
+                if !alive() {
+                    return;
+                }
                 let decoded = match input {
                     Input::Url(url, px) => match from_url::fetch_and_land_in_slices(&url, px, &alive).await {
                         Some(res) => res.map_err(DecodeFailure::from),

@@ -90,7 +90,15 @@ impl Span {
 
     /// Non-range fields that affect shaping, line metrics, or decorations.
     pub(crate) fn layout_attr_key(&self) -> (bool, Option<u32>, Option<u32>, bool, bool, Option<u32>, bool) {
-        (self.mono, self.weight.map(f32::to_bits), self.size.map(f32::to_bits), self.italic, self.bg.is_some(), self.bg.map(|_| self.bg_pad.to_bits()), self.underline.is_some())
+        (
+            self.mono,
+            self.weight.map(f32::to_bits),
+            self.size.map(f32::to_bits),
+            self.italic,
+            self.bg.is_some(),
+            self.bg.map(|_| self.bg_pad.to_bits()),
+            self.underline.is_some(),
+        )
     }
 
     /// A rounded `color` background padded by `pad` points, as inline code draws.
@@ -200,7 +208,12 @@ pub struct PillMetrics {
 
 impl PillMetrics {
     pub fn new(size: f32) -> Self {
-        Self { margin: (size * 0.12).max(1.5), pad: (size * 0.36).max(3.0), icon: (size * 0.95).round(), icon_gap: (size * 0.22).max(2.0) }
+        Self {
+            margin: (size * 0.12).max(1.5),
+            pad: (size * 0.36).max(3.0),
+            icon: (size * 0.95).round(),
+            icon_gap: (size * 0.22).max(2.0),
+        }
     }
 
     /// Resolves defaults with any per-chip `pad_x` / `margin_x` overrides (clamped to `>= 0.0`).
@@ -238,11 +251,7 @@ pub(crate) const fn pill_index(id: u64) -> usize {
 /// Pill slice index of a leading pill inline box (`side == 0`, not a bare inline icon).
 #[doc(hidden)]
 pub const fn replaced_pill_index(id: u64) -> Option<usize> {
-    if id & PILL_BOX != 0 && id & PILL_BARE == 0 && id & 1 == 0 {
-        Some(pill_index(id))
-    } else {
-        None
-    }
+    if id & PILL_BOX != 0 && id & PILL_BARE == 0 && id & 1 == 0 { Some(pill_index(id)) } else { None }
 }
 
 /// Tags the inline boxes around padded [`SpanBox`] ranges: the rest of the id is the box's index
@@ -311,12 +320,7 @@ impl InlineBox {
     /// Reserves a `width` by `height` box in points, aligned on the [`InlineAlign::Baseline`].
     /// Negative or non-finite dimensions clamp to `0.0`.
     pub const fn new(width: f32, height: f32) -> Self {
-        Self {
-            width: nonneg_pt(width),
-            height: nonneg_pt(height),
-            align: InlineAlign::Baseline,
-            baseline: None,
-        }
+        Self { width: nonneg_pt(width), height: nonneg_pt(height), align: InlineAlign::Baseline, baseline: None }
     }
 
     /// Sets how the box aligns vertically within its line ([`InlineAlign::Baseline`] by default).
@@ -419,13 +423,7 @@ impl SpanBox {
     /// An empty box with no fill, no border, zero horizontal padding, and the default
     /// [`SPAN_RADIUS`](crate::SPAN_RADIUS) corner radius on all four corners.
     pub const fn new() -> Self {
-        Self {
-            bg: None,
-            pad_left: 0.0,
-            pad_right: 0.0,
-            corners: [crate::SPAN_RADIUS; 4],
-            border: None,
-        }
+        Self { bg: None, pad_left: 0.0, pad_right: 0.0, corners: [crate::SPAN_RADIUS; 4], border: None }
     }
 
     /// Fill colour drawn behind the range and its horizontal padding.
@@ -463,12 +461,7 @@ impl SpanBox {
     /// Per-corner radii in points: `[top_left, top_right, bottom_right, bottom_left]`, matching
     /// CSS `border-radius` order and `El::corners`. Negative or non-finite values become `0.0`.
     pub const fn corners(mut self, corners: [f32; 4]) -> Self {
-        self.corners = [
-            nonneg_pt(corners[0]),
-            nonneg_pt(corners[1]),
-            nonneg_pt(corners[2]),
-            nonneg_pt(corners[3]),
-        ];
+        self.corners = [nonneg_pt(corners[0]), nonneg_pt(corners[1]), nonneg_pt(corners[2]), nonneg_pt(corners[3])];
         self
     }
 
@@ -534,11 +527,7 @@ pub struct SpanBoxRun {
 /// weight, italic, and monospace attributes of all overlapping spans.
 #[doc(hidden)]
 pub fn flatten_spans(spans: &[Span]) -> Vec<Span> {
-    if spans.len() <= 1
-        || spans
-            .windows(2)
-            .all(|w| w[0].start < w[0].end && w[0].end <= w[1].start)
-    {
+    if spans.len() <= 1 || spans.windows(2).all(|w| w[0].start < w[0].end && w[0].end <= w[1].start) {
         return spans.iter().filter(|s| s.start < s.end).cloned().collect();
     }
     let mut bounds = Vec::with_capacity(spans.len() * 2);

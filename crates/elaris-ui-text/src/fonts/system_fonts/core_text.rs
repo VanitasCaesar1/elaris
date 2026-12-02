@@ -9,12 +9,13 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRange, CFRetained, CFString, CFType, CFURL, CFURLPathStyle};
+use objc2_core_foundation::{
+    CFArray, CFDictionary, CFNumber, CFRange, CFRetained, CFString, CFType, CFURL, CFURLPathStyle,
+};
 use objc2_core_text::{
-    CTFont, CTFontCollection, CTFontDescriptor, CTFontManagerCreateFontDescriptorsFromURL,
-    CTFontSymbolicTraits, CTFontUIFontType, kCTFontFamilyNameAttribute, kCTFontSymbolicTrait,
-    kCTFontTraitsAttribute, kCTFontURLAttribute, kCTFontVariationAxesAttribute,
-    kCTFontVariationAxisIdentifierKey, kCTFontVariationAxisMaximumValueKey,
+    CTFont, CTFontCollection, CTFontDescriptor, CTFontManagerCreateFontDescriptorsFromURL, CTFontSymbolicTraits,
+    CTFontUIFontType, kCTFontFamilyNameAttribute, kCTFontSymbolicTrait, kCTFontTraitsAttribute, kCTFontURLAttribute,
+    kCTFontVariationAxesAttribute, kCTFontVariationAxisIdentifierKey, kCTFontVariationAxisMaximumValueKey,
     kCTFontVariationAxisMinimumValueKey, kCTFontWeightTrait,
 };
 
@@ -61,10 +62,8 @@ pub(super) fn installed_families() -> Vec<super::installed::RawFamily> {
                 {
                     monospace = ((sym as u32) & CTFontSymbolicTraits::TraitMonoSpace.0) != 0;
                 }
-                if let Some(weight) = traits
-                    .get(kCTFontWeightTrait)
-                    .and_then(|v| v.downcast::<CFNumber>().ok())
-                    .and_then(|n| n.as_f64())
+                if let Some(weight) =
+                    traits.get(kCTFontWeightTrait).and_then(|v| v.downcast::<CFNumber>().ok()).and_then(|n| n.as_f64())
                 {
                     weights.push(super::installed::apple_weight_trait_to_css(weight));
                 }
@@ -120,7 +119,9 @@ pub(super) fn family_files(names: &[&str]) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = Vec::new();
     for name in names {
         for path in family_paths(name) {
-            if !out.contains(&path) { out.push(path); }
+            if !out.contains(&path) {
+                out.push(path);
+            }
         }
     }
     out
@@ -135,8 +136,17 @@ fn family_paths(name: &str) -> Vec<PathBuf> {
         // SAFETY: the system UI font, read for its file only.
         let ui = unsafe { CTFont::new_ui_font_for_language(CTFontUIFontType::System, 0.0, None) };
         // SAFETY: `f` is a live `CTFont` from above and `kCTFontURLAttribute` is CoreText's constant URL attribute key.
-        let Some(dir) = ui.and_then(|f| path_of(unsafe { f.attribute(kCTFontURLAttribute) })).and_then(|p| p.parent().map(PathBuf::from)) else { return Vec::new() };
-        return [format!("{stem}.ttf"), format!("{stem}Italic.ttf")].into_iter().map(|f| dir.join(f)).filter(|p| p.exists()).collect();
+        let Some(dir) = ui
+            .and_then(|f| path_of(unsafe { f.attribute(kCTFontURLAttribute) }))
+            .and_then(|p| p.parent().map(PathBuf::from))
+        else {
+            return Vec::new();
+        };
+        return [format!("{stem}.ttf"), format!("{stem}Italic.ttf")]
+            .into_iter()
+            .map(|f| dir.join(f))
+            .filter(|p| p.exists())
+            .collect();
     }
     // SAFETY: CoreText descriptors built from and read for their attributes only.
     unsafe {
@@ -191,17 +201,25 @@ fn fallback_family_files_with(
             // the character, and `.LastResort` means no installed font covers it (loading it as a
             // fallback face would box every later fallback symbol). Check both before
             // `resolve_public`, which reads every face name in the file (369 faces in `SFNS.ttf`).
-            if family == base_name || family.trim_start_matches('.') == "LastResort" || seen.contains(&family) { continue; }
+            if family == base_name || family.trim_start_matches('.') == "LastResort" || seen.contains(&family) {
+                continue;
+            }
             seen.push(family.clone());
             // PingFang (CoreText's Chinese fallback) draws with `hvgl` outlines, which no
             // outline reader here can draw: Chinese takes Hiragino Sans GB, or Heiti TC for
             // Traditional, as fontique does.
             if family.trim_start_matches('.').starts_with("PingFang") {
-                let traditional = family.contains("TC") || family.contains("HK") || locale.is_some_and(|l| l.contains("Hant") || l.contains("TW") || l.contains("HK") || l.contains("MO"));
+                let traditional = family.contains("TC")
+                    || family.contains("HK")
+                    || locale.is_some_and(|l| {
+                        l.contains("Hant") || l.contains("TW") || l.contains("HK") || l.contains("MO")
+                    });
                 let instead = if traditional { "Heiti TC" } else { "Hiragino Sans GB" };
                 if !families.iter().any(|f| f == instead) {
                     for path in family_paths(instead) {
-                        if !out.contains(&path) { out.push(path); }
+                        if !out.contains(&path) {
+                            out.push(path);
+                        }
                     }
                     families.push(instead.to_owned());
                 }
@@ -211,14 +229,18 @@ fn fallback_family_files_with(
             // matches no descriptors, so its weights would never load: take the family of its
             // file's first public face instead (Hiragino Sans, W0-W9).
             let family = if family.starts_with('.') { resolve_public(&font).unwrap_or(family) } else { family };
-            if family == base_name || families.contains(&family) { continue; }
+            if family == base_name || families.contains(&family) {
+                continue;
+            }
             if let Some(path) = path_of(font.attribute(kCTFontURLAttribute))
                 && !out.contains(&path)
             {
                 out.push(path);
             }
             for path in family_paths(&family) {
-                if !out.contains(&path) { out.push(path); }
+                if !out.contains(&path) {
+                    out.push(path);
+                }
             }
             families.push(family);
         }
@@ -243,9 +265,7 @@ impl PublicFamilyCache {
     }
 
     fn entry_bytes(key: &str, value: &Option<String>) -> usize {
-        std::mem::size_of::<(String, Option<String>)>()
-            + key.len()
-            + value.as_deref().map_or(0, str::len)
+        std::mem::size_of::<(String, Option<String>)>() + key.len() + value.as_deref().map_or(0, str::len)
     }
 
     fn get(&self, key: &str) -> Option<Option<String>> {

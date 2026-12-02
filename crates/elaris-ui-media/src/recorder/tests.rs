@@ -310,7 +310,8 @@ fn a_restarted_recorder_is_followed_once() {
         rt.frame(0.1);
         rec.stop().unwrap();
     }
-    let followed = HEADLESS.with_borrow(|h| h.iter().filter(|w| std::ptr::eq(w.as_ptr(), Arc::as_ptr(&rec.shared))).count());
+    let followed =
+        HEADLESS.with_borrow(|h| h.iter().filter(|w| std::ptr::eq(w.as_ptr(), Arc::as_ptr(&rec.shared))).count());
     assert_eq!(followed, 1);
 }
 
@@ -448,7 +449,8 @@ fn starting_without_permission_fails_clearly() {
     assert_eq!(rec.state(), RecorderState::Recording);
 
     // A recorder's own fake microphone decides for it.
-    let own = Recorder::to_file(dir.join("own.wav")).fake(FakeMicrophone::silence().permission(MicPermission::Undetermined).answers(MicPermission::Granted));
+    let own = Recorder::to_file(dir.join("own.wav"))
+        .fake(FakeMicrophone::silence().permission(MicPermission::Undetermined).answers(MicPermission::Granted));
     own.start();
     assert_eq!(own.state(), RecorderState::Recording);
 }

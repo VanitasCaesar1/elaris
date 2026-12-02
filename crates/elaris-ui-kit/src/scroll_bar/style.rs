@@ -5,9 +5,9 @@ use std::time::Duration;
 
 use elaris_ui::{Anim, Blend, Color, Curve, Easing, Spring, Velocity};
 
-use crate::Kit;
 #[cfg(doc)]
 use super::ScrollBar;
+use crate::Kit;
 
 /// The strip along the right edge that takes presses: wider than the thumb, for an easier aim,
 /// and wide enough for the thumb under the pointer (wider still for a wider styled thumb).
@@ -30,7 +30,8 @@ pub(super) const ENTER: Anim = Anim::new(Curve::Spring(Spring::new(0.14, 0.0)));
 pub(super) const LEAVE: Anim = Anim::new(Curve::Spring(Spring::new(0.28, 0.0)));
 /// CSS `transition: opacity 200ms ease`: a new fade starts from where the last one stopped, at
 /// rest, as a CSS transition does, and lands exactly on its end value.
-pub(super) const CSS_FADE: Anim = Anim { blend: Blend::Merge, velocity: Velocity::Zero, ..Anim::new(Curve::tween(0.2, Easing::EASE)) };
+pub(super) const CSS_FADE: Anim =
+    Anim { blend: Blend::Merge, velocity: Velocity::Zero, ..Anim::new(Curve::tween(0.2, Easing::EASE)) };
 /// The thumb widening and changing colour under the pointer, and gliding to a new length when the content's changes.
 pub(super) const WIDEN: Spring = Spring::new(0.12, 0.0);
 /// How long a held track press waits before paging again, then how often it pages.

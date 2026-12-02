@@ -13,7 +13,9 @@
 
 use super::*;
 use ::windows::Win32::Foundation::{CloseHandle, GENERIC_ALL, HANDLE};
-use ::windows::Win32::Graphics::Direct3D12::{D3D12_RESOURCE_DIMENSION_TEXTURE2D, ID3D12Device, ID3D12Fence, ID3D12Resource};
+use ::windows::Win32::Graphics::Direct3D12::{
+    D3D12_RESOURCE_DIMENSION_TEXTURE2D, ID3D12Device, ID3D12Fence, ID3D12Resource,
+};
 use ::windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use ::windows::core::{HSTRING, Interface};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -221,12 +223,7 @@ impl Drop for Importer {
         self.pending_signals.clear();
         let mut retired = std::mem::take(&mut self.pending_retire);
         let fences = std::mem::take(&mut self.fences);
-        retired.extend(
-            fences
-                .into_iter()
-                .filter(|e| e.signaled)
-                .map(|e| self.wrap_retained(e.fence)),
-        );
+        retired.extend(fences.into_iter().filter(|e| e.signaled).map(|e| self.wrap_retained(e.fence)));
         retire_fences_on(&self.device, self.queue.as_ref(), retired);
     }
 }
@@ -260,7 +257,12 @@ impl Importer {
     /// decoder's write of `value` is done on the GPU. The wrappers start and stay in the shader
     /// resource state as far as wgpu knows: a shared resource leaves every submission in COMMON
     /// and is promoted to a read state implicitly, so wgpu never transitions it.
-    pub fn import_decoded(&mut self, queue: &wgpu::Queue, planes: &Arc<DecodedPlanes>, value: u64) -> Result<[wgpu::Texture; 2], String> {
+    pub fn import_decoded(
+        &mut self,
+        queue: &wgpu::Queue,
+        planes: &Arc<DecodedPlanes>,
+        value: u64,
+    ) -> Result<[wgpu::Texture; 2], String> {
         // SAFETY: only the raw device is compared.
         let hal = unsafe { self.device.as_hal::<Dx12>() }.ok_or("decoded video needs wgpu's D3D12 backend")?;
         if hal.raw_device().as_raw() as usize != planes.device {
@@ -277,13 +279,21 @@ impl Importer {
                     // SAFETY: the resource is a 2D, single-mip NV12 texture of `planes.size` on this
                     // device; plane 0 is `w`x`h` R8, plane 1 is half that in RG8.
                     let hal = unsafe {
-                        wgpu::hal::dx12::Device::texture_from_raw(planes.resource.clone(), format, desc.dimension, desc.size, 1, 1)
+                        wgpu::hal::dx12::Device::texture_from_raw(
+                            planes.resource.clone(),
+                            format,
+                            desc.dimension,
+                            desc.size,
+                            1,
+                            1,
+                        )
                     }
                     .with_plane_slice(plane);
                     // SAFETY: as above; it is only ever sampled.
                     unsafe { self.device.create_texture_from_hal::<Dx12>(hal, &desc, wgpu::TextureUses::RESOURCE) }
                 };
-                let textures = [wrap(wgpu::TextureFormat::R8Unorm, w, h, 0), wrap(wgpu::TextureFormat::Rg8Unorm, w / 2, h / 2, 1)];
+                let textures =
+                    [wrap(wgpu::TextureFormat::R8Unorm, w, h, 0), wrap(wgpu::TextureFormat::Rg8Unorm, w / 2, h / 2, 1)];
                 self.forget_gone_planes();
                 self.planes.push((key, Arc::downgrade(planes), textures.clone()));
                 textures
@@ -298,7 +308,12 @@ impl Importer {
 
     /// Copies `frame` into a pooled texture of Rune's own, submits immediately, and signals its
     /// release fence. Returns the copied textures and an optional pool lease (None on overflow).
-    pub fn import(&mut self, queue: &wgpu::Queue, surface: usize, frame: &SharedTexture) -> Result<([wgpu::Texture; 2], Option<Arc<()>>), String> {
+    pub fn import(
+        &mut self,
+        queue: &wgpu::Queue,
+        surface: usize,
+        frame: &SharedTexture,
+    ) -> Result<([wgpu::Texture; 2], Option<Arc<()>>), String> {
         let copied = self.import_batched(queue, surface, frame);
         let errors = self.flush_batch(Some(queue));
         if let Some((_, err)) = errors.into_iter().find(|(s, _)| *s == surface) {
@@ -425,11 +440,8 @@ impl Importer {
                     errors.push((sig.surface, format!("signal release fence: {e}")));
                     continue;
                 }
-                if let Some(entry) = self
-                    .fences
-                    .iter_mut()
-                    .rev()
-                    .find(|e| e.surface == sig.surface && e.name == sig.name)
+                if let Some(entry) =
+                    self.fences.iter_mut().rev().find(|e| e.surface == sig.surface && e.name == sig.name)
                 {
                     entry.signaled = true;
                 } else {
@@ -526,7 +538,12 @@ impl Importer {
         }
     }
 
-    fn encode_copy(&mut self, surface: usize, import_gen: u64, frame: &SharedTexture) -> Result<([wgpu::Texture; 2], Option<Arc<()>>), String> {
+    fn encode_copy(
+        &mut self,
+        surface: usize,
+        import_gen: u64,
+        frame: &SharedTexture,
+    ) -> Result<([wgpu::Texture; 2], Option<Arc<()>>), String> {
         let [width, height] = frame.size;
         let resource = self.texture(surface, import_gen, &frame.name, width, height)?;
         let mut desc = pipeline::descriptor(width, height, wgpu::TextureFormat::Bgra8Unorm);
@@ -554,12 +571,23 @@ impl Importer {
         encoder.copy_texture_to_texture(source.as_image_copy(), owned.as_image_copy(), desc.size);
         encoder.transition_resources(
             std::iter::empty(),
-            std::iter::once(wgpu::TextureTransition { texture: &source, selector: None, state: wgpu::TextureUses::PRESENT }),
+            std::iter::once(wgpu::TextureTransition {
+                texture: &source,
+                selector: None,
+                state: wgpu::TextureUses::PRESENT,
+            }),
         );
         Ok(([owned.clone(), owned], lease))
     }
 
-    fn texture(&mut self, surface: usize, import_gen: u64, name: &str, width: u32, height: u32) -> Result<ID3D12Resource, String> {
+    fn texture(
+        &mut self,
+        surface: usize,
+        import_gen: u64,
+        name: &str,
+        width: u32,
+        height: u32,
+    ) -> Result<ID3D12Resource, String> {
         let size = [width, height];
         // Drop handles for this surface whose size no longer matches (resize) or that have not
         // been referenced for `STALE_IMPORTS` frames (producer switched to new handle names).
@@ -660,7 +688,8 @@ fn retire_fences_on(device: &wgpu::Device, queue: Option<&wgpu::Queue>, retired:
     let Some(queue) = queue else {
         return false;
     };
-    let encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("retire shared fences") });
+    let encoder =
+        device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("retire shared fences") });
     encoder.on_submitted_work_done(move || drop(retired));
     queue.submit([encoder.finish()]);
     true

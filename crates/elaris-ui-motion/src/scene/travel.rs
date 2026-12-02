@@ -35,11 +35,8 @@ impl Scene {
         let Some(a) = self.slot(from) else { return };
         let (mut start, mut vel) = self.exact_shown(a);
         for k in 0..4 {
-            let (off, anc, anc_to) = if k % 2 == 0 {
-                (offset.x, anchor.x, anchor_to.x)
-            } else {
-                (offset.y, anchor.y, anchor_to.y)
-            };
+            let (off, anc, anc_to) =
+                if k % 2 == 0 { (offset.x, anchor.x, anchor_to.x) } else { (offset.y, anchor.y, anchor_to.y) };
             start[k] = anc_to + (start[k] + off - anc) * scale;
             vel[k] *= scale;
         }
@@ -69,7 +66,15 @@ impl Scene {
         self.finish_match(from, to, start, vel, radius_scale, anim.into());
     }
 
-    fn finish_match(&mut self, from: NodeId, to: NodeId, start: [f32; 4], vel: [f32; 4], radius_scale: f32, anim: LayoutAnim) {
+    fn finish_match(
+        &mut self,
+        from: NodeId,
+        to: NodeId,
+        start: [f32; 4],
+        vel: [f32; 4],
+        radius_scale: f32,
+        anim: LayoutAnim,
+    ) {
         let (Some(a), Some(b)) = (self.slot(from), self.slot(to)) else { return };
         if self.store.reduced_motion() && !anim.is_instant() {
             self.remove(from);
@@ -79,7 +84,8 @@ impl Scene {
             return;
         }
         let radius = self.current::<Corners>(a, prop::RADIUS).unwrap_or(self.nodes[a].radius);
-        let radius = if (radius_scale - 1.0).abs() > 1e-5 { Corners(radius.0.map(|r| r * radius_scale)) } else { radius };
+        let radius =
+            if (radius_scale - 1.0).abs() > 1e-5 { Corners(radius.0.map(|r| r * radius_scale)) } else { radius };
         let fill = self.current::<Color>(a, prop::FILL).unwrap_or(self.nodes[a].fill);
         let from_rot = self.shown_rotation(a);
         let (to_radius, to_fill) = (self.nodes[b].radius, self.nodes[b].fill);
@@ -120,7 +126,9 @@ impl Scene {
     /// Under Reduce Motion it keeps its own entrance.
     pub fn launch(&mut self, id: NodeId, start: Rect, anim: impl Into<LayoutAnim>) {
         let Some(i) = self.slot(id) else { return };
-        if self.store.reduced_motion() { return; }
+        if self.store.reduced_motion() {
+            return;
+        }
         let anim = anim.into();
         let acts = self.nodes[i].phase_step(&mut self.exiting, PhaseEvent::Appear);
         self.apply(i, acts);
@@ -132,7 +140,14 @@ impl Scene {
     /// away from its scene rect, moving `velocity` faster (root space), by offsets it applies
     /// outside the scene: the new path starts where the node is drawn, at the speed it's drawn
     /// moving, so a re-aim keeps its speed. The renderer then stops adding them.
-    pub fn retarget_drawn(&mut self, id: NodeId, frame: Rect, anim: impl Into<LayoutAnim>, offset: Vec2, velocity: Vec2) {
+    pub fn retarget_drawn(
+        &mut self,
+        id: NodeId,
+        frame: Rect,
+        anim: impl Into<LayoutAnim>,
+        offset: Vec2,
+        velocity: Vec2,
+    ) {
         self.set_frame_drawn(id, frame, anim.into(), [offset, velocity]);
     }
 
@@ -199,7 +214,12 @@ impl Scene {
         // Project the current edge velocity onto each axis' path to keep it moving the same way.
         let px = axis_progress_velocity(start[0], start[2], end[0], end[2], vel[0], vel[2]);
         let py = axis_progress_velocity(start[1], start[3], end[1], end[3], vel[1], vel[3]);
-        self.nodes[i].path = Some(Path { start: Rect::from_edges(start[0], start[1], start[2], start[3]), end_local, origin: po, start_rotation: None });
+        self.nodes[i].path = Some(Path {
+            start: Rect::from_edges(start[0], start[1], start[2], start[3]),
+            end_local,
+            origin: po,
+            start_rotation: None,
+        });
         if !self.travelling.contains(&(i as u32)) {
             self.travelling.push(i as u32);
         }

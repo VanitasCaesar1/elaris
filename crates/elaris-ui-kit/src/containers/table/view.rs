@@ -63,7 +63,9 @@ struct TableHandlers<S> {
 impl<S: 'static> TableBind for TableHandlers<S> {
     fn bind_header_layout(&self, cell: El, id: String, live_only: bool) -> El {
         let get_mut = self.get_mut.clone();
-        cell.on_layout_tx(move |s: &mut S, r: [f32; 4], tx: &mut Tx| get_mut(s).report_column_width(&id, r[2], live_only, tx))
+        cell.on_layout_tx(move |s: &mut S, r: [f32; 4], tx: &mut Tx| {
+            get_mut(s).report_column_width(&id, r[2], live_only, tx)
+        })
     }
 
     fn bind_header_sort(&self, cell: El, id: String) -> El {
@@ -124,8 +126,10 @@ impl<S: 'static> TableBind for TableHandlers<S> {
     }
 
     fn bind_virtual_rows(&self, rows: El, count: usize, spec: RowSpec) -> El {
-        let (get, get_mut, len, row_id) = (self.get.clone(), self.get_mut.clone(), self.len.clone(), self.row_id.clone());
-        let (cell, row_hook, sel, open) = (self.cell.clone(), self.row.clone(), self.on_select.clone(), self.on_open.clone());
+        let (get, get_mut, len, row_id) =
+            (self.get.clone(), self.get_mut.clone(), self.len.clone(), self.row_id.clone());
+        let (cell, row_hook, sel, open) =
+            (self.cell.clone(), self.row.clone(), self.on_select.clone(), self.on_open.clone());
         let row_height = spec.style.row_height;
         let build_row = move |s: &S, i: usize| -> El {
             let st = get(s);
@@ -303,16 +307,10 @@ impl TableCore {
         };
         let viewport_path = if bar_style.is_some() { &state.viewport_bar_key } else { &state.viewport_key };
         let layout = Layout::new(columns, state);
-        let view_w = if scroll_wide {
-            elaris_ui::memo::layout_with(viewport_path, |r| r[2]).unwrap_or(0.0)
-        } else {
-            0.0
-        };
-        let pinned = if scroll_wide && virtual_columns {
-            window::pinned_indices(state, &layout.columns)
-        } else {
-            Vec::new()
-        };
+        let view_w =
+            if scroll_wide { elaris_ui::memo::layout_with(viewport_path, |r| r[2]).unwrap_or(0.0) } else { 0.0 };
+        let pinned =
+            if scroll_wide && virtual_columns { window::pinned_indices(state, &layout.columns) } else { Vec::new() };
         let plan = Rc::new(ColumnPlan::compute(
             &layout.columns,
             &layout.sizes,
@@ -347,12 +345,7 @@ impl TableCore {
         if let Some((overscan, edge)) = virtual_overscan {
             rows = rows.virtual_overscan(overscan, edge);
         }
-        let mut root = col()
-            .key(state.key.clone())
-            .role("grid")
-            .focusable(true)
-            .w_full()
-            .clip_soft(0.0);
+        let mut root = col().key(state.key.clone()).role("grid").focusable(true).w_full().clip_soft(0.0);
         if plan.grid_coords {
             root = root.row_count(count).column_count(col_count);
         }
@@ -366,13 +359,10 @@ impl TableCore {
         if scroll_wide {
             let header = header.fill(k.c.bg_base).sticky_top(0.0);
             let content_w = plan.total_width.max(view_w);
-            let mut content = if content_w > 0.0 {
-                col().key("content").w(content_w)
-            } else {
-                col().key("content").w_full()
-            }
-            .child(header)
-            .child(rows);
+            let mut content =
+                if content_w > 0.0 { col().key("content").w(content_w) } else { col().key("content").w_full() }
+                    .child(header)
+                    .child(rows);
             if let Some(band) = plan.band {
                 content = bind.bind_content_layout(content, band);
             }
@@ -392,7 +382,8 @@ impl TableCore {
                 )
                 .child(content);
             if let Some(bar) = bar_style {
-                let v = if bar.top_offset() == 0.0 { bar.track_offset(style.header_height, bar.end_offset()) } else { bar };
+                let v =
+                    if bar.top_offset() == 0.0 { bar.track_offset(style.header_height, bar.end_offset()) } else { bar };
                 viewport = crate::ScrollBar::scroll_bars_xy_styled(viewport, v, bar.horizontal());
             }
             bind.bind_root_key(root, Some((viewport_path.clone(), plan.total_width))).child(viewport)
@@ -430,7 +421,20 @@ impl<S: 'static> Table<S> {
         row_id: impl for<'a> Fn(&'a S, usize) -> Cow<'a, str> + 'static,
     ) -> Self {
         Table {
-            core: TableCore { columns: Vec::new(), zebra: false, stick_bottom: false, cursor_outline: true, scroll_wide: false, scroll_bar: TableScrollBar::None, selectable_cells: false, virtual_columns: false, frozen_columns: 0, virtual_overscan: None, style: None, name: None },
+            core: TableCore {
+                columns: Vec::new(),
+                zebra: false,
+                stick_bottom: false,
+                cursor_outline: true,
+                scroll_wide: false,
+                scroll_bar: TableScrollBar::None,
+                selectable_cells: false,
+                virtual_columns: false,
+                frozen_columns: 0,
+                virtual_overscan: None,
+                style: None,
+                name: None,
+            },
             handlers: TableHandlers {
                 get: Rc::new(get),
                 get_mut: Rc::new(get_mut),
@@ -447,9 +451,15 @@ impl<S: 'static> Table<S> {
             },
         }
     }
-    pub fn column(mut self, c: TableColumn) -> Self { self.core.columns.push(c); self }
+    pub fn column(mut self, c: TableColumn) -> Self {
+        self.core.columns.push(c);
+        self
+    }
     /// What row `i` shows in column `col` (the column's id).
-    pub fn cell(mut self, f: impl Fn(&S, usize, &str) -> Cell + 'static) -> Self { self.handlers.cell = Some(Rc::new(f)); self }
+    pub fn cell(mut self, f: impl Fn(&S, usize, &str) -> Cell + 'static) -> Self {
+        self.handlers.cell = Some(Rc::new(f));
+        self
+    }
     /// Customise each mounted row element after the table has added its striping, selection,
     /// hover, cursor outline, and click/double-click handlers.
     ///
@@ -482,14 +492,26 @@ impl<S: 'static> Table<S> {
     ///     })
     ///     .build(&app, &k);
     /// ```
-    pub fn row(mut self, f: impl Fn(&S, usize, El) -> El + 'static) -> Self { self.handlers.row = Some(Rc::new(f)); self }
+    pub fn row(mut self, f: impl Fn(&S, usize, El) -> El + 'static) -> Self {
+        self.handlers.row = Some(Rc::new(f));
+        self
+    }
     /// A sortable column's header was clicked: the table already shows the new sort; reorder
     /// the rows to match.
-    pub fn on_sort(mut self, f: impl Fn(&mut S, &str, SortDir, &mut Tx) + 'static) -> Self { self.handlers.on_sort = Some(Rc::new(f)); self }
+    pub fn on_sort(mut self, f: impl Fn(&mut S, &str, SortDir, &mut Tx) + 'static) -> Self {
+        self.handlers.on_sort = Some(Rc::new(f));
+        self
+    }
     /// The cursor moved to row `id`, by click or key.
-    pub fn on_select(mut self, f: impl Fn(&mut S, &str, &mut Tx) + 'static) -> Self { self.handlers.on_select = Some(Rc::new(f)); self }
+    pub fn on_select(mut self, f: impl Fn(&mut S, &str, &mut Tx) + 'static) -> Self {
+        self.handlers.on_select = Some(Rc::new(f));
+        self
+    }
     /// A row was double-clicked, or Return pressed on it.
-    pub fn on_open(mut self, f: impl Fn(&mut S, &str, &mut Tx) + 'static) -> Self { self.handlers.on_open = Some(Rc::new(f)); self }
+    pub fn on_open(mut self, f: impl Fn(&mut S, &str, &mut Tx) + 'static) -> Self {
+        self.handlers.on_open = Some(Rc::new(f));
+        self
+    }
     /// A column header received a secondary press (right-click, macOS control-click, or the
     /// Menu / Shift+F10 key): delivers the column id and window point for a context menu
     /// (for example to toggle column visibility via [`TableState::hide_column`] or fit widths).
@@ -536,7 +558,10 @@ impl<S: 'static> Table<S> {
         self
     }
     /// Fill every other row.
-    pub fn zebra(mut self, on: bool) -> Self { self.core.zebra = on; self }
+    pub fn zebra(mut self, on: bool) -> Self {
+        self.core.zebra = on;
+        self
+    }
     /// Keep the bottom of the table in view as rows are appended while scrolled to the end
     /// (`ScrollSpec { stick_bottom: on }`, off by default). Scrolling up detaches and preserves
     /// the scroll position until the user returns to the bottom.
@@ -554,7 +579,10 @@ impl<S: 'static> Table<S> {
     ///     .stick_bottom(true)
     ///     .build(&app, &k);
     /// ```
-    pub fn stick_bottom(mut self, on: bool) -> Self { self.core.stick_bottom = on; self }
+    pub fn stick_bottom(mut self, on: bool) -> Self {
+        self.core.stick_bottom = on;
+        self
+    }
     /// Draw the 1 pt inset focus outline around the cursor row in multi-select mode (on by
     /// default). Pass `false` when rows draw their own selection or cursor mark; keyboard
     /// navigation and accessibility (`active_descendant`) are unchanged.
@@ -572,7 +600,10 @@ impl<S: 'static> Table<S> {
     ///     .cursor_outline(false)
     ///     .build(&app, &k);
     /// ```
-    pub fn cursor_outline(mut self, on: bool) -> Self { self.core.cursor_outline = on; self }
+    pub fn cursor_outline(mut self, on: bool) -> Self {
+        self.core.cursor_outline = on;
+        self
+    }
     /// Scroll the header and rows sideways together when the visible columns' minimum or resized
     /// widths exceed the viewport width (off by default, matching `Markdown::scroll_wide`).
     ///
@@ -594,7 +625,10 @@ impl<S: 'static> Table<S> {
     ///     .scroll_wide(true)
     ///     .build(&app, &k);
     /// ```
-    pub fn scroll_wide(mut self, on: bool) -> Self { self.core.scroll_wide = on; self }
+    pub fn scroll_wide(mut self, on: bool) -> Self {
+        self.core.scroll_wide = on;
+        self
+    }
     /// Draws kit scroll bars on the table's internal viewport using [`ScrollBarStyle::from_kit`]
     /// when `on` is true, following [`elaris_ui::system_scroll_bars`]. With [`Self::scroll_wide`]`(true)`,
     /// attaches both vertical (offset below the sticky header) and horizontal bars; otherwise
@@ -642,7 +676,10 @@ impl<S: 'static> Table<S> {
     /// }
     /// let _el = t.cell(|s: &App, i, col| Cell::text(format!("{}:{col}", s.rows[i]))).build(&app, &k);
     /// ```
-    pub fn virtual_columns(mut self, on: bool) -> Self { self.core.virtual_columns = on; self }
+    pub fn virtual_columns(mut self, on: bool) -> Self {
+        self.core.virtual_columns = on;
+        self
+    }
     /// Keep the first `count` visible columns pinned to the left edge with [`El::sticky_left`]
     /// while scrolling sideways inside [`Self::scroll_wide`]`(true)` (default `0`).
     ///
@@ -665,7 +702,10 @@ impl<S: 'static> Table<S> {
     ///     .cell(|s: &App, i, col| Cell::text(format!("{}:{col}", s.rows[i])))
     ///     .build(&app, &k);
     /// ```
-    pub fn frozen_columns(mut self, count: usize) -> Self { self.core.frozen_columns = count; self }
+    pub fn frozen_columns(mut self, count: usize) -> Self {
+        self.core.frozen_columns = count;
+        self
+    }
     /// Forwards [`El::virtual_overscan`] to the table's internal `virtual_rows` list, setting
     /// how many viewports of rows stay mounted on each side (`overscan`, default `2.0`) and how
     /// close the viewport may come to the mounted edge before a commit moves the window (`edge`,
@@ -695,9 +735,15 @@ impl<S: 'static> Table<S> {
         }
         self
     }
-    pub fn style(mut self, s: TableStyle) -> Self { self.core.style = Some(s); self }
+    pub fn style(mut self, s: TableStyle) -> Self {
+        self.core.style = Some(s);
+        self
+    }
     /// The table's accessibility label.
-    pub fn name(mut self, n: impl Into<String>) -> Self { self.core.name = Some(n.into()); self }
+    pub fn name(mut self, n: impl Into<String>) -> Self {
+        self.core.name = Some(n.into());
+        self
+    }
 
     /// Dragging a header sideways moves its column: the table has already moved it in
     /// [`TableState::column_order`] when `f` hears the column's place before the move and after
@@ -770,4 +816,3 @@ impl<S: 'static> Table<S> {
         self.core.build(state, count, k, &self.handlers)
     }
 }
-

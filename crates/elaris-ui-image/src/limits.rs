@@ -25,12 +25,7 @@ pub struct ImageLimits {
 impl ImageLimits {
     /// Rune's global raster decode limits (8192 px per side, 67,108,864 pixels, 256 MiB).
     pub const fn new() -> Self {
-        Self {
-            max_side: MAX_SIDE,
-            max_pixels: MAX_PIXELS,
-            max_alloc: MAX_ALLOC,
-            stream_animations_over: None,
-        }
+        Self { max_side: MAX_SIDE, max_pixels: MAX_PIXELS, max_alloc: MAX_ALLOC, stream_animations_over: None }
     }
 
     /// Caps both image width and height to at most `max_side` pixels (clamped to 8192).
@@ -80,17 +75,25 @@ impl ImageLimits {
     }
 
     /// Maximum allowed width or height in pixels.
-    pub const fn max_side(self) -> u32 { self.max_side }
+    pub const fn max_side(self) -> u32 {
+        self.max_side
+    }
 
     /// Maximum allowed total pixels (`width * height`).
-    pub const fn max_pixels(self) -> u64 { self.max_pixels }
+    pub const fn max_pixels(self) -> u64 {
+        self.max_pixels
+    }
 
     /// Maximum allowed decoded buffer allocation in bytes.
-    pub const fn max_alloc(self) -> u64 { self.max_alloc }
+    pub const fn max_alloc(self) -> u64 {
+        self.max_alloc
+    }
 
     /// Decoded byte threshold above which animations stream instead of keeping every frame in
     /// memory, or `None` for the default eager / still-scaled policy.
-    pub const fn stream_animations_over(self) -> Option<u64> { self.stream_animations_over }
+    pub const fn stream_animations_over(self) -> Option<u64> {
+        self.stream_animations_over
+    }
 
     /// Whether this matches Rune's global default limits.
     pub(crate) const fn is_default(self) -> bool {
@@ -136,7 +139,9 @@ impl ImageLimits {
 }
 
 impl Default for ImageLimits {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 #[cfg(test)]

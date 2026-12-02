@@ -35,7 +35,10 @@ fn entities_attributes_and_crows_feet() {
     assert_eq!(d.edges[3].label.as_deref(), Some("sits in"));
     let c = d.entities.iter().find(|e| e.id == "CUSTOMER").unwrap();
     assert_eq!(c.attrs.len(), 4);
-    assert_eq!(c.attrs[1], Attr { ty: "string".into(), name: "custNumber".into(), keys: "PK".into(), comment: "the key".into() });
+    assert_eq!(
+        c.attrs[1],
+        Attr { ty: "string".into(), name: "custNumber".into(), keys: "PK".into(), comment: "the key".into() }
+    );
     assert_eq!(c.attrs[2].ty, "list<string>");
     assert_eq!(c.attrs[3].keys, "FK, UK");
     let p = d.entities.iter().find(|e| e.id == "p").unwrap();
@@ -91,11 +94,15 @@ fn bad_lines_and_blocks_are_skipped() {
 #[test]
 fn draws_tables_and_feet() {
     let paint = DiagramStyle::neutral(false);
-    let s = crate::scene("erDiagram\nCUSTOMER ||--o{ ORDER : places\nCUSTOMER {\n string name PK\n}", &paint, None).unwrap();
+    let s = crate::scene("erDiagram\nCUSTOMER ||--o{ ORDER : places\nCUSTOMER {\n string name PK\n}", &paint, None)
+        .unwrap();
     let texts: Vec<&str> = s.labels.iter().map(|l| l.text.as_str()).collect();
     for t in ["CUSTOMER", "ORDER", "places", "string", "name", "PK"] {
         assert!(texts.contains(&t), "{t} in {texts:?}");
     }
-    let budget = format!("erDiagram\n{}", (0..MAX_ITEMS).map(|i| format!("E{i} ||--o{{ F{i} : r")).collect::<Vec<_>>().join("\n"));
+    let budget = format!(
+        "erDiagram\n{}",
+        (0..MAX_ITEMS).map(|i| format!("E{i} ||--o{{ F{i} : r")).collect::<Vec<_>>().join("\n")
+    );
     assert!(crate::parse(&budget).is_none(), "past the bounds stays source");
 }

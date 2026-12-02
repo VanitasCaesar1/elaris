@@ -124,11 +124,7 @@ macro_rules! rich_forwarders {
             self.edits.visual(move |e| e.conceal(ranges));
             self
         }
-        pub fn replace_range(
-            mut self,
-            range: std::ops::Range<usize>,
-            replacement: impl Into<String>,
-        ) -> Self {
+        pub fn replace_range(mut self, range: std::ops::Range<usize>, replacement: impl Into<String>) -> Self {
             let replacement = replacement.into();
             self.edits.visual(move |e| e.replace_range(range, replacement));
             self
@@ -150,12 +146,30 @@ macro_rules! rich_forwarders {
             self.edits.visual(move |e| e.rich_style(style));
             self
         }
-        pub fn code_block_style(mut self, style: elaris_ui::CodeBlockStyle) -> Self { self.edits.visual(move |e| e.code_block_style(style)); self }
-        pub fn code_line_numbers(mut self, on: bool) -> Self { self.edits.visual(move |e| e.code_line_numbers(on)); self }
-        pub fn code_padding(mut self, pad_x: f32, pad_y: f32) -> Self { self.edits.visual(move |e| e.code_padding(pad_x, pad_y)); self }
-        pub fn code_spacing(mut self, margin_y: f32) -> Self { self.edits.visual(move |e| e.code_spacing(margin_y)); self }
-        pub fn code_line_number_color(mut self, color: Color) -> Self { self.edits.visual(move |e| e.code_line_number_color(color)); self }
-        pub fn code_gutter_divider(mut self, color: Color) -> Self { self.edits.visual(move |e| e.code_gutter_divider(color)); self }
+        pub fn code_block_style(mut self, style: elaris_ui::CodeBlockStyle) -> Self {
+            self.edits.visual(move |e| e.code_block_style(style));
+            self
+        }
+        pub fn code_line_numbers(mut self, on: bool) -> Self {
+            self.edits.visual(move |e| e.code_line_numbers(on));
+            self
+        }
+        pub fn code_padding(mut self, pad_x: f32, pad_y: f32) -> Self {
+            self.edits.visual(move |e| e.code_padding(pad_x, pad_y));
+            self
+        }
+        pub fn code_spacing(mut self, margin_y: f32) -> Self {
+            self.edits.visual(move |e| e.code_spacing(margin_y));
+            self
+        }
+        pub fn code_line_number_color(mut self, color: Color) -> Self {
+            self.edits.visual(move |e| e.code_line_number_color(color));
+            self
+        }
+        pub fn code_gutter_divider(mut self, color: Color) -> Self {
+            self.edits.visual(move |e| e.code_gutter_divider(color));
+            self
+        }
         /// See [`El::line_fill`](elaris_ui::El::line_fill).
         pub fn line_fill(mut self, fill: elaris_ui::LineFill) -> Self {
             self.edits.visual(move |e| e.line_fill(fill));
@@ -442,7 +456,10 @@ impl EditActs {
     fn pill_press<S: 'static>(&mut self, f: impl Fn(&mut S, &str, elaris_ui::PointerPress, &mut Tx) -> bool + 'static) {
         self.handlers.push(Box::new(move |e: El| e.on_pill_press(f)));
     }
-    fn pill_secondary<S: 'static>(&mut self, f: impl Fn(&mut S, &str, elaris_ui::PointerPress, &mut Tx) -> bool + 'static) {
+    fn pill_secondary<S: 'static>(
+        &mut self,
+        f: impl Fn(&mut S, &str, elaris_ui::PointerPress, &mut Tx) -> bool + 'static,
+    ) {
         self.handlers.push(Box::new(move |e: El| e.on_pill_secondary(f)));
     }
     fn field_menu<S: 'static>(
@@ -479,7 +496,13 @@ impl EditActs {
 
 /// What assistive technology reads for a field's editor: its name (the label, else the
 /// placeholder), a description, and whether it can be used.
-pub(crate) fn name_field(e: El, label: Option<&str>, placeholder: &str, description: Option<&str>, disabled: bool) -> El {
+pub(crate) fn name_field(
+    e: El,
+    label: Option<&str>,
+    placeholder: &str,
+    description: Option<&str>,
+    disabled: bool,
+) -> El {
     let e = match label.filter(|l| !l.is_empty()).or(Some(placeholder).filter(|p| !p.is_empty())) {
         Some(name) => e.label(name),
         None => e,
@@ -754,9 +777,10 @@ impl TextInput {
             .grow(1.0)
             .shrink()
             .min_w(0.0);
-        let mut field = name_field(field, self.label.as_deref(), &self.placeholder, self.description.as_deref(), disabled)
-            .invalid(self.invalid)
-            .read_only(self.read_only);
+        let mut field =
+            name_field(field, self.label.as_deref(), &self.placeholder, self.description.as_deref(), disabled)
+                .invalid(self.invalid)
+                .read_only(self.read_only);
         if self.secure {
             field = field.secure();
         }
@@ -771,19 +795,20 @@ impl TextInput {
         // there, as an `input` cuts its own text, rather than running on to the border.
         let mut value = row().key("value").grow(1.0).shrink().min_w(0.0).gap(6.0).center_y().clip_rounded(0.0);
         if let Some(i) = self.leading {
-            value = value.child(el().key("leading").pl(m.padding_x).center().child(icon(i, self.leading_size).color(c.icon_muted)).a11y_hidden());
+            value = value.child(
+                el().key("leading")
+                    .pl(m.padding_x)
+                    .center()
+                    .child(icon(i, self.leading_size).color(c.icon_muted))
+                    .a11y_hidden(),
+            );
         } else {
             // With the 6 point gap after it, the text starts `padding_x` in (6 at least).
             value = value.child(el().w((m.padding_x - 6.0).max(0.0)));
         }
         value = value.child(field);
         // The editor inside carries the name; the box only routes presses to it.
-        let mut e = row()
-            .role("textbox")
-            .h(height)
-            .pr(m.padding_x)
-            .gap(8.0)
-            .child(value);
+        let mut e = row().role("textbox").h(height).pr(m.padding_x).gap(8.0).child(value);
         e = match self.width {
             Some(w) => e.w(w),
             None => e.w_full(),

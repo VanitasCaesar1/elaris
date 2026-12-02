@@ -156,7 +156,9 @@ mod imp {
         check_xml_use_budget(&doc)?;
         let opts = svg_options(Arc::clone(&rejected), sub_depth, sub_count);
         let tree = usvg::Tree::from_xmltree(&doc, &opts).map_err(|e| ImageError(format!("SVG: {e}")))?;
-        if let Some(err) = rejected.get() { return Err(err.clone()); }
+        if let Some(err) = rejected.get() {
+            return Err(err.clone());
+        }
         Ok(tree)
     }
 
@@ -169,22 +171,30 @@ mod imp {
         let (mut depth, mut entity_refs, mut expanded_bytes) = (0usize, 0usize, 0usize);
 
         while let Some((b, mut i)) = frames.pop() {
-            if frames.is_empty() { entity_refs = 0; }
+            if frames.is_empty() {
+                entity_refs = 0;
+            }
             while i < b.len() {
                 let next_delim = b[i..].iter().position(|&c| c == b'<' || (c == b'&' && !entities.is_empty()));
                 let Some(rel) = next_delim else { break };
                 i += rel;
                 if b[i] == b'&' {
                     let Some((name, after)) = parse_entity_ref(b, i) else {
-                        if is_long_entity_ref(b, i) { return true; }
+                        if is_long_entity_ref(b, i) {
+                            return true;
+                        }
                         i += 1;
                         continue;
                     };
                     if let Some(&val) = entities.get(name) {
                         i = after;
-                        if frames.len() >= 10 || entity_refs >= 255 { return true; }
+                        if frames.len() >= 10 || entity_refs >= 255 {
+                            return true;
+                        }
                         expanded_bytes = expanded_bytes.saturating_add(val.len());
-                        if expanded_bytes > max_bytes { return true; }
+                        if expanded_bytes > max_bytes {
+                            return true;
+                        }
                         entity_refs += 1;
                         frames.push((b, i));
                         frames.push((val, 0));
@@ -216,9 +226,15 @@ mod imp {
                     while i < b.len() {
                         let c = b[i];
                         i += 1;
-                        if quote != 0 { if c == quote { quote = 0; } }
-                        else if c == b'"' || c == b'\'' { quote = c; }
-                        else if c == b'>' { break; }
+                        if quote != 0 {
+                            if c == quote {
+                                quote = 0;
+                            }
+                        } else if c == b'"' || c == b'\'' {
+                            quote = c;
+                        } else if c == b'>' {
+                            break;
+                        }
                     }
                 } else {
                     i += 1;
@@ -231,7 +247,13 @@ mod imp {
                                 quote = 0;
                             } else if c == b'&' && !entities.is_empty() {
                                 let Some(next) = expand_attr_entity(
-                                    b, i - 1, &entities, frames.len(), &mut entity_refs, &mut expanded_bytes, max_bytes,
+                                    b,
+                                    i - 1,
+                                    &entities,
+                                    frames.len(),
+                                    &mut entity_refs,
+                                    &mut expanded_bytes,
+                                    max_bytes,
                                 ) else {
                                     return true;
                                 };
@@ -247,10 +269,14 @@ mod imp {
                             last_non_ws = c;
                         }
                     }
-                    if !closed { return false; }
+                    if !closed {
+                        return false;
+                    }
                     if last_non_ws != b'/' {
                         depth += 1;
-                        if depth > limit { return true; }
+                        if depth > limit {
+                            return true;
+                        }
                     }
                 }
             }
@@ -292,24 +318,39 @@ mod imp {
             return (!is_long_entity_ref(b, amp)).then_some(amp + 1);
         };
         let Some(&root_val) = entities.get(name) else { return Some(after) };
-        if base_depth >= 10 || (base_depth > 0 && *entity_refs >= 255) { return None; }
+        if base_depth >= 10 || (base_depth > 0 && *entity_refs >= 255) {
+            return None;
+        }
         *expanded_bytes = expanded_bytes.saturating_add(root_val.len());
-        if *expanded_bytes > max_bytes { return None; }
-        let mut refs = if base_depth == 0 { 0 } else { *entity_refs += 1; *entity_refs };
+        if *expanded_bytes > max_bytes {
+            return None;
+        }
+        let mut refs = if base_depth == 0 {
+            0
+        } else {
+            *entity_refs += 1;
+            *entity_refs
+        };
         let mut stack = vec![(root_val, 0usize)];
         while let Some((eb, mut ei)) = stack.pop() {
             while let Some(rel) = eb[ei..].iter().position(|&c| c == b'&') {
                 ei += rel;
                 let Some((ename, eafter)) = parse_entity_ref(eb, ei) else {
-                    if is_long_entity_ref(eb, ei) { return None; }
+                    if is_long_entity_ref(eb, ei) {
+                        return None;
+                    }
                     ei += 1;
                     continue;
                 };
                 if let Some(&eval) = entities.get(ename) {
-                    if base_depth + 1 + stack.len() >= 10 || refs >= 255 { return None; }
+                    if base_depth + 1 + stack.len() >= 10 || refs >= 255 {
+                        return None;
+                    }
                     refs += 1;
                     *expanded_bytes = expanded_bytes.saturating_add(eval.len());
-                    if *expanded_bytes > max_bytes { return None; }
+                    if *expanded_bytes > max_bytes {
+                        return None;
+                    }
                     stack.push((eb, eafter));
                     stack.push((eval, 0));
                     break;
@@ -317,7 +358,9 @@ mod imp {
                 ei = eafter;
             }
         }
-        if base_depth > 0 { *entity_refs = refs; }
+        if base_depth > 0 {
+            *entity_refs = refs;
+        }
         Some(after)
     }
 
@@ -325,10 +368,17 @@ mod imp {
         let (mut decl, mut quote) = (1usize, 0u8);
         while i < b.len() && decl > 0 {
             let c = b[i];
-            if quote != 0 { if c == quote { quote = 0; } }
-            else if c == b'"' || c == b'\'' { quote = c; }
-            else if c == b'<' { decl += 1; }
-            else if c == b'>' { decl -= 1; }
+            if quote != 0 {
+                if c == quote {
+                    quote = 0;
+                }
+            } else if c == b'"' || c == b'\'' {
+                quote = c;
+            } else if c == b'<' {
+                decl += 1;
+            } else if c == b'>' {
+                decl -= 1;
+            }
             i += 1;
         }
         i
@@ -342,17 +392,30 @@ mod imp {
             if !in_subset {
                 let c = b[i];
                 i += 1;
-                if quote != 0 { if c == quote { quote = 0; } }
-                else if c == b'"' || c == b'\'' { quote = c; }
-                else if c == b'[' { in_subset = true; }
-                else if c == b'>' { return i; }
+                if quote != 0 {
+                    if c == quote {
+                        quote = 0;
+                    }
+                } else if c == b'"' || c == b'\'' {
+                    quote = c;
+                } else if c == b'[' {
+                    in_subset = true;
+                } else if c == b'>' {
+                    return i;
+                }
                 continue;
             }
-            while i < b.len() && b[i].is_ascii_whitespace() { i += 1; }
-            if i >= b.len() { return i; }
+            while i < b.len() && b[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            if i >= b.len() {
+                return i;
+            }
             if b[i] == b']' {
                 i += 1;
-                while i < b.len() && b[i] != b'>' { i += 1; }
+                while i < b.len() && b[i] != b'>' {
+                    i += 1;
+                }
                 return (i + 1).min(b.len());
             }
             if b[i..].starts_with(b"<!--") {
@@ -375,22 +438,36 @@ mod imp {
     }
 
     fn scan_entity_decl<'a>(b: &'a [u8], mut i: usize, entities: &mut HashMap<&'a [u8], &'a [u8]>) -> usize {
-        while i < b.len() && b[i].is_ascii_whitespace() { i += 1; }
+        while i < b.len() && b[i].is_ascii_whitespace() {
+            i += 1;
+        }
         if b.get(i) == Some(&b'%') {
             i += 1;
-            while i < b.len() && b[i].is_ascii_whitespace() { i += 1; }
+            while i < b.len() && b[i].is_ascii_whitespace() {
+                i += 1;
+            }
         }
-        if i >= b.len() { return skip_decl(b, i); }
+        if i >= b.len() {
+            return skip_decl(b, i);
+        }
         let name_start = i;
-        while i < b.len() && !b[i].is_ascii_whitespace() && b[i] != b'>' { i += 1; }
+        while i < b.len() && !b[i].is_ascii_whitespace() && b[i] != b'>' {
+            i += 1;
+        }
         let name = &b[name_start..i];
-        while i < b.len() && b[i].is_ascii_whitespace() { i += 1; }
+        while i < b.len() && b[i].is_ascii_whitespace() {
+            i += 1;
+        }
         if let Some(&q @ (b'"' | b'\'')) = b.get(i) {
             i += 1;
             let val_start = i;
-            while i < b.len() && b[i] != q { i += 1; }
+            while i < b.len() && b[i] != q {
+                i += 1;
+            }
             if i < b.len() {
-                if !name.is_empty() { entities.entry(name).or_insert(&b[val_start..i]); }
+                if !name.is_empty() {
+                    entities.entry(name).or_insert(&b[val_start..i]);
+                }
                 i += 1;
             }
         }
@@ -556,10 +633,15 @@ mod imp {
                             && let Some(bbox) = g.layer_bounding_box().transform(g_ts)
                             && let Some(bounds) = max_bbox
                         {
-                            if !bbox.x().is_finite() || !bbox.y().is_finite() || !bbox.width().is_finite() || !bbox.height().is_finite() {
+                            if !bbox.x().is_finite()
+                                || !bbox.y().is_finite()
+                                || !bbox.width().is_finite()
+                                || !bbox.height().is_finite()
+                            {
                                 return Err(ImageError("SVG layer size is invalid".into()));
                             }
-                            let Some(raw_ibbox) = layer_int_rect(bbox, if g.filters().is_empty() { 2 } else { 0 }) else {
+                            let Some(raw_ibbox) = layer_int_rect(bbox, if g.filters().is_empty() { 2 } else { 0 })
+                            else {
                                 return Err(ImageError("SVG layer bounds are out of range".into()));
                             };
                             if let Some(ibbox) = fit_to_rect(raw_ibbox, bounds) {
@@ -628,7 +710,12 @@ mod imp {
                             }
                             if pw >= 1.0 && ph >= 1.0 {
                                 add_bytes(pw * ph * 4.0)?;
-                                stack.push((pat.root(), tiny_skia::Transform::from_scale(sx, sy), pw as u32, ph as u32));
+                                stack.push((
+                                    pat.root(),
+                                    tiny_skia::Transform::from_scale(sx, sy),
+                                    pw as u32,
+                                    ph as u32,
+                                ));
                             }
                         }
                     }
@@ -692,10 +779,8 @@ mod imp {
             px.min(MAX_SVG_SIDE)
         };
         let k = px as f32 / size.width().max(size.height());
-        let (w, h) = (
-            ((size.width() * k).round() as u32).clamp(1, px),
-            ((size.height() * k).round() as u32).clamp(1, px),
-        );
+        let (w, h) =
+            (((size.width() * k).round() as u32).clamp(1, px), ((size.height() * k).round() as u32).clamp(1, px));
         if !limits.fits(w, h, 4) {
             return Err(ImageError("SVG exceeds decoded pixel budget".into()));
         }

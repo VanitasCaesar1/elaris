@@ -157,7 +157,11 @@ impl OutlineStore {
         if let Some(&at) = self.hints.get(&bits) {
             return at;
         }
-        let texels = [[bits[0], bits[1], bits[2], bits[3]], [bits[4], bits[5], bits[6], bits[7]], [bits[8], bits[9], bits[10], 0]];
+        let texels = [
+            [bits[0], bits[1], bits[2], bits[3]],
+            [bits[4], bits[5], bits[6], bits[7]],
+            [bits[8], bits[9], bits[10], 0],
+        ];
         let Some(at) = self.push(&texels, false) else { return 0 };
         self.hints.insert(bits, at);
         at
@@ -205,7 +209,9 @@ impl OutlineStore {
 
     /// The texels records fill so far (texel 0 included), as a recording keeps them.
     #[doc(hidden)]
-    pub fn used_texels(&self) -> &[[u32; 4]] { &self.texels[..self.used] }
+    pub fn used_texels(&self) -> &[[u32; 4]] {
+        &self.texels[..self.used]
+    }
 
     /// A store holding `texels` (a recording's `used_texels`) and nothing else.
     #[doc(hidden)]
@@ -221,10 +227,14 @@ impl OutlineStore {
 
     /// Whether any glyph has been drawn from its outline.
     #[doc(hidden)]
-    pub fn has_records(&self) -> bool { self.used > 1 }
+    pub fn has_records(&self) -> bool {
+        self.used > 1
+    }
 
     #[doc(hidden)]
-    pub fn support(&self) -> Support { self.support }
+    pub fn support(&self) -> Support {
+        self.support
+    }
 
     #[doc(hidden)]
     pub fn set_support(&mut self, support: Support) {
@@ -237,12 +247,16 @@ impl OutlineStore {
     #[doc(hidden)]
     pub fn limit_rows(&mut self, rows: u32) {
         self.max_rows = rows.clamp(1, MAX_ROWS);
-        if self.used > (self.max_rows * WIDTH) as usize { self.full = true; }
+        if self.used > (self.max_rows * WIDTH) as usize {
+            self.full = true;
+        }
     }
 
     /// Rows the texture needs.
     #[doc(hidden)]
-    pub fn rows(&self) -> u32 { (self.texels.len() / WIDTH as usize) as u32 }
+    pub fn rows(&self) -> u32 {
+        (self.texels.len() / WIDTH as usize) as u32
+    }
 
     /// The changed rows and their texels, as bytes, since the last call.
     #[doc(hidden)]

@@ -214,9 +214,7 @@ impl Output {
                 }
                 Err("opening sound output timed out".into())
             }
-            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                Err("the sound thread stopped".into())
-            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Err("the sound thread stopped".into()),
         }
     }
 
@@ -249,7 +247,8 @@ fn samples(sample: &IMFSample) -> Option<Vec<f32>> {
         let buffer = sample.ConvertToContiguousBuffer().ok()?;
         let (mut base, mut len) = (std::ptr::null_mut(), 0u32);
         buffer.Lock(&mut base, None, Some(&mut len)).ok()?;
-        let bytes: &[u8] = if base.is_null() || len == 0 { &[] } else { std::slice::from_raw_parts(base, len as usize) };
+        let bytes: &[u8] =
+            if base.is_null() || len == 0 { &[] } else { std::slice::from_raw_parts(base, len as usize) };
         let values = decode_f32_samples(bytes);
         buffer.Unlock().ok();
         Some(values)
@@ -316,8 +315,10 @@ impl Stream {
     fn new(sound: Sound) -> Result<Self, String> {
         // SAFETY: COM calls on this thread's objects; the format describes interleaved float.
         unsafe {
-            let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(|e| e.message())?;
-            let device = devices.GetDefaultAudioEndpoint(eRender, eConsole).map_err(|_| "no sound output device".to_string())?;
+            let devices: IMMDeviceEnumerator =
+                CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(|e| e.message())?;
+            let device =
+                devices.GetDefaultAudioEndpoint(eRender, eConsole).map_err(|_| "no sound output device".to_string())?;
             let client: IAudioClient = device.Activate(CLSCTX_ALL, None).map_err(|e| e.message())?;
             let block = 4 * sound.channels;
             let format = WAVEFORMATEX {
@@ -329,8 +330,12 @@ impl Stream {
                 wBitsPerSample: 32,
                 cbSize: 0,
             };
-            let flags = AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
-            client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, BUFFER.as_nanos() as i64 / 100, 0, &format, None).map_err(|e| e.message())?;
+            let flags = AUDCLNT_STREAMFLAGS_EVENTCALLBACK
+                | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
+                | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
+            client
+                .Initialize(AUDCLNT_SHAREMODE_SHARED, flags, BUFFER.as_nanos() as i64 / 100, 0, &format, None)
+                .map_err(|e| e.message())?;
             let event = OwnedEvent(CreateEventW(None, false, false, None).map_err(|e| e.message())?);
             client.SetEventHandle(event.0).map_err(|e| e.message())?;
             let render: IAudioRenderClient = client.GetService().map_err(|e| e.message())?;
@@ -413,7 +418,8 @@ impl Stream {
                         out.fill(0.0);
                         (false, None)
                     } else {
-                        let heard = self.heard(elaris_ui_core::time::now(), written, padding, rate, started, drift.bias);
+                        let heard =
+                            self.heard(elaris_ui_core::time::now(), written, padding, rate, started, drift.bias);
                         let off = fill(&mut guard, out, channels, rate, anchor.position(heard));
                         (true, off)
                     }
@@ -513,7 +519,9 @@ fn fill(feed: &mut Feed, out: &mut [f32], channels: usize, rate: f64, want: f64)
             let start = start as usize;
             let n = (chunk.samples.len() / channels - start).min(frames - written);
             let gain = feed.gain;
-            for (o, s) in out[written * channels..(written + n) * channels].iter_mut().zip(&chunk.samples[start * channels..]) {
+            for (o, s) in
+                out[written * channels..(written + n) * channels].iter_mut().zip(&chunk.samples[start * channels..])
+            {
                 *o = s * gain;
             }
             n

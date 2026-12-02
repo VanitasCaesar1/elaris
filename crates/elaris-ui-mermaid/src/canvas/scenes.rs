@@ -50,14 +50,25 @@ impl<'a> Lookup<'a> {
 
     /// Whether `self` and `other` differ only in source.
     fn same_but_source(&self, other: &Lookup<'_>) -> bool {
-        self.growing == other.growing && self.font_epoch == other.font_epoch && self.hover == other.hover && same_style(self.style, other.style)
+        self.growing == other.growing
+            && self.font_epoch == other.font_epoch
+            && self.hover == other.hover
+            && same_style(self.style, other.style)
     }
 }
 
 /// Equal exactly where [`DiagramStyle`]'s hash is: a NaN width matches itself, and the minimum
 /// scale compares by bits.
 fn same_style(a: &DiagramStyle, b: &DiagramStyle) -> bool {
-    let width = |w: f32| if w == 0.0 { 0 } else if w.is_nan() { f32::NAN.to_bits() } else { w.to_bits() };
+    let width = |w: f32| {
+        if w == 0.0 {
+            0
+        } else if w.is_nan() {
+            f32::NAN.to_bits()
+        } else {
+            w.to_bits()
+        }
+    };
     let rest = |s: &DiagramStyle| DiagramStyle { max_width: 0.0, min_scale: 0.0, ..*s };
     rest(a) == rest(b) && width(a.max_width) == width(b.max_width) && a.min_scale.to_bits() == b.min_scale.to_bits()
 }
@@ -79,7 +90,14 @@ struct Entry {
 
 impl Entry {
     fn key(&self) -> Lookup<'_> {
-        Lookup { hash: self.hash, src: &self.src, style: &self.style, hover: self.hover, growing: self.growing, font_epoch: self.font_epoch }
+        Lookup {
+            hash: self.hash,
+            src: &self.src,
+            style: &self.style,
+            hover: self.hover,
+            growing: self.growing,
+            font_epoch: self.font_epoch,
+        }
     }
 
     fn is(&self, k: &Lookup<'_>) -> bool {
@@ -204,7 +222,12 @@ fn built_bytes(src: &str, built: &Built) -> usize {
             + s.pieces.iter().map(|p| std::mem::size_of_val(p) + p.key.len() + shape(&p.shape)).sum::<usize>()
             + s.labels.iter().map(|l| std::mem::size_of_val(l) + l.text.len()).sum::<usize>()
             + s.label_keys.iter().map(|k| std::mem::size_of_val(k) + k.0.len()).sum::<usize>()
-            + s.hovers.iter().map(|h| std::mem::size_of_val(h) + h.key.len() + shape(&h.lit) + std::mem::size_of_val(h.labels.as_slice())).sum::<usize>()
+            + s.hovers
+                .iter()
+                .map(|h| {
+                    std::mem::size_of_val(h) + h.key.len() + shape(&h.lit) + std::mem::size_of_val(h.labels.as_slice())
+                })
+                .sum::<usize>()
             + s.ops.iter().map(|op| std::mem::size_of_val(op) + std::mem::size_of_val(points(op))).sum::<usize>()
     });
     std::mem::size_of::<Entry>() + src.len() + scene + built.1.as_ref().map_or(0, |m| m.heap_bytes())
@@ -229,7 +252,12 @@ fn cached(k: &Lookup<'_>) -> Option<Built> {
 }
 
 /// `src`'s scene, from the cache or built and kept; held to `prev` when it is `Some`.
-pub(crate) fn built(src: &str, style: &DiagramStyle, hover: Option<(Hover, Color)>, prev: Option<Option<Rc<steady::Memory>>>) -> Built {
+pub(crate) fn built(
+    src: &str,
+    style: &DiagramStyle,
+    hover: Option<(Hover, Color)>,
+    prev: Option<Option<Rc<steady::Memory>>>,
+) -> Built {
     let key = Lookup::new(src, style, hover, prev.is_some());
     if let Some(b) = cached(&key) {
         return b;
@@ -239,7 +267,12 @@ pub(crate) fn built(src: &str, style: &DiagramStyle, hover: Option<(Hover, Color
     b
 }
 
-fn build(src: &str, style: &DiagramStyle, hover: Option<(Hover, Color)>, prev: Option<Option<Rc<steady::Memory>>>) -> Built {
+fn build(
+    src: &str,
+    style: &DiagramStyle,
+    hover: Option<(Hover, Color)>,
+    prev: Option<Option<Rc<steady::Memory>>>,
+) -> Built {
     #[cfg(test)]
     BUILDS.with(|n| n.set(n.get() + 1));
     // Defensive: a bug in layout must cost a diagram, not the app.
@@ -268,7 +301,11 @@ const MAX_HELD_LINES: usize = 64;
 
 /// `src` laid out held to the same source a line shorter, laid out held to the one a line
 /// shorter again, and so on, so it lays out the same however many lines each build added.
-pub(crate) fn growing(src: &str, style: &DiagramStyle, hover: Option<(Hover, Color)>) -> Result<Rc<Scene>, MermaidError> {
+pub(crate) fn growing(
+    src: &str,
+    style: &DiagramStyle,
+    hover: Option<(Hover, Color)>,
+) -> Result<Rc<Scene>, MermaidError> {
     let mut chain = vec![src.trim_end()];
     let mut prev = None;
     if let Some(b) = cached(&Lookup::new(chain[0], style, hover, true)) {

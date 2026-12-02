@@ -2,11 +2,7 @@ use wgpu::{Extent3d, TextureDescriptor, TextureDimension, TextureFormat, Texture
 
 use super::{device_supports_shared_textures, is_paravirtual_device, use_shared_texture};
 
-fn desc(
-    format: TextureFormat,
-    usage: TextureUsages,
-    sample_count: u32,
-) -> TextureDescriptor<'static> {
+fn desc(format: TextureFormat, usage: TextureUsages, sample_count: u32) -> TextureDescriptor<'static> {
     TextureDescriptor {
         label: None,
         size: Extent3d { width: 2048, height: 128, depth_or_array_layers: 1 },
@@ -48,22 +44,13 @@ fn paravirtual_devices_do_not_use_shared_textures_even_with_apple_family() {
         !device_supports_shared_textures(false, "Apple Paravirtual device"),
         "non-Apple-family paravirtual GPU must keep Private textures"
     );
-    assert!(
-        device_supports_shared_textures(true, "Apple M1"),
-        "physical Apple Silicon keeps Shared textures"
-    );
-    assert!(
-        device_supports_shared_textures(true, "Apple M4 Max"),
-        "physical Apple Silicon keeps Shared textures"
-    );
+    assert!(device_supports_shared_textures(true, "Apple M1"), "physical Apple Silicon keeps Shared textures");
+    assert!(device_supports_shared_textures(true, "Apple M4 Max"), "physical Apple Silicon keeps Shared textures");
     assert!(
         !device_supports_shared_textures(false, "Intel(R) Iris(TM) Plus Graphics"),
         "Intel integrated GPU stays Private"
     );
-    assert!(
-        !device_supports_shared_textures(false, "AMD Radeon Pro 5500M"),
-        "discrete AMD GPU stays Private"
-    );
+    assert!(!device_supports_shared_textures(false, "AMD Radeon Pro 5500M"), "discrete AMD GPU stays Private");
 }
 
 #[test]

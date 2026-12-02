@@ -35,7 +35,13 @@ impl Default for GroupApp {
             orientation: TabOrientation::Horizontal,
             tabs: vec!["t0".into(), "t1".into(), "t2".into(), "t3".into(), "t4".into()],
             groups: vec![
-                GroupModel { id: "alpha".into(), range: 0..2, collapsed: false, color: Some(Color::p3(0.2, 0.5, 0.9)), explicit_ids: None },
+                GroupModel {
+                    id: "alpha".into(),
+                    range: 0..2,
+                    collapsed: false,
+                    color: Some(Color::p3(0.2, 0.5, 0.9)),
+                    explicit_ids: None,
+                },
                 GroupModel { id: "beta".into(), range: 3..5, collapsed: false, color: None, explicit_ids: None },
             ],
             drag: TabDragState::new(),
@@ -186,8 +192,10 @@ fn dragging_expanded_group_reorders_past_ungrouped_tab_and_another_group_without
         let t1_now = rt.presented("t-t1").expect("t-t1 presented").0;
         let d_h = h_now[axis] - h_alpha[axis];
         assert!(d_h > 10.0, "{orientation:?}: group header moved along strip ({d_h})");
-        assert!((t0_now[axis] - (h_alpha[axis] + h_alpha[2 + axis] + if vertical { 1.5 } else { 6.0 }) - d_h).abs() < 2.0,
-            "{orientation:?}: member t0 moves in lockstep with header");
+        assert!(
+            (t0_now[axis] - (h_alpha[axis] + h_alpha[2 + axis] + if vertical { 1.5 } else { 6.0 }) - d_h).abs() < 2.0,
+            "{orientation:?}: member t0 moves in lockstep with header"
+        );
         assert!(t1_now[axis] > t0_now[axis], "{orientation:?}: member t1 stays ordered after t0");
 
         rt.pointer_up(mid.0, mid.1);

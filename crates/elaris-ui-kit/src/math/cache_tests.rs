@@ -102,10 +102,13 @@ fn a_row_waiting_on_math_counts_as_used_when_its_version_is_read() {
     r.set_waiting("w", vec![(Arc::from("s"), 0)]);
     r.set_waiting("a", Vec::new());
     r.set_waiting("b", Vec::new());
-    assert_eq!(r.version("w", |w| {
-        w[0].1 = 7;
-        true
-    }), 1);
+    assert_eq!(
+        r.version("w", |w| {
+            w[0].1 = 7;
+            true
+        }),
+        1
+    );
     assert_eq!(r.version("a", |_| unreachable!("a row with nothing waiting reads no finishes")), 0);
     r.set_waiting("c", Vec::new());
     assert!(r.contains("w") && !r.contains("a"));

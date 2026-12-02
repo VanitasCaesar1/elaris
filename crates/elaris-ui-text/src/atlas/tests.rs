@@ -79,7 +79,19 @@ fn cpu_atlas_starts_small_and_grows_in_power_of_two_row_steps_with_intact_pixels
 }
 
 fn key(glyph: u32) -> GlyphKey {
-    GlyphKey { font: 0, index: 0, glyph, size: 0, coords: 0, subpx: 0, subpy: 0, dilation: 0, apple: 0, skew: 0, bold: false }
+    GlyphKey {
+        font: 0,
+        index: 0,
+        glyph,
+        size: 0,
+        coords: 0,
+        subpx: 0,
+        subpy: 0,
+        dilation: 0,
+        apple: 0,
+        skew: 0,
+        bold: false,
+    }
 }
 
 fn fill() -> Fill {
@@ -109,7 +121,10 @@ fn page_evictions_bound_blank_entries() {
             assert_eq!(blanks(&atlas), per_round, "under the bound, an eviction keeps blanks");
         }
         assert!(blanks(&atlas) <= MAX_BLANKS, "round {round}: {} blanks", blanks(&atlas));
-        assert!(matches!(atlas.map.get(&key(u32::MAX)), Some(Residency::Uploaded(g)) if g.page == 1), "another page's mask stays");
+        assert!(
+            matches!(atlas.map.get(&key(u32::MAX)), Some(Residency::Uploaded(g)) if g.page == 1),
+            "another page's mask stays"
+        );
     }
     assert!(next as usize > 2 * MAX_BLANKS);
 }
@@ -138,7 +153,10 @@ fn page_evictions_bound_empty_icon_entries() {
             assert_eq!(empty_icons(&atlas), per_round + 1, "under the bound, an eviction keeps empty icons");
         }
         assert!(empty_icons(&atlas) <= MAX_EMPTY_ICONS, "round {round}: {} empty icons", empty_icons(&atlas));
-        assert!(matches!(atlas.icons.get(&ik(usize::MAX, 0)), Some(Some(g)) if g.page == 1), "another page's icon stays");
+        assert!(
+            matches!(atlas.icons.get(&ik(usize::MAX, 0)), Some(Some(g)) if g.page == 1),
+            "another page's icon stays"
+        );
     }
     assert!(next > 2 * MAX_EMPTY_ICONS);
 }
@@ -341,7 +359,9 @@ fn rectangle_uploads_leave_the_same_texels_as_full_width_rows() {
     const PAGE: usize = ATLAS_SIZE as usize;
     fn grow(atlas: &Atlas, page: usize, shadow: &mut Vec<u8>) {
         let len = if page == 0 { atlas.data.len() } else { atlas.pages[page - 1].data.len() };
-        if shadow.len() < len { shadow.resize(len, 0); }
+        if shadow.len() < len {
+            shadow.resize(len, 0);
+        }
     }
     /// dev's upload: each page's dirty rows, at full width.
     fn upload_rows(atlas: &mut Atlas, page: usize, shadow: &mut Vec<u8>) {
@@ -349,7 +369,8 @@ fn rectangle_uploads_leave_the_same_texels_as_full_width_rows() {
         let dirty = if page == 0 { atlas.dirty.take() } else { atlas.pages[page - 1].dirty.take() };
         let data = atlas.page_data(page).expect("page");
         if let Some((y0, y1)) = dirty {
-            shadow[y0 as usize * PAGE..y1 as usize * PAGE].copy_from_slice(&data[y0 as usize * PAGE..y1 as usize * PAGE]);
+            shadow[y0 as usize * PAGE..y1 as usize * PAGE]
+                .copy_from_slice(&data[y0 as usize * PAGE..y1 as usize * PAGE]);
         }
     }
     fn upload_rects(atlas: &mut Atlas, page: usize, shadow: &mut Vec<u8>) {
@@ -369,9 +390,15 @@ fn rectangle_uploads_leave_the_same_texels_as_full_width_rows() {
     type AtlasOp = fn(&mut Atlas, &mut Option<(AtlasGlyph, u64)>);
     let mut slot: Option<(AtlasGlyph, u64)> = None;
     let ops: [AtlasOp; 8] = [
-        |a, _| { a.put(9, 7, &[1; 63], 0, 0).unwrap(); },
-        |a, _| { a.put(120, 5, &[2; 600], 0, 0).unwrap(); },
-        |a, slot| { *slot = Some(a.put_bordered(12, &[3; 144]).unwrap()); },
+        |a, _| {
+            a.put(9, 7, &[1; 63], 0, 0).unwrap();
+        },
+        |a, _| {
+            a.put(120, 5, &[2; 600], 0, 0).unwrap();
+        },
+        |a, slot| {
+            *slot = Some(a.put_bordered(12, &[3; 144]).unwrap());
+        },
         |a, slot| {
             let (s, epoch) = slot.expect("a slot");
             let _ = a.write_bordered(s, epoch, 12, &[5; 144]);
@@ -456,7 +483,9 @@ fn rows_uploaded_scanning(atlas: &mut Atlas, page: usize, rows: (u32, u32)) {
     let event = ResidencyEvent::RowsUploaded { page: page as u16, rows };
     let mut queued = Vec::new();
     for (key, entry) in atlas.map.iter_mut() {
-        if entry.step(event).into_iter().any(|e| e == ResidencyEffect::Queue) { queued.push(*key); }
+        if entry.step(event).into_iter().any(|e| e == ResidencyEffect::Queue) {
+            queued.push(*key);
+        }
     }
     for key in queued {
         if atlas.fills.len() <= page {
@@ -469,15 +498,19 @@ fn rows_uploaded_scanning(atlas: &mut Atlas, page: usize, rows: (u32, u32)) {
 type Summary = (Vec<(u32, u8, [u32; 3])>, Vec<Vec<u32>>, u64);
 
 fn summary(atlas: &Atlas) -> Summary {
-    let mut entries: Vec<_> = atlas.map.iter().map(|(k, r)| {
-        let (tag, g) = match *r {
-            Residency::Blank => (0, None),
-            Residency::Uploaded(g) => (1, Some(g)),
-            Residency::Pending(g, _) => (2, Some(g)),
-            Residency::Filled(g, _) => (3, Some(g)),
-        };
-        (k.glyph, tag, g.map_or([0; 3], |g| [g.page as u32, g.x, g.y]))
-    }).collect();
+    let mut entries: Vec<_> = atlas
+        .map
+        .iter()
+        .map(|(k, r)| {
+            let (tag, g) = match *r {
+                Residency::Blank => (0, None),
+                Residency::Uploaded(g) => (1, Some(g)),
+                Residency::Pending(g, _) => (2, Some(g)),
+                Residency::Filled(g, _) => (3, Some(g)),
+            };
+            (k.glyph, tag, g.map_or([0; 3], |g| [g.page as u32, g.x, g.y]))
+        })
+        .collect();
     entries.sort_unstable();
     let fills = atlas.fills.iter().map(|q| q.iter().map(|k| k.glyph).collect()).collect();
     (entries, fills, atlas.upload_gen)
@@ -505,10 +538,18 @@ fn skipping_upload_scans_matches_scanning_every_upload() {
                         let g = atlas.put(8, 8, &[7; 64], 0, 0).unwrap();
                         atlas.map.insert(key(i), Residency::Uploaded(g));
                     }
-                    1 => { atlas.map.insert(key(i), Residency::Blank); }
-                    2 => { atlas.reserve(key(i), 8, 8, 0, 0, fill()).unwrap(); }
-                    3 => { atlas.take_fills(); }
-                    4 => { atlas.take_cpu_fills(); }
+                    1 => {
+                        atlas.map.insert(key(i), Residency::Blank);
+                    }
+                    2 => {
+                        atlas.reserve(key(i), 8, 8, 0, 0, fill()).unwrap();
+                    }
+                    3 => {
+                        atlas.take_fills();
+                    }
+                    4 => {
+                        atlas.take_cpu_fills();
+                    }
                     5 if scanning => rows_uploaded_scanning(atlas, 0, (0, ATLAS_SIZE)),
                     5 => atlas.rows_uploaded(0, (0, ATLAS_SIZE)),
                     6 => atlas.evict_page(0),

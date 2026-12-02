@@ -7,10 +7,12 @@ use elaris_ui_core::machine::Effects;
 
 use super::scan::{scan_apng_ends, scan_gif_ends, scan_webp_ends};
 use super::stream::{
-    BeginDecision, FinishOutcome, PendingTarget, Phase, SelectedFrame, SlotEffect, SlotEvent,
-    SlotState, Snapshot, StreamMotion, is_strictly_between,
+    BeginDecision, FinishOutcome, PendingTarget, Phase, SelectedFrame, SlotEffect, SlotEvent, SlotState, Snapshot,
+    StreamMotion, is_strictly_between,
 };
-use super::worker::{self, CONTENDED_TURN_FRAMES, FrameCursor, FrameSource, MAX_DECODERS, MAX_DECODER_BYTES, WorkerCmd, WorkerEngine};
+use super::worker::{
+    self, CONTENDED_TURN_FRAMES, FrameCursor, FrameSource, MAX_DECODER_BYTES, MAX_DECODERS, WorkerCmd, WorkerEngine,
+};
 use super::{Kind, Motion};
 use crate::pixels::{Backing, ImageAtlas};
 use crate::{ImageCache, ImageError, ImageLimits, Mip, mip_chain};
@@ -48,9 +50,7 @@ fn encode_solid_gif(w: u32, h: u32, frames: &[([u8; 4], u32)]) -> Vec<u8> {
 fn encode_solid_apng(w: u32, h: u32, frames: &[([u8; 4], u16, u16)]) -> Vec<u8> {
     let make_png = |rgba: [u8; 4]| {
         let mut out = std::io::Cursor::new(Vec::new());
-        image::RgbaImage::from_pixel(w, h, image::Rgba(rgba))
-            .write_to(&mut out, image::ImageFormat::Png)
-            .unwrap();
+        image::RgbaImage::from_pixel(w, h, image::Rgba(rgba)).write_to(&mut out, image::ImageFormat::Png).unwrap();
         out.into_inner()
     };
     let png_chunks = |data: &[u8]| -> Vec<([u8; 4], Vec<u8>)> {
@@ -176,19 +176,25 @@ impl FrameCursor for MockCursor {
         let cur = self.idx;
         match self.rule {
             MockRule::Ok { total } => {
-                if cur >= total { return Ok(None); }
+                if cur >= total {
+                    return Ok(None);
+                }
                 self.idx += 1;
                 self.decoded_raw.fetch_add(1, Ordering::SeqCst);
                 Ok(Some(cur))
             }
             MockRule::FailAt(at) => {
-                if cur == at { return Err(ImageError(format!("corrupt frame {at}"))); }
+                if cur == at {
+                    return Err(ImageError(format!("corrupt frame {at}")));
+                }
                 self.idx += 1;
                 self.decoded_raw.fetch_add(1, Ordering::SeqCst);
                 Ok(Some(cur))
             }
             MockRule::PanicAt(at) => {
-                if cur == at { panic!("mock codec panic at {at}"); }
+                if cur == at {
+                    panic!("mock codec panic at {at}");
+                }
                 self.idx += 1;
                 self.decoded_raw.fetch_add(1, Ordering::SeqCst);
                 Ok(Some(cur))
@@ -233,7 +239,10 @@ fn slot_request_begin_finish_happy_path_and_silent_prefetch() {
     let mut slot = SlotState::new(6);
     assert_eq!(slot.phase(), Phase::Idle);
     // Silent prefetch enqueues once.
-    assert_eq!(slot.step(SlotEvent::Request { target: 1, wake: false }), Effects::one(SlotEffect::Enqueue { generation: 0 }));
+    assert_eq!(
+        slot.step(SlotEvent::Request { target: 1, wake: false }),
+        Effects::one(SlotEffect::Enqueue { generation: 0 })
+    );
     assert_eq!(slot.phase(), Phase::Requested { target: 1, wake: false });
     // Duplicate request does not enqueue again; wake upgrades false -> true.
     assert_eq!(slot.step(SlotEvent::Request { target: 1, wake: true }), Effects::none());
@@ -250,7 +259,10 @@ fn slot_request_begin_finish_happy_path_and_silent_prefetch() {
     assert_eq!(slot.held_indices(), (None, Some(1)));
 
     // Silent prefetch for frame 2 finishes with zero wake notification.
-    assert_eq!(slot.step(SlotEvent::Request { target: 2, wake: false }), Effects::one(SlotEffect::Enqueue { generation: 0 }));
+    assert_eq!(
+        slot.step(SlotEvent::Request { target: 2, wake: false }),
+        Effects::one(SlotEffect::Enqueue { generation: 0 })
+    );
     assert_eq!(slot.begin(0), BeginDecision::Decode { target: 2 });
     let fx2 = slot.step(SlotEvent::Finish {
         generation: 0,
@@ -273,7 +285,10 @@ fn slot_stale_finish_after_trim_cannot_revive_frames_or_clear_newer_wake() {
     assert_eq!(slot.held_indices(), (None, None));
 
     // Newer request arrives at generation 1 with wake = true.
-    assert_eq!(slot.step(SlotEvent::Request { target: 2, wake: true }), Effects::one(SlotEffect::Enqueue { generation: 1 }));
+    assert_eq!(
+        slot.step(SlotEvent::Request { target: 2, wake: true }),
+        Effects::one(SlotEffect::Enqueue { generation: 1 })
+    );
     assert_eq!(slot.phase(), Phase::Requested { target: 2, wake: true });
 
     // Stale generation 0 finish arrives late: must NOT store frame 1 or touch generation 1's wake/phase.
@@ -313,11 +328,10 @@ fn slot_newer_target_during_decoding_requeues_and_notifies_when_intermediate() {
 
     // Time jumps while frame 2 is decoding: paint asks for target 4 (wake = true).
     assert_eq!(slot.step(SlotEvent::Request { target: 4, wake: true }), Effects::none());
-    assert_eq!(slot.phase(), Phase::Decoding {
-        target: 2,
-        wake: false,
-        pending: Some(PendingTarget { target: 4, wake: true }),
-    });
+    assert_eq!(
+        slot.phase(),
+        Phase::Decoding { target: 2, wake: false, pending: Some(PendingTarget { target: 4, wake: true }) }
+    );
 
     // Frame 2 finishes: 2 lies strictly between shown(1) and pending(4), so Finish requeues 4 AND notifies.
     let fx = slot.step(SlotEvent::Finish {
@@ -373,10 +387,7 @@ fn slot_failure_records_index_and_clamps_playback_prefix() {
     let mut slot = SlotState::new(6);
     let _ = slot.step(SlotEvent::Request { target: 4, wake: true });
     assert_eq!(slot.begin(0), BeginDecision::Decode { target: 4 });
-    let fx = slot.step(SlotEvent::Finish {
-        generation: 0,
-        outcome: FinishOutcome::Failed { failed_index: 3 },
-    });
+    let fx = slot.step(SlotEvent::Finish { generation: 0, outcome: FinishOutcome::Failed { failed_index: 3 } });
     assert_eq!(fx, Effects::one(SlotEffect::Notify));
     assert_eq!(slot.valid_frames(), 3);
     assert_eq!(slot.phase(), Phase::Idle);
@@ -624,7 +635,9 @@ fn worker_decoders_stay_under_byte_cap_counting_decoded_canvases() {
         assert!(bytes <= MAX_DECODER_BYTES, "stream {i}: {bytes} bytes");
         assert_eq!(count, (i + 1).min(3), "three quarter-cap decoders fit, a fourth doesn't");
     }
-    assert!(engine.has_decoder(streams[5].id) && engine.has_decoder(streams[4].id) && engine.has_decoder(streams[3].id));
+    assert!(
+        engine.has_decoder(streams[5].id) && engine.has_decoder(streams[4].id) && engine.has_decoder(streams[3].id)
+    );
 
     // A decoder bigger than the whole cap closes every other one and stays open alone.
     retained.store(MAX_DECODER_BYTES + 1, Ordering::SeqCst);
@@ -648,12 +661,11 @@ fn worker_decoders_stay_under_byte_cap_counting_decoded_canvases() {
 #[test]
 fn container_scanners_match_decoded_frame_timings_and_handle_malformed_bytes() {
     // GIF: 0ms -> 100ms clamp, 10ms -> 100ms clamp, 50ms -> 50ms, 200ms -> 200ms.
-    let gif = encode_solid_gif(4, 4, &[
-        ([255, 0, 0, 255], 0),
-        ([0, 255, 0, 255], 10),
-        ([0, 0, 255, 255], 50),
-        ([255, 255, 0, 255], 200),
-    ]);
+    let gif = encode_solid_gif(
+        4,
+        4,
+        &[([255, 0, 0, 255], 0), ([0, 255, 0, 255], 10), ([0, 0, 255, 255], 50), ([255, 255, 0, 255], 200)],
+    );
     let gif_ends = scan_gif_ends(&gif).expect("valid gif scan");
     assert_eq!(gif_ends.len(), 4);
     let want_gif = [0.1, 0.2, 0.25, 0.45];
@@ -662,12 +674,11 @@ fn container_scanners_match_decoded_frame_timings_and_handle_malformed_bytes() {
     }
 
     // APNG: 1/100s (10ms -> clamp 100ms), 5/100s (50ms), 1/5s (200ms), 3/0 (den 0 -> 3/100s = 30ms).
-    let apng = encode_solid_apng(4, 4, &[
-        ([255, 0, 0, 255], 1, 100),
-        ([0, 255, 0, 255], 5, 100),
-        ([0, 0, 255, 255], 1, 5),
-        ([255, 255, 0, 255], 3, 0),
-    ]);
+    let apng = encode_solid_apng(
+        4,
+        4,
+        &[([255, 0, 0, 255], 1, 100), ([0, 255, 0, 255], 5, 100), ([0, 0, 255, 255], 1, 5), ([255, 255, 0, 255], 3, 0)],
+    );
     let apng_ends = scan_apng_ends(&apng).expect("valid apng scan");
     let want_apng = [0.1, 0.15, 0.35, 0.38];
     assert_eq!(apng_ends.len(), want_apng.len());
@@ -694,7 +705,13 @@ fn container_scanners_match_decoded_frame_timings_and_handle_malformed_bytes() {
     assert!((webp_ends[1] - 0.35).abs() < 1e-9);
 
     // Malformed / truncated bytes never panic.
-    for bad in [&[][..], b"GIF89a", b"GIF89a\x01\x00\x01\x00\xff\x00\x00", b"RIFF\x00\x00\x00\x00WEBPANMF\xff\xff\xff\xff", b"\x89PNG\r\n\x1a\n\xff\xff\xff\xff\x66\x63\x54\x4c"] {
+    for bad in [
+        &[][..],
+        b"GIF89a",
+        b"GIF89a\x01\x00\x01\x00\xff\x00\x00",
+        b"RIFF\x00\x00\x00\x00WEBPANMF\xff\xff\xff\xff",
+        b"\x89PNG\r\n\x1a\n\xff\xff\xff\xff\x66\x63\x54\x4c",
+    ] {
         let _ = scan_gif_ends(bad);
         let _ = scan_webp_ends(bad);
         let _ = scan_apng_ends(bad);
@@ -704,12 +721,11 @@ fn container_scanners_match_decoded_frame_timings_and_handle_malformed_bytes() {
 #[test]
 fn streaming_threshold_controls_eager_vs_streamed_for_full_and_scaled_loads() {
     let cache = ImageCache::new(Arc::new(|| {}));
-    let gif = encode_solid_gif(128, 64, &[
-        ([255, 0, 0, 255], 100),
-        ([0, 255, 0, 255], 100),
-        ([0, 0, 255, 255], 100),
-        ([255, 255, 0, 255], 100),
-    ]);
+    let gif = encode_solid_gif(
+        128,
+        64,
+        &[([255, 0, 0, 255], 100), ([0, 255, 0, 255], 100), ([0, 0, 255, 255], 100), ([255, 255, 0, 255], 100)],
+    );
 
     // 1. Default load() stays eager at full resolution.
     let eager_full = cache.load(gif.clone());
@@ -737,12 +753,8 @@ fn streaming_threshold_controls_eager_vs_streamed_for_full_and_scaled_loads() {
     assert_eq!(m_es.eager_frames().unwrap().len(), 3);
 
     // 4. load_scaled_with_limits with 0-byte threshold streams at [32, 16].
-    let streamed_scaled = cache.load_scaled_with_limits(
-        gif.clone(),
-        16.0,
-        2.0,
-        ImageLimits::new().with_stream_animations_over(0),
-    );
+    let streamed_scaled =
+        cache.load_scaled_with_limits(gif.clone(), 16.0, 2.0, ImageLimits::new().with_stream_animations_over(0));
     assert_eq!(streamed_scaled.wait(), Ok([32, 16]));
     assert!(!Arc::ptr_eq(streamed_scaled.state(), eager_scaled.state()));
     assert!(streamed_scaled.decoded().unwrap().unwrap().motion.as_ref().unwrap().is_stream());
@@ -759,7 +771,9 @@ fn streaming_threshold_controls_eager_vs_streamed_for_full_and_scaled_loads() {
 
     // 6. Drive real playback of streamed_scaled through ImageAtlas and verify frames 0, 1, 2 pixels!
     let (wake_tx, wake_rx) = mpsc::channel();
-    let wake = elaris_ui_core::live::Wake::new(Arc::new(move || { wake_tx.send(()).ok(); }));
+    let wake = elaris_ui_core::live::Wake::new(Arc::new(move || {
+        wake_tx.send(()).ok();
+    }));
     let _sub = streamed_scaled.pixels().source.subscribe(&wake);
     let mut atlas = ImageAtlas::default();
 
@@ -804,7 +818,8 @@ fn streaming_threshold_controls_eager_vs_streamed_for_full_and_scaled_loads() {
 
     // APNG also streams cleanly at scaled size.
     let apng = encode_solid_apng(64, 32, &[([200, 10, 10, 255], 100, 1000), ([10, 200, 10, 255], 100, 1000)]);
-    let streamed_apng = cache.load_scaled_with_limits(apng, 16.0, 1.0, ImageLimits::new().with_stream_animations_over(0));
+    let streamed_apng =
+        cache.load_scaled_with_limits(apng, 16.0, 1.0, ImageLimits::new().with_stream_animations_over(0));
     assert_eq!(streamed_apng.wait(), Ok([16, 8]));
     assert!(streamed_apng.decoded().unwrap().unwrap().motion.as_ref().unwrap().is_stream());
 
@@ -813,7 +828,8 @@ fn streaming_threshold_controls_eager_vs_streamed_for_full_and_scaled_loads() {
     image::RgbaImage::from_pixel(64, 32, image::Rgba([40, 80, 120, 255]))
         .write_to(&mut png, image::ImageFormat::Png)
         .unwrap();
-    let still_png = cache.load_scaled_with_limits(png.into_inner(), 16.0, 1.0, ImageLimits::new().with_stream_animations_over(0));
+    let still_png =
+        cache.load_scaled_with_limits(png.into_inner(), 16.0, 1.0, ImageLimits::new().with_stream_animations_over(0));
     assert_eq!(still_png.wait(), Ok([16, 8]));
     assert!(still_png.decoded().unwrap().unwrap().motion.is_none());
 }
@@ -879,7 +895,9 @@ fn backing_gpu_snapshots_streamed_pending_write_and_falls_back_on_reconstruction
 
     let wakes = Arc::new(AtomicUsize::new(0));
     let wakes_c = Arc::clone(&wakes);
-    let wake = elaris_ui_core::live::Wake::new(Arc::new(move || { wakes_c.fetch_add(1, Ordering::SeqCst); }));
+    let wake = elaris_ui_core::live::Wake::new(Arc::new(move || {
+        wakes_c.fetch_add(1, Ordering::SeqCst);
+    }));
     let _sub = img.pixels().source.subscribe(&wake);
 
     // Seed frame 1 (green) deterministically into the stream's `next` slot.
@@ -900,7 +918,11 @@ fn backing_gpu_snapshots_streamed_pending_write_and_falls_back_on_reconstruction
     atlas.drain_page_uploads(placed.page, false, |_, _, w, h, bytes| {
         uploaded_pending.push((w, h, bytes[..4].to_vec()));
     });
-    assert_eq!(uploaded_pending, vec![(16, 16, vec![0, 255, 0, 255])], "pending write must hold its own Arc<Vec<Mip>> snapshot");
+    assert_eq!(
+        uploaded_pending,
+        vec![(16, 16, vec![0, 255, 0, 255])],
+        "pending write must hold its own Arc<Vec<Mip>> snapshot"
+    );
 
     // Force full reconstruction (texture resize / wake / device loss) while stream is trimmed:
     // must fall back to frame 0 (red) and wake pixels.source for a redraw!
@@ -910,7 +932,10 @@ fn backing_gpu_snapshots_streamed_pending_write_and_falls_back_on_reconstruction
         uploaded_full.push((w, h, bytes[..4].to_vec()));
     });
     assert_eq!(uploaded_full, vec![(16, 16, vec![255, 0, 0, 255])], "trimmed slot reconstructs from frame 0 fallback");
-    assert!(wakes.load(Ordering::SeqCst) > wakes_before, "fallback reconstruction must request a redraw via pixels.source");
+    assert!(
+        wakes.load(Ordering::SeqCst) > wakes_before,
+        "fallback reconstruction must request a redraw via pixels.source"
+    );
 
     // read_page_rgba also reconstructs cleanly without panicking or leaving the slot blank.
     let page_rgba = atlas.read_page_rgba(placed.page);

@@ -23,7 +23,8 @@ impl TextEdit {
             self.concealed = display_map::canonicalize_concealed(&self.text, std::mem::take(&mut self.concealed));
         }
         if !self.replacements.is_empty() {
-            self.replacements = display_map::canonicalize_replacements(&self.text, std::mem::take(&mut self.replacements));
+            self.replacements =
+                display_map::canonicalize_replacements(&self.text, std::mem::take(&mut self.replacements));
         }
         let line_count = 1 + count_newlines(self.text.as_bytes());
         if self.blocks.len() < line_count {
@@ -71,9 +72,7 @@ impl TextEdit {
         self.normalize_carets();
         let anchor_line = self.line_of_byte(self.anchor);
         let anchor_blk = self.blocks.get(anchor_line).copied().unwrap_or(Block::Paragraph);
-        if self.typing.at((self.anchor, self.focus)).is_none()
-            || matches!(anchor_blk, Block::Code | Block::Rule)
-        {
+        if self.typing.at((self.anchor, self.focus)).is_none() || matches!(anchor_blk, Block::Code | Block::Rule) {
             self.typing = Typing::Inherited;
         } else if let Typing::Armed { marks, .. } = &mut self.typing {
             let bits = self.allowed_marks.unwrap_or(Self::DEFAULT_ALLOWED_MARKS);
@@ -102,14 +101,15 @@ impl TextEdit {
             let mut idx = 0;
             let mut strip_all: Vec<Range<usize>> = Vec::new();
             let mut strip_bold: Vec<Range<usize>> = Vec::new();
-            let push_line = |blk: Block, range: Range<usize>, all: &mut Vec<Range<usize>>, bold: &mut Vec<Range<usize>>| {
-                if matches!(blk, Block::Code | Block::Rule) {
-                    all.push(range.clone());
-                    bold.push(range);
-                } else if blk.is_heading() {
-                    bold.push(range);
-                }
-            };
+            let push_line =
+                |blk: Block, range: Range<usize>, all: &mut Vec<Range<usize>>, bold: &mut Vec<Range<usize>>| {
+                    if matches!(blk, Block::Code | Block::Rule) {
+                        all.push(range.clone());
+                        bold.push(range);
+                    } else if blk.is_heading() {
+                        bold.push(range);
+                    }
+                };
             for (i, b) in self.text.bytes().enumerate() {
                 if b == b'\n' {
                     let blk = self.blocks.get(idx).copied().unwrap_or(Block::Paragraph);
@@ -189,18 +189,10 @@ impl TextEdit {
                             scratch.push(old);
                         } else {
                             if old.start < entry.start {
-                                scratch.push(MarkRange {
-                                    start: old.start,
-                                    end: entry.start,
-                                    mark: old.mark.clone(),
-                                });
+                                scratch.push(MarkRange { start: old.start, end: entry.start, mark: old.mark.clone() });
                             }
                             if old.end > entry.end {
-                                scratch.push(MarkRange {
-                                    start: entry.end,
-                                    end: old.end,
-                                    mark: old.mark,
-                                });
+                                scratch.push(MarkRange { start: entry.end, end: old.end, mark: old.mark });
                             }
                         }
                     }
@@ -258,7 +250,11 @@ impl TextEdit {
         }
         let mut out = Vec::new();
         for m in &self.marks {
-            if m.start < pos && pos <= m.end && !m.mark.is_pill() && !out.iter().any(|existing: &Mark| existing.same_kind(&m.mark)) {
+            if m.start < pos
+                && pos <= m.end
+                && !m.mark.is_pill()
+                && !out.iter().any(|existing: &Mark| existing.same_kind(&m.mark))
+            {
                 out.push(m.mark.clone());
             }
         }
@@ -269,9 +265,7 @@ impl TextEdit {
         match (present, query) {
             (Mark::Link(_), Mark::Link(u)) if u.is_empty() => true,
             (Mark::Color(_), Mark::Color(c)) if c.is_empty() => true,
-            (Mark::Color(a), Mark::Color(b)) => {
-                a == b || html::normalize_hex(b).as_deref() == Some(a.as_str())
-            }
+            (Mark::Color(a), Mark::Color(b)) => a == b || html::normalize_hex(b).as_deref() == Some(a.as_str()),
             _ => present == query,
         }
     }
@@ -371,14 +365,9 @@ impl TextEdit {
             {
                 return None;
             }
-            return self
-                .marks
-                .iter()
-                .find_map(|m| (m.start < a && a <= m.end).then(|| m.mark.link_url()).flatten());
+            return self.marks.iter().find_map(|m| (m.start < a && a <= m.end).then(|| m.mark.link_url()).flatten());
         }
-        self.marks
-            .iter()
-            .find_map(|m| (m.start <= a && b <= m.end).then(|| m.mark.link_url()).flatten())
+        self.marks.iter().find_map(|m| (m.start <= a && b <= m.end).then(|| m.mark.link_url()).flatten())
     }
 
     /// The normalized lowercase `#rrggbb` hex colour of the active [`Mark::Color`] at the caret
@@ -404,14 +393,9 @@ impl TextEdit {
             if a <= self.line_range(line_idx).start {
                 return None;
             }
-            return self
-                .marks
-                .iter()
-                .find_map(|m| (m.start < a && a <= m.end).then(|| m.mark.color_hex()).flatten());
+            return self.marks.iter().find_map(|m| (m.start < a && a <= m.end).then(|| m.mark.color_hex()).flatten());
         }
-        self.marks
-            .iter()
-            .find_map(|m| (m.start <= a && b <= m.end).then(|| m.mark.color_hex()).flatten())
+        self.marks.iter().find_map(|m| (m.start <= a && b <= m.end).then(|| m.mark.color_hex()).flatten())
     }
 
     fn edit_typing_style(&mut self, pos: usize, f: impl FnOnce(&mut Vec<Mark>)) {
@@ -452,10 +436,7 @@ impl TextEdit {
             if !mark.is_pill() {
                 self.edit_typing_style(a, |active| {
                     if let Some(pos) = active.iter().position(|m| m.same_kind(&mark)) {
-                        if active[pos] == mark
-                            || matches!(mark, Mark::Link(ref u) if u.is_empty())
-                            || empty_color
-                        {
+                        if active[pos] == mark || matches!(mark, Mark::Link(ref u) if u.is_empty()) || empty_color {
                             active.remove(pos);
                         } else {
                             active[pos] = mark;
@@ -669,9 +650,8 @@ impl TextEdit {
         let block = block.normalize();
         self.sync_invariants();
         let (first, last) = self.selected_line_range();
-        let all_match = (first..=last).all(|i| {
-            self.blocks.get(i).copied().unwrap_or(Block::Paragraph).same_kind(block)
-        });
+        let all_match =
+            (first..=last).all(|i| self.blocks.get(i).copied().unwrap_or(Block::Paragraph).same_kind(block));
         if all_match {
             self.set_block(Block::Paragraph);
         } else if block == Block::Rule {

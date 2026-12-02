@@ -176,13 +176,23 @@ pub(super) fn created(shared: &Arc<Shared>) {
 
 pub(super) fn enable() {}
 
-pub(super) fn probe(native: &mut Native, source: &MediaSource, _: &[(String, String)], kind: Kind) -> Result<Meta, String> {
+pub(super) fn probe(
+    native: &mut Native,
+    source: &MediaSource,
+    _: &[(String, String)],
+    kind: Kind,
+) -> Result<Meta, String> {
     let (still, meta) = still::open(source, kind)?;
     native.still = still;
     Ok(meta)
 }
 
-pub(super) fn decode(native: &mut Native, source: &MediaSource, headers: &[(String, String)], at: f64) -> Result<(ByteFrame, f64), String> {
+pub(super) fn decode(
+    native: &mut Native,
+    source: &MediaSource,
+    headers: &[(String, String)],
+    at: f64,
+) -> Result<(ByteFrame, f64), String> {
     if native.still.is_none() {
         probe(native, source, headers, Kind::Video)?;
     }
@@ -590,7 +600,11 @@ impl Native {
     /// The phase's time, for a pause before any picture showed.
     fn at(&self) -> f64 {
         match self.phase {
-            Phase::Idle { at, .. } | Phase::Opening { at, .. } | Phase::Buffering { at, .. } | Phase::Paused { at } | Phase::Ended { at } => at,
+            Phase::Idle { at, .. }
+            | Phase::Opening { at, .. }
+            | Phase::Buffering { at, .. }
+            | Phase::Paused { at }
+            | Phase::Ended { at } => at,
             Phase::Playing { clock } => clock.pos,
             Phase::Failed => 0.0,
         }
@@ -717,7 +731,9 @@ impl Native {
         let Some(picture) = facts.picture else { return };
         let id = c.next_frame_id();
         match frame.picture {
-            Pic::Gpu(planes, value) => surface.push_decoded(planes, value, id, picture.format, picture.color, picture.orient),
+            Pic::Gpu(planes, value) => {
+                surface.push_decoded(planes, value, id, picture.format, picture.color, picture.orient)
+            }
             Pic::Cpu(bytes) => {
                 if let Err(e) = surface.push_bytes_oriented(bytes, id, picture.orient) {
                     c.fail(e);

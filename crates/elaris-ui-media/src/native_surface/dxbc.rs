@@ -20,8 +20,13 @@ const FRAGMENT: &[u8] = include_bytes!("../../shaders/dxbc/video.fs.dxbc");
 /// `make`'s pipeline from the precompiled stages, or `None` (the caller compiles the WGSL) when this
 /// isn't a DX12 device that takes bytecode, the bytecode isn't this WGSL's, or the driver refuses it.
 #[allow(unsafe_code)]
-pub(super) fn pipeline(device: &wgpu::Device, make: impl FnOnce(&wgpu::ShaderModule, &wgpu::ShaderModule) -> wgpu::RenderPipeline) -> Option<wgpu::RenderPipeline> {
-    if device.adapter_info().backend != wgpu::Backend::Dx12 || !device.features().contains(wgpu::Features::PASSTHROUGH_SHADERS) {
+pub(super) fn pipeline(
+    device: &wgpu::Device,
+    make: impl FnOnce(&wgpu::ShaderModule, &wgpu::ShaderModule) -> wgpu::RenderPipeline,
+) -> Option<wgpu::RenderPipeline> {
+    if device.adapter_info().backend != wgpu::Backend::Dx12
+        || !device.features().contains(wgpu::Features::PASSTHROUGH_SHADERS)
+    {
         return None;
     }
     if elaris_ui_core::env::flag("RUNE_DISABLE_DXBC") || !fresh() {
@@ -33,7 +38,10 @@ pub(super) fn pipeline(device: &wgpu::Device, make: impl FnOnce(&wgpu::ShaderMod
         unsafe {
             device.create_shader_module_passthrough(wgpu::ShaderModuleDescriptorPassthrough {
                 label: Some("video"),
-                entry_points: std::borrow::Cow::Owned(vec![wgpu::PassthroughShaderEntryPoint { name: entry.into(), workgroup_size: (0, 0, 0) }]),
+                entry_points: std::borrow::Cow::Owned(vec![wgpu::PassthroughShaderEntryPoint {
+                    name: entry.into(),
+                    workgroup_size: (0, 0, 0),
+                }]),
                 dxil: Some(std::borrow::Cow::Borrowed(blob)),
                 ..Default::default()
             })

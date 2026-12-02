@@ -175,21 +175,20 @@ impl std::fmt::Debug for TextEdit {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let mut s = f.debug_struct("TextEdit");
         if self.secure {
-            s.field("text", &"[redacted]")
-                .field("anchor", &"[redacted]")
-                .field("focus", &"[redacted]");
+            s.field("text", &"[redacted]").field("anchor", &"[redacted]").field("focus", &"[redacted]");
         } else {
-            s.field("text", &self.text)
-                .field("anchor", &self.anchor)
-                .field("focus", &self.focus);
+            s.field("text", &self.text).field("anchor", &self.anchor).field("focus", &self.focus);
             if !self.secondary.is_empty() {
                 let extra: Vec<Caret> = self.secondary.iter().map(SecondaryCaret::as_caret).collect();
                 s.field("secondary", &extra);
             }
         }
         s.field("focused", &self.focused)
-            .field("marks", &self.marks).field("blocks", &self.blocks)
-            .field("secure", &self.secure).field("revealed", &self.revealed).finish_non_exhaustive()
+            .field("marks", &self.marks)
+            .field("blocks", &self.blocks)
+            .field("secure", &self.secure)
+            .field("revealed", &self.revealed)
+            .finish_non_exhaustive()
     }
 }
 
@@ -266,9 +265,18 @@ pub(crate) fn wipe(s: &mut String) {
         let (p, cap) = (v.as_mut_ptr(), v.capacity());
         let head = p.align_offset(8).min(cap);
         let mut i = 0;
-        while i < head { std::ptr::write_volatile(p.add(i), 0u8); i += 1; }
-        while i + 8 <= cap { std::ptr::write_volatile(p.add(i).cast::<u64>(), 0); i += 8; }
-        while i < cap { std::ptr::write_volatile(p.add(i), 0u8); i += 1; }
+        while i < head {
+            std::ptr::write_volatile(p.add(i), 0u8);
+            i += 1;
+        }
+        while i + 8 <= cap {
+            std::ptr::write_volatile(p.add(i).cast::<u64>(), 0);
+            i += 8;
+        }
+        while i < cap {
+            std::ptr::write_volatile(p.add(i), 0u8);
+            i += 1;
+        }
         v.set_len(0);
     }
     std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
@@ -500,11 +508,7 @@ impl TextEdit {
 
     /// Paragraph [`Block`] attributes, one per `\n`-delimited line of `self.text`.
     pub fn blocks(&self) -> &[Block] {
-        if self.blocks.is_empty() {
-            &[Block::Paragraph]
-        } else {
-            &self.blocks
-        }
+        if self.blocks.is_empty() { &[Block::Paragraph] } else { &self.blocks }
     }
 
     /// Replace the inline [`MarkRange`]s on `self.text` and canonicalize them.
@@ -597,13 +601,19 @@ impl TextEdit {
     /// document feed); none for a secret or mid-composition.
     #[doc(hidden)]
     pub fn ime_text(&self) -> Option<ImeText> {
-        if self.secure || self.is_composing() { return None; }
+        if self.secure || self.is_composing() {
+            return None;
+        }
         let (a, b) = self.range();
         let t = &self.text;
         let mut start = t[..a].rfind('\n').map_or(0, |i| i + 1).max(a.saturating_sub(1024));
-        while !t.is_char_boundary(start) { start += 1; }
+        while !t.is_char_boundary(start) {
+            start += 1;
+        }
         let mut end = t[b..].find('\n').map_or(t.len(), |i| b + i).min(b + 1024);
-        while !t.is_char_boundary(end) { end -= 1; }
+        while !t.is_char_boundary(end) {
+            end -= 1;
+        }
         Some(ImeText { text: t[start..end].to_owned(), start, selection: a - start..b - start })
     }
 
@@ -618,7 +628,10 @@ impl TextEdit {
     /// do). True when there was one. The runtime tells the platform's input method to drop its
     /// own copy.
     pub fn finish_composition(&mut self) -> bool {
-        if self.secure { self.cancel_composition(); return false; }
+        if self.secure {
+            self.cancel_composition();
+            return false;
+        }
         let mut finished = false;
         for effect in ime::step(&mut self.composition, ime::Event::Finish) {
             if let ime::Effect::Commit(mut s) = effect {
@@ -676,7 +689,9 @@ impl TextEdit {
     }
 
     #[doc(hidden)]
-    pub fn has_history(&self) -> bool { !self.history.undo.is_empty() || !self.history.redo.is_empty() }
+    pub fn has_history(&self) -> bool {
+        !self.history.undo.is_empty() || !self.history.redo.is_empty()
+    }
 
     #[doc(hidden)]
     pub fn same_model(&self, other: &TextEdit) -> bool {
@@ -702,7 +717,10 @@ impl TextEdit {
     /// may have replaced `text` without moving the caret).
     pub fn range(&self) -> (usize, usize) {
         let t = &self.text;
-        (Self::clamp_char_boundary(t, self.anchor.min(self.focus)), Self::clamp_char_boundary(t, self.anchor.max(self.focus)))
+        (
+            Self::clamp_char_boundary(t, self.anchor.min(self.focus)),
+            Self::clamp_char_boundary(t, self.anchor.max(self.focus)),
+        )
     }
 
     /// Move the caret to `byte` (clamped to a character boundary of `self.text`) and collapse the
@@ -762,11 +780,7 @@ impl TextEdit {
                 cur += 1;
             }
         }
-        if cur == line_idx {
-            start..self.text.len()
-        } else {
-            self.text.len()..self.text.len()
-        }
+        if cur == line_idx { start..self.text.len() } else { self.text.len()..self.text.len() }
     }
 
     fn clamp_char_boundary(s: &str, idx: usize) -> usize {
