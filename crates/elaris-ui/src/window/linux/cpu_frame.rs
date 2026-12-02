@@ -211,6 +211,10 @@ impl Host {
             damage: Default::default(),
             presented: None,
             redraw: std::cell::Cell::new(Redraw::Idle),
+            #[cfg(feature = "frame-profile")]
+            performance: self.shared.performance.clone(),
+            #[cfg(feature = "frame-profile")]
+            invalidations: std::cell::Cell::new(Default::default()),
         });
         self.apply_window_color_scheme();
         self.sync_window_backdrop(false);

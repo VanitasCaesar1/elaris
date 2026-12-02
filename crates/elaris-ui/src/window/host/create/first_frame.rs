@@ -88,7 +88,7 @@ impl Host {
             }
         }
         if !drew && (visible || launcher) && let Some(w) = &self.win {
-            w.request_redraw();
+            w.request_redraw_for(crate::frame::invalidation::RedrawReason::InitialWindow);
         }
     }
 }

@@ -17,6 +17,34 @@ fn config() -> wgpu::SurfaceConfiguration {
     }
 }
 
+fn surface_draw(surface: NativeSurface) -> crate::native_surface::SurfaceDraw {
+    crate::native_surface::SurfaceDraw {
+        surface,
+        fit: SurfaceFit::Fit,
+        before_instance: 0,
+        rect: [0.0; 4],
+        radii: [0.0; 4],
+        clip: [0.0; 4],
+        fade: [0; 4],
+        opacity: 1.0,
+    }
+}
+
+#[test]
+fn external_surface_updates_match_identity_and_count_each_surface_once() {
+    let first = NativeSurface::new();
+    first.push_bytes(crate::native_surface::synthetic(4, 4, 1), 1).unwrap();
+    let second = NativeSurface::new();
+    second.push_bytes(crate::native_surface::synthetic(4, 4, 2), 2).unwrap();
+    let first_draw = surface_draw(first.clone());
+    let second_draw = surface_draw(second.clone());
+    let previous = [first_draw.stamp(), first_draw.stamp(), second_draw.stamp()];
+
+    assert_eq!(changed_external_surface_count(&previous, &[first_draw.clone(), second_draw.clone()]), 0);
+    first.push_bytes(crate::native_surface::synthetic(4, 4, 3), 3).unwrap();
+    assert_eq!(changed_external_surface_count(&previous, &[second_draw, first_draw]), 1);
+}
+
 struct SurfaceState {
     primary: NativeSurface,
     secondary: NativeSurface,

@@ -213,6 +213,10 @@ impl Host {
             presented: None,
             covered_draw: CoveredDraw::Current,
             redraw: std::cell::Cell::new(Redraw::Idle),
+            #[cfg(feature = "frame-profile")]
+            performance: self.shared.performance.clone(),
+            #[cfg(feature = "frame-profile")]
+            invalidations: std::cell::Cell::new(Default::default()),
         });
         self.sync_keep_awake();
         self.apply_placement(event_loop);
