@@ -94,3 +94,8 @@ Elaris UI is first-party code. It keeps Rune's lint strictness where the code al
   checks, so their comments are only verified when CI builds those targets. Counts of `unsafe` blocks today: `elaris-ui` 1,565,
   `elaris-ui-media` 328, `elaris-ui-gpu` 104, `elaris-ui-text` 52, `elaris-ui-image` 38, `elaris-ui-spell` 16, `elaris-ui-core` 12,
   others 1-2 or none. Invariants have not been audited line by line.
+
+## Architecture review
+
+[`elaris-ui-review.md`](elaris-ui-review.md) records the migration-time review: dependencies, duplicated code, resource-lifetime and
+performance leads, existing motion and instrumentation, and candidate browser-specific primitives. It lists findings only.
