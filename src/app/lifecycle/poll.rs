@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-use rune::Tx;
+use elaris_ui::Tx;
 
 use super::super::{APP_NAME, AppState};
 use crate::storage;
@@ -270,7 +270,7 @@ fn announce_downloads(state: &mut AppState, polled: &mut crate::browser::Polled,
 /// Gives each Cmd-requested popup a mini window. Headless tooling opens no windows, so a popup is a tab there.
 fn open_popups(state: &mut AppState, polled: &mut crate::browser::Polled) {
     for (source, request, activate) in std::mem::take(&mut polled.popups) {
-        if rune::is_headless() {
+        if elaris_ui::is_headless() {
             state.browser.insert_popup(source, request, activate);
             polled.changed = true;
         } else {

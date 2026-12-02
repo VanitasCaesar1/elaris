@@ -17,7 +17,7 @@ use super::{
 use crate::app::AppState;
 use crate::shortcuts::Shortcut;
 
-pub(crate) fn register_window(id: u64, app: rune::AppHandle<AppState>) {
+pub(crate) fn register_window(id: u64, app: elaris_ui::AppHandle<AppState>) {
     APP_HANDLES.with(|handles| {
         handles.borrow_mut().insert(id, app);
     });

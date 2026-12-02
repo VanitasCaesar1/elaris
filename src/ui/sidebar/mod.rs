@@ -14,8 +14,8 @@ pub(crate) mod hover;
 pub(crate) mod resize;
 pub(super) mod tabs;
 
-use rune::tok::type_;
-use rune::{El, Transition, Tx, col, el, icon, row, text};
+use elaris_ui::tok::type_;
+use elaris_ui::{El, Transition, Tx, col, el, icon, row, text};
 
 use super::icons;
 use super::permission_prompt;
@@ -209,7 +209,7 @@ pub(crate) fn peek(
         } else {
             0.0
         };
-        return rune::el()
+        return elaris_ui::el()
             .key("sidebar-peek-zone")
             .absolute(x, top)
             .w(theme::SIDEBAR_HOT_ZONE)
@@ -405,7 +405,7 @@ fn body(state: &AppState, theme: &Theme, overlays: &mut Vec<El>, reduced_motion:
     body.child(tabs::view(state, theme, overlays, reduced_motion))
         .children(super::downloads::strip(state, theme, reduced_motion))
         .child(
-            rune::row()
+            elaris_ui::row()
                 .key("sidebar-bottom-controls")
                 .w_full()
                 .center_y()
@@ -468,7 +468,7 @@ fn search_field(
         theme,
     )
     .token_motion(if reduced {
-        rune::Spring::NONE
+        elaris_ui::Spring::NONE
     } else {
         theme::OMNIBOX_MOTION
     })
@@ -537,7 +537,7 @@ pub(super) fn copy_link(state: &AppState, url: &str, theme: &Theme, reduced: boo
     );
     let url = url.to_owned();
     crate::ui::components::hover_highlight::attach(
-        rune::el()
+        elaris_ui::el()
             .key("copy-link")
             .size(size, size)
             .radius(theme::ICON_BUTTON_RADIUS)

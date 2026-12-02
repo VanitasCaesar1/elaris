@@ -3,9 +3,9 @@
 //! Privacy notice and browsing data.
 
 use elaris_core::settings::BrowsingDataKind;
-use rune::tok::type_;
-use rune::{El, text};
-use rune_kit::{Button, ButtonVariant};
+use elaris_ui::tok::type_;
+use elaris_ui::{El, text};
+use elaris_ui_kit::{Button, ButtonVariant};
 
 use crate::app::{self, AppState};
 use crate::ui::components::widgets::{setting, switch_kit};
@@ -77,7 +77,7 @@ fn clear_on_quit(cx: &mut PageContext) -> El {
     };
     let intro = text(message).font(type_::BODY).color(cx.theme.text).wrap();
     let rows = BrowsingDataKind::ALL.into_iter().map(|kind| {
-        let control = rune_kit::Switch::new(cx.state.settings.clear_on_quit.contains(&kind))
+        let control = elaris_ui_kit::Switch::new(cx.state.settings.clear_on_quit.contains(&kind))
             .standard()
             .label(kind.label())
             .hide_label()

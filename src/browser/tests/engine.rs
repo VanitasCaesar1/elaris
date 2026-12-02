@@ -3,7 +3,7 @@
 use super::*;
 use crate::engine::{TabUpdate, Update};
 use crate::tab::Tab;
-use rune::{Key as RuneKey, KeyEvent, Mods};
+use elaris_ui::{Key as RuneKey, KeyEvent, Mods};
 
 #[test]
 fn a_tab_opened_before_the_engine_opens_once_it_connects() {

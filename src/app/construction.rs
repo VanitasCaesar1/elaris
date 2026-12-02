@@ -22,7 +22,7 @@ use crate::ui::SidebarState;
 use elaris_core::config::ConfigLoad;
 use elaris_core::permissions::PermissionStore;
 use elaris_core::settings::{Settings, StartupMode};
-use rune::TextEdit;
+use elaris_ui::TextEdit;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -170,7 +170,7 @@ impl AppState {
             permission_store,
             page_menu: Default::default(),
             // `start_workers` gives it the window's waker.
-            images: rune::ImageCache::new(std::sync::Arc::new(|| {})),
+            images: elaris_ui::ImageCache::new(std::sync::Arc::new(|| {})),
             copying_image: None,
             form_picker: None,
             sidebar,

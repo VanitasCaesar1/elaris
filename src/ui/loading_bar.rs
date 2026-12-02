@@ -5,7 +5,7 @@
 
 use std::f32::consts::FRAC_PI_2;
 
-use rune::{Anim, AnimExt, Color, El, LoopSpec, el};
+use elaris_ui::{Anim, AnimExt, Color, El, LoopSpec, el};
 
 use crate::tab::Tab;
 use crate::ui::theme::{self, Theme};

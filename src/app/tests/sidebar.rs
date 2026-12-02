@@ -2,11 +2,11 @@
 
 use super::*;
 use elaris_core::settings::SidebarSide;
-use rune::Mods;
+use elaris_ui::Mods;
 
 #[test]
 fn favourite_tiles_fill_each_responsive_row() {
-    use rune::{Env, Runtime};
+    use elaris_ui::{Env, Runtime};
 
     for favourite_count in 0..=9 {
         let mut candidate = AppState::new(Some("one.example"));
@@ -144,7 +144,7 @@ fn favourite_tiles_fill_each_responsive_row() {
 }
 #[test]
 fn adding_a_favourite_animates_existing_tile_and_favicon_during_preview() {
-    use rune::{Env, Runtime};
+    use elaris_ui::{Env, Runtime};
 
     let mut state = AppState::new(Some("one.example"));
     let favourite = state.browser.active_tab().unwrap().id();
@@ -210,7 +210,7 @@ fn adding_a_favourite_animates_existing_tile_and_favicon_during_preview() {
 }
 #[test]
 fn favourite_morph_keeps_the_dragged_favicon_moving_inside_the_tile() {
-    use rune::{Env, Runtime};
+    use elaris_ui::{Env, Runtime};
 
     let state = AppState::new(Some("one.example"));
     let tab = state.browser.active_tab().unwrap().id();
@@ -260,7 +260,7 @@ fn favourite_morph_keeps_the_dragged_favicon_moving_inside_the_tile() {
 }
 #[test]
 fn dragging_a_background_tab_reorders_live_without_activating_it() {
-    use rune::{Env, Runtime};
+    use elaris_ui::{Env, Runtime};
 
     let mut state = AppState::new(Some("one.example"));
     let first = state.browser.active_tab().unwrap().id();
@@ -345,7 +345,7 @@ fn dragging_a_background_tab_reorders_live_without_activating_it() {
 }
 #[test]
 fn a_tab_click_without_drag_still_selects_the_tab() {
-    use rune::{Env, Runtime};
+    use elaris_ui::{Env, Runtime};
 
     let mut state = AppState::new(Some("one.example"));
     let first = state.browser.active_tab().unwrap().id();
@@ -385,7 +385,7 @@ fn a_tab_click_without_drag_still_selects_the_tab() {
 }
 #[test]
 fn escape_cancels_a_live_tab_preview_without_persisting_an_order_change() {
-    use rune::{Env, Runtime};
+    use elaris_ui::{Env, Runtime};
 
     let mut state = AppState::new(Some("one.example"));
     let first = state.browser.active_tab().unwrap().id();
@@ -436,7 +436,7 @@ fn escape_cancels_a_live_tab_preview_without_persisting_an_order_change() {
 
 #[test]
 fn new_tab_at_top_lands_below_the_button_and_pushes_tabs_down() {
-    use rune::{Env, Key, KeyEvent, Mods, Runtime};
+    use elaris_ui::{Env, Key, KeyEvent, Mods, Runtime};
 
     let mut state = AppState::new(Some("one.example"));
     state.settings.new_tab_position = elaris_core::settings::NewTabPosition::Top;
@@ -509,7 +509,7 @@ fn new_tab_at_top_lands_below_the_button_and_pushes_tabs_down() {
 
 #[test]
 fn split_markers_only_appear_when_enabled() {
-    use rune::{Env, Runtime};
+    use elaris_ui::{Env, Runtime};
 
     let mut state = AppState::new(Some("one.example"));
     let favourite = state.browser.active_tab().unwrap().id();
@@ -553,7 +553,7 @@ fn split_markers_only_appear_when_enabled() {
     assert!(!shown(&runtime, &marker(regular)));
 }
 
-fn element_rect(runtime: &rune::Runtime<AppState>, key: &str) -> Option<[f32; 4]> {
+fn element_rect(runtime: &elaris_ui::Runtime<AppState>, key: &str) -> Option<[f32; 4]> {
     runtime
         .elements()
         .into_iter()
@@ -562,7 +562,7 @@ fn element_rect(runtime: &rune::Runtime<AppState>, key: &str) -> Option<[f32; 4]
 }
 
 /// Runs the frame hook's peek timer, as `poll` does, `seconds` after the last frame.
-fn settle_peek(runtime: &mut rune::Runtime<AppState>, seconds: f64) {
+fn settle_peek(runtime: &mut elaris_ui::Runtime<AppState>, seconds: f64) {
     runtime.frame(seconds);
     runtime.update_if(|state, tx| crate::ui::settle_sidebar_peek(state, tx.clock(), tx));
     // Long enough for a leaving sidebar to finish its exit.
@@ -570,12 +570,12 @@ fn settle_peek(runtime: &mut rune::Runtime<AppState>, seconds: f64) {
     runtime.frame(1.0);
 }
 
-fn peeking_runtime(state: AppState) -> rune::Runtime<AppState> {
-    let mut runtime = rune::Runtime::new(
+fn peeking_runtime(state: AppState) -> elaris_ui::Runtime<AppState> {
+    let mut runtime = elaris_ui::Runtime::new(
         state,
         crate::ui::view,
         (960.0, 640.0),
-        rune::Env::new(false, 1.0),
+        elaris_ui::Env::new(false, 1.0),
     );
     runtime.frame(0.0);
     runtime.pointer_move(2.0, 320.0);
@@ -757,7 +757,7 @@ fn a_floating_toolbar_reserves_the_native_traffic_light_slot() {
 
 #[test]
 fn new_windows_open_the_sidebar_as_it_was_last_left() {
-    use rune::{Env, Runtime};
+    use elaris_ui::{Env, Runtime};
 
     let state = AppState::new(Some("one.example"));
     let mut runtime = Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::new(false, 1.0));
@@ -792,11 +792,11 @@ fn the_gap_beside_the_page_matches_the_gap_below_it() {
         let mut state = AppState::new(Some("one.example"));
         state.settings.sidebar_side = side;
         let tab = state.browser.active_tab().unwrap().id();
-        let mut runtime = rune::Runtime::new(
+        let mut runtime = elaris_ui::Runtime::new(
             state,
             crate::ui::view,
             (960.0, 640.0),
-            rune::Env::new(false, 1.0),
+            elaris_ui::Env::new(false, 1.0),
         );
         runtime.frame(0.0);
         runtime.frame(1.0);
@@ -816,11 +816,11 @@ fn the_gap_beside_the_page_matches_the_gap_below_it() {
 
 #[test]
 fn downloads_open_in_the_omnibox_panel_and_give_way_to_it() {
-    let mut runtime = rune::Runtime::new(
+    let mut runtime = elaris_ui::Runtime::new(
         AppState::new(Some("one.example")),
         crate::ui::view,
         (960.0, 640.0),
-        rune::Env::new(false, 1.0),
+        elaris_ui::Env::new(false, 1.0),
     );
     runtime.frame(0.0);
     assert!(element_rect(&runtime, "downloads-panel").is_none());
@@ -841,7 +841,7 @@ fn downloads_open_in_the_omnibox_panel_and_give_way_to_it() {
 
 #[test]
 fn arrow_keys_move_the_downloads_selection() {
-    use rune::{Key, KeyEvent, Mods};
+    use elaris_ui::{Key, KeyEvent, Mods};
 
     let state = AppState::new(Some("one.example"));
     let tab = state.browser.active_tab().unwrap().id();
@@ -850,11 +850,11 @@ fn arrow_keys_move_the_downloads_selection() {
             .browser
             .add_saved_file(tab, Ok(std::path::PathBuf::from(format!("/tmp/{name}"))));
     }
-    let mut runtime = rune::Runtime::new(
+    let mut runtime = elaris_ui::Runtime::new(
         state,
         crate::ui::view,
         (960.0, 640.0),
-        rune::Env::new(false, 1.0),
+        elaris_ui::Env::new(false, 1.0),
     );
     runtime.frame(0.0);
     runtime.update(crate::ui::toggle_downloads);
@@ -887,11 +887,11 @@ fn the_downloads_shelf_waits_for_the_pointer_to_reach_it() {
     state
         .browser
         .add_saved_file(tab, Ok(std::path::PathBuf::from("/tmp/one.png")));
-    let mut runtime = rune::Runtime::new(
+    let mut runtime = elaris_ui::Runtime::new(
         state,
         crate::ui::view,
         (960.0, 640.0),
-        rune::Env::new(false, 1.0),
+        elaris_ui::Env::new(false, 1.0),
     );
     runtime.frame(0.0);
     let [x, y, width, height] = element_rect(&runtime, "downloads-button").unwrap();

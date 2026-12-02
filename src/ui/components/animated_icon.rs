@@ -9,7 +9,7 @@
 //! Motion glyphs are hand-written SMIL, ported from the motion of lucide-animated (MIT). Add a
 //! motion glyph with a `static` `Icon` whose body animates only `currentColor` shapes.
 
-use rune::{Color, Drag, El, Icon, Phase, Spring, Transition, Tx, el, icon};
+use elaris_ui::{Color, Drag, El, Icon, Phase, Spring, Transition, Tx, el, icon};
 use std::time::Duration;
 
 use crate::app::AppState;
@@ -492,7 +492,7 @@ mod tests {
 
     #[test]
     fn motion_glyphs_animate_under_the_text_system() {
-        use rune::text::{IconKind, TextSystem};
+        use elaris_ui::text::{IconKind, TextSystem};
 
         // Rune classes an icon as animated only if its SMIL parses, so a typo in a motion body
         // would otherwise fail silently to a static icon.

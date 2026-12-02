@@ -7,7 +7,7 @@ use crate::platform::haptics::{self, Haptic};
 use std::cell::Cell;
 use std::time::Instant;
 
-use rune::{Cursor, El, Tx, el};
+use elaris_ui::{Cursor, El, Tx, el};
 
 use crate::app::AppState;
 use crate::ui::theme;
@@ -31,8 +31,8 @@ pub(crate) fn handle(state: &AppState, window_width: f32) -> El {
         .label("Resize sidebar")
         .on_drag(move |state: &mut AppState, drag, tx| match drag.phase {
             // The width at the press, kept for the gesture.
-            rune::Phase::Down => drag.data = state.sidebar.width,
-            rune::Phase::Move => {
+            elaris_ui::Phase::Down => drag.data = state.sidebar.width,
+            elaris_ui::Phase::Move => {
                 state.sidebar.width = stretched(drag.data + grow * drag.dx);
                 // Buzz, at a steady pace, while the edge is stretched past either limit.
                 if settled(state.sidebar.width) != state.sidebar.width {
@@ -41,7 +41,7 @@ pub(crate) fn handle(state: &AppState, window_width: f32) -> El {
             }
             // The spring back waits for the next frame: a drag's commits land at once, and a
             // move in the same frame as the release would land the settle too.
-            rune::Phase::Up => {
+            elaris_ui::Phase::Up => {
                 state.sidebar.width = stretched(drag.data + grow * drag.dx);
                 state.sidebar.settling = settled(state.sidebar.width) != state.sidebar.width;
                 state.remember_sidebar_width(settled(state.sidebar.width));
