@@ -105,7 +105,7 @@ pub(super) fn run_drag_frame<S: DragSeam>(
     let _stage_scope = consumers.observability.map(|o| o.scope_stages(consumers.frame_reports.next_seq()));
     let mut redraw_stage = StageGuard::enter(FrameStage::Redraw);
     let mut profile = FrameProfile::default();
-    profile.mark_entry();
+    profile.mark_entry(false);
     profile.set_loop_why("drag resize sync");
     profile.set_whole_why("drag resize sync");
     consumers.meter.redraw(consumers.paced_for_stats);
