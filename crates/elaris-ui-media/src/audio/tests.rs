@@ -350,9 +350,7 @@ fn backpressure_underrun_single_wake_recovery_and_non_blocking_drain() {
 
     // Drop device latency to 0 -> transitions to Ended and emits AudioEvent::Ended once.
     fake.set_latency(0);
-    wait_until("ended after drain", || {
-        audio.state() == AudioOutputState::Ended && wakes.load(Ordering::SeqCst) >= 2
-    });
+    wait_until("ended after drain", || audio.state() == AudioOutputState::Ended && wakes.load(Ordering::SeqCst) >= 2);
     assert_eq!(audio.take_events(), vec![AudioEvent::Ended]);
     assert_eq!(wakes.load(Ordering::SeqCst), 2);
 }
