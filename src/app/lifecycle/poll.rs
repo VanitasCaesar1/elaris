@@ -184,7 +184,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         || context_menu_changed
         || switcher_changed
         || tab_drag_changed;
-    idle_changed || (changed && !state.idling())
+    idle_changed || (changed && state.window_active != Some(false))
 }
 
 fn update_browsing_data_size(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {

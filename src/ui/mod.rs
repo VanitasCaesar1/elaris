@@ -12,7 +12,6 @@ mod find;
 pub(crate) mod form_picker;
 pub(crate) mod horizontal_tabs;
 pub(crate) mod icons;
-mod idle;
 pub(crate) mod internal;
 mod loading_bar;
 mod mini;
@@ -79,9 +78,6 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     let dark = theme.dark;
     if state.settings.reduce_motion {
         cx.reduced_motion(true);
-    }
-    if state.idling() {
-        return idle::view(state, &theme);
     }
     let reduced_motion = cx.is_reduced_motion();
     state.sidebar.hover.reduced.set(reduced_motion);
