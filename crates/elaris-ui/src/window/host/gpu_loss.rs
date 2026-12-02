@@ -522,6 +522,8 @@ pub(in crate::window) const fn decide_handover_failure(
 
 impl Drop for Host {
     fn drop(&mut self) {
+        #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+        self.shared.performance.close_window(self.native_handle.key());
         #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
         self.flush_wayland_external_links(None);
         self.notify_window_released();

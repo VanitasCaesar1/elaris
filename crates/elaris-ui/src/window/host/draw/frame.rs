@@ -149,7 +149,10 @@ impl FrameHost for WindowFrame<'_> {
             self.state.shown = shown;
         }
         if self.host.gpu.is_none() { return Gate::Skip; }
-        self.state.profile.mark_entry();
+        #[cfg(feature = "frame-profile")]
+        self.state.profile.mark_entry(self.host.shared.performance.is_recording());
+        #[cfg(not(feature = "frame-profile"))]
+        self.state.profile.mark_entry(false);
         let (Some(l), Some((_, renderer))) = (self.host.win.as_mut(), self.host.gpu.as_ref()) else { return Gate::Skip };
         // Only the window's loops asked for this frame (`LoopFrame`): a step of them may stand
         // for the whole of it (`Runtime::loop_step`), drawn only where they draw (`arm_loop`).

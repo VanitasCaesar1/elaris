@@ -1,0 +1,331 @@
+use super::*;
+
+fn recorder() -> PerformanceRecorder {
+    PerformanceRecorder {
+        enabled: AtomicBool::new(false),
+        paused: AtomicBool::new(false),
+        capture_written: AtomicBool::new(false),
+        state: Mutex::default(),
+        capture_path: None,
+    }
+}
+
+fn stamp(wall: u64) -> live_log::Stamp { live_log::Stamp { wall, cpu: None } }
+
+fn frame(start: u64) -> Frame {
+    Frame {
+        entry: stamp(start),
+        start: stamp(start + 100),
+        acquired: stamp(start + 200),
+        built: stamp(start + 400),
+        uploaded: stamp(start + 500),
+        encoded: stamp(start + 600),
+        submitted: stamp(start + 700),
+        presented: stamp(start + 900),
+        phases: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+        nodes: 17,
+        shaped: 8,
+        instances: 29,
+        animating: true,
+        why: 0,
+        next: 0,
+        poll_due: None,
+        loop_due: None,
+        loops: Vec::new(),
+        damage: None,
+        whole: None,
+        change: None,
+        looped: None,
+        loop_why: None,
+        loop_check: None,
+    }
+}
+
+fn record(id: u64, start: u64) -> FrameRecord {
+    frame_record(FrameId(id), &frame(start), Some(stamp(start + 800)), None, Some(120.0))
+}
+
+#[test]
+fn frame_record_uses_monotonic_boundaries_and_keeps_cpu_missing() {
+    let frame = frame(1_000);
+    let record = frame_record(FrameId(7), &frame, Some(stamp(1_800)), None, Some(120.0));
+
+    assert_eq!(record.frame_id.value(), 7);
+    assert_eq!(record.started.as_nanos(), 1_000);
+    assert_eq!(record.completed.as_nanos(), 1_900);
+    assert_eq!(record.timings.total_wall, Some(Duration::from_nanos(900)));
+    assert_eq!(record.timings.prebuild, Some(Duration::from_nanos(100)));
+    assert_eq!(record.timings.acquire, Some(Duration::from_nanos(100)));
+    assert_eq!(record.timings.update, Some(Duration::from_nanos(200)));
+    assert_eq!(record.timings.render_prepare, Some(Duration::from_nanos(100)));
+    assert_eq!(record.timings.encode, Some(Duration::from_nanos(100)));
+    assert_eq!(record.timings.gpu_submit, Some(Duration::from_nanos(100)));
+    assert_eq!(record.timings.present_path, Some(Duration::from_nanos(100)));
+    assert_eq!(record.stages.layout.unwrap().wall, Duration::from_millis(3));
+    assert_eq!(record.stages.paint.unwrap().wall, Duration::from_millis(5));
+    assert_eq!(record.timings.total_cpu, None);
+    assert_eq!(record.presentation.cpu_completed.unwrap().as_nanos(), 1_800);
+    assert_eq!(record.refresh_interval, Some(Duration::from_secs_f64(1.0 / 120.0)));
+    assert_eq!(record.cpu_over_budget, None);
+    assert_eq!(record.counters.nodes, 17);
+    assert_eq!(record.counters.shaped, 8);
+    assert_eq!(record.counters.instances, 29);
+    assert!(record.counters.animating);
+}
+
+#[test]
+fn recorder_enable_disable_pause_resume_and_reset_work() {
+    let recorder = recorder();
+    assert!(!recorder.is_recording());
+    recorder.record_frame("main", FrameId(0), &frame(100), None, None, None);
+    assert!(recorder.snapshot().windows.is_empty());
+
+    recorder.enable();
+    recorder.record_frame("main", FrameId(1), &frame(200), None, None, None);
+    recorder.pause();
+    assert!(!recorder.is_recording());
+    recorder.record_frame("main", FrameId(2), &frame(300), None, None, None);
+    recorder.resume();
+    assert!(recorder.is_recording());
+    recorder.record_frame("main", FrameId(3), &frame(400), None, None, None);
+    let snapshot = recorder.snapshot();
+    assert_eq!(snapshot.windows[0].frames.len(), 2);
+    assert_eq!(snapshot.windows[0].frames[0].frame_id.value(), 1);
+    assert_eq!(snapshot.windows[0].frames[1].frame_id.value(), 3);
+
+    recorder.disable();
+    recorder.record_frame("main", FrameId(4), &frame(500), None, None, None);
+    assert_eq!(recorder.snapshot().windows[0].frames.len(), 2);
+    recorder.clear();
+    assert!(recorder.snapshot().windows.is_empty());
+}
+
+#[test]
+fn histories_are_independent_bounded_and_evict_oldest_frames() {
+    let mut a = WindowHistory::new();
+    let mut b = WindowHistory::new();
+    for seq in 0..=FRAME_CAPACITY as u64 {
+        a.push(record(seq, seq * 1_000));
+    }
+    b.push(record(0, 1));
+
+    let recent = a.frames();
+    assert_eq!(recent.len(), FRAME_CAPACITY);
+    assert_eq!(recent[0].frame_id.value(), 1);
+    assert_eq!(recent[FRAME_CAPACITY - 1].frame_id.value(), FRAME_CAPACITY as u64);
+    assert_eq!(b.frames().len(), 1);
+    assert_eq!(b.frames()[0].frame_id.value(), 0);
+    assert_eq!(a.slots.capacity(), FRAME_CAPACITY);
+}
+
+#[test]
+fn app_recorder_tracks_windows_separately_and_retains_closed_value_history() {
+    let recorder = recorder();
+    recorder.enable();
+    recorder.record_frame("first", FrameId(0), &frame(1), None, None, None);
+    recorder.record_frame("second", FrameId(0), &frame(2), None, None, None);
+    let before = recorder.snapshot();
+    assert_eq!(before.windows.len(), 2);
+    assert_ne!(before.windows[0].window_id, before.windows[1].window_id);
+    assert_eq!(before.windows[0].frames.len(), 1);
+    assert_eq!(before.windows[1].frames.len(), 1);
+
+    let old_id = before.windows[0].window_id;
+    recorder.close_window("first");
+    recorder.record_frame("first", FrameId(0), &frame(3), None, None, None);
+    let after = recorder.snapshot();
+    assert_eq!(after.windows.len(), 3);
+    assert!(after.windows.iter().any(|window| window.window_id == old_id));
+    assert_eq!(recorder.recent_frames(old_id, 1).len(), 1);
+}
+
+#[test]
+fn statistics_use_available_samples_and_nearest_rank_percentiles() {
+    let mut frames: Vec<_> = (1..=100).map(|n| {
+        let mut frame = record(n, n * 1_000);
+        frame.timings.total_wall = Some(Duration::from_millis(n));
+        frame
+    }).collect();
+    let stats = statistics_for(Metric::TotalWall, &frames);
+    assert_eq!(stats.sample_count, 100);
+    assert_eq!(stats.mean_ms, Some(50.5));
+    assert_eq!(stats.median_ms, Some(50.5));
+    assert_eq!(stats.minimum_ms, Some(1.0));
+    assert_eq!(stats.maximum_ms, Some(100.0));
+    assert_eq!(stats.p95_ms, Some(95.0));
+    assert_eq!(stats.p99_ms, Some(99.0));
+
+    frames.iter_mut().for_each(|frame| frame.timings.total_cpu = None);
+    let missing = statistics_for(Metric::TotalCpu, &frames);
+    assert_eq!(missing.sample_count, 0);
+    assert_eq!(missing.mean_ms, None);
+    assert_eq!(missing.p95_ms, None);
+    assert_eq!(statistics_for(Metric::LayoutCpu, &frames).sample_count, 0);
+}
+
+#[test]
+fn presentation_feedback_marks_deadlines_only_with_real_timestamps() {
+    let mut frame = record(11, 1);
+    frame.presentation.target = Some(FrameTimestamp(1_000));
+    frame.refresh_interval = Some(Duration::from_nanos(100));
+    let mut history = WindowHistory::new();
+    history.push(frame);
+    history.update_presentation(FrameId(11), Some(FrameTimestamp(1_100)));
+    let landed = history.frames()[0];
+    assert_eq!(landed.presentation.missed_deadline, Some(true));
+    history.update_presentation(FrameId(11), None);
+    assert_eq!(history.frames()[0].presentation.missed_deadline, None);
+}
+
+#[test]
+fn recorder_correlates_platform_presentation_with_frame_sequence() {
+    let recorder = recorder();
+    recorder.enable();
+    recorder.record_frame("main", FrameId(42), &frame(100), Some(stamp(800)), None, None);
+    recorder.record_presentation("main", 42, Some(crate::time::now()));
+    let snapshot = recorder.snapshot();
+    assert!(snapshot.windows[0].frames[0].presentation.presented.is_some());
+}
+
+#[test]
+fn a_long_idle_interval_is_not_reported_as_a_missed_deadline() {
+    let mut history = WindowHistory::new();
+    history.push(record(1, 1_000));
+    history.push(record(2, 60_000_001_000));
+    let later = history.frames()[1];
+    assert_eq!(later.timings.frame_interval, Some(Duration::from_secs(60)));
+    assert_eq!(later.presentation.missed_deadline, None);
+}
+
+#[test]
+fn snapshots_are_value_consistent_after_the_recorder_changes() {
+    let recorder = recorder();
+    recorder.enable();
+    recorder.record_frame("main", FrameId(0), &frame(100), None, None, None);
+    let snapshot = recorder.snapshot();
+    recorder.clear();
+    assert_eq!(snapshot.windows[0].frames.len(), 1);
+    assert!(recorder.snapshot().windows.is_empty());
+}
+
+#[test]
+fn capture_serialization_is_versioned_and_privacy_filtered() {
+    let recorder = recorder();
+    recorder.enable();
+    recorder.record_frame("https://private.example/title-secret", FrameId(8), &frame(100), None, None, None);
+    let snapshot = recorder.snapshot();
+    let capture = capture_json(&snapshot);
+    let encoded = serde_json::to_string(&capture).unwrap();
+    assert_eq!(capture["schema_version"], 1);
+    assert_eq!(capture["frames"][0]["window_id"], snapshot.windows[0].window_id.value());
+    assert_eq!(capture["frames"][0]["frame_id"], 8);
+    assert!(capture["frames"][0]["cpu"].is_null());
+    assert!(capture["frames"][0]["layout_cpu"].is_null());
+    assert!(!encoded.contains("private.example"));
+    assert!(!encoded.contains("title-secret"));
+    assert!(!encoded.contains("url"));
+    assert!(capture["aggregates"]["cpu_ms"]["mean"].is_null());
+    let captured_at = capture["metadata"]["captured_at"].as_str().unwrap();
+    assert_eq!(captured_at.len(), 24);
+    assert!(captured_at.ends_with('Z'));
+}
+
+#[test]
+fn write_capture_emits_parseable_local_json() {
+    let recorder = recorder();
+    recorder.enable();
+    recorder.record_frame("main", FrameId(0), &frame(100), None, None, None);
+    static NEXT_FILE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let path = std::env::temp_dir().join(format!(
+        "elaris-performance-{}-{}.json",
+        std::process::id(),
+        NEXT_FILE.fetch_add(1, Ordering::Relaxed),
+    ));
+    recorder.write_capture(&path).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    let capture: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(capture["schema_version"], 1);
+    assert_eq!(capture["frames"].as_array().unwrap().len(), 1);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn configured_capture_is_written_once_on_shutdown() {
+    let path = std::env::temp_dir().join(format!(
+        "elaris-performance-shutdown-{}.json",
+        std::process::id(),
+    ));
+    let recorder = PerformanceRecorder {
+        enabled: AtomicBool::new(true),
+        paused: AtomicBool::new(false),
+        capture_written: AtomicBool::new(false),
+        state: Mutex::default(),
+        capture_path: Some(path.clone()),
+    };
+    recorder.record_frame("main", FrameId(0), &frame(100), None, None, None);
+    recorder.write_configured_capture().unwrap();
+    recorder.record_frame("main", FrameId(1), &frame(200), None, None, None);
+    recorder.write_configured_capture().unwrap();
+
+    let capture: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(capture["frames"].as_array().unwrap().len(), 1);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn ring_buffer_bytes_are_fixed_and_match_snapshot_reporting() {
+    let recorder = recorder();
+    recorder.enable();
+    recorder.record_frame("main", FrameId(0), &frame(100), None, None, None);
+    let snapshot = recorder.snapshot();
+    assert_eq!(frame_record_size_bytes(), std::mem::size_of::<Option<FrameRecord>>() * FRAME_CAPACITY);
+    assert_eq!(snapshot.retained_frame_bytes, frame_record_size_bytes());
+    assert_eq!(snapshot.windows[0].retained_frame_bytes, frame_record_size_bytes());
+}
+
+#[test]
+#[ignore = "manual initial recorder overhead sample"]
+fn recorder_overhead_sample() {
+    const FRAMES: u64 = 30_000;
+    let sample = frame(1_000);
+    let disabled = recorder();
+    let before = crate::tooling::test_alloc::allocs();
+    let start = std::time::Instant::now();
+    for id in 0..FRAMES {
+        disabled.record_frame("main", FrameId(id), &sample, None, None, None);
+    }
+    let disabled_elapsed = start.elapsed();
+    let disabled_allocs = crate::tooling::test_alloc::allocs() - before;
+
+    let enabled = recorder();
+    enabled.enable();
+    enabled.record_frame("main", FrameId(0), &sample, None, None, None);
+    let before = crate::tooling::test_alloc::allocs();
+    let start = std::time::Instant::now();
+    for id in 1..=FRAMES {
+        enabled.record_frame("main", FrameId(id), &sample, None, None, None);
+    }
+    let enabled_elapsed = start.elapsed();
+    let enabled_allocs = crate::tooling::test_alloc::allocs() - before;
+
+    let sampled = recorder();
+    sampled.enable();
+    sampled.record_frame("main", FrameId(0), &sample, None, None, None);
+    let before = crate::tooling::test_alloc::allocs();
+    let start = std::time::Instant::now();
+    for id in 1..=FRAMES {
+        sampled.record_frame("main", FrameId(id), &sample, None, None, None);
+        if id % 60 == 0 { let _ = sampled.snapshot(); }
+    }
+    let sampled_elapsed = start.elapsed();
+    let sampled_allocs = crate::tooling::test_alloc::allocs() - before;
+
+    eprintln!(
+        "recorder overhead ({FRAMES} frames): disabled {:.1} ns/frame, {disabled_allocs} allocs; enabled {:.1} ns/frame, {enabled_allocs} allocs; snapshot/60 {:.1} ns/frame, {sampled_allocs} allocs; slots/window {} B, slots/16 windows {} B",
+        disabled_elapsed.as_nanos() as f64 / FRAMES as f64,
+        enabled_elapsed.as_nanos() as f64 / FRAMES as f64,
+        sampled_elapsed.as_nanos() as f64 / FRAMES as f64,
+        frame_record_size_bytes(),
+        frame_record_size_bytes() * WINDOW_CAPACITY,
+    );
+}

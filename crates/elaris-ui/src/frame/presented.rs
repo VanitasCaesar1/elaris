@@ -149,7 +149,8 @@ struct Pending {
 
 #[cfg(any(test, not(target_arch = "wasm32")))]
 struct Tracker {
-    hook: OnFramePresented,
+    hook: Option<OnFramePresented>,
+    observer: Option<OnFramePresented>,
     window: Option<Rc<str>>,
     source: Option<Arc<dyn PresentSource>>,
     pending: VecDeque<Pending>,
@@ -170,7 +171,8 @@ pub(crate) struct FramePresentReports(Option<Tracker>);
 impl FramePresentReports {
     pub(crate) fn new(hook: Option<OnFramePresented>, window: Option<&str>) -> Self {
         Self(hook.map(|hook| Tracker {
-            hook,
+            hook: Some(hook),
+            observer: None,
             window: window.map(Rc::from),
             source: None,
             pending: VecDeque::new(),
@@ -182,6 +184,24 @@ impl FramePresentReports {
 
     /// Whether a callback is registered for this window.
     pub(crate) fn wanted(&self) -> bool { self.0.is_some() }
+
+    /// Adds an internal observer without changing the app's public callback.
+    #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+    pub(crate) fn set_observer(&mut self, window: &str, observer: OnFramePresented) {
+        if self.0.is_none() {
+            self.0 = Some(Tracker {
+                hook: None,
+                observer: None,
+                window: Some(Rc::from(window)),
+                source: None,
+                pending: VecDeque::new(),
+                scratch: Vec::new(),
+                ready: Vec::new(),
+                watch: WatchState::Idle,
+            });
+        }
+        if let Some(tracker) = &mut self.0 { tracker.observer = Some(observer); }
+    }
 
     /// Whether any submitted frames are still waiting for presentation feedback.
     #[cfg_attr(target_os = "macos", allow(dead_code))]
@@ -292,7 +312,8 @@ impl FramePresentReports {
             if let Some(at) = frame.presented_at {
                 record_first_on_display(at);
             }
-            (t.hook)(&frame);
+            if let Some(hook) = &mut t.hook { hook(&frame); }
+            if let Some(observer) = &mut t.observer { observer(&frame); }
         }
     }
 
@@ -348,7 +369,8 @@ fn deliver_ready(t: &mut Tracker) {
         if let Some(at) = frame.presented_at {
             record_first_on_display(at);
         }
-        (t.hook)(&frame);
+        if let Some(hook) = &mut t.hook { hook(&frame); }
+        if let Some(observer) = &mut t.observer { observer(&frame); }
     }
 }
 

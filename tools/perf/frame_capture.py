@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import platform
 import subprocess
 from datetime import datetime, timezone
@@ -14,21 +15,28 @@ from typing import Any
 SCHEMA_VERSION = 1
 # Explicit allow-list: live frame logs can include source paths and wake call sites.
 FRAME_FIELDS = {
-    "t", "inputs", "input", "wakes", "wake", "prebuild", "acquire", "build",
+    "window_id", "frame_id", "t", "inputs", "input", "wakes", "wake", "prebuild", "acquire", "build",
     "view", "commit", "layout", "text", "paint", "apply", "upload", "encode",
     "submit", "present", "total", "cpu", "build_cpu", "acquire_cpu", "encode_cpu",
     "submit_cpu", "present_cpu", "nodes", "shaped", "instances", "animating", "why",
     "next", "poll_due", "loop_due", "damage", "whole", "change", "looped", "loop_why",
-    "missed", "loop_check",
+    "missed", "loop_check", "render_prepare", "frame_interval", "refresh_interval", "target",
+    "cpu_present_completed", "presented", "cpu_over_budget", "missed_deadline",
+    "view_cpu", "commit_cpu", "layout_cpu", "text_cpu", "paint_cpu", "apply_cpu",
 }
-DURATION_FIELDS = ("total", "build", "layout", "paint", "encode", "submit", "present")
+DURATION_FIELDS = (
+    "total", "cpu", "frame_interval", "refresh_interval", "prebuild", "acquire", "build",
+    "view", "commit", "layout", "text", "paint", "apply", "render_prepare", "encode",
+    "submit", "present", "view_cpu", "commit_cpu", "layout_cpu", "text_cpu", "paint_cpu", "apply_cpu",
+)
 
 
 def percentile(values: list[float], q: float) -> float | None:
     if not values:
         return None
     values = sorted(values)
-    return values[round((len(values) - 1) * q)]
+    rank = min(max(math.ceil(len(values) * q), 1), len(values))
+    return values[rank - 1]
 
 
 def git_revision(cwd: Path) -> str | None:

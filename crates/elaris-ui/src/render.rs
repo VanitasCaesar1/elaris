@@ -548,7 +548,7 @@ static PINNED_DRAWN: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::ato
 pub(crate) fn report_pinned() {
     static FRAMES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let frame = FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    if std::env::var_os("RUNE_PINNED").is_none() || frame % 60 != 0 { return; }
+    if std::env::var_os("RUNE_PINNED").is_none() || !frame.is_multiple_of(60) { return; }
     let [whole, split] = [0, 1].map(|i| PINNED_DRAWN[i].swap(0, std::sync::atomic::Ordering::Relaxed));
     eprintln!("rune-pinned: {split} instances split into runs, {whole} drawn unsplit (frame {frame})");
 }

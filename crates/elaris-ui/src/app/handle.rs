@@ -21,6 +21,16 @@ impl<S: 'static> Clone for AppHandle<S> {
 }
 
 impl<S: 'static> AppHandle<S> {
+    /// Access the app's bounded runtime performance recorder.
+    ///
+    /// It is disabled by default. Enabling or pausing capture does not wake the event loop or
+    /// request redraws; measurements are collected on frames the app already draws.
+    #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+    #[inline]
+    pub fn performance(&self) -> &crate::performance::PerformanceRecorder {
+        &self.shared.core.performance
+    }
+
     /// Wake the event loop so `AppSpec::poll` runs, also while the window is hidden; for a
     /// background thread that queued work for `poll` to drain.
     #[inline]
