@@ -438,8 +438,13 @@ impl super::AppState {
             page: Page::default(),
             screen_anchor: None,
         });
+        self.customize_color_input =
+            rune::TextEdit::new(self.settings.background_color.unwrap_or_default().hex());
         #[cfg(elaris_ui = "macos")]
-        crate::platform::macos::customize::claim(self.window_id);
+        crate::platform::macos::customize::claim(
+            self.window_id,
+            self.customize_color_input.text.clone(),
+        );
     }
 
     /// Applies and saves an edit from the Customize popover.

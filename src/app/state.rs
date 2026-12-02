@@ -99,6 +99,8 @@ pub(crate) struct AppState {
     pub(crate) glass_mirror_frame: Option<[f32; 4]>,
     /// The Customize popover, while open.
     pub(crate) customize: Option<crate::ui::customize::Customize>,
+    /// RGB or hex value being entered in the Customize popover.
+    pub(crate) customize_color_input: TextEdit,
     /// The page currently shown inside the site controls popover.
     pub(crate) site_controls_page: crate::site_controls::SiteControlsPage,
     /// The site action showing its confirmation, and when it returns to its glyph on the window clock.
