@@ -1,2 +1,4 @@
 max_width = 120
 use_small_heuristics = "Max"
+# Imported Rune source keeps its upstream formatting.
+disable_all_formatting = true

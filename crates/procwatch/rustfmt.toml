@@ -1,0 +1,2 @@
+# Imported Rune source keeps its upstream formatting.
+disable_all_formatting = true
