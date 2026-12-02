@@ -791,25 +791,11 @@ impl Track {
     fn segment_for(&self, u: f32) -> usize {
         let n = self.values.len();
         if self.calc_mode == CalcMode::Discrete {
-            let mut seg = 0;
-            for i in 1..n {
-                if u >= self.key_times[i] {
-                    seg = i;
-                } else {
-                    break;
-                }
-            }
-            return seg;
+            let passed = self.key_times.iter().enumerate().take(n).skip(1).take_while(|&(_, &time)| u >= time);
+            return passed.last().map_or(0, |(i, _)| i);
         }
-        let mut seg = 0;
-        for i in 0..n - 1 {
-            if u >= self.key_times[i] {
-                seg = i;
-            } else {
-                break;
-            }
-        }
-        seg
+        let passed = self.key_times.iter().enumerate().take(n - 1).take_while(|&(_, &time)| u >= time);
+        passed.last().map_or(0, |(i, _)| i)
     }
 }
 
