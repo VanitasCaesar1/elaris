@@ -32,7 +32,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use elaris::ladybird::{Favicon, KeyEvent, MediaAction, MouseEvent};
 use elaris_core::downloads::{DownloadId, Request as DownloadRequest, Update as DownloadUpdate};
 use elaris_core::permissions::{PermissionKind, PermissionState};
-use rune::Pixels;
+use elaris_ui::Pixels;
 
 use crate::tab::TabId;
 
@@ -130,14 +130,14 @@ impl Surface {
 
     /// What the page painted at its edges as of its last sampled frame, for the pane to show
     /// wherever the page has yet to fill it, falling back to `fallback`.
-    pub(crate) fn background_or(&self, fallback: rune::Color) -> rune::Color {
+    pub(crate) fn background_or(&self, fallback: elaris_ui::Color) -> elaris_ui::Color {
         let packed = self.background.load(Ordering::Relaxed);
         if packed == 0 {
             return fallback;
         }
         let [_, r, g, b] = packed.to_be_bytes();
-        let channel = |value: u8| rune::color::srgb_decode(f32::from(value) / 255.0);
-        rune::Color {
+        let channel = |value: u8| elaris_ui::color::srgb_decode(f32::from(value) / 255.0);
+        elaris_ui::Color {
             r: channel(r),
             g: channel(g),
             b: channel(b),

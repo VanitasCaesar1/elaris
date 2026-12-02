@@ -17,7 +17,7 @@ use crate::tab::{Tab, TabId, TabSection};
 use crate::ui::SidebarState;
 use elaris_core::permissions::PermissionStore;
 use elaris_core::settings::Settings;
-use rune::{PointerPress, TextEdit};
+use elaris_ui::{PointerPress, TextEdit};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -109,9 +109,9 @@ pub(crate) struct AppState {
     pub(crate) permission_store: PermissionStore,
     pub(crate) page_menu: crate::ui::PageMenuState,
     /// Prepares images the window copies off the UI thread, waking it when one is ready.
-    pub(crate) images: rune::ImageCache,
+    pub(crate) images: elaris_ui::ImageCache,
     /// An image Copy Image asked for, copied once Rune has prepared it.
-    pub(crate) copying_image: Option<rune::Image>,
+    pub(crate) copying_image: Option<elaris_ui::Image>,
     pub(crate) form_picker: Option<crate::ui::form_picker::ActivePicker>,
     pub(crate) sidebar: SidebarState,
     pub(crate) hover_highlight: Option<crate::ui::components::hover_highlight::Target>,
@@ -209,6 +209,6 @@ pub(crate) struct AppState {
 impl Default for AppState {
     fn default() -> Self {
         // The first argument Rune leaves alone is a page to open.
-        Self::new(rune::extra_args().first().map(String::as_str))
+        Self::new(elaris_ui::extra_args().first().map(String::as_str))
     }
 }

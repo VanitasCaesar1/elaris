@@ -5,8 +5,8 @@
 use crate::ui::components::controls;
 use crate::ui::components::frosted::Frosted;
 use crate::ui::components::menu::{Menu, MenuItem};
-use rune::tok::type_;
-use rune::{
+use elaris_ui::tok::type_;
+use elaris_ui::{
     Cx, El, ScrollSpec, SelectionStyle, Transition, Tx, col, el, icon, row, text, text_input,
 };
 
@@ -102,7 +102,7 @@ pub(in crate::ui) fn surface(state: &AppState, theme: &Theme, key: &str, reduced
         )
         .clip_rounded(radius)
         .token_motion(if reduced {
-            rune::Spring::NONE
+            elaris_ui::Spring::NONE
         } else {
             theme::OMNIBOX_MOTION
         })
@@ -333,7 +333,7 @@ pub(in crate::ui) fn address_bar(
         .continuous_corners()
         .fill(theme.address_field)
         .token_motion(if reduced {
-            rune::Spring::NONE
+            elaris_ui::Spring::NONE
         } else {
             theme::OMNIBOX_MOTION
         });
@@ -672,10 +672,36 @@ fn glass(state: &AppState) -> bool {
     }
 }
 
+/// The omnibox's layer for the window. With Liquid Glass, an overlay over the window draws it and
+/// its `menus` so the glass blurs the window beneath, and the window keeps them laid out but
+/// unpainted, so they still take typing, focus and the clicks that pass through the overlay.
+pub(crate) fn mirrored(state: &AppState, layer: El, menus: &mut [El]) -> El {
+    #[cfg(elaris_ui = "macos")]
+    if theme::glass(&state.settings) {
+        let copy = std::iter::once(layer.clone()).chain(menus.iter().cloned());
+        crate::platform::macos::glass_mirror::draw(
+            state.window_id,
+            elaris_ui_kit::root(el(), copy).display_only().inert(),
+        );
+        for menu in menus.iter_mut() {
+            *menu = std::mem::replace(menu, el()).unpainted(true);
+        }
+        return layer
+            .unpainted(true)
+            .on_screen_layout(|state: &mut AppState, frame| {
+                if state.glass_mirror_frame != Some(frame) {
+                    state.glass_mirror_frame = Some(frame);
+                }
+            });
+    }
+    let _ = (state, menus);
+    layer
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rune::{Env, Runtime};
+    use elaris_ui::{Env, Runtime};
     use std::sync::OnceLock;
 
     static RECENT_SUGGESTION: OnceLock<Suggestion> = OnceLock::new();
@@ -719,30 +745,4 @@ mod tests {
         let trailing_inset = row[0] + row[2] - remove[0] - remove[2];
         assert_eq!(trailing_inset, theme::ROW_PADDING);
     }
-}
-
-/// The omnibox's layer for the window. With Liquid Glass, an overlay over the window draws it and
-/// its `menus` so the glass blurs the window beneath, and the window keeps them laid out but
-/// unpainted, so they still take typing, focus and the clicks that pass through the overlay.
-pub(crate) fn mirrored(state: &AppState, layer: El, menus: &mut [El]) -> El {
-    #[cfg(elaris_ui = "macos")]
-    if theme::glass(&state.settings) {
-        let copy = std::iter::once(layer.clone()).chain(menus.iter().cloned());
-        crate::platform::macos::glass_mirror::draw(
-            state.window_id,
-            rune_kit::root(el(), copy).display_only().inert(),
-        );
-        for menu in menus.iter_mut() {
-            *menu = std::mem::replace(menu, el()).unpainted(true);
-        }
-        return layer
-            .unpainted(true)
-            .on_screen_layout(|state: &mut AppState, frame| {
-                if state.glass_mirror_frame != Some(frame) {
-                    state.glass_mirror_frame = Some(frame);
-                }
-            });
-    }
-    let _ = (state, menus);
-    layer
 }

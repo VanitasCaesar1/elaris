@@ -7,7 +7,7 @@
 //! [`present`], which runs where a `Tx` is at hand, shows it. Choosing a row, or dismissing the
 //! menu, runs the same handlers the in-window panel would.
 
-use rune::{PopupItem, PopupMenu, Tx, popup_menu_supported};
+use elaris_ui::{PopupItem, PopupMenu, Tx, popup_menu_supported};
 use std::cell::{Cell, RefCell};
 
 use super::item::Select;
@@ -155,7 +155,7 @@ fn append_entries(entries: &[Entry], menu: &mut PopupMenu, picks: &mut Vec<Optio
 
 #[cfg(test)]
 mod tests {
-    use rune::PopupEntry;
+    use elaris_ui::PopupEntry;
 
     use super::*;
     use crate::ui::components::menu::MenuItem;

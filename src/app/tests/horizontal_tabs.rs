@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-use rune::{Env, Mods, Runtime};
+use elaris_ui::{Env, Mods, Runtime};
 
 use super::*;
 use crate::ui::{horizontal_tabs, theme};
@@ -117,9 +117,9 @@ fn layout_switch_preserves_split_tabs_and_window_state() {
         page,
         [
             inset,
-            theme::HORIZONTAL_CHROME_HEIGHT,
+            theme::HORIZONTAL_CHROME_HEIGHT + inset,
             960.0 - 2.0 * inset,
-            640.0 - theme::HORIZONTAL_CHROME_HEIGHT - inset
+            640.0 - theme::HORIZONTAL_CHROME_HEIGHT - 2.0 * inset
         ]
     );
     window.frame(0.0);
@@ -267,8 +267,8 @@ fn overflow_reveals_keyboard_selected_tab_and_keeps_new_tab_available() {
     window.update(|state, tx| {
         assert!(crate::shortcuts::on_key(
             state,
-            &rune::KeyEvent {
-                key: rune::Key::Command('l'),
+            &elaris_ui::KeyEvent {
+                key: elaris_ui::Key::Command('l'),
                 mods: Mods {
                     cmd: true,
                     ..Mods::default()
@@ -391,8 +391,8 @@ fn url_bar_edits_in_place_and_anchors_results_below_the_toolbar() {
     assert_eq!(window.state.omnibox.input.text, "https://one.example");
     window.update(|_, tx| assert_eq!(tx.focused(), Some("omnibox-input")));
 
-    window.key(rune::KeyEvent {
-        key: rune::Key::Text("example.org".into()),
+    window.key(elaris_ui::KeyEvent {
+        key: elaris_ui::Key::Text("example.org".into()),
         mods: Mods::default(),
     });
     window.frame(1.0 / 60.0);
@@ -430,8 +430,8 @@ fn url_bar_edits_in_place_and_anchors_results_below_the_toolbar() {
     assert_eq!(window.state.omnibox.input.text, "example.org");
     window.update(|_, tx| assert_eq!(tx.focused(), Some("omnibox-input")));
 
-    window.key(rune::KeyEvent {
-        key: rune::Key::Enter,
+    window.key(elaris_ui::KeyEvent {
+        key: elaris_ui::Key::Enter,
         mods: Mods::default(),
     });
     window.frame(1.0 / 60.0);
@@ -464,7 +464,7 @@ fn horizontal_drag_area_keeps_primary_drag_and_secondary_tab_menu() {
             x
         };
         let action = window.take_titlebar_action();
-        assert_eq!(action, Some(rune::TitlebarAction::Drag));
+        assert_eq!(action, Some(elaris_ui::TitlebarAction::Drag));
         window.pointer_up(release_x, y);
     };
     // The gap between two tabs is empty strip, so it drags the window.
@@ -705,8 +705,8 @@ fn context_menu_highlight_slides_between_items() {
     settle(&mut window);
     assert_eq!(rect(&window, indicator)[1], second[1]);
 
-    window.key(rune::KeyEvent {
-        key: rune::Key::Up,
+    window.key(elaris_ui::KeyEvent {
+        key: elaris_ui::Key::Up,
         mods: Mods::default(),
     });
     settle(&mut window);
@@ -784,8 +784,8 @@ fn escape_cancels_only_the_extra_split_picker() {
     window.update(|state, tx| {
         assert!(crate::shortcuts::on_key(
             state,
-            &rune::KeyEvent {
-                key: rune::Key::Escape,
+            &elaris_ui::KeyEvent {
+                key: elaris_ui::Key::Escape,
                 mods: Mods::default(),
             },
             tx
@@ -834,10 +834,10 @@ fn compact_tabs_fold_the_toolbar_into_the_tab_strip() {
     // The address bar leads at its full width, and the tabs follow it.
     assert_eq!(address[2], theme::COMPACT_ADDRESS_WIDTH);
     assert!(address[0] + address[2] <= rect(&runtime, "horizontal-tab-sections")[0]);
-    // The page starts directly below the compact strip.
+    // The page keeps its usual inset below the compact strip.
     assert_eq!(
         crate::ui::viewport::page_origin(&runtime.state)[1],
-        theme::HORIZONTAL_STRIP_HEIGHT
+        theme::HORIZONTAL_STRIP_HEIGHT + theme::VIEWPORT_INSET
     );
 }
 
@@ -868,7 +868,7 @@ fn an_empty_horizontal_window_keeps_only_the_toolbar_until_a_tab_arrives() {
     );
     assert_eq!(
         crate::ui::viewport::page_origin(&window.state)[1],
-        theme::HORIZONTAL_STRIP_HEIGHT
+        theme::HORIZONTAL_STRIP_HEIGHT + theme::VIEWPORT_INSET
     );
     assert_eq!(
         rect(&window, "viewport-container")[1],
@@ -894,7 +894,7 @@ fn an_empty_horizontal_window_keeps_only_the_toolbar_until_a_tab_arrives() {
     assert!(tab_strip_window.presented("horizontal-tab-strip").is_some());
     assert_eq!(
         crate::ui::viewport::page_origin(&tab_strip_window.state)[1],
-        theme::HORIZONTAL_STRIP_HEIGHT
+        theme::HORIZONTAL_CHROME_HEIGHT + theme::VIEWPORT_INSET
     );
 
     window.pointer_down(address_x + address_width / 2.0, address_y + 4.0);
@@ -976,7 +976,7 @@ fn the_load_bar_grows_from_empty_and_glides_between_milestones() {
         widths.push(window.presented(&key).expect("load bar").0[2]);
     };
     let load = |update| {
-        move |state: &mut AppState, _: &mut rune::Tx| {
+        move |state: &mut AppState, _: &mut elaris_ui::Tx| {
             state.browser.tab_mut(id).unwrap().update(update);
         }
     };

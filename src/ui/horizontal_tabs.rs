@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use crate::ui::components::menu::{Menu, MenuItem};
-use rune::{Align, Cx, El, Side, Spring, Transition, Tx, col, el, row};
+use elaris_ui::{Align, Cx, El, Side, Spring, Transition, Tx, col, el, row};
 
 use super::sidebar::drag::PreviewItem;
 use super::sidebar::tabs::{dim_if_asleep, drag_overlay, tab_drag_handler, tab_icon, with_audio};
@@ -513,7 +513,7 @@ fn regular_widths(state: &AppState, spare: f32) -> HashMap<TabId, f32> {
 }
 
 fn preferred_width(title: &str) -> f32 {
-    use rune::tok::space;
+    use elaris_ui::tok::space;
     // Approximate the single-line label in points. Rune truncates the actual shaped text.
     let label = title
         .chars()
@@ -709,7 +709,7 @@ fn tab_view(state: &AppState, tab: &Tab, theme: &Theme) -> El {
         );
     }
     if state.tab_drag.is_hidden(id) {
-        tile = tile.opacity(0.0).opacity_motion(rune::Anim::INSTANT);
+        tile = tile.opacity(0.0).opacity_motion(elaris_ui::Anim::INSTANT);
     }
     let tile = tile
         .label(label)

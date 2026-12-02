@@ -6,8 +6,8 @@
 //! Only a [`Card`] goes in, so the image can't carry the Passport's identifier.
 
 use elaris_core::passport::card::Card;
-use rune::render::{Gpu, OFFSCREEN_FORMAT, Offscreen, Renderer};
-use rune::{Cx, El, Env, Runtime, row};
+use elaris_ui::render::{Gpu, OFFSCREEN_FORMAT, Offscreen, Renderer};
+use elaris_ui::{Cx, El, Env, Runtime, row};
 
 use super::card::{ASPECT, BASE_WIDTH, card};
 use super::style::passport_style;
@@ -26,7 +26,7 @@ pub(crate) struct Rendered {
 
 impl Rendered {
     pub(crate) fn save(&self, path: &std::path::Path) -> std::io::Result<()> {
-        rune::render::write_png(path, self.width, self.height, &self.rgba)
+        elaris_ui::render::write_png(path, self.width, self.height, &self.rgba)
     }
 }
 
@@ -110,10 +110,10 @@ mod tests {
             (rendered.width * rendered.height * 4) as usize
         );
         let image =
-            rune::ClipboardImage::from_rgba(rendered.width, rendered.height, &rendered.rgba)
+            elaris_ui::ClipboardImage::from_rgba(rendered.width, rendered.height, &rendered.rgba)
                 .expect("the exported card fits the clipboard image format");
-        let clipboard = rune::clipboard::memory();
-        clipboard.set_content(rune::ClipboardContent::default().with_image(image));
+        let clipboard = elaris_ui::clipboard::memory();
+        clipboard.set_content(elaris_ui::ClipboardContent::default().with_image(image));
         assert!(clipboard.content().is_some());
         if let Some(path) = std::env::var_os("ELARIS_PASSPORT_EXPORT") {
             rendered.save(std::path::Path::new(&path)).unwrap();

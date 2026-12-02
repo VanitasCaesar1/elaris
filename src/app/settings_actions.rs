@@ -96,7 +96,7 @@ impl super::AppState {
     }
 
     /// Gives the interface the font settings name, once per change.
-    pub(crate) fn sync_font(&mut self, tx: &mut rune::Tx) -> bool {
+    pub(crate) fn sync_font(&mut self, tx: &mut elaris_ui::Tx) -> bool {
         if self.applied_font.as_deref() == Some(self.settings.font.as_str()) {
             return false;
         }
@@ -121,7 +121,7 @@ impl super::AppState {
     /// Opens or closes the font picker, clearing its search.
     pub(crate) fn toggle_font_picker(&mut self) {
         self.font_picker_open = !self.font_picker_open;
-        self.font_search = rune::TextEdit::default();
+        self.font_search = elaris_ui::TextEdit::default();
         if self.font_picker_open {
             super::fonts::scan();
             self.poll_installed_fonts();
@@ -439,7 +439,7 @@ impl super::AppState {
             screen_anchor: None,
         });
         self.customize_color_input =
-            rune::TextEdit::new(self.settings.background_color.unwrap_or_default().hex());
+            elaris_ui::TextEdit::new(self.settings.background_color.unwrap_or_default().hex());
         #[cfg(elaris_ui = "macos")]
         crate::platform::macos::customize::claim(
             self.window_id,

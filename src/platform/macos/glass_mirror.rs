@@ -8,7 +8,7 @@
 
 use std::cell::RefCell;
 
-use rune::{
+use elaris_ui::{
     App, Cx, El, OverlayHandle, OverlayInput, OverlayOptions, OverlayPlacement, OverlaySpec,
 };
 
@@ -49,7 +49,7 @@ fn view(_: &(), _: &mut Cx<()>) -> El {
     LAYER.with_borrow(|layer| {
         layer
             .as_ref()
-            .map_or_else(rune::el, |layer| layer.el.clone())
+            .map_or_else(elaris_ui::el, |layer| layer.el.clone())
     })
 }
 

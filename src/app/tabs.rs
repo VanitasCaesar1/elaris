@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use rune::{PointerPress, Tx};
+use elaris_ui::{PointerPress, Tx};
 
 use super::{RECENTLY_CLOSED_LIMIT, RecentlyClosedTab};
 use crate::omnibox;

@@ -341,7 +341,7 @@ jobs:
           Elaris ${version} (Linux ${ELARIS_LINUX_ARCH})
           Elaris commit: ${GITHUB_SHA}
           Ladybird commit: ${ladybird_revision}
-          Rune revision: $(grep -m1 'rev = ' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
+          Elaris UI: built from this commit (derived from Rune; see third_party/rune/PROVENANCE.md)
           Build host: $(. /etc/os-release; printf '%s' "$PRETTY_NAME")
           Build libc: $(getconf GNU_LIBC_VERSION)
           EOF

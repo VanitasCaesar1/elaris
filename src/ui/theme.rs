@@ -4,10 +4,10 @@
 //! a token of [`Theme`], named for what it is for, with a light and a dark value here; sizes
 //! build on Rune's spacing and radius scales.
 
-use rune::tok::{motion, radius, space};
-use rune::{Anim, Curve, Easing, Spring, SpringPair, Transition};
-use rune::{Color, oklch, oklcha};
-use rune_kit::{Kit, PaletteFocus, PaletteSeed};
+use elaris_ui::tok::{motion, radius, space};
+use elaris_ui::{Anim, Curve, Easing, Spring, SpringPair, Transition};
+use elaris_ui::{Color, oklch, oklcha};
+use elaris_ui_kit::{Kit, PaletteFocus, PaletteSeed};
 
 use elaris_core::appearance::{AccentColor, BackgroundColor, GlassStyle};
 use elaris_core::settings::Settings;
@@ -192,7 +192,7 @@ pub(crate) fn frosts(settings: &Settings) -> bool {
 
 pub(crate) fn background_color(color: BackgroundColor) -> Color {
     let (hue, saturation, value) = color.hsv();
-    rune_kit::Hsv::new(hue, saturation, value).to_color()
+    elaris_ui_kit::Hsv::new(hue, saturation, value).to_color()
 }
 
 /// The hue every neutral leans toward, and how far beyond its own chroma.
@@ -511,8 +511,8 @@ impl TrafficLights {
         #[cfg(not(target_os = "macos"))]
         {
             Self {
-                size: rune::Chrome::TRAFFIC_LIGHT,
-                pitch: rune::Chrome::TRAFFIC_PITCH,
+                size: elaris_ui::Chrome::TRAFFIC_LIGHT,
+                pitch: elaris_ui::Chrome::TRAFFIC_PITCH,
             }
         }
     }
@@ -537,8 +537,8 @@ pub(crate) fn traffic_lights_origin() -> (f32, f32) {
 }
 
 #[cfg(elaris_ui = "macos")]
-pub(crate) fn native_titlebar(height: f32, inset: f32) -> rune::Titlebar {
-    rune::Titlebar::new(height).traffic_lights(
+pub(crate) fn native_titlebar(height: f32, inset: f32) -> elaris_ui::Titlebar {
+    elaris_ui::Titlebar::new(height).traffic_lights(
         traffic_lights_origin().0 + inset,
         (height - TrafficLights::current().size) / 2.0 + inset,
     )
@@ -622,18 +622,22 @@ pub(super) fn overlay_reveal(reduced_motion: bool) -> Transition {
 }
 
 /// Headings for native pages. Compact labels and body copy use Rune’s type scale.
-pub(crate) const PAGE_TITLE: rune::TextStyle = rune::TextStyle::new(26.0, 600.0).lh(32.0);
+pub(crate) const PAGE_TITLE: elaris_ui::TextStyle = elaris_ui::TextStyle::new(26.0, 600.0).lh(32.0);
 /// Headings above each grouped surface on a native page.
-pub(crate) const PAGE_SECTION_TITLE: rune::TextStyle = rune::TextStyle::new(14.0, 600.0).lh(19.0);
+pub(crate) const PAGE_SECTION_TITLE: elaris_ui::TextStyle =
+    elaris_ui::TextStyle::new(14.0, 600.0).lh(19.0);
 /// How far a native page's content sits from the top, and the gap under each section heading.
 pub(crate) const PAGE_TOP_PADDING: f32 = space::S6;
 pub(crate) const PAGE_SECTION_TITLE_GAP: f32 = 9.0;
 /// Headings that open a category of sections, such as a group of Settings.
-pub(crate) const PAGE_CATEGORY_TITLE: rune::TextStyle = rune::TextStyle::new(20.0, 600.0).lh(26.0);
+pub(crate) const PAGE_CATEGORY_TITLE: elaris_ui::TextStyle =
+    elaris_ui::TextStyle::new(20.0, 600.0).lh(26.0);
 /// The title of a single row inside a grouped surface.
-pub(crate) const PAGE_ROW_TITLE: rune::TextStyle = rune::TextStyle::new(14.0, 500.0).lh(19.0);
+pub(crate) const PAGE_ROW_TITLE: elaris_ui::TextStyle =
+    elaris_ui::TextStyle::new(14.0, 500.0).lh(19.0);
 /// Quiet build details tucked into a corner of a native page, such as Settings' versions.
-pub(crate) const PAGE_FOOTNOTE: rune::TextStyle = rune::TextStyle::new(11.0, 400.0).lh(14.0);
+pub(crate) const PAGE_FOOTNOTE: elaris_ui::TextStyle =
+    elaris_ui::TextStyle::new(11.0, 400.0).lh(14.0);
 /// The rounded surface that groups a native page's rows.
 pub(crate) const PAGE_GROUP_RADIUS: f32 = radius::LG;
 pub(crate) const PAGE_GROUP_PADDING: f32 = space::S3 + space::S1;
@@ -701,7 +705,7 @@ pub(crate) const OMNIBOX_PADDING: f32 = space::S1 + space::S1 / 2.0;
 /// Tall enough for the search button with an even inset above and below it.
 pub(crate) const OMNIBOX_INPUT_HEIGHT: f32 = OMNIBOX_SEARCH_BUTTON_HEIGHT + 2.0 * space::S2;
 pub(crate) const OMNIBOX_ROW_HEIGHT: f32 = 40.0;
-pub(crate) const OMNIBOX_INPUT_TEXT: rune::TextStyle = rune::TextStyle::new(18.0, 400.0);
+pub(crate) const OMNIBOX_INPUT_TEXT: elaris_ui::TextStyle = elaris_ui::TextStyle::new(18.0, 400.0);
 pub(crate) const OMNIBOX_BORDER_WIDTH: f32 = 1.0;
 pub(crate) const OMNIBOX_SHADOW_Y: f32 = 16.0;
 pub(crate) const OMNIBOX_SHADOW_BLUR: f32 = 22.0;
@@ -774,7 +778,7 @@ pub(crate) const FIND_PADDING: f32 = 6.0;
 pub(crate) const FIND_GAP: f32 = 4.0;
 pub(crate) const FIND_SHADOW_Y: f32 = 3.0;
 pub(crate) const FIND_SHADOW_BLUR: f32 = 12.0;
-pub(crate) const FIND_INPUT_TEXT: rune::TextStyle = rune::TextStyle::new(14.0, 400.0);
+pub(crate) const FIND_INPUT_TEXT: elaris_ui::TextStyle = elaris_ui::TextStyle::new(14.0, 400.0);
 
 /// Toasts: compact single-line pills that rise over the window's bottom edge and stack behind one
 /// another.
@@ -837,7 +841,8 @@ pub(crate) const MENU_ROW_STAGGER: f32 = 0.03;
 /// row of navigation buttons.
 pub(crate) const MENU_HEADER_TILE: f32 = 32.0;
 pub(crate) const MENU_HEADER_ICON: f32 = 18.0;
-pub(crate) const MENU_HEADER_TITLE: rune::TextStyle = rune::TextStyle::new(14.0, 600.0).lh(19.0);
+pub(crate) const MENU_HEADER_TITLE: elaris_ui::TextStyle =
+    elaris_ui::TextStyle::new(14.0, 600.0).lh(19.0);
 pub(crate) const MENU_HEADER_PADDING: f32 = space::S2;
 pub(crate) const MENU_NAV_WIDTH: f32 = 92.0;
 pub(crate) const MENU_NAV_HEIGHT: f32 = 30.0;
@@ -861,7 +866,7 @@ pub(crate) const TAB_REORDER_MOTION: Spring = Spring::new(0.2, 0.12);
 /// How a tab row opens and its gap closes: brisk and without overshoot, so it lands cleanly.
 pub(crate) const TAB_PRESENCE_MOTION: Spring = Spring::new(0.22, 0.0);
 /// The feathered edge a tab row reveals through as it opens: shallow and quick to clear.
-pub(crate) const TAB_PRESENCE_EDGE: rune::StreamEdge = rune::edge::FAST_FEATHER;
+pub(crate) const TAB_PRESENCE_EDGE: elaris_ui::StreamEdge = elaris_ui::edge::FAST_FEATHER;
 pub(crate) const TAB_DROP_SETTLE_SECONDS: f32 = 0.2;
 pub(crate) const TAB_DRAG_SCROLL_EDGE: f32 = 34.0;
 pub(crate) const TAB_DRAG_SCROLL_MAX: f32 = 520.0;

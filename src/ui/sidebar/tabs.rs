@@ -2,7 +2,7 @@
 
 //! Persistent favourites and the scrollable regular tab list.
 
-use rune::{El, GrowthSpec, ScrollSpec, Spring, col};
+use elaris_ui::{El, GrowthSpec, ScrollSpec, Spring, col};
 
 use crate::app::AppState;
 use crate::tab::{Tab, TabSection};

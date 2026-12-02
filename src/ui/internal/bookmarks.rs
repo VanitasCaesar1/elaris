@@ -3,9 +3,9 @@
 //! The bookmarks page: the folder tree beside the open folder's bookmarks, a search over every
 //! link, and editing in a dialog.
 
-use rune::tok::{space, type_};
-use rune::{El, Key, col, icon, row, text, text_input};
-use rune_kit::{Button, ButtonVariant, Dialog};
+use elaris_ui::tok::{space, type_};
+use elaris_ui::{El, Key, col, icon, row, text, text_input};
+use elaris_ui_kit::{Button, ButtonVariant, Dialog};
 
 use crate::app::AppState;
 use crate::ui::components::controls;

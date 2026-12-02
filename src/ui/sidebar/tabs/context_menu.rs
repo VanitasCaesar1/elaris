@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use crate::ui::components::menu::{Menu, MenuItem, context_menu as menu_at, layout_presets};
-use rune::{El, Tx, el};
+use elaris_ui::{El, Tx, el};
 
 use crate::app::{self, AppState};
 use crate::tab::{Tab, TabSection};

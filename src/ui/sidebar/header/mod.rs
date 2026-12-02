@@ -5,10 +5,10 @@
 
 use crate::ui::components::menu::{MenuItem, context_menu};
 #[cfg(elaris_ui = "linux")]
-use rune::Transition;
+use elaris_ui::Transition;
 #[cfg(elaris_ui = "linux")]
-use rune::tok::motion;
-use rune::{Cx, El, Icon, el, row, spacer, text};
+use elaris_ui::tok::motion;
+use elaris_ui::{Cx, El, Icon, el, row, spacer, text};
 
 use crate::app::AppState;
 use crate::browser::Browser;
@@ -193,7 +193,7 @@ pub(crate) fn hover_zone() -> El {
 }
 
 #[cfg(elaris_ui = "linux")]
-fn titlebar_visibility_changed(tx: &mut rune::Tx) {
+fn titlebar_visibility_changed(tx: &mut elaris_ui::Tx) {
     tx.animated();
     tx.motion(theme::TITLEBAR_REVEAL);
 }
@@ -231,7 +231,7 @@ fn header_content(
         lead = lead.child(
             text("Private")
                 .key("private-window")
-                .font(rune::tok::type_::LABEL)
+                .font(elaris_ui::tok::type_::LABEL)
                 .color(theme.accent)
                 .label("Private window"),
         );

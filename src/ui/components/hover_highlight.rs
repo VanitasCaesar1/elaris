@@ -2,7 +2,7 @@
 
 //! Shared hover highlights for tabs and sidebar items.
 
-use rune::{Color, Cx, El, Spring, Tx, el};
+use elaris_ui::{Color, Cx, El, Spring, Tx, el};
 
 use crate::app::AppState;
 use crate::ui::theme::{self, Theme};

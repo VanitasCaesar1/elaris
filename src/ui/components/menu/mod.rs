@@ -25,9 +25,9 @@ mod surface;
 
 use std::rc::Rc;
 
-use rune::tok::type_;
-use rune::{Align, El, PointerPress, Side, Stagger, Vec2, col, el, row, text};
-use rune_kit::popover as kit_popover;
+use elaris_ui::tok::type_;
+use elaris_ui::{Align, El, PointerPress, Side, Stagger, Vec2, col, el, row, text};
+use elaris_ui_kit::popover as kit_popover;
 
 use crate::app::AppState;
 use crate::ui::theme::{self, Theme};
@@ -315,9 +315,9 @@ pub(crate) fn panel(
         .filter(|entry| matches!(entry, Entry::Item(_)))
         .count();
     let stagger = Stagger::new(theme::MENU_ROW_STAGGER).from(if side == Side::Top {
-        rune::StaggerFrom::Last
+        elaris_ui::StaggerFrom::Last
     } else {
-        rune::StaggerFrom::First
+        elaris_ui::StaggerFrom::First
     });
     let highlighted = highlight::sliding_row(state, key);
     let mut rows = Vec::with_capacity(entries.len());

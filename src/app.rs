@@ -21,6 +21,8 @@ use crate::tab::{Tab, TabId, TabSection};
 use crate::ui::VIEWPORT;
 #[cfg(test)]
 use elaris_core::settings::StartupMode;
+#[cfg(test)]
+use elaris_ui::{Key, KeyEvent, Tx};
 pub(crate) use history::HistoryConfirm;
 #[cfg(elaris_ui = "linux")]
 pub(crate) use linux_frame::{LinuxDecorations, LinuxTitlebar};
@@ -32,8 +34,6 @@ pub(crate) use registry::{
     activate_window, is_private_window, open_window_count, private_window_count, register_window,
     reopen_or_create_window, unregister_window,
 };
-#[cfg(test)]
-use rune::{Key, KeyEvent, Tx};
 pub(crate) use shared::persist_download_history;
 use shared::{publish_permissions, publish_settings};
 pub(crate) use state::{APP_NAME, AppState};
