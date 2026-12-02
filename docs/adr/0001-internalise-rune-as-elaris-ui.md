@@ -19,7 +19,7 @@ fork's documentation already asked for them to avoid browser concepts in Rune's 
 ## Decision
 
 Import the final synchronised Rune source into this repository as ordinary workspace crates and maintain it here as
-**Elaris UI**. Elaris is its only consumer. We keep its Rune origin, licence and history, drop the standalone
+**Elaris UI**. Elaris is its only consumer. We keep its Rune origin and licence, drop the standalone
 dependency, and stop merging upstream.
 
 Elaris UI may contain browser-oriented UI: tab strip layout, animated sidebars, split panes, shared-element
@@ -49,7 +49,7 @@ Costs:
 - Elaris now owns the framework's bugs, security fixes and platform support, including targets it does not ship
   (Windows, Android, web code paths come with the import and are not tested by Elaris CI).
 - Upstream fixes must be found and ported by hand.
-- The repository is larger: the filtered history adds about 44 MiB of packed objects, and the working tree adds the
+- The repository is larger: the working tree adds the
   imported crates, `vendor/` forks and their generating scripts.
 
 ## Baseline
@@ -82,9 +82,8 @@ web targets were not built for the final sync.
 
 Rune is MIT licensed, Copyright (c) 2026 Anomaly. The licence, Rune's third-party notices and a provenance record are
 in `third_party/rune/`; `tools/notices.py` reproduces them in `THIRD_PARTY_NOTICES.md`. Imported crates keep
-`license = "MIT"`; the rest of Elaris is GPL-3.0-only. History was imported as a path-filtered rewrite of the fork
-merged with `--allow-unrelated-histories`: commit hashes differ, but authors, dates and messages are preserved.
-The unfiltered history stays in the fork at the `final-rune-sync` tag.
+`license = "MIT"`; the rest of Elaris is GPL-3.0-only. The source was imported as one squashed commit, without the fork's git history. Per-commit authorship and the full
+history stay in the standalone fork at the `final-rune-sync` tag.
 
 Elaris UI is derived from Rune and is not presented as written from scratch.
 
