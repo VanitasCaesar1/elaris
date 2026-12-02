@@ -6,7 +6,7 @@
 use crate::engine::{FindResult, Surface, TabUpdate, Thumbnail};
 use elaris_core::internal::InternalRoute;
 use elaris_core::permissions::{PermissionKind, PermissionState, PermissionStore};
-use rune::Pixels;
+use elaris_ui::Pixels;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -106,7 +106,7 @@ pub(crate) struct Tab {
     /// Whether the hovered-link bubble has moved to the right to stay clear of the pointer.
     pub(crate) hovered_link_right: bool,
     pub(crate) tooltip: String,
-    pub(crate) page_cursor: rune::Cursor,
+    pub(crate) page_cursor: elaris_ui::Cursor,
     pub(crate) page_dialog: Option<PageDialog>,
     pub(crate) permission_prompt: Option<elaris::ladybird::PermissionPrompt>,
     /// Read-back for the open private Site Control Centre, never written to storage.
@@ -175,7 +175,7 @@ pub(crate) struct Applied {
 
 pub(crate) struct PageDialog {
     pub(crate) request: elaris::ladybird::PageDialog,
-    pub(crate) response: rune::TextEdit,
+    pub(crate) response: elaris_ui::TextEdit,
 }
 
 impl Tab {
@@ -192,7 +192,7 @@ impl Tab {
             hovered_link: String::new(),
             hovered_link_right: false,
             tooltip: String::new(),
-            page_cursor: rune::Cursor::Default,
+            page_cursor: elaris_ui::Cursor::Default,
             page_dialog: None,
             permission_prompt: None,
             private_site_permissions: None,
@@ -245,7 +245,7 @@ impl Tab {
             hovered_link: String::new(),
             hovered_link_right: false,
             tooltip: String::new(),
-            page_cursor: rune::Cursor::Default,
+            page_cursor: elaris_ui::Cursor::Default,
             page_dialog: None,
             permission_prompt: None,
             private_site_permissions: None,
@@ -310,7 +310,7 @@ impl Tab {
         self.hovered_link_right = false;
         self.hovered_link.clear();
         self.tooltip.clear();
-        self.page_cursor = rune::Cursor::Default;
+        self.page_cursor = elaris_ui::Cursor::Default;
     }
 
     /// Takes in an engine update and reports whether the window should rebuild.
@@ -358,7 +358,7 @@ impl Tab {
             }
             TabUpdate::PageDialog(dialog) => {
                 self.page_dialog = dialog.map(|request| {
-                    let mut response = rune::TextEdit::default();
+                    let mut response = elaris_ui::TextEdit::default();
                     response.replace_text(request.default_text.clone());
                     PageDialog { request, response }
                 });
@@ -376,7 +376,7 @@ impl Tab {
                     .collect();
             }
             TabUpdate::Cursor(name) => {
-                use rune::Cursor;
+                use elaris_ui::Cursor;
                 let cursor = match name.as_str() {
                     "Hidden" => Cursor::Hidden,
                     "Crosshair" | "Eyedropper" => Cursor::Crosshair,

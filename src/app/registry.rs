@@ -9,16 +9,16 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-pub(super) static WINDOW_REGISTRY: OnceLock<Mutex<HashMap<u64, rune::WindowHandle>>> =
+pub(super) static WINDOW_REGISTRY: OnceLock<Mutex<HashMap<u64, elaris_ui::WindowHandle>>> =
     OnceLock::new();
 static ACTIVE_WINDOW: AtomicU64 = AtomicU64::new(0);
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-pub(crate) fn native_window(id: u64) -> Option<rune::WindowHandle> {
+pub(crate) fn native_window(id: u64) -> Option<elaris_ui::WindowHandle> {
     WINDOW_REGISTRY.get()?.lock().ok()?.get(&id).cloned()
 }
 
-pub(crate) fn register_window(id: u64, handle: rune::WindowHandle) {
+pub(crate) fn register_window(id: u64, handle: elaris_ui::WindowHandle) {
     WINDOW_REGISTRY
         .get_or_init(|| Mutex::new(HashMap::new()))
         .lock()

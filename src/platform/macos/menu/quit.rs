@@ -2,9 +2,9 @@
 
 //! Coordinates a quit across every window, so each page can confirm it may unload first.
 
+use elaris_ui::Tx;
 use objc2_app_kit_02::{NSAlert, NSAlertFirstButtonReturn, NSAlertStyle};
 use objc2_foundation_02::{MainThreadMarker, NSString};
-use rune::Tx;
 
 use super::{APP_HANDLES, OPEN_TAB_COUNTS, QUIT_CONFIRMED, QUIT_PENDING};
 

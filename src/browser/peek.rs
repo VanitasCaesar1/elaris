@@ -44,7 +44,7 @@ pub(crate) fn geometry([width, height]: [f32; 2]) -> Geometry {
     }
 }
 
-pub(crate) fn shift_only(mods: rune::Mods) -> bool {
+pub(crate) fn shift_only(mods: elaris_ui::Mods) -> bool {
     mods.shift && !(mods.cmd || mods.ctrl || mods.alt || mods.logo)
 }
 

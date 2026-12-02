@@ -8,8 +8,8 @@ mod controls;
 
 use std::f32::consts::FRAC_PI_2;
 
-use rune::tok::type_;
-use rune::{Color, El, Side, TextEdit, Transition, Tx, col, el, icon, row, text, text_input};
+use elaris_ui::tok::type_;
+use elaris_ui::{Color, El, Side, TextEdit, Transition, Tx, col, el, icon, row, text, text_input};
 
 use controls::{labelled, percent, slider, square, to_percent};
 
@@ -212,7 +212,7 @@ pub(crate) fn view(
         "customize",
         "dialog",
         theme::CUSTOMIZE_WIDTH,
-        reveal(reduced, origin(side, rune::Align::Center)),
+        reveal(reduced, origin(side, elaris_ui::Align::Center)),
         theme.overlay_panel,
         theme,
         content,
@@ -326,7 +326,7 @@ fn header<S: 'static>(
 
 fn tile<S: 'static>(
     label: &'static str,
-    glyph: &'static rune::Icon,
+    glyph: &'static elaris_ui::Icon,
     page: Page,
     shown: Page,
     theme: &Theme,

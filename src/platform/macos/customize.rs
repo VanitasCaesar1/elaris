@@ -10,7 +10,7 @@
 
 use std::cell::{Cell, RefCell};
 
-use rune::{
+use elaris_ui::{
     App, ColorScheme, Cx, El, NativePopover, OverlayHandle, OverlayInput, OverlayOptions,
     OverlaySpec, PopoverEdge, Side, Tx,
 };
@@ -19,7 +19,7 @@ use crate::app::AppState;
 use crate::ui::customize::{self, Change, Page};
 use crate::ui::theme;
 use elaris_core::settings::Settings;
-use rune::TextEdit;
+use elaris_ui::TextEdit;
 
 struct Popover {
     settings: Settings,
@@ -57,9 +57,9 @@ pub(crate) fn install(app: &mut App<AppState>) {
     let spec = OverlaySpec {
         name: "Elaris customize",
         size: customize::size(Page::default()),
-        edge: rune::ScreenEdge::Top,
+        edge: elaris_ui::ScreenEdge::Top,
         margin: 0.0,
-        align: rune::Align::Start,
+        align: elaris_ui::Align::Start,
         inset: 0.0,
         interactive: true,
         view,
@@ -89,7 +89,7 @@ fn view(popover: &Popover, cx: &mut Cx<Popover>) -> El {
     let settings = &popover.settings;
     let theme = theme::for_settings(settings, cx.system_dark());
     let reduced = settings.reduce_motion || cx.is_reduced_motion();
-    rune::el().w_full().h_full().child(customize::panel(
+    elaris_ui::el().w_full().h_full().child(customize::panel(
         settings,
         customize::ColorInput {
             text: &popover.color_input,

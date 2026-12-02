@@ -8,7 +8,7 @@
 use std::sync::RwLock;
 
 use elaris_core::keybindings::{Chord, KeyBindings};
-use rune::{FileDialogOptions, Key, KeyEvent, Tx};
+use elaris_ui::{FileDialogOptions, Key, KeyEvent, Tx};
 
 use crate::app::{self, AppState};
 use crate::browser::Browser;
@@ -705,7 +705,7 @@ fn base_key(typed: char) -> char {
 
 #[cfg(test)]
 mod tests {
-    use rune::Mods;
+    use elaris_ui::Mods;
 
     use super::*;
 
@@ -985,7 +985,7 @@ mod tests {
 
     #[test]
     fn sleep_tab_ignores_key_repeat() {
-        use rune::{Env, Runtime};
+        use elaris_ui::{Env, Runtime};
 
         let mut state = AppState::new(Some("example.com"));
         let (engine, fake) = crate::engine::Engine::fake();
@@ -1043,7 +1043,7 @@ mod tests {
 
     #[test]
     fn sleep_tab_without_a_change_keeps_omnibox_focus() {
-        use rune::{Env, Runtime};
+        use elaris_ui::{Env, Runtime};
 
         let mut state = AppState::new(Some("example.com"));
         // The toolbar keeps the address bar focusable, so a stray refocus would leave it.

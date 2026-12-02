@@ -988,6 +988,8 @@ dependencies = [
  "block2 0.5.1",
  "elaris-core",
  "elaris-memory-saver",
+ "elaris-ui",
+ "elaris-ui-kit",
  "fontique",
  "objc2 0.5.3",
  "objc2 0.6.5",
@@ -997,8 +999,6 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-foundation 0.2.2",
  "objc2-foundation 0.3.2",
- "rune",
- "rune-kit",
  "rusqlite",
  "serde",
  "serde_json",
@@ -1022,6 +1022,319 @@ dependencies = [
 [[package]]
 name = "elaris-memory-saver"
 version = "0.1.0-alpha.4"
+
+[[package]]
+name = "elaris-ui"
+version = "0.0.1"
+dependencies = [
+ "accesskit",
+ "accesskit_android",
+ "accesskit_macos",
+ "accesskit_unix",
+ "accesskit_windows",
+ "arboard",
+ "async-channel",
+ "async-executor",
+ "async-io",
+ "blake3",
+ "block2 0.6.2",
+ "bytemuck",
+ "console_error_panic_hook",
+ "dioxus-devtools",
+ "elaris-ui-core",
+ "elaris-ui-edit",
+ "elaris-ui-gpu",
+ "elaris-ui-image",
+ "elaris-ui-media",
+ "elaris-ui-motion",
+ "elaris-ui-spell",
+ "elaris-ui-staging",
+ "elaris-ui-taffy",
+ "elaris-ui-text",
+ "futures-lite",
+ "half",
+ "image",
+ "jni-sys 0.3.1",
+ "js-sys",
+ "libc",
+ "libloading",
+ "log",
+ "naga",
+ "ndk-sys",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-core-video",
+ "objc2-foundation 0.3.2",
+ "objc2-metal 0.3.2",
+ "parley",
+ "png 0.18.1",
+ "pollster",
+ "procwatch",
+ "raw-window-handle",
+ "rfd",
+ "rustc-demangle",
+ "rustc-hash 2.1.3",
+ "serde",
+ "serde_json",
+ "skrifa",
+ "subsecond",
+ "taffy",
+ "unicode-segmentation",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-plasma",
+ "wayland-protocols-wlr",
+ "web-sys",
+ "wgpu",
+ "windows",
+ "windows-core",
+ "windows-registry",
+ "windows-sys 0.61.2",
+ "winit",
+ "wl-clipboard-rs",
+ "x11rb",
+ "xkbcommon",
+ "zbus",
+ "zeno",
+ "zeroize",
+]
+
+[[package]]
+name = "elaris-ui-core"
+version = "0.0.1"
+dependencies = [
+ "elaris-ui-motion",
+ "js-sys",
+ "libc",
+ "portable-atomic",
+ "rustc-hash 2.1.3",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "web-time",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "elaris-ui-edit"
+version = "0.0.1"
+dependencies = [
+ "elaris-ui-core",
+ "elaris-ui-text",
+ "js-sys",
+ "parley",
+ "serde_json",
+ "unicode-segmentation",
+ "zeroize",
+]
+
+[[package]]
+name = "elaris-ui-gpu"
+version = "0.0.1"
+dependencies = [
+ "blake3",
+ "bytemuck",
+ "elaris-ui-core",
+ "elaris-ui-motion",
+ "elaris-ui-staging",
+ "libc",
+ "objc2 0.6.5",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-foundation 0.3.2",
+ "objc2-metal 0.3.2",
+ "objc2-quartz-core 0.3.2",
+ "parking_lot",
+ "pollster",
+ "raw-window-metal",
+ "wayland-client",
+ "wayland-protocols",
+ "wgpu",
+ "wgpu-naga-bridge",
+ "windows",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "elaris-ui-highlights"
+version = "0.0.1"
+dependencies = [
+ "unicode-ident",
+ "wasmparser 0.245.1",
+]
+
+[[package]]
+name = "elaris-ui-image"
+version = "0.0.1"
+dependencies = [
+ "avif-parse",
+ "blake3",
+ "elaris-ui-core",
+ "image",
+ "js-sys",
+ "libc",
+ "moxcms",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+ "png 0.18.1",
+ "rav1d",
+ "resvg",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "windows-sys 0.61.2",
+ "yuv",
+]
+
+[[package]]
+name = "elaris-ui-kit"
+version = "0.0.1"
+dependencies = [
+ "elaris-ui",
+ "elaris-ui-highlights",
+ "elaris-ui-mermaid",
+ "elaris-ui-motion",
+ "elaris-ui-theme-opencode",
+ "icu_normalizer",
+ "js-sys",
+ "miniz_oxide 0.9.1",
+ "procwatch",
+ "pulldown-cmark",
+ "resvg",
+ "serde_json",
+ "skrifa",
+ "tiny-skia",
+ "unicode-segmentation",
+ "wasm-bindgen",
+ "wasmi",
+ "web-sys",
+]
+
+[[package]]
+name = "elaris-ui-media"
+version = "0.0.1"
+dependencies = [
+ "ash",
+ "blake3",
+ "block2 0.6.2",
+ "bytemuck",
+ "elaris-ui-core",
+ "elaris-ui-gpu",
+ "elaris-ui-image",
+ "elaris-ui-staging",
+ "js-sys",
+ "libc",
+ "objc2 0.6.5",
+ "objc2-av-foundation",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-core-media",
+ "objc2-core-video",
+ "objc2-foundation 0.3.2",
+ "objc2-io-surface",
+ "objc2-metal 0.3.2",
+ "opuscule",
+ "pollster",
+ "symphonia",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "wgpu",
+ "windows",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "elaris-ui-mermaid"
+version = "0.0.1"
+dependencies = [
+ "elaris-ui",
+]
+
+[[package]]
+name = "elaris-ui-motion"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "elaris-ui-spell"
+version = "0.0.1"
+dependencies = [
+ "elaris-ui-core",
+ "js-sys",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "rustc-hash 2.1.3",
+ "spellbook",
+ "unicode-segmentation",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "windows",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "elaris-ui-staging"
+version = "0.0.1"
+dependencies = [
+ "wgpu",
+ "windows",
+]
+
+[[package]]
+name = "elaris-ui-taffy"
+version = "0.0.1"
+dependencies = [
+ "stacker",
+ "taffy",
+]
+
+[[package]]
+name = "elaris-ui-text"
+version = "0.0.1"
+dependencies = [
+ "bytemuck",
+ "elaris-ui-core",
+ "elaris-ui-image",
+ "elaris-ui-motion",
+ "fontique",
+ "icu_properties",
+ "icu_segmenter",
+ "objc2 0.6.5",
+ "objc2-core-foundation",
+ "objc2-core-text",
+ "parley",
+ "parley_engine",
+ "rune-tiny-skia-path",
+ "rustc-hash 2.1.3",
+ "serde_json",
+ "skrifa",
+ "unicode-segmentation",
+ "wasm-bindgen",
+ "windows",
+ "windows-core",
+ "windows-sys 0.61.2",
+ "zeno",
+ "zeroize",
+]
+
+[[package]]
+name = "elaris-ui-theme-opencode"
+version = "0.0.1"
+dependencies = [
+ "elaris-ui",
+ "elaris-ui-kit",
+ "serde_json",
+]
 
 [[package]]
 name = "encoding_rs"
@@ -3168,319 +3481,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "353b74f9810d5b085b6c42c9d86a5f0fdb795553235cdd48753b32e3809d18a7"
 dependencies = [
  "thiserror 2.0.21",
-]
-
-[[package]]
-name = "rune"
-version = "0.0.1"
-dependencies = [
- "accesskit",
- "accesskit_android",
- "accesskit_macos",
- "accesskit_unix",
- "accesskit_windows",
- "arboard",
- "async-channel",
- "async-executor",
- "async-io",
- "blake3",
- "block2 0.6.2",
- "bytemuck",
- "console_error_panic_hook",
- "dioxus-devtools",
- "futures-lite",
- "half",
- "image",
- "jni-sys 0.3.1",
- "js-sys",
- "libc",
- "libloading",
- "log",
- "naga",
- "ndk-sys",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-core-video",
- "objc2-foundation 0.3.2",
- "objc2-metal 0.3.2",
- "parley",
- "png 0.18.1",
- "pollster",
- "procwatch",
- "raw-window-handle",
- "rfd",
- "rune-core",
- "rune-edit",
- "rune-gpu",
- "rune-image",
- "rune-media",
- "rune-motion",
- "rune-spell",
- "rune-staging",
- "rune-taffy",
- "rune-text",
- "rustc-demangle",
- "rustc-hash 2.1.3",
- "serde",
- "serde_json",
- "skrifa",
- "subsecond",
- "taffy",
- "unicode-segmentation",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "wayland-backend",
- "wayland-client",
- "wayland-protocols",
- "wayland-protocols-plasma",
- "wayland-protocols-wlr",
- "web-sys",
- "wgpu",
- "windows",
- "windows-core",
- "windows-registry",
- "windows-sys 0.61.2",
- "winit",
- "wl-clipboard-rs",
- "x11rb",
- "xkbcommon",
- "zbus",
- "zeno",
- "zeroize",
-]
-
-[[package]]
-name = "rune-core"
-version = "0.0.1"
-dependencies = [
- "js-sys",
- "libc",
- "portable-atomic",
- "rune-motion",
- "rustc-hash 2.1.3",
- "serde",
- "serde_json",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
- "web-time",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "rune-edit"
-version = "0.0.1"
-dependencies = [
- "js-sys",
- "parley",
- "rune-core",
- "rune-text",
- "serde_json",
- "unicode-segmentation",
- "zeroize",
-]
-
-[[package]]
-name = "rune-gpu"
-version = "0.0.1"
-dependencies = [
- "blake3",
- "bytemuck",
- "libc",
- "objc2 0.6.5",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-foundation 0.3.2",
- "objc2-metal 0.3.2",
- "objc2-quartz-core 0.3.2",
- "parking_lot",
- "pollster",
- "raw-window-metal",
- "rune-core",
- "rune-motion",
- "rune-staging",
- "wayland-client",
- "wayland-protocols",
- "wgpu",
- "wgpu-naga-bridge",
- "windows",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "rune-highlights"
-version = "0.0.1"
-dependencies = [
- "unicode-ident",
- "wasmparser 0.245.1",
-]
-
-[[package]]
-name = "rune-image"
-version = "0.0.1"
-dependencies = [
- "avif-parse",
- "blake3",
- "image",
- "js-sys",
- "libc",
- "moxcms",
- "objc2 0.6.5",
- "objc2-foundation 0.3.2",
- "png 0.18.1",
- "rav1d",
- "resvg",
- "rune-core",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "windows-sys 0.61.2",
- "yuv",
-]
-
-[[package]]
-name = "rune-kit"
-version = "0.0.1"
-dependencies = [
- "icu_normalizer",
- "js-sys",
- "miniz_oxide 0.9.1",
- "procwatch",
- "pulldown-cmark",
- "resvg",
- "rune",
- "rune-highlights",
- "rune-mermaid",
- "rune-motion",
- "rune-theme-opencode",
- "serde_json",
- "skrifa",
- "tiny-skia",
- "unicode-segmentation",
- "wasm-bindgen",
- "wasmi",
- "web-sys",
-]
-
-[[package]]
-name = "rune-media"
-version = "0.0.1"
-dependencies = [
- "ash",
- "blake3",
- "block2 0.6.2",
- "bytemuck",
- "js-sys",
- "libc",
- "objc2 0.6.5",
- "objc2-av-foundation",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-core-media",
- "objc2-core-video",
- "objc2-foundation 0.3.2",
- "objc2-io-surface",
- "objc2-metal 0.3.2",
- "opuscule",
- "pollster",
- "rune-core",
- "rune-gpu",
- "rune-image",
- "rune-staging",
- "symphonia",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
- "wgpu",
- "windows",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "rune-mermaid"
-version = "0.0.1"
-dependencies = [
- "rune",
-]
-
-[[package]]
-name = "rune-motion"
-version = "0.1.0"
-dependencies = [
- "serde",
-]
-
-[[package]]
-name = "rune-spell"
-version = "0.0.1"
-dependencies = [
- "js-sys",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "rune-core",
- "rustc-hash 2.1.3",
- "spellbook",
- "unicode-segmentation",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
- "windows",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "rune-staging"
-version = "0.0.1"
-dependencies = [
- "wgpu",
- "windows",
-]
-
-[[package]]
-name = "rune-taffy"
-version = "0.0.1"
-dependencies = [
- "stacker",
- "taffy",
-]
-
-[[package]]
-name = "rune-text"
-version = "0.0.1"
-dependencies = [
- "bytemuck",
- "fontique",
- "icu_properties",
- "icu_segmenter",
- "objc2 0.6.5",
- "objc2-core-foundation",
- "objc2-core-text",
- "parley",
- "parley_engine",
- "rune-core",
- "rune-image",
- "rune-motion",
- "rune-tiny-skia-path",
- "rustc-hash 2.1.3",
- "serde_json",
- "skrifa",
- "unicode-segmentation",
- "wasm-bindgen",
- "windows",
- "windows-core",
- "windows-sys 0.61.2",
- "zeno",
- "zeroize",
-]
-
-[[package]]
-name = "rune-theme-opencode"
-version = "0.0.1"
-dependencies = [
- "rune",
- "rune-kit",
- "serde_json",
 ]
 
 [[package]]

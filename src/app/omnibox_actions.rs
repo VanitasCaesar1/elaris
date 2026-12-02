@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-use rune::Tx;
+use elaris_ui::Tx;
 
 use super::bookmarks;
 use super::new_tab;

@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use elaris::ladybird::BrowsingData;
 use elaris_core::settings::{BrowsingDataKind, SettingsChange};
-use rune::Tx;
+use elaris_ui::Tx;
 
 use crate::engine::Engine;
 use crate::storage::HistoryMutation;

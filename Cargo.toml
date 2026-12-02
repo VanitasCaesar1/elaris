@@ -3,21 +3,21 @@ members = [
     "crates/elaris-core",
     "crates/elaris-memory-saver",
     "crates/procwatch",
-    "crates/rune",
-    "crates/rune-core",
-    "crates/rune-edit",
-    "crates/rune-gpu",
-    "crates/rune-highlights",
-    "crates/rune-image",
-    "crates/rune-kit",
-    "crates/rune-media",
-    "crates/rune-mermaid",
-    "crates/rune-motion",
-    "crates/rune-spell",
-    "crates/rune-staging",
-    "crates/rune-taffy",
-    "crates/rune-text",
-    "themes/opencode",
+    "crates/elaris-ui",
+    "crates/elaris-ui-core",
+    "crates/elaris-ui-edit",
+    "crates/elaris-ui-gpu",
+    "crates/elaris-ui-highlights",
+    "crates/elaris-ui-image",
+    "crates/elaris-ui-kit",
+    "crates/elaris-ui-media",
+    "crates/elaris-ui-mermaid",
+    "crates/elaris-ui-motion",
+    "crates/elaris-ui-spell",
+    "crates/elaris-ui-staging",
+    "crates/elaris-ui-taffy",
+    "crates/elaris-ui-text",
+    "crates/elaris-ui-theme-opencode",
 ]
 # Patched third-party crates are path patches, not workspace members.
 exclude = ["vendor/accesskit_atspi_common", "vendor/accesskit_macos", "vendor/accesskit_unix", "vendor/accesskit_windows", "vendor/naga", "vendor/parley_engine", "vendor/sctk-adwaita", "vendor/tiny-skia-path", "vendor/wgpu-hal", "vendor/winit"]
@@ -28,21 +28,21 @@ resolver = "3"
 [workspace.dependencies]
 # Internal workspace crates.
 procwatch = { path = "crates/procwatch" }
-rune = { path = "crates/rune", default-features = false }
-rune-core = { path = "crates/rune-core" }
-rune-edit = { path = "crates/rune-edit" }
-rune-gpu = { path = "crates/rune-gpu", default-features = false }
-rune-highlights = { path = "crates/rune-highlights" }
-rune-image = { path = "crates/rune-image", default-features = false }
-rune-kit = { path = "crates/rune-kit", default-features = false }
-rune-media = { path = "crates/rune-media", default-features = false }
-rune-mermaid = { path = "crates/rune-mermaid" }
-rune-motion = { path = "crates/rune-motion" }
-rune-spell = { path = "crates/rune-spell", default-features = false }
-rune-staging = { path = "crates/rune-staging" }
-rune-taffy = { path = "crates/rune-taffy" }
-rune-text = { path = "crates/rune-text", default-features = false }
-rune-theme-opencode = { path = "themes/opencode" }
+elaris-ui = { path = "crates/elaris-ui", default-features = false }
+elaris-ui-core = { path = "crates/elaris-ui-core" }
+elaris-ui-edit = { path = "crates/elaris-ui-edit" }
+elaris-ui-gpu = { path = "crates/elaris-ui-gpu", default-features = false }
+elaris-ui-highlights = { path = "crates/elaris-ui-highlights" }
+elaris-ui-image = { path = "crates/elaris-ui-image", default-features = false }
+elaris-ui-kit = { path = "crates/elaris-ui-kit", default-features = false }
+elaris-ui-media = { path = "crates/elaris-ui-media", default-features = false }
+elaris-ui-mermaid = { path = "crates/elaris-ui-mermaid" }
+elaris-ui-motion = { path = "crates/elaris-ui-motion" }
+elaris-ui-spell = { path = "crates/elaris-ui-spell", default-features = false }
+elaris-ui-staging = { path = "crates/elaris-ui-staging" }
+elaris-ui-taffy = { path = "crates/elaris-ui-taffy" }
+elaris-ui-text = { path = "crates/elaris-ui-text", default-features = false }
+elaris-ui-theme-opencode = { path = "crates/elaris-ui-theme-opencode" }
 
 # Shared external crates.
 blake3 = "1"
@@ -105,13 +105,13 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
-[dependencies.rune]
-path = "crates/rune"
+[dependencies.elaris-ui]
+path = "crates/elaris-ui"
 default-features = false
 features = ["accessibility", "embedded-fonts", "metal-backend", "native-file-dialog", "svg", "tooling"]
 
-[dependencies.rune-kit]
-path = "crates/rune-kit"
+[dependencies.elaris-ui-kit]
+path = "crates/elaris-ui-kit"
 
 [dependencies.elaris-core]
 path = "crates/elaris-core"
@@ -189,7 +189,7 @@ features = [
 ]
 
 [features]
-hot = ["rune/hot"]
+hot = ["elaris-ui/hot"]
 # Shows the Linux window layout on any platform, for previewing it on macOS.
 linux-ui = []
 ladybird-bridge = ["elaris-core/ladybird-bridge"]

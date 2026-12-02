@@ -2,11 +2,11 @@
 
 //! Appearance: dark mode, accent and font, the window's glass and grain, and motion.
 
-use rune::tok::space;
-use rune::tok::type_;
-use rune::{Drag, El, Key, Phase, col, el, row, text, text_input};
-use rune_kit::SegmentedControl;
-use rune_kit::{Button, ButtonVariant};
+use elaris_ui::tok::space;
+use elaris_ui::tok::type_;
+use elaris_ui::{Drag, El, Key, Phase, col, el, row, text, text_input};
+use elaris_ui_kit::SegmentedControl;
+use elaris_ui_kit::{Button, ButtonVariant};
 
 use crate::app::AppState;
 use crate::platform::haptics::{self, Haptic};
@@ -40,7 +40,7 @@ pub(super) fn sections(cx: &mut PageContext) -> Vec<El> {
 
 fn colours(cx: &mut PageContext) -> El {
     let state = cx.state;
-    let force_dark = rune_kit::Switch::new(state.settings.force_dark)
+    let force_dark = elaris_ui_kit::Switch::new(state.settings.force_dark)
         .standard()
         .label("Force dark mode")
         .hide_label()
@@ -68,7 +68,7 @@ fn colours(cx: &mut PageContext) -> El {
 
 fn glass(cx: &mut PageContext) -> El {
     let state = cx.state;
-    let glass = rune_kit::Switch::new(state.settings.glass_enabled)
+    let glass = elaris_ui_kit::Switch::new(state.settings.glass_enabled)
         .standard()
         .label("Glass")
         .hide_label()
@@ -258,7 +258,7 @@ fn fonts(cx: &mut PageContext) -> El {
 
 fn grain(cx: &mut PageContext) -> El {
     let state = cx.state;
-    let grain = rune_kit::Switch::new(state.settings.grain_enabled)
+    let grain = elaris_ui_kit::Switch::new(state.settings.grain_enabled)
         .standard()
         .label("Grain")
         .hide_label()
@@ -295,7 +295,7 @@ fn grain(cx: &mut PageContext) -> El {
 }
 
 fn motion(cx: &mut PageContext) -> El {
-    let reduce_motion = rune_kit::Switch::new(cx.state.settings.reduce_motion)
+    let reduce_motion = elaris_ui_kit::Switch::new(cx.state.settings.reduce_motion)
         .standard()
         .label("Reduce motion")
         .hide_label()

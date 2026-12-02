@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use rune::Live;
+use elaris_ui::Live;
 
 use super::geometry::{favourite_columns, favourite_slot_rect, section_index, valid_rect};
 use super::types::{DragVisual, TabDropTarget};
