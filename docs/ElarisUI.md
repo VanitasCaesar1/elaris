@@ -54,7 +54,18 @@ or upstream split a file we edited, the patch stops mid-way. Resolve it, `git am
 
 | Date | Upstream commit | Summary | Elaris commit |
 | --- | --- | --- | --- |
-| | | None yet | |
+| 2026-12-02 | `bbfb54def` | fix(clipboard): copy and paste on Wayland compositors without data-control (GNOME) (#3276) | `ff47ed264` |
+| 2026-12-02 | `888cd328d` | fix(rune-edit): rebase display transforms on undo and redo (#3277) (#3292) | `1a41e934a` |
+| 2026-12-02 | `f7ed7728a` | fix(rune-dev): exclude submodule gitlinks and directories during source collection (#3291) | `00b6eac6a` |
+| 2026-12-02 | `c14bb8807` | fix(paint): include parent dissolve state in PaintKeep own_key (#3299) | `9462f7bf8` |
+| 2026-12-02 | `4e7faa49d` | fix(runtime): clear live_only check when follow-up poll commits (#3293) | `e3f41b8dc` |
+| 2026-12-02 | `d7ca6c5eb` | fix(render): serialize tests touching global prewarm slot (#3305) | `9349b290d` |
+| 2026-12-02 | `a7a6f3552` | test(media): fix underrun recovery drain race in audio output test (#3286) | `ec0500473` |
+| 2026-12-02 | `49e88231a` | fix(wgpu-hal): recreate Vulkan command pool on shrink so NVIDIA releases peak host memory (#3306) | `a1589aff3` |
+| 2026-12-02 | `f80b6982d` | fix(runtime): stop rebuilding view on built-in keyboard scrolling (#3312) | `872fb9cf5` |
+| 2026-12-02 | `c2cf59210` | fix(focus): drop focus handoff when modal returns focus to nothing (#3311) | `0cbcd8322` |
+| 2026-12-02 | `0f36ed7d3` | fix(x11): map InputOnly XDND source window before pointer/keyboard grabs (#3310) | `b36d8bea4` |
+| 2026-12-02 | `a48b98368` | fix(wayland): cache compiled XKB keymap per UI thread for layer-shell overlays (#3296) (#3309) | `e5ff22d75` |
 
 ## Working on it
 
