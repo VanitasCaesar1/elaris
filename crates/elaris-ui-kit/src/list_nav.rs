@@ -151,7 +151,10 @@ impl NavPolicy {
 pub enum TypeAhead {
     #[default]
     Idle,
-    Typing { prefix: String, at: f64 },
+    Typing {
+        prefix: String,
+        at: f64,
+    },
 }
 
 impl TypeAhead {
@@ -266,11 +269,20 @@ mod tests {
         let shift = Mods { shift: true, ..plain };
         let alt = Mods { alt: true, ..plain };
 
-        assert_eq!(empty.decode(&ev(Key::Home, plain), 5), Some(NavAction::Move { step: NavStep::Home, extend: false }));
+        assert_eq!(
+            empty.decode(&ev(Key::Home, plain), 5),
+            Some(NavAction::Move { step: NavStep::Home, extend: false })
+        );
         assert_eq!(filled.decode(&ev(Key::Home, plain), 5), None);
         assert_eq!(empty.decode(&ev(Key::Home, shift), 5), None);
-        assert_eq!(filled.decode(&ev(Key::Text("n".into()), ctrl), 5), Some(NavAction::Move { step: NavStep::Down, extend: false }));
-        assert_eq!(filled.decode(&ev(Key::Command('p'), ctrl), 5), Some(NavAction::Move { step: NavStep::Up, extend: false }));
+        assert_eq!(
+            filled.decode(&ev(Key::Text("n".into()), ctrl), 5),
+            Some(NavAction::Move { step: NavStep::Down, extend: false })
+        );
+        assert_eq!(
+            filled.decode(&ev(Key::Command('p'), ctrl), 5),
+            Some(NavAction::Move { step: NavStep::Up, extend: false })
+        );
         assert_eq!(filled.decode(&ev(Key::Down, alt), 5), None);
         assert_eq!(filled.decode(&ev(Key::Escape, alt), 5), Some(NavAction::Escape));
     }
@@ -281,7 +293,11 @@ mod tests {
         assert_eq!(type_select("bet", None, rows.len(), |i| rows[i]), Some(1));
         assert_eq!(type_select("GAMMA", None, rows.len(), |i| rows[i]), Some(2));
         assert_eq!(type_select("delta", None, rows.len(), |i| rows[i]), None);
-        assert_eq!(type_select("alphabet", None, rows.len(), |i| rows[i]), None, "a label shorter than the needle never matches");
+        assert_eq!(
+            type_select("alphabet", None, rows.len(), |i| rows[i]),
+            None,
+            "a label shorter than the needle never matches"
+        );
     }
 
     #[test]

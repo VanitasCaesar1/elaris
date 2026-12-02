@@ -4,8 +4,7 @@
 use elaris_ui::machine::Effects;
 
 use super::calendar::{
-    CalendarMonth, DEFAULT_ANCHOR_DATE, DateConstraints, MAX_CIVIL_DATE, MIN_CIVIL_DATE,
-    end_of_week, start_of_week,
+    CalendarMonth, DEFAULT_ANCHOR_DATE, DateConstraints, MAX_CIVIL_DATE, MIN_CIVIL_DATE, end_of_week, start_of_week,
 };
 use crate::controls::time_field::segment_ui::next_field_id;
 use crate::controls::time_field::value::clamp_year;
@@ -215,10 +214,8 @@ impl DatePickerState {
                 Effects::none()
             }
             DatePickerEvent::MoveDays(days) => {
-                let raw = self
-                    .focused()
-                    .add_days(days)
-                    .unwrap_or(if days < 0 { MIN_CIVIL_DATE } else { MAX_CIVIL_DATE });
+                let raw =
+                    self.focused().add_days(days).unwrap_or(if days < 0 { MIN_CIVIL_DATE } else { MAX_CIVIL_DATE });
                 let target = constraints.clamp(raw);
                 self.view = CalendarMonth::from_date(target);
                 self.phase = DatePickerPhase::Focused { focused: target };
@@ -232,9 +229,7 @@ impl DatePickerState {
                     let d = self.focused().day().min(max_d);
                     DateValue::new(self.view.year, self.view.month, d).unwrap_or(self.view.first_day())
                 };
-                let raw = base
-                    .add_months(delta)
-                    .unwrap_or(if delta < 0 { MIN_CIVIL_DATE } else { MAX_CIVIL_DATE });
+                let raw = base.add_months(delta).unwrap_or(if delta < 0 { MIN_CIVIL_DATE } else { MAX_CIVIL_DATE });
                 let target = constraints.clamp(raw);
                 self.view = CalendarMonth::from_date(target);
                 if focus_cell {
@@ -253,9 +248,7 @@ impl DatePickerState {
                     let d = self.focused().day().min(max_d);
                     DateValue::new(self.view.year, self.view.month, d).unwrap_or(self.view.first_day())
                 };
-                let raw = base
-                    .add_years(delta)
-                    .unwrap_or(if delta < 0 { MIN_CIVIL_DATE } else { MAX_CIVIL_DATE });
+                let raw = base.add_years(delta).unwrap_or(if delta < 0 { MIN_CIVIL_DATE } else { MAX_CIVIL_DATE });
                 let target = constraints.clamp(raw);
                 self.view = CalendarMonth::from_date(target);
                 if focus_cell {
@@ -339,4 +332,3 @@ impl DatePopoverPhase {
         *self = DatePopoverPhase::Closed;
     }
 }
-

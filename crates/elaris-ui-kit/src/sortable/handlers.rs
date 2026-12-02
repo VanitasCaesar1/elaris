@@ -8,8 +8,7 @@ use elaris_ui::{Drag, El, Key, KeyEvent, LiveRegion, Phase, Tx};
 use super::layout::{KeyboardStep, SortableLayout, can_step_from};
 use super::list::{group_key, item_key};
 use super::machine::{
-    SortableEffect, SortableEvent, SortableKeyboardMode, SortableMove, SortableReveal,
-    SortableState,
+    SortableEffect, SortableEvent, SortableKeyboardMode, SortableMove, SortableReveal, SortableState,
 };
 use super::measure::SortableMeasure;
 
@@ -45,10 +44,7 @@ pub(crate) fn wire_item_handlers<S: 'static>(mut slot: El, ctx: ItemBindCtx<'_, 
             let st = acc(s);
             let before = st.is_held();
             let layout = meas.snapshot();
-            let _ = st.step(
-                SortableEvent::ObservePointer { point: [p.window_x, p.window_y] },
-                &layout,
-            );
+            let _ = st.step(SortableEvent::ObservePointer { point: [p.window_x, p.window_y] }, &layout);
             if before && !st.is_held() {
                 tx.animated();
             } else {
@@ -91,17 +87,10 @@ pub(crate) fn wire_item_handlers<S: 'static>(mut slot: El, ctx: ItemBindCtx<'_, 
                     let st = acc(s);
                     let prev_active = st.is_active();
                     let prev_target = st.target().cloned();
-                    let dt_secs = if tx.drag_repeat() {
-                        st.auto_scroll_config().interval.as_secs_f32()
-                    } else {
-                        1.0 / 60.0
-                    };
+                    let dt_secs =
+                        if tx.drag_repeat() { st.auto_scroll_config().interval.as_secs_f32() } else { 1.0 / 60.0 };
                     let fx = st.step(
-                        SortableEvent::PointerMove {
-                            point: d.window_point(),
-                            dt_secs,
-                            repeat: tx.drag_repeat(),
-                        },
+                        SortableEvent::PointerMove { point: d.window_point(), dt_secs, repeat: tx.drag_repeat() },
                         &layout,
                     );
                     let changed = prev_active != st.is_active() || prev_target.as_ref() != st.target();
@@ -111,11 +100,7 @@ pub(crate) fn wire_item_handlers<S: 'static>(mut slot: El, ctx: ItemBindCtx<'_, 
                     let st = acc(s);
                     if !d.cancelled() && st.is_active() {
                         let _ = st.step(
-                            SortableEvent::PointerMove {
-                                point: d.window_point(),
-                                dt_secs: 0.0,
-                                repeat: false,
-                            },
+                            SortableEvent::PointerMove { point: d.window_point(), dt_secs: 0.0, repeat: false },
                             &layout,
                         );
                     }
@@ -160,18 +145,12 @@ pub(crate) fn wire_item_handlers<S: 'static>(mut slot: El, ctx: ItemBindCtx<'_, 
 
             let event = if lifted_here {
                 match &ev.key {
-                    Key::Up if !ev.mods.cmd && !ev.mods.ctrl => {
-                        Some(SortableEvent::KeyboardStep(KeyboardStep::Up))
-                    }
-                    Key::Down if !ev.mods.cmd && !ev.mods.ctrl => {
-                        Some(SortableEvent::KeyboardStep(KeyboardStep::Down))
-                    }
+                    Key::Up if !ev.mods.cmd && !ev.mods.ctrl => Some(SortableEvent::KeyboardStep(KeyboardStep::Up)),
+                    Key::Down if !ev.mods.cmd && !ev.mods.ctrl => Some(SortableEvent::KeyboardStep(KeyboardStep::Down)),
                     Key::Home => Some(SortableEvent::KeyboardStep(KeyboardStep::Start)),
                     Key::End => Some(SortableEvent::KeyboardStep(KeyboardStep::End)),
                     Key::Escape => Some(SortableEvent::Cancel),
-                    _ if (is_enter || is_space) && !tx.key_repeat() => {
-                        Some(SortableEvent::KeyboardCommit)
-                    }
+                    _ if (is_enter || is_space) && !tx.key_repeat() => Some(SortableEvent::KeyboardCommit),
                     _ => None,
                 }
             } else if alt_only && ev.key == Key::Up {
@@ -190,11 +169,7 @@ pub(crate) fn wire_item_handlers<S: 'static>(mut slot: El, ctx: ItemBindCtx<'_, 
                     index,
                     step: KeyboardStep::Down,
                 })
-            } else if mode == SortableKeyboardMode::Standard
-                && plain
-                && (is_space || is_enter)
-                && !tx.key_repeat()
-            {
+            } else if mode == SortableKeyboardMode::Standard && plain && (is_space || is_enter) && !tx.key_repeat() {
                 Some(SortableEvent::KeyboardLift {
                     item_id: iid.clone(),
                     item_label: ilabel.clone(),

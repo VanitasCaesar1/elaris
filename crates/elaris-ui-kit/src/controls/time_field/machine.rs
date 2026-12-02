@@ -143,10 +143,7 @@ pub(crate) enum EditEffect<Seg: Copy + Eq> {
 }
 
 /// Transitions `phase` on `event` and returns effects without performing side effects.
-pub(crate) fn step<Seg: Copy + Eq>(
-    phase: &mut EditPhase<Seg>,
-    event: EditEvent<Seg>,
-) -> Effects<EditEffect<Seg>> {
+pub(crate) fn step<Seg: Copy + Eq>(phase: &mut EditPhase<Seg>, event: EditEvent<Seg>) -> Effects<EditEffect<Seg>> {
     match event {
         EditEvent::SegmentFocused(seg) => {
             *phase = EditPhase::Focused { segment: seg };
@@ -179,21 +176,13 @@ pub(crate) fn step<Seg: Copy + Eq>(
             if can_continue {
                 *phase = EditPhase::Typing { segment, buffer: next_buf, digits: next_digits };
                 if next_buf >= min {
-                    Effects::one(EditEffect::ApplyDigit {
-                        segment,
-                        value: next_buf.clamp(min, max),
-                        advance: false,
-                    })
+                    Effects::one(EditEffect::ApplyDigit { segment, value: next_buf.clamp(min, max), advance: false })
                 } else {
                     Effects::none()
                 }
             } else {
                 *phase = EditPhase::Focused { segment };
-                let resolved = if next_buf == 0 && zero_to_max && min > 0 {
-                    max
-                } else {
-                    next_buf.clamp(min, max)
-                };
+                let resolved = if next_buf == 0 && zero_to_max && min > 0 { max } else { next_buf.clamp(min, max) };
                 Effects::one(EditEffect::ApplyDigit { segment, value: resolved, advance: true })
             }
         }
@@ -224,11 +213,7 @@ pub(crate) const fn date_segments(order: DateOrder) -> [DateSegment; 3] {
 }
 
 /// Ordered combined segments for a [`DateTimeField`](super::DateTimeField).
-pub(crate) fn date_time_segments(
-    order: DateOrder,
-    cycle: HourCycle,
-    show_seconds: bool,
-) -> Vec<DateTimeSegment> {
+pub(crate) fn date_time_segments(order: DateOrder, cycle: HourCycle, show_seconds: bool) -> Vec<DateTimeSegment> {
     let mut out = Vec::with_capacity(7);
     for d in date_segments(order) {
         out.push(DateTimeSegment::Date(d));
@@ -243,11 +228,7 @@ pub(crate) fn date_time_segments(
 pub(crate) fn neighbor<Seg: Copy + Eq>(segments: &[Seg], current: Seg, offset: isize) -> Option<Seg> {
     let idx = segments.iter().position(|&s| s == current)? as isize;
     let next = idx + offset;
-    if next < 0 || (next as usize) >= segments.len() {
-        None
-    } else {
-        Some(segments[next as usize])
-    }
+    if next < 0 || (next as usize) >= segments.len() { None } else { Some(segments[next as usize]) }
 }
 
 /// Steps an integer segment `cur` within `min..=max` by `delta` multiples of `step`.
@@ -262,11 +243,7 @@ pub(crate) fn step_segment(cur: i32, delta: i32, min: i32, max: i32, step: i32, 
     let span = max - min + 1;
     if step == 1 {
         let raw = cur + delta;
-        if wrap {
-            min + (raw - min).rem_euclid(span)
-        } else {
-            raw.clamp(min, max)
-        }
+        if wrap { min + (raw - min).rem_euclid(span) } else { raw.clamp(min, max) }
     } else {
         // Align stepping to multiples of `step` anchored at `min`.
         let offset = cur - min;
@@ -336,10 +313,14 @@ impl TimeSpec {
 
     pub(crate) fn clamp(&self, v: TimeValue) -> TimeValue {
         let mut out = v;
-        if let Some(lo) = self.min && out < lo {
+        if let Some(lo) = self.min
+            && out < lo
+        {
             out = lo;
         }
-        if let Some(hi) = self.max && out > hi {
+        if let Some(hi) = self.max
+            && out > hi
+        {
             out = hi;
         }
         out
@@ -381,10 +362,14 @@ impl DateTimeSpec {
 
     pub(crate) fn clamp(&self, v: DateTimeValue) -> DateTimeValue {
         let mut out = v;
-        if let Some(lo) = self.min && out < lo {
+        if let Some(lo) = self.min
+            && out < lo
+        {
             out = lo;
         }
-        if let Some(hi) = self.max && out > hi {
+        if let Some(hi) = self.max
+            && out > hi
+        {
             out = hi;
         }
         out

@@ -31,11 +31,7 @@ fn apply_single_subst_to_gid(sub: &SingleSubst<'_>, g: GlyphId16) -> Option<Opti
     }
 }
 
-fn apply_single_lookup_at(
-    lookup: &SubstitutionLookup<'_>,
-    state: &mut RunState,
-    pos: usize,
-) -> bool {
+fn apply_single_lookup_at(lookup: &SubstitutionLookup<'_>, state: &mut RunState, pos: usize) -> bool {
     let Ok(SubstitutionSubtables::Single(subs)) = lookup.subtables() else {
         return false;
     };
@@ -169,9 +165,10 @@ pub(super) fn verify_gsub(gsub: &gsub::Gsub<'_>, active_tags: &[Tag], state: &mu
                                 if end > state.len() || !state.has_digit_in(pos..end) {
                                     continue;
                                 }
-                                let matched = comps.iter().enumerate().all(|(k, c)| {
-                                    state.pos_glyphs[pos + 1 + k].contains(&c.get())
-                                });
+                                let matched = comps
+                                    .iter()
+                                    .enumerate()
+                                    .all(|(k, c)| state.pos_glyphs[pos + 1 + k].contains(&c.get()));
                                 if matched {
                                     return false;
                                 }
@@ -214,14 +211,16 @@ pub(super) fn verify_gsub(gsub: &gsub::Gsub<'_>, active_tags: &[Tag], state: &mu
                 for sub in subs.iter() {
                     let Ok(sub) = sub else { return false };
                     let Ok(cov) = sub.coverage() else { return false };
-                    let b_covs: Vec<CoverageTable<'_>> = match sub.backtrack_coverages().iter().collect::<Result<_, _>>() {
-                        Ok(v) => v,
-                        Err(_) => return false,
-                    };
-                    let l_covs: Vec<CoverageTable<'_>> = match sub.lookahead_coverages().iter().collect::<Result<_, _>>() {
-                        Ok(v) => v,
-                        Err(_) => return false,
-                    };
+                    let b_covs: Vec<CoverageTable<'_>> =
+                        match sub.backtrack_coverages().iter().collect::<Result<_, _>>() {
+                            Ok(v) => v,
+                            Err(_) => return false,
+                        };
+                    let l_covs: Vec<CoverageTable<'_>> =
+                        match sub.lookahead_coverages().iter().collect::<Result<_, _>>() {
+                            Ok(v) => v,
+                            Err(_) => return false,
+                        };
                     let subst_gids = sub.substitute_glyph_ids();
                     for pos in 0..state.len() {
                         if !state.pos_matches(pos, &cov) {
@@ -243,8 +242,10 @@ pub(super) fn verify_gsub(gsub: &gsub::Gsub<'_>, active_tags: &[Tag], state: &mu
                             if state.digit_slot[pos].is_some() {
                                 return false;
                             }
-                            let b_sym = b_covs.iter().enumerate().all(|(k, c)| state.digit_symmetric_match(pos - 1 - k, c));
-                            let l_sym = l_covs.iter().enumerate().all(|(k, c)| state.digit_symmetric_match(pos + 1 + k, c));
+                            let b_sym =
+                                b_covs.iter().enumerate().all(|(k, c)| state.digit_symmetric_match(pos - 1 - k, c));
+                            let l_sym =
+                                l_covs.iter().enumerate().all(|(k, c)| state.digit_symmetric_match(pos + 1 + k, c));
                             if !(b_sym && l_sym) {
                                 return false;
                             }

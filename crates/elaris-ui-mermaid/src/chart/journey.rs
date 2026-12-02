@@ -66,7 +66,12 @@ pub(crate) fn parse(body: &[SourceLine<'_>], max_items: usize) -> Result<Journey
                 actors.push(i);
             }
         }
-        j.tasks.push(Task { name: clean(name), score: score.clamp(1.0, 5.0), actors, section: j.sections.len().checked_sub(1) });
+        j.tasks.push(Task {
+            name: clean(name),
+            score: score.clamp(1.0, 5.0),
+            actors,
+            section: j.sections.len().checked_sub(1),
+        });
     }
     if j.tasks.is_empty() {
         return Err(skipped.into_no_items());
@@ -130,7 +135,12 @@ pub(crate) fn draw(j: &Journey, paint: &DiagramStyle) -> Option<Scene> {
         c.shape(rounded_rect(x, y, x + COL, y + box_h, 6.0), soft(paint, h), strong(paint, h), 1.0);
         c.label(m, [mid, y + box_h / 2.0 + 2.0], paint.font, paint.text, Align::Center);
         for (k, &a) in t.actors.iter().enumerate() {
-            c.shape(ellipse([x + 12.0 + k as f32 * (2.0 * DOT + 4.0), y], DOT, DOT), solid(paint, actor_hue(a)), paint.surface, 1.5);
+            c.shape(
+                ellipse([x + 12.0 + k as f32 * (2.0 * DOT + 4.0), y], DOT, DOT),
+                solid(paint, actor_hue(a)),
+                paint.surface,
+                1.5,
+            );
         }
         draw_face(&mut c, face, t.score, paint);
     }

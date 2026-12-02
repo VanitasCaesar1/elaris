@@ -13,9 +13,9 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use js_sys::{Array, ArrayBuffer, Object, Reflect, Uint8Array};
 use elaris_ui::Color;
 use elaris_ui::machine::Attempt;
+use js_sys::{Array, ArrayBuffer, Object, Reflect, Uint8Array};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Blob, BlobPropertyBag, ErrorEvent, MessageEvent, Url, Worker};
@@ -152,10 +152,8 @@ fn spawn(cell: &Rc<RefCell<WebSandbox>>, id: Attempt) -> bool {
     let wasm = match &st.wasm_bytes {
         Some(b) => b.clone(),
         None => {
-            let Ok(b) = miniz_oxide::inflate::decompress_to_vec_with_limit(
-                RATEX_WASM_DEFLATE,
-                MAX_WASM_INFLATE_BYTES,
-            ) else {
+            let Ok(b) = miniz_oxide::inflate::decompress_to_vec_with_limit(RATEX_WASM_DEFLATE, MAX_WASM_INFLATE_BYTES)
+            else {
                 return false;
             };
             st.wasm_bytes = Some(b.clone());

@@ -160,7 +160,11 @@ pub fn scrim<S: 'static>(key: impl Into<String>, close: impl Fn(&mut S) + 'stati
 pub fn scrim_tx<S: 'static>(key: impl Into<String>, close: impl Fn(&mut S, &mut Tx) + 'static) -> El {
     let close = Rc::new(close);
     let secondary = close.clone();
-    el().key(key).role("none").absolute(0.0, 0.0).w_full().h_full()
+    el().key(key)
+        .role("none")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
         .on_press_tx(move |s: &mut S, tx: &mut Tx| close(s, tx))
         .on_secondary_press(move |s: &mut S, _, tx: &mut Tx| secondary(s, tx))
 }
@@ -416,7 +420,9 @@ impl Popover {
         if !self.open {
             return trigger;
         }
-        let mut content = col().key(content_key(&self.key)).role("dialog")
+        let mut content = col()
+            .key(content_key(&self.key))
+            .role("dialog")
             .description(self.description.clone().unwrap_or_default())
             .focus_return(&anchor_key);
         let pm = k.popover_metrics();
@@ -447,7 +453,10 @@ impl Popover {
         }
         if let Some(d) = &self.description {
             content = content.child(
-                row().key("description").px(12.0).child(text(d.clone()).font(k.ty.text_small).color(c.std_text).wrap().shrink()),
+                row()
+                    .key("description")
+                    .px(12.0)
+                    .child(text(d.clone()).font(k.ty.text_small).color(c.std_text).wrap().shrink()),
             );
         }
         content = content.child(col().key("body").padding(self.padding).shrink().min_h(0.0).children(self.body));
@@ -529,9 +538,11 @@ impl TooltipStyle {
         };
         match appearance {
             TooltipAppearance::Compact => base,
-            TooltipAppearance::Large => {
-                TooltipStyle { padding: (12.0, 12.0), font: tabular(TextStyle { weight: 530.0, ..k.ty.ui_compact }), ..base }
-            }
+            TooltipAppearance::Large => TooltipStyle {
+                padding: (12.0, 12.0),
+                font: tabular(TextStyle { weight: 530.0, ..k.ty.ui_compact }),
+                ..base
+            },
             TooltipAppearance::Standard => TooltipStyle {
                 fill: c.surface_float,
                 border: Some((1.0, c.border_weak)),
@@ -730,10 +741,14 @@ impl Tooltip {
             return anchor_trigger(anchor_key, self.trigger);
         }
         // While it shows, the tooltip's text describes its trigger (ARIA `aria-describedby`).
-        let words: Vec<&str> = self.value.iter().filter_map(|c| match c {
-            Content::Text(s, _) => Some(s.as_str()),
-            Content::El(_) => None,
-        }).collect();
+        let words: Vec<&str> = self
+            .value
+            .iter()
+            .filter_map(|c| match c {
+                Content::Text(s, _) => Some(s.as_str()),
+                Content::El(_) => None,
+            })
+            .collect();
         let described = words.join(" ");
         let named = described.clone();
         let trigger = anchor_trigger(

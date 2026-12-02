@@ -5,7 +5,13 @@ use crate::*;
 /// box's top-left corner and its size in px. An icon is a square centred on the letters of the
 /// word after it; an image replacing its label fills its box on the baseline.
 #[doc(hidden)]
-pub fn bare_icons(layout: &Layout<Ink>, pills: &[PillChip], scale: f32, origin: [f32; 2], out: &mut Vec<(usize, [f32; 2], [f32; 2])>) {
+pub fn bare_icons(
+    layout: &Layout<Ink>,
+    pills: &[PillChip],
+    scale: f32,
+    origin: [f32; 2],
+    out: &mut Vec<(usize, [f32; 2], [f32; 2])>,
+) {
     if pills.iter().all(|p| p.bare.is_none()) {
         return;
     }
@@ -160,7 +166,9 @@ fn pill_chips_into(
                 if gr_x0 > gr_x1 {
                     continue;
                 }
-                let x1 = trail.filter(|t| (t.x - gr_x1).abs() < 1.0).map_or(gr_x1 + pad, |t| t.x + t.width - margin.min(t.width));
+                let x1 = trail
+                    .filter(|t| (t.x - gr_x1).abs() < 1.0)
+                    .map_or(gr_x1 + pad, |t| t.x + t.width - margin.min(t.width));
                 let x1 = if trail.is_none() { line_end } else { x1 };
                 let base = origin[1] + m.baseline;
                 let (top, bot) = ((base - asc - 1.0 * scale).round(), (base + desc + 1.0 * scale).round());
@@ -173,11 +181,7 @@ fn pill_chips_into(
             let lead_margin = margin.min(lead.width);
             let rtl_lead = gr_x0 <= gr_x1 && (lead.x - gr_x1).abs() < 1.0;
             let x0 = if gr_x0 <= gr_x1 {
-                if rtl_lead {
-                    gr_x0 - pad
-                } else {
-                    (gr_x0 - (lead.width - lead_margin)).max(lead.x + lead_margin)
-                }
+                if rtl_lead { gr_x0 - pad } else { (gr_x0 - (lead.width - lead_margin)).max(lead.x + lead_margin) }
             } else {
                 lead.x + lead_margin
             };

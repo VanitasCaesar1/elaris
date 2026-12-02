@@ -150,8 +150,8 @@ mod win32 {
     use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 
     use super::super::{
-        create_d3d11_device_for_luid, create_shared_fence, create_shared_render_target,
-        d3d12_device_luid, load_system_dll,
+        create_d3d11_device_for_luid, create_shared_fence, create_shared_render_target, d3d12_device_luid,
+        load_system_dll,
     };
 
     #[test]
@@ -181,8 +181,7 @@ mod win32 {
             }
         };
         let (device, _queue) =
-            pollster::block_on(pick.adapter.request_device(&wgpu::DeviceDescriptor::default()))
-                .expect("d3d12 device");
+            pollster::block_on(pick.adapter.request_device(&wgpu::DeviceDescriptor::default())).expect("d3d12 device");
         let (d3d12, luid) = d3d12_device_luid(&device).expect("d3d12 device and luid");
         let d3d11 = create_d3d11_device_for_luid(luid, false, false).expect("d3d11 device");
         assert_eq!(d3d11.luid.LowPart, luid.LowPart);
@@ -195,17 +194,9 @@ mod win32 {
             assert_eq!(fence.d3d11.GetCompletedValue(), 7);
         }
 
-        assert!(
-            create_shared_render_target(&d3d12, &d3d11.device1, (0, 64), DXGI_FORMAT_B8G8R8A8_UNORM)
-                .is_err()
-        );
-        let target = create_shared_render_target(
-            &d3d12,
-            &d3d11.device1,
-            (64, 48),
-            DXGI_FORMAT_B8G8R8A8_UNORM,
-        )
-        .expect("shared render target");
+        assert!(create_shared_render_target(&d3d12, &d3d11.device1, (0, 64), DXGI_FORMAT_B8G8R8A8_UNORM).is_err());
+        let target = create_shared_render_target(&d3d12, &d3d11.device1, (64, 48), DXGI_FORMAT_B8G8R8A8_UNORM)
+            .expect("shared render target");
         assert_eq!(target.size, (64, 48));
         let mut d11_desc = Default::default();
         // SAFETY: plain query on a live D3D11 texture opened from D3D12.

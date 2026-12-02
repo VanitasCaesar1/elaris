@@ -3,8 +3,8 @@
 
 use std::ops::Range;
 
-use parley::PositionedLayoutItem;
 use elaris_ui_core::tok::{Family, TextStyle};
+use parley::PositionedLayoutItem;
 use skrifa::{FontRef, MetadataProvider, string::StringId};
 
 use super::tests::{make_test_font, register_test_font};
@@ -16,11 +16,7 @@ const PLEX: &[u8] = include_bytes!("../../../../elaris-ui/assets/IBMPlexMono-Reg
 fn font_name_of(font: &parley::FontData) -> String {
     FontRef::from_index(font.data.as_ref(), font.index)
         .ok()
-        .and_then(|f| {
-            f.localized_strings(StringId::FAMILY_NAME)
-                .english_or_first()
-                .map(|v| v.to_string())
-        })
+        .and_then(|f| f.localized_strings(StringId::FAMILY_NAME).english_or_first().map(|v| v.to_string()))
         .unwrap_or_default()
 }
 
@@ -216,11 +212,8 @@ fn system_cjk_matching_sans_slot_stays_registered_for_mono_and_across_switches()
     );
     assert_eq!(all, vec![sys_id], "sans-only system CJK family must remain in cjk_families");
     for script in [b"Hani", b"Hira", b"Kana", b"Hang", b"Bopo"] {
-        let registered: Vec<FamilyId> = ts
-            .font_cx
-            .collection
-            .fallback_families(FallbackKey::new(Script::from_bytes(*script), None))
-            .collect();
+        let registered: Vec<FamilyId> =
+            ts.font_cx.collection.fallback_families(FallbackKey::new(Script::from_bytes(*script), None)).collect();
         assert_eq!(registered, vec![sys_id]);
     }
 

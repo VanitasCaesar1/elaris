@@ -6,7 +6,12 @@ use std::sync::mpsc;
 fn counter() -> (Waker, Arc<AtomicUsize>) {
     let wakes = Arc::new(AtomicUsize::new(0));
     let count = wakes.clone();
-    (Arc::new(move || { count.fetch_add(1, Ordering::SeqCst); }), wakes)
+    (
+        Arc::new(move || {
+            count.fetch_add(1, Ordering::SeqCst);
+        }),
+        wakes,
+    )
 }
 
 fn pool() -> Arc<Pool> {
@@ -27,13 +32,19 @@ fn eventually(what: &str, done: impl Fn() -> bool) {
 }
 
 /// Holds a request's work, once started, until the test opens the gate.
-struct Gate { open: mpsc::Sender<()>, started: Arc<AtomicUsize> }
+struct Gate {
+    open: mpsc::Sender<()>,
+    started: Arc<AtomicUsize>,
+}
 
 fn gate() -> (Gate, impl FnOnce() + Send + 'static) {
     let (open, wait) = mpsc::channel();
     let started = Arc::new(AtomicUsize::new(0));
     let flag = started.clone();
-    (Gate { open, started }, move || { flag.store(1, Ordering::SeqCst); wait.recv().ok(); })
+    (Gate { open, started }, move || {
+        flag.store(1, Ordering::SeqCst);
+        wait.recv().ok();
+    })
 }
 
 impl Gate {
@@ -61,7 +72,10 @@ fn start(slot: &mut Slot<u32>) -> Attempt {
 }
 
 fn settled(slot: &Slot<u32>) -> Option<Option<u32>> {
-    match &slot.request { Request::Settled(answer) => Some(*answer), _ => None }
+    match &slot.request {
+        Request::Settled(answer) => Some(*answer),
+        _ => None,
+    }
 }
 
 #[test]
@@ -124,7 +138,11 @@ fn the_newest_answer_wins_when_an_older_one_finishes_last() {
     let (open_a, wait_a) = gate();
     let a_done = Arc::new(AtomicUsize::new(0));
     let done = a_done.clone();
-    search.request("a", move |q| { wait_a(); done.fetch_add(1, Ordering::SeqCst); q.to_owned() });
+    search.request("a", move |q| {
+        wait_a();
+        done.fetch_add(1, Ordering::SeqCst);
+        q.to_owned()
+    });
     open_a.wait_started();
     search.request("ab", |q| q.to_owned());
     eventually("ab lands", || wakes.load(Ordering::SeqCst) == 1);
@@ -143,7 +161,10 @@ fn a_newer_request_drops_an_answer_not_yet_taken() {
     search.request("a", |q| q);
     eventually("a lands", || wakes.load(Ordering::SeqCst) == 1);
     let (open, wait) = gate();
-    search.request("ab", move |q| { wait(); q });
+    search.request("ab", move |q| {
+        wait();
+        q
+    });
     assert_eq!(search.take(), None, "a is no longer the newest ask");
     assert!(search.is_pending());
     open.open();
@@ -177,7 +198,10 @@ fn debounce_runs_only_the_last_request_of_a_burst_after_a_quiet_wait() {
     for q in ["a", "ab", "abc"] {
         let ran = ran.clone();
         last = start.elapsed();
-        search.request(q, move |q| { ran.lock().unwrap().push((q, start.elapsed())); q });
+        search.request(q, move |q| {
+            ran.lock().unwrap().push((q, start.elapsed()));
+            q
+        });
         std::thread::sleep(Duration::from_millis(10));
     }
     eventually("abc lands", || wakes.load(Ordering::SeqCst) == 1);
@@ -206,7 +230,11 @@ fn cancel_drops_pending_and_running_requests() {
     let (open, wait) = gate();
     let finished = Arc::new(AtomicUsize::new(0));
     let done = finished.clone();
-    search.request((), move |_| { wait(); done.fetch_add(1, Ordering::SeqCst); 1 });
+    search.request((), move |_| {
+        wait();
+        done.fetch_add(1, Ordering::SeqCst);
+        1
+    });
     open.wait_started();
     search.cancel();
     assert!(!search.is_pending());
@@ -215,7 +243,10 @@ fn cancel_drops_pending_and_running_requests() {
 
     let ran = Arc::new(AtomicUsize::new(0));
     let counted = ran.clone();
-    search.request((), move |_| { counted.fetch_add(1, Ordering::SeqCst); 2 });
+    search.request((), move |_| {
+        counted.fetch_add(1, Ordering::SeqCst);
+        2
+    });
     search.cancel();
     std::thread::sleep(Duration::from_millis(60));
     assert_eq!(ran.load(Ordering::SeqCst), 0, "a debounced request cancelled before it started never runs");
@@ -228,7 +259,11 @@ fn dropping_it_cancels_and_nothing_wakes_after() {
     let (open, wait) = gate();
     let finished = Arc::new(AtomicUsize::new(0));
     let done = finished.clone();
-    search.request((), move |_| { wait(); done.fetch_add(1, Ordering::SeqCst); 1 });
+    search.request((), move |_| {
+        wait();
+        done.fetch_add(1, Ordering::SeqCst);
+        1
+    });
     open.wait_started();
     let probe = search.land_probe();
     drop(search);
@@ -260,7 +295,9 @@ fn requests_reuse_a_few_threads_that_exit_when_idle() {
     for key in 0..200u64 {
         let list = &lists[key as usize % 3];
         list.request(key, move |k| {
-            if k % 50 == 0 { std::thread::sleep(Duration::from_millis(5)); }
+            if k % 50 == 0 {
+                std::thread::sleep(Duration::from_millis(5));
+            }
             k
         });
         assert!(pool.threads().0 <= 2);
@@ -278,7 +315,10 @@ fn set_waker_keeps_the_debounce_and_a_pending_request() {
     let search = Latest::<(usize, Duration)>::on(pool(), None).debounce(quiet);
     let (open, wait) = gate();
     let start = crate::time::now();
-    search.request(7, move |n| { wait(); (n, start.elapsed()) });
+    search.request(7, move |n| {
+        wait();
+        (n, start.elapsed())
+    });
     assert!(search.is_pending());
     search.set_waker(waker);
     assert!(search.is_pending(), "the pending request survives");
@@ -314,11 +354,17 @@ fn request_if_changed_ignores_an_unchanged_key() {
     let runs = Arc::new(AtomicUsize::new(0));
     for _ in 0..5 {
         let runs = runs.clone();
-        search.request_if_changed(&"ab".to_string(), move |q| { runs.fetch_add(1, Ordering::SeqCst); q });
+        search.request_if_changed(&"ab".to_string(), move |q| {
+            runs.fetch_add(1, Ordering::SeqCst);
+            q
+        });
     }
     eventually("it lands", || wakes.load(Ordering::SeqCst) == 1);
     let again = runs.clone();
-    search.request_if_changed(&"ab".to_string(), move |q| { again.fetch_add(1, Ordering::SeqCst); q });
+    search.request_if_changed(&"ab".to_string(), move |q| {
+        again.fetch_add(1, Ordering::SeqCst);
+        q
+    });
     std::thread::sleep(Duration::from_millis(30));
     assert_eq!(runs.load(Ordering::SeqCst), 1, "one run for one key, even after it landed");
     assert_eq!(wakes.load(Ordering::SeqCst), 1);
@@ -376,7 +422,10 @@ fn request_opt_none_lands_nothing_and_wakes_nothing() {
     let (search, wakes) = latest::<usize>();
     let ran = Arc::new(AtomicUsize::new(0));
     let flag = ran.clone();
-    search.request_opt(3, move |_| { flag.store(1, Ordering::SeqCst); None });
+    search.request_opt(3, move |_| {
+        flag.store(1, Ordering::SeqCst);
+        None
+    });
     eventually("the work ran", || ran.load(Ordering::SeqCst) == 1);
     eventually("it settles", || !search.is_pending());
     std::thread::sleep(Duration::from_millis(30));
@@ -392,7 +441,10 @@ fn request_opt_none_lands_nothing_and_wakes_nothing() {
 fn request_opt_none_still_supersedes_older_answers() {
     let (search, wakes) = latest::<usize>();
     let (open, wait) = gate();
-    search.request(1, move |n| { wait(); n });
+    search.request(1, move |n| {
+        wait();
+        n
+    });
     open.wait_started();
     search.request_opt(2, |_| None);
     eventually("it settles", || !search.is_pending());
@@ -442,21 +494,29 @@ struct PanicKey {
 }
 
 impl PanicKey {
-    fn new(pass: u32) -> Self { PanicKey { pass, deadly: false, panicked: Arc::new(AtomicBool::new(false)) } }
+    fn new(pass: u32) -> Self {
+        PanicKey { pass, deadly: false, panicked: Arc::new(AtomicBool::new(false)) }
+    }
 }
 
 impl Clone for PanicKey {
-    fn clone(&self) -> Self { PanicKey { pass: self.pass, deadly: true, panicked: self.panicked.clone() } }
+    fn clone(&self) -> Self {
+        PanicKey { pass: self.pass, deadly: true, panicked: self.panicked.clone() }
+    }
 }
 
 impl PartialEq for PanicKey {
-    fn eq(&self, other: &Self) -> bool { self.pass == other.pass }
+    fn eq(&self, other: &Self) -> bool {
+        self.pass == other.pass
+    }
 }
 
 impl Drop for PanicKey {
     fn drop(&mut self) {
         // Panics on the first deadly drop only, so unwinding never meets a second panicking drop.
-        if self.deadly && !self.panicked.swap(true, Ordering::SeqCst) { panic!("key drop"); }
+        if self.deadly && !self.panicked.swap(true, Ordering::SeqCst) {
+            panic!("key drop");
+        }
     }
 }
 
@@ -466,7 +526,10 @@ fn a_panicking_key_drop_leaves_the_slot_usable() {
     // Hold the first worker's key until after the replacement below has panicked: otherwise the
     // worker may drop it first and the main thread's drop sees the panic flag already set.
     let (open, held) = mpsc::channel::<()>();
-    search.request_if_changed(&PanicKey::new(1), move |_key| { held.recv().ok(); 1 });
+    search.request_if_changed(&PanicKey::new(1), move |_key| {
+        held.recv().ok();
+        1
+    });
     let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         // Replacing the stored key drops its clone, which panics.
         search.request_if_changed(&PanicKey::new(0), |_| 2);
@@ -490,10 +553,7 @@ fn superseded_answer_drops_outside_the_slot_lock() {
     }
     impl Drop for ProbeDrop {
         fn drop(&mut self) {
-            let unlocked = self
-                .inner
-                .upgrade()
-                .is_none_or(|inner| inner.slot.try_lock().is_ok());
+            let unlocked = self.inner.upgrade().is_none_or(|inner| inner.slot.try_lock().is_ok());
             self.dropped_tx.send(unlocked).ok();
         }
     }
@@ -516,9 +576,7 @@ fn superseded_answer_drops_outside_the_slot_lock() {
     eventually("newer lands", || wakes.load(Ordering::SeqCst) == 1);
 
     open_a.open();
-    let unlocked = a_rx
-        .recv_timeout(Duration::from_secs(2))
-        .expect("superseded answer must be dropped");
+    let unlocked = a_rx.recv_timeout(Duration::from_secs(2)).expect("superseded answer must be dropped");
     assert!(unlocked, "superseded answer dropped while self.slot lock was held");
 }
 

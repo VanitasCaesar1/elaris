@@ -332,7 +332,9 @@ pub(crate) fn outline(shape: NodeShape, c: [f32; 2], s: [f32; 2]) -> Vec<[f32; 2
     let (x0, y0, x1, y1) = bounds(c, s);
     let (h, cy) = (s[1], c[1]);
     match shape {
-        S::Rect | S::Subroutine | S::DividedRect | S::LinedRect | S::WindowPane | S::TaggedRect => rounded_rect(x0, y0, x1, y1, 3.0),
+        S::Rect | S::Subroutine | S::DividedRect | S::LinedRect | S::WindowPane | S::TaggedRect => {
+            rounded_rect(x0, y0, x1, y1, 3.0)
+        }
         S::Round => rounded_rect(x0, y0, x1, y1, 10.0),
         S::Stadium => rounded_rect(x0, y0, x1, y1, h / 2.0),
         S::Circle | S::DoubleCircle | S::SmallCircle | S::FilledCircle | S::FramedCircle | S::CrossedCircle => {
@@ -376,7 +378,9 @@ pub(crate) fn outline(shape: NodeShape, c: [f32; 2], s: [f32; 2]) -> Vec<[f32; 2
             .collect(),
         S::Card => vec![[x0 + 12.0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0 + 12.0]],
         S::Note => vec![[x0, y0], [x1 - 10.0, y0], [x1, y0 + 10.0], [x1, y1], [x0, y1]],
-        S::NotchedPentagon => vec![[x0 + 12.0, y0], [x1 - 12.0, y0], [x1, y0 + 12.0], [x1, y1], [x0, y1], [x0, y0 + 12.0]],
+        S::NotchedPentagon => {
+            vec![[x0 + 12.0, y0], [x1 - 12.0, y0], [x1, y0 + 12.0], [x1, y1], [x0, y1], [x0, y0 + 12.0]]
+        }
         S::SlopedRect => vec![[x0, y0 + 12.0], [x1, y0], [x1, y1], [x0, y1]],
         S::Delay => {
             let mut p = vec![[x0, y0]];
@@ -461,7 +465,12 @@ pub(crate) fn draw(
         S::Bolt => {
             let (g0, gy0, _, _) = glyph_box(ctr, size);
             let p = |x: f32, y: f32| [g0 + x * GLYPH, gy0 + y * GLYPH];
-            c.shape(vec![p(0.6, 0.0), p(0.15, 0.58), p(0.45, 0.58), p(0.35, 1.0), p(0.85, 0.4), p(0.55, 0.4), p(0.75, 0.0)], fill, border, 1.0);
+            c.shape(
+                vec![p(0.6, 0.0), p(0.15, 0.58), p(0.45, 0.58), p(0.35, 1.0), p(0.85, 0.4), p(0.55, 0.4), p(0.75, 0.0)],
+                fill,
+                border,
+                1.0,
+            );
             at[1] = gy0 + GLYPH + 6.0 + label.size[1] / 2.0;
         }
         S::Documents => {

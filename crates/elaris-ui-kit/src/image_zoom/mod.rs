@@ -83,26 +83,40 @@ impl Default for ImageZoom {
 }
 
 impl ImageZoom {
-    pub fn new() -> ImageZoom { ImageZoom::default() }
+    pub fn new() -> ImageZoom {
+        ImageZoom::default()
+    }
 
     /// The view as it shows now.
-    pub fn view(&self) -> ZoomView { self.glide.shown() }
+    pub fn view(&self) -> ZoomView {
+        self.glide.shown()
+    }
 
     /// The zoom as a percentage of the image's natural size, as the zoom bar shows it.
-    pub fn level(&self) -> u32 { (self.view().scale * self.fit_ratio.get().max(f32::EPSILON) * 100.0).round() as u32 }
+    pub fn level(&self) -> u32 {
+        (self.view().scale * self.fit_ratio.get().max(f32::EPSILON) * 100.0).round() as u32
+    }
 
     /// Whether the image shows above fit.
-    pub fn zoomed(&self) -> bool { self.view().scale > 1.0 }
+    pub fn zoomed(&self) -> bool {
+        self.view().scale > 1.0
+    }
 
     /// Zoomed in (or on its way there), the first Escape zooms back out instead of closing.
-    pub fn owns_escape(&self) -> bool { self.glide.goal().scale > 1.0 }
+    pub fn owns_escape(&self) -> bool {
+        self.glide.goal().scale > 1.0
+    }
 
     /// Whether a pan holds the pointer.
-    pub fn dragging(&self) -> bool { gesture::dragging(&self.state) }
+    pub fn dragging(&self) -> bool {
+        gesture::dragging(&self.state)
+    }
 
     /// Whether a glide runs: `poll` does nothing otherwise, so a caller that polls every frame
     /// can skip it (and the write it takes).
-    pub fn gliding(&self) -> bool { matches!(self.state, State::Gliding { .. }) }
+    pub fn gliding(&self) -> bool {
+        matches!(self.state, State::Gliding { .. })
+    }
 
     /// Steps a glide to the frame clock `now`. True while one runs (the view must run again);
     /// it asks `tx` for the next frame until it lands. The image lands each frame on its own
@@ -123,7 +137,9 @@ impl ImageZoom {
     }
 
     /// Back to fit at once, as a new image opens.
-    pub fn reset(&mut self) { *self = ImageZoom::default(); }
+    pub fn reset(&mut self) {
+        *self = ImageZoom::default();
+    }
 
     fn sync_pan(&self) -> ZoomView {
         let v = math::clamp_view(self.view(), &self.bounds.get());
@@ -132,13 +148,19 @@ impl ImageZoom {
     }
 
     /// ⌘ + and the + button: √2 times the destination, about the middle.
-    pub fn zoom_in(&mut self, tx: &mut Tx) { self.step_by(STEP, tx) }
+    pub fn zoom_in(&mut self, tx: &mut Tx) {
+        self.step_by(STEP, tx)
+    }
 
     /// ⌘ − and the − button.
-    pub fn zoom_out(&mut self, tx: &mut Tx) { self.step_by(1.0 / STEP, tx) }
+    pub fn zoom_out(&mut self, tx: &mut Tx) {
+        self.step_by(1.0 / STEP, tx)
+    }
 
     /// ⌘ 0, 0, the level button and a double-click on a zoomed image.
-    pub fn fit(&mut self, tx: &mut Tx) { self.ease(FIT_VIEW, tx) }
+    pub fn fit(&mut self, tx: &mut Tx) {
+        self.ease(FIT_VIEW, tx)
+    }
 
     fn step_by(&mut self, factor: f32, tx: &mut Tx) {
         let goal = self.glide.goal();
@@ -147,7 +169,9 @@ impl ImageZoom {
 
     /// A double-click at `at` (viewport-centre points): 100% about the pointer, or back to fit.
     fn detail(&mut self, at: [f32; 2], tx: &mut Tx) {
-        if self.glide.goal().scale > 1.0 { return self.fit(tx); }
+        if self.glide.goal().scale > 1.0 {
+            return self.fit(tx);
+        }
         let to = math::zoom_at(self.glide.goal(), math::detail_scale(self.fit_ratio.get()), at, &self.bounds.get());
         self.ease(to, tx);
     }
@@ -161,7 +185,9 @@ impl ImageZoom {
     }
 
     fn ease(&mut self, to: ZoomView, tx: &mut Tx) {
-        if self.reduced_motion.get() { return self.follow(to, tx); }
+        if self.reduced_motion.get() {
+            return self.follow(to, tx);
+        }
         self.glide.set(to);
         self.run(Event::GlideStart { now: tx.clock() }, tx);
     }
@@ -198,7 +224,13 @@ impl ImageZoom {
         let k = ((body[2] - 2.0 * PAD).max(1.0) / nw).min((body[3] - 2.0 * PAD).max(1.0) / nh).min(1.0);
         let fitted = [nw * k, nh * k];
         self.fit_ratio.set(k);
-        self.bounds.set(ZoomBounds { width: fitted[0], height: fitted[1], viewport_width: body[2], viewport_height: body[3], max_scale: math::max_scale(k) });
+        self.bounds.set(ZoomBounds {
+            width: fitted[0],
+            height: fitted[1],
+            viewport_width: body[2],
+            viewport_height: body[3],
+            max_scale: math::max_scale(k),
+        });
         (body, fitted)
     }
 
@@ -228,13 +260,28 @@ impl ImageZoom {
         let m = ev.mods;
         let bare = !m.cmd && !m.ctrl && !m.alt && !m.logo;
         match &ev.key {
-            Key::Escape if self.owns_escape() => { self.fit(tx); Some(false) }
+            Key::Escape if self.owns_escape() => {
+                self.fit(tx);
+                Some(false)
+            }
             Key::Escape => Some(true),
-            Key::Text(t) if bare && t == "0" => { self.fit(tx); Some(false) }
+            Key::Text(t) if bare && t == "0" => {
+                self.fit(tx);
+                Some(false)
+            }
             Key::Command(c) if !m.alt => match c {
-                '=' | '+' => { self.zoom_in(tx); Some(false) }
-                '-' | '_' => { self.zoom_out(tx); Some(false) }
-                '0' => { self.fit(tx); Some(false) }
+                '=' | '+' => {
+                    self.zoom_in(tx);
+                    Some(false)
+                }
+                '-' | '_' => {
+                    self.zoom_out(tx);
+                    Some(false)
+                }
+                '0' => {
+                    self.fit(tx);
+                    Some(false)
+                }
                 _ => None,
             },
             _ => None,
@@ -289,15 +336,23 @@ impl ImageZoom {
                     tx.live_only();
                 }
             }
-            Phase::Up if d.cancelled() => { self.run(Event::PointerCancel, tx); }
+            Phase::Up if d.cancelled() => {
+                self.run(Event::PointerCancel, tx);
+            }
             Phase::Up => {
                 self.run(Event::PointerUp, tx);
                 let on_backdrop = !on_body || !self.hits_image(at);
-                if self.run(Event::Click { on_backdrop }, tx) { return true; }
-                if on_body && d.clicks == 2 { self.detail(self.centred(at), tx); }
+                if self.run(Event::Click { on_backdrop }, tx) {
+                    return true;
+                }
+                if on_body && d.clicks == 2 {
+                    self.detail(self.centred(at), tx);
+                }
             }
         }
-        if matches!(self.state, State::Still(Gesture::Panning { .. })) { tx.instant(); }
+        if matches!(self.state, State::Still(Gesture::Panning { .. })) {
+            tx.instant();
+        }
         false
     }
 }
@@ -323,9 +378,14 @@ struct PreviewHandlers<S> {
 
 impl<S: 'static> PreviewBind for PreviewHandlers<S> {
     fn body(&self, e: El) -> El {
-        let (drag_lens, wheel_lens, magnify_lens, close) = (self.lens.clone(), self.lens.clone(), self.lens.clone(), self.close.clone());
+        let (drag_lens, wheel_lens, magnify_lens, close) =
+            (self.lens.clone(), self.lens.clone(), self.lens.clone(), self.close.clone());
         e.on_drag(move |s: &mut S, d: &mut Drag, tx: &mut Tx| {
-            if drag_lens(s).press(d, true, tx) && let Some(c) = &close { c(s, tx); }
+            if drag_lens(s).press(d, true, tx)
+                && let Some(c) = &close
+            {
+                c(s, tx);
+            }
         })
         .on_wheel(move |s: &mut S, ev, tx| wheel_lens(s).wheel(ev, tx))
         .on_magnify(move |s: &mut S, ev, tx| magnify_lens(s).magnify(ev, tx))
@@ -336,16 +396,31 @@ impl<S: 'static> PreviewBind for PreviewHandlers<S> {
         let (dismiss, close, key_close) = (self.close.clone(), self.close.clone(), self.close.clone());
         let first = self.key.clone();
         e.modal_tx(false, move |s: &mut S, tx: &mut Tx| {
-            if modal_lens(s).owns_escape() { modal_lens(s).fit(tx) } else if let Some(c) = &dismiss { c(s, tx) }
+            if modal_lens(s).owns_escape() {
+                modal_lens(s).fit(tx)
+            } else if let Some(c) = &dismiss {
+                c(s, tx)
+            }
         })
         .on_drag(move |s: &mut S, d: &mut Drag, tx: &mut Tx| {
-            if drag_lens(s).press(d, false, tx) && let Some(c) = &close { c(s, tx); }
+            if drag_lens(s).press(d, false, tx)
+                && let Some(c) = &close
+            {
+                c(s, tx);
+            }
         })
         .on_wheel(|_: &mut S, _, _: &mut Tx| true)
         .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
-            if first.as_ref().is_some_and(|f| f(s, ev, tx)) { return true; }
+            if first.as_ref().is_some_and(|f| f(s, ev, tx)) {
+                return true;
+            }
             match key_lens(s).key(ev, tx) {
-                Some(true) => { if let Some(c) = &key_close { c(s, tx); } true }
+                Some(true) => {
+                    if let Some(c) = &key_close {
+                        c(s, tx);
+                    }
+                    true
+                }
                 Some(false) => true,
                 None => false,
             }
@@ -369,7 +444,11 @@ impl<S: 'static> PreviewBind for PreviewHandlers<S> {
 
     fn close(&self, b: IconButton) -> IconButton {
         let close = self.close.clone();
-        b.on_press_tx(move |s: &mut S, tx: &mut Tx| if let Some(c) = &close { c(s, tx); })
+        b.on_press_tx(move |s: &mut S, tx: &mut Tx| {
+            if let Some(c) = &close {
+                c(s, tx);
+            }
+        })
     }
 }
 
@@ -403,8 +482,10 @@ impl PreviewCore {
         let bar = self.bar(zoom, k, bind);
         let scale = zoom.view().scale;
         // A glide's frames, a pinch and a pan move it to exactly where the view says.
-        let image = self.image.absolute(x, y).size(w, h).live_offset(&zoom.pan).radius(k.radius.md * scale).instant_changes();
-        let mut body_el = bind.body(el().key("image-preview-body").absolute(body[0], body[1]).size(body[2], body[3])).child(image);
+        let image =
+            self.image.absolute(x, y).size(w, h).live_offset(&zoom.pan).radius(k.radius.md * scale).instant_changes();
+        let mut body_el =
+            bind.body(el().key("image-preview-body").absolute(body[0], body[1]).size(body[2], body[3])).child(image);
         if zoom.zoomed() {
             // A zoomed image fades out across the padding instead of being cut at the edge; a
             // fitted one never reaches it.
@@ -423,35 +504,53 @@ impl PreviewCore {
     /// The zoom bar (`image-preview-controls`): −, the level (which fits it), +, a divider and
     /// close, on the first layer with the floating shadow.
     fn bar(&self, zoom: &ImageZoom, k: &Kit, bind: &dyn PreviewBind) -> El {
-        let [out, fit, into, close_label] = self.labels.clone().unwrap_or_else(|| [
-            elaris_ui::labels::label(elaris_ui::Label::ZoomOut),
-            elaris_ui::labels::label(elaris_ui::Label::ZoomToFit),
-            elaris_ui::labels::label(elaris_ui::Label::ZoomIn),
-            elaris_ui::labels::label(elaris_ui::Label::Close),
-        ]);
+        let [out, fit, into, close_label] = self.labels.clone().unwrap_or_else(|| {
+            [
+                elaris_ui::labels::label(elaris_ui::Label::ZoomOut),
+                elaris_ui::labels::label(elaris_ui::Label::ZoomToFit),
+                elaris_ui::labels::label(elaris_ui::Label::ZoomIn),
+                elaris_ui::labels::label(elaris_ui::Label::Close),
+            ]
+        });
         let level = (self.format)(zoom.level());
-        let mut bar = row().key("image-preview-controls").gap(2.0).padding(2.0).center_y().radius(8.0).fill(k.c.layer_01);
-        if let Some(t) = self.controls { bar = bar.transition(t); }
+        let mut bar =
+            row().key("image-preview-controls").gap(2.0).padding(2.0).center_y().radius(8.0).fill(k.c.layer_01);
+        if let Some(t) = self.controls {
+            bar = bar.transition(t);
+        }
         bar = crate::shadows(k, bar, &k.elevation.floating);
         let glyphs = self.icons.unwrap_or_else(|| default_icons(k));
         let tnum = k.ty.ui.features("'tnum' 1");
         #[allow(deprecated)]
-        let level = bind.fit(
-            Button::new(fit.clone())
-                .variant(crate::ButtonVariant::GhostMuted)
-                .size(crate::ButtonSize::Small)
-                .help(fit)
-                .label_with(move |_, ink| text(level).font(tnum).color(ink)),
+        let level = bind
+            .fit(
+                Button::new(fit.clone())
+                    .variant(crate::ButtonVariant::GhostMuted)
+                    .size(crate::ButtonSize::Small)
+                    .help(fit)
+                    .label_with(move |_, ink| text(level).font(tnum).color(ink)),
+            )
+            .build(k)
+            .key("image-preview-zoom-level")
+            // Three tabular digits, so the bar holds still as the level passes 100%.
+            .min_w(58.0);
+        bar.child(
+            bind.zoom_out(IconButton::new(glyphs[0]).variant(IconButtonVariant::Ghost).label(out))
+                .build(k)
+                .key("image-preview-zoom-out"),
         )
-        .build(k)
-        .key("image-preview-zoom-level")
-        // Three tabular digits, so the bar holds still as the level passes 100%.
-        .min_w(58.0);
-        bar.child(bind.zoom_out(IconButton::new(glyphs[0]).variant(IconButtonVariant::Ghost).label(out)).build(k).key("image-preview-zoom-out"))
-            .child(level)
-            .child(bind.zoom_in(IconButton::new(glyphs[1]).variant(IconButtonVariant::Ghost).label(into)).build(k).key("image-preview-zoom-in"))
-            .child(el().key("image-preview-divider").size(1.0, 16.0).mx(2.0).fill(k.c.border_base))
-            .child(bind.close(IconButton::new(k.glyph.close).variant(IconButtonVariant::Ghost).label(close_label)).build(k).key(CLOSE_KEY))
+        .child(level)
+        .child(
+            bind.zoom_in(IconButton::new(glyphs[1]).variant(IconButtonVariant::Ghost).label(into))
+                .build(k)
+                .key("image-preview-zoom-in"),
+        )
+        .child(el().key("image-preview-divider").size(1.0, 16.0).mx(2.0).fill(k.c.border_base))
+        .child(
+            bind.close(IconButton::new(k.glyph.close).variant(IconButtonVariant::Ghost).label(close_label))
+                .build(k)
+                .key(CLOSE_KEY),
+        )
     }
 }
 
@@ -470,8 +569,15 @@ pub struct Preview<S> {
 impl<S: 'static> Preview<S> {
     /// `image` (the app's element drawing the picture, with its key and shared-element id) is
     /// placed and sized here; `natural` is its size in pixels.
-    pub fn new(lens: impl for<'a> Fn(&'a mut S) -> &'a mut ImageZoom + 'static, natural: [f32; 2], image: El) -> Preview<S> {
-        Preview { core: PreviewCore::new(natural, image), handlers: PreviewHandlers { lens: Rc::new(lens), close: None, key: None } }
+    pub fn new(
+        lens: impl for<'a> Fn(&'a mut S) -> &'a mut ImageZoom + 'static,
+        natural: [f32; 2],
+        image: El,
+    ) -> Preview<S> {
+        Preview {
+            core: PreviewCore::new(natural, image),
+            handlers: PreviewHandlers { lens: Rc::new(lens), close: None, key: None },
+        }
     }
 
     /// How the zoom bar comes and goes (as the image flies, or with the scrim).
@@ -500,7 +606,13 @@ impl<S: 'static> Preview<S> {
     }
 
     /// Accessible names: zoom out, zoom to fit (also the level's tooltip), zoom in and close.
-    pub fn labels(mut self, zoom_out: impl Into<String>, fit: impl Into<String>, zoom_in: impl Into<String>, close: impl Into<String>) -> Self {
+    pub fn labels(
+        mut self,
+        zoom_out: impl Into<String>,
+        fit: impl Into<String>,
+        zoom_in: impl Into<String>,
+        close: impl Into<String>,
+    ) -> Self {
         self.core.labels = Some([zoom_out.into(), fit.into(), zoom_in.into(), close.into()]);
         self
     }

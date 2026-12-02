@@ -8,7 +8,11 @@ impl Dir {
         Dir(dir)
     }
 }
-impl Drop for Dir { fn drop(&mut self) { std::fs::remove_dir_all(&self.0).ok(); } }
+impl Drop for Dir {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).ok();
+    }
+}
 
 #[test]
 fn values_round_trip_through_the_file() {
@@ -88,7 +92,10 @@ fn concurrent_writers_do_not_clobber_temp_files() {
 #[test]
 fn the_config_directory_follows_the_platform_and_the_override() {
     let env = |pairs: &'static [(&str, &str)]| move |k: &str| pairs.iter().find(|p| p.0 == k).map(|p| p.1.into());
-    assert_eq!(config_dir(env(&[("RUNE_PREFS_DIR", "/scratch"), ("HOME", "/home/x")])), Some(PathBuf::from("/scratch")));
+    assert_eq!(
+        config_dir(env(&[("RUNE_PREFS_DIR", "/scratch"), ("HOME", "/home/x")])),
+        Some(PathBuf::from("/scratch"))
+    );
     assert_eq!(config_dir(env(&[])), None);
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     assert_eq!(config_dir(env(&[("HOME", "/h")])), Some(PathBuf::from("/h/Library/Application Support")));
@@ -102,7 +109,10 @@ fn the_config_directory_follows_the_platform_and_the_override() {
         assert_eq!(config_dir(env(&[("XDG_CONFIG_HOME", "/xdg")])), Some(PathBuf::from("/xdg")));
         assert_eq!(config_dir(env(&[("XDG_CONFIG_HOME", "rel")])), None);
         assert_eq!(config_dir(env(&[("XDG_CONFIG_HOME", "")])), None);
-        assert_eq!(config_dir(env(&[("RUNE_DIRS_ROOT", "/root"), ("XDG_CONFIG_HOME", "/xdg")])), Some(PathBuf::from("/root/config")));
+        assert_eq!(
+            config_dir(env(&[("RUNE_DIRS_ROOT", "/root"), ("XDG_CONFIG_HOME", "/xdg")])),
+            Some(PathBuf::from("/root/config"))
+        );
     }
 }
 
@@ -126,23 +136,35 @@ struct MemStore {
 }
 
 impl MemStore {
-    fn raw(&self, key: &str) -> Option<String> { self.entries.lock().unwrap().get(key).cloned() }
-    fn put(&self, key: &str, value: &str) { self.entries.lock().unwrap().insert(key.into(), value.into()); }
-    fn open(&self, app_id: &str) -> Prefs { Prefs::in_store(Box::new(self.clone()), app_id) }
+    fn raw(&self, key: &str) -> Option<String> {
+        self.entries.lock().unwrap().get(key).cloned()
+    }
+    fn put(&self, key: &str, value: &str) {
+        self.entries.lock().unwrap().insert(key.into(), value.into());
+    }
+    fn open(&self, app_id: &str) -> Prefs {
+        Prefs::in_store(Box::new(self.clone()), app_id)
+    }
 }
 
 impl StringStore for MemStore {
     fn get(&self, key: &str) -> Result<Option<String>, String> {
-        if self.refuse_reads { return Err("SecurityError".into()); }
+        if self.refuse_reads {
+            return Err("SecurityError".into());
+        }
         Ok(self.raw(key))
     }
     fn set(&self, key: &str, value: &str) -> Result<(), String> {
-        if self.refuse_writes { return Err("QuotaExceededError".into()); }
+        if self.refuse_writes {
+            return Err("QuotaExceededError".into());
+        }
         self.put(key, value);
         Ok(())
     }
     fn remove(&self, key: &str) -> Result<(), String> {
-        if self.refuse_writes { return Err("QuotaExceededError".into()); }
+        if self.refuse_writes {
+            return Err("QuotaExceededError".into());
+        }
         self.entries.lock().unwrap().remove(key);
         Ok(())
     }

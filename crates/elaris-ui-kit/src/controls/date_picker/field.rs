@@ -252,10 +252,7 @@ impl DateField {
     );
 
     /// Binds this field to its [`DateFieldState`] in the application state.
-    pub fn on_edit<S: 'static>(
-        mut self,
-        f: impl for<'a> Fn(&'a mut S) -> &'a mut DateFieldState + 'static,
-    ) -> Self {
+    pub fn on_edit<S: 'static>(mut self, f: impl for<'a> Fn(&'a mut S) -> &'a mut DateFieldState + 'static) -> Self {
         self.lens = Some(erase_lens::<S, DateFieldState>(f));
         self.bind = Some(typed::<S>());
         self
@@ -434,23 +431,13 @@ impl DateField {
             box_el = w.bind_container(box_el, self.on_focus_change);
         }
 
-        let field_el = field_shell(
-            k,
-            box_el,
-            self.plain,
-            self.visual_state,
-            show_invalid,
-            self.state.is_focused(),
-        );
+        let field_el = field_shell(k, box_el, self.plain, self.visual_state, show_invalid, self.state.is_focused());
 
         if !self.show_picker {
             return field_el;
         }
 
-        let popover_label = self
-            .label
-            .filter(|l| !l.trim().is_empty())
-            .unwrap_or_else(|| "Choose date".to_owned());
+        let popover_label = self.label.filter(|l| !l.trim().is_empty()).unwrap_or_else(|| "Choose date".to_owned());
         let mut popover = Popover::new(&popover_key)
             .trigger(field_el)
             .label(popover_label.clone())

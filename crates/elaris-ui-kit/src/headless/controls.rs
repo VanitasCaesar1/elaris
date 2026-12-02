@@ -284,12 +284,7 @@ impl Switch {
     /// Returns `content` decorated with `role="switch"` and `aria-checked`.
     pub fn build(self) -> El {
         let enabled = !self.disabled;
-        let mut e = self
-            .content
-            .role("switch")
-            .checked(self.checked)
-            .focusable(enabled)
-            .disabled(self.disabled);
+        let mut e = self.content.role("switch").checked(self.checked).focusable(enabled).disabled(self.disabled);
         if enabled {
             e = e.press_on_return();
         }

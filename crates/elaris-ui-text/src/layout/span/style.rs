@@ -179,12 +179,7 @@ impl SpanStyle {
     /// Returns a clone of this override with its byte range replaced by `start..end`.
     #[doc(hidden)]
     pub fn with_range(&self, start: u32, end: u32) -> Self {
-        Self {
-            start,
-            end,
-            family: self.family.clone(),
-            features: self.features.clone(),
-        }
+        Self { start, end, family: self.family.clone(), features: self.features.clone() }
     }
 }
 
@@ -246,9 +241,7 @@ pub(crate) fn flatten_span_styles(styles: &[SpanStyle]) -> Vec<SpanStyle> {
     if styles.is_empty() {
         return Vec::new();
     }
-    if styles.iter().all(SpanStyle::has_effect)
-        && styles.windows(2).all(|w| w[0].end <= w[1].start)
-    {
+    if styles.iter().all(SpanStyle::has_effect) && styles.windows(2).all(|w| w[0].end <= w[1].start) {
         return styles.to_vec();
     }
     let mut bounds = Vec::with_capacity(styles.len() * 2);

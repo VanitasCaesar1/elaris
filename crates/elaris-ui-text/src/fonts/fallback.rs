@@ -63,7 +63,8 @@ impl ScriptFonts {
 }
 
 const HEBREW: &[(u32, u32)] = &[(0x0590, 0x05FF), (0xFB1D, 0xFB4F)];
-const ARABIC: &[(u32, u32)] = &[(0x0600, 0x06FF), (0x0750, 0x077F), (0x0870, 0x08FF), (0xFB50, 0xFDFF), (0xFE70, 0xFEFF)];
+const ARABIC: &[(u32, u32)] =
+    &[(0x0600, 0x06FF), (0x0750, 0x077F), (0x0870, 0x08FF), (0xFB50, 0xFDFF), (0xFE70, 0xFEFF)];
 const DEVANAGARI: &[(u32, u32)] = &[(0x0900, 0x097F), (0xA8E0, 0xA8FF)];
 const BENGALI: &[(u32, u32)] = &[(0x0980, 0x09FF)];
 const THAI: &[(u32, u32)] = &[(0x0E00, 0x0E7F)];
@@ -121,7 +122,9 @@ pub fn is_pictographic(ch: char) -> bool {
 /// sequence, unless `U+FE0E` asks for text.
 pub(crate) fn is_emoji(g: &str) -> bool {
     use icu_properties::{CodePointSetData, props::EmojiPresentation};
-    if g.contains('\u{FE0E}') { return false; }
+    if g.contains('\u{FE0E}') {
+        return false;
+    }
     g.chars().any(|c| matches!(c as u32, 0xFE0F | 0x20E3 | 0x1F3FB..=0x1F3FF | 0x1F1E6..=0x1F1FF | 0xE0020..=0xE007F))
         || g.chars().next().is_some_and(|c| CodePointSetData::new::<EmojiPresentation>().contains(c))
 }
@@ -150,4 +153,3 @@ pub(crate) fn routes(text: &str) -> Vec<(Range<usize>, Route)> {
     }
     out
 }
-

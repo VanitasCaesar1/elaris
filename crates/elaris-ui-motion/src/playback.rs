@@ -101,13 +101,8 @@ const fn norm_speed(speed: f32) -> f32 {
 impl AnimPlayback {
     /// Default automatic playback: indefinite clips run lockstep on the runtime clock, finite
     /// clips run once from mount time, and reduced motion holds `t = 0`.
-    pub const AUTO: Self = Self {
-        mode: PlaybackMode::Auto,
-        speed: 1.0,
-        loop_mode: None,
-        restart_token: 0,
-        reduced_motion_snap: false,
-    };
+    pub const AUTO: Self =
+        Self { mode: PlaybackMode::Auto, speed: 1.0, loop_mode: None, restart_token: 0, reduced_motion_snap: false };
 
     /// Play forward at `1.0x` speed using the clip's natural loop behavior (`Loop` for
     /// indefinite clips, `Once` for finite clips).
@@ -158,7 +153,13 @@ impl AnimPlayback {
     /// Play in reverse at the current speed magnitude (or `-1.0` if speed was `0.0`).
     #[inline]
     pub const fn reverse(mut self) -> Self {
-        let mag = if self.speed == 0.0 { 1.0 } else if self.speed < 0.0 { -self.speed } else { self.speed };
+        let mag = if self.speed == 0.0 {
+            1.0
+        } else if self.speed < 0.0 {
+            -self.speed
+        } else {
+            self.speed
+        };
         self.speed = -mag;
         if matches!(self.mode, PlaybackMode::Auto) {
             self.mode = PlaybackMode::Play;
@@ -430,12 +431,7 @@ impl PlaybackClock {
                 self.last_restart = playback.restart_token;
                 self.last_playback = playback;
                 self.initialized = true;
-                return PlaybackSample {
-                    sample_t,
-                    advancing: false,
-                    velocity: 0.0,
-                    hold_end: p >= 1.0 && dur > 0.0,
-                };
+                return PlaybackSample { sample_t, advancing: false, velocity: 0.0, hold_end: p >= 1.0 && dur > 0.0 };
             }
             PlaybackMode::Seconds(s) => {
                 let sample_t = s as f64;
@@ -586,7 +582,12 @@ impl PlaybackClock {
                                 PlaybackSample { sample_t: dur, advancing: false, velocity: 0.0, hold_end: true }
                             } else {
                                 self.clip_t = next.max(0.0);
-                                PlaybackSample { sample_t: self.clip_t, advancing: true, velocity: speed, hold_end: false }
+                                PlaybackSample {
+                                    sample_t: self.clip_t,
+                                    advancing: true,
+                                    velocity: speed,
+                                    hold_end: false,
+                                }
                             }
                         } else if next <= 0.0 {
                             self.clip_t = 0.0;
@@ -607,12 +608,7 @@ impl PlaybackClock {
                         let hold_start_end = dt == 0.0 && (raw - dur).abs() <= 1e-9 && speed < 0.0;
                         let wrapped = if hold_start_end { dur } else { raw.rem_euclid(dur) };
                         self.clip_t = wrapped;
-                        PlaybackSample {
-                            sample_t: wrapped,
-                            advancing: true,
-                            velocity: speed,
-                            hold_end: hold_start_end,
-                        }
+                        PlaybackSample { sample_t: wrapped, advancing: true, velocity: speed, hold_end: hold_start_end }
                     }
                     AnimLoop::PingPong => {
                         let period = 2.0 * dur;
@@ -633,12 +629,7 @@ impl PlaybackClock {
                         };
                         self.clip_t = sample_t;
                         self.ping_reverse_leg = rev_leg;
-                        PlaybackSample {
-                            sample_t,
-                            advancing: true,
-                            velocity,
-                            hold_end: (sample_t - dur).abs() <= 1e-9,
-                        }
+                        PlaybackSample { sample_t, advancing: true, velocity, hold_end: (sample_t - dur).abs() <= 1e-9 }
                     }
                 }
             }

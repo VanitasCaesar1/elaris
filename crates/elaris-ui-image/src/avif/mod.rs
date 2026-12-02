@@ -78,7 +78,11 @@ pub(super) fn rgba(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), ImageError> {
 /// Validates decoded dimensions and checked RGBA8 byte size against [`ImageLimits`] before
 /// allocating a conversion buffer.
 #[cfg_attr(not(any(test, all(feature = "avif", not(target_arch = "wasm32")))), allow(dead_code))]
-pub(super) fn checked_rgba_bytes_with(w: usize, h: usize, limits: ImageLimits) -> Result<(u32, u32, usize), ImageError> {
+pub(super) fn checked_rgba_bytes_with(
+    w: usize,
+    h: usize,
+    limits: ImageLimits,
+) -> Result<(u32, u32, usize), ImageError> {
     checked_rgba_bytes_raw(w, h, limits.max_side(), limits.max_pixels(), limits.max_alloc())
 }
 
@@ -90,9 +94,14 @@ pub(super) fn checked_rgba_bytes_raw(
     max_pixels: u64,
     max_alloc: u64,
 ) -> Result<(u32, u32, usize), ImageError> {
-    let (Ok(w32), Ok(h32)) = (u32::try_from(w), u32::try_from(h)) else { return Err(limits::too_large()); };
-    if w32 == 0 || h32 == 0 || w32 > max_dim || h32 > max_dim { return Err(limits::too_large()); }
-    let pixels = u64::from(w32).checked_mul(u64::from(h32)).filter(|&n| n <= max_pixels).ok_or_else(limits::too_large)?;
+    let (Ok(w32), Ok(h32)) = (u32::try_from(w), u32::try_from(h)) else {
+        return Err(limits::too_large());
+    };
+    if w32 == 0 || h32 == 0 || w32 > max_dim || h32 > max_dim {
+        return Err(limits::too_large());
+    }
+    let pixels =
+        u64::from(w32).checked_mul(u64::from(h32)).filter(|&n| n <= max_pixels).ok_or_else(limits::too_large)?;
     let bytes = pixels
         .checked_mul(4)
         .filter(|&n| n <= max_alloc)

@@ -169,11 +169,7 @@ impl Renderer {
             .iter()
             .filter(|&&(a, b, st)| {
                 matches!(st, Style::Code)
-                    && !inl
-                        .links
-                        .partition_point(|l| l.0 <= a)
-                        .checked_sub(1)
-                        .is_some_and(|i| b <= inl.links[i].1)
+                    && !inl.links.partition_point(|l| l.0 <= a).checked_sub(1).is_some_and(|i| b <= inl.links[i].1)
             })
             .filter_map(|&(a, b, _)| f(inl.text[a..b].trim()).map(|url| (a, b, url)))
             .collect();
@@ -201,12 +197,8 @@ impl Renderer {
         if self.code_link.is_none() {
             return Vec::new();
         }
-        let mut ranges: Vec<(usize, usize)> = inl
-            .spans
-            .iter()
-            .filter(|s| matches!(s.2, Style::Code))
-            .map(|&(a, b, _)| (a, b))
-            .collect();
+        let mut ranges: Vec<(usize, usize)> =
+            inl.spans.iter().filter(|s| matches!(s.2, Style::Code)).map(|&(a, b, _)| (a, b)).collect();
         ranges.sort_unstable();
         ranges
     }
@@ -223,13 +215,7 @@ impl Renderer {
         (code_ranges.binary_search(&(a, b)).is_ok() && find_link_url(links, a, b).is_some()).then_some(*color)
     }
 
-    pub(super) fn link_span_in(
-        &self,
-        a: usize,
-        b: usize,
-        inl: &Inline,
-        code_ranges: &[(usize, usize)],
-    ) -> Span {
+    pub(super) fn link_span_in(&self, a: usize, b: usize, inl: &Inline, code_ranges: &[(usize, usize)]) -> Span {
         if let Some(color) = self.code_link_color_in(a, b, code_ranges, &inl.links) {
             return Span { color: Some(color), ..Span::new(a, b) };
         }
@@ -269,10 +255,21 @@ impl Renderer {
             Some(c) => LinkPaint::new().underline(c.alpha(0.4)),
             None => hover(url),
         };
-        let e = inl.links.iter().fold(e, |e, (a, b, url)| e.link(Link::new(*a..*b, url.clone()).hover(hover_at(*a, *b, url)).help(help(url))));
+        let e = inl.links.iter().fold(e, |e, (a, b, url)| {
+            e.link(Link::new(*a..*b, url.clone()).hover(hover_at(*a, *b, url)).help(help(url)))
+        });
         let e = if self.link_menu { e } else { e.link_menu(false) };
-        let e = match &self.on_link { Some((f, _)) => f(e), None => e };
-        let e = match &self.on_link_secondary { Some((f, _)) => f(e), None => e };
-        match &self.on_link_hover { Some((f, _)) => f(e), None => e }
+        let e = match &self.on_link {
+            Some((f, _)) => f(e),
+            None => e,
+        };
+        let e = match &self.on_link_secondary {
+            Some((f, _)) => f(e),
+            None => e,
+        };
+        match &self.on_link_hover {
+            Some((f, _)) => f(e),
+            None => e,
+        }
     }
 }

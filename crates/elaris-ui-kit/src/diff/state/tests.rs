@@ -233,7 +233,10 @@ fn row_from_follows_the_views_line_height() {
 fn render_diff(state: DiffState) -> elaris_ui::Runtime<DiffState> {
     fn view(s: &DiffState, _: &mut elaris_ui::Cx<DiffState>) -> elaris_ui::El {
         let k = crate::Kit::neutral(true);
-        elaris_ui::col().w_full().h_full().child(crate::diff::DiffView::new(|s: &DiffState| s, |s: &mut DiffState| s).build(s, &k))
+        elaris_ui::col()
+            .w_full()
+            .h_full()
+            .child(crate::diff::DiffView::new(|s: &DiffState| s, |s: &mut DiffState| s).build(s, &k))
     }
     let mut rt = elaris_ui::Runtime::new(state, view, (640.0, 480.0), elaris_ui::Env::new(true, 1.0));
     rt.on_key = Some(|s, ev, tx| {
@@ -349,12 +352,7 @@ fn hostile_overlapping_out_of_order_zero_length_and_mismatched_hunks_never_panic
             "+new_2\n",
         ),
         // Zero-length hunks alone (no rows under file header) and at large offsets.
-        concat!(
-            "diff --git a/zero.rs b/zero.rs\n",
-            "--- a/zero.rs\n",
-            "+++ b/zero.rs\n",
-            "@@ -0,0 +0,0 @@\n",
-        ),
+        concat!("diff --git a/zero.rs b/zero.rs\n", "--- a/zero.rs\n", "+++ b/zero.rs\n", "@@ -0,0 +0,0 @@\n",),
         concat!(
             "diff --git a/zero_mid.rs b/zero_mid.rs\n",
             "--- a/zero_mid.rs\n",
@@ -415,7 +413,8 @@ fn hostile_overlapping_out_of_order_zero_length_and_mismatched_hunks_never_panic
 
     // Hunk past EOF on an expandable file (with whole texts): expanding stays bounded to the real file length.
     let mut past = FileDiff::from_texts("short.rs", "let a = 1;\nlet b = 2;\n", "let a = 1;\nlet b = 2;\n");
-    let mut extra = crate::diff::parse("--- a/short.rs\n+++ b/short.rs\n@@ -4294967295,2 +4294967295,2 @@\n-old\n+new\n");
+    let mut extra =
+        crate::diff::parse("--- a/short.rs\n+++ b/short.rs\n@@ -4294967295,2 +4294967295,2 @@\n-old\n+new\n");
     past.hunks.extend(extra.pop().unwrap().hunks);
     let mut st = DiffState::new(vec![past]);
     assert_eq!(st.hidden(0, 0), Some(2));

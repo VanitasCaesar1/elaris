@@ -231,11 +231,7 @@ impl Kit {
     }
     pub(crate) fn popup_backdrop(&self) -> PopupBackdrop {
         let b = self.metrics.popup_backdrop.unwrap_or(PopupBackdrop::NONE);
-        PopupBackdrop {
-            sigma: non_neg(b.sigma),
-            fill_alpha: unit_alpha(b.fill_alpha),
-            fill: b.fill,
-        }
+        PopupBackdrop { sigma: non_neg(b.sigma), fill_alpha: unit_alpha(b.fill_alpha), fill: b.fill }
     }
     /// Applies the resolved backdrop blur and surface fill to a transient overlay surface
     /// element, combining [`Metrics::popup_backdrop`] with any per-instance overrides.
@@ -249,11 +245,7 @@ impl Kit {
         let b = self.popup_backdrop();
         let sigma = override_sigma.map(non_neg).unwrap_or(b.sigma);
         let fill = override_fill.or(b.fill).unwrap_or_else(|| {
-            if b.fill_alpha >= 1.0 {
-                base_fill
-            } else {
-                self.alpha(base_fill, base_fill.a * b.fill_alpha)
-            }
+            if b.fill_alpha >= 1.0 { base_fill } else { self.alpha(base_fill, base_fill.a * b.fill_alpha) }
         });
         if sigma > 0.0 {
             e = e.backdrop_blur(sigma);

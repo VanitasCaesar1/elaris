@@ -139,20 +139,31 @@ impl Smoothing {
     }
 
     /// Each `Ink`'s luminance bucket, as [`Self::set_inks`] last chose them.
-    pub(crate) fn inks(&self) -> &[u8] { &self.inks }
+    pub(crate) fn inks(&self) -> &[u8] {
+        &self.inks
+    }
 
     /// The dilation radius of a glyph in `ink` at `ppem` device px (0 without the dilation
     /// stage). The radius, not the bucket, keys the atlas: buckets that reach the cap share
     /// masks.
     pub(crate) fn radius(&self, ink: u32, ppem: f32) -> f64 {
-        if !self.pipeline.dilate { return 0.0; }
+        if !self.pipeline.dilate {
+            return 0.0;
+        }
         let bucket = self.inks.get(ink as usize).or(self.inks.first()).copied().unwrap_or(0);
         radius_for_bucket(ppem as f64, bucket)
     }
 
     /// The y autohint `mask` applies to an upright glyph of face `key` at `ppem` dilated by
     /// `radius`, for a glyph drawn from its outline instead.
-    pub(crate) fn hint(&mut self, font: &FontRef<'_>, key: (u64, u32, u64), coords: &[i16], ppem: f64, radius: f64) -> Option<hint::HintTransform> {
+    pub(crate) fn hint(
+        &mut self,
+        font: &FontRef<'_>,
+        key: (u64, u32, u64),
+        coords: &[i16],
+        ppem: f64,
+        radius: f64,
+    ) -> Option<hint::HintTransform> {
         if !self.pipeline.hint || !hint::eligible(ppem) {
             return None;
         }
@@ -178,7 +189,9 @@ impl Smoothing {
     pub(crate) fn mask(&mut self, job: &Job<'_>) -> Option<(Vec<u8>, Placement)> {
         let pipeline = self.pipeline;
         let path = design_outline(job.font, job.coords, job.glyph, job.ppem as f64)?;
-        let path = if job.skew == 0 { path } else {
+        let path = if job.skew == 0 {
+            path
+        } else {
             let t = (job.skew as f64).to_radians().tan();
             path.into_iter().map(|c| c.map(|p| [p[1].mul_add(t, p[0]), p[1]])).collect()
         };
@@ -191,7 +204,8 @@ impl Smoothing {
         } else {
             None
         };
-        let mut path = prepare_outline(&path, pipeline, job.ppem as f64, job.radius, [job.phase_x as f64, 0.0], metrics);
+        let mut path =
+            prepare_outline(&path, pipeline, job.ppem as f64, job.radius, [job.phase_x as f64, 0.0], metrics);
         if job.shift_y != 0.0 {
             let dy = -job.shift_y as f64;
             path = path.into_iter().map(|c| c.map(|v| [v[0], v[1] + dy])).collect();
@@ -206,12 +220,20 @@ struct DesignPen {
 }
 
 impl DesignPen {
-    fn p(&self, x: f32, y: f32) -> Point { [x as f64 * self.scale, y as f64 * self.scale] }
+    fn p(&self, x: f32, y: f32) -> Point {
+        [x as f64 * self.scale, y as f64 * self.scale]
+    }
 }
 
 impl OutlinePen for DesignPen {
-    fn move_to(&mut self, x: f32, y: f32) { let a = self.p(x, y); self.path.push(Cmd::Move(a)); }
-    fn line_to(&mut self, x: f32, y: f32) { let a = self.p(x, y); self.path.push(Cmd::Line(a)); }
+    fn move_to(&mut self, x: f32, y: f32) {
+        let a = self.p(x, y);
+        self.path.push(Cmd::Move(a));
+    }
+    fn line_to(&mut self, x: f32, y: f32) {
+        let a = self.p(x, y);
+        self.path.push(Cmd::Line(a));
+    }
     fn quad_to(&mut self, cx0: f32, cy0: f32, x: f32, y: f32) {
         let (a, b) = (self.p(cx0, cy0), self.p(x, y));
         self.path.push(Cmd::Quad(a, b));
@@ -220,7 +242,9 @@ impl OutlinePen for DesignPen {
         let (a, b, c) = (self.p(c0x, c0y), self.p(c1x, c1y), self.p(x, y));
         self.path.push(Cmd::Cubic(a, b, c));
     }
-    fn close(&mut self) { self.path.push(Cmd::Close); }
+    fn close(&mut self) {
+        self.path.push(Cmd::Close);
+    }
 }
 
 /// `glyph`'s unhinted outline at `ppem`, extracted at units-per-em and scaled in f64: f32
@@ -237,10 +261,20 @@ pub(crate) fn design_outline(font: &FontRef<'_>, coords: &[i16], glyph: u16, ppe
 /// Steps 2–5 of the recipe, each stage as `pipeline` selects: fractional origin first, then
 /// dilation by `radius`, the autohinter (with the same radius, 0 undilated) when `metrics` is
 /// given and the vertical phase is zero, and CoreGraphics' flattening into lines.
-pub(crate) fn prepare_outline(path: &[Cmd], pipeline: ApplePipeline, ppem: f64, radius: f64, phase: Point, metrics: Option<HintMetrics>) -> Path {
+pub(crate) fn prepare_outline(
+    path: &[Cmd],
+    pipeline: ApplePipeline,
+    ppem: f64,
+    radius: f64,
+    phase: Point,
+    metrics: Option<HintMetrics>,
+) -> Path {
     let moved: Path = path.iter().map(|c| c.map(|v| [v[0] + phase[0], v[1] + phase[1]])).collect();
     let (mut out, radius) = if pipeline.dilate { (dilate(&moved, radius, radius), radius) } else { (moved, 0.0) };
-    if pipeline.hint && phase[1] == 0.0 && let Some(t) = metrics.and_then(|m| autohint(m, ppem, radius)) {
+    if pipeline.hint
+        && phase[1] == 0.0
+        && let Some(t) = metrics.and_then(|m| autohint(m, ppem, radius))
+    {
         out = out.into_iter().map(|c| c.map(|v| [v[0], t.apply(v[1])])).collect();
     }
     if pipeline.flatten { flatten(&out) } else { out }
@@ -249,13 +283,16 @@ pub(crate) fn prepare_outline(path: &[Cmd], pipeline: ApplePipeline, ppem: f64, 
 /// Zeno coverage of a prepared (y-up) outline, flattened by zeno if it still has curves.
 pub(crate) fn mask(path: &[Cmd]) -> (Vec<u8>, Placement) {
     let p = |v: Point| zeno::Point::new(v[0] as f32, v[1] as f32);
-    let cmds: Vec<Command> = path.iter().map(|c| match *c {
-        Cmd::Move(a) => Command::MoveTo(p(a)),
-        Cmd::Line(a) => Command::LineTo(p(a)),
-        Cmd::Quad(a, b) => Command::QuadTo(p(a), p(b)),
-        Cmd::Cubic(a, b, c) => Command::CurveTo(p(a), p(b), p(c)),
-        Cmd::Close => Command::Close,
-    }).collect();
+    let cmds: Vec<Command> = path
+        .iter()
+        .map(|c| match *c {
+            Cmd::Move(a) => Command::MoveTo(p(a)),
+            Cmd::Line(a) => Command::LineTo(p(a)),
+            Cmd::Quad(a, b) => Command::QuadTo(p(a), p(b)),
+            Cmd::Cubic(a, b, c) => Command::CurveTo(p(a), p(b), p(c)),
+            Cmd::Close => Command::Close,
+        })
+        .collect();
     // `inspect` sizes the mask first: zeno's `render` alone places a y-up mask's top at its
     // lowest point.
     Mask::new(&cmds[..]).format(Format::Alpha).origin(Origin::BottomLeft).inspect(|_, _, _| {}).render()
@@ -443,7 +480,15 @@ struct Dilator {
 impl Dilator {
     /// One translated piece from `cur` to `to`, joined to the previous one by a line.
     fn emit(&mut self, to: Point, controls: Option<(Point, Point)>) {
-        let sign = |v: f32| if v > 0.0 { 1.0 } else if v < 0.0 { -1.0 } else { 0.0 };
+        let sign = |v: f32| {
+            if v > 0.0 {
+                1.0
+            } else if v < 0.0 {
+                -1.0
+            } else {
+                0.0
+            }
+        };
         let delta = [(to[0] - self.cur[0]) as f32, (to[1] - self.cur[1]) as f32];
         let (sx, sy, dy) = (sign(delta[1]) * self.dx, -sign(delta[0]) * self.dy, self.dy);
         let start = [((self.cur[0] as f32 + sx) + 0.0) as f64, ((self.cur[1] as f32 + sy) + dy) as f64];

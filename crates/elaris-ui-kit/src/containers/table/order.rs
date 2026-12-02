@@ -179,8 +179,9 @@ impl TableState {
                     .visible_columns(columns)
                     .iter()
                     .map(|c| {
-                        self.laid_out_width(&c.id)
-                            .unwrap_or_else(|| super::window::resolved_min_width(c, c.resolved_width(self.column_width(&c.id))))
+                        self.laid_out_width(&c.id).unwrap_or_else(|| {
+                            super::window::resolved_min_width(c, c.resolved_width(self.column_width(&c.id)))
+                        })
                     })
                     .collect();
                 if from >= widths.len() {

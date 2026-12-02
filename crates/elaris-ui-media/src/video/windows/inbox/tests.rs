@@ -2,7 +2,13 @@ use super::*;
 use crate::native_surface::{ColorInfo, Format};
 
 fn picture(generation: u32, pts: f64) -> Decoded {
-    let bytes = ByteFrame { width: 2, height: 2, format: Format::Nv12Video, color: ColorInfo::default(), planes: [vec![0; 4], vec![0; 2]] };
+    let bytes = ByteFrame {
+        width: 2,
+        height: 2,
+        format: Format::Nv12Video,
+        color: ColorInfo::default(),
+        planes: [vec![0; 4], vec![0; 2]],
+    };
     Decoded { generation, pts, picture: Pic::Cpu(bytes) }
 }
 
@@ -141,7 +147,10 @@ fn the_inbox_is_unlocked_while_the_source_seeks_and_only_the_newest_seek_stays()
             Ok::<(), String>(())
         })
         .unwrap();
-    assert_eq!(landed, vec![SeekAsk { to: 9.0, generation: 2, exact: false }, SeekAsk { to: 12.0, generation: 3, exact: true }]);
+    assert_eq!(
+        landed,
+        vec![SeekAsk { to: 9.0, generation: 2, exact: false }, SeekAsk { to: 12.0, generation: 3, exact: true }]
+    );
     assert!(after.seek.is_none());
     assert_eq!(unread(&after), vec![4.0, 4.1]);
 }

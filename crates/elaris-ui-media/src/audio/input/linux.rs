@@ -45,8 +45,7 @@ type PaSimpleNew = unsafe extern "C" fn(
     attr: *const PaBufferAttr,
     error: *mut c_int,
 ) -> *mut c_void;
-type PaSimpleRead =
-    unsafe extern "C" fn(s: *mut c_void, data: *mut c_void, bytes: usize, error: *mut c_int) -> c_int;
+type PaSimpleRead = unsafe extern "C" fn(s: *mut c_void, data: *mut c_void, bytes: usize, error: *mut c_int) -> c_int;
 type PaSimpleFree = unsafe extern "C" fn(s: *mut c_void);
 type PaStrerror = unsafe extern "C" fn(error: c_int) -> *const c_char;
 
@@ -61,7 +60,8 @@ struct PulseCaptureApi {
 type SndDeviceNameHint = unsafe extern "C" fn(card: c_int, iface: *const c_char, hints: *mut *mut *mut c_void) -> c_int;
 type SndDeviceNameFreeHint = unsafe extern "C" fn(hints: *mut *mut c_void) -> c_int;
 type SndDeviceNameGetHint = unsafe extern "C" fn(hint: *const c_void, id: *const c_char) -> *mut c_char;
-type SndPcmOpen = unsafe extern "C" fn(pcmp: *mut *mut c_void, name: *const c_char, stream: c_int, mode: c_int) -> c_int;
+type SndPcmOpen =
+    unsafe extern "C" fn(pcmp: *mut *mut c_void, name: *const c_char, stream: c_int, mode: c_int) -> c_int;
 type SndPcmClose = unsafe extern "C" fn(pcm: *mut c_void) -> c_int;
 type SndPcmSetParams = unsafe extern "C" fn(
     pcm: *mut c_void,
@@ -211,7 +211,9 @@ impl Drop for LinuxCapture {
             }
             Self::Alsa { api, handle, .. } => {
                 // SAFETY: `handle` came from `snd_pcm_open` and is closed once here.
-                unsafe { let _ = (api.close)(handle); }
+                unsafe {
+                    let _ = (api.close)(handle);
+                }
             }
         }
     }
@@ -223,11 +225,7 @@ fn open_pulse(device_id: Option<&str>, sample_rate: u32, channels: u16) -> Resul
     let stream = sanitize_c_string("Audio Input", "Audio Input");
     let dev_cstr = device_id.map(|id| sanitize_c_string(id, "default"));
     let dev_ptr = dev_cstr.as_ref().map_or(std::ptr::null(), |c| c.as_ptr());
-    let ss = PaSampleSpec {
-        format: PA_SAMPLE_FLOAT32LE,
-        rate: sample_rate,
-        channels: channels as u8,
-    };
+    let ss = PaSampleSpec { format: PA_SAMPLE_FLOAT32LE, rate: sample_rate, channels: channels as u8 };
     let frag_frames = (sample_rate / 50).clamp(128, 2_048);
     let frag_bytes = frag_frames * u32::from(channels) * 4;
     let attr = PaBufferAttr {
@@ -289,7 +287,9 @@ fn open_alsa(device_id: Option<&str>, sample_rate: u32, channels: u16) -> Result
     };
     if rc < 0 {
         // SAFETY: `handle` was opened above and is closed once on parameter setup failure.
-        unsafe { let _ = (api.close)(handle); }
+        unsafe {
+            let _ = (api.close)(handle);
+        }
         return Err(alsa_err(api, rc));
     }
     Ok(LinuxCapture::Alsa { api, handle, channels, sample_rate })
@@ -317,9 +317,7 @@ pub(super) fn open_stream(
         Err(pulse_err) => match open_alsa(device_id, sample_rate, channels) {
             Ok(c) => c,
             Err(alsa_err) => {
-                return Err(AudioInputError::OpenFailed(format!(
-                    "PulseAudio: {pulse_err}; ALSA: {alsa_err}"
-                )));
+                return Err(AudioInputError::OpenFailed(format!("PulseAudio: {pulse_err}; ALSA: {alsa_err}")));
             }
         },
     };

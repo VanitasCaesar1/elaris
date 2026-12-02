@@ -178,11 +178,7 @@ fn is_command_chord_matches_platform_alt_and_altgr_conventions() {
     ];
     for (ev, want) in cases {
         for (idx, platform) in PLATFORMS.into_iter().enumerate() {
-            assert_eq!(
-                ev.is_command_chord_on(platform),
-                want[idx],
-                "{ev:?} on {platform:?}"
-            );
+            assert_eq!(ev.is_command_chord_on(platform), want[idx], "{ev:?} on {platform:?}");
         }
         assert_eq!(ev.is_command_chord(), ev.is_command_chord_on(KeyPlatform::current()), "{ev:?}");
     }
@@ -208,16 +204,15 @@ fn edit_command_recognizes_shift_insert_paste_off_macos_only() {
         // Existing Key::Command chords keep their rules on every platform.
         (KeyEvent { key: Key::Command('v'), mods: Mods::default() }, [Some('v'), Some('v'), Some('v')]),
         (KeyEvent { key: Key::Command('v'), mods: Mods { shift: true, ..Mods::default() } }, [None, None, None]),
-        (KeyEvent { key: Key::Command('z'), mods: Mods { shift: true, ..Mods::default() } }, [Some('z'), Some('z'), Some('z')]),
+        (
+            KeyEvent { key: Key::Command('z'), mods: Mods { shift: true, ..Mods::default() } },
+            [Some('z'), Some('z'), Some('z')],
+        ),
         (KeyEvent { key: Key::Command('v'), mods: Mods { alt: true, ..Mods::default() } }, [None, None, None]),
     ];
     for (ev, want) in cases {
         for (idx, platform) in PLATFORMS.into_iter().enumerate() {
-            assert_eq!(
-                ev.edit_command_on(platform),
-                want[idx],
-                "{ev:?} on {platform:?}"
-            );
+            assert_eq!(ev.edit_command_on(platform), want[idx], "{ev:?} on {platform:?}");
         }
         assert_eq!(ev.edit_command(), ev.edit_command_on(KeyPlatform::current()), "{ev:?}");
     }

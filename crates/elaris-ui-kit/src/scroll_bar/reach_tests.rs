@@ -43,7 +43,9 @@ const ALPHABET: [Ev; 6] = [
 fn walk(len: usize, mut each: impl FnMut(&[Ev])) {
     fn go(seq: &mut Vec<Ev>, len: usize, each: &mut dyn FnMut(&[Ev])) {
         each(seq);
-        if seq.len() == len { return; }
+        if seq.len() == len {
+            return;
+        }
         for ev in ALPHABET {
             seq.push(ev);
             go(seq, len, each);
@@ -64,7 +66,9 @@ fn a_scroll_bar_s_reach_steps_as_dev_s_near_and_over_cells_did_on_every_sequence
         let (mut reach, mut dev) = (Reach::default(), Dev::default());
         for (i, ev) in seq.iter().enumerate() {
             let (widen, dev_widen) = match *ev {
-                Ev::Point { near, on_thumb } => (step(&mut reach, ReachEvent::Pointed { near, on_thumb }), dev.point(near, on_thumb)),
+                Ev::Point { near, on_thumb } => {
+                    (step(&mut reach, ReachEvent::Pointed { near, on_thumb }), dev.point(near, on_thumb))
+                }
                 Ev::Leave => (step(&mut reach, ReachEvent::Left), dev.area_hover(false)),
                 // Entering the area leaves the reach to the pointer's next move.
                 Ev::Enter => (elaris_ui::machine::Effects::none(), dev.area_hover(true)),
@@ -81,8 +85,14 @@ fn a_scroll_bar_s_reach_steps_as_dev_s_near_and_over_cells_did_on_every_sequence
 #[test]
 fn the_thumb_away_from_the_edge_is_not_on_it() {
     let mut reach = Reach::Thumb;
-    assert_eq!(step(&mut reach, ReachEvent::Pointed { near: false, on_thumb: true }).into_iter().collect::<Vec<_>>(), [ReachEffect::Widen]);
+    assert_eq!(
+        step(&mut reach, ReachEvent::Pointed { near: false, on_thumb: true }).into_iter().collect::<Vec<_>>(),
+        [ReachEffect::Widen]
+    );
     assert_eq!(reach, Reach::Away);
-    assert!(step(&mut reach, ReachEvent::Pointed { near: true, on_thumb: false }).is_empty(), "the edge alone doesn't widen");
+    assert!(
+        step(&mut reach, ReachEvent::Pointed { near: true, on_thumb: false }).is_empty(),
+        "the edge alone doesn't widen"
+    );
     assert_eq!(reach, Reach::Edge);
 }

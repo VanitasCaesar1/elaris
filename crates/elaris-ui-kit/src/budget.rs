@@ -118,7 +118,6 @@ impl<K: Hash + Eq, V> Budget<K, V> {
         self.map.retain(|_, s| kept(s) || s.used > last);
         self.bytes = bytes;
     }
-
 }
 
 #[cfg(test)]
@@ -127,7 +126,12 @@ mod tests {
 
     #[test]
     fn what_the_last_two_commits_used_outlives_the_budget() {
-        let mut rt = elaris_ui::Runtime::new((), |_: &(), _: &mut elaris_ui::Cx<()>| elaris_ui::el(), (10.0, 10.0), elaris_ui::Env::default());
+        let mut rt = elaris_ui::Runtime::new(
+            (),
+            |_: &(), _: &mut elaris_ui::Cx<()>| elaris_ui::el(),
+            (10.0, 10.0),
+            elaris_ui::Env::default(),
+        );
         let mut commit = || {
             rt.invalidate();
             rt.frame(0.01);

@@ -46,10 +46,8 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         )
         .build(&k);
 
-    let pop_trigger = Button::new("Details")
-        .on_press(|s: &mut State| s.popover_open = true)
-        .build(&k)
-        .key("popover-trigger");
+    let pop_trigger =
+        Button::new("Details").on_press(|s: &mut State| s.popover_open = true).build(&k).key("popover-trigger");
     let pop = Popover::new("details")
         .title("Details")
         .trigger(pop_trigger)
@@ -61,12 +59,24 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         .child(text("Popover body"))
         .build(&k, &mut layer);
 
-    let body = col().w_full().h_full().gap(8.0)
+    let body = col()
+        .w_full()
+        .h_full()
+        .gap(8.0)
         .child(titlebar)
         .child(Button::new("Save").on_press(|s: &mut State| s.btn_presses += 1).build(&k).key("kit-btn"))
-        .child(IconButton::new(k.glyph.close).label("Dismiss").on_press(|s: &mut State| s.icon_presses += 1).build(&k).key("kit-icon"))
         .child(
-            el().key("non-focusable").role("button").label("Click only").size(80.0, 24.0)
+            IconButton::new(k.glyph.close)
+                .label("Dismiss")
+                .on_press(|s: &mut State| s.icon_presses += 1)
+                .build(&k)
+                .key("kit-icon"),
+        )
+        .child(
+            el().key("non-focusable")
+                .role("button")
+                .label("Click only")
+                .size(80.0, 24.0)
                 .on_press(|s: &mut State| s.non_focusable_presses += 1),
         )
         .child(pop);
@@ -122,7 +132,9 @@ fn cx_press_on_return_activates_kit_buttons_dialog_and_popover_close() {
 
     // Default off: Dialog internal close IconButton ignores Return, closes on Space.
     rt.update(|s, _| s.dialog_open = true);
-    for _ in 0..5 { rt.frame(0.016); }
+    for _ in 0..5 {
+        rt.frame(0.016);
+    }
     rt.update(|_, tx| tx.focus("close", true));
     rt.frame(0.016);
     assert_eq!(focused_key(&rt).as_deref(), Some("close"));
@@ -136,7 +148,9 @@ fn cx_press_on_return_activates_kit_buttons_dialog_and_popover_close() {
 
     // Enable window-wide Cx::press_on_return() without Cx::web_focus().
     rt.update(|s, _| s.window_return = true);
-    for _ in 0..5 { rt.frame(0.016); }
+    for _ in 0..5 {
+        rt.frame(0.016);
+    }
 
     // Kit Button, IconButton, and WindowTitlebar caption buttons activate on Return.
     rt.update(|_, tx| tx.focus("kit-btn", true));
@@ -163,7 +177,9 @@ fn cx_press_on_return_activates_kit_buttons_dialog_and_popover_close() {
 
     // Dialog internal close IconButton activates on Return and preempts dialog's default_button.
     rt.update(|s, _| s.dialog_open = true);
-    for _ in 0..5 { rt.frame(0.016); }
+    for _ in 0..5 {
+        rt.frame(0.016);
+    }
     rt.update(|_, tx| tx.focus("dialog-note", true));
     rt.frame(0.016);
     send_key(&mut rt, Key::Enter);
@@ -179,17 +195,29 @@ fn cx_press_on_return_activates_kit_buttons_dialog_and_popover_close() {
     assert_eq!(rt.state.dialog_defaults, 2, "focused close button preempted dialog default_button");
 
     // Disabled Dialog close button remains unfocusable and does not close on Return.
-    rt.update(|s, _| { s.dialog_open = true; s.dialog_close_disabled = true; });
-    for _ in 0..5 { rt.frame(0.016); }
+    rt.update(|s, _| {
+        s.dialog_open = true;
+        s.dialog_close_disabled = true;
+    });
+    for _ in 0..5 {
+        rt.frame(0.016);
+    }
     rt.update(|_, tx| tx.focus("close", true));
     rt.frame(0.016);
     assert_ne!(focused_key(&rt).as_deref(), Some("close"));
-    rt.update(|s, _| { s.dialog_open = false; s.dialog_close_disabled = false; });
-    for _ in 0..5 { rt.frame(0.016); }
+    rt.update(|s, _| {
+        s.dialog_open = false;
+        s.dialog_close_disabled = false;
+    });
+    for _ in 0..5 {
+        rt.frame(0.016);
+    }
 
     // Popover internal close IconButton activates on Return and restores focus to trigger.
     rt.update(|s, _| s.popover_open = true);
-    for _ in 0..5 { rt.frame(0.016); }
+    for _ in 0..5 {
+        rt.frame(0.016);
+    }
     rt.update(|_, tx| tx.focus("close", true));
     rt.frame(0.016);
     assert_eq!(focused_key(&rt).as_deref(), Some("close"));

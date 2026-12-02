@@ -49,7 +49,9 @@ impl TextSystem {
                 }
             }
         }
-        for c in self.color_glyphs.values_mut() { c.used = false; }
+        for c in self.color_glyphs.values_mut() {
+            c.used = false;
+        }
         self.color_icons.begin_frame();
         self.animated_icons.begin_frame();
         wake
@@ -60,5 +62,4 @@ impl TextSystem {
         let l = self.layout_rich(text, &[], style, scale, None);
         (crate::text_width(l.full_width()) / scale, layout_height(&l, style, scale) / scale)
     }
-
 }

@@ -4,21 +4,34 @@ use super::*;
 
 impl<'a> TextFlow<'a> {
     pub fn width(self) -> f32 {
-        match self { TextFlow::Single(l) => l.width(), TextFlow::Paragraphs(p) => p.width }
+        match self {
+            TextFlow::Single(l) => l.width(),
+            TextFlow::Paragraphs(p) => p.width,
+        }
     }
 
     pub fn full_width(self) -> f32 {
-        match self { TextFlow::Single(l) => l.full_width(), TextFlow::Paragraphs(p) => p.full_width }
+        match self {
+            TextFlow::Single(l) => l.full_width(),
+            TextFlow::Paragraphs(p) => p.full_width,
+        }
     }
 
     pub fn height(self) -> f32 {
-        match self { TextFlow::Single(l) => l.height(), TextFlow::Paragraphs(p) => p.height }
+        match self {
+            TextFlow::Single(l) => l.height(),
+            TextFlow::Paragraphs(p) => p.height,
+        }
     }
 
     /// The direction its lines run in, for where an unwrapped line starts: a by-paragraph
     /// field wraps, so each paragraph aligns itself.
-    #[doc(hidden)] pub fn flow(self) -> Flow {
-        match self { TextFlow::Single(l) => Flow::of_layout(l), TextFlow::Paragraphs(p) => p.paragraphs.first().map_or(Flow::Ltr, |q| q.flow) }
+    #[doc(hidden)]
+    pub fn flow(self) -> Flow {
+        match self {
+            TextFlow::Single(l) => Flow::of_layout(l),
+            TextFlow::Paragraphs(p) => p.paragraphs.first().map_or(Flow::Ltr, |q| q.flow),
+        }
     }
 
     /// [`stream_height_lag`](crate::stream_height_lag) of it.
@@ -35,7 +48,8 @@ impl<'a> TextFlow<'a> {
     }
 
     /// [`spec_height`](crate::spec_height) of it.
-    #[doc(hidden)] pub fn spec_height(self, style: TextStyle, scale: f32, exact: bool) -> f32 {
+    #[doc(hidden)]
+    pub fn spec_height(self, style: TextStyle, scale: f32, exact: bool) -> f32 {
         match self {
             TextFlow::Single(l) => crate::spec_height(l, style, scale, exact),
             TextFlow::Paragraphs(p) => {
@@ -46,25 +60,35 @@ impl<'a> TextFlow<'a> {
     }
 
     /// Its pieces that meet device rows `top..bottom`, top to bottom.
-    #[doc(hidden)] pub fn pieces_in(self, top: f32, bottom: f32) -> Pieces<'a> {
+    #[doc(hidden)]
+    pub fn pieces_in(self, top: f32, bottom: f32) -> Pieces<'a> {
         match self {
-            TextFlow::Single(l) => Pieces { whole: Some(Piece::whole(l)), paragraphs: [].iter().enumerate(), disjoint_spans: false, bottom },
+            TextFlow::Single(l) => Pieces {
+                whole: Some(Piece::whole(l)),
+                paragraphs: [].iter().enumerate(),
+                disjoint_spans: false,
+                bottom,
+            },
             TextFlow::Paragraphs(p) => {
                 let from = p.paragraphs.partition_point(|q| q.y + q.height < top);
                 let mut paragraphs = p.paragraphs.iter().enumerate();
-                if from > 0 { paragraphs.nth(from - 1); }
+                if from > 0 {
+                    paragraphs.nth(from - 1);
+                }
                 Pieces { whole: None, paragraphs, disjoint_spans: p.disjoint_spans, bottom }
             }
         }
     }
 
-    #[doc(hidden)] pub fn pieces(self) -> Pieces<'a> {
+    #[doc(hidden)]
+    pub fn pieces(self) -> Pieces<'a> {
         self.pieces_in(f32::NEG_INFINITY, f32::INFINITY)
     }
 
     /// The piece holding content byte `at`: a paragraph owns the bytes from its start to its end,
     /// the caret after its last word included.
-    #[doc(hidden)] pub fn piece_at(self, at: usize) -> Piece<'a> {
+    #[doc(hidden)]
+    pub fn piece_at(self, at: usize) -> Piece<'a> {
         match self {
             TextFlow::Single(l) => Piece::whole(l),
             TextFlow::Paragraphs(p) => {
@@ -104,7 +128,9 @@ impl<'a> TextFlow<'a> {
             0.0
         };
         match (p.flow, self) {
-            (Flow::Rtl, TextFlow::Paragraphs(pl)) => (pl.max_width.unwrap_or(pl.width) - p.pad[1] - indent - size).max(p.pad[0]),
+            (Flow::Rtl, TextFlow::Paragraphs(pl)) => {
+                (pl.max_width.unwrap_or(pl.width) - p.pad[1] - indent - size).max(p.pad[0])
+            }
             _ => p.pad[0] + indent,
         }
     }
@@ -143,41 +169,57 @@ impl<'a> TextFlow<'a> {
     }
 
     /// The caret a press at `(x, y)` puts down.
-    #[doc(hidden)] pub fn hit(self, x: f32, y: f32) -> Hit {
+    #[doc(hidden)]
+    pub fn hit(self, x: f32, y: f32) -> Hit {
         let p = self.piece_at_y(y);
         if p.is_blank() {
             return Hit { index: p.start, side: parley::layout::Affinity::Downstream, before: None };
         }
         let cur = cursor_from_point(p.layout, x, y - p.y);
-        let before = cursor::cluster_start_at_point(p.layout, x, y - p.y)
-            .map(|b| p.content(b))
-            .or_else(|| {
-                (cur.affinity() == parley::layout::Affinity::Upstream)
-                    .then(|| cur.index().checked_sub(1).and_then(|b| parley::Cluster::from_byte_index(p.layout, b)))
-                    .flatten()
-                    .filter(|cl| !cl.is_hard_line_break())
-                    .map(|cl| p.content(cl.text_range().start))
-            });
+        let before = cursor::cluster_start_at_point(p.layout, x, y - p.y).map(|b| p.content(b)).or_else(|| {
+            (cur.affinity() == parley::layout::Affinity::Upstream)
+                .then(|| cur.index().checked_sub(1).and_then(|b| parley::Cluster::from_byte_index(p.layout, b)))
+                .flatten()
+                .filter(|cl| !cl.is_hard_line_break())
+                .map(|cl| p.content(cl.text_range().start))
+        });
         Hit { index: p.content(cur.index()), side: cur.affinity(), before }
     }
 
     /// The first (`!end`) or last (`end`) byte of the visual line holding byte `at`.
     pub fn line_edge(self, at: usize, end: bool) -> usize {
         let p = self.piece_at(at);
-        if p.is_blank() { return p.start; }
+        if p.is_blank() {
+            return p.start;
+        }
         p.content(line_edge(p.layout, p.shaped(at), end))
     }
 
     /// Like [`Self::line_edge`], preserving affinity for soft-wrapped line ends.
     #[doc(hidden)]
-    pub fn line_edge_with_affinity(self, at: usize, side: parley::layout::Affinity, end: bool) -> (usize, parley::layout::Affinity) {
+    pub fn line_edge_with_affinity(
+        self,
+        at: usize,
+        side: parley::layout::Affinity,
+        end: bool,
+    ) -> (usize, parley::layout::Affinity) {
         let p = self.piece_at(at);
-        if p.is_blank() { return (p.start, parley::layout::Affinity::Downstream); }
+        if p.is_blank() {
+            return (p.start, parley::layout::Affinity::Downstream);
+        }
         let (byte, aff) = cursor::line_edge_with_affinity(p.layout, p.shaped(at), side, end);
         (p.content(byte), aff)
     }
 
-    fn move_line_impl(self, pl: &ParagraphLayout, at: usize, side: parley::layout::Affinity, down: bool, goal: Option<f32>, strict: bool) -> Option<(usize, parley::layout::Affinity, f32)> {
+    fn move_line_impl(
+        self,
+        pl: &ParagraphLayout,
+        at: usize,
+        side: parley::layout::Affinity,
+        down: bool,
+        goal: Option<f32>,
+        strict: bool,
+    ) -> Option<(usize, parley::layout::Affinity, f32)> {
         let p = self.piece_at(at);
         let (x, line) = if p.is_blank() || p.layout.is_empty() {
             (self.blank_start(&p, 0.0), 0)
@@ -209,7 +251,13 @@ impl<'a> TextFlow<'a> {
     /// Like [`Self::move_line`], preserving affinity and returning `None` at both the top and
     /// bottom visual lines so multi-text navigation can cross to adjacent texts.
     #[doc(hidden)]
-    pub fn move_line_strict(self, at: usize, side: parley::layout::Affinity, down: bool, goal: Option<f32>) -> Option<(usize, parley::layout::Affinity, f32)> {
+    pub fn move_line_strict(
+        self,
+        at: usize,
+        side: parley::layout::Affinity,
+        down: bool,
+        goal: Option<f32>,
+    ) -> Option<(usize, parley::layout::Affinity, f32)> {
         let pl = match self {
             TextFlow::Single(l) => return cursor::move_line_strict(l, at, side, down, goal),
             TextFlow::Paragraphs(pl) => pl,
@@ -222,7 +270,9 @@ impl<'a> TextFlow<'a> {
     pub fn edge_line_hit(self, x: f32, first: bool) -> (usize, parley::layout::Affinity) {
         match self {
             TextFlow::Single(l) => {
-                if l.is_empty() { return (0, parley::layout::Affinity::Downstream); }
+                if l.is_empty() {
+                    return (0, parley::layout::Affinity::Downstream);
+                }
                 let idx = if first { 0 } else { l.len() - 1 };
                 let Some(line) = l.get(idx) else { return (0, parley::layout::Affinity::Downstream) };
                 let m = line.metrics();
@@ -230,7 +280,9 @@ impl<'a> TextFlow<'a> {
                 (cur.index(), cur.affinity())
             }
             TextFlow::Paragraphs(pl) => {
-                if pl.paragraphs.is_empty() { return (0, parley::layout::Affinity::Downstream); }
+                if pl.paragraphs.is_empty() {
+                    return (0, parley::layout::Affinity::Downstream);
+                }
                 let k = if first { 0 } else { pl.paragraphs.len() - 1 };
                 let t = Piece::of_paragraph(k, &pl.paragraphs[k], pl.disjoint_spans);
                 if t.is_blank() || t.layout.is_empty() {
@@ -253,23 +305,40 @@ impl<'a> TextFlow<'a> {
             TextFlow::Single(l) => return move_line(l, at, down, goal),
             TextFlow::Paragraphs(pl) => pl,
         };
-        self.move_line_impl(pl, at, parley::layout::Affinity::Downstream, down, goal, false)
-            .map(|(i, _, x)| (i, x))
+        self.move_line_impl(pl, at, parley::layout::Affinity::Downstream, down, goal, false).map(|(i, _, x)| (i, x))
     }
 
     /// Extends `p`'s trailing box or appends a newline box when `a..b` crosses `p`'s line break.
-    pub(crate) fn push_newline_box(self, pl: &ParagraphLayout, p: &Piece<'_>, a: usize, b: usize, boxes: &mut Vec<(parley::BoundingBox, usize)>) {
-        if p.index + 1 >= pl.paragraphs.len() || a > p.end || p.end >= b { return; }
+    pub(crate) fn push_newline_box(
+        self,
+        pl: &ParagraphLayout,
+        p: &Piece<'_>,
+        a: usize,
+        b: usize,
+        boxes: &mut Vec<(parley::BoundingBox, usize)>,
+    ) {
+        if p.index + 1 >= pl.paragraphs.len() || a > p.end || p.end >= b {
+            return;
+        }
         if let Some((li, line)) = p.layout.lines().enumerate().next_back().filter(|_| !p.is_blank()) {
             let m = line.metrics();
-            let (top, bot) = (m.block_min_coord.min(m.content_block_min_coord) as f64, m.block_max_coord.max(m.content_block_max_coord) as f64);
-            let (ws, rtl, x) = (cursor::newline_width(&line, pl.newline), p.flow == Flow::Rtl, (m.inline_min_coord + m.offset) as f64);
+            let (top, bot) = (
+                m.block_min_coord.min(m.content_block_min_coord) as f64,
+                m.block_max_coord.max(m.content_block_max_coord) as f64,
+            );
+            let (ws, rtl, x) =
+                (cursor::newline_width(&line, pl.newline), p.flow == Flow::Rtl, (m.inline_min_coord + m.offset) as f64);
             let on_line = boxes.iter_mut().filter(|(_, idx)| *idx == li);
-            let edge = if rtl { on_line.min_by(|l, r| l.0.x0.total_cmp(&r.0.x0)) } else { on_line.max_by(|l, r| l.0.x1.total_cmp(&r.0.x1)) };
+            let edge = if rtl {
+                on_line.min_by(|l, r| l.0.x0.total_cmp(&r.0.x0))
+            } else {
+                on_line.max_by(|l, r| l.0.x1.total_cmp(&r.0.x1))
+            };
             match (edge, rtl) {
                 (Some((bb, _)), false) => bb.x1 += ws,
                 (Some((bb, _)), true) => bb.x0 -= ws,
-                (None, false) => boxes.push((parley::BoundingBox::new(x + m.advance as f64, top, x + m.advance as f64 + ws, bot), li)),
+                (None, false) => boxes
+                    .push((parley::BoundingBox::new(x + m.advance as f64, top, x + m.advance as f64 + ws, bot), li)),
                 (None, true) => boxes.push((parley::BoundingBox::new(x - ws, top, x, bot), li)),
             }
         } else {
@@ -284,11 +353,15 @@ impl<'a> TextFlow<'a> {
     pub fn range_boxes(self, a: usize, b: usize, pill_boxes: bool) -> Vec<(parley::BoundingBox, f32)> {
         let baseline = |l: &Layout<Ink>, i: usize| l.get(i).map_or(0.0, |line| line.metrics().baseline);
         let pl = match self {
-            TextFlow::Single(l) => return range_boxes(l, a, b, pill_boxes).into_iter().map(|(bb, i)| (bb, baseline(l, i))).collect(),
+            TextFlow::Single(l) => {
+                return range_boxes(l, a, b, pill_boxes).into_iter().map(|(bb, i)| (bb, baseline(l, i))).collect();
+            }
             TextFlow::Paragraphs(pl) => pl,
         };
         let mut out = Vec::new();
-        if a >= b { return out; }
+        if a >= b {
+            return out;
+        }
         for p in pl.paragraph_window(a, b) {
             let y = p.y as f64;
             let mut boxes = p.clip(a, b).map_or_else(Vec::new, |(sa, sb)| range_boxes(p.layout, sa, sb, pill_boxes));
@@ -297,7 +370,11 @@ impl<'a> TextFlow<'a> {
             out.extend(boxes.into_iter().map(|(mut bb, i)| {
                 bb.y0 += y;
                 bb.y1 += y;
-                let base = if blank { pl.blank_box[0] } else { p.layout.get(i).map_or(pl.blank_box[0], |line| line.metrics().baseline) };
+                let base = if blank {
+                    pl.blank_box[0]
+                } else {
+                    p.layout.get(i).map_or(pl.blank_box[0], |line| line.metrics().baseline)
+                };
                 (bb, base + p.y)
             }));
         }
@@ -327,7 +404,10 @@ impl<'a> TextFlow<'a> {
                         }
                     }
                     cursor::for_each_pill_box_with_lookup(l, &line, true, &mut pill_lookup, |ib, start, end| {
-                        if let Some(end) = end && start < sb && sa < end {
+                        if let Some(end) = end
+                            && start < sb
+                            && sa < end
+                        {
                             (min_y, max_y) = (min_y.min(ib.y), max_y.max(ib.y + ib.height));
                         }
                     });
@@ -359,10 +439,14 @@ impl<'a> TextFlow<'a> {
     /// The span its lines cover across, from the leftmost line start to the rightmost end, or
     /// `None` with no lines.
     pub fn extent(self) -> Option<(f32, f32)> {
-        let (lo, hi) = self.pieces().flat_map(|p| p.layout.lines().map(|l| {
-            let m = l.metrics();
-            (m.inline_min_coord + m.offset, m.advance)
-        }))
+        let (lo, hi) = self
+            .pieces()
+            .flat_map(|p| {
+                p.layout.lines().map(|l| {
+                    let m = l.metrics();
+                    (m.inline_min_coord + m.offset, m.advance)
+                })
+            })
             .fold((f32::MAX, f32::NEG_INFINITY), |(lo, hi), (start, advance)| (lo.min(start), hi.max(start + advance)));
         (lo <= hi).then_some((lo, hi))
     }
@@ -376,11 +460,8 @@ impl<'a> TextFlow<'a> {
         }
         let line_bounds = |line: &parley::Line<'_, Ink>| {
             let m = line.metrics();
-            let bot = if m.block_max_coord > m.block_min_coord {
-                m.block_max_coord
-            } else {
-                m.block_min_coord + line_px
-            };
+            let bot =
+                if m.block_max_coord > m.block_min_coord { m.block_max_coord } else { m.block_min_coord + line_px };
             (m.block_min_coord, bot)
         };
         match self {
@@ -436,20 +517,34 @@ impl<'a> TextFlow<'a> {
     }
 
     /// Its lines top to bottom, each marked when a paragraph ends with it.
-    #[doc(hidden)] pub fn block_lines(self, line_px: f32) -> Vec<BlockLine> {
+    #[doc(hidden)]
+    pub fn block_lines(self, line_px: f32) -> Vec<BlockLine> {
         let mut out = Vec::new();
         for p in self.pieces() {
             let at = out.len();
             for line in p.layout.lines() {
                 let m = line.metrics();
-                let bottom = if m.block_max_coord > m.block_min_coord { m.block_max_coord } else { m.block_min_coord + line_px };
-                out.push(BlockLine { top: p.y + m.block_min_coord, bottom: p.y + bottom, baseline: p.y + m.baseline, last: line.break_reason() == parley::BreakReason::Explicit });
+                let bottom =
+                    if m.block_max_coord > m.block_min_coord { m.block_max_coord } else { m.block_min_coord + line_px };
+                out.push(BlockLine {
+                    top: p.y + m.block_min_coord,
+                    bottom: p.y + bottom,
+                    baseline: p.y + m.baseline,
+                    last: line.break_reason() == parley::BreakReason::Explicit,
+                });
             }
             if !p.whole {
                 if out.len() == at {
-                    out.push(BlockLine { top: p.y, bottom: p.y + p.height, baseline: p.y + p.height * 0.8, last: false });
+                    out.push(BlockLine {
+                        top: p.y,
+                        bottom: p.y + p.height,
+                        baseline: p.y + p.height * 0.8,
+                        last: false,
+                    });
                 }
-                if let Some(l) = out.last_mut() { l.last = true; }
+                if let Some(l) = out.last_mut() {
+                    l.last = true;
+                }
             }
         }
         out

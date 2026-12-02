@@ -26,13 +26,7 @@ impl SampleRing {
         let max_aligned = (MAX_INPUT_BUFFER_SAMPLES / channels).max(1) * channels;
         let requested_frames = requested_samples.div_ceil(channels).max(1);
         let capacity = requested_frames.saturating_mul(channels).clamp(channels, max_aligned);
-        Self {
-            data: vec![0.0; capacity].into_boxed_slice(),
-            head: 0,
-            len: 0,
-            channels,
-            dropped: 0,
-        }
+        Self { data: vec![0.0; capacity].into_boxed_slice(), head: 0, len: 0, channels, dropped: 0 }
     }
 
     pub(crate) fn capacity(&self) -> usize {

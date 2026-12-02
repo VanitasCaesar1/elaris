@@ -4,25 +4,44 @@ use crate::{Animated, Beat, Cycle, Easing, PropClass, Sequence, ShadowBeat, Shad
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum LoopKind {
-    Opacity { low: f32, high: f32 },
+    Opacity {
+        low: f32,
+        high: f32,
+    },
     /// Piecewise-linear, wall-clock opacity sampled at display rate or a fixed cadence.
     OpacityCycle(Cycle),
     /// Smooth pulsing scale between `low` and `high` (eased triangle wave).
-    Scale { low: f32, high: f32 },
+    Scale {
+        low: f32,
+        high: f32,
+    },
     /// A `Scale` loop sampled on its own timer at `fps` Hz ([`LoopSpec::fps`]).
-    ScalePaced { low: f32, high: f32, fps: f32 },
+    ScalePaced {
+        low: f32,
+        high: f32,
+        fps: f32,
+    },
     /// Finite or repeating opacity/scale/translate/rotate choreography.
     Sequence(Sequence),
     /// Finite or repeating box-shadow keyframe sequence (offset, blur, spread, alpha).
     Shadow(ShadowSequence),
     Rotation,
     /// A `Rotation` sampled on its own timer at `fps` Hz ([`LoopSpec::fps`]).
-    RotationPaced { fps: f32 },
+    RotationPaced {
+        fps: f32,
+    },
     /// An eased one-way sweep that wraps, in fractions of the node's own size (an
     /// indeterminate progress segment). Descendants and hit tests follow it.
-    Slide { from: [f32; 2], to: [f32; 2] },
+    Slide {
+        from: [f32; 2],
+        to: [f32; 2],
+    },
     /// A `Slide` swept along `easing` instead of ease-in-out ([`LoopSpec::easing`]).
-    SlideEased { from: [f32; 2], to: [f32; 2], easing: Easing },
+    SlideEased {
+        from: [f32; 2],
+        to: [f32; 2],
+        easing: Easing,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -82,11 +101,8 @@ impl LoopSpec {
         let hz = normalize_fps(fps);
         match self.kind {
             LoopKind::Rotation | LoopKind::RotationPaced { .. } => {
-                self.kind = if hz == Cycle::DISPLAY_RATE {
-                    LoopKind::Rotation
-                } else {
-                    LoopKind::RotationPaced { fps: hz }
-                };
+                self.kind =
+                    if hz == Cycle::DISPLAY_RATE { LoopKind::Rotation } else { LoopKind::RotationPaced { fps: hz } };
             }
             LoopKind::OpacityCycle(mut cycle) => {
                 cycle.fps = hz;
@@ -114,11 +130,7 @@ impl LoopSpec {
 }
 
 const fn normalize_fps(fps: f32) -> f32 {
-    if fps.is_finite() && fps > 0.0 {
-        if fps < 1.0 { 1.0 } else { fps }
-    } else {
-        Cycle::DISPLAY_RATE
-    }
+    if fps.is_finite() && fps > 0.0 { if fps < 1.0 { 1.0 } else { fps } } else { Cycle::DISPLAY_RATE }
 }
 
 const fn is_slide(kind: LoopKind) -> bool {
@@ -150,8 +162,13 @@ impl LoopTrack {
     pub fn new(spec: LoopSpec, now: f64) -> Self {
         assert!(spec.period.is_finite() && spec.period > 0.0);
         assert!(spec.delay.is_finite() && spec.delay >= 0.0);
-        Self { spec, times: None, phase: Phase::Playing { since: now + spec.delay }, phase0: 0.0,
-            amplitude: Animated::new(1.0).with_class(PropClass::Opacity) }
+        Self {
+            spec,
+            times: None,
+            phase: Phase::Playing { since: now + spec.delay },
+            phase0: 0.0,
+            amplitude: Animated::new(1.0).with_class(PropClass::Opacity),
+        }
     }
     /// Starts a track whose slide loop (`LoopKind::Slide` or `LoopKind::SlideEased`) plays
     /// `times` periods and then rests at its end pose (`to`), matching CSS
@@ -174,8 +191,7 @@ impl LoopTrack {
         assert!(spec.delay.is_finite() && spec.delay >= 0.0);
         let times = is_slide(spec.kind).then_some(times);
         let phase = if times == Some(0) { Phase::Done } else { Phase::Playing { since: now + spec.delay } };
-        Self { spec, times, phase, phase0: 0.0,
-            amplitude: Animated::new(1.0).with_class(PropClass::Opacity) }
+        Self { spec, times, phase, phase0: 0.0, amplitude: Animated::new(1.0).with_class(PropClass::Opacity) }
     }
     /// The spec this track was created or last retimed with.
     pub const fn spec(&self) -> LoopSpec {
@@ -220,9 +236,13 @@ impl LoopTrack {
         if self.is_finite() {
             if is_slide(self.spec.kind) {
                 let n = self.times.unwrap_or(0);
-                if n == 0 { return 1.0; }
+                if n == 0 {
+                    return 1.0;
+                }
                 let elapsed = now - since;
-                if elapsed <= 0.0 { return 0.0; }
+                if elapsed <= 0.0 {
+                    return 0.0;
+                }
                 let total = self.spec.period * f64::from(n);
                 return if elapsed >= total { 1.0 } else { (elapsed / self.spec.period).rem_euclid(1.0) };
             }
@@ -248,7 +268,9 @@ impl LoopTrack {
     pub fn retime_with_times(&mut self, spec: LoopSpec, times: Option<u32>, now: f64) {
         assert!(spec.period.is_finite() && spec.period > 0.0);
         let times = times.filter(|_| is_slide(spec.kind));
-        if self.spec == spec && self.times == times { return; }
+        if self.spec == spec && self.times == times {
+            return;
+        }
         let new_finite = matches!(spec.kind, LoopKind::Sequence(frames) if !frames.is_repeating())
             || matches!(spec.kind, LoopKind::Shadow(frames) if !frames.is_repeating())
             || times.is_some();
@@ -276,17 +298,25 @@ impl LoopTrack {
     }
     /// Moves the track onto a clock reading `delta` more, at the same place.
     pub fn shift(&mut self, delta: f64) {
-        if let Phase::Playing { since } = &mut self.phase { *since += delta; }
+        if let Phase::Playing { since } = &mut self.phase {
+            *since += delta;
+        }
         self.amplitude.shift(delta);
     }
     /// Moves a periodic loop `dt` further along its rhythm, for time its clock didn't see; a
     /// loop still waiting starts `dt` sooner. Finite tracks keep their place.
     pub fn advance(&mut self, dt: f64) {
-        if !self.is_finite() && let Phase::Playing { since } = &mut self.phase { *since -= dt; }
+        if !self.is_finite()
+            && let Phase::Playing { since } = &mut self.phase
+        {
+            *since -= dt;
+        }
     }
     /// Explicit settle/reduced motion lands finite tracks; periodic loops keep their phase.
     pub fn finish(&mut self) {
-        if self.is_finite() { self.phase = Phase::Done; }
+        if self.is_finite() {
+            self.phase = Phase::Done;
+        }
     }
     pub fn active(&self, now: f64) -> bool {
         match self.phase {
@@ -335,10 +365,18 @@ impl LoopTrack {
         let phase = if reduced { 0.0 } else { self.phase(now) as f32 };
         match self.spec.kind {
             LoopKind::Sequence(_) => self.pose(now, reduced).unwrap().opacity,
-            LoopKind::OpacityCycle(c) => if reduced { c.still } else { c.sample(wall) },
+            LoopKind::OpacityCycle(c) => {
+                if reduced {
+                    c.still
+                } else {
+                    c.sample(wall)
+                }
+            }
             LoopKind::Rotation | LoopKind::RotationPaced { .. } => phase * core::f32::consts::TAU,
-            LoopKind::Slide { .. } | LoopKind::SlideEased { .. }
-            | LoopKind::Scale { .. } | LoopKind::ScalePaced { .. }
+            LoopKind::Slide { .. }
+            | LoopKind::SlideEased { .. }
+            | LoopKind::Scale { .. }
+            | LoopKind::ScalePaced { .. }
             | LoopKind::Shadow(_) => 1.0,
             LoopKind::Opacity { low, high } => {
                 let triangle = if phase < 0.5 { phase * 2.0 } else { (1.0 - phase) * 2.0 };
@@ -373,7 +411,11 @@ impl LoopTrack {
             }
             SequenceMode::Release if reduced || !self.active(now) => None,
             SequenceMode::Hold | SequenceMode::Release => {
-                let at = if reduced || self.phase == Phase::Done { frames.duration() } else { self.phase(now) * frames.duration() };
+                let at = if reduced || self.phase == Phase::Done {
+                    frames.duration()
+                } else {
+                    self.phase(now) * frames.duration()
+                };
                 Some((frames.sample(at), 1.0))
             }
         }
@@ -399,7 +441,9 @@ impl LoopTrack {
     /// own offset and rotation spring it home.
     pub fn motion(&self, now: f64, reduced: bool) -> Option<([f32; 2], f32)> {
         let LoopKind::Sequence(frames) = self.spec.kind else { return None };
-        if !frames.moves() || self.amplitude.target() <= 0.0 { return None; }
+        if !frames.moves() || self.amplitude.target() <= 0.0 {
+            return None;
+        }
         self.pose(now, reduced).map(|p| (p.translate, p.rotate))
     }
     pub fn pose(&self, now: f64, reduced: bool) -> Option<Beat> {
@@ -419,7 +463,11 @@ impl LoopTrack {
             }
             SequenceMode::Release if reduced || !self.active(now) => Some(frames.rest()),
             SequenceMode::Hold | SequenceMode::Release => {
-                let at = if reduced || self.phase == Phase::Done { frames.duration() } else { self.phase(now) * frames.duration() };
+                let at = if reduced || self.phase == Phase::Done {
+                    frames.duration()
+                } else {
+                    self.phase(now) * frames.duration()
+                };
                 Some(frames.sample(at))
             }
         }

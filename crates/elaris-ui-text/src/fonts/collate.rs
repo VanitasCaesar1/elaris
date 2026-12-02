@@ -19,7 +19,9 @@ pub fn compare_names(a: &str, b: &str) -> Ordering {
 fn collate(a: &str, b: &str) -> Ordering {
     use std::cell::RefCell;
 
-    use windows_sys::Win32::Globalization::{CompareStringEx, LINGUISTIC_IGNORECASE, NORM_LINGUISTIC_CASING, SORT_DIGITSASNUMBERS};
+    use windows_sys::Win32::Globalization::{
+        CompareStringEx, LINGUISTIC_IGNORECASE, NORM_LINGUISTIC_CASING, SORT_DIGITSASNUMBERS,
+    };
 
     type CollateState = (u64, Vec<u16>, Vec<u16>, Vec<u16>);
 
@@ -47,7 +49,17 @@ fn collate(a: &str, b: &str) -> Ordering {
         // SAFETY: both buffers live through the call, with the lengths given; the locale name is
         // null-terminated or null.
         let result = unsafe {
-            CompareStringEx(name, LINGUISTIC_IGNORECASE | NORM_LINGUISTIC_CASING | SORT_DIGITSASNUMBERS, x.as_ptr(), x.len() as i32, y.as_ptr(), y.len() as i32, std::ptr::null(), std::ptr::null(), 0)
+            CompareStringEx(
+                name,
+                LINGUISTIC_IGNORECASE | NORM_LINGUISTIC_CASING | SORT_DIGITSASNUMBERS,
+                x.as_ptr(),
+                x.len() as i32,
+                y.as_ptr(),
+                y.len() as i32,
+                std::ptr::null(),
+                std::ptr::null(),
+                0,
+            )
         };
         match result {
             1 => Ordering::Less,
@@ -69,15 +81,26 @@ fn collate(a: &str, b: &str) -> Ordering {
         static LOCALE: RefCell<(u64, Option<CFRetained<CFLocale>>)> = const { RefCell::new((u64::MAX, None)) };
     }
     let (x, y) = (CFString::from_str(a), CFString::from_str(b));
-    let flags = CFStringCompareFlags::CompareCaseInsensitive | CFStringCompareFlags::CompareNumerically | CFStringCompareFlags::CompareLocalized | CFStringCompareFlags::CompareWidthInsensitive;
+    let flags = CFStringCompareFlags::CompareCaseInsensitive
+        | CFStringCompareFlags::CompareNumerically
+        | CFStringCompareFlags::CompareLocalized
+        | CFStringCompareFlags::CompareWidthInsensitive;
     LOCALE.with_borrow_mut(|(epoch, locale)| {
         let now = super::language::epoch();
         if *epoch != now {
             *epoch = now;
-            *locale = super::language::chosen_tag().and_then(|tag| CFLocale::new(None, Some(&CFString::from_str(&tag))));
+            *locale =
+                super::language::chosen_tag().and_then(|tag| CFLocale::new(None, Some(&CFString::from_str(&tag))));
         }
         // SAFETY: both strings are live CFStrings, the range covers all of the first.
-        let result = unsafe { x.compare_with_options_and_locale(Some(&y), CFRange { location: 0, length: x.length() }, flags, locale.as_deref()) };
+        let result = unsafe {
+            x.compare_with_options_and_locale(
+                Some(&y),
+                CFRange { location: 0, length: x.length() },
+                flags,
+                locale.as_deref(),
+            )
+        };
         result.0.cmp(&0)
     })
 }
@@ -107,11 +130,15 @@ fn natural(a: &str, b: &str) -> Ordering {
                 };
                 let (m, n) = (run(&mut x), run(&mut y));
                 let by_value = m.len().cmp(&n.len()).then_with(|| m.cmp(&n));
-                if by_value != Ordering::Equal { return by_value; }
+                if by_value != Ordering::Equal {
+                    return by_value;
+                }
             }
             (Some(c), Some(d)) => {
                 let by_char = c.to_lowercase().cmp(d.to_lowercase());
-                if by_char != Ordering::Equal { return by_char; }
+                if by_char != Ordering::Equal {
+                    return by_char;
+                }
                 x.next();
                 y.next();
             }

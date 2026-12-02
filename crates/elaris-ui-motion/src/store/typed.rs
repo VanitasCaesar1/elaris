@@ -27,28 +27,34 @@ impl AnimationStore {
     /// Track `t` is settled exactly on `v`: nothing running, scheduled or stacked on any lane.
     fn at_rest_on(&self, t: usize, v: &[f32]) -> bool {
         let l0 = self.t_lane0[t] as usize;
-        self.t_slot[t] == NONE && self.t_meta[t].token == 0 && v.iter().enumerate().all(|(i, &x)| {
-            let l = l0 + i;
-            self.l_target[l] == x && self.l_value[l] == x && self.l_vel[l] == 0.0
-                && self.l_pending[l] == NONE && self.l_more[l] == NONE && self.l_layer[l].kind == Kind::Rest
-        })
+        self.t_slot[t] == NONE
+            && self.t_meta[t].token == 0
+            && v.iter().enumerate().all(|(i, &x)| {
+                let l = l0 + i;
+                self.l_target[l] == x
+                    && self.l_value[l] == x
+                    && self.l_vel[l] == 0.0
+                    && self.l_pending[l] == NONE
+                    && self.l_more[l] == NONE
+                    && self.l_layer[l].kind == Kind::Rest
+            })
     }
 
     /// Animates a property to `target`. Retargets from the exact current position and velocity.
     /// The first time a property is seen it is *set* instead: nothing animates on first mount.
     /// An unchanged target is a no-op (the running trajectory is kept).
-    pub fn animate<T: Animatable>(
-        &mut self,
-        node: NodeId,
-        prop: Prop<T>,
-        target: T,
-        anim: impl Into<Anim>,
-    ) -> TrackId {
+    pub fn animate<T: Animatable>(&mut self, node: NodeId, prop: Prop<T>, target: T, anim: impl Into<Anim>) -> TrackId {
         self.animate_changed(node, prop, target, anim.into()).0
     }
 
     /// [`animate`](Self::animate), and whether it changed anything (an unchanged target doesn't).
-    pub(crate) fn animate_changed<T: Animatable>(&mut self, node: NodeId, prop: Prop<T>, target: T, anim: Anim) -> (TrackId, bool) {
+    pub(crate) fn animate_changed<T: Animatable>(
+        &mut self,
+        node: NodeId,
+        prop: Prop<T>,
+        target: T,
+        anim: Anim,
+    ) -> (TrackId, bool) {
         match self.index.get(&(node.0, prop.id.0)).copied() {
             None => self.set_changed(node, prop, target),
             Some(t) => {
@@ -110,17 +116,26 @@ impl AnimationStore {
                     }
                     let proj = x + v / k;
                     self.start_lane(l, now, x, Curve::Decay(decay), Blend::Merge, Some(v), eps);
-                    let bound = if proj > hi { Some(hi) } else if proj < lo { Some(lo) } else { None };
+                    let bound = if proj > hi {
+                        Some(hi)
+                    } else if proj < lo {
+                        Some(lo)
+                    } else {
+                        None
+                    };
                     if let Some(b) = bound {
                         let tau = decay_reaches(x, v, b, k, eps.pos);
-                        self.push_pending(l, Pending {
-                            at: now + tau,
-                            target: b,
-                            velocity: f32::NAN,
-                            curve: Curve::Spring(spring),
-                            blend: Blend::Merge,
-                            next: NONE,
-                        });
+                        self.push_pending(
+                            l,
+                            Pending {
+                                at: now + tau,
+                                target: b,
+                                velocity: f32::NAN,
+                                curve: Curve::Spring(spring),
+                                blend: Blend::Merge,
+                                next: NONE,
+                            },
+                        );
                     }
                 }
                 self.commit_scheduled(t, now, 0);
@@ -265,7 +280,13 @@ impl AnimationStore {
             }
             let rem = at - self.time_of(t);
             let scale = self.clocks[self.t_clock[t] as usize].scale as f64;
-            if rem <= 0.0 { self.now + rem } else if scale == 0.0 { f64::INFINITY } else { self.now + rem / scale }
+            if rem <= 0.0 {
+                self.now + rem
+            } else if scale == 0.0 {
+                f64::INFINITY
+            } else {
+                self.now + rem / scale
+            }
         })
     }
 

@@ -1,7 +1,7 @@
 //! OpenType `GPOS` lookup verification for tabular-digit substitution.
 
-use skrifa::raw::tables::gpos::{self, PositionLookup, PositionSubtables};
 use skrifa::Tag;
+use skrifa::raw::tables::gpos::{self, PositionLookup, PositionSubtables};
 
 use super::context::{check_chained_context, check_sequence_context};
 use super::run::RunState;

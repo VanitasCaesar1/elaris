@@ -30,14 +30,41 @@ pub struct TextInput<'a> {
 }
 
 pub(crate) fn text_dir_of(base: parley::BaseDirection) -> TextDir {
-    match base { parley::BaseDirection::Ltr => TextDir::Fixed(Flow::Ltr), parley::BaseDirection::Rtl => TextDir::Fixed(Flow::Rtl), parley::BaseDirection::Auto => TextDir::Auto }
+    match base {
+        parley::BaseDirection::Ltr => TextDir::Fixed(Flow::Ltr),
+        parley::BaseDirection::Rtl => TextDir::Fixed(Flow::Rtl),
+        parley::BaseDirection::Auto => TextDir::Auto,
+    }
 }
 
-fn keep_cache(cache: bool) -> Keep { if cache { Keep::Cached } else { Keep::Secret } }
+fn keep_cache(cache: bool) -> Keep {
+    if cache { Keep::Cached } else { Keep::Secret }
+}
 
 impl<'a> TextInput<'a> {
     pub(crate) fn plain(content: &'a str, spans: &'a [Span], style: TextStyle) -> Self {
-        Self { content, spans, blocks: &[], code_block: CodeBlockLayout::DEFAULT, pills: &[], span_boxes: &[], inline_boxes: &[], line_widgets: &[], no_wrap_ranges: &[], span_styles: &[], element_features: &[], text_indent: 0.0, style, shape_key: None, wrap_anywhere: false, pretty: false, redacted: false, by_line: false, by_paragraph: false, dir: TextDir::Auto }
+        Self {
+            content,
+            spans,
+            blocks: &[],
+            code_block: CodeBlockLayout::DEFAULT,
+            pills: &[],
+            span_boxes: &[],
+            inline_boxes: &[],
+            line_widgets: &[],
+            no_wrap_ranges: &[],
+            span_styles: &[],
+            element_features: &[],
+            text_indent: 0.0,
+            style,
+            shape_key: None,
+            wrap_anywhere: false,
+            pretty: false,
+            redacted: false,
+            by_line: false,
+            by_paragraph: false,
+            dir: TextDir::Auto,
+        }
     }
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn cut(
@@ -50,7 +77,19 @@ impl<'a> TextInput<'a> {
         no_wrap_ranges: &'a [(u32, u32)],
         span_styles: &'a [SpanStyle],
     ) -> Self {
-        Self { content, spans, pills, span_boxes, inline_boxes, no_wrap_ranges, span_styles, shape_key: None, pretty: false, dir: if spec.is_byte_order() { TextDir::ByteOrder } else { text_dir_of(spec.base()) }, ..*spec }
+        Self {
+            content,
+            spans,
+            pills,
+            span_boxes,
+            inline_boxes,
+            no_wrap_ranges,
+            span_styles,
+            shape_key: None,
+            pretty: false,
+            dir: if spec.is_byte_order() { TextDir::ByteOrder } else { text_dir_of(spec.base()) },
+            ..*spec
+        }
     }
 }
 
@@ -91,7 +130,9 @@ impl TextInput<'_> {
         match self.dir {
             TextDir::Fixed(flow) => Some(flow),
             TextDir::ByteOrder => Some(Flow::Ltr),
-            TextDir::Auto => Some(if Direction::of(self.content) == Some(Direction::Rtl) { Flow::Rtl } else { Flow::Ltr }),
+            TextDir::Auto => {
+                Some(if Direction::of(self.content) == Some(Direction::Rtl) { Flow::Rtl } else { Flow::Ltr })
+            }
             TextDir::Plaintext(_) => None,
         }
     }
@@ -121,7 +162,12 @@ pub struct RichLayoutOptions {
 
 impl Default for RichLayoutOptions {
     fn default() -> Self {
-        RichLayoutOptions { align: Alignment::Start, wrap_anywhere: false, direction: parley::BaseDirection::Auto, byte_order: false }
+        RichLayoutOptions {
+            align: Alignment::Start,
+            wrap_anywhere: false,
+            direction: parley::BaseDirection::Auto,
+            byte_order: false,
+        }
     }
 }
 
@@ -249,7 +295,8 @@ impl TextSystem {
     /// shaped once into an uncached `Keep::Owned` layout and broken at `Some(0.0)` and `None` so
     /// zero throwaway layouts enter `self.layouts`.
     pub(crate) fn content_widths(&mut self, text: &str, spans: &[Span], style: TextStyle) -> (f32, f32) {
-        let mut l = self.layout_input(&TextInput::plain(text, spans, style), 1.0, Some(0.0), Alignment::Start, Keep::Owned);
+        let mut l =
+            self.layout_input(&TextInput::plain(text, spans, style), 1.0, Some(0.0), Alignment::Start, Keep::Owned);
         let min = l.width();
         let layout = Rc::make_mut(&mut l);
         layout.break_all_lines(None);
@@ -271,7 +318,18 @@ impl TextSystem {
         max_width: Option<f32>,
         options: RichLayoutOptions,
     ) -> Rc<Layout<Ink>> {
-        self.layout_input(&TextInput { inline_boxes, wrap_anywhere: options.wrap_anywhere, dir: options.text_dir(), ..TextInput::plain(text, spans, style) }, scale, max_width, options.align, Keep::Cached)
+        self.layout_input(
+            &TextInput {
+                inline_boxes,
+                wrap_anywhere: options.wrap_anywhere,
+                dir: options.text_dir(),
+                ..TextInput::plain(text, spans, style)
+            },
+            scale,
+            max_width,
+            options.align,
+            Keep::Cached,
+        )
     }
 
     /// [`layout_aligned`](Self::layout_aligned) with per-paragraph [`Block`](crate::Block)
@@ -290,7 +348,13 @@ impl TextSystem {
         max_width: Option<f32>,
         align: Alignment,
     ) -> Rc<Layout<Ink>> {
-        self.layout_input(&TextInput { blocks, pills, ..TextInput::plain(text, spans, style) }, scale, max_width, align, Keep::Cached)
+        self.layout_input(
+            &TextInput { blocks, pills, ..TextInput::plain(text, spans, style) },
+            scale,
+            max_width,
+            align,
+            Keep::Cached,
+        )
     }
 
     /// [`layout_blocks`](Self::layout_blocks) with overflow-wrap, and out of the shared cache
@@ -310,7 +374,13 @@ impl TextSystem {
         wrap_anywhere: bool,
         cache: bool,
     ) -> Rc<Layout<Ink>> {
-        self.layout_input(&TextInput { blocks, pills, wrap_anywhere, ..TextInput::plain(text, spans, style) }, scale, max_width, align, keep_cache(cache))
+        self.layout_input(
+            &TextInput { blocks, pills, wrap_anywhere, ..TextInput::plain(text, spans, style) },
+            scale,
+            max_width,
+            align,
+            keep_cache(cache),
+        )
     }
 
     /// Secure display runs must not enter the shared layout cache or leave character
@@ -353,7 +423,13 @@ impl TextSystem {
         align: Alignment,
         cache: bool,
     ) -> Rc<Layout<Ink>> {
-        self.layout_input(&TextInput::cut(spec, text, spans, &[], &[], &[], &[], &[]), scale, max_width, align, keep_cache(cache))
+        self.layout_input(
+            &TextInput::cut(spec, text, spans, &[], &[], &[], &[], &[]),
+            scale,
+            max_width,
+            align,
+            keep_cache(cache),
+        )
     }
 
     /// [`Self::layout_cut`] carrying kept [`InlineBoxRun`]s across truncation or line clamping.
@@ -370,7 +446,13 @@ impl TextSystem {
         align: Alignment,
         cache: bool,
     ) -> Rc<Layout<Ink>> {
-        self.layout_input(&TextInput::cut(spec, text, spans, &[], &[], inline_boxes, &[], &[]), scale, max_width, align, keep_cache(cache))
+        self.layout_input(
+            &TextInput::cut(spec, text, spans, &[], &[], inline_boxes, &[], &[]),
+            scale,
+            max_width,
+            align,
+            keep_cache(cache),
+        )
     }
 
     /// Live text, reusing the shaping context without inserting into the shared layout cache,
@@ -387,7 +469,13 @@ impl TextSystem {
         max_width: Option<f32>,
         align: Alignment,
     ) -> Rc<Layout<Ink>> {
-        self.layout_input(&TextInput::cut(spec, text, spans, &[], &[], inline_boxes, &[], &[]), scale, max_width, align, Keep::Owned)
+        self.layout_input(
+            &TextInput::cut(spec, text, spans, &[], &[], inline_boxes, &[], &[]),
+            scale,
+            max_width,
+            align,
+            Keep::Owned,
+        )
     }
 
     /// [`Self::layout_cut`] carrying kept [`PillChip`]s, [`SpanBoxRun`]s, [`InlineBoxRun`]s
@@ -409,7 +497,13 @@ impl TextSystem {
         align: Alignment,
         cache: bool,
     ) -> Rc<Layout<Ink>> {
-        self.layout_input(&TextInput::cut(spec, text, spans, pills, span_boxes, inline_boxes, no_wrap_ranges, span_styles), scale, max_width, align, keep_cache(cache))
+        self.layout_input(
+            &TextInput::cut(spec, text, spans, pills, span_boxes, inline_boxes, no_wrap_ranges, span_styles),
+            scale,
+            max_width,
+            align,
+            keep_cache(cache),
+        )
     }
 
     /// Live text, reusing the shaping context without inserting into the shared layout cache,
@@ -431,7 +525,13 @@ impl TextSystem {
         max_width: Option<f32>,
         align: Alignment,
     ) -> Rc<Layout<Ink>> {
-        self.layout_input(&TextInput::cut(spec, text, spans, pills, span_boxes, inline_boxes, no_wrap_ranges, span_styles), scale, max_width, align, Keep::Owned)
+        self.layout_input(
+            &TextInput::cut(spec, text, spans, pills, span_boxes, inline_boxes, no_wrap_ranges, span_styles),
+            scale,
+            max_width,
+            align,
+            Keep::Owned,
+        )
     }
 }
 
@@ -443,7 +543,11 @@ pub(crate) fn mono_tab_stops(text: &str, spans: &[Span], mono_style: bool) -> Ve
     let mut regions: Vec<(usize, usize)> = if mono_style {
         vec![(0, text.len())]
     } else {
-        let mut r: Vec<_> = spans.iter().filter(|s| s.mono && s.start < s.end).map(|s| (s.start as usize, (s.end as usize).min(text.len()))).collect();
+        let mut r: Vec<_> = spans
+            .iter()
+            .filter(|s| s.mono && s.start < s.end)
+            .map(|s| (s.start as usize, (s.end as usize).min(text.len())))
+            .collect();
         r.sort_unstable();
         r
     };
@@ -483,9 +587,15 @@ impl TextSystem {
     ) -> Vec<(std::ops::Range<usize>, f32)> {
         let mono_style = matches!(style.family, Family::Mono | Family::SystemMono);
         let default_family = if mono_style { style.family } else { Family::Mono };
-        let sizes = super::span_map::SpanMap::new(spans.iter().filter_map(|s| s.size.map(|v| (s.start as usize..s.end as usize, v))));
-        let weights = super::span_map::SpanMap::new(spans.iter().filter_map(|s| s.weight.map(|v| (s.start as usize..s.end as usize, v))));
-        let italics = super::span_map::SpanMap::new(spans.iter().filter_map(|s| s.italic.then_some((s.start as usize..s.end as usize, ()))));
+        let sizes = super::span_map::SpanMap::new(
+            spans.iter().filter_map(|s| s.size.map(|v| (s.start as usize..s.end as usize, v))),
+        );
+        let weights = super::span_map::SpanMap::new(
+            spans.iter().filter_map(|s| s.weight.map(|v| (s.start as usize..s.end as usize, v))),
+        );
+        let italics = super::span_map::SpanMap::new(
+            spans.iter().filter_map(|s| s.italic.then_some((s.start as usize..s.end as usize, ()))),
+        );
         let mut last_probe: Option<((u32, u32, bool), f32)> = None;
         let mut widen: Vec<(std::ops::Range<usize>, f32)> = Vec::new();
         for &(at, columns) in tabs {

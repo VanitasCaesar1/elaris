@@ -8,6 +8,7 @@
 
 #![allow(unsafe_code)]
 
+use super::super::{Kind, MediaSource, Meta};
 use super::audio::{self, Output, Queue};
 use super::gpu::{self, Ring};
 use super::inbox::{Decoded, Inbox, News, Pic, Pipe};
@@ -15,13 +16,11 @@ use super::layer::Layer;
 use super::machine::Anchor;
 use super::mf::{self, Decode, Picture, Sound};
 use super::state::{
-    AudioSkip, EosEvent, LAYER_LEAD, Landing, LayerAction, LayerEvent, MUTE_MARGIN, Stream, StreamTrack,
-    clip_done, drain_end, muted_audio_target, muted_audio_want, next_loop_epoch, next_read, step_eos,
-    step_layer, superseded,
+    AudioSkip, EosEvent, LAYER_LEAD, Landing, LayerAction, LayerEvent, MUTE_MARGIN, Stream, StreamTrack, clip_done,
+    drain_end, muted_audio_target, muted_audio_want, next_loop_epoch, next_read, step_eos, step_layer, superseded,
 };
 #[cfg(test)]
 use super::state::{LAYER_STARVED, SOUND_BURST};
-use super::super::{Kind, MediaSource, Meta};
 use elaris_ui_core::time::Instant;
 use std::sync::{Arc, MutexGuard};
 use std::time::Duration;
@@ -83,7 +82,12 @@ pub(super) struct Job {
 
 /// Starts a decoder thread; it runs until `stop` or parking.
 pub(super) fn start(job: Job) -> Arc<Pipe> {
-    let pipe = Pipe::new(Inbox { looping: job.looping, sound: job.sound, touched: Some(elaris_ui_core::time::now()), ..Inbox::default() });
+    let pipe = Pipe::new(Inbox {
+        looping: job.looping,
+        sound: job.sound,
+        touched: Some(elaris_ui_core::time::now()),
+        ..Inbox::default()
+    });
     let thread_pipe = pipe.clone();
     let spawned = std::thread::Builder::new().name("rune-video-decode".into()).spawn(move || {
         // SAFETY: COM for this thread, matched below.
@@ -146,7 +150,10 @@ fn rune_device() -> Option<Arc<gpu::Device>> {
     loop {
         match gpu::device() {
             Ok(device) => return Some(device),
-            Err(_) if crate::native_surface::windows::presenting_device().is_none() && elaris_ui_core::time::now() < deadline => {
+            Err(_)
+                if crate::native_surface::windows::presenting_device().is_none()
+                    && elaris_ui_core::time::now() < deadline =>
+            {
                 std::thread::sleep(Duration::from_millis(5));
             }
             Err(_) => return None,
@@ -241,7 +248,10 @@ impl Decoder {
         let t_reader = us(t0);
         let duration = opened.duration;
         let picture = opened.picture;
-        let awaiting_gpu = !software && device.is_none() && picture.is_some() && crate::native_surface::windows::presenting_device().is_none();
+        let awaiting_gpu = !software
+            && device.is_none()
+            && picture.is_some()
+            && crate::native_surface::windows::presenting_device().is_none();
         let ring = match (&device, &picture) {
             (Some(device), Some(picture)) => Some(Ring::new(device.clone(), picture)?),
             _ => None,
@@ -250,14 +260,35 @@ impl Decoder {
         if job.start > 0.0 {
             mf::seek(&mut opened.reader, job.start)?;
         }
-        let meta = Meta { duration, size: picture.map(|p| p.natural), frame: picture.and_then(|p| p.frame_duration), sound: opened.has_sound };
+        let meta = Meta {
+            duration,
+            size: picture.map(|p| p.natural),
+            frame: picture.and_then(|p| p.frame_duration),
+            sound: opened.has_sound,
+        };
         let facts = Facts { meta, picture, sound: opened.sound, hardware, gpu: ring.is_some() };
         let opened_us = us(t0);
-        let steps = format!("Media Foundation at {t_mf}, D3D11 at {t_device}, source at {t_source}, reader at {t_reader}, ring at {opened_us}");
+        let steps = format!(
+            "Media Foundation at {t_mf}, D3D11 at {t_device}, source at {t_source}, reader at {t_reader}, ring at {opened_us}"
+        );
         let audio_queue = opened.sound.map(Queue::new);
         let video = StreamTrack::from_index(opened.video);
         let audio = StreamTrack::from_index(opened.audio);
-        let mut d = Self { reader: opened.reader, facts, ring, audio_queue, output: None, output_on: false, video, audio, opened_us, steps, layer: None, presented_at: None, awaiting_gpu };
+        let mut d = Self {
+            reader: opened.reader,
+            facts,
+            ring,
+            audio_queue,
+            output: None,
+            output_on: false,
+            video,
+            audio,
+            opened_us,
+            steps,
+            layer: None,
+            presented_at: None,
+            awaiting_gpu,
+        };
         d.set_output(job.sound, &job.clock);
         Ok(d)
     }
@@ -333,9 +364,11 @@ impl Decoder {
                     }
                     if self.output_on != s.sound.is_some() {
                         let want = s.sound;
-                        let wake = want.is_none()
-                            && !step_eos(&mut s.eos, EosEvent::AudioMuted { generation }).is_empty();
-                        if wake { end_due = None; }
+                        let wake =
+                            want.is_none() && !step_eos(&mut s.eos, EosEvent::AudioMuted { generation }).is_empty();
+                        if wake {
+                            end_due = None;
+                        }
                         drop(s);
                         if want.is_some()
                             && let Some(clock) = job.clock.get()
@@ -343,7 +376,9 @@ impl Decoder {
                             audio_skip.advance_to(clock.position(elaris_ui_core::time::now()));
                         }
                         self.set_output(want, &job.clock);
-                        if wake { (job.notify)(); }
+                        if wake {
+                            (job.notify)();
+                        }
                         s = pipe.lock();
                     }
                     if let (Some(q), Some(gain)) = (&self.audio_queue, s.sound) {
@@ -397,13 +432,20 @@ impl Decoder {
                         let clock_pos = job.clock.get().map(|c| c.position(elaris_ui_core::time::now()));
                         let front = s.frames.front().map(|f| f.pts);
                         let layered = s.presented(generation).is_some_and(|p| front == Some(p));
-                        let target = muted_audio_target(clock_pos, front, self.facts.meta.frame_step(), layered, self.video.is_present());
+                        let target = muted_audio_target(
+                            clock_pos,
+                            front,
+                            self.facts.meta.frame_step(),
+                            layered,
+                            self.video.is_present(),
+                        );
                         if let (Some(q), Some(t)) = (&self.audio_queue, target) {
                             q.discard_before(t);
                         }
                         let want = !ended && self.audio.is_open() && muted_audio_want(audio_pts, epoch, target);
                         let due = (!ended && self.audio.is_open() && !self.video.is_present())
-                            .then(|| job.clock.get().map(|c| c.when(audio_pts.unwrap_or(epoch) + MUTE_MARGIN + 0.05))).flatten();
+                            .then(|| job.clock.get().map(|c| c.when(audio_pts.unwrap_or(epoch) + MUTE_MARGIN + 0.05)))
+                            .flatten();
                         (want, false, due)
                     };
                     let picture = !ended && self.video.is_open() && room && texture;
@@ -428,16 +470,29 @@ impl Decoder {
                         (job.notify)();
                         return Ok(());
                     }
-                    let patience = if (self.video.is_open() && room && !texture) || sound_full { RING_POLL } else { PARK };
-                    let patience = heard_end.map_or(patience, |at| patience.min(at.saturating_duration_since(elaris_ui_core::time::now()) + Duration::from_millis(1)));
-                    let patience = muted_due.map_or(patience, |at| patience.min(at.saturating_duration_since(elaris_ui_core::time::now()) + Duration::from_millis(1)));
+                    let patience =
+                        if (self.video.is_open() && room && !texture) || sound_full { RING_POLL } else { PARK };
+                    let patience = heard_end.map_or(patience, |at| {
+                        patience
+                            .min(at.saturating_duration_since(elaris_ui_core::time::now()) + Duration::from_millis(1))
+                    });
+                    let patience = muted_due.map_or(patience, |at| {
+                        patience
+                            .min(at.saturating_duration_since(elaris_ui_core::time::now()) + Duration::from_millis(1))
+                    });
                     s = pipe.wait(s, patience);
                     waiting_since = waiting_since.max(touched);
                 }
             }
             let index = match stream {
-                Stream::Sound => { burst += 1; self.audio.index() }
-                Stream::Picture => { burst = 0; self.video.index() }
+                Stream::Sound => {
+                    burst += 1;
+                    self.audio.index()
+                }
+                Stream::Picture => {
+                    burst = 0;
+                    self.video.index()
+                }
             };
             let mut read = mf::read(&mut self.reader, index.unwrap_or(MF_SOURCE_READER_ANY_STREAM.0 as u32))?;
             if read.flags & MF_SOURCE_READERF_ERROR.0 != 0 {
@@ -445,7 +500,11 @@ impl Decoder {
             }
             let video = self.video.matches_stream(read.stream);
             if read.flags & MF_SOURCE_READERF_ENDOFSTREAM.0 != 0 {
-                if video { self.video.mark_ended(); } else { self.audio.mark_ended(); }
+                if video {
+                    self.video.mark_ended();
+                } else {
+                    self.audio.mark_ended();
+                }
             }
             if let Some(sample) = read.sample.take() {
                 if video {
@@ -488,13 +547,21 @@ impl Decoder {
                         }
                         if first {
                             elaris_ui_core::marks::mark("video.first_frame");
-                            elaris_ui_core::marks::note("video.decoder", if self.facts.hardware { "hardware" } else { "software" });
+                            elaris_ui_core::marks::note(
+                                "video.decoder",
+                                if self.facts.hardware { "hardware" } else { "software" },
+                            );
                             elaris_ui_core::marks::note("video.pictures", if self.facts.gpu { "gpu" } else { "cpu" });
                             if logging() {
                                 let f = &self.facts;
                                 log!(
                                     "{:?} opened in {} us ({}), first picture decoded at {} us; {} decoder, {} pictures",
-                                    job.source, self.opened_us, self.steps, us(job.started), if f.hardware { "hardware" } else { "software" }, if f.gpu { "GPU" } else { "CPU" }
+                                    job.source,
+                                    self.opened_us,
+                                    self.steps,
+                                    us(job.started),
+                                    if f.hardware { "hardware" } else { "software" },
+                                    if f.gpu { "GPU" } else { "CPU" }
                                 );
                             }
                             first = false;
@@ -590,7 +657,12 @@ impl Decoder {
     fn make_layer(&self, size: (u32, u32)) -> Result<Layer, String> {
         let picture = self.facts.picture.ok_or("no video stream")?;
         // The layer scales the decoder's own textures; software pictures have none.
-        let device = self.ring.as_ref().filter(|_| self.facts.hardware).map(Ring::device).ok_or("software pictures draw in the UI")?;
+        let device = self
+            .ring
+            .as_ref()
+            .filter(|_| self.facts.hardware)
+            .map(Ring::device)
+            .ok_or("software pictures draw in the UI")?;
         Layer::new(device, picture, size)
     }
 
@@ -602,13 +674,20 @@ impl Decoder {
             return false;
         }
         let now = elaris_ui_core::time::now();
-        superseded(clock.position(now), pts, self.facts.meta.frame_step(), self.presented_at.map(|at| now.saturating_duration_since(at)))
+        superseded(
+            clock.position(now),
+            pts,
+            self.facts.meta.frame_step(),
+            self.presented_at.map(|at| now.saturating_duration_since(at)),
+        )
     }
 
     /// Scales a picture into the clip's layer when the window has the layer up and the clock
     /// runs, and returns that clock; None leaves the picture to the window.
     fn blit_on_layer(&mut self, pipe: &Pipe, job: &Job, texture: Option<(ID3D11Texture2D, u32)>) -> Option<Anchor> {
-        let (Some(layer), Some((texture, index)), Some(clock)) = (&mut self.layer, texture, job.clock.get()) else { return None };
+        let (Some(layer), Some((texture, index)), Some(clock)) = (&mut self.layer, texture, job.clock.get()) else {
+            return None;
+        };
         if !pipe.lock().layer.wants_present() {
             return None;
         }

@@ -41,21 +41,46 @@ pub(super) enum State<J> {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Event<J> {
-    Enqueue { job: J, now: f64 },
+    Enqueue {
+        job: J,
+        now: f64,
+    },
     /// Making `worker` or sending it the module failed.
-    SpawnFailed { worker: Attempt, now: f64 },
+    SpawnFailed {
+        worker: Attempt,
+        now: f64,
+    },
     /// `worker` compiled the module.
-    Ready { worker: Attempt, now: f64 },
+    Ready {
+        worker: Attempt,
+        now: f64,
+    },
     /// `worker` couldn't compile the module.
-    InitFailed { worker: Attempt, now: f64 },
+    InitFailed {
+        worker: Attempt,
+        now: f64,
+    },
     /// `worker` raised an error (`onerror`).
-    Crashed { worker: Attempt, now: f64 },
+    Crashed {
+        worker: Attempt,
+        now: f64,
+    },
     /// Sending render `attempt` to the worker failed.
-    PostFailed { attempt: Attempt, now: f64 },
+    PostFailed {
+        attempt: Attempt,
+        now: f64,
+    },
     /// The worker answered render `attempt` (`None` when it couldn't render it).
-    Answer { attempt: Attempt, bytes: Option<Vec<u8>>, now: f64 },
+    Answer {
+        attempt: Attempt,
+        bytes: Option<Vec<u8>>,
+        now: f64,
+    },
     /// The timer armed as `attempt` came due.
-    Due { attempt: Attempt, now: f64 },
+    Due {
+        attempt: Attempt,
+        now: f64,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -86,7 +86,10 @@ impl ImeText {
     #[doc(hidden)]
     pub fn word_at(&self, at: usize) -> Range<usize> {
         use unicode_segmentation::UnicodeSegmentation;
-        self.text.split_word_bound_indices().map(|(i, w)| i..i + w.len()).find(|r| r.start <= at && at < r.end && !self.text[r.clone()].trim().is_empty())
+        self.text
+            .split_word_bound_indices()
+            .map(|(i, w)| i..i + w.len())
+            .find(|r| r.start <= at && at < r.end && !self.text[r.clone()].trim().is_empty())
             .unwrap_or(at..at)
     }
 }
@@ -98,7 +101,11 @@ impl ImeText {
 pub(super) enum Composition {
     #[default]
     Idle,
-    Composing { text: String, cursor: Option<(usize, usize)>, clauses: Vec<Clause> },
+    Composing {
+        text: String,
+        cursor: Option<(usize, usize)>,
+        clauses: Vec<Clause>,
+    },
 }
 
 /// What steps a [`Composition`]: the input method, or the field ending it on its own.
@@ -138,7 +145,10 @@ impl Composition {
             Composition::Idle => Vec::new(),
             Composition::Composing { clauses, .. } if !clauses.is_empty() => clauses.clone(),
             Composition::Composing { text, .. } => match self.target() {
-                Some((a, b)) => [Clause::new(0..a), Clause::new(a..b).target(), Clause::new(b..text.len())].into_iter().filter(|c| !c.range.is_empty()).collect(),
+                Some((a, b)) => [Clause::new(0..a), Clause::new(a..b).target(), Clause::new(b..text.len())]
+                    .into_iter()
+                    .filter(|c| !c.range.is_empty())
+                    .collect(),
                 None => vec![Clause::new(0..text.len())],
             },
         }
@@ -166,7 +176,12 @@ pub(super) fn step(composition: &mut Composition, event: Event<'_>) -> Effects<E
             wipe(&mut old);
             if !text.is_empty() {
                 // Clauses that don't fit the text or a char boundary are the platform's mistake: dropped.
-                let fits = |c: &Clause| c.range.start < c.range.end && c.range.end <= text.len() && text.is_char_boundary(c.range.start) && text.is_char_boundary(c.range.end);
+                let fits = |c: &Clause| {
+                    c.range.start < c.range.end
+                        && c.range.end <= text.len()
+                        && text.is_char_boundary(c.range.start)
+                        && text.is_char_boundary(c.range.end)
+                };
                 let clauses = if clauses.iter().all(fits) { clauses.clone() } else { Vec::new() };
                 *composition = Composition::Composing { text: text.clone(), cursor: *cursor, clauses };
             }
@@ -196,5 +211,7 @@ pub(super) fn step(composition: &mut Composition, event: Event<'_>) -> Effects<E
 }
 
 fn wipe(composition: &mut Composition) {
-    if let Composition::Composing { text, .. } = composition { text.zeroize(); }
+    if let Composition::Composing { text, .. } = composition {
+        text.zeroize();
+    }
 }

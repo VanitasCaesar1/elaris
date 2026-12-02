@@ -54,8 +54,7 @@ fn allocs() -> usize {
 fn steady_push_and_position_queries_allocate_nothing() {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let audio = AudioOutput::open_silent(
-        AudioOutputSpec::new(SampleFormat::I16, 48_000, 2)
-            .buffer_duration(Duration::from_millis(500)),
+        AudioOutputSpec::new(SampleFormat::I16, 48_000, 2).buffer_duration(Duration::from_millis(500)),
     )
     .unwrap();
     let chunk_i16 = vec![1_000i16; 480 * 2];
@@ -91,8 +90,7 @@ fn steady_push_and_position_queries_allocate_nothing() {
 fn audio_worker_thread_allocates_nothing_while_playing() {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let audio = AudioOutput::open_silent(
-        AudioOutputSpec::new(SampleFormat::I16, 48_000, 2)
-            .buffer_duration(Duration::from_millis(500)),
+        AudioOutputSpec::new(SampleFormat::I16, 48_000, 2).buffer_duration(Duration::from_millis(500)),
     )
     .unwrap();
     let chunk = vec![500i16; 480 * 2]; // 10 ms stereo chunk

@@ -38,7 +38,9 @@ use std::time::Instant;
 #[cfg(not(target_arch = "wasm32"))]
 #[inline]
 #[allow(clippy::disallowed_methods)]
-fn now() -> Instant { Instant::now() }
+fn now() -> Instant {
+    Instant::now()
+}
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Thread {
@@ -94,7 +96,8 @@ impl Snapshot {
             self.fds,
         ).ok();
         for (i, t) in self.threads.iter().enumerate() {
-            write!(s, "{}{{\"name\":\"{}\",\"cpu_s\":{:.3}}}", if i > 0 { "," } else { "" }, clean(&t.name), t.cpu_s).ok();
+            write!(s, "{}{{\"name\":\"{}\",\"cpu_s\":{:.3}}}", if i > 0 { "," } else { "" }, clean(&t.name), t.cpu_s)
+                .ok();
         }
         s.push(']');
         if let Some(h) = &self.heap {
@@ -373,21 +376,24 @@ pub fn watch_with(config: Config, on_warning: impl Fn(&Event, &Snapshot) + Send 
         if snapshot().is_none() {
             return;
         }
-        std::thread::Builder::new().name("procwatch".into()).spawn(move || {
-            let mut watcher = Watcher::new(config);
-            loop {
-                if let Some(s) = snapshot() {
-                    for event in watcher.observe(now(), &s) {
-                        eprintln!("{event}");
-                        if event.is_warning() {
-                            on_warning(&event, &s);
+        std::thread::Builder::new()
+            .name("procwatch".into())
+            .spawn(move || {
+                let mut watcher = Watcher::new(config);
+                loop {
+                    if let Some(s) = snapshot() {
+                        for event in watcher.observe(now(), &s) {
+                            eprintln!("{event}");
+                            if event.is_warning() {
+                                on_warning(&event, &s);
+                            }
                         }
+                        *LATEST.lock().unwrap_or_else(|e| e.into_inner()) = Some(s);
                     }
-                    *LATEST.lock().unwrap_or_else(|e| e.into_inner()) = Some(s);
+                    std::thread::sleep(watcher.config.every);
                 }
-                std::thread::sleep(watcher.config.every);
-            }
-        }).ok();
+            })
+            .ok();
     }
 }
 
@@ -425,7 +431,14 @@ impl Gate {
 #[cfg(not(target_arch = "wasm32"))]
 impl Watcher {
     pub fn new(config: Config) -> Watcher {
-        Watcher { config, history: Vec::new(), warned_footprint: 0, growth: Gate::default(), cpu: Gate::default(), report: Gate::default() }
+        Watcher {
+            config,
+            history: Vec::new(),
+            warned_footprint: 0,
+            growth: Gate::default(),
+            cpu: Gate::default(),
+            report: Gate::default(),
+        }
     }
 
     /// Takes a sample; returns what to log.
@@ -451,7 +464,13 @@ impl Watcher {
             self.warned_footprint = s.footprint;
             out.push(event(
                 Kind::Footprint,
-                format!("{}: warning: footprint {} (peak {}){}", c.name, mb(s.footprint), mb(s.footprint_peak), memory_note(s)),
+                format!(
+                    "{}: warning: footprint {} (peak {}){}",
+                    c.name,
+                    mb(s.footprint),
+                    mb(s.footprint_peak),
+                    memory_note(s)
+                ),
             ));
         }
         let window = since(c.growth_window);
@@ -477,8 +496,18 @@ impl Watcher {
         if let Some((then, old)) = since(c.cpu_window).first() {
             let span = now.duration_since(*then).as_secs_f64();
             let cores = (s.cpu_s - old.cpu_s) / span.max(1e-9);
-            if span >= c.cpu_window.as_secs_f64() * 0.9 && cores >= c.warn_cpu_cores && self.cpu.pass(now, c.cpu_window) {
-                out.push(event(Kind::Cpu, format!("{}: warning: {:.0}% CPU over {:.0}s: {}", c.name, cores * 100.0, span, busiest(old, s, span))));
+            if span >= c.cpu_window.as_secs_f64() * 0.9 && cores >= c.warn_cpu_cores && self.cpu.pass(now, c.cpu_window)
+            {
+                out.push(event(
+                    Kind::Cpu,
+                    format!(
+                        "{}: warning: {:.0}% CPU over {:.0}s: {}",
+                        c.name,
+                        cores * 100.0,
+                        span,
+                        busiest(old, s, span)
+                    ),
+                ));
             }
         }
         if let Some(every) = c.report
@@ -543,7 +572,8 @@ fn memory_note(s: &Snapshot) -> String {
         Some(h) => format!("; heap {} live (peak {})", mb(h.live.max(0) as u64), mb(h.peak.max(0) as u64)),
         None => String::new(),
     };
-    let top: Vec<String> = s.gauges.iter().filter(|(_, b)| *b > 0).take(3).map(|(n, b)| format!("{n} {}", mb(*b as u64))).collect();
+    let top: Vec<String> =
+        s.gauges.iter().filter(|(_, b)| *b > 0).take(3).map(|(n, b)| format!("{n} {}", mb(*b as u64))).collect();
     if !top.is_empty() {
         write!(note, "; {}", top.join(", ")).ok();
     }

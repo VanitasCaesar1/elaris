@@ -26,7 +26,8 @@ struct State {
     threads: usize,
 }
 
-static POOL: (Mutex<State>, Condvar) = (Mutex::new(State { jobs: VecDeque::new(), idle: 0, threads: 0 }), Condvar::new());
+static POOL: (Mutex<State>, Condvar) =
+    (Mutex::new(State { jobs: VecDeque::new(), idle: 0, threads: 0 }), Condvar::new());
 
 fn lock() -> MutexGuard<'static, State> {
     POOL.0.lock().unwrap_or_else(|e| e.into_inner())

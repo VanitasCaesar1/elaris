@@ -98,10 +98,7 @@ fn run_before_in(s: &str, j: usize, cache: &mut Option<CachedLine>) -> Option<(u
     let c = ensure_cached_line(s, j, cache);
     let rel = j - c.start;
     let idx = c.runs.partition_point(|r| r.1 < rel);
-    c.runs
-        .get(idx)
-        .filter(|r| r.0 < rel && rel <= r.1)
-        .map(|r| (c.start + r.0, r.2))
+    c.runs.get(idx).filter(|r| r.0 < rel && rel <= r.1).map(|r| (c.start + r.0, r.2))
 }
 
 /// The run starting at or holding byte `j` in `s`: its end, and what it is.
@@ -115,10 +112,7 @@ fn run_after_in(s: &str, j: usize, cache: &mut Option<CachedLine>) -> Option<(us
     let c = ensure_cached_line(s, j, cache);
     let rel = j - c.start;
     let idx = c.runs.partition_point(|r| r.1 <= rel);
-    c.runs
-        .get(idx)
-        .filter(|r| r.0 <= rel && rel < r.1)
-        .map(|r| (c.start + r.1, r.2))
+    c.runs.get(idx).filter(|r| r.0 <= rel && rel < r.1).map(|r| (c.start + r.1, r.2))
 }
 
 /// One word back from byte `i` in `s`, treating each byte range in `pills` as an atomic word.
@@ -176,7 +170,8 @@ pub fn next_word_in(s: &str, i: usize, pills: &[(usize, usize)]) -> usize {
         }
         // Past the spaces after it when a word or pill follows on the line.
         if let Some((end, Run::Space)) = run_after_in(s, j, &mut cache)
-            && (pill_after(end).is_some() || matches!(run_after_in(s, end, &mut cache), Some((_, Run::Word | Run::Punct))))
+            && (pill_after(end).is_some()
+                || matches!(run_after_in(s, end, &mut cache), Some((_, Run::Word | Run::Punct))))
         {
             j = end;
         }
@@ -308,11 +303,7 @@ fn runs(line: &str) -> Vec<(usize, usize, Run)> {
             }
             let sp_end = i;
             let right_safe = sp_end == bytes.len() || bytes[sp_end] < 0x80;
-            let cut_start = if sp_start > chunk_start && bytes[sp_start - 1] >= 0x80 {
-                sp_start + 1
-            } else {
-                sp_start
-            };
+            let cut_start = if sp_start > chunk_start && bytes[sp_start - 1] >= 0x80 { sp_start + 1 } else { sp_start };
             if right_safe && sp_end.saturating_sub(cut_start) >= 64 {
                 push_segmented_chunk(&line[chunk_start..cut_start], chunk_start, &mut out);
                 push_run(&mut out, cut_start, sp_end, Run::Space);
@@ -426,8 +417,20 @@ pub fn classify_caret_key(ev: &super::KeyEvent, macos: bool, line_home_end: bool
         Key::Up => CaretMove::Up,
         Key::Down if line => CaretMove::DocEnd,
         Key::Down => CaretMove::Down,
-        Key::Home => if home_end_is_doc(m, macos, line_home_end) { CaretMove::DocStart } else { CaretMove::LineStart },
-        Key::End => if home_end_is_doc(m, macos, line_home_end) { CaretMove::DocEnd } else { CaretMove::LineEnd },
+        Key::Home => {
+            if home_end_is_doc(m, macos, line_home_end) {
+                CaretMove::DocStart
+            } else {
+                CaretMove::LineStart
+            }
+        }
+        Key::End => {
+            if home_end_is_doc(m, macos, line_home_end) {
+                CaretMove::DocEnd
+            } else {
+                CaretMove::LineEnd
+            }
+        }
         Key::PageUp if !m.cmd && !m.ctrl && !m.alt && !m.logo => CaretMove::PageUp,
         Key::PageDown if !m.cmd && !m.ctrl && !m.alt && !m.logo => CaretMove::PageDown,
         _ => return None,
@@ -440,7 +443,13 @@ pub fn classify_caret_key(ev: &super::KeyEvent, macos: bool, line_home_end: bool
 /// Arabic line goes to its logical end), else the end the arrow steps toward in the focus's
 /// paragraph direction. Shared by `TextEdit::collapse_to` and caret browsing.
 #[doc(hidden)]
-pub fn collapse_edge(layout: Option<elaris_ui_text::TextFlow<'_>>, a: usize, b: usize, focus: usize, right: bool) -> usize {
+pub fn collapse_edge(
+    layout: Option<elaris_ui_text::TextFlow<'_>>,
+    a: usize,
+    b: usize,
+    focus: usize,
+    right: bool,
+) -> usize {
     let Some(l) = layout else { return if right { b } else { a } };
     let (ca, cb) = (l.caret(a, Affinity::Downstream, 0.0), l.caret(b, Affinity::Upstream, 0.0));
     if (ca.y0 - cb.y0).abs() < 1.0 {
@@ -455,7 +464,13 @@ pub fn collapse_edge(layout: Option<elaris_ui_text::TextFlow<'_>>, a: usize, b: 
 /// paragraph of only left-to-right runs, or a `hidden` secret). A pill's isolate marks are
 /// stops of their own that leave the caret on the same byte, so it steps on past them.
 #[doc(hidden)]
-pub fn visual_in(text: elaris_ui_text::TextFlow<'_>, at: usize, side: Affinity, arrow: Arrow, hidden: bool) -> Option<(Landing, elaris_ui_text::Flow)> {
+pub fn visual_in(
+    text: elaris_ui_text::TextFlow<'_>,
+    at: usize,
+    side: Affinity,
+    arrow: Arrow,
+    hidden: bool,
+) -> Option<(Landing, elaris_ui_text::Flow)> {
     let p = text.piece_at(at);
     if CaretMotion::of(p.layout, hidden) == CaretMotion::Logical {
         return None;

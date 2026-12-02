@@ -8,10 +8,12 @@ use elaris_ui::Color;
 use super::lenient::{Lenient, Reader};
 use crate::canvas::{Measured, Scene, measure_wrap};
 use crate::chart::{bold, small};
-use crate::layout::draw::{Dir, DrawNode, ENTITY_PAD, Edge, Head, Line, draw_layered, entity_row_h};
 use crate::error::{ParseFail, SourceLine};
+use crate::layout::draw::{Dir, DrawNode, ENTITY_PAD, Edge, Head, Line, draw_layered, entity_row_h};
 use crate::layout::layered::Spacing;
-use crate::{DiagramStyle, EdgeStyle, Hover, NodeStyle, StyleSheet, clean, clean_quoted, keyword, parse_title_rest, statements};
+use crate::{
+    DiagramStyle, EdgeStyle, Hover, NodeStyle, StyleSheet, clean, clean_quoted, keyword, parse_title_rest, statements,
+};
 
 #[derive(Debug)]
 pub(crate) struct Entity {
@@ -184,7 +186,17 @@ impl Parser {
         let to = self.entity(b)?;
         self.budget()?;
         let label = label.filter(|l| !l.is_empty());
-        self.d.edges.push(Edge { from, to, label, line, start, end, minlen: 1, style: EdgeStyle::default(), on_cluster: [None; 2] });
+        self.d.edges.push(Edge {
+            from,
+            to,
+            label,
+            line,
+            start,
+            end,
+            minlen: 1,
+            style: EdgeStyle::default(),
+            on_cluster: [None; 2],
+        });
         Some(())
     }
 
@@ -194,7 +206,9 @@ impl Parser {
             None => (raw.trim(), None),
         };
         let (id, alias) = match raw.find('[') {
-            Some(at) if raw.ends_with(']') && at > 0 => (raw[..at].trim(), Some(clean_quoted(&raw[at + 1..raw.len() - 1]))),
+            Some(at) if raw.ends_with(']') && at > 0 => {
+                (raw[..at].trim(), Some(clean_quoted(&raw[at + 1..raw.len() - 1])))
+            }
             _ => (raw, None),
         };
         let id = match id.strip_prefix('"').and_then(|r| r.strip_suffix('"')) {
@@ -209,7 +223,12 @@ impl Parser {
             Some(&i) => i,
             None => {
                 self.budget()?;
-                self.d.entities.push(Entity { id: id.to_owned(), label: clean(id), attrs: Vec::new(), style: NodeStyle::default() });
+                self.d.entities.push(Entity {
+                    id: id.to_owned(),
+                    label: clean(id),
+                    attrs: Vec::new(),
+                    style: NodeStyle::default(),
+                });
                 self.ids.insert(id.to_owned(), self.d.entities.len() - 1);
                 self.d.entities.len() - 1
             }
@@ -360,7 +379,9 @@ pub(crate) fn draw(d: &ErDiagram, paint: &DiagramStyle, hover: Option<(Hover, Co
             let rows: Vec<Vec<Measured>> = e
                 .attrs
                 .iter()
-                .map(|a| [&a.ty, &a.name, &a.keys, &a.comment].iter().map(|t| measure_wrap(t, row_font, 180.0)).collect())
+                .map(|a| {
+                    [&a.ty, &a.name, &a.keys, &a.comment].iter().map(|t| measure_wrap(t, row_font, 180.0)).collect()
+                })
                 .collect();
             // A column nobody fills takes no room.
             let mut cols = vec![0.0f32; 4];

@@ -75,7 +75,9 @@ impl SurfacePlace {
 }
 
 impl Default for SurfacePlace {
-    fn default() -> Self { Self::CENTRED }
+    fn default() -> Self {
+        Self::CENTRED
+    }
 }
 
 impl SurfacePlace {

@@ -71,11 +71,9 @@ impl PropClass {
             return curve;
         }
         match self {
-            PropClass::Spatial
-            | PropClass::Scale
-            | PropClass::Rotation
-            | PropClass::Shape
-            | PropClass::Blur => Curve::Instant,
+            PropClass::Spatial | PropClass::Scale | PropClass::Rotation | PropClass::Shape | PropClass::Blur => {
+                Curve::Instant
+            }
             PropClass::Opacity | PropClass::Color | PropClass::Presence => match curve {
                 Curve::Tween { duration, .. } | Curve::Hermite { duration, .. } if duration < REDUCED_FADE_DURATION => {
                     Curve::Tween { duration, easing: Easing::EASE_IN_OUT }

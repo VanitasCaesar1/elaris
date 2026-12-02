@@ -164,13 +164,17 @@ impl FontSmoothing {
     pub(crate) fn look(self) -> Option<Look> {
         let chromium = |coverage, hint, whole_pens| Look { macos_weight: false, coverage, hint, whole_pens };
         Some(match self {
-            FontSmoothing::Windfoil => Look { macos_weight: true, coverage: Coverage::Box, hint: OutlineHint::CoreGraphics, whole_pens: false },
+            FontSmoothing::Windfoil => {
+                Look { macos_weight: true, coverage: Coverage::Box, hint: OutlineHint::CoreGraphics, whole_pens: false }
+            }
             FontSmoothing::WindfoilChromium => chromium(Coverage::Box, OutlineHint::DirectWrite, false),
             FontSmoothing::Slug => chromium(Coverage::Slug, OutlineHint::None, false),
             FontSmoothing::HintedGpu => chromium(Coverage::Box, OutlineHint::Auto, false),
             FontSmoothing::Hinted => chromium(Coverage::Box, OutlineHint::Auto, true),
             FontSmoothing::WindfoilRgb => chromium(Coverage::Rgb, OutlineHint::DirectWrite, false),
-            FontSmoothing::On | FontSmoothing::Off | FontSmoothing::DirectWrite | FontSmoothing::ClearType => return None,
+            FontSmoothing::On | FontSmoothing::Off | FontSmoothing::DirectWrite | FontSmoothing::ClearType => {
+                return None;
+            }
         })
     }
 
@@ -183,7 +187,9 @@ impl FontSmoothing {
             FontSmoothing::HintedGpu => 3,
             FontSmoothing::Hinted => 4,
             FontSmoothing::WindfoilRgb => 5,
-            FontSmoothing::On | FontSmoothing::Off | FontSmoothing::DirectWrite | FontSmoothing::ClearType => return None,
+            FontSmoothing::On | FontSmoothing::Off | FontSmoothing::DirectWrite | FontSmoothing::ClearType => {
+                return None;
+            }
         };
         Some(crate::atlas::glyph_emit::WINDFOIL_KEY | n)
     }
@@ -289,7 +295,9 @@ pub(crate) fn apple_coverage() -> bool {
         APPLE.with(|apple| *apple)
     }
     #[cfg(not(target_arch = "wasm32"))]
-    { cfg!(any(target_os = "macos", target_os = "ios")) }
+    {
+        cfg!(any(target_os = "macos", target_os = "ios"))
+    }
 }
 
 /// Whether a browser's `navigator` platform is an Apple one: `MacIntel`, `iPhone`, `iPad`,
@@ -308,7 +316,9 @@ pub(crate) fn windows_gamma() -> bool {
         WIN.with(|win| *win)
     }
     #[cfg(not(target_arch = "wasm32"))]
-    { cfg!(target_os = "windows") }
+    {
+        cfg!(target_os = "windows")
+    }
 }
 
 /// The exponent glyph coverage in `mode` is raised to when drawn in premultiplied `fill`, on
@@ -326,7 +336,11 @@ pub(crate) fn coverage_exponent(mode: FontSmoothing, fill: [f32; 4], apple: bool
     let direct_write = matches!(mode, FontSmoothing::DirectWrite | FontSmoothing::ClearType) && windows;
     // Outline modes with Chromium's weight take its gamma on every OS, as the lab drew them.
     let chromium = mode.look().is_some_and(|l| !l.macos_weight);
-    if (apple && !chromium) || direct_write || matches!(mode, FontSmoothing::On | FontSmoothing::Windfoil) || fill[3] <= 0.0 {
+    if (apple && !chromium)
+        || direct_write
+        || matches!(mode, FontSmoothing::On | FontSmoothing::Windfoil)
+        || fill[3] <= 0.0
+    {
         return 1.0;
     }
     // Chromium-weight outline modes on Apple platforms keep Windows' curve (as the lab drew them);
@@ -349,8 +363,15 @@ pub(crate) fn coverage_exponent(mode: FontSmoothing, fill: [f32; 4], apple: bool
 /// The line already draws Chromium's ink to within 1.5% at black, `#161616`, `#808080` and
 /// `#aeaeae`, so the correction is 0 around those and they draw exactly as before.
 const WINDOWS_CORRECTION: [(f32, f32); 9] = [
-    (22.5, 0.0), (48.0, 0.143), (80.0, 0.148), (92.0, 0.177), (112.0, 0.107), (127.5, 0.0), (128.5, 0.0),
-    (144.0, 0.078), (173.5, 0.0),
+    (22.5, 0.0),
+    (48.0, 0.143),
+    (80.0, 0.148),
+    (92.0, 0.177),
+    (112.0, 0.107),
+    (127.5, 0.0),
+    (128.5, 0.0),
+    (144.0, 0.078),
+    (173.5, 0.0),
 ];
 
 /// [`WINDOWS_CORRECTION`] at `luma` (0-255), linear between its points and 0 outside them.

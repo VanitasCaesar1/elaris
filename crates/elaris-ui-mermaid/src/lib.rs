@@ -118,14 +118,17 @@ use std::hash::{Hash, Hasher};
 
 use elaris_ui::{Color, El, TextStyle, oklch, oklcha, tok};
 
-use canvas::{Scene, scenes};
-pub(crate) use sheet::{EdgeStyle, NodeStyle, StyleSheet, adapt_fill, adapt_stroke, oklab_mix, parse_color_spec, parse_edge_style_props, parse_px, parse_style_props};
-use error::SourceLine;
 pub use canvas::drawing::DrawingModel;
 pub use canvas::drawing::prepare_drawing;
 pub use canvas::drawing::try_prepare_drawing;
 pub use canvas::hover::Hover;
+use canvas::{Scene, scenes};
 pub use error::MermaidError;
+use error::SourceLine;
+pub(crate) use sheet::{
+    EdgeStyle, NodeStyle, StyleSheet, adapt_fill, adapt_stroke, oklab_mix, parse_color_spec, parse_edge_style_props,
+    parse_px, parse_style_props,
+};
 
 /// Colours and type a diagram draws with.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -164,7 +167,13 @@ impl Hash for DiagramStyle {
         ]
         .hash(state);
         self.font.hash(state);
-        let bits = if self.max_width == 0.0 { 0 } else if self.max_width.is_nan() { f32::NAN.to_bits() } else { self.max_width.to_bits() };
+        let bits = if self.max_width == 0.0 {
+            0
+        } else if self.max_width.is_nan() {
+            f32::NAN.to_bits()
+        } else {
+            self.max_width.to_bits()
+        };
         bits.hash(state);
         self.min_scale.to_bits().hash(state);
         self.max_items.hash(state);
@@ -292,7 +301,12 @@ pub fn render_drawing(src: &str, style: &DiagramStyle, hover: Hover, color: Colo
 }
 
 /// Like [`render_drawing`], returning a [`MermaidError`] explaining why `src` produced no diagram.
-pub fn try_render_drawing(src: &str, style: &DiagramStyle, hover: Hover, color: Color) -> Result<Drawing, MermaidError> {
+pub fn try_render_drawing(
+    src: &str,
+    style: &DiagramStyle,
+    hover: Hover,
+    color: Color,
+) -> Result<Drawing, MermaidError> {
     let hover = (hover != Hover::Off).then_some((hover, color));
     let scene = scenes::built(src, style, hover, None).0?;
     let (el, size) = scene.drawing(style, None);
@@ -338,7 +352,11 @@ enum Mode {
 
 fn render_inner(src: &str, style: &DiagramStyle, hover: Hover, color: Color, mode: Mode) -> Result<El, MermaidError> {
     let hover = (hover != Hover::Off).then_some((hover, color));
-    let scene = if mode == Mode::Growing { scenes::growing(src, style, hover) } else { scenes::built(src, style, hover, None).0 };
+    let scene = if mode == Mode::Growing {
+        scenes::growing(src, style, hover)
+    } else {
+        scenes::built(src, style, hover, None).0
+    };
     scene.map(|s| s.el(style, mode != Mode::Still))
 }
 
@@ -402,14 +420,39 @@ pub(crate) const MAX_DEPTH: usize = 8;
 /// this crate draws.
 pub fn may_draw(src: &str) -> bool {
     let (_, mut lines) = cleaned(src);
-    lines.next().is_none_or(|header| KINDS.contains(&header.text.split_once(|c: char| c.is_whitespace() || c == ';').map_or(header.text, |h| h.0)))
+    lines.next().is_none_or(|header| {
+        KINDS.contains(&header.text.split_once(|c: char| c.is_whitespace() || c == ';').map_or(header.text, |h| h.0))
+    })
 }
 
 /// Every diagram type [`parse`] reads, by its header's first word.
 const KINDS: &[&str] = &[
-    "graph", "flowchart", "sequenceDiagram", "stateDiagram", "stateDiagram-v2", "classDiagram", "erDiagram", "gantt", "pie",
-    "mindmap", "timeline", "journey", "gitGraph", "gitGraph:", "quadrantChart", "xychart-beta", "xychart", "sankey-beta",
-    "sankey", "block-beta", "block", "requirementDiagram", "C4Context", "C4Container", "C4Component", "C4Dynamic",
+    "graph",
+    "flowchart",
+    "sequenceDiagram",
+    "stateDiagram",
+    "stateDiagram-v2",
+    "classDiagram",
+    "erDiagram",
+    "gantt",
+    "pie",
+    "mindmap",
+    "timeline",
+    "journey",
+    "gitGraph",
+    "gitGraph:",
+    "quadrantChart",
+    "xychart-beta",
+    "xychart",
+    "sankey-beta",
+    "sankey",
+    "block-beta",
+    "block",
+    "requirementDiagram",
+    "C4Context",
+    "C4Container",
+    "C4Component",
+    "C4Dynamic",
     "C4Deployment",
 ];
 
@@ -417,21 +460,25 @@ const KINDS: &[&str] = &[
 /// comments, directives and front matter.
 fn cleaned(src: &str) -> (Option<String>, impl Iterator<Item = SourceLine<'_>>) {
     let mut in_directive = false;
-    let mut lines = src.lines().enumerate().filter_map(move |(idx, raw)| {
-        let line = raw.trim();
-        let (indent, text) = if in_directive || line.starts_with("%%{") {
-            let Some((_, rest)) = line.split_once("}%%") else {
-                in_directive = true;
-                return None;
+    let mut lines = src
+        .lines()
+        .enumerate()
+        .filter_map(move |(idx, raw)| {
+            let line = raw.trim();
+            let (indent, text) = if in_directive || line.starts_with("%%{") {
+                let Some((_, rest)) = line.split_once("}%%") else {
+                    in_directive = true;
+                    return None;
+                };
+                in_directive = false;
+                (0, rest.trim())
+            } else {
+                // Mindmaps nest by indentation.
+                (raw.len() - raw.trim_start().len(), line)
             };
-            in_directive = false;
-            (0, rest.trim())
-        } else {
-            // Mindmaps nest by indentation.
-            (raw.len() - raw.trim_start().len(), line)
-        };
-        (!text.is_empty() && !text.starts_with("%%")).then_some(SourceLine { line: idx + 1, indent, text })
-    }).peekable();
+            (!text.is_empty() && !text.starts_with("%%")).then_some(SourceLine { line: idx + 1, indent, text })
+        })
+        .peekable();
     let mut fm_title = None;
     // A front-matter block (`---` … `---`) may carry `title: …` and config.
     if lines.peek().map(|l| l.text) == Some("---") {
@@ -478,13 +525,18 @@ fn parse_inner(src: &str, max_items: usize) -> Result<Parsed, MermaidError> {
     let Some(header_line) = lines.next() else {
         return Err(MermaidError::Empty);
     };
-    let (kind, rest) = header_line.text.split_once(|c: char| c.is_whitespace() || c == ';').unwrap_or((header_line.text, ""));
+    let (kind, rest) =
+        header_line.text.split_once(|c: char| c.is_whitespace() || c == ';').unwrap_or((header_line.text, ""));
     let header = SourceLine { line: header_line.line, indent: 0, text: rest };
     let body: Vec<SourceLine<'_>> = lines.collect();
     let res = match kind {
-        "graph" | "flowchart" => graph::flowchart::parse(header, &body, max_items).map(|f| (f.title.clone(), Diagram::Flowchart(f))),
+        "graph" | "flowchart" => {
+            graph::flowchart::parse(header, &body, max_items).map(|f| (f.title.clone(), Diagram::Flowchart(f)))
+        }
         "sequenceDiagram" => sequence::parse(header, &body, max_items).map(|s| (s.title.clone(), Diagram::Sequence(s))),
-        "stateDiagram" | "stateDiagram-v2" => graph::state::parse(header, &body, max_items).map(|s| (s.title.clone(), Diagram::State(s))),
+        "stateDiagram" | "stateDiagram-v2" => {
+            graph::state::parse(header, &body, max_items).map(|s| (s.title.clone(), Diagram::State(s)))
+        }
         "classDiagram" => graph::class::parse(header, &body, max_items).map(|c| (c.title.clone(), Diagram::Class(c))),
         "erDiagram" => graph::er::parse(header, &body, max_items).map(|e| (e.title.clone(), Diagram::Er(e))),
         "gantt" => chart::gantt::parse(header, &body, max_items).map(|g| (g.title.clone(), Diagram::Gantt(g))),
@@ -494,7 +546,9 @@ fn parse_inner(src: &str, max_items: usize) -> Result<Parsed, MermaidError> {
         "journey" => chart::journey::parse(&body, max_items).map(|j| (j.title.clone(), Diagram::Journey(j))),
         "gitGraph" | "gitGraph:" => chart::git::parse(rest, &body, max_items).map(|g| (None, Diagram::Git(g))),
         "quadrantChart" => chart::quadrant::parse(&body, max_items).map(|q| (q.title.clone(), Diagram::Quadrant(q))),
-        "xychart-beta" | "xychart" => chart::xychart::parse(rest, &body, max_items).map(|x| (x.title.clone(), Diagram::XyChart(x))),
+        "xychart-beta" | "xychart" => {
+            chart::xychart::parse(rest, &body, max_items).map(|x| (x.title.clone(), Diagram::XyChart(x)))
+        }
         "sankey-beta" | "sankey" => chart::sankey::parse(&body, max_items).map(|s| (None, Diagram::Sankey(s))),
         "block-beta" | "block" => graph::block::parse(&body, max_items).map(|b| (None, Diagram::Block(b))),
         "requirementDiagram" => graph::requirement::parse(&body, max_items).map(|r| (None, Diagram::Requirement(r))),

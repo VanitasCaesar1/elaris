@@ -35,11 +35,7 @@ impl AnimRate {
     /// [`Self::DISPLAY_RATE`].
     #[inline]
     pub const fn from_fps(fps: f32) -> Self {
-        if fps.is_finite() && fps > 0.0 {
-            Self { fps: if fps < 1.0 { 1.0 } else { fps } }
-        } else {
-            Self::DISPLAY_RATE
-        }
+        if fps.is_finite() && fps > 0.0 { Self { fps: if fps < 1.0 { 1.0 } else { fps } } } else { Self::DISPLAY_RATE }
     }
 
     /// Configured sampling frequency in Hz, or `0.0` ([`Cycle::DISPLAY_RATE`]) for display rate.
@@ -57,11 +53,7 @@ impl AnimRate {
     /// Minimum sampling interval in seconds for capped rates, or `None` for [`Self::DISPLAY_RATE`].
     #[inline]
     pub const fn step_secs(self) -> Option<f64> {
-        if self.fps == Cycle::DISPLAY_RATE {
-            None
-        } else {
-            Some(1.0 / (self.fps as f64))
-        }
+        if self.fps == Cycle::DISPLAY_RATE { None } else { Some(1.0 / (self.fps as f64)) }
     }
 }
 

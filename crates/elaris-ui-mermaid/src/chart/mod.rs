@@ -100,7 +100,14 @@ pub(crate) fn section_bands(
 
 /// Grid lines from `top` to `bottom` at each tick's x, between `x0` and `x1`, with its label
 /// centred under `bottom` and kept inside `[x0, x1]` (one that would overlap the last is dropped).
-pub(crate) fn axis_x(c: &mut Canvas, ticks: &[(f32, Measured)], [x0, x1]: [f32; 2], [top, bottom]: [f32; 2], font: TextStyle, paint: &DiagramStyle) {
+pub(crate) fn axis_x(
+    c: &mut Canvas,
+    ticks: &[(f32, Measured)],
+    [x0, x1]: [f32; 2],
+    [top, bottom]: [f32; 2],
+    font: TextStyle,
+    paint: &DiagramStyle,
+) {
     let grid = paint.text.alpha(0.08);
     c.stroke(vec![[x0, bottom], [x1, bottom]], false, 1.0, paint.surface_border);
     let mut right = f32::MIN;

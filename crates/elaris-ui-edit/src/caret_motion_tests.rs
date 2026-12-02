@@ -73,10 +73,7 @@ fn rich_display_specs_matches_with_and_without_ime_preedit() {
     ed.set_block(Block::Code);
 
     let base = TextStyle::new(14.0, 400.0);
-    let rich = RichStyle {
-        code_fg: Some(Color::WHITE),
-        ..RichStyle::default()
-    };
+    let rich = RichStyle { code_fg: Some(Color::WHITE), ..RichStyle::default() };
 
     let (spans_no_ime, strikes_no_ime, links_no_ime, blocks_no_ime) = ed.rich_display_specs(base, rich);
     assert_eq!(blocks_no_ime, vec![Block::Paragraph, Block::Code, Block::Paragraph]);

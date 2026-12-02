@@ -16,10 +16,14 @@ fn read(device: &wgpu::Device, buffer: &wgpu::Buffer) -> Vec<u8> {
 }
 
 /// Spares `buffer` holds and the swaps it made.
-fn swaps(buffer: &wgpu::Buffer) -> (usize, u64) { buffer.as_custom::<MetalBuffer>().unwrap().store.swaps() }
+fn swaps(buffer: &wgpu::Buffer) -> (usize, u64) {
+    buffer.as_custom::<MetalBuffer>().unwrap().store.swaps()
+}
 
 #[cfg(feature = "test-gpu-counters")]
-fn live(device: &wgpu::Device) -> isize { device.get_internal_counters().hal.buffers.read() }
+fn live(device: &wgpu::Device) -> isize {
+    device.get_internal_counters().hal.buffers.read()
+}
 
 /// Each frame writes parts of a buffer while the last frame's copy of it is recorded but not yet
 /// submitted, so every frame swaps storage: each copy still reads what was written before it,
@@ -37,7 +41,9 @@ fn writes_while_the_gpu_reads_swap_storage_and_land_in_order() {
     assert!(write_in_place(&source, 0, bytemuck::cast_slice(&model)));
     let (mut want, mut recorded, mut buffers) = (Vec::new(), None, 0);
     for frame in 0..FRAMES {
-        if frame == 4 { buffers = live(&device); }
+        if frame == 4 {
+            buffers = live(&device);
+        }
         // Up to more writes than the store's log remembers, over different spans.
         for k in 0..1 + frame % 11 {
             let at = (frame * 5 + k * 13) % (WORDS - 4);
@@ -73,7 +79,8 @@ fn a_partial_write_after_a_whole_one_reads_the_right_bytes() {
     const WORDS: usize = 64;
     let (device, queue) = gpu();
     let source = buffer(&device, (WORDS * 4) as u64, B::COPY_SRC | B::COPY_DST);
-    let frames: [&[(usize, usize)]; 6] = [&[(0, WORDS)], &[(0, WORDS)], &[(8, 12)], &[(0, WORDS)], &[(60, 64), (0, 2)], &[(30, 31)]];
+    let frames: [&[(usize, usize)]; 6] =
+        [&[(0, WORDS)], &[(0, WORDS)], &[(8, 12)], &[(0, WORDS)], &[(60, 64), (0, 2)], &[(30, 31)]];
     let out = buffer(&device, (WORDS * 4 * frames.len()) as u64, B::COPY_DST | B::MAP_READ);
     let store = &source.as_custom::<MetalBuffer>().unwrap().store;
     let (mut model, mut want, mut recorded) = ([0u32; WORDS], Vec::new(), None);
@@ -84,7 +91,9 @@ fn a_partial_write_after_a_whole_one_reads_the_right_bytes() {
             model[a..b].copy_from_slice(&words);
             assert!(write_in_place(&source, (a * 4) as u64, bytemuck::cast_slice(&words)));
         }
-        if writes[..] == [(0, WORDS)] { assert_eq!(store.copied(), copied, "frame {frame} wrote everything, so copied nothing"); }
+        if writes[..] == [(0, WORDS)] {
+            assert_eq!(store.copied(), copied, "frame {frame} wrote everything, so copied nothing");
+        }
         want.extend_from_slice(&model);
         let mut encoder = device.create_command_encoder(&Default::default());
         encoder.copy_buffer_to_buffer(&source, 0, &out, (frame * WORDS * 4) as u64, (WORDS * 4) as u64);
@@ -115,26 +124,64 @@ const FILL: &str = "
 #[test]
 fn a_pass_rebinds_a_buffer_swapped_under_it() {
     let (device, queue) = gpu();
-    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: None, source: wgpu::ShaderSource::Wgsl(FILL.into()) });
-    let groups = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &[wgpu::BindGroupLayoutEntry {
-        binding: 0, visibility: wgpu::ShaderStages::FRAGMENT, count: None,
-        ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None },
-    }] });
-    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&groups)], immediate_size: 0 });
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: None,
+        source: wgpu::ShaderSource::Wgsl(FILL.into()),
+    });
+    let groups = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: None,
+        entries: &[wgpu::BindGroupLayoutEntry {
+            binding: 0,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            count: None,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+        }],
+    });
+    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: None,
+        bind_group_layouts: &[Some(&groups)],
+        immediate_size: 0,
+    });
     let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: None, layout: Some(&layout),
-        vertex: wgpu::VertexState { module: &module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
-        fragment: Some(wgpu::FragmentState { module: &module, entry_point: Some("fs"), compilation_options: Default::default(),
-            targets: &[Some(wgpu::TextureFormat::Rgba8Unorm.into())] }),
-        primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache: None,
+        label: None,
+        layout: Some(&layout),
+        vertex: wgpu::VertexState {
+            module: &module,
+            entry_point: Some("vs"),
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &module,
+            entry_point: Some("fs"),
+            compilation_options: Default::default(),
+            targets: &[Some(wgpu::TextureFormat::Rgba8Unorm.into())],
+        }),
+        primitive: Default::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        multiview_mask: None,
+        cache: None,
     });
     let color = buffer(&device, 16, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
-    let group = device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &groups,
-        entries: &[wgpu::BindGroupEntry { binding: 0, resource: color.as_entire_binding() }] });
+    let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: None,
+        layout: &groups,
+        entries: &[wgpu::BindGroupEntry { binding: 0, resource: color.as_entire_binding() }],
+    });
     let target = device.create_texture(&wgpu::TextureDescriptor {
-        label: None, size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1,
-        dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba8Unorm,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC, view_formats: &[],
+        label: None,
+        size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
     });
     let view = target.create_view(&Default::default());
     assert!(write_in_place(&color, 0, bytemuck::cast_slice(&[1.0f32, 0.0, 0.0, 1.0])));
@@ -151,9 +198,14 @@ fn a_pass_rebinds_a_buffer_swapped_under_it() {
         pass.draw(0..3, 0..1);
     }
     let out = buffer(&device, 256, wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ);
-    encoder.copy_texture_to_buffer(target.as_image_copy(), wgpu::TexelCopyBufferInfo {
-        buffer: &out, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(256), rows_per_image: None },
-    }, target.size());
+    encoder.copy_texture_to_buffer(
+        target.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &out,
+            layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(256), rows_per_image: None },
+        },
+        target.size(),
+    );
     queue.submit([encoder.finish()]);
     let pixels = read(&device, &out);
     assert_eq!(pixels[..4], [255, 0, 0, 255], "the first draw read the old color");
@@ -301,21 +353,29 @@ impl Heard {
         let (lock, ran, reentered) = (heard.lock.clone(), heard.ran.clone(), heard.reentered.clone());
         queue.on_submitted_work_done(move || {
             // `lock()` would deadlock where the writer holds it; `try_lock` records it instead.
-            if lock.try_lock().is_err() { reentered.store(true, Ordering::SeqCst); }
+            if lock.try_lock().is_err() {
+                reentered.store(true, Ordering::SeqCst);
+            }
             ran.fetch_add(1, Ordering::SeqCst);
         });
         heard
     }
 
-    pub(super) fn ran(&self) -> usize { self.ran.load(std::sync::atomic::Ordering::SeqCst) }
+    pub(super) fn ran(&self) -> usize {
+        self.ran.load(std::sync::atomic::Ordering::SeqCst)
+    }
 
-    pub(super) fn reentered(&self) -> bool { self.reentered.load(std::sync::atomic::Ordering::SeqCst) }
+    pub(super) fn reentered(&self) -> bool {
+        self.reentered.load(std::sync::atomic::Ordering::SeqCst)
+    }
 }
 
 /// Waits until Metal completes every command buffer submitted so far, without retiring any.
 pub(super) fn complete_unretired(shared: &Shared) {
     use objc2_metal::MTLCommandBuffer;
-    for (_, cb) in shared.pending_cbs() { cb.waitUntilCompleted(); }
+    for (_, cb) in shared.pending_cbs() {
+        cb.waitUntilCompleted();
+    }
 }
 
 /// A queue write behind completed but unretired work reaps it to write in place, and leaves the

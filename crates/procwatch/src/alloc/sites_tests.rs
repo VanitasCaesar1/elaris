@@ -29,7 +29,8 @@ fn dumps(count: usize) -> Vec<String> {
         }
         tx.send(outs).ok();
     });
-    rx.recv_timeout(std::time::Duration::from_secs(10)).expect("the section runner deadlocked or looped on its own table")
+    rx.recv_timeout(std::time::Duration::from_secs(10))
+        .expect("the section runner deadlocked or looped on its own table")
 }
 
 const OUTER: usize = 0x1000_0000;
@@ -193,11 +194,13 @@ fn the_mark_clears_when_sampling_unwinds() {
 
 #[test]
 fn the_guard_clears_its_mark_on_unwind_and_a_nested_one_leaves_it() {
-    assert!(catch_unwind(|| {
-        let _inside = Inside::enter();
-        panic!("unwinding");
-    })
-    .is_err());
+    assert!(
+        catch_unwind(|| {
+            let _inside = Inside::enter();
+            panic!("unwinding");
+        })
+        .is_err()
+    );
     assert!(!inside());
 
     let outer = Inside::enter();

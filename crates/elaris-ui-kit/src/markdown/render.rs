@@ -116,15 +116,13 @@ pub(super) fn rendered_keys(n: usize, keys: &[String]) -> Vec<String> {
     if keys.is_empty() {
         return (0..n).map(|i| format!("b{i}")).collect();
     }
-    let mut remaining: std::collections::HashMap<&str, usize> =
-        std::collections::HashMap::with_capacity(keys.len());
+    let mut remaining: std::collections::HashMap<&str, usize> = std::collections::HashMap::with_capacity(keys.len());
     for k in keys {
         if !k.is_empty() {
             *remaining.entry(k.as_str()).or_insert(0) += 1;
         }
     }
-    let mut used: std::collections::HashSet<std::borrow::Cow<'_, str>> =
-        std::collections::HashSet::with_capacity(n);
+    let mut used: std::collections::HashSet<std::borrow::Cow<'_, str>> = std::collections::HashSet::with_capacity(n);
     let mut next_n = 0usize;
     let mut out = Vec::with_capacity(n);
     for i in 0..n {

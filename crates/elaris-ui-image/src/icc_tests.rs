@@ -1,8 +1,8 @@
 use super::*;
 
 // The crate's `image` module shadows the `image` crate that `use super::*` brings in.
-use ::image;
 use crate::icc::{MAX_PROFILE_BYTES, RgbTransform, Transform};
+use ::image;
 
 fn display_p3_icc() -> Vec<u8> {
     moxcms::ColorProfile::new_display_p3().encode().unwrap()
@@ -265,14 +265,9 @@ fn non_rgb_oversized_empty_and_corrupt_profiles_fall_back_safely() {
 
 #[test]
 fn apng_converts_every_frame_from_display_p3_to_srgb() {
-    let frame0: Vec<u8> = [[200, 120, 60, 255], [0, 200, 0, 128], [128, 128, 128, 255]]
-        .into_iter()
-        .flatten()
-        .collect();
-    let frame1: Vec<u8> = [[30, 200, 220, 255], [200, 60, 120, 255], [60, 120, 200, 255]]
-        .into_iter()
-        .flatten()
-        .collect();
+    let frame0: Vec<u8> = [[200, 120, 60, 255], [0, 200, 0, 128], [128, 128, 128, 255]].into_iter().flatten().collect();
+    let frame1: Vec<u8> =
+        [[30, 200, 220, 255], [200, 60, 120, 255], [60, 120, 200, 255]].into_iter().flatten().collect();
 
     let untagged = build_apng(3, 1, &frame0, &frame1, None);
     let raw_dec = decode(&untagged).unwrap();
@@ -318,7 +313,10 @@ fn jpeg_converts_display_p3_with_exif_orientation() {
     let dec = decode(&jpeg).unwrap();
     assert_eq!((dec.mips[0].width, dec.mips[0].height), (8, 16));
     let px = &dec.mips[0].pixels[0..4];
-    assert!(px[0] <= 2 && px[1].abs_diff(204) <= 2 && px[2] <= 2 && px[3] == 255, "unexpected Display P3 JPEG pixel: {px:?}");
+    assert!(
+        px[0] <= 2 && px[1].abs_diff(204) <= 2 && px[2] <= 2 && px[3] == 255,
+        "unexpected Display P3 JPEG pixel: {px:?}"
+    );
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -400,17 +398,11 @@ fn gif_still_and_animated_convert_every_frame_from_display_p3_to_srgb() {
     // Display P3 animated GIF: both frames convert to exact sRGB reference values.
     let p3_gif = build_lossless_gif(&palette, &[f0, f1], Some(&display_p3_icc()));
     let dec = decode(&p3_gif).unwrap();
-    assert_eq!(
-        dec.mips[0].pixels,
-        vec![213, 115, 43, 255, 0, 204, 0, 255, 128, 128, 128, 255, 250, 250, 250, 255],
-    );
+    assert_eq!(dec.mips[0].pixels, vec![213, 115, 43, 255, 0, 204, 0, 255, 128, 128, 128, 255, 250, 250, 250, 255],);
     let motion = dec.motion.as_ref().expect("2-frame GIF decoded as animation");
     let frames = motion.eager_frames().expect("eager GIF motion");
     assert_eq!(frames.len(), 1);
-    assert_eq!(
-        frames[0][0].pixels,
-        vec![0, 204, 223, 255, 217, 42, 121, 255, 30, 122, 206, 255, 128, 128, 128, 255],
-    );
+    assert_eq!(frames[0][0].pixels, vec![0, 204, 223, 255, 217, 42, 121, 255, 30, 122, 206, 255, 128, 128, 128, 255],);
 
     // 1-frame Display P3 GIF (still) also converts to sRGB.
     let p3_still_gif = build_lossless_gif(&palette, &[f0], Some(&display_p3_icc()));
@@ -504,17 +496,11 @@ fn webp_still_and_animated_convert_from_display_p3_to_srgb() {
 
     let p3_anim = build_animated_webp(4, 1, &f0, &f1, Some(&display_p3_icc()));
     let dec = decode(&p3_anim).unwrap();
-    assert_eq!(
-        dec.mips[0].pixels,
-        vec![213, 115, 43, 255, 0, 204, 0, 255, 128, 128, 128, 255, 250, 250, 250, 255],
-    );
+    assert_eq!(dec.mips[0].pixels, vec![213, 115, 43, 255, 0, 204, 0, 255, 128, 128, 128, 255, 250, 250, 250, 255],);
     let motion = dec.motion.as_ref().expect("2-frame WebP decoded as animation");
     let frames = motion.eager_frames().expect("eager WebP motion");
     assert_eq!(frames.len(), 1);
-    assert_eq!(
-        frames[0][0].pixels,
-        vec![0, 204, 223, 255, 217, 42, 121, 255, 30, 122, 206, 255, 128, 128, 128, 255],
-    );
+    assert_eq!(frames[0][0].pixels, vec![0, 204, 223, 255, 217, 42, 121, 255, 30, 122, 206, 255, 128, 128, 128, 255],);
 }
 
 #[test]

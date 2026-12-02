@@ -25,8 +25,8 @@ mod unsupported;
 mod worker;
 
 use buffer::{DEFAULT_BUFFER_DURATION, bounded_capacity_frames};
-use machine::{Event, frames_to_duration, step};
 use elaris_ui_core::time::Instant;
+use machine::{Event, frames_to_duration, step};
 use std::fmt;
 use std::sync::{Arc, PoisonError};
 use std::time::Duration;
@@ -548,19 +548,29 @@ impl AudioOutput {
     }
 
     /// Sample encoding of this stream.
-    pub fn format(&self) -> SampleFormat { self.shared.format }
+    pub fn format(&self) -> SampleFormat {
+        self.shared.format
+    }
 
     /// Sample rate in Hz.
-    pub fn sample_rate(&self) -> u32 { self.shared.sample_rate }
+    pub fn sample_rate(&self) -> u32 {
+        self.shared.sample_rate
+    }
 
     /// Number of interleaved channels per frame.
-    pub fn channels(&self) -> u16 { self.shared.channels }
+    pub fn channels(&self) -> u16 {
+        self.shared.channels
+    }
 
     /// Backend driving this output.
-    pub fn backend(&self) -> AudioBackend { self.shared.backend }
+    pub fn backend(&self) -> AudioBackend {
+        self.shared.backend
+    }
 
     /// Total ring-buffer capacity in frames.
-    pub fn capacity_frames(&self) -> usize { self.shared.capacity_frames }
+    pub fn capacity_frames(&self) -> usize {
+        self.shared.capacity_frames
+    }
 
     /// Frames that can be pushed right now without returning [`AudioPushError::Full`].
     pub fn free_frames(&self) -> usize {

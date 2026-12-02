@@ -44,11 +44,7 @@ pub(super) fn resolve(body: &str, view: f32) -> Option<[f32; 4]> {
     {
         return parse_view_box_attr(attr.value);
     }
-    if view.is_finite() && view > 0.0 && view <= MAX_VIEW_DIM {
-        Some([0.0, 0.0, view, view])
-    } else {
-        None
-    }
+    if view.is_finite() && view > 0.0 && view <= MAX_VIEW_DIM { Some([0.0, 0.0, view, view]) } else { None }
 }
 
 /// Maps `viewBox = [min_x, min_y, width, height]` into a square `size × size` device-pixel box
@@ -68,11 +64,7 @@ pub(super) fn transform([vx, vy, vw, vh]: [f32; 4], size: f32) -> Transform {
     };
     let tx = if vx == 0.0 { ox } else { ox - vx * s };
     let ty = if vy == 0.0 { oy } else { oy - vy * s };
-    if tx == 0.0 && ty == 0.0 {
-        Transform::scale(s, s)
-    } else {
-        Transform::new(s, 0.0, 0.0, s, tx, ty)
-    }
+    if tx == 0.0 && ty == 0.0 { Transform::scale(s, s) } else { Transform::new(s, 0.0, 0.0, s, tx, ty) }
 }
 
 /// Builds a complete `px × px` square SVG document for `resvg` so colour icons apply the exact
@@ -242,7 +234,12 @@ pub(super) fn parse_root_svg(body: &str) -> Option<RootSvg<'_>> {
         if attrs.len() >= MAX_ROOT_ATTRS {
             return None;
         }
-        attrs.push(SvgAttr { name, value, #[cfg(feature = "svg")] span: attr_start..i });
+        attrs.push(SvgAttr {
+            name,
+            value,
+            #[cfg(feature = "svg")]
+            span: attr_start..i,
+        });
     };
 
     // Confirm no sibling elements follow this root <svg>: walk nested <svg> tags if not self-closing.
@@ -252,7 +249,15 @@ pub(super) fn parse_root_svg(body: &str) -> Option<RootSvg<'_>> {
         return None;
     }
 
-    Some(RootSvg { #[cfg(feature = "svg")] tag_start, #[cfg(feature = "svg")] tag_end, #[cfg(feature = "svg")] self_closing, attrs })
+    Some(RootSvg {
+        #[cfg(feature = "svg")]
+        tag_start,
+        #[cfg(feature = "svg")]
+        tag_end,
+        #[cfg(feature = "svg")]
+        self_closing,
+        attrs,
+    })
 }
 
 /// Starting immediately after an opening `<svg ...>`, finds the byte offset immediately after its

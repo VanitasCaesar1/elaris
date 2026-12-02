@@ -1,6 +1,6 @@
 use super::*;
-use crate::controls::date_picker::{DatePickerEffect, DatePickerEvent, DatePickerState};
 use crate::DateOrder;
+use crate::controls::date_picker::{DatePickerEffect, DatePickerEvent, DatePickerState};
 
 #[test]
 fn leap_years_and_century_rules() {
@@ -145,12 +145,14 @@ fn picker_state_machine_respects_bounds_and_disabling() {
     assert_eq!(eff.into_iter().collect::<Vec<_>>(), vec![DatePickerEffect::FocusDate(min)]);
 
     // Move forward 1 month clamps to max (April 20).
-    let eff = st.step(DatePickerEvent::MoveMonths { delta: 1, focus_cell: true }, Weekday::Sunday, Some(min), Some(max));
+    let eff =
+        st.step(DatePickerEvent::MoveMonths { delta: 1, focus_cell: true }, Weekday::Sunday, Some(min), Some(max));
     assert_eq!(st.focused(), max);
     assert_eq!(eff.into_iter().collect::<Vec<_>>(), vec![DatePickerEffect::FocusDate(max)]);
 
     // Selecting out-of-bounds date emits no effect and keeps previous selection.
-    let eff = st.step(DatePickerEvent::Select(DateValue::new(2026, 4, 25).unwrap()), Weekday::Sunday, Some(min), Some(max));
+    let eff =
+        st.step(DatePickerEvent::Select(DateValue::new(2026, 4, 25).unwrap()), Weekday::Sunday, Some(min), Some(max));
     assert!(eff.is_empty());
     assert_eq!(st.selected(), DateValue::new(2026, 4, 15));
 }

@@ -13,21 +13,19 @@ struct App {
 
 fn view(s: &App, _: &mut Cx<App>) -> El {
     let k = Kit::neutral(true);
-    col()
-        .child(Collapsible::new("Plain", false).build(&k).key("plain"))
-        .child(
-            Collapsible::new("Transform", s.open)
-                .arrow_always()
-                .arrow_end()
-                .arrow_size(18.0)
-                .trailing(Button::new("Reset").on_press(|s: &mut App| s.resets += 1).build(&k).key("reset"))
-                .on_toggle(|s: &mut App| {
-                    s.open = !s.open;
-                    s.toggles += 1;
-                })
-                .build(&k)
-                .key("tf"),
-        )
+    col().child(Collapsible::new("Plain", false).build(&k).key("plain")).child(
+        Collapsible::new("Transform", s.open)
+            .arrow_always()
+            .arrow_end()
+            .arrow_size(18.0)
+            .trailing(Button::new("Reset").on_press(|s: &mut App| s.resets += 1).build(&k).key("reset"))
+            .on_toggle(|s: &mut App| {
+                s.open = !s.open;
+                s.toggles += 1;
+            })
+            .build(&k)
+            .key("tf"),
+    )
 }
 
 #[test]
@@ -43,14 +41,20 @@ fn arrow_stays_visible_at_the_end_and_trailing_controls_press_on_their_own() {
     let plain_arrow = find("/plain/trigger/#0/arrow");
     assert_eq!(plain_arrow.opacity, 0.0);
     assert_eq!((plain_arrow.rect[2], plain_arrow.rect[3]), (24.0, 24.0));
-    assert!(plain_arrow.rect[0] < find("/plain/trigger/#0/title").rect[0] + find("/plain/trigger/#0/title").rect[2] + 16.0);
+    assert!(
+        plain_arrow.rect[0] < find("/plain/trigger/#0/title").rect[0] + find("/plain/trigger/#0/title").rect[2] + 16.0
+    );
 
     // The options: visible while closed, at the trigger's end, before the trailing control.
     let trigger = find("/tf/header/trigger").rect;
     let arrow = find("/tf/header/trigger/#0/arrow");
     let reset = find("/tf/header/trailing/reset").rect;
     assert_eq!(arrow.opacity, 1.0);
-    assert!((arrow.rect[0] + arrow.rect[2] - (trigger[0] + trigger[2])).abs() < 0.5, "arrow at the trigger's end: {:?} in {trigger:?}", arrow.rect);
+    assert!(
+        (arrow.rect[0] + arrow.rect[2] - (trigger[0] + trigger[2])).abs() < 0.5,
+        "arrow at the trigger's end: {:?} in {trigger:?}",
+        arrow.rect
+    );
     assert!(reset[0] >= trigger[0] + trigger[2], "trailing sits after the trigger: {reset:?} vs {trigger:?}");
     assert!((reset[0] + reset[2] - 400.0).abs() < 0.5, "trailing ends the row: {reset:?}");
     assert_eq!(arrow.rect[3], 24.0, "an 18 pt arrow keeps the 24 pt box");

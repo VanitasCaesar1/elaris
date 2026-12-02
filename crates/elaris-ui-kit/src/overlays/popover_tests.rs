@@ -90,7 +90,8 @@ fn long_title_keeps_close_button_inside_surface() {
     let close = els.iter().find(|e| e.key.as_deref() == Some("close")).unwrap();
     assert!((content.target[2] - 320.0).abs() < 0.5, "long title fills up to max_w 320, got {}", content.target[2]);
     assert!(
-        close.target[0] >= content.target[0] && close.target[0] + close.target[2] <= content.target[0] + content.target[2] + 0.5,
+        close.target[0] >= content.target[0]
+            && close.target[0] + close.target[2] <= content.target[0] + content.target[2] + 0.5,
         "close {:?} outside surface {:?}",
         close.target,
         content.target,
@@ -125,7 +126,8 @@ fn long_title_keeps_close_button_inside_surface() {
 fn long_description_wraps_inside_surface() {
     const SHORT: &str = "Short note.";
     const MEDIUM: &str = "Anyone with the link can view this page.";
-    const LONG: &str = "Anyone with the link can view this workspace, comment on open threads, and inspect every shared revision.";
+    const LONG: &str =
+        "Anyone with the link can view this workspace, comment on open threads, and inspect every shared revision.";
 
     struct Case {
         desc: &'static str,

@@ -3,11 +3,18 @@ use std::cell::Cell;
 use elaris_ui::{Cursor, Cx, El, Env, GesturePhase, Key, KeyEvent, MagnifyEvent, Mods, Runtime, WheelEvent, el};
 use elaris_ui_kit::{ImageZoom, Kit, Preview, Stage, StageZoom, image_zoom};
 
-struct App { zoom: ImageZoom, open: bool, hooked: bool, stepped: u32 }
+struct App {
+    zoom: ImageZoom,
+    open: bool,
+    hooked: bool,
+    stepped: u32,
+}
 
 fn view(s: &App, _: &mut Cx<App>) -> El {
     let root = el().w_full().h_full();
-    if !s.open { return root; }
+    if !s.open {
+        return root;
+    }
     let mut preview = Preview::new(|s: &mut App| &mut s.zoom, [800.0, 600.0], el().key("picture"))
         .on_close(|s: &mut App, _| s.open = false);
     if s.hooked {
@@ -20,12 +27,22 @@ fn view(s: &App, _: &mut Cx<App>) -> El {
     root.child(preview.build(&s.zoom, &Kit::neutral(true), [1000.0, 700.0], false))
 }
 
-fn zoomed_in() -> Runtime<App> { opened(false) }
+fn zoomed_in() -> Runtime<App> {
+    opened(false)
+}
 
 fn opened(hooked: bool) -> Runtime<App> {
-    let mut rt = Runtime::new(App { zoom: ImageZoom::new(), open: true, hooked, stepped: 0 }, view, (1000.0, 700.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(
+        App { zoom: ImageZoom::new(), open: true, hooked, stepped: 0 },
+        view,
+        (1000.0, 700.0),
+        Env::new(true, 1.0),
+    );
     rt.frame(0.0);
-    rt.update(|s, tx| { tx.focus(image_zoom::KEY, false); s.zoom.zoom_in(tx) });
+    rt.update(|s, tx| {
+        tx.focus(image_zoom::KEY, false);
+        s.zoom.zoom_in(tx)
+    });
     rt.frame(0.0);
     assert!(rt.state.zoom.owns_escape());
     rt
@@ -53,7 +70,9 @@ fn closing_mid_glide_still_animates_the_close() {
     let mut rt = zoomed_in();
     rt.poll = Some(|s: &mut App, now, tx| s.zoom.poll(now, tx));
     escape(&mut rt);
-    for _ in 0..3 { rt.frame(1.0 / 60.0); }
+    for _ in 0..3 {
+        rt.frame(1.0 / 60.0);
+    }
     rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
     rt.frame(1.0 / 60.0);
     assert!(!rt.state.open, "the second Escape closes it mid-glide");
@@ -85,17 +104,25 @@ fn on_key_runs_before_the_preview_keys_and_declined_keys_still_zoom() {
 /// preview sets no cursor and the arrow shows, as over a fitted image.
 #[test]
 fn pan_cursors_off_leaves_a_zoomed_image_on_the_arrow() {
-    struct Plain { zoom: ImageZoom, hands: bool }
+    struct Plain {
+        zoom: ImageZoom,
+        hands: bool,
+    }
     fn plain_view(s: &Plain, _: &mut Cx<Plain>) -> El {
-        let preview = Preview::new(|s: &mut Plain| &mut s.zoom, [800.0, 600.0], el().key("picture")).pan_cursors(s.hands);
+        let preview =
+            Preview::new(|s: &mut Plain| &mut s.zoom, [800.0, 600.0], el().key("picture")).pan_cursors(s.hands);
         el().w_full().h_full().child(preview.build(&s.zoom, &Kit::neutral(true), [1000.0, 700.0], true))
     }
     for (hands, shape) in [(true, Cursor::Grab), (false, Cursor::Default)] {
-        let mut rt = Runtime::new(Plain { zoom: ImageZoom::new(), hands }, plain_view, (1000.0, 700.0), Env::new(true, 1.0));
+        let mut rt =
+            Runtime::new(Plain { zoom: ImageZoom::new(), hands }, plain_view, (1000.0, 700.0), Env::new(true, 1.0));
         rt.frame(0.0);
         rt.pointer_move(500.0, 300.0);
         assert_eq!(rt.cursor(), Cursor::Default, "a fitted image, pan cursors {hands}");
-        rt.update(|s, tx| { tx.focus(image_zoom::KEY, false); s.zoom.zoom_in(tx) });
+        rt.update(|s, tx| {
+            tx.focus(image_zoom::KEY, false);
+            s.zoom.zoom_in(tx)
+        });
         rt.frame(0.0);
         rt.pointer_move(501.0, 300.0);
         assert_eq!(rt.cursor(), shape, "a zoomed image, pan cursors {hands}");
@@ -111,10 +138,11 @@ struct StageApp {
 fn stage_view(s: &StageApp, _: &mut Cx<StageApp>) -> El {
     s.builds.set(s.builds.get() + 1);
     let image = el().key("stage-picture").fill(elaris_ui::Color::WHITE);
-    el().w_full().h_full().child(
-        Stage::new(|s: &mut StageApp| &mut s.zoom, [1600.0, 1200.0], image)
-            .build(&s.zoom, &Kit::neutral(true), s.size),
-    )
+    el().w_full().h_full().child(Stage::new(|s: &mut StageApp| &mut s.zoom, [1600.0, 1200.0], image).build(
+        &s.zoom,
+        &Kit::neutral(true),
+        s.size,
+    ))
 }
 
 fn stage_rt(size: [f32; 2]) -> Runtime<StageApp> {
@@ -179,7 +207,10 @@ fn stage_click_drag_pan_wheel_and_resize_keep_coordinates_and_cursors() {
     assert!(approx4(clamped, [-136.0 + 168.0, -102.0 - 126.0, 672.0, 504.0]), "clamped rect: {clamped:?}");
 
     // Resize updates fit and clamps pan to the new bounds.
-    rt.update(|s, tx| { s.size = [300.0, 200.0]; tx.instant(); });
+    rt.update(|s, tx| {
+        s.size = [300.0, 200.0];
+        tx.instant();
+    });
     rt.frame(0.5);
     let fit2 = ((300.0f32 - 48.0) / 1600.0).min((200.0 - 48.0) / 1200.0);
     let (w2, h2) = (1600.0 * fit2 * 2.0, 1200.0 * fit2 * 2.0);
@@ -192,7 +223,10 @@ fn stage_click_drag_pan_wheel_and_resize_keep_coordinates_and_cursors() {
     );
 
     // Click without dragging resets back to fit.
-    rt.update(|s, tx| { s.size = [400.0, 300.0]; tx.instant(); });
+    rt.update(|s, tx| {
+        s.size = [400.0, 300.0];
+        tx.instant();
+    });
     rt.frame(0.6);
     rt.pointer_down(200.0, 150.0);
     rt.frame(0.61);
@@ -210,7 +244,11 @@ struct PreviewPanApp {
 
 fn preview_pan_view(s: &PreviewPanApp, _: &mut Cx<PreviewPanApp>) -> El {
     s.builds.set(s.builds.get() + 1);
-    let preview = Preview::new(|s: &mut PreviewPanApp| &mut s.zoom, [1600.0, 1200.0], el().key("picture").fill(elaris_ui::Color::WHITE));
+    let preview = Preview::new(
+        |s: &mut PreviewPanApp| &mut s.zoom,
+        [1600.0, 1200.0],
+        el().key("picture").fill(elaris_ui::Color::WHITE),
+    );
     el().w_full().h_full().child(preview.build(&s.zoom, &Kit::neutral(true), s.window, true))
 }
 

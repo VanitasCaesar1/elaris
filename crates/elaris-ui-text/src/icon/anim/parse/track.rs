@@ -1,9 +1,11 @@
 //! Animation tracks: `<animate>`, `<animateTransform>` and `<set>` read against the inherited
 //! base values on the element stack.
 
-use super::*;
-use super::keys::{clamp_key_val, paced_key_times, parse_clock, parse_key_splines, parse_key_times, parse_key_val, uniform_key_times};
+use super::keys::{
+    clamp_key_val, paced_key_times, parse_clock, parse_key_splines, parse_key_times, parse_key_val, uniform_key_times,
+};
 use super::scan::{find_attr, parse_finite};
+use super::*;
 
 fn base_attr_value(stack: &[StackEntry<'_>], attr: AttrKind) -> Option<f32> {
     let parent = stack.last()?;
@@ -135,7 +137,13 @@ fn parse_dash_track_values(
     Some((values, extra_additive))
 }
 
-pub(super) fn parse_track(tag: &str, attrs: &[(&str, &str)], target: u16, stack: &[StackEntry<'_>], vb_diag: f32) -> Option<Track> {
+pub(super) fn parse_track(
+    tag: &str,
+    attrs: &[(&str, &str)],
+    target: u16,
+    stack: &[StackEntry<'_>],
+    vb_diag: f32,
+) -> Option<Track> {
     let parent = stack.last()?;
     let attr_name = find_attr(attrs, "attributeName")?.trim();
     let is_set = tag == "set";
@@ -269,10 +277,7 @@ pub(super) fn parse_track(tag: &str, attrs: &[(&str, &str)], target: u16, stack:
                     let fv = parse_key_val(f, attr, additive_sum, vb_diag)?;
                     let bv = parse_key_val(b, attr, true, vb_diag)?;
                     let len = fv.len.max(bv.len);
-                    let tv = KeyVal {
-                        v: [fv.v[0] + bv.v[0], fv.v[1] + bv.v[1], fv.v[2] + bv.v[2]],
-                        len,
-                    };
+                    let tv = KeyVal { v: [fv.v[0] + bv.v[0], fv.v[1] + bv.v[1], fv.v[2] + bv.v[2]], len };
                     scalar_vals.push(fv);
                     scalar_vals.push(clamp_key_val(tv, attr, additive_sum));
                 }
@@ -293,7 +298,11 @@ pub(super) fn parse_track(tag: &str, attrs: &[(&str, &str)], target: u16, stack:
                     let bv = parse_key_val(b, attr, true, vb_diag)?;
                     if matches!(attr, AttrKind::Transform(TransformKind::Scale)) {
                         scalar_vals.push(KeyVal { v: [1.0, 1.0, 0.0], len: 2 });
-                        scalar_vals.push(clamp_key_val(KeyVal { v: [1.0 + bv.v[0], 1.0 + bv.v[1], 0.0], len: 2 }, attr, false));
+                        scalar_vals.push(clamp_key_val(
+                            KeyVal { v: [1.0 + bv.v[0], 1.0 + bv.v[1], 0.0], len: 2 },
+                            attr,
+                            false,
+                        ));
                     } else {
                         scalar_vals.push(KeyVal { v: [0.0; 3], len: bv.len });
                         scalar_vals.push(bv);

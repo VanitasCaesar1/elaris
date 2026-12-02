@@ -26,13 +26,7 @@ pub(super) struct OnDemandWorker<T> {
 
 impl<T: Send + 'static> OnDemandWorker<T> {
     pub(super) const fn new(name: &'static str) -> Self {
-        Self {
-            name,
-            state: Mutex::new(WorkerState {
-                jobs: VecDeque::new(),
-                running: false,
-            }),
-        }
+        Self { name, state: Mutex::new(WorkerState { jobs: VecDeque::new(), running: false }) }
     }
 
     pub(super) fn enqueue(&'static self, item: T, run: fn(T)) -> bool {
@@ -52,9 +46,7 @@ impl<T: Send + 'static> OnDemandWorker<T> {
     }
 
     fn spawn_worker(&'static self, run: fn(T)) -> bool {
-        let spawned = std::thread::Builder::new()
-            .name(self.name.into())
-            .spawn(move || self.worker_loop(run));
+        let spawned = std::thread::Builder::new().name(self.name.into()).spawn(move || self.worker_loop(run));
         if spawned.is_err() {
             let dropped = {
                 let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());

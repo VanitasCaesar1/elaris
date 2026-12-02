@@ -112,13 +112,7 @@ pub(super) fn buffer_attr(sample_rate: u32, frame_bytes: usize) -> PaBufferAttr 
     let minreq_frames = (u64::from(sample_rate) * MINREQ_MS / 1_000).clamp(1, tlength_frames);
     let tlength = tlength_frames.saturating_mul(fb).min(u64::from(u32::MAX - 1)) as u32;
     let minreq = minreq_frames.saturating_mul(fb).min(u64::from(tlength)) as u32;
-    PaBufferAttr {
-        maxlength: u32::MAX,
-        tlength,
-        prebuf: u32::MAX,
-        minreq,
-        fragsize: u32::MAX,
-    }
+    PaBufferAttr { maxlength: u32::MAX, tlength, prebuf: u32::MAX, minreq, fragsize: u32::MAX }
 }
 
 /// Converts a PulseAudio latency in microseconds into whole frames at `sample_rate` Hz using
@@ -173,11 +167,7 @@ impl PulseSink {
     pub(super) fn open_with_api(api: PulseApi, spec: &ValidatedSpec) -> Result<Self, String> {
         let app = sanitize_c_string(&spec.app_name, "Rune");
         let stream = sanitize_c_string(&spec.stream_name, "Audio");
-        let ss = PaSampleSpec {
-            format: pa_format(spec.format),
-            rate: spec.sample_rate,
-            channels: spec.channels as u8,
-        };
+        let ss = PaSampleSpec { format: pa_format(spec.format), rate: spec.sample_rate, channels: spec.channels as u8 };
         let attr = buffer_attr(spec.sample_rate, spec.frame_bytes);
         let mut err: c_int = 0;
         // SAFETY: all pointers are either NULL or valid for the duration of `pa_simple_new`.
@@ -197,12 +187,7 @@ impl PulseSink {
         if handle.is_null() {
             return Err(format_pa_error(api, err));
         }
-        Ok(Self {
-            api,
-            handle,
-            sample_rate: spec.sample_rate,
-            frame_bytes: spec.frame_bytes,
-        })
+        Ok(Self { api, handle, sample_rate: spec.sample_rate, frame_bytes: spec.frame_bytes })
     }
 }
 

@@ -190,7 +190,13 @@ impl Canvas {
                 left -= step;
                 if left <= 1e-3 {
                     if drawing && dash.len() >= 2 {
-                        self.ops.push(Op::Stroke { points: std::mem::take(&mut dash), closed: false, width, cap: LineCap::Butt, color });
+                        self.ops.push(Op::Stroke {
+                            points: std::mem::take(&mut dash),
+                            closed: false,
+                            width,
+                            cap: LineCap::Butt,
+                            color,
+                        });
                     }
                     dash.clear();
                     drawing = !drawing;
@@ -214,7 +220,16 @@ impl Canvas {
 
     pub(crate) fn label_at(&mut self, m: &Measured, at: [f32; 2], font: TextStyle, color: Color, align: Align) {
         if !m.text.is_empty() {
-            self.labels.push(Label { text: m.text.clone(), code: m.code.clone(), at, size: m.size, font, color, wrap: m.wrap, align });
+            self.labels.push(Label {
+                text: m.text.clone(),
+                code: m.code.clone(),
+                at,
+                size: m.size,
+                font,
+                color,
+                wrap: m.wrap,
+                align,
+            });
         }
     }
 
@@ -225,7 +240,8 @@ impl Canvas {
         self.marks.extend(other.marks.into_iter().map(|(o, l, p)| (o + base, l + shift, p)));
         self.ops.extend(other.ops);
         self.labels.extend(other.labels);
-        self.traces.extend(other.traces.into_iter().map(|t| Trace { label: t.label.map(|(i, g)| (i + shift, g)), ..t }));
+        self.traces
+            .extend(other.traces.into_iter().map(|t| Trace { label: t.label.map(|(i, g)| (i + shift, g)), ..t }));
     }
 
     /// The bounding box of everything drawn: `[x0, y0, x1, y1]`.
@@ -381,7 +397,13 @@ impl Scene {
 
     fn title_el(&self, paint: &DiagramStyle, streaming: bool, marks: Marks<'_>) -> Option<El> {
         let still = if streaming { Transition::opacity() } else { Transition::none() };
-        self.title.as_ref().map(|title| marked(text(title.clone()).key("title").font(title_font(paint)).color(paint.text).transition(still), "title", marks))
+        self.title.as_ref().map(|title| {
+            marked(
+                text(title.clone()).key("title").font(title_font(paint)).color(paint.text).transition(still),
+                "title",
+                marks,
+            )
+        })
     }
 
     fn diagram_el(&self, streaming: bool, marks: Marks<'_>) -> El {
@@ -390,7 +412,8 @@ impl Scene {
         // Fit destinations before springing them. Multiplying a springing canvas size by a
         // second, shrinking scale spring makes edges overshoot and reverse between updates.
         let scale = self.scale;
-        let mut body = el().key("fit").absolute(0.0, 0.0).size(self.size[0], self.size[1]).transition(Transition::none());
+        let mut body =
+            el().key("fit").absolute(0.0, 0.0).size(self.size[0], self.size[1]).transition(Transition::none());
         for p in &self.pieces {
             // Shapes and lines draw what the labels and the figure's description say.
             body = body.child(p.el(streaming, scale).a11y_hidden());
@@ -406,7 +429,13 @@ impl Scene {
         // Labels and hover groups are placed by offset, as pieces are ([`Piece::el`]).
         for (l, (key, kind)) in self.labels.iter().zip(&self.label_keys) {
             let (enter, delay) = kind.map_or((Transition::opacity(), 0.0), |k| k.label_enter());
-            let mut t = marked(label(l, l.color), key, marks).absolute(0.0, 0.0).offset((l.at[0] - 1.0) * scale, l.at[1] * scale).origin(0.0, 0.0).scale(scale).key(key.clone()).transition(still(enter));
+            let mut t = marked(label(l, l.color), key, marks)
+                .absolute(0.0, 0.0)
+                .offset((l.at[0] - 1.0) * scale, l.at[1] * scale)
+                .origin(0.0, 0.0)
+                .scale(scale)
+                .key(key.clone())
+                .transition(still(enter));
             if streaming && delay > 0.0 {
                 t = t.enter_delay(delay);
             }
@@ -429,11 +458,25 @@ impl Scene {
             for &i in &s.labels {
                 if let Some(l) = self.labels.get(i) {
                     let t = marked(label(l, self.lit), &self.label_keys[i].0, marks);
-                    glow = glow.child(t.absolute(l.at[0] - 1.0, l.at[1]).key(format!("t{i}")).transition(Transition::none()));
+                    glow = glow
+                        .child(t.absolute(l.at[0] - 1.0, l.at[1]).key(format!("t{i}")).transition(Transition::none()));
                 }
             }
-            let exit = if streaming { Transition { insertion: elaris_ui::Effect::IDENTITY, ..Transition::opacity() } } else { Transition::none() };
-            body = body.child(el().key(s.key.clone()).absolute(0.0, 0.0).offset(r[0] * scale, r[1] * scale).size(r[2] * scale, r[3] * scale).hover_group().transition(exit).child(glow).a11y_hidden());
+            let exit = if streaming {
+                Transition { insertion: elaris_ui::Effect::IDENTITY, ..Transition::opacity() }
+            } else {
+                Transition::none()
+            };
+            body = body.child(
+                el().key(s.key.clone())
+                    .absolute(0.0, 0.0)
+                    .offset(r[0] * scale, r[1] * scale)
+                    .size(r[2] * scale, r[3] * scale)
+                    .hover_group()
+                    .transition(exit)
+                    .child(glow)
+                    .a11y_hidden(),
+            );
         }
         el().key("diagram").size(self.size[0], self.size[1]).transition(still(Transition::opacity())).child(body)
     }
@@ -491,7 +534,8 @@ pub(crate) fn rounded_rect(x0: f32, y0: f32, x1: f32, y1: f32, r: f32) -> Vec<[f
     }
     let steps = 6;
     let mut pts = Vec::with_capacity(4 * (steps + 1));
-    let corners = [([x1 - r, y0 + r], -90.0f32), ([x1 - r, y1 - r], 0.0), ([x0 + r, y1 - r], 90.0), ([x0 + r, y0 + r], 180.0)];
+    let corners =
+        [([x1 - r, y0 + r], -90.0f32), ([x1 - r, y1 - r], 0.0), ([x0 + r, y1 - r], 90.0), ([x0 + r, y0 + r], 180.0)];
     for (c, start) in corners {
         for i in 0..=steps {
             let a = (start + 90.0 * i as f32 / steps as f32).to_radians();

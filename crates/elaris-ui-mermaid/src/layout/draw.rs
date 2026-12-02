@@ -137,7 +137,10 @@ pub(crate) enum DrawNode {
 impl DrawNode {
     fn size(&self) -> [f32; 2] {
         match self {
-            DrawNode::Shape { size, .. } | DrawNode::ClassBox { size, .. } | DrawNode::Entity { size, .. } | DrawNode::Card { size, .. } => *size,
+            DrawNode::Shape { size, .. }
+            | DrawNode::ClassBox { size, .. }
+            | DrawNode::Entity { size, .. }
+            | DrawNode::Card { size, .. } => *size,
             DrawNode::Start { .. } => [18.0, 18.0],
             DrawNode::End { .. } => [22.0, 22.0],
             DrawNode::Bar { .. } => [64.0, 8.0],
@@ -193,9 +196,22 @@ pub(crate) fn layered_canvas(
 ) -> Option<Canvas> {
     let edge_font = small(paint);
     let title_font = bold(edge_font);
-    let labels: Vec<Option<Measured>> = edges.iter().map(|e| e.label.as_ref().map(|l| measure_balanced(l, edge_font))).collect();
+    let labels: Vec<Option<Measured>> =
+        edges.iter().map(|e| e.label.as_ref().map(|l| measure_balanced(l, edge_font))).collect();
     let titles: Vec<Measured> = clusters.iter().map(|c| measure_wrap(&c.title, title_font, TITLE_WRAP)).collect();
-    let parts = Parts { nodes, ids, edges, clusters, labels: &labels, titles: &titles, edge_font, title_font, spacing, paint, hover };
+    let parts = Parts {
+        nodes,
+        ids,
+        edges,
+        clusters,
+        labels: &labels,
+        titles: &titles,
+        edge_font,
+        title_font,
+        spacing,
+        paint,
+        hover,
+    };
     let mut canvas = draw_in(dir, &parts)?;
     // The turn: a horizontal diagram that would shrink below `TURN_BELOW` of its size to fit
     // the card is drawn top-down instead, when that comes out narrower.
@@ -289,7 +305,8 @@ fn draw_in(dir: Dir, p: &Parts) -> Option<Canvas> {
         c.shape(rounded_rect(p0[0], p0[1], p1[0], p1[1], 6.0), paint.cluster_fill, cluster_border, 1.0);
         // Titles sit at the top left, as a panel's header does, or past the edges through it.
         let band = p0[1] + TITLE_INSET[1] + titles[i].size[1] / 2.0;
-        let at = [title_x(p0[0], p1[0], titles[i].size[0], &crossings(&paths, band, p0[0], p1[0])), p0[1] + TITLE_INSET[1]];
+        let at =
+            [title_x(p0[0], p1[0], titles[i].size[0], &crossings(&paths, band, p0[0], p1[0])), p0[1] + TITLE_INSET[1]];
         c.label_at(&titles[i], at, title_font, paint.text.alpha(paint.text.a * 0.74), Align::Start);
         if !titles[i].text.is_empty() {
             title_boxes.push(title_box(&titles[i], at));
@@ -304,7 +321,10 @@ fn draw_in(dir: Dir, p: &Parts) -> Option<Canvas> {
     let ctx = Ctx::new(&placed, &sizes, nodes.iter().map(DrawNode::shape).collect(), boxes, across, ends)
         .titles(title_boxes.iter().copied())
         .cluster_ends(&on_cluster)
-        .homes(nodes.iter().map(|n| chain_of(n.cluster())), &(0..clusters.len()).map(|c| chain_of(Some(c))).collect::<Vec<_>>())
+        .homes(
+            nodes.iter().map(|n| chain_of(n.cluster())),
+            &(0..clusters.len()).map(|c| chain_of(Some(c))).collect::<Vec<_>>(),
+        )
         .fanned(flip);
     // A label pill takes the colour of the innermost subgraph holding both its ends.
     let backs: Vec<Color> = edges
@@ -345,7 +365,12 @@ pub(crate) fn title_x(x0: f32, x1: f32, w: f32, edges: &[f32]) -> f32 {
     const AIR: f32 = 10.0;
     let (lo, hi) = (x0 + TITLE_INSET[0], x1 - TITLE_INSET[0] - w);
     let free = |x: f32| edges.iter().all(|&e| e < x - AIR || e > x + w + AIR);
-    std::iter::once(lo).chain(edges.iter().map(|&e| e + AIR + 1.0)).chain([hi]).filter(|&x| x >= lo - 0.5 && x <= hi + 0.5).find(|&x| free(x)).unwrap_or(lo)
+    std::iter::once(lo)
+        .chain(edges.iter().map(|&e| e + AIR + 1.0))
+        .chain([hi])
+        .filter(|&x| x >= lo - 0.5 && x <= hi + 0.5)
+        .find(|&x| free(x))
+        .unwrap_or(lo)
 }
 
 fn draw_node(c: &mut Canvas, node: &DrawNode, ctr: [f32; 2], paint: &DiagramStyle) {
@@ -357,7 +382,10 @@ fn draw_node(c: &mut Canvas, node: &DrawNode, ctr: [f32; 2], paint: &DiagramStyl
         }
         DrawNode::Bar { .. } => {
             let s = node.size();
-            c.fill(rounded_rect(ctr[0] - s[0] / 2.0, ctr[1] - s[1] / 2.0, ctr[0] + s[0] / 2.0, ctr[1] + s[1] / 2.0, 2.0), paint.line);
+            c.fill(
+                rounded_rect(ctr[0] - s[0] / 2.0, ctr[1] - s[1] / 2.0, ctr[0] + s[0] / 2.0, ctr[1] + s[1] / 2.0, 2.0),
+                paint.line,
+            );
         }
         DrawNode::Shape { shape, label, size, style, .. } => {
             let (fill, border, text_color) = style.resolve(paint);
@@ -374,7 +402,8 @@ fn draw_node(c: &mut Canvas, node: &DrawNode, ctr: [f32; 2], paint: &DiagramStyl
         }
         DrawNode::ClassBox { stereo, name, fields, methods, size, style, .. } => {
             let (fill, border, text_color) = style.resolve(paint);
-            let (x0, y0, x1, y1) = (ctr[0] - size[0] / 2.0, ctr[1] - size[1] / 2.0, ctr[0] + size[0] / 2.0, ctr[1] + size[1] / 2.0);
+            let (x0, y0, x1, y1) =
+                (ctr[0] - size[0] / 2.0, ctr[1] - size[1] / 2.0, ctr[0] + size[0] / 2.0, ctr[1] + size[1] / 2.0);
             c.shape(rounded_rect(x0, y0, x1, y1, 4.0), fill, border, 1.0);
             let (head_font, mem_font, stereo_font) = class_fonts(paint);
             let mut y = y0 + 8.0;
@@ -415,7 +444,8 @@ fn draw_node(c: &mut Canvas, node: &DrawNode, ctr: [f32; 2], paint: &DiagramStyl
         }
         DrawNode::Entity { name, rows, cols, size, style } => {
             let (fill, border, text_color) = style.resolve(paint);
-            let (x0, y0, x1, y1) = (ctr[0] - size[0] / 2.0, ctr[1] - size[1] / 2.0, ctr[0] + size[0] / 2.0, ctr[1] + size[1] / 2.0);
+            let (x0, y0, x1, y1) =
+                (ctr[0] - size[0] / 2.0, ctr[1] - size[1] / 2.0, ctr[0] + size[0] / 2.0, ctr[1] + size[1] / 2.0);
             let head_font = bold(paint.font);
             let row_font = small(paint);
             let head_h = name.size[1] + ENTITY_PAD[1] * 2.0;
@@ -428,7 +458,12 @@ fn draw_node(c: &mut Canvas, node: &DrawNode, ctr: [f32; 2], paint: &DiagramStyl
                 if r % 2 == 1 {
                     c.fill(vec![[x0 + 0.5, y], [x1 - 0.5, y], [x1 - 0.5, y + h], [x0 + 0.5, y + h]], stripe);
                 }
-                c.stroke(vec![[x0, y], [x1, y]], false, if r == 0 { 1.0 } else { 0.5 }, if r == 0 { border } else { border.alpha(0.5) });
+                c.stroke(
+                    vec![[x0, y], [x1, y]],
+                    false,
+                    if r == 0 { 1.0 } else { 0.5 },
+                    if r == 0 { border } else { border.alpha(0.5) },
+                );
                 let mut x = x0;
                 for (i, (cell, w)) in row.iter().zip(cols).enumerate() {
                     // Keys are muted; comments, last, are muted and may run the rest of the width.
@@ -446,12 +481,25 @@ fn draw_node(c: &mut Canvas, node: &DrawNode, ctr: [f32; 2], paint: &DiagramStyl
 pub(crate) const PERSON: f32 = 30.0;
 
 fn class_fonts(paint: &DiagramStyle) -> (TextStyle, TextStyle, TextStyle) {
-    let stereo = TextStyle { size: paint.font.size - 2.0, line_height: paint.font.line_height - 4.0, italic: true, ..paint.font };
+    let stereo = TextStyle {
+        size: paint.font.size - 2.0,
+        line_height: paint.font.line_height - 4.0,
+        italic: true,
+        ..paint.font
+    };
     (bold(paint.font), small(paint), stereo)
 }
 
 /// A box of a stereotype, a name and two sections of rows (class members, requirement fields).
-pub(crate) fn class_box(stereo: Option<&str>, name: &str, fields: &[String], methods: &[String], cluster: Option<usize>, style: NodeStyle, paint: &DiagramStyle) -> DrawNode {
+pub(crate) fn class_box(
+    stereo: Option<&str>,
+    name: &str,
+    fields: &[String],
+    methods: &[String],
+    cluster: Option<usize>,
+    style: NodeStyle,
+    paint: &DiagramStyle,
+) -> DrawNode {
     let (head_font, mem_font, stereo_font) = class_fonts(paint);
     let stereo = stereo.map(|s| measure_wrap(&format!("«{s}»"), stereo_font, 240.0));
     let name = measure_wrap(name, head_font, 240.0);

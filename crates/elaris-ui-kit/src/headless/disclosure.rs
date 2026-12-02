@@ -203,12 +203,8 @@ impl Disclosure {
         let trigger = self.acts.apply(trigger, enabled);
 
         let content = if self.open {
-            let mut region = self
-                .content
-                .unwrap_or_else(elaris_ui::el)
-                .key(content_key)
-                .role("region")
-                .labelled_by(trigger_key);
+            let mut region =
+                self.content.unwrap_or_else(elaris_ui::el).key(content_key).role("region").labelled_by(trigger_key);
             if let Some(label) = self.label {
                 region = region.label(label);
             }

@@ -12,12 +12,14 @@ mod wiring;
 use std::ops::RangeInclusive;
 use std::rc::Rc;
 
-use elaris_ui::{Color, Cursor, El, Icon, KeyEvent, SelectionStyle, TextEdit, TextStyle, Tx, el, icon, row, text, text_input};
+use elaris_ui::{
+    Color, Cursor, El, Icon, KeyEvent, SelectionStyle, TextEdit, TextStyle, Tx, el, icon, row, text, text_input,
+};
 
 use self::bind::{Bind, Erased, FocusFn, KeyFn, LensFn, ScrubFn, ValueFn, erase_lens, state, typed};
 use self::draft::{DraftEvent, DraftState};
-use self::scrub::{DEFAULT_SCRUB_RATE, ScrubState, normalize_scrub_rate};
 pub use self::scrub::ScrubPhase;
+use self::scrub::{DEFAULT_SCRUB_RATE, ScrubState, normalize_scrub_rate};
 use self::spec::{Spec, format_number, normalize_zero};
 use self::wiring::Wiring;
 use crate::controls::text_input::{field_shell, kit_rich_style, name_field};
@@ -425,10 +427,7 @@ impl NumberField {
     );
 
     /// Binds this field to its [`NumberFieldState`] in the application state.
-    pub fn on_edit<S: 'static>(
-        mut self,
-        f: impl for<'a> Fn(&'a mut S) -> &'a mut NumberFieldState + 'static,
-    ) -> Self {
+    pub fn on_edit<S: 'static>(mut self, f: impl for<'a> Fn(&'a mut S) -> &'a mut NumberFieldState + 'static) -> Self {
         self.lens = Some(erase_lens::<S>(f));
         self.bind = Some(typed::<S>());
         self
@@ -582,9 +581,7 @@ impl NumberField {
                 .center()
                 .child(text(prefix).font(style).color(c.text_muted))
                 .a11y_hidden();
-            if prefix_scrub
-                && let Some(w) = &wire
-            {
+            if prefix_scrub && let Some(w) = &wire {
                 prefix_el = w.bind_scrub(
                     prefix_el
                         .h_full()
@@ -643,14 +640,8 @@ impl NumberField {
                 );
                 box_el = box_el.child(suffix_el);
             } else {
-                box_el = box_el.child(
-                    text(suffix)
-                        .key("suffix")
-                        .font(style)
-                        .color(c.text_muted)
-                        .self_center()
-                        .a11y_hidden(),
-                );
+                box_el = box_el
+                    .child(text(suffix).key("suffix").font(style).color(c.text_muted).self_center().a11y_hidden());
             }
         }
 
@@ -684,9 +675,7 @@ impl NumberField {
             box_el = box_el.child(row().key("stepper").gap(2.0).self_center().center_y().child(dec).child(inc));
         }
 
-        if scrub_active
-            && let Some(w) = &wire
-        {
+        if scrub_active && let Some(w) = &wire {
             box_el = w.bind_scrub_pointer_move(box_el, scrub_rate);
         }
 

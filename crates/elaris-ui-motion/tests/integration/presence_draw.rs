@@ -45,7 +45,12 @@ fn mid_flight(s: &Scene, what: &str) {
 
 fn same_draw(before: &Presented, after: &Presented, what: &str) {
     assert!((before.draw - after.draw).abs() < 1e-4, "{what}: draw jumps {} → {}", before.draw, after.draw);
-    assert!((before.opacity - after.opacity).abs() < 1e-4, "{what}: opacity jumps {} → {}", before.opacity, after.opacity);
+    assert!(
+        (before.opacity - after.opacity).abs() < 1e-4,
+        "{what}: opacity jumps {} → {}",
+        before.opacity,
+        after.opacity
+    );
 }
 
 /// Removed mid-entrance, it leaves from the drawing it had reached.

@@ -36,23 +36,13 @@ pub(crate) enum Phase {
     /// A decode request for `target` at the current generation is queued for the worker.
     Requested { target: usize, wake: bool },
     /// The worker is actively decoding toward `target`; a newer paint target is parked in `pending`.
-    Decoding {
-        target: usize,
-        wake: bool,
-        pending: Option<PendingTarget>,
-    },
+    Decoding { target: usize, wake: bool, pending: Option<PendingTarget> },
 }
 
 /// Outcome delivered by the worker at the end of a decode turn.
 pub(crate) enum FinishOutcome {
-    Frame {
-        index: usize,
-        mips: Arc<Vec<Mip>>,
-        reached_target: bool,
-    },
-    Failed {
-        failed_index: usize,
-    },
+    Frame { index: usize, mips: Arc<Vec<Mip>>, reached_target: bool },
+    Failed { failed_index: usize },
 }
 
 /// Events accepted by [`SlotState::step`].
@@ -116,19 +106,19 @@ pub(crate) struct SlotState {
 
 impl SlotState {
     pub(crate) fn new(total_frames: usize) -> Self {
-        Self {
-            generation: 0,
-            valid_frames: total_frames.max(1),
-            shown: None,
-            next: None,
-            phase: Phase::Idle,
-        }
+        Self { generation: 0, valid_frames: total_frames.max(1), shown: None, next: None, phase: Phase::Idle }
     }
 
-    pub(crate) fn generation(&self) -> u64 { self.generation }
-    pub(crate) fn valid_frames(&self) -> usize { self.valid_frames }
+    pub(crate) fn generation(&self) -> u64 {
+        self.generation
+    }
+    pub(crate) fn valid_frames(&self) -> usize {
+        self.valid_frames
+    }
     #[cfg(test)]
-    pub(crate) fn phase(&self) -> Phase { self.phase }
+    pub(crate) fn phase(&self) -> Phase {
+        self.phase
+    }
     #[cfg(test)]
     pub(crate) fn held_indices(&self) -> (Option<usize>, Option<usize>) {
         (self.shown.as_ref().map(|f| f.index), self.next.as_ref().map(|f| f.index))
@@ -159,11 +149,7 @@ impl SlotState {
                     }
                     Phase::Decoding { target: cur_target, wake: cur_wake, pending } => {
                         if target == cur_target {
-                            self.phase = Phase::Decoding {
-                                target: cur_target,
-                                wake: cur_wake || wake,
-                                pending: None,
-                            };
+                            self.phase = Phase::Decoding { target: cur_target, wake: cur_wake || wake, pending: None };
                         } else {
                             let p_wake = match pending {
                                 Some(p) if p.target == target => p.wake || wake,
@@ -196,18 +182,16 @@ impl SlotState {
                             Some(p) if p.target > 0 && p.target < self.valid_frames && !self.has_frame(p.target) => {
                                 self.phase = Phase::Requested { target: p.target, wake: p.wake };
                                 let mut fx = Effects::one(SlotEffect::Enqueue { generation: self.generation });
-                                if (wake || p.wake) && is_strictly_between(shown_idx, index, p.target, self.valid_frames) {
+                                if (wake || p.wake)
+                                    && is_strictly_between(shown_idx, index, p.target, self.valid_frames)
+                                {
                                     fx.push(SlotEffect::Notify);
                                 }
                                 fx
                             }
                             Some(p) => {
                                 self.phase = Phase::Idle;
-                                if wake || p.wake {
-                                    Effects::one(SlotEffect::Notify)
-                                } else {
-                                    Effects::none()
-                                }
+                                if wake || p.wake { Effects::one(SlotEffect::Notify) } else { Effects::none() }
                             }
                             None if reached_target => {
                                 self.phase = Phase::Idle;
@@ -299,7 +283,9 @@ impl SlotState {
             };
             return (SelectedFrame::First, fx);
         }
-        if let Some(shown) = &self.shown && shown.index == target {
+        if let Some(shown) = &self.shown
+            && shown.index == target
+        {
             let mips = Arc::clone(&shown.mips);
             let fx = match next_frame {
                 Some(nf) if nf > 0 => self.step(SlotEvent::Request { target: nf, wake: false }),
@@ -336,10 +322,14 @@ impl SlotState {
     }
 
     pub(crate) fn snapshot_or_fallback(&self, frame: usize) -> Snapshot {
-        if let Some(f) = &self.shown && f.index == frame {
+        if let Some(f) = &self.shown
+            && f.index == frame
+        {
             return Snapshot::Exact(Arc::clone(&f.mips));
         }
-        if let Some(f) = &self.next && f.index == frame {
+        if let Some(f) = &self.next
+            && f.index == frame
+        {
             return Snapshot::Exact(Arc::clone(&f.mips));
         }
         if let Some(f) = &self.shown {
@@ -408,10 +398,7 @@ impl StreamMotion {
     }
 
     pub(super) fn finish(&self, generation: u64, outcome: FinishOutcome) -> Effects<SlotEffect> {
-        self.slot
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .step(SlotEvent::Finish { generation, outcome })
+        self.slot.lock().unwrap_or_else(|e| e.into_inner()).step(SlotEvent::Finish { generation, outcome })
     }
 
     /// Selects the frame to show at animation time `t` and dispatches any prefetch/decode request.
@@ -445,11 +432,7 @@ impl StreamMotion {
     /// Drops held decoded frames, bumps the generation, and asks the worker to close any older
     /// decoder for this animation.
     pub(crate) fn trim(&self) {
-        let effects = self
-            .slot
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .step(SlotEvent::Trim);
+        let effects = self.slot.lock().unwrap_or_else(|e| e.into_inner()).step(SlotEvent::Trim);
         for effect in effects {
             if let SlotEffect::Release { before_generation } = effect {
                 worker::release_if_running(self.id, before_generation);

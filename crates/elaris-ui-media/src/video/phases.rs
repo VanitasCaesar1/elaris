@@ -186,7 +186,8 @@ pub(super) fn step(c: &mut Control, event: Event) -> Effects<Effect> {
                 c.poster_seeking = None;
             }
             // A fresh player starts on the system output; only a chosen device needs applying.
-            let output = if c.output_device.is_some() { c.output_generation.wrapping_sub(1) } else { c.output_generation };
+            let output =
+                if c.output_device.is_some() { c.output_generation.wrapping_sub(1) } else { c.output_generation };
             c.stage = Stage::Loading { created, muted: false, volume: 1.0, output };
         }
         Event::Item { item, now } => return item_reports(c, item, now),
@@ -262,12 +263,10 @@ fn overtaken(c: &Control) -> bool {
     let clamp = |t: f64| c.duration.map_or(t, |d| t.min(d));
     c.poster_at.is_some_and(|asked| match c.pending {
         Some(Pending::Seek(target)) => clamp(target.at) != clamp(asked),
-        Some(Pending::Step(frames)) => {
-            c.meta.is_none_or(|meta| {
-                meta.step_from(c.presented.unwrap_or(c.time), frames)
-                    .is_some_and(|(next, _)| next != meta.frame_index(asked))
-            })
-        }
+        Some(Pending::Step(frames)) => c.meta.is_none_or(|meta| {
+            meta.step_from(c.presented.unwrap_or(c.time), frames)
+                .is_some_and(|(next, _)| next != meta.frame_index(asked))
+        }),
         None => false,
     })
 }
@@ -400,7 +399,11 @@ fn pull(c: &mut Control) -> Effects<Effect> {
 
 /// Fails the clip if its item failed or never loaded; marks it ready once it can play.
 fn item_reports(c: &mut Control, item: Item, now: Instant) -> Effects<Effect> {
-    let (Stage::Loading { created, muted, volume, output } | Stage::Ready { created, muted, volume, output, .. }) = c.stage else { return Effects::none() };
+    let (Stage::Loading { created, muted, volume, output } | Stage::Ready { created, muted, volume, output, .. }) =
+        c.stage
+    else {
+        return Effects::none();
+    };
     let failure = match &item {
         Item::Failed(error) => Some(error.clone()),
         Item::Loading if now.saturating_duration_since(created) > LOAD_PATIENCE => {
@@ -414,7 +417,16 @@ fn item_reports(c: &mut Control, item: Item, now: Instant) -> Effects<Effect> {
         return Effects::one(Effect::DropPlayer);
     }
     if item == Item::Ready && !c.stage.ready() {
-        c.stage = Stage::Ready { created, muted, volume, output, rate: 0.0, settle: Settle::Still, shown: None, cursor: FrameCursor::OffBoundary };
+        c.stage = Stage::Ready {
+            created,
+            muted,
+            volume,
+            output,
+            rate: 0.0,
+            settle: Settle::Still,
+            shown: None,
+            cursor: FrameCursor::OffBoundary,
+        };
         let mut effects = Effects::one(Effect::Orient);
         if !c.opened() {
             effects.push(Effect::ReadFacts);
@@ -453,7 +465,8 @@ fn reconcile(c: &mut Control, now: Instant) -> Effects<Effect> {
                 *cursor = FrameCursor::OffBoundary;
                 effects.push(Effect::SeekTo { at: seek.at, exact: seek.exact });
                 // A paused seek within the frame on screen brings no new frame to wait for.
-                let same_frame = !playing && c.meta.zip(*shown).is_some_and(|(m, shown)| m.frame_index(shown) == m.frame_index(seek.at));
+                let same_frame = !playing
+                    && c.meta.zip(*shown).is_some_and(|(m, shown)| m.frame_index(shown) == m.frame_index(seek.at));
                 settle.seek(seek.at, same_frame, now);
             }
             Some(Pending::Step(frames)) => {
@@ -593,8 +606,7 @@ impl Control {
     }
 
     pub(super) fn is_seeking_stage(&self) -> bool {
-        self.poster_seeking.is_some()
-            || matches!(self.stage, Stage::Ready { settle, .. } if settle.waiting())
+        self.poster_seeking.is_some() || matches!(self.stage, Stage::Ready { settle, .. } if settle.waiting())
     }
 
     /// Whether a seek or step is still waiting to be carried out or for its picture (or position,

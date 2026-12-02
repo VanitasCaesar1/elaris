@@ -80,7 +80,14 @@ struct Raw {
 }
 
 pub(crate) fn parse(header: SourceLine<'_>, body: &[SourceLine<'_>], max_items: usize) -> Result<Gantt, ParseFail> {
-    let mut g = Gantt { title: None, sections: Vec::new(), tasks: Vec::new(), axis: "%Y-%m-%d".into(), tick: None, excludes: Excludes::default() };
+    let mut g = Gantt {
+        title: None,
+        sections: Vec::new(),
+        tasks: Vec::new(),
+        axis: "%Y-%m-%d".into(),
+        tick: None,
+        excludes: Excludes::default(),
+    };
     let mut format = "YYYY-MM-DD".to_owned();
     let (mut raws, mut inclusive, mut weekend_friday, mut weekends) = (Vec::new(), false, false, false);
     // `dateFormat` applies to every task, wherever it is set, so tasks are read after it.
@@ -111,7 +118,8 @@ pub(crate) fn parse(header: SourceLine<'_>, body: &[SourceLine<'_>], max_items: 
                         lines.push((line.line, stmt));
                     }
                 }
-                "includes" | "todayMarker" | "topAxis" | "weekday" | "displayMode" | "click" | "accTitle" | "accDescr" => {}
+                "includes" | "todayMarker" | "topAxis" | "weekday" | "displayMode" | "click" | "accTitle"
+                | "accDescr" => {}
                 _ => lines.push((line.line, stmt)),
             }
         }
@@ -238,7 +246,9 @@ fn resolve(raws: &[Raw], excludes: &Excludes) -> Vec<Task> {
     }
     raws.iter()
         .zip(times)
-        .filter_map(|(r, t)| t.map(|(start, end)| Task { name: r.name.clone(), section: r.section, start, end, tags: r.tags }))
+        .filter_map(|(r, t)| {
+            t.map(|(start, end)| Task { name: r.name.clone(), section: r.section, start, end, tags: r.tags })
+        })
         .collect()
 }
 
@@ -318,9 +328,13 @@ pub(crate) fn draw(g: &Gantt, paint: &DiagramStyle) -> Option<Scene> {
     let probe = measure(&date::format(lo, &g.axis), small).size[0] + 16.0;
     let step = g.tick.unwrap_or_else(|| {
         let px = |s: Step| s.len() / (hi - lo) * (x1 - x0) as f64;
-        Step::LADDER.into_iter().find(|&s| px(s) >= probe as f64 && (hi - lo) / s.len() <= 40.0).unwrap_or(Step::Months(60))
+        Step::LADDER
+            .into_iter()
+            .find(|&s| px(s) >= probe as f64 && (hi - lo) / s.len() <= 40.0)
+            .unwrap_or(Step::Months(60))
     });
-    let ticks: Vec<(f32, Measured)> = step.ticks(lo, hi, 200).into_iter().map(|t| (sx(t), measure(&date::format(t, &g.axis), small))).collect();
+    let ticks: Vec<(f32, Measured)> =
+        step.ticks(lo, hi, 200).into_iter().map(|t| (sx(t), measure(&date::format(t, &g.axis), small))).collect();
     axis_x(&mut c, &ticks, [x0, x1], [top, bottom], small, paint);
 
     // Markers under the bars, so a bar's text stays whole.

@@ -68,7 +68,17 @@ impl Renderer {
         }
         let mut pieces = Vec::new();
         let mut task = first_task;
-        plain_iter(inner, inner_maps, &self.tasks, &mut task, flow.cols, flow.lists, None, quote_plain_cache, &mut pieces);
+        plain_iter(
+            inner,
+            inner_maps,
+            &self.tasks,
+            &mut task,
+            flow.cols,
+            flow.lists,
+            None,
+            quote_plain_cache,
+            &mut pieces,
+        );
         let bounds = match (pieces.first(), pieces.last()) {
             (Some(f), Some(l)) => [f.breaks[0], l.breaks[1]],
             _ => [0, 0],
@@ -166,7 +176,14 @@ fn plain_iter(
                             _ => &[][..],
                         };
                         let (c, l) = (*cols, *lists);
-                        stack.push(PlainFrame::Blocks { blocks: inner, maps: inner_maps, idx: 0, cols: c, lists: l, lead: here });
+                        stack.push(PlainFrame::Blocks {
+                            blocks: inner,
+                            maps: inner_maps,
+                            idx: 0,
+                            cols: c,
+                            lists: l,
+                            lead: here,
+                        });
                     }
                     (Block::List { start, items }, map_opt) => {
                         let item_maps = match map_opt {
@@ -177,8 +194,10 @@ fn plain_iter(
                         stack.push(PlainFrame::List { start: *start, items, item_maps, idx: 0, cols: c, lists: l });
                     }
                     (Block::Table(t), _) => {
-                        let row = |cells: &[Inline]| cells.iter().map(|c| unpadded(&c.text)).collect::<Vec<_>>().join("\t");
-                        let rows: Vec<String> = std::iter::once(row(&t.head)).chain(t.rows.iter().map(|r| row(r))).collect();
+                        let row =
+                            |cells: &[Inline]| cells.iter().map(|c| unpadded(&c.text)).collect::<Vec<_>>().join("\t");
+                        let rows: Vec<String> =
+                            std::iter::once(row(&t.head)).chain(t.rows.iter().map(|r| row(r))).collect();
                         out.push(Piece { breaks: [1, 1], text: rows.join("\n") });
                     }
                     (Block::Image { .. } | Block::Rule, _) => {}
@@ -196,7 +215,14 @@ fn plain_iter(
                 if matches!(imap, [BlockMap::DeepTail { .. }]) {
                     *task += 1;
                     let (c, next_lists) = (*cols, *lists + 1);
-                    stack.push(PlainFrame::Blocks { blocks: item_blocks, maps: imap, idx: 0, cols: c, lists: next_lists, lead: None });
+                    stack.push(PlainFrame::Blocks {
+                        blocks: item_blocks,
+                        maps: imap,
+                        idx: 0,
+                        cols: c,
+                        lists: next_lists,
+                        lead: None,
+                    });
                     continue;
                 }
                 let state = tasks.get(*task).copied().flatten().map(|(state, _)| state);

@@ -91,10 +91,13 @@ pub(crate) fn autohint(m: HintMetrics, ppem: f64, d: f64) -> Option<HintTransfor
     let plain_cap = r(m.cap_height * scale);
     if plain_x != xt {
         let cost = |x, c| {
-            [reference, 0.0].iter().map(|&d| {
-                let t = eval(m, scale, d, x, c);
-                (t.values[8] - 1.0).abs() + (t.values[9] - 1.0).abs()
-            }).sum::<f64>()
+            [reference, 0.0]
+                .iter()
+                .map(|&d| {
+                    let t = eval(m, scale, d, x, c);
+                    (t.values[8] - 1.0).abs() + (t.values[9] - 1.0).abs()
+                })
+                .sum::<f64>()
         };
         if cost(xt, ct) > cost(plain_x, plain_cap) {
             xt = plain_x;
@@ -113,9 +116,15 @@ pub(crate) fn autohint(m: HintMetrics, ppem: f64, d: f64) -> Option<HintTransfor
 struct MaxYPen(f64);
 
 impl OutlinePen for MaxYPen {
-    fn move_to(&mut self, _x: f32, y: f32) { self.0 = self.0.max(y as f64); }
-    fn line_to(&mut self, _x: f32, y: f32) { self.0 = self.0.max(y as f64); }
-    fn quad_to(&mut self, _cx0: f32, cy0: f32, _x: f32, y: f32) { self.0 = self.0.max(cy0 as f64).max(y as f64); }
+    fn move_to(&mut self, _x: f32, y: f32) {
+        self.0 = self.0.max(y as f64);
+    }
+    fn line_to(&mut self, _x: f32, y: f32) {
+        self.0 = self.0.max(y as f64);
+    }
+    fn quad_to(&mut self, _cx0: f32, cy0: f32, _x: f32, y: f32) {
+        self.0 = self.0.max(cy0 as f64).max(y as f64);
+    }
     fn curve_to(&mut self, _c0x: f32, c0y: f32, _c1x: f32, c1y: f32, _x: f32, y: f32) {
         self.0 = self.0.max(c0y as f64).max(c1y as f64).max(y as f64);
     }
@@ -177,7 +186,17 @@ fn post_glyph(font: &FontRef<'_>, (standard, name): (u16, &[u8])) -> Option<u16>
 /// isn't in any SFNT table (`post`, `OS/2` or `cvt `), so these are the values
 /// macOS 15.3 reports for the faces measured; other TrueType faces, Inter among them, report 0.
 fn descriptor_stem_height(font: &FontRef<'_>) -> f64 {
-    let name = font.localized_strings(StringId::POSTSCRIPT_NAME).next().map(|s| s.chars().collect::<String>()).unwrap_or_default();
+    let name = font
+        .localized_strings(StringId::POSTSCRIPT_NAME)
+        .next()
+        .map(|s| s.chars().collect::<String>())
+        .unwrap_or_default();
     // SF Pro (SFNS.ttf) at every weight and optical size tried, and Helvetica Regular.
-    if name.starts_with(".SFNS") { 79.0 } else if name == "Helvetica" { 85.0 } else { 0.0 }
+    if name.starts_with(".SFNS") {
+        79.0
+    } else if name == "Helvetica" {
+        85.0
+    } else {
+        0.0
+    }
 }

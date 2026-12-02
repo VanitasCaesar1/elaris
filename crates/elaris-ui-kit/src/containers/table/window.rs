@@ -79,12 +79,7 @@ impl ColumnWindow {
         total_width: f32,
         tx: &mut Tx,
     ) -> bool {
-        if !matches!(ev.key, Key::Left | Key::Right)
-            || ev.mods.shift
-            || ev.mods.cmd
-            || ev.mods.alt
-            || ev.mods.ctrl
-        {
+        if !matches!(ev.key, Key::Left | Key::Right) || ev.mods.shift || ev.mods.cmd || ev.mods.alt || ev.mods.ctrl {
             return false;
         }
         let (cur_x, live_max) = self.live_x.get();
@@ -96,11 +91,8 @@ impl ColumnWindow {
             Direction::Rtl => ev.key == Key::Left,
             Direction::Ltr | Direction::Auto => ev.key == Key::Right,
         };
-        let next = if forward {
-            (cur_x + HORIZONTAL_KEY_STEP).min(max_x)
-        } else {
-            (cur_x - HORIZONTAL_KEY_STEP).max(0.0)
-        };
+        let next =
+            if forward { (cur_x + HORIZONTAL_KEY_STEP).min(max_x) } else { (cur_x - HORIZONTAL_KEY_STEP).max(0.0) };
         self.live_x.set((next, max_x));
         tx.scroll_to_x(viewport_path, next);
         tx.live_only();
@@ -117,13 +109,7 @@ impl ColumnWindow {
 
     /// Updates the focused column pin from a cell's `on_focus_within_change`.
     /// Calls `tx.live_only()` whenever the change does not alter the set of mounted columns.
-    pub(super) fn set_focused_column(
-        &mut self,
-        id: &str,
-        within: bool,
-        in_base_window: bool,
-        tx: &mut Tx,
-    ) {
+    pub(super) fn set_focused_column(&mut self, id: &str, within: bool, in_base_window: bool, tx: &mut Tx) {
         if within {
             if self.focused_column.as_deref() == Some(id) || in_base_window {
                 self.focused_column = Some(id.to_owned());
@@ -262,21 +248,9 @@ impl ColumnPlan {
     /// Standalone header plan (no `scroll_xy` viewport): mounts every visible column in order.
     pub(super) fn all(columns: &[TableColumn], grid_coords: bool) -> ColumnPlan {
         let items = (0..columns.len())
-            .map(|index| ColumnItem::Col {
-                index,
-                sticky_left: None,
-                frozen_last: false,
-                in_base_window: true,
-            })
+            .map(|index| ColumnItem::Col { index, sticky_left: None, frozen_last: false, in_base_window: true })
             .collect();
-        ColumnPlan {
-            items,
-            total_width: 0.0,
-            frozen_active: false,
-            windowing_active: false,
-            grid_coords,
-            band: None,
-        }
+        ColumnPlan { items, total_width: 0.0, frozen_active: false, windowing_active: false, grid_coords, band: None }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -387,12 +361,7 @@ impl ColumnPlan {
                 items.push(ColumnItem::Spacer { key: format!("__rune_sp_{spacer_n}"), width: gap });
                 spacer_n += 1;
             }
-            items.push(ColumnItem::Col {
-                index,
-                sticky_left: None,
-                frozen_last: false,
-                in_base_window,
-            });
+            items.push(ColumnItem::Col { index, sticky_left: None, frozen_last: false, in_base_window });
             cur_x = xs[index + 1];
         }
         let tail = total - cur_x;
@@ -412,14 +381,7 @@ impl ColumnPlan {
             margin,
         };
 
-        ColumnPlan {
-            items,
-            total_width: total,
-            frozen_active,
-            windowing_active: true,
-            grid_coords,
-            band: Some(band),
-        }
+        ColumnPlan { items, total_width: total, frozen_active, windowing_active: true, grid_coords, band: Some(band) }
     }
 }
 
@@ -428,9 +390,7 @@ mod tests {
     use super::*;
 
     fn fixed_cols(n: usize, w: f32) -> (Vec<TableColumn>, Vec<Width>) {
-        let cols: Vec<_> = (0..n)
-            .map(|i| TableColumn::new(format!("c{i}"), format!("C{i}")).width(w))
-            .collect();
+        let cols: Vec<_> = (0..n).map(|i| TableColumn::new(format!("c{i}"), format!("C{i}")).width(w)).collect();
         let sizes = vec![Width::Fixed(w); n];
         (cols, sizes)
     }

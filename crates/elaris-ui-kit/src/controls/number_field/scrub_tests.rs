@@ -30,17 +30,13 @@ fn machine_dead_zone_focuses_on_click_and_ignores_cancelled_or_vertical_pending(
 
     // Cancelled pending press (e.g. vertical touch scroll handoff) neither scrubs nor focuses.
     assert!(step(&mut s, ScrubEvent::Down { point: [50.0, 20.0] }, c).is_empty());
-    assert!(
-        step(&mut s, ScrubEvent::Up { point: [50.0, 20.0], cancelled: true, escaped: false }, c).is_empty()
-    );
+    assert!(step(&mut s, ScrubEvent::Up { point: [50.0, 20.0], cancelled: true, escaped: false }, c).is_empty());
     assert_eq!(s, ScrubState::Idle);
 
     // Pure vertical mouse drag > 3 pt without horizontal drag does not focus or scrub.
     assert!(step(&mut s, ScrubEvent::Down { point: [50.0, 20.0] }, c).is_empty());
     assert!(step(&mut s, ScrubEvent::Move { point: [50.0, 35.0], shift: false, alt: false }, c).is_empty());
-    assert!(
-        step(&mut s, ScrubEvent::Up { point: [50.0, 35.0], cancelled: false, escaped: false }, c).is_empty()
-    );
+    assert!(step(&mut s, ScrubEvent::Up { point: [50.0, 35.0], cancelled: false, escaped: false }, c).is_empty());
     assert_eq!(s, ScrubState::Idle);
 }
 
@@ -52,34 +48,28 @@ fn machine_integrates_modifiers_without_jump_and_handles_lost_release_via_grip()
 
     step(&mut s, ScrubEvent::Down { point: [100.0, 10.0] }, c);
     // Move +8 pt normal => +2 steps -> 12.0.
-    let eff: Vec<_> = step(&mut s, ScrubEvent::Move { point: [108.0, 10.0], shift: false, alt: false }, c)
-        .into_iter()
-        .collect();
+    let eff: Vec<_> =
+        step(&mut s, ScrubEvent::Move { point: [108.0, 10.0], shift: false, alt: false }, c).into_iter().collect();
     assert_eq!(eff, vec![ScrubEffect::Began(10.0), ScrubEffect::Changed(12.0)]);
 
     // Hold Shift (10x), move +4 pt => +10 steps -> 22.0 (no jump from total displacement!).
-    let eff: Vec<_> = step(&mut s, ScrubEvent::Move { point: [112.0, 10.0], shift: true, alt: false }, c)
-        .into_iter()
-        .collect();
+    let eff: Vec<_> =
+        step(&mut s, ScrubEvent::Move { point: [112.0, 10.0], shift: true, alt: false }, c).into_iter().collect();
     assert_eq!(eff, vec![ScrubEffect::Changed(22.0)]);
 
     // Switch to Alt (0.1x), move +8 pt => +0.2 -> 22.2 (no jump!).
-    let eff: Vec<_> = step(&mut s, ScrubEvent::Move { point: [120.0, 10.0], shift: false, alt: true }, c)
-        .into_iter()
-        .collect();
+    let eff: Vec<_> =
+        step(&mut s, ScrubEvent::Move { point: [120.0, 10.0], shift: false, alt: true }, c).into_iter().collect();
     assert_eq!(eff, vec![ScrubEffect::Changed(22.2)]);
 
     // Release Alt (1x), move +4 pt => +1.0 -> 23.2 (preserves fractional precision without jump!).
-    let eff: Vec<_> = step(&mut s, ScrubEvent::Move { point: [124.0, 10.0], shift: false, alt: false }, c)
-        .into_iter()
-        .collect();
+    let eff: Vec<_> =
+        step(&mut s, ScrubEvent::Move { point: [124.0, 10.0], shift: false, alt: false }, c).into_iter().collect();
     assert_eq!(eff, vec![ScrubEffect::Changed(23.2)]);
 
     // Lost release detected by Grip: first unheard pointer move is tolerated, second ends cleanly.
     assert!(step(&mut s, ScrubEvent::PointerMoved { point: [130.0, 10.0] }, c).is_empty());
-    let eff: Vec<_> = step(&mut s, ScrubEvent::PointerMoved { point: [131.0, 10.0] }, c)
-        .into_iter()
-        .collect();
+    let eff: Vec<_> = step(&mut s, ScrubEvent::PointerMoved { point: [131.0, 10.0] }, c).into_iter().collect();
     assert_eq!(eff, vec![ScrubEffect::Ended(23.2)]);
     assert_eq!(s, ScrubState::Idle);
 }
@@ -91,14 +81,12 @@ fn machine_escape_cancels_and_restores_empty_start_value() {
     let mut s = ScrubState::Idle;
 
     step(&mut s, ScrubEvent::Down { point: [40.0, 10.0] }, c);
-    let eff: Vec<_> = step(&mut s, ScrubEvent::Move { point: [56.0, 10.0], shift: false, alt: false }, c)
-        .into_iter()
-        .collect();
+    let eff: Vec<_> =
+        step(&mut s, ScrubEvent::Move { point: [56.0, 10.0], shift: false, alt: false }, c).into_iter().collect();
     assert_eq!(eff, vec![ScrubEffect::Began(0.0), ScrubEffect::Changed(4.0)]);
 
-    let eff: Vec<_> = step(&mut s, ScrubEvent::Up { point: [56.0, 10.0], cancelled: true, escaped: true }, c)
-        .into_iter()
-        .collect();
+    let eff: Vec<_> =
+        step(&mut s, ScrubEvent::Up { point: [56.0, 10.0], cancelled: true, escaped: true }, c).into_iter().collect();
     assert_eq!(
         eff,
         vec![ScrubEffect::Cancelled {
@@ -252,11 +240,7 @@ fn scrub_escape_restores_starting_value_and_fires_cancelled() {
     assert_eq!(rt.state.nf.text(), "25");
     assert_eq!(
         rt.state.events,
-        vec![
-            (25.0, ScrubPhase::Began),
-            (30.0, ScrubPhase::Changed),
-            (25.0, ScrubPhase::Cancelled),
-        ],
+        vec![(25.0, ScrubPhase::Began), (30.0, ScrubPhase::Changed), (25.0, ScrubPhase::Cancelled),],
     );
 
     // Subsequent mouse up after Escape does nothing.
@@ -584,14 +568,7 @@ fn scrub_lost_pointer_release_fires_ended_and_keeps_value() {
     rt.window_focus(false);
     rt.frame(0.0);
     assert_eq!(rt.state.nf.value(), Some(9.0));
-    assert_eq!(
-        rt.state.events,
-        vec![
-            (5.0, ScrubPhase::Began),
-            (9.0, ScrubPhase::Changed),
-            (9.0, ScrubPhase::Ended),
-        ],
-    );
+    assert_eq!(rt.state.events, vec![(5.0, ScrubPhase::Began), (9.0, ScrubPhase::Changed), (9.0, ScrubPhase::Ended),],);
 }
 
 #[test]
@@ -603,29 +580,25 @@ fn touch_horizontal_drag_scrubs_and_vertical_swipe_pans_scroll_view() {
 
     fn view(s: &S, _: &mut Cx<S>) -> El {
         let k = Kit::neutral(true);
-        col()
-            .key("scroller")
-            .size(260.0, 200.0)
-            .scroll(ScrollSpec { stick_bottom: false })
-            .child(
-                col()
-                    .w_full()
-                    .padding(16.0)
-                    .gap(16.0)
-                    .child(
-                        NumberField::new(&s.nf)
-                            .prefix("X")
-                            .step(1.0)
-                            .decimals(0)
-                            .scrub(true)
-                            .scrub_rate(4.0)
-                            .on_edit(|s: &mut S| &mut s.nf)
-                            .on_scrub(|s: &mut S, v, phase, _| s.events.push((v, phase)))
-                            .build(&k)
-                            .key("x-field"),
-                    )
-                    .child(el().w_full().h(600.0)),
-            )
+        col().key("scroller").size(260.0, 200.0).scroll(ScrollSpec { stick_bottom: false }).child(
+            col()
+                .w_full()
+                .padding(16.0)
+                .gap(16.0)
+                .child(
+                    NumberField::new(&s.nf)
+                        .prefix("X")
+                        .step(1.0)
+                        .decimals(0)
+                        .scrub(true)
+                        .scrub_rate(4.0)
+                        .on_edit(|s: &mut S| &mut s.nf)
+                        .on_scrub(|s: &mut S, v, phase, _| s.events.push((v, phase)))
+                        .build(&k)
+                        .key("x-field"),
+                )
+                .child(el().w_full().h(600.0)),
+        )
     }
 
     let mut rt = Runtime::new(
@@ -740,4 +713,5 @@ fn scrub_disabled_and_read_only_do_not_scrub_and_target_is_a11y_hidden() {
     let a11y = rt.accessibility_json().to_string();
     assert_eq!(a11y.matches(r#""spin-button""#).count(), 3, "every NumberField keeps its spin-button role: {a11y}");
     assert!(!a11y.contains(r#""scrub""#), "scrub overlay must be a11y_hidden: {a11y}");
-    assert!(!a11y.contains(r#""prefix""#), "scrub prefix handle must be a11y_hidden: {a11y}");}
+    assert!(!a11y.contains(r#""prefix""#), "scrub prefix handle must be a11y_hidden: {a11y}");
+}

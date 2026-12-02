@@ -216,10 +216,17 @@ fn recurring_oversized_1080x2400_reuses_10mib_chunks_serial_and_pipelined() {
     if let Some(old) = prev.take() {
         device.poll(wgpu::PollType::Wait { submission_index: Some(old), timeout: None }).unwrap();
     }
-    assert_eq!(pipelined.stats().chunks, chunks_before_steady, "steady 2-in-flight pipelined stream allocates 0 new chunks/frame");
+    assert_eq!(
+        pipelined.stats().chunks,
+        chunks_before_steady,
+        "steady 2-in-flight pipelined stream allocates 0 new chunks/frame"
+    );
     let (count, bytes) = kept_oversized(&pipelined);
     assert!(count <= oversized::OVERSIZED_KEEP_CHUNKS && bytes <= oversized::OVERSIZED_KEEP_BYTES);
-    assert!(count >= 1 && bytes <= 20 << 20, "pipelined 1080x2400 holds at most 2x10 MiB = 20 MiB (got {count}, {bytes})");
+    assert!(
+        count >= 1 && bytes <= 20 << 20,
+        "pipelined 1080x2400 holds at most 2x10 MiB = 20 MiB (got {count}, {bytes})"
+    );
 }
 
 /// Oversized pool enforces (2 chunks, 32 MiB) bounds, never keeps > 32 MiB chunks, never lets

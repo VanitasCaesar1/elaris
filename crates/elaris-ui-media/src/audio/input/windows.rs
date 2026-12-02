@@ -12,21 +12,18 @@ use windows::Win32::Foundation::{CloseHandle, E_ACCESSDENIED, HANDLE, PROPERTYKE
 use windows::Win32::Media::Audio::{
     AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
     AUDCLNT_STREAMFLAGS_EVENTCALLBACK, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, DEVICE_STATE_ACTIVE,
-    IAudioCaptureClient, IAudioClient, IMMDevice, IMMDeviceEnumerator, IMMEndpoint, MMDeviceEnumerator,
-    WAVEFORMATEX, eCapture, eConsole,
+    IAudioCaptureClient, IAudioClient, IMMDevice, IMMDeviceEnumerator, IMMEndpoint, MMDeviceEnumerator, WAVEFORMATEX,
+    eCapture, eConsole,
 };
 use windows::Win32::System::Com::{
-    CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
-    CoUninitialize, STGM_READ,
+    CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, STGM_READ,
 };
 use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 use windows::core::{GUID, Interface, PCWSTR, PWSTR};
 
 /// `PKEY_Device_FriendlyName` (`{a45c254e-df1c-4efd-8020-67d146a850e0}, 14`).
-const PKEY_DEVICE_FRIENDLY_NAME: PROPERTYKEY = PROPERTYKEY {
-    fmtid: GUID::from_u128(0xa45c_254e_df1c_4efd_8020_67d1_46a8_50e0),
-    pid: 14,
-};
+const PKEY_DEVICE_FRIENDLY_NAME: PROPERTYKEY =
+    PROPERTYKEY { fmtid: GUID::from_u128(0xa45c_254e_df1c_4efd_8020_67d1_46a8_50e0), pid: 14 };
 
 /// WASAPI shared-mode capture buffer duration (50 ms in 100 ns units).
 const CAPTURE_BUFFER_HNS: i64 = 500_000;
@@ -143,10 +140,7 @@ pub(super) fn list_devices() -> Vec<AudioInputDevice> {
         let Ok(enumerator) = CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL) else {
             return Vec::new();
         };
-        let default_id = enumerator
-            .GetDefaultAudioEndpoint(eCapture, eConsole)
-            .ok()
-            .and_then(|d| device_id_string(&d));
+        let default_id = enumerator.GetDefaultAudioEndpoint(eCapture, eConsole).ok().and_then(|d| device_id_string(&d));
         let Ok(collection) = enumerator.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE) else {
             return Vec::new();
         };
@@ -256,9 +250,8 @@ fn open_capture(
         };
 
         let resolved_id = device_id_string(&device);
-        let client: IAudioClient = device
-            .Activate(CLSCTX_ALL, None)
-            .map_err(|e| AudioInputError::OpenFailed(e.message()))?;
+        let client: IAudioClient =
+            device.Activate(CLSCTX_ALL, None).map_err(|e| AudioInputError::OpenFailed(e.message()))?;
 
         let block_align = 4 * channels;
         let format = WAVEFORMATEX {
@@ -273,33 +266,18 @@ fn open_capture(
         let flags = AUDCLNT_STREAMFLAGS_EVENTCALLBACK
             | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
             | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
-        if let Err(err) = client.Initialize(
-            AUDCLNT_SHAREMODE_SHARED,
-            flags,
-            CAPTURE_BUFFER_HNS,
-            0,
-            &format,
-            None,
-        ) {
+        if let Err(err) = client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, CAPTURE_BUFFER_HNS, 0, &format, None) {
             if err.code() == E_ACCESSDENIED {
                 return Err(AudioInputError::PermissionDenied(err.message()));
             }
             return Err(AudioInputError::OpenFailed(err.message()));
         }
 
-        let event = OwnedEvent(
-            CreateEventW(None, false, false, None)
-                .map_err(|e| AudioInputError::OpenFailed(e.message()))?,
-        );
-        client
-            .SetEventHandle(event.0)
-            .map_err(|e| AudioInputError::OpenFailed(e.message()))?;
-        let capture: IAudioCaptureClient = client
-            .GetService()
-            .map_err(|e| AudioInputError::OpenFailed(e.message()))?;
-        client
-            .Start()
-            .map_err(|e| AudioInputError::OpenFailed(e.message()))?;
+        let event =
+            OwnedEvent(CreateEventW(None, false, false, None).map_err(|e| AudioInputError::OpenFailed(e.message()))?);
+        client.SetEventHandle(event.0).map_err(|e| AudioInputError::OpenFailed(e.message()))?;
+        let capture: IAudioCaptureClient = client.GetService().map_err(|e| AudioInputError::OpenFailed(e.message()))?;
+        client.Start().map_err(|e| AudioInputError::OpenFailed(e.message()))?;
         Ok((CaptureSession { client, capture, event }, resolved_id))
     }
 }

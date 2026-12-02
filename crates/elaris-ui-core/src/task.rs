@@ -88,10 +88,10 @@ impl Tidy {
     }
 }
 
-#[cfg(target_arch = "wasm32")]
-mod web;
 #[cfg(not(target_arch = "wasm32"))]
 mod pool;
+#[cfg(target_arch = "wasm32")]
+mod web;
 
 mod queue;
 pub use queue::{Queue, queue};
@@ -113,7 +113,11 @@ pub fn spawn(name: impl Into<String>, work: impl FnOnce() + Send + 'static) -> s
 }
 
 /// [`spawn`] after `delay`: a task thread that sleeps first, or a timer on the web.
-pub fn spawn_after(name: impl Into<String>, delay: Duration, work: impl FnOnce() + Send + 'static) -> std::io::Result<()> {
+pub fn spawn_after(
+    name: impl Into<String>,
+    delay: Duration,
+    work: impl FnOnce() + Send + 'static,
+) -> std::io::Result<()> {
     #[cfg(not(target_arch = "wasm32"))]
     {
         spawn(name, move || {
@@ -139,31 +143,34 @@ pub fn serve<T: Send + 'static>(
 ) -> std::io::Result<()> {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        std::thread::Builder::new().name(name.into()).spawn(move || {
-            use std::sync::mpsc::RecvTimeoutError;
-            let mut tidy = Tidy::new();
-            loop {
-                // Without a hook, or before the first message and after a tidy, wait untimed.
-                let got = match tidy.wait(crate::time::now()) {
-                    Some(wait) => rx.recv_timeout(wait),
-                    None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
-                };
-                let message = match got {
-                    Ok(message) => message,
-                    Err(RecvTimeoutError::Timeout) => {
-                        if tidy.take_due(crate::time::now()) {
-                            idle();
+        std::thread::Builder::new()
+            .name(name.into())
+            .spawn(move || {
+                use std::sync::mpsc::RecvTimeoutError;
+                let mut tidy = Tidy::new();
+                loop {
+                    // Without a hook, or before the first message and after a tidy, wait untimed.
+                    let got = match tidy.wait(crate::time::now()) {
+                        Some(wait) => rx.recv_timeout(wait),
+                        None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
+                    };
+                    let message = match got {
+                        Ok(message) => message,
+                        Err(RecvTimeoutError::Timeout) => {
+                            if tidy.take_due(crate::time::now()) {
+                                idle();
+                            }
+                            continue;
                         }
-                        continue;
+                        Err(RecvTimeoutError::Disconnected) => return,
+                    };
+                    if each(message).is_break() {
+                        return;
                     }
-                    Err(RecvTimeoutError::Disconnected) => return,
-                };
-                if each(message).is_break() {
-                    return;
+                    tidy = tidy.on_work(crate::time::now());
                 }
-                tidy = tidy.on_work(crate::time::now());
-            }
-        }).map(drop)
+            })
+            .map(drop)
     }
     #[cfg(target_arch = "wasm32")]
     {

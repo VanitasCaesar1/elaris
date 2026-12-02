@@ -67,9 +67,9 @@ fn normalize(policy: &GpuMemoryPolicy) -> GpuMemoryPolicy {
     match policy {
         GpuMemoryPolicy::MemoryUsage => GpuMemoryPolicy::MemoryUsage,
         GpuMemoryPolicy::Performance => GpuMemoryPolicy::Performance,
-        GpuMemoryPolicy::Manual { block_size } => GpuMemoryPolicy::Manual {
-            block_size: normalize_block_size(block_size),
-        },
+        GpuMemoryPolicy::Manual { block_size } => {
+            GpuMemoryPolicy::Manual { block_size: normalize_block_size(block_size) }
+        }
     }
 }
 
@@ -94,9 +94,9 @@ pub fn to_wgpu_hints(policy: &GpuMemoryPolicy) -> wgpu::MemoryHints {
     match policy {
         GpuMemoryPolicy::MemoryUsage => wgpu::MemoryHints::MemoryUsage,
         GpuMemoryPolicy::Performance => wgpu::MemoryHints::Performance,
-        GpuMemoryPolicy::Manual { block_size } => wgpu::MemoryHints::Manual {
-            suballocated_device_memory_block_size: normalize_block_size(block_size),
-        },
+        GpuMemoryPolicy::Manual { block_size } => {
+            wgpu::MemoryHints::Manual { suballocated_device_memory_block_size: normalize_block_size(block_size) }
+        }
     }
 }
 

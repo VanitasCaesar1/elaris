@@ -20,15 +20,21 @@ const WEB: [&[u8]; 3] = [
 struct RecordPen(Vec<(u8, Vec<u32>)>);
 
 impl OutlinePen for RecordPen {
-    fn move_to(&mut self, x: f32, y: f32) { self.0.push((0, vec![x.to_bits(), y.to_bits()])); }
-    fn line_to(&mut self, x: f32, y: f32) { self.0.push((1, vec![x.to_bits(), y.to_bits()])); }
+    fn move_to(&mut self, x: f32, y: f32) {
+        self.0.push((0, vec![x.to_bits(), y.to_bits()]));
+    }
+    fn line_to(&mut self, x: f32, y: f32) {
+        self.0.push((1, vec![x.to_bits(), y.to_bits()]));
+    }
     fn quad_to(&mut self, cx0: f32, cy0: f32, x: f32, y: f32) {
         self.0.push((2, vec![cx0.to_bits(), cy0.to_bits(), x.to_bits(), y.to_bits()]));
     }
     fn curve_to(&mut self, c0x: f32, c0y: f32, c1x: f32, c1y: f32, x: f32, y: f32) {
         self.0.push((3, vec![c0x.to_bits(), c0y.to_bits(), c1x.to_bits(), c1y.to_bits(), x.to_bits(), y.to_bits()]));
     }
-    fn close(&mut self) { self.0.push((4, Vec::new())); }
+    fn close(&mut self) {
+        self.0.push((4, Vec::new()));
+    }
 }
 
 /// The web copies drop only what Rune's own rasterizer never reads (TrueType hinting and glyph
@@ -41,7 +47,11 @@ fn web_fonts_keep_every_outline_advance_and_mapping() {
         let (a, b) = (FontRef::from_index(native, 0).unwrap(), FontRef::from_index(web, 0).unwrap());
         assert!(web.len() < native.len() * 3 / 4, "web copy should be smaller: {} vs {}", web.len(), native.len());
         for t in [b"fpgm", b"prep", b"cvt "] {
-            assert!(b.table_data(Tag::new(t)).is_none(), "web copy still has hinting table {}", String::from_utf8_lossy(t));
+            assert!(
+                b.table_data(Tag::new(t)).is_none(),
+                "web copy still has hinting table {}",
+                String::from_utf8_lossy(t)
+            );
         }
         assert_eq!(a.metrics(unscaled, loc), b.metrics(unscaled, loc));
         let count = a.metrics(unscaled, loc).glyph_count;
@@ -72,8 +82,17 @@ fn web_fonts_shape_like_the_native_ones() {
     let shaped = |fonts: &[&'static [u8]]| {
         let mut ts = TextSystem::new(fonts, ("Inter", "IBM Plex Mono"));
         let mut out = Vec::new();
-        for text in ["Rune → office “quotes” fi ffl AVAWAY 1/2 ½ €100", "Ýüñçø Ωμέγα Привет", "fn main() { let x = a != b; } // -> =>"] {
-            for style in [TextStyle::new(13.0, 400.0), TextStyle::new(15.0, 500.0), TextStyle::new(24.0, 600.0), TextStyle::new(13.0, 400.0).mono()] {
+        for text in [
+            "Rune → office “quotes” fi ffl AVAWAY 1/2 ½ €100",
+            "Ýüñçø Ωμέγα Привет",
+            "fn main() { let x = a != b; } // -> =>",
+        ] {
+            for style in [
+                TextStyle::new(13.0, 400.0),
+                TextStyle::new(15.0, 500.0),
+                TextStyle::new(24.0, 600.0),
+                TextStyle::new(13.0, 400.0).mono(),
+            ] {
                 let layout = ts.layout_rich(text, &[], style, 2.0, None);
                 for line in layout.lines() {
                     for item in line.items() {

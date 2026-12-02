@@ -2,8 +2,8 @@ use parley::PositionedLayoutItem;
 
 use crate::layout::rich::TextInput;
 use crate::{
-    Alignment, Flow, INLINE_BOX, InlineBox, InlineBoxRun, PILL_BOX, PillChip, SpanBox, SpanBoxRun,
-    TextDir, TextStyle, TextSystem, measure,
+    Alignment, Flow, INLINE_BOX, InlineBox, InlineBoxRun, PILL_BOX, PillChip, SpanBox, SpanBoxRun, TextDir, TextStyle,
+    TextSystem, measure,
 };
 
 fn body() -> TextStyle {
@@ -15,7 +15,8 @@ fn plain_pill(start: usize, end: usize) -> PillChip {
         start: start as u32,
         end: end as u32,
         icon: None,
-        icon_anim_rate: None, icon_playback: None,
+        icon_anim_rate: None,
+        icon_playback: None,
         image: None,
         bg: None,
         fg: None,
@@ -28,9 +29,7 @@ fn plain_pill(start: usize, end: usize) -> PillChip {
 }
 
 fn inline_boxes_on_line(line: &parley::Line<'_, crate::Ink>, mask: u64) -> usize {
-    line.items()
-        .filter(|it| matches!(it, PositionedLayoutItem::InlineBox(b) if b.id & mask != 0))
-        .count()
+    line.items().filter(|it| matches!(it, PositionedLayoutItem::InlineBox(b) if b.id & mask != 0)).count()
 }
 
 #[test]
@@ -64,7 +63,9 @@ fn inline_box_only_line_at_same_byte_offset_does_not_inherit_text_line_cap() {
         span_boxes: &[],
         inline_boxes: &boxes,
         line_widgets: &[],
-        no_wrap_ranges: &[], span_styles: &[], element_features: &[],
+        no_wrap_ranges: &[],
+        span_styles: &[],
+        element_features: &[],
         text_indent: 0.0,
         style,
         shape_key: None,
@@ -87,11 +88,7 @@ fn inline_box_only_line_at_same_byte_offset_does_not_inherit_text_line_cap() {
     );
     assert_eq!(layout.len(), 3, "expected [3 inline boxes], ['hello '], ['@alice_smith_team']");
     let pill_line = layout.get(2).expect("pill line 2");
-    assert_eq!(
-        inline_boxes_on_line(&pill_line, PILL_BOX),
-        2,
-        "pill lead and trail stay together on line 2",
-    );
+    assert_eq!(inline_boxes_on_line(&pill_line, PILL_BOX), 2, "pill lead and trail stay together on line 2",);
     assert!(passes <= 4, "expected <= 4 passes without cascading box splits, got {passes}");
 }
 
@@ -112,9 +109,8 @@ fn multiple_wrapped_inline_box_lines_and_mid_paragraph_offsets_keep_distinct_anc
     assert!(2.0 * box_w + prefix_word_w > max_w + 2.0, "2 boxes + 'hello' must wrap 'hello' to line 2");
     assert!(2.0 * box_w > prefix_w + 8.0, "2 boxes must exceed narrowed text cap");
 
-    let five_boxes: Vec<InlineBoxRun> = (0..5)
-        .map(|i| InlineBoxRun { at: 0, slot: InlineBox::new(box_w, 16.0), child: i })
-        .collect();
+    let five_boxes: Vec<InlineBoxRun> =
+        (0..5).map(|i| InlineBoxRun { at: 0, slot: InlineBox::new(box_w, 16.0), child: i }).collect();
     let pills = [plain_pill(prefix.len(), content.len())];
     let input5 = TextInput {
         content: &content,
@@ -125,7 +121,9 @@ fn multiple_wrapped_inline_box_lines_and_mid_paragraph_offsets_keep_distinct_anc
         span_boxes: &[],
         inline_boxes: &five_boxes,
         line_widgets: &[],
-        no_wrap_ranges: &[], span_styles: &[], element_features: &[],
+        no_wrap_ranges: &[],
+        span_styles: &[],
+        element_features: &[],
         text_indent: 0.0,
         style,
         shape_key: None,
@@ -155,11 +153,8 @@ fn multiple_wrapped_inline_box_lines_and_mid_paragraph_offsets_keep_distinct_anc
         InlineBoxRun { at, slot: InlineBox::new(box_w, 16.0), child: 2 },
     ];
     let span_start = (opener.len() + prefix.len()) as u32;
-    let span_boxes = [SpanBoxRun {
-        start: span_start,
-        end: mid_content.len() as u32,
-        style: SpanBox::new().pad_x(6.0, 6.0),
-    }];
+    let span_boxes =
+        [SpanBoxRun { start: span_start, end: mid_content.len() as u32, style: SpanBox::new().pad_x(6.0, 6.0) }];
     let mid_input = TextInput {
         content: &mid_content,
         spans: &[],
@@ -169,7 +164,9 @@ fn multiple_wrapped_inline_box_lines_and_mid_paragraph_offsets_keep_distinct_anc
         span_boxes: &span_boxes,
         inline_boxes: &mid_boxes,
         line_widgets: &[],
-        no_wrap_ranges: &[], span_styles: &[], element_features: &[],
+        no_wrap_ranges: &[],
+        span_styles: &[],
+        element_features: &[],
         text_indent: 0.0,
         style,
         shape_key: None,
@@ -181,11 +178,8 @@ fn multiple_wrapped_inline_box_lines_and_mid_paragraph_offsets_keep_distinct_anc
         dir: TextDir::Fixed(Flow::Ltr),
     };
     let l_mid = ts.layout_for_spec(&mid_input, 1.0, Some(max_w), Alignment::Start);
-    let box_line_counts: Vec<usize> = l_mid
-        .lines()
-        .map(|l| inline_boxes_on_line(&l, INLINE_BOX))
-        .filter(|&n| n > 0)
-        .collect();
+    let box_line_counts: Vec<usize> =
+        l_mid.lines().map(|l| inline_boxes_on_line(&l, INLINE_BOX)).filter(|&n| n > 0).collect();
     assert_eq!(box_line_counts, vec![3], "all 3 mid-paragraph inline boxes stay on one line");
 }
 
@@ -213,17 +207,12 @@ fn pill_starting_a_shifted_line_keeps_its_whole_chip_when_earlier_line_wraps() {
     assert!(passes <= 4, "converged cleanly in {passes} passes");
 }
 
-
 fn line_slices<'a>(layout: &parley::Layout<crate::Ink>, text: &'a str) -> Vec<&'a str> {
     layout.lines().map(|l| &text[l.text_range()]).collect()
 }
 
 fn no_wrap_input<'a>(content: &'a str, no_wrap_ranges: &'a [(u32, u32)], style: TextStyle) -> TextInput<'a> {
-    TextInput {
-        no_wrap_ranges,
-        dir: TextDir::Fixed(Flow::Ltr),
-        ..TextInput::plain(content, &[], style)
-    }
+    TextInput { no_wrap_ranges, dir: TextDir::Fixed(Flow::Ltr), ..TextInput::plain(content, &[], style) }
 }
 
 #[test]
@@ -323,12 +312,12 @@ fn no_wrap_range_handles_multiple_overlapping_adjacent_out_of_bounds_and_non_cha
     assert!(!utf8.is_char_boundary(4) && !utf8.is_char_boundary(7));
     let launch_start = utf8.find("rocket").unwrap() as u32;
     let hostile = [
-        (5, 5),                  // empty
-        (12, 4),                 // inverted
-        (4, 10),                 // non-char-boundary start
-        (0, 7),                  // non-char-boundary end
-        (500, 600),              // wholly out of bounds
-        (launch_start, 9999),    // end past length clamps to utf8.len()
+        (5, 5),               // empty
+        (12, 4),              // inverted
+        (4, 10),              // non-char-boundary start
+        (0, 7),               // non-char-boundary end
+        (500, 600),           // wholly out of bounds
+        (launch_start, 9999), // end past length clamps to utf8.len()
     ];
     let laid_h = ts.layout_for_spec(&no_wrap_input(utf8, &hostile, style), 1.0, Some(60.0), Alignment::Start);
     let lines_h = line_slices(&laid_h, utf8);

@@ -10,9 +10,8 @@ mod state;
 
 #[cfg(all(target_arch = "wasm32", feature = "web-video"))]
 use self::state::{
-    FrameSample, FrameUploadTracker, HAVE_METADATA, WebMediaHost, apply_play_error,
-    classify_play_error, item_from_dom, next_due, parse_metadata, run_web_turn, sanitize_time,
-    validate_source,
+    FrameSample, FrameUploadTracker, HAVE_METADATA, WebMediaHost, apply_play_error, classify_play_error, item_from_dom,
+    next_due, parse_metadata, run_web_turn, sanitize_time, validate_source,
 };
 #[cfg(all(target_arch = "wasm32", feature = "web-video"))]
 use super::phases::{Item, LOAD_PATIENCE};
@@ -69,19 +68,15 @@ struct WebElement {
 #[cfg(all(target_arch = "wasm32", feature = "web-video"))]
 impl WebElement {
     fn new(shared: &Arc<Shared>, url: &str, kind: Kind, muted: bool, volume: f32) -> Result<Self, String> {
-        let document = web_sys::window()
-            .and_then(|w| w.document())
-            .ok_or_else(|| "browser document unavailable".to_owned())?;
+        let document =
+            web_sys::window().and_then(|w| w.document()).ok_or_else(|| "browser document unavailable".to_owned())?;
         let tag = match kind {
             Kind::Video => "video",
             Kind::Audio => "audio",
         };
-        let el = document
-            .create_element(tag)
-            .map_err(|e| format!("failed to create <{tag}> element: {e:?}"))?;
-        let media: web_sys::HtmlMediaElement = el
-            .dyn_into()
-            .map_err(|_| format!("created <{tag}> element is not an HTMLMediaElement"))?;
+        let el = document.create_element(tag).map_err(|e| format!("failed to create <{tag}> element: {e:?}"))?;
+        let media: web_sys::HtmlMediaElement =
+            el.dyn_into().map_err(|_| format!("created <{tag}> element is not an HTMLMediaElement"))?;
 
         // Set crossOrigin before src so cross-origin media uses CORS instead of tainting WebGPU/WebGL2.
         media.set_cross_origin(Some("anonymous"));
@@ -155,9 +150,8 @@ impl WebElement {
             let state = Rc::clone(&rvfc_state);
             Some(Closure::<dyn FnMut(f64, JsValue)>::new(move |_now: f64, meta: JsValue| {
                 handle.set(None);
-                let media_time = js_sys::Reflect::get(&meta, &JsValue::from_str("mediaTime"))
-                    .ok()
-                    .and_then(|v| v.as_f64());
+                let media_time =
+                    js_sys::Reflect::get(&meta, &JsValue::from_str("mediaTime")).ok().and_then(|v| v.as_f64());
                 {
                     let mut st = state.borrow_mut();
                     st.token = st.token.wrapping_add(1);
@@ -181,9 +175,12 @@ impl WebElement {
                     drive(&shared);
                 }
             });
-            let id = window.set_timeout_with_callback_and_timeout_and_arguments_0(
-                timeout.as_ref().unchecked_ref(), LOAD_PATIENCE.as_millis() as i32 + 1,
-            ).ok()?;
+            let id = window
+                .set_timeout_with_callback_and_timeout_and_arguments_0(
+                    timeout.as_ref().unchecked_ref(),
+                    LOAD_PATIENCE.as_millis() as i32 + 1,
+                )
+                .ok()?;
             Some((id, timeout))
         });
 
@@ -295,8 +292,7 @@ fn set_playback_rate(media: &web_sys::HtmlMediaElement, rate: f32) {
 
 #[cfg(all(target_arch = "wasm32", feature = "web-video"))]
 fn has_rvfc(video: &web_sys::HtmlVideoElement) -> bool {
-    js_sys::Reflect::get(video.as_ref(), &JsValue::from_str("requestVideoFrameCallback"))
-        .is_ok_and(|v| v.is_function())
+    js_sys::Reflect::get(video.as_ref(), &JsValue::from_str("requestVideoFrameCallback")).is_ok_and(|v| v.is_function())
 }
 
 #[cfg(all(target_arch = "wasm32", feature = "web-video"))]
@@ -515,13 +511,23 @@ pub(super) fn enable() {
 }
 
 #[cfg(all(target_arch = "wasm32", feature = "web-video"))]
-pub(super) fn probe(_: &mut Native, source: &MediaSource, headers: &[(String, String)], kind: Kind) -> Result<Meta, String> {
+pub(super) fn probe(
+    _: &mut Native,
+    source: &MediaSource,
+    headers: &[(String, String)],
+    kind: Kind,
+) -> Result<Meta, String> {
     validate_source(source, headers, kind)?;
     Err("headless media probing isn't supported on web".into())
 }
 
 #[cfg(all(target_arch = "wasm32", feature = "web-video"))]
-pub(super) fn decode(_: &mut Native, source: &MediaSource, headers: &[(String, String)], _: f64) -> Result<(ByteFrame, f64), String> {
+pub(super) fn decode(
+    _: &mut Native,
+    source: &MediaSource,
+    headers: &[(String, String)],
+    _: f64,
+) -> Result<(ByteFrame, f64), String> {
     validate_source(source, headers, Kind::Video)?;
     Err("headless video decoding isn't supported on web".into())
 }
@@ -533,9 +539,8 @@ pub(super) fn apply(shared: &Arc<Shared>) {
     if !playback_enabled() {
         return;
     }
-    let should_drive = shared.kind == Kind::Audio
-        || lock(&shared.native).element.is_some()
-        || lock(&shared.ctl).playing();
+    let should_drive =
+        shared.kind == Kind::Audio || lock(&shared.native).element.is_some() || lock(&shared.ctl).playing();
     if should_drive {
         drive(shared);
     }
@@ -587,7 +592,8 @@ pub(super) fn pull(shared: &Arc<Shared>, surface: &NativeSurface, _target: Insta
         let mut native = lock(&shared.native);
         let mut ctl = lock(&shared.ctl);
         let mut host = DomMediaHost { shared, native: &mut native, surface: Some(surface), surface_wake: None };
-        let active = run_web_turn(&mut ctl, &shared.source, &shared.headers, &mut host, elaris_ui_core::time::now(), true);
+        let active =
+            run_web_turn(&mut ctl, &shared.source, &shared.headers, &mut host, elaris_ui_core::time::now(), true);
         (active, host.surface_wake)
     };
     if let Some(wake) = wake {
@@ -598,13 +604,9 @@ pub(super) fn pull(shared: &Arc<Shared>, surface: &NativeSurface, _target: Insta
 
 #[cfg(all(target_arch = "wasm32", feature = "web-video"))]
 pub(super) fn due(shared: &Shared) -> Option<Instant> {
-    let rvfc_supported = lock(&shared.native)
-        .element
-        .as_ref()
-        .is_some_and(|el| el.tracker.rvfc_supported());
+    let rvfc_supported = lock(&shared.native).element.as_ref().is_some_and(|el| el.tracker.rvfc_supported());
     next_due(&lock(&shared.ctl), rvfc_supported, elaris_ui_core::time::now())
 }
-
 
 #[cfg(test)]
 #[path = "web/tests.rs"]

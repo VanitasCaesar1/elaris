@@ -17,10 +17,16 @@ fn other_diagram_types_and_garbage_are_unsupported() {
     }
     let with_title = scene("---\ntitle: Hi\n---\ngraph TD\nA-->B", &DiagramStyle::neutral(true), None).unwrap();
     assert_eq!(with_title.title.as_deref(), Some("Hi"), "front matter title is preserved");
-    assert!(supported("%%{\n  init: {'theme': 'dark'}\n}%%\nflowchart LR\nA-->B"), "multiline init directive is skipped");
+    assert!(
+        supported("%%{\n  init: {'theme': 'dark'}\n}%%\nflowchart LR\nA-->B"),
+        "multiline init directive is skipped"
+    );
     assert!(supported("stateDiagram-v2\n[*] --> Idle\nIdle --> [*]"));
     assert!(supported("classDiagram\nA <|-- B"));
-    assert!(supported("flowchart TD\n  A[Runtime&lt;S&gt;] --> B[a; b]; B --> C"), "entities and bracketed `;` stay intact");
+    assert!(
+        supported("flowchart TD\n  A[Runtime&lt;S&gt;] --> B[a; b]; B --> C"),
+        "entities and bracketed `;` stay intact"
+    );
 }
 
 #[test]
@@ -57,12 +63,23 @@ fn node_style_keeps_contrast_in_dark_and_light_themes() {
 fn dashes_cover_the_line_in_on_off_runs() {
     let mut c = Canvas::default();
     c.dashed(&[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]], 1.0, Color::WHITE, 3.0, 1.0);
-    let dashes: Vec<&Vec<[f32; 2]>> = c.ops.iter().map(|op| match op { Op::Stroke { points, .. } => points, Op::Fill(..) => unreachable!() }).collect();
+    let dashes: Vec<&Vec<[f32; 2]>> = c
+        .ops
+        .iter()
+        .map(|op| match op {
+            Op::Stroke { points, .. } => points,
+            Op::Fill(..) => unreachable!(),
+        })
+        .collect();
     assert_eq!(dashes.len(), 5, "20 points of line in 4-point periods");
     assert_eq!(dashes[0].first(), Some(&[0.0, 0.0]));
     let corner = dashes[2];
     assert_eq!(corner.len(), 3, "a dash turns the corner: {corner:?}");
-    assert!(dist(corner[0], [8.0, 0.0]) < 1e-4 && dist(corner[1], [10.0, 0.0]) < 1e-4 && dist(corner[2], [10.0, 1.0]) < 1e-4);
+    assert!(
+        dist(corner[0], [8.0, 0.0]) < 1e-4
+            && dist(corner[1], [10.0, 0.0]) < 1e-4
+            && dist(corner[2], [10.0, 1.0]) < 1e-4
+    );
 }
 
 #[test]
@@ -191,10 +208,19 @@ fn min_scale_zero_fits_any_width() {
     let narrow = DiagramStyle { max_width: 420.0, ..DiagramStyle::neutral(true) };
     let room = super::canvas::room(&narrow);
     let floored = scene(WIDE_SEQUENCE, &narrow, None).expect("draws");
-    assert!((floored.scale - 0.75).abs() < 1e-4 && floored.size[0] > room, "by default it stops at 75%: {} at {}", floored.size[0], floored.scale);
+    assert!(
+        (floored.scale - 0.75).abs() < 1e-4 && floored.size[0] > room,
+        "by default it stops at 75%: {} at {}",
+        floored.size[0],
+        floored.scale
+    );
     let fits = scene(WIDE_SEQUENCE, &narrow.min_scale(0.0), None).expect("draws");
     assert!(fits.size[0] <= room + 2.01, "min_scale 0 fits the room {room}: {}", fits.size[0]);
-    assert!(fits.scale < 0.75 && (fits.full[1] * fits.scale - fits.size[1]).abs() < 0.01, "it shrinks evenly: {}", fits.scale);
+    assert!(
+        fits.scale < 0.75 && (fits.full[1] * fits.scale - fits.size[1]).abs() < 0.01,
+        "it shrinks evenly: {}",
+        fits.scale
+    );
     let roomy = DiagramStyle { max_width: 4000.0, ..narrow }.min_scale(0.0);
     assert_eq!(scene(WIDE_SEQUENCE, &roomy, None).expect("draws").scale, 1.0, "never grows past full size");
 }
@@ -217,7 +243,8 @@ fn a_drawing_is_the_card_without_its_padding() {
 fn lines_shrink_with_the_drawing() {
     let narrow = DiagramStyle { max_width: 420.0, ..DiagramStyle::neutral(true) }.min_scale(0.0);
     let roomy = DiagramStyle { max_width: 4000.0, ..narrow };
-    let (small, full) = (scene(WIDE_SEQUENCE, &narrow, None).expect("draws"), scene(WIDE_SEQUENCE, &roomy, None).expect("draws"));
+    let (small, full) =
+        (scene(WIDE_SEQUENCE, &narrow, None).expect("draws"), scene(WIDE_SEQUENCE, &roomy, None).expect("draws"));
     assert!(small.scale < 0.5, "shrinks: {}", small.scale);
     for (a, b) in small.pieces.iter().zip(&full.pieces) {
         assert_eq!(a.key, b.key);
@@ -264,7 +291,9 @@ fn max_items_defaults_to_400_and_opts_in_to_larger_flowcharts() {
     let mut edges = 0usize;
     for l in 0..24 {
         for w in 0..10 {
-            if edges >= 500 { break; }
+            if edges >= 500 {
+                break;
+            }
             let u = l * 10 + w;
             dag.push_str(&format!("  N{u} --> N{}\n", (l + 1) * 10 + w));
             edges += 1;
@@ -335,10 +364,18 @@ fn max_items_preserves_dummy_and_depth_bounds_and_applies_across_diagram_types()
     // Non-flowchart diagram types honour max_items while keeping default 400 unchanged.
     let seq = format!("sequenceDiagram\n{}", (0..450).map(|i| format!("  A->>B: m{i}")).collect::<Vec<_>>().join("\n"));
     let pie = format!("pie\n{}", (0..450).map(|i| format!("  \"s{i}\" : 1")).collect::<Vec<_>>().join("\n"));
-    let state = format!("stateDiagram-v2\n{}", (0..220).map(|i| format!("  S{i} --> S{}", i + 1)).collect::<Vec<_>>().join("\n"));
-    let class = format!("classDiagram\n{}", (0..220).map(|i| format!("  C{i} --> C{}", i + 1)).collect::<Vec<_>>().join("\n"));
-    let er = format!("erDiagram\n{}", (0..220).map(|i| format!("  E{i} ||--o{{ E{} : r", i + 1)).collect::<Vec<_>>().join("\n"));
-    let gantt = format!("gantt\n{}", (0..450).map(|i| format!("  T{i} :2024-01-01, 1d")).collect::<Vec<_>>().join("\n"));
+    let state = format!(
+        "stateDiagram-v2\n{}",
+        (0..220).map(|i| format!("  S{i} --> S{}", i + 1)).collect::<Vec<_>>().join("\n")
+    );
+    let class =
+        format!("classDiagram\n{}", (0..220).map(|i| format!("  C{i} --> C{}", i + 1)).collect::<Vec<_>>().join("\n"));
+    let er = format!(
+        "erDiagram\n{}",
+        (0..220).map(|i| format!("  E{i} ||--o{{ E{} : r", i + 1)).collect::<Vec<_>>().join("\n")
+    );
+    let gantt =
+        format!("gantt\n{}", (0..450).map(|i| format!("  T{i} :2024-01-01, 1d")).collect::<Vec<_>>().join("\n"));
     let mindmap = format!("mindmap\nroot\n{}", (0..450).map(|i| format!("  n{i}")).collect::<Vec<_>>().join("\n"));
     let xy = format!("xychart-beta\n  bar [{}]", vec!["1"; 450].join(", "));
     for src in [&seq, &pie, &state, &class, &er, &gantt, &mindmap, &xy] {
@@ -361,7 +398,10 @@ fn a_class_name_ending_in_one_tilde_is_unreadable_not_a_panic() {
 #[test]
 fn a_parser_panic_costs_a_diagram_not_the_app() {
     // Every parse goes through a barrier that turns a parser bug into the error it is.
-    assert!(matches!(guarded(|| -> Result<Parsed, MermaidError> { panic!("a parser bug") }), Err(MermaidError::InternalError)));
+    assert!(matches!(
+        guarded(|| -> Result<Parsed, MermaidError> { panic!("a parser bug") }),
+        Err(MermaidError::InternalError)
+    ));
 
     // `supported` asks through that same barrier: a statement no parser reads is an error, never
     // an unwind (this one panicked before the class parser stopped slicing `A~` backwards).
@@ -370,4 +410,3 @@ fn a_parser_panic_costs_a_diagram_not_the_app() {
     assert!(!supported(bad));
     assert!(supported("classDiagram\nA <|-- B"));
 }
-

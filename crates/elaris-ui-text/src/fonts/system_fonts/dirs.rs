@@ -5,7 +5,9 @@
 /// walked once per process.
 #[cfg(target_arch = "wasm32")]
 #[doc(hidden)]
-pub fn system_font_files(_: &[&str]) -> Vec<std::path::PathBuf> { Vec::new() }
+pub fn system_font_files(_: &[&str]) -> Vec<std::path::PathBuf> {
+    Vec::new()
+}
 
 #[cfg(not(target_arch = "wasm32"))]
 #[doc(hidden)]
@@ -48,7 +50,8 @@ fn walk_font_dirs() -> Vec<(String, std::path::PathBuf)> {
             .or_else(|| home.as_ref().map(|h| h.join(".local/share")));
         dirs.extend(data_home.map(|d| d.join("fonts")));
         dirs.extend(home.map(|h| h.join(".fonts")));
-        let data_dirs = elaris_ui_core::env::var("XDG_DATA_DIRS").unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+        let data_dirs =
+            elaris_ui_core::env::var("XDG_DATA_DIRS").unwrap_or_else(|| "/usr/local/share:/usr/share".into());
         dirs.extend(data_dirs.split(':').filter(|d| !d.is_empty()).map(|d| std::path::Path::new(d).join("fonts")));
     }
     let mut found: Vec<(String, std::path::PathBuf)> = Vec::new();
@@ -66,7 +69,9 @@ fn walk_font_dirs() -> Vec<(String, std::path::PathBuf)> {
                 stack.push(path);
                 continue;
             }
-            if let Some(name) = font_file_name(&path) && seen.insert(path.clone()) {
+            if let Some(name) = font_file_name(&path)
+                && seen.insert(path.clone())
+            {
                 found.push((name, path));
             }
         }
@@ -75,7 +80,9 @@ fn walk_font_dirs() -> Vec<(String, std::path::PathBuf)> {
     #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
     if let Ok(out) = std::process::Command::new("fc-list").arg("--format=%{file}\n").output() {
         for path in String::from_utf8_lossy(&out.stdout).lines().map(std::path::PathBuf::from) {
-            if let Some(name) = font_file_name(&path) && seen.insert(path.clone()) {
+            if let Some(name) = font_file_name(&path)
+                && seen.insert(path.clone())
+            {
                 found.push((name, path));
             }
         }

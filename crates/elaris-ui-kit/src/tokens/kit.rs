@@ -211,7 +211,15 @@ pub struct Radius {
 /// Hashes the radii's bits, `-0.0` as `0.0` and every NaN alike, as `Color` does.
 impl std::hash::Hash for Radius {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        let bits = |x: f32| if x == 0.0 { 0 } else if x.is_nan() { f32::NAN.to_bits() } else { x.to_bits() };
+        let bits = |x: f32| {
+            if x == 0.0 {
+                0
+            } else if x.is_nan() {
+                f32::NAN.to_bits()
+            } else {
+                x.to_bits()
+            }
+        };
         [self.xs, self.sm, self.md, self.lg, self.xl].map(bits).hash(state);
     }
 }
@@ -450,23 +458,12 @@ impl Kit {
             _ => base,
         };
         let e = e.fill(fill);
-        if state == crate::State::Rest && interactive {
-            self.interactive_with(e, hover, pressed)
-        } else {
-            e
-        }
+        if state == crate::State::Rest && interactive { self.interactive_with(e, hover, pressed) } else { e }
     }
 
     /// Paints `base` (or `hover` composited over `base` when `forced_hover`) and attaches a live
     /// `.hover(hover)` overlay when `live_hover` is true.
-    pub fn hover_surface(
-        &self,
-        e: El,
-        base: Color,
-        hover: Color,
-        forced_hover: bool,
-        live_hover: bool,
-    ) -> El {
+    pub fn hover_surface(&self, e: El, base: Color, hover: Color, forced_hover: bool, live_hover: bool) -> El {
         let e = e.fill(if forced_hover { crate::over(hover, base) } else { base });
         if live_hover { self.apply_hover_motion(e.hover(hover)) } else { e }
     }
@@ -592,16 +589,26 @@ mod tests {
 
     #[test]
     fn state_helpers_match_manual_elements_bit_for_bit() {
-        use elaris_ui::{Cx, Env, Runtime, col, el};
         use elaris_ui::render::{KIND_LAYER, KIND_LAYER_END};
+        use elaris_ui::{Cx, Env, Runtime, col, el};
 
         fn build_helpers(_: &(), _: &mut Cx<()>) -> El {
             let k = Kit::neutral(true);
-            let hovered = k.surface_state(el().key("s").size(40.0, 20.0), crate::State::Hover, k.c.bg_base, k.c.hover, k.c.pressed, true);
+            let hovered = k.surface_state(
+                el().key("s").size(40.0, 20.0),
+                crate::State::Hover,
+                k.c.bg_base,
+                k.c.hover,
+                k.c.pressed,
+                true,
+            );
             let hovered_only = k.hover_surface(el().key("h").size(40.0, 20.0), k.c.bg_base, k.c.hover, true, false);
             let overlay_pressed = k.overlay_state(el().key("o").size(40.0, 20.0), crate::State::Pressed, false, true);
             let focused = k.focus_ring_state(el().key("f").size(40.0, 20.0).fill(k.c.bg_base), 2.0, 1.0, true);
-            let dimmed = k.disabled_dim(el().key("d").size(40.0, 20.0).fill(k.c.bg_base).child(el().size(10.0, 10.0).fill(k.c.text_base)), true);
+            let dimmed = k.disabled_dim(
+                el().key("d").size(40.0, 20.0).fill(k.c.bg_base).child(el().size(10.0, 10.0).fill(k.c.text_base)),
+                true,
+            );
             col().child(hovered).child(hovered_only).child(overlay_pressed).child(focused).child(dimmed)
         }
 
@@ -610,8 +617,18 @@ mod tests {
             let hovered = el().key("s").size(40.0, 20.0).fill(crate::over(k.c.hover, k.c.bg_base));
             let hovered_only = el().key("h").size(40.0, 20.0).fill(crate::over(k.c.hover, k.c.bg_base));
             let overlay_pressed = el().key("o").size(40.0, 20.0).fill(k.c.pressed);
-            let focused = el().key("f").size(40.0, 20.0).fill(k.c.bg_base).focus_ring(2.0, 1.0, k.c.border_focus).outline(2.0, 1.0, k.c.border_focus);
-            let dimmed = el().key("d").size(40.0, 20.0).fill(k.c.bg_base).child(el().size(10.0, 10.0).fill(k.c.text_base)).layer_opacity(0.5);
+            let focused = el()
+                .key("f")
+                .size(40.0, 20.0)
+                .fill(k.c.bg_base)
+                .focus_ring(2.0, 1.0, k.c.border_focus)
+                .outline(2.0, 1.0, k.c.border_focus);
+            let dimmed = el()
+                .key("d")
+                .size(40.0, 20.0)
+                .fill(k.c.bg_base)
+                .child(el().size(10.0, 10.0).fill(k.c.text_base))
+                .layer_opacity(0.5);
             col().child(hovered).child(hovered_only).child(overlay_pressed).child(focused).child(dimmed)
         }
 

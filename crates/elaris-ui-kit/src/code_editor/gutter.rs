@@ -36,17 +36,21 @@ thread_local! {
 }
 
 fn rest_gutter_caches() {
-    WRAP_WIDTHS.try_with(|m| {
-        if let Ok(mut m) = m.try_borrow_mut() {
-            m.clear();
-            m.shrink_to_fit();
-        }
-    }).ok();
-    WRAP_ROWS.try_with(|c| {
-        if let Ok(mut c) = c.try_borrow_mut() {
-            c.rest();
-        }
-    }).ok();
+    WRAP_WIDTHS
+        .try_with(|m| {
+            if let Ok(mut m) = m.try_borrow_mut() {
+                m.clear();
+                m.shrink_to_fit();
+            }
+        })
+        .ok();
+    WRAP_ROWS
+        .try_with(|c| {
+            if let Ok(mut c) = c.try_borrow_mut() {
+                c.rest();
+            }
+        })
+        .ok();
 }
 
 pub(super) fn cached_wrap_width(runtime_id: u64, site: u64) -> Option<f32> {
@@ -130,13 +134,7 @@ impl GutterPlan {
             visual_row += rows;
         }
 
-        GutterPlan {
-            gutter_width,
-            gutter_text,
-            active_num_range,
-            active_y,
-            active_h,
-        }
+        GutterPlan { gutter_width, gutter_text, active_num_range, active_y, active_h }
     }
 }
 
@@ -153,9 +151,9 @@ pub(super) fn visual_rows_per_logical_line(
     }
     let width_q = (wrap_width * 2.0).round() as u32;
     let key = hash_of((style, width_q, display_text));
-    if let Some(hit) = WRAP_ROWS.with_borrow_mut(|c| {
-        c.get(&key).filter(|e| e.src == display_text).map(|e| e.rows.clone())
-    }) {
+    if let Some(hit) =
+        WRAP_ROWS.with_borrow_mut(|c| c.get(&key).filter(|e| e.src == display_text).map(|e| e.rows.clone()))
+    {
         return hit;
     }
 
@@ -212,9 +210,8 @@ pub(super) fn build_gutter(
         .color(k.c.text_faint)
         .w_full();
     if active_bg.is_some() && plan.active_num_range.start < plan.active_num_range.end {
-        numbers = numbers.spans(vec![
-            Span::new(plan.active_num_range.start, plan.active_num_range.end).color(k.c.text_base),
-        ]);
+        numbers =
+            numbers.spans(vec![Span::new(plan.active_num_range.start, plan.active_num_range.end).color(k.c.text_base)]);
     }
 
     let mut gutter = col()

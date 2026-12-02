@@ -265,13 +265,7 @@ fn layer_channel_exhaustive_walk_matches_reference_and_preserves_invariants() {
         LayerOp::BlitOrPresentErr,
         LayerOp::Flush,
     ];
-    fn walk(
-        depth: usize,
-        alphabet: &[LayerOp],
-        dev: &DevLayerRef,
-        prod: &ProdLayerHarness,
-        trace: &mut Vec<LayerOp>,
-    ) {
+    fn walk(depth: usize, alphabet: &[LayerOp], dev: &DevLayerRef, prod: &ProdLayerHarness, trace: &mut Vec<LayerOp>) {
         if depth == 0 {
             return;
         }
@@ -286,7 +280,11 @@ fn layer_channel_exhaustive_walk_matches_reference_and_preserves_invariants() {
             p.check_invariants(trace);
             for running in [false, true] {
                 for g in [1u32, 2] {
-                    assert_eq!(p.channel.status(running, g), d.status(running, g), "status({running}, {g}) after {trace:?}");
+                    assert_eq!(
+                        p.channel.status(running, g),
+                        d.status(running, g),
+                        "status({running}, {g}) after {trace:?}"
+                    );
                     assert_eq!(p.channel.presented(g), d.presented(g), "presented({g}) after {trace:?}");
                     for sz in [S1, S2] {
                         assert_eq!(
@@ -424,14 +422,7 @@ fn eos_phase_exhaustive_walk_matches_reference() {
         EosOp::LoopReset,
         EosOp::SeekNextGen,
     ];
-    fn walk(
-        depth: usize,
-        alphabet: &[EosOp],
-        dev: DevEosRef,
-        prod: EosPhase,
-        generation: u32,
-        trace: &mut Vec<EosOp>,
-    ) {
+    fn walk(depth: usize, alphabet: &[EosOp], dev: DevEosRef, prod: EosPhase, generation: u32, trace: &mut Vec<EosOp>) {
         if depth == 0 {
             return;
         }
@@ -550,10 +541,9 @@ fn landing_exhaustive_walk_matches_dev_exactly() {
             trace.pop();
         }
     }
-    for (dev_init, prod_init) in [
-        (DevLandingRef::at(1.0), Landing::at(1.0)),
-        (DevLandingRef::keyframe(), Landing::keyframe()),
-    ] {
+    for (dev_init, prod_init) in
+        [(DevLandingRef::at(1.0), Landing::at(1.0)), (DevLandingRef::keyframe(), Landing::keyframe())]
+    {
         let mut trace = Vec::new();
         // 6^5 = 7,776 sequences per mode (15,552 total), zero departures from dev.
         walk(5, &alphabet, dev_init, prod_init, &mut trace);
@@ -622,12 +612,7 @@ fn audio_skip_exhaustive_walk_matches_dev_exactly() {
             trace.pop();
         }
     }
-    for (exact, has_video, target) in [
-        (false, true, 5.0),
-        (true, true, 5.0),
-        (false, false, 5.0),
-        (true, false, 5.0),
-    ] {
+    for (exact, has_video, target) in [(false, true, 5.0), (true, true, 5.0), (false, false, 5.0), (true, false, 5.0)] {
         let dev_init = if exact || !has_video { target } else { f64::NEG_INFINITY };
         let prod_init = AudioSkip::for_seek(target, exact, has_video);
         assert_eq!(prod_init.push_threshold(), dev_init);

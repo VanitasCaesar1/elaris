@@ -27,7 +27,9 @@ pub struct ErrorLog {
 
 impl ErrorLog {
     pub fn note(&mut self, message: &str) -> Note {
-        if self.seen.len() > DIFFERENT || self.seen.iter().any(|m| m == message) { return Note::Quiet; }
+        if self.seen.len() > DIFFERENT || self.seen.iter().any(|m| m == message) {
+            return Note::Quiet;
+        }
         self.seen.push(message.to_owned());
         match self.seen.len() {
             1 => Note::First,
@@ -67,7 +69,12 @@ impl Removal {
         {
             // SAFETY: a fence made on the device's D3D12 interface, only ever read.
             let fence = unsafe { device.as_hal::<wgpu::hal::api::Dx12>() }
-                .and_then(|d| unsafe { d.raw_device().CreateFence(0, windows::Win32::Graphics::Direct3D12::D3D12_FENCE_FLAG_NONE) }.ok())
+                .and_then(|d| {
+                    unsafe {
+                        d.raw_device().CreateFence(0, windows::Win32::Graphics::Direct3D12::D3D12_FENCE_FLAG_NONE)
+                    }
+                    .ok()
+                })
                 .map(RemovalFence);
             Removal { fence }
         }
@@ -120,10 +127,7 @@ pub fn cached_instance<K: PartialEq, I: Clone>(
     is_current: impl Fn(&I) -> bool,
     create: impl FnOnce() -> (I, bool),
 ) -> I {
-    if let Some(index) = cache
-        .iter()
-        .position(|(k, is_direct, _)| *k == key && (!require_non_direct || !*is_direct))
-    {
+    if let Some(index) = cache.iter().position(|(k, is_direct, _)| *k == key && (!require_non_direct || !*is_direct)) {
         if is_current(&cache[index].2) {
             return cache[index].2.clone();
         }
@@ -153,11 +157,7 @@ pub struct ScopeErrors<E = wgpu::Error> {
 /// poll on `wasm32`); push and pop order are shared in one function so native tests cover the
 /// exact order executed on WebGL2.
 pub fn with_error_scopes<T>(device: &wgpu::Device, op: impl FnOnce() -> T) -> (T, ScopeErrors) {
-    with_error_scopes_using(
-        |filter| device.push_error_scope(filter),
-        op,
-        |guard| resolve_scope(guard.pop()),
-    )
+    with_error_scopes_using(|filter| device.push_error_scope(filter), op, |guard| resolve_scope(guard.pop()))
 }
 
 /// Generic core of [`with_error_scopes`]: pushes `Validation`, `OutOfMemory`, then `Internal`,

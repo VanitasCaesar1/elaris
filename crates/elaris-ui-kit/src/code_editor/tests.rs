@@ -12,9 +12,7 @@ fn find<S: 'static>(rt: &Runtime<S>, key: &str) -> Option<elaris_ui::runtime::El
 }
 
 fn find_text<S: 'static>(rt: &Runtime<S>, key: &str) -> String {
-    find(rt, key)
-        .and_then(|e| e.text)
-        .unwrap_or_else(|| panic!("no text on element {key:?}"))
+    find(rt, key).and_then(|e| e.text).unwrap_or_else(|| panic!("no text on element {key:?}"))
 }
 
 fn press<S: 'static>(rt: &mut Runtime<S>, key: Key) {
@@ -68,12 +66,8 @@ fn gutter_renders_line_numbers_aligned_and_toggles_off() {
 
     let mut code = TextEdit::new("let a = 1;\nlet b = 2;\nlet c = 3;");
     code.set_caret(0);
-    let mut rt = Runtime::new(
-        S { code, show_numbers: true, show_active: true },
-        view,
-        (400.0, 240.0),
-        Env::new(true, 1.0),
-    );
+    let mut rt =
+        Runtime::new(S { code, show_numbers: true, show_active: true }, view, (400.0, 240.0), Env::new(true, 1.0));
     rt.frame(0.0);
 
     let k = Kit::neutral(true);
@@ -148,12 +142,7 @@ fn soft_wrapped_lines_align_gutter_and_active_band() {
     let src = format!("{long_first}\nlet second = 2;");
     let mut code = TextEdit::new(&src);
     code.set_caret(0);
-    let mut rt = Runtime::new(
-        S { code, fixed_width: Some(180.0) },
-        view,
-        (240.0, 260.0),
-        Env::new(true, 1.0),
-    );
+    let mut rt = Runtime::new(S { code, fixed_width: Some(180.0) }, view, (240.0, 260.0), Env::new(true, 1.0));
     rt.frame(0.0);
     rt.frame(0.0);
 
@@ -189,10 +178,7 @@ fn soft_wrapped_lines_align_gutter_and_active_band() {
     let flex_gutter = find_text(&rt, "gutter-numbers");
     let inp_r = find(&rt, "input").unwrap().rect;
     let pane_r = find(&rt, "code-pane").unwrap().rect;
-    assert!(
-        flex_gutter.starts_with("1\n\n"),
-        "flex wrapped gutter: {flex_gutter:?}, input={inp_r:?}, pane={pane_r:?}"
-    );
+    assert!(flex_gutter.starts_with("1\n\n"), "flex wrapped gutter: {flex_gutter:?}, input={inp_r:?}, pane={pane_r:?}");
 }
 
 #[test]
@@ -334,12 +320,7 @@ fn auto_indent_on_enter_and_cmd_enter_submit() {
     }
     let mut code = TextEdit::new("    hi");
     code.set_caret(6);
-    let mut rt = Runtime::new(
-        S { code, submitted: 0, auto: true },
-        view,
-        (360.0, 220.0),
-        Env::new(true, 1.0),
-    );
+    let mut rt = Runtime::new(S { code, submitted: 0, auto: true }, view, (360.0, 220.0), Env::new(true, 1.0));
     rt.frame(0.0);
     focus_input(&mut rt);
     rt.update(|s, _| s.code.set_caret(6));
@@ -379,17 +360,10 @@ fn bracket_matching_and_opt_in_auto_close_pairs() {
     }
     fn view(s: &S, _: &mut Cx<S>) -> El {
         let k = Kit::neutral(true);
-        CodeEditor::new(&s.code)
-            .auto_close_pairs(s.auto_close)
-            .on_edit(|s: &mut S| &mut s.code)
-            .build(&k)
+        CodeEditor::new(&s.code).auto_close_pairs(s.auto_close).on_edit(|s: &mut S| &mut s.code).build(&k)
     }
-    let mut rt = Runtime::new(
-        S { code: TextEdit::new(""), auto_close: false },
-        view,
-        (360.0, 200.0),
-        Env::new(true, 1.0),
-    );
+    let mut rt =
+        Runtime::new(S { code: TextEdit::new(""), auto_close: false }, view, (360.0, 200.0), Env::new(true, 1.0));
     rt.frame(0.0);
     focus_input(&mut rt);
 
@@ -488,7 +462,9 @@ fn custom_span_highlighter_caches_per_revision_and_merges_user_spans() {
 
 #[test]
 fn highlight_with_custom_syntax_highlighter_works_without_builtin_lang() {
-    struct S { code: TextEdit }
+    struct S {
+        code: TextEdit,
+    }
     fn view(s: &S, _: &mut Cx<S>) -> El {
         let k = Kit::neutral(true);
         CodeEditor::new(&s.code)
@@ -502,12 +478,7 @@ fn highlight_with_custom_syntax_highlighter_works_without_builtin_lang() {
             })
             .build(&k)
     }
-    let mut rt = Runtime::new(
-        S { code: TextEdit::new("LET x = 1") },
-        view,
-        (320.0, 180.0),
-        Env::new(true, 1.0),
-    );
+    let mut rt = Runtime::new(S { code: TextEdit::new("LET x = 1") }, view, (320.0, 180.0), Env::new(true, 1.0));
     rt.set_srgb_blend(false);
     rt.frame(0.0);
     let k = elaris_ui::theme::with_blend(false, || Kit::neutral(true));
@@ -524,17 +495,15 @@ fn highlight_with_custom_syntax_highlighter_works_without_builtin_lang() {
 #[cfg(feature = "syntax")]
 #[test]
 fn builtin_rune_highlights_colours_rust_keywords() {
-    struct S { code: TextEdit }
+    struct S {
+        code: TextEdit,
+    }
     fn view(s: &S, _: &mut Cx<S>) -> El {
         let k = Kit::neutral(true);
         CodeEditor::new(&s.code).language("rust").build(&k)
     }
-    let mut rt = Runtime::new(
-        S { code: TextEdit::new("fn main() { let x = 42; }") },
-        view,
-        (360.0, 180.0),
-        Env::new(true, 1.0),
-    );
+    let mut rt =
+        Runtime::new(S { code: TextEdit::new("fn main() { let x = 42; }") }, view, (360.0, 180.0), Env::new(true, 1.0));
     rt.set_srgb_blend(false);
     rt.frame(0.0);
     let k = elaris_ui::theme::with_blend(false, || Kit::neutral(true));
@@ -556,20 +525,12 @@ fn wrap_toggle_switches_horizontal_scroll_viewport_and_wrapping() {
     }
     fn view(s: &S, _: &mut Cx<S>) -> El {
         let k = Kit::neutral(true);
-        CodeEditor::new(&s.code)
-            .width(Some(200.0))
-            .wrap(s.wrap)
-            .on_edit(|s: &mut S| &mut s.code)
-            .build(&k)
+        CodeEditor::new(&s.code).width(Some(200.0)).wrap(s.wrap).on_edit(|s: &mut S| &mut s.code).build(&k)
     }
 
     let long_line = "let very_wide_code_line = alpha + beta + gamma + delta + epsilon;";
-    let mut rt = Runtime::new(
-        S { code: TextEdit::new(long_line), wrap: false },
-        view,
-        (240.0, 200.0),
-        Env::new(true, 1.0),
-    );
+    let mut rt =
+        Runtime::new(S { code: TextEdit::new(long_line), wrap: false }, view, (240.0, 200.0), Env::new(true, 1.0));
     rt.frame(0.0);
     let k = Kit::neutral(true);
     let line_px = k.ty.mono.line_px();
@@ -594,7 +555,9 @@ fn wrap_toggle_switches_horizontal_scroll_viewport_and_wrapping() {
 
 #[test]
 fn read_only_allows_selection_and_focus_traversal_without_editing() {
-    struct S { code: TextEdit }
+    struct S {
+        code: TextEdit,
+    }
     fn view(s: &S, _: &mut Cx<S>) -> El {
         let k = Kit::neutral(true);
         col()
@@ -609,12 +572,7 @@ fn read_only_allows_selection_and_focus_traversal_without_editing() {
             .child(Button::new("After").build(&k).key("after"))
     }
 
-    let mut rt = Runtime::new(
-        S { code: TextEdit::new("const X = 1;") },
-        view,
-        (320.0, 220.0),
-        Env::new(true, 1.0),
-    );
+    let mut rt = Runtime::new(S { code: TextEdit::new("const X = 1;") }, view, (320.0, 220.0), Env::new(true, 1.0));
     rt.frame(0.0);
     focus_input(&mut rt);
     assert!(rt.state.code.focused);
@@ -654,12 +612,8 @@ fn user_on_key_runs_before_builtin_code_keys() {
             .build(&k)
     }
 
-    let mut rt = Runtime::new(
-        S { code: TextEdit::new("abc"), intercepted: 0 },
-        view,
-        (320.0, 180.0),
-        Env::new(true, 1.0),
-    );
+    let mut rt =
+        Runtime::new(S { code: TextEdit::new("abc"), intercepted: 0 }, view, (320.0, 180.0), Env::new(true, 1.0));
     rt.frame(0.0);
     focus_input(&mut rt);
     press(&mut rt, Key::Tab);

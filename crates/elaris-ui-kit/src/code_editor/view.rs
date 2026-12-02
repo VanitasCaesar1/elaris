@@ -46,9 +46,8 @@ impl CodeEditor {
         };
         let runtime_id = elaris_ui::current_runtime_id();
         let wrap_width = if self.wrap {
-            cached_wrap_width(runtime_id, site_key).or_else(|| {
-                self.width.map(|w| (w - estimated_gutter - 2.0 * PAD_X).max(1.0))
-            })
+            cached_wrap_width(runtime_id, site_key)
+                .or_else(|| self.width.map(|w| (w - estimated_gutter - 2.0 * PAD_X).max(1.0)))
         } else {
             None
         };
@@ -56,12 +55,7 @@ impl CodeEditor {
 
         // Syntax highlighting spans (cached per revision) + user spans.
         let theme = self.syntax_theme.unwrap_or_else(|| SyntaxTheme::from_kit(k));
-        let syntax_spans = resolve_spans(
-            self.highlighter.as_ref(),
-            self.language.as_deref(),
-            &theme,
-            &edit.text,
-        );
+        let syntax_spans = resolve_spans(self.highlighter.as_ref(), self.language.as_deref(), &theme, &edit.text);
         let mut spans: Vec<Span> = Vec::with_capacity(syntax_spans.len() + self.extra_spans.len());
         spans.extend(syntax_spans.iter().cloned());
         spans.extend(self.extra_spans);
@@ -83,13 +77,7 @@ impl CodeEditor {
             .spellcheck(self.spellcheck)
             .invalid(self.invalid)
             .read_only(self.read_only);
-        field = name_field(
-            field,
-            self.label.as_deref(),
-            &self.placeholder,
-            self.description.as_deref(),
-            disabled,
-        );
+        field = name_field(field, self.label.as_deref(), &self.placeholder, self.description.as_deref(), disabled);
         if !self.wrap {
             field = field.nowrap();
         } else {
@@ -155,7 +143,9 @@ impl CodeEditor {
             }
             if user_key.is_some() || (!read_only && lens_for_key.is_some()) {
                 let composed: KeyFn = Rc::new(move |s, ev, tx| {
-                    if let Some(hook) = &user_key && hook(s, ev, tx) {
+                    if let Some(hook) = &user_key
+                        && hook(s, ev, tx)
+                    {
                         return true;
                     }
                     if read_only {
@@ -221,10 +211,7 @@ impl CodeEditor {
             })
         });
 
-        let mut code_pane = col()
-            .key("code-pane")
-            .py(PAD_Y)
-            .px(PAD_X);
+        let mut code_pane = col().key("code-pane").py(PAD_Y).px(PAD_X);
         if !self.wrap {
             code_pane = code_pane.w_full();
         }
@@ -249,13 +236,7 @@ impl CodeEditor {
         let code_slot = if self.wrap {
             code_pane.grow(1.0).shrink().min_w(0.0)
         } else {
-            let x_vp = col()
-                .key("scroll-x")
-                .grow(1.0)
-                .shrink()
-                .min_w(0.0)
-                .scroll_x()
-                .child(code_pane);
+            let x_vp = col().key("scroll-x").grow(1.0).shrink().min_w(0.0).scroll_x().child(code_pane);
             match bar_style {
                 Some(s) => ScrollBar::scroll_bar_styled(x_vp, s.horizontal()),
                 None => x_vp,
@@ -270,12 +251,7 @@ impl CodeEditor {
 
         let content = if let Some(h) = self.height {
             let vp_h = h.max(line_px + 2.0 * PAD_Y);
-            let vp = col()
-                .key("scroll")
-                .w_full()
-                .h(vp_h)
-                .scroll(ScrollSpec { stick_bottom: false })
-                .child(body);
+            let vp = col().key("scroll").w_full().h(vp_h).scroll(ScrollSpec { stick_bottom: false }).child(body);
             match bar_style {
                 Some(s) => ScrollBar::scroll_bar_styled(vp, s),
                 None => vp,

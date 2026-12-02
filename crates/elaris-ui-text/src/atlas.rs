@@ -210,7 +210,9 @@ pub struct GlyphQuad {
 
 impl GlyphQuad {
     /// Alpha atlas page. Placements remain valid until the next frame begins.
-    pub fn atlas_page(&self) -> usize { self.uv[1] as usize / ATLAS_SIZE as usize }
+    pub fn atlas_page(&self) -> usize {
+        self.uv[1] as usize / ATLAS_SIZE as usize
+    }
 
     /// Pixel origin within [`Self::atlas_page`], without the packed page index.
     pub fn atlas_uv(&self) -> [f32; 2] {
@@ -348,13 +350,11 @@ impl Atlas {
     /// widened outside the atlas.
     #[doc(hidden)]
     pub fn mark_dirty_rect(&mut self, page: usize, rect: (u32, u32, u32, u32)) {
-        let (x0, y0, x1, y1) = (
-            rect.0.min(ATLAS_SIZE),
-            rect.1.min(ATLAS_SIZE),
-            rect.2.min(ATLAS_SIZE),
-            rect.3.min(ATLAS_SIZE),
-        );
-        if x1 <= x0 || y1 <= y0 { return; }
+        let (x0, y0, x1, y1) =
+            (rect.0.min(ATLAS_SIZE), rect.1.min(ATLAS_SIZE), rect.2.min(ATLAS_SIZE), rect.3.min(ATLAS_SIZE));
+        if x1 <= x0 || y1 <= y0 {
+            return;
+        }
         let (dirty, dirty_rect) = if page == 0 {
             (&mut self.dirty, &mut self.dirty_rect)
         } else {
@@ -409,7 +409,9 @@ impl Atlas {
 
     /// Rasterized glyph entries, for tests that bound the atlas.
     #[doc(hidden)]
-    pub fn glyph_entries(&self) -> usize { self.map.len() }
+    pub fn glyph_entries(&self) -> usize {
+        self.map.len()
+    }
 
     #[doc(hidden)]
     pub fn new() -> Self {
@@ -479,11 +481,15 @@ impl Atlas {
             self.map.retain(|_, v| !matches!(v, Residency::Blank));
         }
         self.outline_fills = outline_fills;
-        if let Some(queue) = self.fills.get_mut(page) { queue.clear(); }
+        if let Some(queue) = self.fills.get_mut(page) {
+            queue.clear();
+        }
         let mut empty_icons = 0;
         self.icons.retain(|_, v| {
             let keep = v.is_none_or(|g| g.page != p16);
-            if keep && v.is_none() { empty_icons += 1; }
+            if keep && v.is_none() {
+                empty_icons += 1;
+            }
             keep
         });
         if empty_icons > MAX_EMPTY_ICONS {
@@ -507,11 +513,7 @@ impl Atlas {
     }
 
     pub(super) fn page_gen(&self, page: u16) -> u64 {
-        if page == 0 {
-            self.page0_gen
-        } else {
-            self.pages.get(page as usize - 1).map_or(0, |p| p.epoch)
-        }
+        if page == 0 { self.page0_gen } else { self.pages.get(page as usize - 1).map_or(0, |p| p.epoch) }
     }
 
     pub(crate) fn begin_frame(&mut self, pinned_mask: u32) {
@@ -522,8 +524,7 @@ impl Atlas {
         let total = self.page_count();
         let total_live: u64 = (0..total).map(|p| self.shelf(p).live_texels as u64).sum();
         let half_page = (ATLAS_SIZE * ATLAS_SIZE / 2) as u64;
-        let needed = ((total_live / half_page) as usize + MAX_STEADY_PAGES)
-            .clamp(MAX_STEADY_PAGES, MAX_OVERFLOW_PAGES);
+        let needed = ((total_live / half_page) as usize + MAX_STEADY_PAGES).clamp(MAX_STEADY_PAGES, MAX_OVERFLOW_PAGES);
         let full_count = (0..total).filter(|&p| self.shelf(p).full).count();
         if full_count >= needed || total > needed {
             let keep = needed.min(total);
@@ -572,7 +573,9 @@ impl Atlas {
         }
         let total = self.page_count();
         for p in 0..total {
-            if !self.shelf(p).full && let Some((x, y)) = self.shelf_mut(p).alloc(w, h) {
+            if !self.shelf(p).full
+                && let Some((x, y)) = self.shelf_mut(p).alloc(w, h)
+            {
                 return Some((p, x, y));
             }
         }
@@ -713,7 +716,11 @@ impl Atlas {
 /// Marks the rows `[y0, y1)` dirty, and unions the written rectangle into `rect` unless
 /// `dirty` was already set without a matching rectangle (a resend or an external caller editing
 /// `dirty` directly), in which case `rect` stays `None` so the upload remains full-width.
-fn mark_dirty(dirty: &mut Option<(u32, u32)>, rect: &mut Option<(u32, u32, u32, u32)>, (x0, y0, x1, y1): (u32, u32, u32, u32)) {
+fn mark_dirty(
+    dirty: &mut Option<(u32, u32)>,
+    rect: &mut Option<(u32, u32, u32, u32)>,
+    (x0, y0, x1, y1): (u32, u32, u32, u32),
+) {
     let prev = *dirty;
     let d = dirty.get_or_insert((y0, y1));
     *d = (d.0.min(y0), d.1.max(y1));

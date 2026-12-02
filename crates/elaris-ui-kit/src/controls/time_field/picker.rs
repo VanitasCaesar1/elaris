@@ -114,10 +114,7 @@ pub(super) fn wrap_with_picker_popover(
     hooks: Option<DtPickerHooks>,
     layer: &mut Vec<El>,
 ) -> El {
-    let popover_label = cfg
-        .label
-        .filter(|l| !l.trim().is_empty())
-        .unwrap_or_else(|| "Choose date".to_owned());
+    let popover_label = cfg.label.filter(|l| !l.trim().is_empty()).unwrap_or_else(|| "Choose date".to_owned());
     let mut popover = Popover::new(&cfg.popover_key)
         .trigger(field_el)
         .label(popover_label.clone())
@@ -136,7 +133,9 @@ pub(super) fn wrap_with_picker_popover(
         );
     }
 
-    if cfg.open && let Some(picker_state) = state.picker() {
+    if cfg.open
+        && let Some(picker_state) = state.picker()
+    {
         let min_date = cfg.spec.min.map(DateTimeValue::date);
         let max_date = cfg.spec.max.map(DateTimeValue::date);
         let picker_el = match hooks {
@@ -155,7 +154,9 @@ pub(super) fn wrap_with_picker_popover(
                         let st = lens(s);
                         let prev = st.value();
                         st.set_date(Some(picked));
-                        if spec.is_bounded() && let Some(dt) = st.assembled(&spec) {
+                        if spec.is_bounded()
+                            && let Some(dt) = st.assembled(&spec)
+                        {
                             let clamped = spec.clamp(dt);
                             st.sync_slots_from(clamped);
                             st.set_value(Some(clamped));
@@ -163,7 +164,9 @@ pub(super) fn wrap_with_picker_popover(
                         let next = st.value();
                         st.close_picker();
                         tx.focus(btn_key.clone(), true);
-                        if next != prev && let Some(cb) = &on_change {
+                        if next != prev
+                            && let Some(cb) = &on_change
+                        {
                             cb(s, next, tx);
                         }
                         if let Some(cb) = &on_commit {

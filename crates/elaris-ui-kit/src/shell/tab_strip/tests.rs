@@ -26,7 +26,12 @@ fn view(s: &App, _: &mut elaris_ui::Cx<App>) -> El {
 
 /// Drags the first tab 80 points down, off the strip, and back.
 fn drag_off(tabs: usize, lone: bool) -> elaris_ui::Runtime<App> {
-    let mut rt = elaris_ui::Runtime::new(App { tabs, lone, ..App::default() }, view, (600.0, 300.0), elaris_ui::Env::new(true, 1.0));
+    let mut rt = elaris_ui::Runtime::new(
+        App { tabs, lone, ..App::default() },
+        view,
+        (600.0, 300.0),
+        elaris_ui::Env::new(true, 1.0),
+    );
     rt.frame(0.0);
     rt.frame(1.0 / 60.0);
     let r = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("t-tab0")).expect("the first tab").rect;
@@ -59,7 +64,10 @@ fn a_tab_among_others_tears_out_either_way() {
 #[test]
 fn a_drag_released_over_its_tab_does_not_swallow_the_next_keyboard_press() {
     #[derive(Default)]
-    struct S { drag: TabDragState, selected: Vec<String> }
+    struct S {
+        drag: TabDragState,
+        selected: Vec<String>,
+    }
     fn view(s: &S, _: &mut elaris_ui::Cx<S>) -> El {
         let k = Kit::neutral(true);
         let tabs = (0..2).map(|i| TabItem::new(format!("tab{i}"), format!("Tab {i}")));
@@ -100,10 +108,7 @@ fn web_a11y_mirror_exposes_tablist_closable_tabs_and_close_buttons() {
     }
     fn strip_view(s: &State, _: &mut elaris_ui::Cx<State>) -> El {
         TabStrip::new("tabs", TabOrientation::Horizontal)
-            .tabs([
-                TabItem::new("a", "Alpha").closable(s.closable),
-                TabItem::new("b", "Beta").closable(s.closable),
-            ])
+            .tabs([TabItem::new("a", "Alpha").closable(s.closable), TabItem::new("b", "Beta").closable(s.closable)])
             .active(Some(&s.active))
             .close_tab_stop(true)
             .hover_none(s.hover_none)
@@ -120,10 +125,14 @@ fn web_a11y_mirror_exposes_tablist_closable_tabs_and_close_buttons() {
             elaris_ui::Env::new(false, 1.0),
         );
         rt.frame(0.0);
-        for _ in 0..30 { rt.frame(1.0 / 60.0); }
+        for _ in 0..30 {
+            rt.frame(1.0 / 60.0);
+        }
 
         let items: Vec<serde_json::Value> = serde_json::from_str(&rt.a11y_json()).unwrap();
-        let tablist_idx = items.iter().position(|e| e["k"] == "group" && e["o"] == "tablist")
+        let tablist_idx = items
+            .iter()
+            .position(|e| e["k"] == "group" && e["o"] == "tablist")
             .unwrap_or_else(|| panic!("missing tablist (closable={closable}, hover_none={hover_none}): {items:?}"));
         assert_eq!(items[tablist_idx]["g"], "div");
         assert_eq!(items[tablist_idx]["t"], "Tabs");
@@ -155,22 +164,30 @@ fn tab_width_handles_inverted_and_nan_bounds_without_panicking() {
     assert_eq!(normal.tab_width(400.0, 0, 1, 6.0), 224.0);
 
     // min_width above max_width: minimum wins (CSS min-width beats max-width).
-    let inverted = TabOverflow::ShrinkThenScroll { min_width: 200.0, max_width: 100.0, pinned_width: 36.0, fade_width: 24.0 };
+    let inverted =
+        TabOverflow::ShrinkThenScroll { min_width: 200.0, max_width: 100.0, pinned_width: 36.0, fade_width: 24.0 };
     assert_eq!(inverted.tab_width(500.0, 2, 0, 6.0), 200.0);
     assert_eq!(inverted.tab_width(100.0, 2, 0, 6.0), 200.0);
     assert_eq!(inverted.tab_width(500.0, 0, 0, 6.0), 200.0);
 
     // NaN in either or both bounds never panics.
-    let nan_min = TabOverflow::ShrinkThenScroll { min_width: f32::NAN, max_width: 224.0, pinned_width: 36.0, fade_width: 24.0 };
+    let nan_min =
+        TabOverflow::ShrinkThenScroll { min_width: f32::NAN, max_width: 224.0, pinned_width: 36.0, fade_width: 24.0 };
     assert_eq!(nan_min.tab_width(206.0, 2, 0, 6.0), 100.0);
     assert_eq!(nan_min.tab_width(1000.0, 2, 0, 6.0), 224.0);
     assert_eq!(nan_min.tab_width(400.0, 0, 0, 6.0), 224.0);
 
-    let nan_max = TabOverflow::ShrinkThenScroll { min_width: 28.0, max_width: f32::NAN, pinned_width: 36.0, fade_width: 24.0 };
+    let nan_max =
+        TabOverflow::ShrinkThenScroll { min_width: 28.0, max_width: f32::NAN, pinned_width: 36.0, fade_width: 24.0 };
     assert_eq!(nan_max.tab_width(500.0, 2, 0, 6.0), 28.0);
     assert_eq!(nan_max.tab_width(400.0, 0, 0, 6.0), 28.0);
 
-    let both_nan = TabOverflow::ShrinkThenScroll { min_width: f32::NAN, max_width: f32::NAN, pinned_width: 36.0, fade_width: 24.0 };
+    let both_nan = TabOverflow::ShrinkThenScroll {
+        min_width: f32::NAN,
+        max_width: f32::NAN,
+        pinned_width: 36.0,
+        fade_width: 24.0,
+    };
     assert_eq!(both_nan.tab_width(206.0, 2, 0, 6.0), 100.0);
     assert_eq!(normal.tab_width(f32::NAN, 2, 0, 6.0), 28.0);
 
@@ -205,10 +222,7 @@ fn closing_tab_collapses_its_slot_without_overlapping_neighbours() {
     fn view(s: &S, _: &mut elaris_ui::Cx<S>) -> El {
         let k = Kit::neutral(true);
         let items = s.tabs.iter().map(|id| TabItem::new(*id, format!("Tab {id}")));
-        let strip = TabStrip::<S>::new("strip", s.orientation)
-            .tabs(items)
-            .viewport_width(Some(600.0))
-            .build(&k);
+        let strip = TabStrip::<S>::new("strip", s.orientation).tabs(items).viewport_width(Some(600.0)).build(&k);
         col().size(600.0, 300.0).child(strip)
     }
 
@@ -233,8 +247,18 @@ fn closing_tab_collapses_its_slot_without_overlapping_neighbours() {
             let Some((b, _)) = rt.presented("t-b") else { break };
             let (a, _) = rt.presented("t-a").expect("tab a present");
             let (c, _) = rt.presented("t-c").expect("tab c present");
-            assert!(a[axis] + a[2 + axis] <= b[axis] + 0.5, "{orientation:?} f={f}: tab a {:?} overlapped closing tab b {:?}", a, b);
-            assert!(b[axis] + b[2 + axis] <= c[axis] + 0.5, "{orientation:?} f={f}: closing tab b {:?} overlapped tab c {:?}", b, c);
+            assert!(
+                a[axis] + a[2 + axis] <= b[axis] + 0.5,
+                "{orientation:?} f={f}: tab a {:?} overlapped closing tab b {:?}",
+                a,
+                b
+            );
+            assert!(
+                b[axis] + b[2 + axis] <= c[axis] + 0.5,
+                "{orientation:?} f={f}: closing tab b {:?} overlapped tab c {:?}",
+                b,
+                c
+            );
             if b[2 + axis] < init_len * 0.7 {
                 saw_shrunk = true;
             }
@@ -263,7 +287,10 @@ fn closing_tab_collapses_its_slot_without_overlapping_neighbours() {
     run.play(1.2);
     run.quiet();
     run.step_n(4);
-    elaris_ui::motion_gate::gate_rows(vec![("tab-strip/close".to_owned(), Box::new(move || run.rec) as elaris_ui::motion_gate::Job)], &[]);
+    elaris_ui::motion_gate::gate_rows(
+        vec![("tab-strip/close".to_owned(), Box::new(move || run.rec) as elaris_ui::motion_gate::Job)],
+        &[],
+    );
 }
 
 /// Four tabs with a break before the first and one before the third.
@@ -278,7 +305,9 @@ struct Broken {
 fn broken_view(s: &Broken, _: &mut elaris_ui::Cx<Broken>) -> El {
     let k = Kit::neutral(true);
     let vertical = s.orientation == TabOrientation::Vertical;
-    let mark = |key: &'static str| if vertical { elaris_ui::el().key(key).w_full().h(20.0) } else { elaris_ui::el().key(key).size(1.0, 16.0) };
+    let mark = |key: &'static str| {
+        if vertical { elaris_ui::el().key(key).w_full().h(20.0) } else { elaris_ui::el().key(key).size(1.0, 16.0) }
+    };
     let length = if vertical { 20.0 } else { 1.0 };
     let tabs = (0..4).map(|i| TabItem::new(format!("tab{i}"), format!("Tab {i}")));
     let strip = TabStrip::new("strip", s.orientation)
@@ -292,7 +321,12 @@ fn broken_view(s: &Broken, _: &mut elaris_ui::Cx<Broken>) -> El {
 }
 
 fn broken(orientation: TabOrientation) -> elaris_ui::Runtime<Broken> {
-    let mut rt = elaris_ui::Runtime::new(Broken { orientation, ..Broken::default() }, broken_view, (600.0, 400.0), elaris_ui::Env::new(true, 1.0));
+    let mut rt = elaris_ui::Runtime::new(
+        Broken { orientation, ..Broken::default() },
+        broken_view,
+        (600.0, 400.0),
+        elaris_ui::Env::new(true, 1.0),
+    );
     for _ in 0..40 {
         rt.frame(1.0 / 60.0);
     }
@@ -301,7 +335,11 @@ fn broken(orientation: TabOrientation) -> elaris_ui::Runtime<Broken> {
 
 /// Where the element keyed `key` is laid out.
 fn rect_of(rt: &elaris_ui::Runtime<Broken>, key: &str) -> [f32; 4] {
-    rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("{key} is in the strip")).rect
+    rt.elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some(key))
+        .unwrap_or_else(|| panic!("{key} is in the strip"))
+        .rect
 }
 
 #[test]
@@ -355,11 +393,19 @@ fn a_drag_stops_at_a_break() {
             }
         };
         drag(&mut rt, 0, 1.0);
-        assert_eq!(rt.state.moves, [(0, 1)], "{orientation:?}: the first tab goes no further than the break before the third");
+        assert_eq!(
+            rt.state.moves,
+            [(0, 1)],
+            "{orientation:?}: the first tab goes no further than the break before the third"
+        );
         drag(&mut rt, 2, -1.0);
         assert_eq!(rt.state.moves, [(0, 1)], "{orientation:?}: the third tab stays behind the break before it");
         drag(&mut rt, 3, -1.0);
-        assert_eq!(rt.state.moves, [(0, 1), (3, 2)], "{orientation:?}: the last tab goes as far as the break before the third");
+        assert_eq!(
+            rt.state.moves,
+            [(0, 1), (3, 2)],
+            "{orientation:?}: the last tab goes as far as the break before the third"
+        );
     }
 }
 
@@ -388,7 +434,12 @@ fn arrow_keys_cross_a_break() {
         col().size(600.0, 400.0).child(strip)
     }
     for vertical in [false, true] {
-        let mut rt = elaris_ui::Runtime::new(S { vertical, ..S::default() }, view, (600.0, 400.0), elaris_ui::Env::new(true, 1.0));
+        let mut rt = elaris_ui::Runtime::new(
+            S { vertical, ..S::default() },
+            view,
+            (600.0, 400.0),
+            elaris_ui::Env::new(true, 1.0),
+        );
         for _ in 0..40 {
             rt.frame(1.0 / 60.0);
         }
@@ -402,11 +453,17 @@ fn arrow_keys_cross_a_break() {
         assert_eq!(rt.state.selected, ["tab1"], "vertical: {vertical}");
         rt.state.selected.clear();
         // The arrow takes the focus, and with it the selection, to the third tab, past the break.
-        rt.key(elaris_ui::KeyEvent { key: if vertical { elaris_ui::Key::Down } else { elaris_ui::Key::Right }, mods: elaris_ui::Mods::default() });
+        rt.key(elaris_ui::KeyEvent {
+            key: if vertical { elaris_ui::Key::Down } else { elaris_ui::Key::Right },
+            mods: elaris_ui::Mods::default(),
+        });
         rt.frame(1.0 / 60.0);
         assert_eq!(rt.state.selected, ["tab2"], "vertical: {vertical}: the arrow crosses the break");
         // And back again.
-        rt.key(elaris_ui::KeyEvent { key: if vertical { elaris_ui::Key::Up } else { elaris_ui::Key::Left }, mods: elaris_ui::Mods::default() });
+        rt.key(elaris_ui::KeyEvent {
+            key: if vertical { elaris_ui::Key::Up } else { elaris_ui::Key::Left },
+            mods: elaris_ui::Mods::default(),
+        });
         rt.frame(1.0 / 60.0);
         assert_eq!(rt.state.selected, ["tab2", "tab1"], "vertical: {vertical}: and crosses it back");
     }
@@ -513,7 +570,11 @@ fn tab_item_window_drag_moves_and_zooms_window_while_keeping_close_middle_hover_
     let _ = rt.take_titlebar_action();
     rt.pointer_up(tx, ty);
     rt.pointer_down(tx, ty);
-    assert_eq!(rt.take_titlebar_action(), Some(TitlebarAction::DoubleClick), "window_drag tab emits TitlebarAction::DoubleClick");
+    assert_eq!(
+        rt.take_titlebar_action(),
+        Some(TitlebarAction::DoubleClick),
+        "window_drag tab emits TitlebarAction::DoubleClick"
+    );
     rt.pointer_up(tx, ty);
     rt.frame(1.0 / 60.0);
     assert!(rt.state.doubled.is_empty(), "window_drag tab omits on_double_click");

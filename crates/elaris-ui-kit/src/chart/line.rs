@@ -77,7 +77,12 @@ impl LineChart {
         self
     }
     /// Adds a series in its own colour.
-    pub fn series_colored(mut self, name: impl Into<String>, values: impl Into<Vec<f32>>, color: elaris_ui::Color) -> Self {
+    pub fn series_colored(
+        mut self,
+        name: impl Into<String>,
+        values: impl Into<Vec<f32>>,
+        color: elaris_ui::Color,
+    ) -> Self {
         self.series.push(Series { name: name.into(), values: values.into(), color: Some(color) });
         self
     }

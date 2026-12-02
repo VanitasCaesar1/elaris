@@ -27,15 +27,22 @@ pub(crate) fn expand_tabs(code: &str) -> Cow<'_, str> {
 
 /// Spans for a line from its syntax colours and the byte ranges given `bg` (word changes):
 /// cut where either starts or ends, so each piece has one colour and one background.
-pub(super) fn layer(len: usize, syntax: &[(Range<usize>, Color)], words: &[Range<usize>], bg: Option<Color>) -> Vec<Span> {
-    let mut cuts: Vec<usize> = syntax.iter().flat_map(|(r, _)| [r.start, r.end]).chain(words.iter().flat_map(|r| [r.start, r.end])).collect();
+pub(super) fn layer(
+    len: usize,
+    syntax: &[(Range<usize>, Color)],
+    words: &[Range<usize>],
+    bg: Option<Color>,
+) -> Vec<Span> {
+    let mut cuts: Vec<usize> =
+        syntax.iter().flat_map(|(r, _)| [r.start, r.end]).chain(words.iter().flat_map(|r| [r.start, r.end])).collect();
     cuts.retain(|&c| c <= len);
     cuts.sort_unstable();
     cuts.dedup();
     let mut out: Vec<Span> = Vec::new();
     for w in cuts.windows(2) {
         let (a, b) = (w[0], w[1]);
-        let color = syntax.get(syntax.partition_point(|(r, _)| r.end <= a)).filter(|(r, _)| r.start <= a).map(|(_, c)| *c);
+        let color =
+            syntax.get(syntax.partition_point(|(r, _)| r.end <= a)).filter(|(r, _)| r.start <= a).map(|(_, c)| *c);
         let on = words.get(words.partition_point(|r| r.end <= a)).is_some_and(|r| r.start <= a);
         let bg = bg.filter(|_| on);
         if color.is_none() && bg.is_none() {
@@ -105,11 +112,13 @@ mod tests {
         let green = Color::BLACK;
         // "let total = 1;" with `let` and `1` coloured, `total` changed.
         let spans = layer(14, &[(0..3, red), (12..13, red)], &[4..9], Some(green));
-        let got: Vec<(u32, u32, Option<Color>, Option<Color>)> = spans.iter().map(|s| (s.start, s.end, s.color, s.bg)).collect();
+        let got: Vec<(u32, u32, Option<Color>, Option<Color>)> =
+            spans.iter().map(|s| (s.start, s.end, s.color, s.bg)).collect();
         assert_eq!(got, vec![(0, 3, Some(red), None), (4, 9, None, Some(green)), (12, 13, Some(red), None)]);
         // A change across a coloured token splits it.
         let spans = layer(10, &[(0..6, red)], &[3..8], Some(green));
-        let got: Vec<(u32, u32, Option<Color>, Option<Color>)> = spans.iter().map(|s| (s.start, s.end, s.color, s.bg)).collect();
+        let got: Vec<(u32, u32, Option<Color>, Option<Color>)> =
+            spans.iter().map(|s| (s.start, s.end, s.color, s.bg)).collect();
         assert_eq!(got, vec![(0, 3, Some(red), None), (3, 6, Some(red), Some(green)), (6, 8, None, Some(green))]);
     }
 
@@ -119,7 +128,8 @@ mod tests {
         assert_eq!(shown, "a\t  b\t  \t   c");
         assert_eq!(pads, vec![2..4, 6..8, 9..12]);
         assert_eq!(&shown[spans[0].start as usize..spans[0].end as usize], "b");
-        let copied: String = shown.char_indices().filter(|(i, _)| !pads.iter().any(|r| r.contains(i))).map(|(_, c)| c).collect();
+        let copied: String =
+            shown.char_indices().filter(|(i, _)| !pads.iter().any(|r| r.contains(i))).map(|(_, c)| c).collect();
         assert_eq!(copied, "a\tb\t\tc");
     }
 
@@ -128,7 +138,8 @@ mod tests {
         let (shown, spans, pads) = tabbed("a.b(c) x/ y", vec![Span::new(2, 3)], true);
         assert_eq!(shown, "a.\u{200B}b(\u{200B}c) x/ y");
         assert_eq!(&shown[spans[0].start as usize..spans[0].end as usize], "b");
-        let copied: String = shown.char_indices().filter(|(i, _)| !pads.iter().any(|r| r.contains(i))).map(|(_, c)| c).collect();
+        let copied: String =
+            shown.char_indices().filter(|(i, _)| !pads.iter().any(|r| r.contains(i))).map(|(_, c)| c).collect();
         assert_eq!(copied, "a.b(c) x/ y");
     }
 }

@@ -143,11 +143,7 @@ impl SortableMeasure {
                 items: g
                     .items
                     .iter()
-                    .map(|it| SortableItemLayout {
-                        id: it.id.clone(),
-                        label: it.label.clone(),
-                        rect: it.rect.get(),
-                    })
+                    .map(|it| SortableItemLayout { id: it.id.clone(), label: it.label.clone(), rect: it.rect.get() })
                     .collect(),
             })
             .collect();
@@ -156,11 +152,6 @@ impl SortableMeasure {
         let vr = self.viewport_rect.get();
         let viewport_rect = (self.has_viewport.get() && vr[3] > 0.0).then_some(vr);
 
-        SortableLayout {
-            groups,
-            viewport_rect,
-            scroll_offset: pos.offset[1],
-            max_scroll: pos.max[1],
-        }
+        SortableLayout { groups, viewport_rect, scroll_offset: pos.offset[1], max_scroll: pos.max[1] }
     }
 }

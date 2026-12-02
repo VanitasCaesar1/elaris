@@ -10,7 +10,9 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use elaris_ui::{Color, Cursor, Direction, Drag, El, Key, KeyEvent, Orientation, Phase, Transition, Tx, col, el, memo, row};
+use elaris_ui::{
+    Color, Cursor, Direction, Drag, El, Key, KeyEvent, Orientation, Phase, Transition, Tx, col, el, memo, row,
+};
 
 use crate::Kit;
 use crate::grip::Grip;
@@ -38,19 +40,34 @@ pub enum SplitAxis {
 
 impl SplitAxis {
     fn cursor(self) -> Cursor {
-        match self { SplitAxis::Horizontal => Cursor::ResizeEw, SplitAxis::Vertical => Cursor::ResizeNs }
+        match self {
+            SplitAxis::Horizontal => Cursor::ResizeEw,
+            SplitAxis::Vertical => Cursor::ResizeNs,
+        }
     }
     /// WAI-ARIA `aria-orientation` of the separator bar itself: a vertical bar divides side-by-side
     /// panes, and a horizontal bar divides top-and-bottom panes.
     fn aria_orientation(self) -> Orientation {
-        match self { SplitAxis::Horizontal => Orientation::Vertical, SplitAxis::Vertical => Orientation::Horizontal }
+        match self {
+            SplitAxis::Horizontal => Orientation::Vertical,
+            SplitAxis::Vertical => Orientation::Horizontal,
+        }
     }
     fn span(self, size: [f32; 2]) -> f32 {
-        match self { SplitAxis::Horizontal => size[0], SplitAxis::Vertical => size[1] }
+        match self {
+            SplitAxis::Horizontal => size[0],
+            SplitAxis::Vertical => size[1],
+        }
     }
     fn travel(self, d: &Drag) -> f32 {
         match self {
-            SplitAxis::Horizontal => if d.direction() == Direction::Rtl { -d.dx } else { d.dx },
+            SplitAxis::Horizontal => {
+                if d.direction() == Direction::Rtl {
+                    -d.dx
+                } else {
+                    d.dx
+                }
+            }
             SplitAxis::Vertical => d.dy,
         }
     }
@@ -60,7 +77,9 @@ impl SplitAxis {
 /// minimum point sizes within `available` points of pane space. When `min_first + min_second`
 /// meets or exceeds `available`, both bounds collapse to the proportional split so clamping never panics.
 pub(crate) fn ratio_bounds(available: f32, min_first: f32, min_second: f32) -> (f32, f32) {
-    if !available.is_finite() || available <= 0.0 { return (0.0, 1.0); }
+    if !available.is_finite() || available <= 0.0 {
+        return (0.0, 1.0);
+    }
     let min_f = if min_first.is_finite() { min_first.max(0.0) } else { 0.0 };
     let min_s = if min_second.is_finite() { min_second.max(0.0) } else { 0.0 };
     let sum = min_f + min_s;
@@ -81,7 +100,10 @@ pub(crate) fn clamp_ratio(ratio: f32, available: f32, min_first: f32, min_second
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct DragStart { ratio: f32, available: f32 }
+struct DragStart {
+    ratio: f32,
+    available: f32,
+}
 
 /// Per-instance drag tracking kept across rebuilds by `(runtime_id, container_path)` so
 /// arbitrarily many nested `SplitPane`s recover lost releases with no app-side grip state.
@@ -94,19 +116,35 @@ pub(crate) struct SplitDrag {
 
 impl SplitDrag {
     fn new(axis: SplitAxis) -> SplitDrag {
-        SplitDrag { grip: Cell::new(Grip::Idle), span: Cell::new(0.0), axis: Cell::new(axis), last_emitted: Cell::new(0.5) }
+        SplitDrag {
+            grip: Cell::new(Grip::Idle),
+            span: Cell::new(0.0),
+            axis: Cell::new(axis),
+            last_emitted: Cell::new(0.5),
+        }
     }
-    pub(crate) fn is_dragging(&self) -> bool { self.grip.get().is_held() }
+    pub(crate) fn is_dragging(&self) -> bool {
+        self.grip.get().is_held()
+    }
     fn step<R>(&self, f: impl FnOnce(&mut Grip<DragStart>) -> R) -> R {
         let mut g = self.grip.get();
         let out = f(&mut g);
         self.grip.set(g);
         out
     }
-    fn press(&self, start: DragStart, at: [f32; 2]) { self.step(|g| g.press(start, Some(at))); self.last_emitted.set(start.ratio); }
-    fn moved(&self, at: [f32; 2]) -> Option<DragStart> { self.step(|g| g.moved(at).copied()) }
-    fn release(&self) -> Option<DragStart> { self.step(Grip::release) }
-    fn pointer(&self, at: [f32; 2]) -> bool { self.step(|g| g.pointer(at)).is_some() }
+    fn press(&self, start: DragStart, at: [f32; 2]) {
+        self.step(|g| g.press(start, Some(at)));
+        self.last_emitted.set(start.ratio);
+    }
+    fn moved(&self, at: [f32; 2]) -> Option<DragStart> {
+        self.step(|g| g.moved(at).copied())
+    }
+    fn release(&self) -> Option<DragStart> {
+        self.step(Grip::release)
+    }
+    fn pointer(&self, at: [f32; 2]) -> bool {
+        self.step(|g| g.pointer(at)).is_some()
+    }
 }
 
 thread_local! {
@@ -119,7 +157,9 @@ fn kept(rt_id: u64, path: &str, axis: SplitAxis) -> Rc<SplitDrag> {
         let mut map = map.borrow_mut();
         if map.len() >= KEPT_SPLITS && !map.contains_key(&key) {
             map.retain(|_, v| Rc::strong_count(v) > 1 || v.is_dragging());
-            if map.len() >= KEPT_SPLITS { map.retain(|_, v| v.is_dragging()); }
+            if map.len() >= KEPT_SPLITS {
+                map.retain(|_, v| v.is_dragging());
+            }
         }
         let entry = map.entry(key).or_insert_with(|| Rc::new(SplitDrag::new(axis)));
         entry.axis.set(axis);
@@ -129,7 +169,8 @@ fn kept(rt_id: u64, path: &str, axis: SplitAxis) -> Rc<SplitDrag> {
 
 fn active_drag(rt_id: u64) -> Option<(String, SplitAxis)> {
     SPLITS.with(|map| {
-        map.borrow().iter()
+        map.borrow()
+            .iter()
             .find(|((id, _), drag)| *id == rt_id && drag.is_dragging())
             .map(|((_, path), drag)| (path.clone(), drag.axis.get()))
     })
@@ -137,14 +178,17 @@ fn active_drag(rt_id: u64) -> Option<(String, SplitAxis)> {
 
 fn pointer_all(rt_id: u64, at: [f32; 2]) -> bool {
     let held: Vec<Rc<SplitDrag>> = SPLITS.with(|map| {
-        map.borrow().iter()
+        map.borrow()
+            .iter()
             .filter(|((id, _), drag)| *id == rt_id && drag.is_dragging())
             .map(|(_, drag)| Rc::clone(drag))
             .collect()
     });
     let mut released = false;
     for drag in held {
-        if drag.pointer(at) { released = true; }
+        if drag.pointer(at) {
+            released = true;
+        }
     }
     released
 }
@@ -251,28 +295,58 @@ impl SplitPane {
         }
     }
     /// Shorthand for `SplitPane::new(SplitAxis::Horizontal, ratio, first, second)`.
-    pub fn horizontal(ratio: f32, first: El, second: El) -> SplitPane { SplitPane::new(SplitAxis::Horizontal, ratio, first, second) }
+    pub fn horizontal(ratio: f32, first: El, second: El) -> SplitPane {
+        SplitPane::new(SplitAxis::Horizontal, ratio, first, second)
+    }
     /// Shorthand for `SplitPane::new(SplitAxis::Vertical, ratio, first, second)`.
-    pub fn vertical(ratio: f32, first: El, second: El) -> SplitPane { SplitPane::new(SplitAxis::Vertical, ratio, first, second) }
+    pub fn vertical(ratio: f32, first: El, second: El) -> SplitPane {
+        SplitPane::new(SplitAxis::Vertical, ratio, first, second)
+    }
     /// Sets the split container's key (default `"split-pane"`) and derives the handle's key as
     /// `"{key}-handle"` unless [`Self::handle_key`] is set. Give each nested `SplitPane` its own key.
-    pub fn key(mut self, key: impl Into<String>) -> Self { self.key = Some(key.into()); self }
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
     /// Sets an explicit key for the draggable divider handle element.
-    pub fn handle_key(mut self, key: impl Into<String>) -> Self { self.handle_key = Some(key.into()); self }
+    pub fn handle_key(mut self, key: impl Into<String>) -> Self {
+        self.handle_key = Some(key.into());
+        self
+    }
     /// Minimum size in points for the first pane (clamped against the measured container size). Default `0.0`.
-    pub fn min_first(mut self, points: f32) -> Self { self.min_first = if points.is_finite() { points.max(0.0) } else { 0.0 }; self }
+    pub fn min_first(mut self, points: f32) -> Self {
+        self.min_first = if points.is_finite() { points.max(0.0) } else { 0.0 };
+        self
+    }
     /// Minimum size in points for the second pane (clamped against the measured container size). Default `0.0`.
-    pub fn min_second(mut self, points: f32) -> Self { self.min_second = if points.is_finite() { points.max(0.0) } else { 0.0 }; self }
+    pub fn min_second(mut self, points: f32) -> Self {
+        self.min_second = if points.is_finite() { points.max(0.0) } else { 0.0 };
+        self
+    }
     /// Sets minimum sizes in points for both `first` and `second` panes.
-    pub fn min_sizes(self, first: f32, second: f32) -> Self { self.min_first(first).min_second(second) }
+    pub fn min_sizes(self, first: f32, second: f32) -> Self {
+        self.min_first(first).min_second(second)
+    }
     /// Thickness in points of the visible divider line between the panes (default `1.0`).
-    pub fn divider_width(mut self, points: f32) -> Self { self.divider_width = if points.is_finite() { points.max(0.0) } else { DEFAULT_DIVIDER_WIDTH }; self }
+    pub fn divider_width(mut self, points: f32) -> Self {
+        self.divider_width = if points.is_finite() { points.max(0.0) } else { DEFAULT_DIVIDER_WIDTH };
+        self
+    }
     /// Hit-target width (horizontal) or height (vertical) of the grab handle in points (default `6.0`).
-    pub fn handle_size(mut self, points: f32) -> Self { self.handle_size = if points.is_finite() && points > 0.0 { points } else { DEFAULT_HANDLE_SIZE }; self }
+    pub fn handle_size(mut self, points: f32) -> Self {
+        self.handle_size = if points.is_finite() && points > 0.0 { points } else { DEFAULT_HANDLE_SIZE };
+        self
+    }
     /// Color of the divider line at rest (default `kit.c.border_muted`).
-    pub fn divider_color(mut self, color: Color) -> Self { self.divider_color = Some(color); self }
+    pub fn divider_color(mut self, color: Color) -> Self {
+        self.divider_color = Some(color);
+        self
+    }
     /// Color of the divider line while dragged (default `kit.c.border_focus`).
-    pub fn active_color(mut self, color: Color) -> Self { self.active_color = Some(color); self }
+    pub fn active_color(mut self, color: Color) -> Self {
+        self.active_color = Some(color);
+        self
+    }
     /// Accessible name for the `separator` handle (default `"Resize panes"`). Blank strings keep the default.
     pub fn label(mut self, label: impl Into<String>) -> Self {
         self.label = crate::nonblank(label);
@@ -281,7 +355,10 @@ impl SplitPane {
     /// Makes the divider handle a keyboard Tab stop with a visible focus ring (default `false`,
     /// matching `SplitView`). While focused, axis arrows step by `fine` (Shift for `coarse`),
     /// `Home`/`End` jump to the clamped bounds, and `Enter`/`Space` invoke [`Self::on_double_press`].
-    pub fn tab_stop(mut self, on: bool) -> Self { self.tab_stop = on; self }
+    pub fn tab_stop(mut self, on: bool) -> Self {
+        self.tab_stop = on;
+        self
+    }
     /// Ratio increments for plain (`fine`) and Shift-modified (`coarse`) arrow keys, and the step
     /// reported for assistive technology (`fine`). Default `(0.02, 0.10)`.
     pub fn step(mut self, fine: f32, coarse: f32) -> Self {
@@ -302,7 +379,10 @@ impl SplitPane {
             let live = Rc::new(Cell::new(cfg.ratio));
             let (f_drag, live_drag, cell_drag) = (Rc::clone(&f), Rc::clone(&live), Rc::clone(&drag_cell));
             let mut handle = handle.on_drag(move |s: &mut S, d: &mut Drag, tx: &mut Tx| {
-                let Some(drag) = cell_drag.get() else { tx.live_only(); return; };
+                let Some(drag) = cell_drag.get() else {
+                    tx.live_only();
+                    return;
+                };
                 match d.phase {
                     Phase::Down => {
                         let avail = cfg.available(Some(drag), measured);
@@ -311,8 +391,14 @@ impl SplitPane {
                         drag.press(DragStart { ratio: start_ratio, available: avail }, d.window_point());
                     }
                     Phase::Move => {
-                        let Some(start) = drag.moved(d.window_point()) else { tx.live_only(); return; };
-                        if start.available <= 0.0 { tx.live_only(); return; }
+                        let Some(start) = drag.moved(d.window_point()) else {
+                            tx.live_only();
+                            return;
+                        };
+                        if start.available <= 0.0 {
+                            tx.live_only();
+                            return;
+                        }
                         let raw = start.ratio + cfg.axis.travel(d) / start.available;
                         let next = clamp_ratio(raw, start.available, cfg.min_first, cfg.min_second);
                         if (next - drag.last_emitted.get()).abs() > f32::EPSILON {
@@ -325,7 +411,10 @@ impl SplitPane {
                         }
                     }
                     Phase::Up => {
-                        let Some(start) = drag.release() else { tx.live_only(); return; };
+                        let Some(start) = drag.release() else {
+                            tx.live_only();
+                            return;
+                        };
                         if d.cancelled() && (start.ratio - drag.last_emitted.get()).abs() > f32::EPSILON {
                             drag.last_emitted.set(start.ratio);
                             live_drag.set(start.ratio);
@@ -339,27 +428,47 @@ impl SplitPane {
                 let avail = cfg.available(cell_step.get(), measured);
                 let before = live_step.get();
                 let next = clamp_ratio(before + steps as f32 * cfg.fine, avail, cfg.min_first, cfg.min_second);
-                if (next - before).abs() > f32::EPSILON { live_step.set(next); f_step(s, next, tx); } else { tx.live_only(); }
+                if (next - before).abs() > f32::EPSILON {
+                    live_step.set(next);
+                    f_step(s, next, tx);
+                } else {
+                    tx.live_only();
+                }
             });
             let (f_limit, live_limit, cell_limit) = (Rc::clone(&f), Rc::clone(&live), Rc::clone(&drag_cell));
             handle = handle.on_step_limit(move |s: &mut S, to_max: bool, tx: &mut Tx| {
                 let avail = cfg.available(cell_limit.get(), measured);
                 let before = live_limit.get();
                 let next = clamp_ratio(if to_max { 1.0 } else { 0.0 }, avail, cfg.min_first, cfg.min_second);
-                if (next - before).abs() > f32::EPSILON { live_limit.set(next); f_limit(s, next, tx); } else { tx.live_only(); }
+                if (next - before).abs() > f32::EPSILON {
+                    live_limit.set(next);
+                    f_limit(s, next, tx);
+                } else {
+                    tx.live_only();
+                }
             });
             let (f_set, live_set, cell_set) = (Rc::clone(&f), Rc::clone(&live), Rc::clone(&drag_cell));
             handle = handle.on_set_value(move |s: &mut S, value: f64, tx: &mut Tx| {
-                if !value.is_finite() { tx.live_only(); return; }
+                if !value.is_finite() {
+                    tx.live_only();
+                    return;
+                }
                 let avail = cfg.available(cell_set.get(), measured);
                 let before = live_set.get();
                 let next = clamp_ratio(value as f32, avail, cfg.min_first, cfg.min_second);
-                if (next - before).abs() > f32::EPSILON { live_set.set(next); f_set(s, next, tx); } else { tx.live_only(); }
+                if (next - before).abs() > f32::EPSILON {
+                    live_set.set(next);
+                    f_set(s, next, tx);
+                } else {
+                    tx.live_only();
+                }
             });
             if cfg.tab_stop {
                 let (f_key, live_key, cell_key) = (f, live, drag_cell);
                 handle = handle.on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
-                    if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo { return false; }
+                    if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo {
+                        return false;
+                    }
                     let avail = cfg.available(cell_key.get(), measured);
                     let before = live_key.get();
                     let next = match (cfg.axis, &ev.key) {
@@ -378,7 +487,12 @@ impl SplitPane {
                         (_, Key::End) if !ev.mods.shift => clamp_ratio(1.0, avail, cfg.min_first, cfg.min_second),
                         _ => return false,
                     };
-                    if (next - before).abs() > f32::EPSILON { live_key.set(next); f_key(s, next, tx); } else { tx.live_only(); }
+                    if (next - before).abs() > f32::EPSILON {
+                        live_key.set(next);
+                        f_key(s, next, tx);
+                    } else {
+                        tx.live_only();
+                    }
                     true
                 });
             }
@@ -399,9 +513,17 @@ impl SplitPane {
             let handle = handle.on_double_press_tx(move |s: &mut S, tx: &mut Tx| f_dbl(s, tx));
             if tab_stop {
                 anchor = anchor.on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
-                    if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo || ev.mods.shift { return false; }
-                    if !matches!(&ev.key, Key::Enter) && !matches!(&ev.key, Key::Text(t) if t == " ") { return false; }
-                    if tx.key_repeat() { tx.live_only(); } else { f(s, tx); }
+                    if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo || ev.mods.shift {
+                        return false;
+                    }
+                    if !matches!(&ev.key, Key::Enter) && !matches!(&ev.key, Key::Text(t) if t == " ") {
+                        return false;
+                    }
+                    if tx.key_repeat() {
+                        tx.live_only();
+                    } else {
+                        f(s, tx);
+                    }
                     true
                 });
             }
@@ -425,44 +547,70 @@ impl SplitPane {
         let active_color = self.active_color.unwrap_or(k.c.border_focus);
         let label = self.label.unwrap_or_else(|| DEFAULT_LABEL.to_owned());
         let cfg = HandleCfg {
-            axis, ratio: clamped, min_first: self.min_first, min_second: self.min_second,
-            divider_width: self.divider_width, fine: self.step[0], coarse: self.step[1], tab_stop: self.tab_stop,
+            axis,
+            ratio: clamped,
+            min_first: self.min_first,
+            min_second: self.min_second,
+            divider_width: self.divider_width,
+            fine: self.step[0],
+            coarse: self.step[1],
+            tab_stop: self.tab_stop,
         };
         let drag_cell: Rc<OnceCell<Rc<SplitDrag>>> = Rc::new(OnceCell::new());
 
         let slot = |key: &'static str, weight: f32, content: El| -> El {
-            let s = el().key(key).grow(weight).min_w(0.0).min_h(0.0).child(content.w_full().h_full().min_w(0.0).min_h(0.0));
-            let s = match axis { SplitAxis::Horizontal => s.h_full(), SplitAxis::Vertical => s.w_full() };
+            let s =
+                el().key(key).grow(weight).min_w(0.0).min_h(0.0).child(content.w_full().h_full().min_w(0.0).min_h(0.0));
+            let s = match axis {
+                SplitAxis::Horizontal => s.h_full(),
+                SplitAxis::Vertical => s.w_full(),
+            };
             s.bind_path(move |slot_path, patch| {
                 if let Some((active_path, active_axis)) = active_drag(elaris_ui::current_runtime_id())
                     && !path_contains(slot_path, &active_path)
                 {
                     patch.child(
-                        el().key("split-drag-shield").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                            .hit().cursor(active_axis.cursor()).fill(Color::TRANSPARENT).a11y_hidden().transition(Transition::none()),
+                        el().key("split-drag-shield")
+                            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                            .hit()
+                            .cursor(active_axis.cursor())
+                            .fill(Color::TRANSPARENT)
+                            .a11y_hidden()
+                            .transition(Transition::none()),
                     );
                 }
             })
         };
-        let mut divider = el().key("split-divider").fill(divider_color).a11y_hidden().bind_path(move |div_path, patch| {
-            if let Some((active_path, _)) = active_drag(elaris_ui::current_runtime_id())
-                && div_path == format!("{active_path}/split-panes/split-divider")
-            {
-                patch.child(
-                    el().key("split-divider-active").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                        .fill(active_color).a11y_hidden().transition(Transition::none()),
-                );
-            }
-        });
+        let mut divider =
+            el().key("split-divider").fill(divider_color).a11y_hidden().bind_path(move |div_path, patch| {
+                if let Some((active_path, _)) = active_drag(elaris_ui::current_runtime_id())
+                    && div_path == format!("{active_path}/split-panes/split-divider")
+                {
+                    patch.child(
+                        el().key("split-divider-active")
+                            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                            .fill(active_color)
+                            .a11y_hidden()
+                            .transition(Transition::none()),
+                    );
+                }
+            });
         divider = match axis {
             SplitAxis::Horizontal => divider.w(self.divider_width).min_w(self.divider_width).h_full(),
             SplitAxis::Vertical => divider.w_full().h(self.divider_width).min_h(self.divider_width),
         };
-        let panes = match axis { SplitAxis::Horizontal => row(), SplitAxis::Vertical => col() }
-            .key("split-panes").w_full().h_full().min_w(0.0).min_h(0.0)
-            .child(slot("split-first", clamped, self.first))
-            .child(divider)
-            .child(slot("split-second", 1.0 - clamped, self.second));
+        let panes = match axis {
+            SplitAxis::Horizontal => row(),
+            SplitAxis::Vertical => col(),
+        }
+        .key("split-panes")
+        .w_full()
+        .h_full()
+        .min_w(0.0)
+        .min_h(0.0)
+        .child(slot("split-first", clamped, self.first))
+        .child(divider)
+        .child(slot("split-second", 1.0 - clamped, self.second));
 
         let pad = ((self.handle_size - self.divider_width) * 0.5).max(0.0);
         let mut handle = el()
@@ -479,47 +627,76 @@ impl SplitPane {
             SplitAxis::Horizontal => handle.pin(Some(-pad), Some(0.0), Some(-pad), Some(0.0)),
             SplitAxis::Vertical => handle.pin(Some(0.0), Some(-pad), Some(0.0), Some(-pad)),
         };
-        if let Some(bind) = self.bind_change { handle = bind(handle, cfg, Rc::clone(&drag_cell), measured); }
-        handle = if self.tab_stop { handle.focusable(true).focus_ring(2.0, -2.0, k.c.border_focus) } else { handle.focusable(false) };
+        if let Some(bind) = self.bind_change {
+            handle = bind(handle, cfg, Rc::clone(&drag_cell), measured);
+        }
+        handle = if self.tab_stop {
+            handle.focusable(true).focus_ring(2.0, -2.0, k.c.border_focus)
+        } else {
+            handle.focusable(false)
+        };
 
         let mut handle_anchor = el().key("split-handle-anchor");
         handle_anchor = match axis {
             SplitAxis::Horizontal => handle_anchor.w(self.divider_width).min_w(self.divider_width).h_full(),
             SplitAxis::Vertical => handle_anchor.w_full().h(self.divider_width).min_h(self.divider_width),
         };
-        if let Some(bind_dbl) = self.bind_double { (handle, handle_anchor) = bind_dbl(handle, handle_anchor, self.tab_stop); }
+        if let Some(bind_dbl) = self.bind_double {
+            (handle, handle_anchor) = bind_dbl(handle, handle_anchor, self.tab_stop);
+        }
         handle_anchor = handle_anchor.child(handle);
 
         let spacer = |key: &'static str, weight: f32| -> El {
             let s = el().key(key).grow(weight).min_w(0.0).min_h(0.0).a11y_hidden();
-            match axis { SplitAxis::Horizontal => s.h_full(), SplitAxis::Vertical => s.w_full() }
+            match axis {
+                SplitAxis::Horizontal => s.h_full(),
+                SplitAxis::Vertical => s.w_full(),
+            }
         };
-        let handle_track = match axis { SplitAxis::Horizontal => row(), SplitAxis::Vertical => col() }
-            .key("split-handle-track").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .child(spacer("split-spacer-first", clamped))
-            .child(handle_anchor)
-            .child(spacer("split-spacer-second", 1.0 - clamped));
+        let handle_track = match axis {
+            SplitAxis::Horizontal => row(),
+            SplitAxis::Vertical => col(),
+        }
+        .key("split-handle-track")
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .child(spacer("split-spacer-first", clamped))
+        .child(handle_anchor)
+        .child(spacer("split-spacer-second", 1.0 - clamped));
 
         let (cell_bind, cell_layout) = (Rc::clone(&drag_cell), drag_cell);
-        let (raw_ratio, min_first, min_second, divider_width) = (self.ratio, self.min_first, self.min_second, self.divider_width);
-        el().key(container_key).w_full().h_full().min_w(0.0).min_h(0.0)
+        let (raw_ratio, min_first, min_second, divider_width) =
+            (self.ratio, self.min_first, self.min_second, self.divider_width);
+        el().key(container_key)
+            .w_full()
+            .h_full()
+            .min_w(0.0)
+            .min_h(0.0)
             .bind_path(move |path, patch| {
                 let rt_id = elaris_ui::current_runtime_id();
                 let drag = kept(rt_id, path, axis);
-                if let Some(sp) = measured { drag.span.set(sp); }
+                if let Some(sp) = measured {
+                    drag.span.set(sp);
+                }
                 cell_bind.get_or_init(|| drag);
                 patch.on_pointer_move_any(move |p, tx| {
-                    if !pointer_all(rt_id, [p.window_x, p.window_y]) { tx.live_only(); }
+                    if !pointer_all(rt_id, [p.window_x, p.window_y]) {
+                        tx.live_only();
+                    }
                 });
             })
             .on_layout_any(move |rect, tx| {
-                let Some(drag) = cell_layout.get() else { tx.live_only(); return; };
+                let Some(drag) = cell_layout.get() else {
+                    tx.live_only();
+                    return;
+                };
                 let new_span = axis.span([rect[2], rect[3]]);
                 if (drag.span.get() - new_span).abs() > 0.5 {
                     drag.span.set(new_span);
                     if !has_explicit_key {
                         let next = clamp_ratio(raw_ratio, (new_span - divider_width).max(0.0), min_first, min_second);
-                        if (next - clamped).abs() > 1e-4 { return; }
+                        if (next - clamped).abs() > 1e-4 {
+                            return;
+                        }
                     }
                 }
                 tx.live_only();

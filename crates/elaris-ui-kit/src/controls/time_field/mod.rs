@@ -255,10 +255,7 @@ impl TimeField {
     );
 
     /// Binds this field to its [`TimeFieldState`] in the application state.
-    pub fn on_edit<S: 'static>(
-        mut self,
-        f: impl for<'a> Fn(&'a mut S) -> &'a mut TimeFieldState + 'static,
-    ) -> Self {
+    pub fn on_edit<S: 'static>(mut self, f: impl for<'a> Fn(&'a mut S) -> &'a mut TimeFieldState + 'static) -> Self {
         self.lens = Some(erase_lens::<S, TimeFieldState>(f));
         self.bind = Some(typed::<S>());
         self
@@ -386,14 +383,8 @@ impl TimeField {
             seg_row = seg_row.child(seg_el);
         }
 
-        let mut box_el = row()
-            .role("group")
-            .h(height)
-            .px(m.padding_x)
-            .gap(6.0)
-            .center_y()
-            .invalid(show_invalid)
-            .disabled(disabled);
+        let mut box_el =
+            row().role("group").h(height).px(m.padding_x).gap(6.0).center_y().invalid(show_invalid).disabled(disabled);
         if let Some(key) = self.key {
             box_el = box_el.key(key);
         }
@@ -435,24 +426,23 @@ impl TimeWiring {
     fn bind_container(&self, mut e: El, on_focus_change: Option<FocusFn>) -> El {
         let first_key = seg_key(&self.prefix, TimeSegment::Hour.key_suffix());
         let (lens, prefix) = (Rc::clone(&self.lens), Rc::clone(&self.prefix));
-        e = self.bind.press(
-            e.hit(),
-            Rc::new(move |s: &mut Erased, tx: &mut Tx| {
-                let target = lens(s)
-                    .phase
-                    .active_segment()
-                    .map(|seg| seg_key(&prefix, seg.key_suffix()))
-                    .unwrap_or_else(|| first_key.clone());
-                tx.focus(target, false);
-            }),
-        ).role("group");
+        e = self
+            .bind
+            .press(
+                e.hit(),
+                Rc::new(move |s: &mut Erased, tx: &mut Tx| {
+                    let target = lens(s)
+                        .phase
+                        .active_segment()
+                        .map(|seg| seg_key(&prefix, seg.key_suffix()))
+                        .unwrap_or_else(|| first_key.clone());
+                    tx.focus(target, false);
+                }),
+            )
+            .role("group");
 
-        let (lens, on_change, on_commit, spec) = (
-            Rc::clone(&self.lens),
-            self.on_change.clone(),
-            self.on_commit.clone(),
-            self.spec,
-        );
+        let (lens, on_change, on_commit, spec) =
+            (Rc::clone(&self.lens), self.on_change.clone(), self.on_commit.clone(), self.spec);
         let read_only = self.read_only;
         self.bind.focus_within_change(
             e,
@@ -461,7 +451,9 @@ impl TimeWiring {
                     let effects = step(&mut lens(s).phase, EditEvent::FieldBlurred);
                     if !read_only && !effects.is_empty() {
                         let (changed, committed) = lens(s).commit(&spec);
-                        if let Some(v) = changed && let Some(cb) = &on_change {
+                        if let Some(v) = changed
+                            && let Some(cb) = &on_change
+                        {
                             cb(s, v, tx);
                         }
                         if let Some(cb) = &on_commit {
@@ -486,8 +478,6 @@ impl TimeWiring {
             }),
         );
 
-
-
         let (lens, on_change, on_commit, on_key, spec, prefix, read_only) = (
             Rc::clone(&self.lens),
             self.on_change.clone(),
@@ -500,7 +490,9 @@ impl TimeWiring {
         e = self.bind.key(
             e,
             Rc::new(move |s: &mut Erased, ev: &KeyEvent, tx: &mut Tx| {
-                if let Some(hook) = &on_key && hook(s, ev, tx) {
+                if let Some(hook) = &on_key
+                    && hook(s, ev, tx)
+                {
                     return true;
                 }
                 handle_time_key(s, ev, tx, seg, &lens, &on_change, &on_commit, &spec, &prefix, read_only)
@@ -508,17 +500,15 @@ impl TimeWiring {
         );
 
         if !self.read_only {
-            let (lens, on_change, on_commit, spec) = (
-                Rc::clone(&self.lens),
-                self.on_change.clone(),
-                self.on_commit.clone(),
-                self.spec,
-            );
+            let (lens, on_change, on_commit, spec) =
+                (Rc::clone(&self.lens), self.on_change.clone(), self.on_commit.clone(), self.spec);
             e = self.bind.step(
                 e,
                 Rc::new(move |s: &mut Erased, delta: i32, tx: &mut Tx| {
                     let (changed, committed) = lens(s).apply_step_and_clamp(seg, delta, &spec);
-                    if let Some(v) = changed && let Some(cb) = &on_change {
+                    if let Some(v) = changed
+                        && let Some(cb) = &on_change
+                    {
                         cb(s, v, tx);
                     }
                     if let Some(cb) = &on_commit {
@@ -527,17 +517,15 @@ impl TimeWiring {
                 }),
             );
 
-            let (lens, on_change, on_commit, spec) = (
-                Rc::clone(&self.lens),
-                self.on_change.clone(),
-                self.on_commit.clone(),
-                self.spec,
-            );
+            let (lens, on_change, on_commit, spec) =
+                (Rc::clone(&self.lens), self.on_change.clone(), self.on_commit.clone(), self.spec);
             e = self.bind.step_limit(
                 e,
                 Rc::new(move |s: &mut Erased, to_max: bool, tx: &mut Tx| {
                     let (changed, committed) = lens(s).apply_limit_and_clamp(seg, to_max, &spec);
-                    if let Some(v) = changed && let Some(cb) = &on_change {
+                    if let Some(v) = changed
+                        && let Some(cb) = &on_change
+                    {
                         cb(s, v, tx);
                     }
                     if let Some(cb) = &on_commit {
@@ -547,17 +535,15 @@ impl TimeWiring {
             );
 
             if seg != TimeSegment::Period {
-                let (lens, on_change, on_commit, spec) = (
-                    Rc::clone(&self.lens),
-                    self.on_change.clone(),
-                    self.on_commit.clone(),
-                    self.spec,
-                );
+                let (lens, on_change, on_commit, spec) =
+                    (Rc::clone(&self.lens), self.on_change.clone(), self.on_commit.clone(), self.spec);
                 e = self.bind.set_value(
                     e,
                     Rc::new(move |s: &mut Erased, target: f64, tx: &mut Tx| {
                         if let Some((changed, committed)) = lens(s).apply_a11y_set(seg, target, &spec) {
-                            if let Some(v) = changed && let Some(cb) = &on_change {
+                            if let Some(v) = changed
+                                && let Some(cb) = &on_change
+                            {
                                 cb(s, v, tx);
                             }
                             if let Some(cb) = &on_commit {
@@ -618,7 +604,9 @@ fn handle_time_key(
                 _ => 0,
             };
             let (changed, committed) = lens(s).apply_step_and_clamp(seg, delta, spec);
-            if let Some(v) = changed && let Some(cb) = on_change {
+            if let Some(v) = changed
+                && let Some(cb) = on_change
+            {
                 cb(s, v, tx);
             }
             if let Some(cb) = on_commit {
@@ -631,7 +619,9 @@ fn handle_time_key(
                 return true;
             }
             let (changed, committed) = lens(s).apply_limit_and_clamp(seg, ev.key == Key::End, spec);
-            if let Some(v) = changed && let Some(cb) = on_change {
+            if let Some(v) = changed
+                && let Some(cb) = on_change
+            {
                 cb(s, v, tx);
             }
             if let Some(cb) = on_commit {
@@ -647,7 +637,9 @@ fn handle_time_key(
             let _ = step(&mut st.phase, EditEvent::Settled(seg));
             st.clear_segment(seg, spec.allow_empty, spec.cycle);
             let changed = st.sync_after_edit(spec);
-            if let Some(v) = changed && let Some(cb) = on_change {
+            if let Some(v) = changed
+                && let Some(cb) = on_change
+            {
                 cb(s, v, tx);
             }
             true
@@ -657,7 +649,9 @@ fn handle_time_key(
                 return false;
             }
             let (changed, committed) = lens(s).commit(spec);
-            if let Some(v) = changed && let Some(cb) = on_change {
+            if let Some(v) = changed
+                && let Some(cb) = on_change
+            {
                 cb(s, v, tx);
             }
             if let Some(cb) = on_commit {
@@ -687,7 +681,9 @@ fn handle_time_key(
                     let st = lens(s);
                     let _ = step(&mut st.phase, EditEvent::Settled(seg));
                     st.set_period(pm);
-                    if spec.is_bounded() && let Some(t) = st.assembled(spec) {
+                    if spec.is_bounded()
+                        && let Some(t) = st.assembled(spec)
+                    {
                         let clamped = spec.clamp(t);
                         st.hour = Some(clamped.hour());
                         st.minute = Some(clamped.minute());
@@ -695,14 +691,18 @@ fn handle_time_key(
                         st.pm = Some(clamped.is_pm());
                     }
                     let changed = st.sync_after_edit(spec);
-                    if let Some(v) = changed && let Some(cb) = on_change {
+                    if let Some(v) = changed
+                        && let Some(cb) = on_change
+                    {
                         cb(s, v, tx);
                     }
                     return true;
                 }
                 return false;
             }
-            let Some(digit) = txt.chars().next().filter(|c| txt.len() == 1 && c.is_ascii_digit()).and_then(|c| c.to_digit(10)) else {
+            let Some(digit) =
+                txt.chars().next().filter(|c| txt.len() == 1 && c.is_ascii_digit()).and_then(|c| c.to_digit(10))
+            else {
                 return false;
             };
             let (min, max, zero_to_max) = match (seg, spec.cycle) {
@@ -719,7 +719,9 @@ fn handle_time_key(
                 if let EditEffect::ApplyDigit { segment, value, advance } = eff {
                     lens(s).apply_segment_number(segment, value, spec.cycle);
                     let changed = lens(s).sync_after_edit(spec);
-                    if let Some(v) = changed && let Some(cb) = on_change {
+                    if let Some(v) = changed
+                        && let Some(cb) = on_change
+                    {
                         cb(s, v, tx);
                     }
                     if advance && let Some(next) = neighbor(&segs, segment, 1) {

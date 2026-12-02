@@ -371,10 +371,7 @@ fn two_unkeyed_time_fields_keep_navigation_isolated() {
             .child(TimeField::new(&s.end).on_edit(|s: &mut Two| &mut s.end).build(&k))
     }
     let mut rt = Runtime::new(
-        Two {
-            start: TimeFieldState::new(TimeValue::hm(9, 0)),
-            end: TimeFieldState::new(TimeValue::hm(17, 0)),
-        },
+        Two { start: TimeFieldState::new(TimeValue::hm(9, 0)), end: TimeFieldState::new(TimeValue::hm(17, 0)) },
         two_view,
         (320.0, 160.0),
         Env::new(true, 1.0),

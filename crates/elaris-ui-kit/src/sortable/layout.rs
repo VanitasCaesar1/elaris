@@ -82,11 +82,7 @@ pub(crate) fn gap_to_destination_index(
         if group_len == 0 {
             return 0;
         }
-        if clamped_gap > from_index {
-            (clamped_gap - 1).min(group_len - 1)
-        } else {
-            clamped_gap.min(group_len - 1)
-        }
+        if clamped_gap > from_index { (clamped_gap - 1).min(group_len - 1) } else { clamped_gap.min(group_len - 1) }
     } else {
         clamped_gap
     }
@@ -102,11 +98,7 @@ pub(crate) fn destination_index_to_gap(
     group_len: usize,
 ) -> usize {
     if from_group == to_group {
-        if index > from_index {
-            (index + 1).min(group_len)
-        } else {
-            index.min(group_len)
-        }
+        if index > from_index { (index + 1).min(group_len) } else { index.min(group_len) }
     } else {
         index.min(group_len)
     }
@@ -170,12 +162,7 @@ fn target_in_group(
                 on_header: false,
             };
         }
-        return SortableTarget {
-            group: g.id.clone(),
-            index: g.items.len(),
-            gap: g.items.len(),
-            on_header: true,
-        };
+        return SortableTarget { group: g.id.clone(), index: g.items.len(), gap: g.items.len(), on_header: true };
     }
 
     if g.items.is_empty() {
@@ -315,12 +302,8 @@ pub(crate) fn can_step_from(
     from_index: usize,
     step: KeyboardStep,
 ) -> bool {
-    let current = SortableTarget {
-        group: from_group.map(str::to_owned),
-        index: from_index,
-        gap: from_index,
-        on_header: false,
-    };
+    let current =
+        SortableTarget { group: from_group.map(str::to_owned), index: from_index, gap: from_index, on_header: false };
     step_keyboard_target(layout, from_group, from_index, &current, step)
         .is_some_and(|next| next.group.as_deref() != from_group || next.index != from_index)
 }

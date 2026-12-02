@@ -70,17 +70,9 @@ impl TextEdit {
         if self.blocks.get(line) != Some(&Block::Rule) {
             return i;
         }
-        let find_after = || {
-            (line + 1..self.blocks.len())
-                .find(|&l| self.blocks[l] != Block::Rule)
-                .map(|l| self.line_range(l).start)
-        };
-        let find_before = || {
-            (0..line)
-                .rev()
-                .find(|&l| self.blocks[l] != Block::Rule)
-                .map(|l| self.line_range(l).end)
-        };
+        let find_after =
+            || (line + 1..self.blocks.len()).find(|&l| self.blocks[l] != Block::Rule).map(|l| self.line_range(l).start);
+        let find_before = || (0..line).rev().find(|&l| self.blocks[l] != Block::Rule).map(|l| self.line_range(l).end);
         if forward {
             find_after().or_else(find_before).unwrap_or(i)
         } else {
@@ -103,10 +95,7 @@ impl TextEdit {
                 .find(|&l| self.blocks[l] != Block::Rule)
                 .map_or(self.text.len(), |l| self.line_range(l).start)
         } else {
-            (0..line)
-                .rev()
-                .find(|&l| self.blocks[l] != Block::Rule)
-                .map_or(0, |l| self.line_range(l).end)
+            (0..line).rev().find(|&l| self.blocks[l] != Block::Rule).map_or(0, |l| self.line_range(l).end)
         }
     }
 

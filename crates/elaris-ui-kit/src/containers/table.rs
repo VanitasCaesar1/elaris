@@ -622,11 +622,7 @@ impl TableState {
             self.select(id_at(target).into_owned());
         }
         tx.scroll_into_view_in(self.key.clone(), id_at(target).into_owned());
-        if self.cursor != before {
-            KeyOutcome::Moved
-        } else {
-            KeyOutcome::Handled
-        }
+        if self.cursor != before { KeyOutcome::Moved } else { KeyOutcome::Handled }
     }
 
     fn report_column_width(&mut self, id: &str, width: f32, live_only: bool, tx: &mut Tx) {
@@ -681,9 +677,11 @@ impl TableState {
                     Some(d.window_point()),
                 );
             }
-            Phase::Move => if let Some(from) = self.resize.moved(d.window_point()).map(|drag| drag.from) {
-                self.set_column_width(id.clone(), c.clamp(from + d.dx));
-            },
+            Phase::Move => {
+                if let Some(from) = self.resize.moved(d.window_point()).map(|drag| drag.from) {
+                    self.set_column_width(id.clone(), c.clamp(from + d.dx));
+                }
+            }
             Phase::Up => match self.resize.release() {
                 Some(ColumnDrag { restore: Some(w), .. }) if d.cancelled() => self.set_column_width(id.clone(), w),
                 Some(_) if d.cancelled() => self.reset_column_width(id),
@@ -704,7 +702,11 @@ enum KeyOutcome {
 /// A drag on a column's edge: its column id, the width a cancel puts back (`None`: none of its
 /// own), and the width it started from.
 #[derive(Clone, Debug, PartialEq)]
-struct ColumnDrag { id: String, restore: Option<f32>, from: f32 }
+struct ColumnDrag {
+    id: String,
+    restore: Option<f32>,
+    from: f32,
+}
 
 /// A table's metrics and colours. [`TableStyle::from_kit`] takes them from the theme;
 /// `MarkdownStyle::table_like` draws Markdown tables with the same font, padding and rules.

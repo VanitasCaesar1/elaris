@@ -80,7 +80,10 @@ fn steer_drag_keeps_every_continuous_step_a_quarter_row_forward_across_aliasing_
                         assert_near(frac, 0.25, 1e-4, &format!("{name} px {px} forward quarter-row"));
                     } else {
                         assert_eq!(next, to, "{name} px {px} under half-pitch lands on to");
-                        assert!(frac > 0.0 && frac < 0.5, "{name} px {px} linear sub-half step still reads forward ({frac})");
+                        assert!(
+                            frac > 0.0 && frac < 0.5,
+                            "{name} px {px} linear sub-half step still reads forward ({frac})"
+                        );
                     }
                     if rows_per_px >= 1.0 {
                         assert_near(frac, 0.25, 1e-4, &format!("{name} px {px} >=1 row/px always steers to 0.25"));
@@ -111,7 +114,10 @@ fn steer_drag_keeps_every_continuous_step_a_quarter_row_forward_across_aliasing_
                         assert_near(frac, 0.25, 1e-4, &format!("{name} rev px {px} upward quarter-row"));
                     } else {
                         assert_eq!(next, to, "{name} rev px {px} under half-pitch lands on to");
-                        assert!(frac > 0.0 && frac < 0.5, "{name} rev px {px} linear sub-half step still reads upward ({frac})");
+                        assert!(
+                            frac > 0.0 && frac < 0.5,
+                            "{name} rev px {px} linear sub-half step still reads upward ({frac})"
+                        );
                     }
                     if rows_per_px >= 1.0 {
                         assert_near(frac, 0.25, 1e-4, &format!("{name} rev px {px} >=1 row/px always steers to 0.25"));
@@ -176,11 +182,7 @@ struct ListSpec {
 
 fn vertical_list_view(spec: &ListSpec, _: &mut elaris_ui::Cx<ListSpec>) -> El {
     let k = Kit::neutral(true);
-    let base = if spec.thumb_only {
-        ScrollBarStyle::scroll_view(&k)
-    } else {
-        ScrollBarStyle::from_kit(&k)
-    };
+    let base = if spec.thumb_only { ScrollBarStyle::scroll_view(&k) } else { ScrollBarStyle::from_kit(&k) };
     let style = base.always_visible().track_offset(spec.top_offset, 0.0).row_pitch(spec.pitch);
     col().size(200.0, spec.viewport_h).child(
         col()
@@ -497,13 +499,7 @@ fn runtime_horizontal_scroll_bar_supports_row_pitch_for_drags_and_pages() {
 fn runtime_track_page_excludes_track_offset_top_in_steered_and_linear_paths() {
     // Details list from #3202: 200 pt viewport, 24 pt sticky header -> 176 pt of rows in view.
     // 1. With row_pitch(22.0): 0.9 * 176 = 158.4 -> 7.25 * 22 = 159.5 pt (< 176 pt, zero skipped).
-    let steered = ListSpec {
-        viewport_h: 200.0,
-        content_h: 2_000.0,
-        pitch: 22.0,
-        top_offset: 24.0,
-        thumb_only: false,
-    };
+    let steered = ListSpec { viewport_h: 200.0, content_h: 2_000.0, pitch: 22.0, top_offset: 24.0, thumb_only: false };
     let mut rt = elaris_ui::Runtime::new(steered, vertical_list_view, (200.0, 200.0), elaris_ui::Env::new(true, 1.0));
     rt.set_system_scroll_bars(ScrollBars::Always);
     rt.set_system_scroller_jumps(false);
@@ -535,13 +531,7 @@ fn runtime_track_page_excludes_track_offset_top_in_steered_and_linear_paths() {
     assert!(rt.live_only_warnings().is_empty(), "{:#?}", rt.live_only_warnings());
 
     // 2. Without row_pitch (linear vertical fallback): 0.9 * (200 - 24) = 158.4 pt (< 176 pt).
-    let linear = ListSpec {
-        viewport_h: 200.0,
-        content_h: 2_000.0,
-        pitch: 0.0,
-        top_offset: 24.0,
-        thumb_only: false,
-    };
+    let linear = ListSpec { viewport_h: 200.0, content_h: 2_000.0, pitch: 0.0, top_offset: 24.0, thumb_only: false };
     let mut rt = elaris_ui::Runtime::new(linear, vertical_list_view, (200.0, 200.0), elaris_ui::Env::new(true, 1.0));
     rt.set_system_scroll_bars(ScrollBars::Always);
     rt.set_system_scroller_jumps(false);
@@ -572,13 +562,8 @@ fn runtime_track_page_excludes_track_offset_top_in_steered_and_linear_paths() {
 
     // 3. row_pitch(165.0): 0.9 * 200 = 180 >= 165, but 0.9 * (200 - 24) = 158.4 < 165, so it must
     // fall back to linear 158.4 pt rather than snapping to 1.25 * 165 = 206.25 pt.
-    let threshold = ListSpec {
-        viewport_h: 200.0,
-        content_h: 10_000.0,
-        pitch: 165.0,
-        top_offset: 24.0,
-        thumb_only: false,
-    };
+    let threshold =
+        ListSpec { viewport_h: 200.0, content_h: 10_000.0, pitch: 165.0, top_offset: 24.0, thumb_only: false };
     let mut rt = elaris_ui::Runtime::new(threshold, vertical_list_view, (200.0, 200.0), elaris_ui::Env::new(true, 1.0));
     rt.set_system_scroll_bars(ScrollBars::Always);
     rt.set_system_scroller_jumps(false);
@@ -599,11 +584,8 @@ fn runtime_track_page_excludes_track_offset_top_in_steered_and_linear_paths() {
 fn runtime_horizontal_track_page_excludes_track_offset_top_in_steered_and_linear_paths() {
     fn horiz_view(pitch: &f32, _: &mut elaris_ui::Cx<f32>) -> El {
         let k = Kit::neutral(true);
-        let style = ScrollBarStyle::from_kit(&k)
-            .horizontal()
-            .always_visible()
-            .track_offset(24.0, 0.0)
-            .row_pitch(*pitch);
+        let style =
+            ScrollBarStyle::from_kit(&k).horizontal().always_visible().track_offset(24.0, 0.0).row_pitch(*pitch);
         col().size(200.0, 120.0).child(
             elaris_ui::row()
                 .key("hscroll")

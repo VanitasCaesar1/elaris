@@ -13,9 +13,7 @@
 /// `Apple Paravirtual device GPU`, etc.).
 pub(crate) fn is_paravirtual_device(name: &str) -> bool {
     const NEEDLE: &[u8] = b"paravirtual";
-    name.as_bytes()
-        .windows(NEEDLE.len())
-        .any(|window| window.eq_ignore_ascii_case(NEEDLE))
+    name.as_bytes().windows(NEEDLE.len()).any(|window| window.eq_ignore_ascii_case(NEEDLE))
 }
 
 /// Whether a Metal device reporting `apple_family` (`supportsFamily(Apple1)`) and `name`

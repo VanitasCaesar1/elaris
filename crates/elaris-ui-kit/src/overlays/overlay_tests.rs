@@ -49,22 +49,60 @@ fn overlay_key_helpers_and_layer_order_stay_canonical() {
     let k = Kit::neutral(true);
     let mut layer = Vec::new();
     let s = scrim(scrim_key("p"), |_: &mut ()| {});
-    push_raised_anchored(&k, &mut layer, Some(s), col().key(content_key("p")), "p-trigger", Side::Bottom, Align::Start, 4.0, (None, None));
+    push_raised_anchored(
+        &k,
+        &mut layer,
+        Some(s),
+        col().key(content_key("p")),
+        "p-trigger",
+        Side::Bottom,
+        Align::Start,
+        4.0,
+        (None, None),
+    );
     assert_eq!(layer.len(), 2, "scrim mounts before anchored surface");
 
     let mut tx_layer = Vec::new();
     let s_tx = scrim_tx(scrim_key("ptx"), |_: &mut (), _: &mut Tx| {});
-    push_raised_anchored(&k, &mut tx_layer, Some(s_tx), col().key(content_key("ptx")), "ptx-trigger", Side::Bottom, Align::Start, 4.0, (None, None));
+    push_raised_anchored(
+        &k,
+        &mut tx_layer,
+        Some(s_tx),
+        col().key(content_key("ptx")),
+        "ptx-trigger",
+        Side::Bottom,
+        Align::Start,
+        4.0,
+        (None, None),
+    );
     assert_eq!(tx_layer.len(), 2, "scrim_tx mounts before anchored surface");
 
     let mut modal_layer = Vec::new();
     let d = dismissal(scrim_key("m"), |_: &mut ()| {});
-    push_anchored_modal(&k, &mut modal_layer, Some(d), col().key("m-menu"), "m-trigger", Placement::BottomStart, 6.0, false);
+    push_anchored_modal(
+        &k,
+        &mut modal_layer,
+        Some(d),
+        col().key("m-menu"),
+        "m-trigger",
+        Placement::BottomStart,
+        6.0,
+        false,
+    );
     assert_eq!(modal_layer.len(), 2, "modal scrim mounts before anchored modal surface");
 
     let mut modal_tx_layer = Vec::new();
     let d_tx = dismissal_tx(scrim_key("mtx"), |_: &mut (), _: &mut Tx| {});
-    push_anchored_modal(&k, &mut modal_tx_layer, Some(d_tx), col().key("mtx-menu"), "mtx-trigger", Placement::LeftStart, 6.0, false);
+    push_anchored_modal(
+        &k,
+        &mut modal_tx_layer,
+        Some(d_tx),
+        col().key("mtx-menu"),
+        "mtx-trigger",
+        Placement::LeftStart,
+        6.0,
+        false,
+    );
     assert_eq!(modal_tx_layer.len(), 2, "modal dismissal_tx scrim mounts before anchored modal surface");
 }
 
@@ -78,10 +116,7 @@ fn anchor_with_spacious_placement_and_flip_neighbor_cases_unchanged() {
         let k = Kit::neutral(true);
         let content = col().key("popup").w(120.0).h(60.0).child(text("Note"));
         let layer = vec![anchor_with(k.motion.overlay, content, "trig", Placement::BottomStart, 4.0)];
-        root(
-            el().w_full().h_full().child(el().key("trig").absolute(100.0, s.y).size(60.0, 20.0)),
-            layer,
-        )
+        root(el().w_full().h_full().child(el().key("trig").absolute(100.0, s.y).size(60.0, 20.0)), layer)
     }
 
     // Room below: sits 4 pt below trigger with its authored 120 x 60 size.
@@ -109,11 +144,7 @@ fn anchor_with_clamps_overflowing_overlay_inside_small_window() {
         let mut layer = Vec::new();
         // Direct anchor_with: tall scrollable body that fits on neither side of a centered trigger
         // in a 160 pt tall window (only ~58 pt available above or below).
-        let tall = col()
-            .key("tall-overlay")
-            .w(140.0)
-            .min_h(0.0)
-            .child(fit_scroll(col().child(el().w(140.0).h(260.0))));
+        let tall = col().key("tall-overlay").w(140.0).min_h(0.0).child(fit_scroll(col().child(el().w(140.0).h(260.0))));
         layer.push(anchor_with(k.motion.overlay, tall, "trig", Placement::BottomStart, 4.0));
 
         // HoverCard also goes through anchor_with: a shrinking scrollable card must fit inside
@@ -149,12 +180,6 @@ fn anchor_with_clamps_overflowing_overlay_inside_small_window() {
     );
 
     let hc = find(&rt, "hc-card").target;
-    assert!(
-        hc[3] <= 66.0,
-        "HoverCard via anchor_with must clamp overflowing card inside small window, got {hc:?}"
-    );
-    assert!(
-        hc[1] >= 7.5 && hc[1] + hc[3] <= 152.5,
-        "clamped HoverCard must stay inside window margins, got {hc:?}"
-    );
+    assert!(hc[3] <= 66.0, "HoverCard via anchor_with must clamp overflowing card inside small window, got {hc:?}");
+    assert!(hc[1] >= 7.5 && hc[1] + hc[3] <= 152.5, "clamped HoverCard must stay inside window margins, got {hc:?}");
 }

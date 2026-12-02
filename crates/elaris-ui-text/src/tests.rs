@@ -35,7 +35,9 @@ fn hangul_kana_and_han_fall_back_to_installed_fonts() {
     let installed = |fragments: &[&str]| !system_font_files(fragments).is_empty();
     let korean = installed(&["applesdgothicneo", "malgun", "notosanskr", "notosanscjk", "applegothic"]);
     let japanese = installed(&["hiragino", "yugoth", "meiryo", "notosansjp", "notosanscjk"]);
-    for (text, has_font) in [("안녕하세요 세계", korean), ("こんにちは世界", japanese), ("你好世界", installed(&CJK_FONT_FILES))] {
+    for (text, has_font) in
+        [("안녕하세요 세계", korean), ("こんにちは世界", japanese), ("你好世界", installed(&CJK_FONT_FILES))]
+    {
         if !has_font {
             eprintln!("skipping {text}: no font for it installed");
             continue;
@@ -89,8 +91,17 @@ fn a_tab_draws_as_a_space() {
 fn mono_tabs_fill_to_four_column_stops() {
     let mut ts = TextSystem::default();
     let mono = TextStyle::new(13.0, 400.0).family(Family::Mono);
-    let width = |ts: &mut TextSystem, text: &str, spans: &[Span], style: TextStyle| ts.layout_rich(text, spans, style, 2.0, None).full_width();
-    for (tabbed, spaced) in [("\tx", "    x"), ("ab\tx", "ab  x"), ("abc\tx", "abc x"), ("abcd\tx", "abcd    x"), ("\t\tx", "        x"), ("  \tx", "    x")] {
+    let width = |ts: &mut TextSystem, text: &str, spans: &[Span], style: TextStyle| {
+        ts.layout_rich(text, spans, style, 2.0, None).full_width()
+    };
+    for (tabbed, spaced) in [
+        ("\tx", "    x"),
+        ("ab\tx", "ab  x"),
+        ("abc\tx", "abc x"),
+        ("abcd\tx", "abcd    x"),
+        ("\t\tx", "        x"),
+        ("  \tx", "    x"),
+    ] {
         let (a, b) = (width(&mut ts, tabbed, &[], mono), width(&mut ts, spaced, &[], mono));
         assert!((a - b).abs() < 0.01, "{tabbed:?}: {a} vs {spaced:?}: {b}");
     }
@@ -148,7 +159,8 @@ fn mono_text_has_no_ligatures() {
 fn system_mono_is_monospaced_or_the_mono_slot() {
     let mut ts = TextSystem::default();
     let style = TextStyle::new(13.0, 400.0).family(Family::SystemMono);
-    let width = |ts: &mut TextSystem, text: &str, style: TextStyle| ts.layout_rich(text, &[], style, 2.0, None).full_width();
+    let width =
+        |ts: &mut TextSystem, text: &str, style: TextStyle| ts.layout_rich(text, &[], style, 2.0, None).full_width();
     if ts.system_mono().is_empty() {
         eprintln!("skipping the monospace check: no system monospaced font installed");
         assert_eq!(width(&mut ts, "iiii MMMM", style), width(&mut ts, "iiii MMMM", style.mono()));
@@ -192,7 +204,10 @@ fn ui_monospace_with_no_mono_font_falls_back_to_sans() {
     let names = |list: &str, mono: &[String]| {
         family_list(list, mono, "Inter, sans-serif")
             .into_iter()
-            .map(|f| match f { FontFamilyName::Named(n) => n.into_owned(), FontFamilyName::Generic(g) => format!("{g:?}") })
+            .map(|f| match f {
+                FontFamilyName::Named(n) => n.into_owned(),
+                FontFamilyName::Generic(g) => format!("{g:?}"),
+            })
             .collect::<Vec<_>>()
     };
     assert_eq!(names("ui-monospace", &[]), ["Inter", "SansSerif"]);
@@ -218,7 +233,8 @@ fn default_mono_slot_is_monospaced_and_lazy() {
     assert!(ts.installed.is_empty(), "sans-only layout must not query installed fonts");
 
     let mono = sans.mono();
-    let width = |ts: &mut TextSystem, text: &str, style: TextStyle| ts.layout_rich(text, &[], style, 2.0, None).full_width();
+    let width =
+        |ts: &mut TextSystem, text: &str, style: TextStyle| ts.layout_rich(text, &[], style, 2.0, None).full_width();
     let narrow = width(&mut ts, "iiiiiiii", mono);
     let wide = width(&mut ts, "MMMMMMMM", mono);
     assert!(ts.system_mono.is_some(), "mono layout loads system monospace lazily");
@@ -236,7 +252,13 @@ fn default_mono_slot_is_monospaced_and_lazy() {
 }
 
 /// Each glyph run of `text` with the font it shaped with.
-fn runs(ts: &mut TextSystem, text: &str, spans: &[Span], style: TextStyle, mut f: impl FnMut(&parley::GlyphRun<'_, Ink>, &FontRef<'_>)) {
+fn runs(
+    ts: &mut TextSystem,
+    text: &str,
+    spans: &[Span],
+    style: TextStyle,
+    mut f: impl FnMut(&parley::GlyphRun<'_, Ink>, &FontRef<'_>),
+) {
     let layout = ts.layout_rich(text, spans, style, 2.0, None);
     for line in layout.lines() {
         for item in line.items() {
@@ -248,7 +270,12 @@ fn runs(ts: &mut TextSystem, text: &str, spans: &[Span], style: TextStyle, mut f
 }
 
 /// `(text range, synthetic skew, face style)` of each glyph run of `text`.
-fn run_skews(ts: &mut TextSystem, text: &str, spans: &[Span], style: TextStyle) -> Vec<(std::ops::Range<usize>, Option<f32>, String)> {
+fn run_skews(
+    ts: &mut TextSystem,
+    text: &str,
+    spans: &[Span],
+    style: TextStyle,
+) -> Vec<(std::ops::Range<usize>, Option<f32>, String)> {
     use skrifa::MetadataProvider;
     let mut out = Vec::new();
     runs(ts, text, spans, style, |run, font| {
@@ -308,7 +335,12 @@ fn scripts_load_their_system_fonts_on_first_use() {
         let glyphs = faces(&mut ts, &format!("a {sample}"), &[], TextStyle::new(13.0, 400.0));
         assert!(glyphs.iter().all(|(_, id)| *id != 0), "tofu in {sample}: {glyphs:?}");
         tested += 1;
-        assert_eq!(ts.scripts.count_ones() as usize, tested, "{:?} should mark its script bit on first use", fonts.script);
+        assert_eq!(
+            ts.scripts.count_ones() as usize,
+            tested,
+            "{:?} should mark its script bit on first use",
+            fonts.script
+        );
     }
     assert_eq!(ts.scripts.count_ones() as usize, tested);
 }
@@ -380,7 +412,11 @@ fn faces(ts: &mut TextSystem, text: &str, spans: &[Span], style: TextStyle) -> V
     let mut out = Vec::new();
     runs(ts, text, spans, style, |run, font| {
         use skrifa::MetadataProvider;
-        let family = font.localized_strings(skrifa::string::StringId::FAMILY_NAME).next().map(|s| s.to_string()).unwrap_or_default();
+        let family = font
+            .localized_strings(skrifa::string::StringId::FAMILY_NAME)
+            .next()
+            .map(|s| s.to_string())
+            .unwrap_or_default();
         out.extend(run.glyphs().map(|g| (family.clone(), g.id)));
     });
     out
@@ -424,7 +460,10 @@ fn routes_merge_math_and_emoji_presentation() {
     assert!(fallback::routes("plain ascii").is_empty());
     let (heart, flag) = ("❤\u{FE0F}", "🏳\u{FE0F}\u{200D}🌈");
     let flag_at = 1 + heart.len() + '❤'.len_utf8();
-    assert_eq!(fallback::routes(&format!("a{heart}❤{flag}")), vec![(1..1 + heart.len(), Route::Emoji), (flag_at..flag_at + flag.len(), Route::Emoji)]);
+    assert_eq!(
+        fallback::routes(&format!("a{heart}❤{flag}")),
+        vec![(1..1 + heart.len(), Route::Emoji), (flag_at..flag_at + flag.len(), Route::Emoji)]
+    );
 }
 
 /// `U+FE0F` asks for the colour emoji even when a text font has the base character; without
@@ -455,13 +494,27 @@ fn ink_extents(ts: &mut TextSystem, text: &str, style: TextStyle) -> Vec<(f32, f
     use skrifa::outline::{DrawSettings, OutlinePen};
     struct YBounds(f32, f32);
     impl YBounds {
-        fn add(&mut self, y: f32) { self.0 = self.0.max(y); self.1 = self.1.min(y); }
+        fn add(&mut self, y: f32) {
+            self.0 = self.0.max(y);
+            self.1 = self.1.min(y);
+        }
     }
     impl OutlinePen for YBounds {
-        fn move_to(&mut self, _x: f32, y: f32) { self.add(y); }
-        fn line_to(&mut self, _x: f32, y: f32) { self.add(y); }
-        fn quad_to(&mut self, _cx0: f32, cy0: f32, _x: f32, y: f32) { self.add(cy0); self.add(y); }
-        fn curve_to(&mut self, _c0x: f32, c0y: f32, _c1x: f32, c1y: f32, _x: f32, y: f32) { self.add(c0y); self.add(c1y); self.add(y); }
+        fn move_to(&mut self, _x: f32, y: f32) {
+            self.add(y);
+        }
+        fn line_to(&mut self, _x: f32, y: f32) {
+            self.add(y);
+        }
+        fn quad_to(&mut self, _cx0: f32, cy0: f32, _x: f32, y: f32) {
+            self.add(cy0);
+            self.add(y);
+        }
+        fn curve_to(&mut self, _c0x: f32, c0y: f32, _c1x: f32, c1y: f32, _x: f32, y: f32) {
+            self.add(c0y);
+            self.add(c1y);
+            self.add(y);
+        }
         fn close(&mut self) {}
     }
     let layout = ts.layout_rich(text, &[], style, 2.0, None);
@@ -472,11 +525,16 @@ fn ink_extents(ts: &mut TextSystem, text: &str, style: TextStyle) -> Vec<(f32, f
             let run = glyph_run.run();
             let font = run.font();
             let font_ref = FontRef::from_index(font.data.as_ref(), font.index).unwrap();
-            let coords: Vec<NormalizedCoord> = run.normalized_coords().iter().map(|c| NormalizedCoord::from_bits(c.to_bits())).collect();
+            let coords: Vec<NormalizedCoord> =
+                run.normalized_coords().iter().map(|c| NormalizedCoord::from_bits(c.to_bits())).collect();
             let outlines = font_ref.outline_glyphs();
             for g in glyph_run.glyphs() {
                 let mut pen = YBounds(f32::NEG_INFINITY, f32::INFINITY);
-                outlines.get(skrifa::GlyphId::new(g.id)).unwrap().draw(DrawSettings::unhinted(Size::new(run.font_size()), LocationRef::new(&coords)), &mut pen).unwrap();
+                outlines
+                    .get(skrifa::GlyphId::new(g.id))
+                    .unwrap()
+                    .draw(DrawSettings::unhinted(Size::new(run.font_size()), LocationRef::new(&coords)), &mut pen)
+                    .unwrap();
                 out.push((pen.0, pen.1));
             }
         }
@@ -530,7 +588,11 @@ fn emoji_draw_as_colour_images_beside_text() {
     let pixels = ts.color_glyph(e.color);
     let (w, h) = pixels.size();
     assert_eq!((w as f32, h as f32), (e.rect[2], e.rect[3]));
-    let coloured = pixels.rgba().chunks(4).filter(|p| p[3] > 128 && (p[0].abs_diff(p[1]) > 40 || p[1].abs_diff(p[2]) > 40)).count();
+    let coloured = pixels
+        .rgba()
+        .chunks(4)
+        .filter(|p| p[3] > 128 && (p[0].abs_diff(p[1]) > 40 || p[1].abs_diff(p[2]) > 40))
+        .count();
     assert!(coloured > (w * h / 10) as usize, "only {coloured} coloured pixels");
     // Drawing it again reuses the image.
     let mut again = Vec::new();
@@ -579,16 +641,22 @@ fn run_lookups_off_a_grapheme_start_find_nothing() {
 /// names match Linux's symbol fallback list and resolve before colour emoji.
 #[test]
 fn linux_symbol_fallbacks_include_noto_sans_symbols_2() {
-    use std::sync::Arc;
     use parley::fontique::{Blob, FontInfoOverride};
+    use std::sync::Arc;
 
     const FONT: &[u8] = include_bytes!("../../elaris-ui/assets/IBMPlexMono-Regular.ttf");
 
     let aliases = fonts::aliases::FamilyAliases::default();
     for family in ["Noto Sans Symbols 2", "Noto Sans Symbols2"] {
         let mut collection = Collection::new(CollectionOptions { shared: false, system_fonts: false });
-        collection.register_fonts(Blob::new(Arc::new(FONT)), Some(FontInfoOverride { family_name: Some(family), ..Default::default() }));
-        assert_eq!(system_fonts::present_families(&mut collection, &aliases, system_fonts::LINUX_SYMBOL_FAMILIES), vec![family]);
+        collection.register_fonts(
+            Blob::new(Arc::new(FONT)),
+            Some(FontInfoOverride { family_name: Some(family), ..Default::default() }),
+        );
+        assert_eq!(
+            system_fonts::present_families(&mut collection, &aliases, system_fonts::LINUX_SYMBOL_FAMILIES),
+            vec![family]
+        );
     }
     let pos = |name: &str| system_fonts::LINUX_SYMBOL_FAMILIES.iter().position(|f| *f == name);
     assert!(pos("Noto Sans Symbols 2") < pos("Noto Color Emoji"));
@@ -599,15 +667,18 @@ fn linux_symbol_fallbacks_include_noto_sans_symbols_2() {
 /// Inter lacks (U+0322, U+0335, U+0336) resolve on Noto-only systems without DejaVu Sans.
 #[test]
 fn linux_symbol_fallbacks_include_noto_sans_after_dejavu() {
-    use std::sync::Arc;
     use parley::fontique::{Blob, FontInfoOverride};
+    use std::sync::Arc;
 
     const FONT: &[u8] = include_bytes!("../../elaris-ui/assets/IBMPlexMono-Regular.ttf");
 
     // Noto-only system (no DejaVu Sans): Noto Sans resolves ahead of symbol and emoji fonts.
     let mut noto_only = Collection::new(CollectionOptions { shared: false, system_fonts: false });
     for family in ["Noto Sans", "Noto Sans Symbols 2", "Noto Color Emoji"] {
-        noto_only.register_fonts(Blob::new(Arc::new(FONT)), Some(FontInfoOverride { family_name: Some(family), ..Default::default() }));
+        noto_only.register_fonts(
+            Blob::new(Arc::new(FONT)),
+            Some(FontInfoOverride { family_name: Some(family), ..Default::default() }),
+        );
     }
     let aliases = fonts::aliases::FamilyAliases::default();
     assert_eq!(
@@ -618,7 +689,10 @@ fn linux_symbol_fallbacks_include_noto_sans_after_dejavu() {
     // When DejaVu Sans is also installed, it stays ahead of Noto Sans.
     let mut both = Collection::new(CollectionOptions { shared: false, system_fonts: false });
     for family in ["Noto Sans", "DejaVu Sans"] {
-        both.register_fonts(Blob::new(Arc::new(FONT)), Some(FontInfoOverride { family_name: Some(family), ..Default::default() }));
+        both.register_fonts(
+            Blob::new(Arc::new(FONT)),
+            Some(FontInfoOverride { family_name: Some(family), ..Default::default() }),
+        );
     }
     assert_eq!(
         system_fonts::present_families(&mut both, &aliases, system_fonts::LINUX_SYMBOL_FAMILIES),
@@ -730,9 +804,9 @@ fn non_emoji_named_color_emoji_stays_last_in_symbol_families() {
 /// `reader_has_color_table` checks single SFNT files and TTC face indices without full reads.
 #[test]
 fn generic_emoji_lookup_picks_first_color_font() {
+    use parley::fontique::{Blob, FontInfoOverride, GenericFamily};
     use std::io::Cursor;
     use std::sync::Arc;
-    use parley::fontique::{Blob, FontInfoOverride, GenericFamily};
 
     const FONT: &[u8] = include_bytes!("../../elaris-ui/assets/IBMPlexMono-Regular.ttf");
 
@@ -771,19 +845,23 @@ fn generic_emoji_lookup_picks_first_color_font() {
     let dejavu = collection.register_fonts(
         Blob::new(Arc::new(FONT)),
         Some(FontInfoOverride { family_name: Some("DejaVu Sans"), ..Default::default() }),
-    )[0].0;
+    )[0]
+    .0;
     let noto_mono = collection.register_fonts(
         Blob::new(Arc::new(FONT)),
         Some(FontInfoOverride { family_name: Some("Noto Emoji"), ..Default::default() }),
-    )[0].0;
+    )[0]
+    .0;
     let twemoji = collection.register_fonts(
         Blob::new(Arc::new(colr)),
         Some(FontInfoOverride { family_name: Some("Twemoji"), ..Default::default() }),
-    )[0].0;
+    )[0]
+    .0;
     let joypixels = collection.register_fonts(
         Blob::new(Arc::new(cbdt)),
         Some(FontInfoOverride { family_name: Some("JoyPixels"), ..Default::default() }),
-    )[0].0;
+    )[0]
+    .0;
 
     // Skips monochrome families (DejaVu Sans, Noto Emoji) to find Twemoji.
     collection.set_generic_families(GenericFamily::Emoji, [dejavu, noto_mono, twemoji, joypixels].into_iter());
@@ -824,11 +902,7 @@ fn windows_system_font_weight_matches_for_ascii_and_unicode() {
 
     let segoe = TextStyle::new(13.0, 500.0).family(Family::Named("Segoe UI"));
     let ascii = first_face(&mut ts, "Sample motion 'cafe' - ...", &[], segoe, 0);
-    for text in [
-        "Sample motion 'cafe' - …",
-        "Sample motion 'café' - ...",
-        "Sample motion — test",
-    ] {
+    for text in ["Sample motion 'cafe' - …", "Sample motion 'café' - ...", "Sample motion — test"] {
         let unicode = first_face(&mut ts, text, &[], segoe, 0);
         assert_eq!(ascii, unicode, "Segoe UI 500 ASCII prefix differed for {text:?}");
     }

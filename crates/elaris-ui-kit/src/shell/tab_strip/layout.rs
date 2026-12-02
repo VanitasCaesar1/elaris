@@ -7,7 +7,9 @@ use elaris_ui::{Color, El, Icon, ScrollFade, ScrollSpec, Spring, col, el, row};
 
 use super::drag::{Lane, TabDragState, TearOutSpec};
 use super::group::{GroupBindCtx, PreparedGroups, TabGroupCore};
-use super::{BAND_PAST, TabDensity, TabItemStatus, TabOrientation, TabOverflow, TabSlot, TabWords, auto_scroll, group, tab};
+use super::{
+    BAND_PAST, TabDensity, TabItemStatus, TabOrientation, TabOverflow, TabSlot, TabWords, auto_scroll, group, tab,
+};
 use crate::{IconButton, Kit, Spinner};
 
 pub(super) type Wrap<'a> = Box<dyn FnOnce(El, TabDensity) -> El + 'a>;
@@ -177,14 +179,28 @@ impl<'a> TabStripCore<'a> {
 
     pub(super) fn assemble(mut self, k: &Kit, mut layer: Option<&mut Vec<El>>, bind: &dyn TabBind) -> El {
         let vertical = self.orientation == TabOrientation::Vertical;
-        let overflow = self.overflow.unwrap_or(if vertical { TabOverflow::VERTICAL_DEFAULT } else { TabOverflow::HORIZONTAL_DEFAULT });
+        let overflow = self.overflow.unwrap_or(if vertical {
+            TabOverflow::VERTICAL_DEFAULT
+        } else {
+            TabOverflow::HORIZONTAL_DEFAULT
+        });
         let gap = self.gap.unwrap_or(if vertical { 3.0 } else { 6.0 });
         // Tabs given whole take the lazy path too: each is built once, in order.
         let (slots, mut build): (Vec<TabSlot<'a>>, Build<'a>) = match self.lazy.take() {
             Some(lazy) => lazy,
             None => {
-                let slots = self.items.iter().map(|t| TabSlot { id: t.id.clone(), pinned: t.pinned, two_line: t.subtitle.is_some(), keep: t.marked || t.editor.is_some() }).collect();
-                let mut items: Vec<Option<TabItemCore<'a>>> = std::mem::take(&mut self.items).into_iter().map(Some).collect();
+                let slots = self
+                    .items
+                    .iter()
+                    .map(|t| TabSlot {
+                        id: t.id.clone(),
+                        pinned: t.pinned,
+                        two_line: t.subtitle.is_some(),
+                        keep: t.marked || t.editor.is_some(),
+                    })
+                    .collect();
+                let mut items: Vec<Option<TabItemCore<'a>>> =
+                    std::mem::take(&mut self.items).into_iter().map(Some).collect();
                 (slots, Box::new(move |i| items[i].take().expect("a tab builds once")))
             }
         };
@@ -204,7 +220,16 @@ impl<'a> TabStripCore<'a> {
         let pads: Vec<[f32; 2]> = breaks
             .iter()
             .enumerate()
-            .map(|(n, b)| if vertical { [if n > 0 || b.before > 0 { gap / 2.0 } else { 0.0 }, if n < last_break || b.before < count { gap / 2.0 } else { 0.0 }] } else { [0.0, gap] })
+            .map(|(n, b)| {
+                if vertical {
+                    [
+                        if n > 0 || b.before > 0 { gap / 2.0 } else { 0.0 },
+                        if n < last_break || b.before < count { gap / 2.0 } else { 0.0 },
+                    ]
+                } else {
+                    [0.0, gap]
+                }
+            })
             .collect();
         // Which tabs a break stands before (at `count`: after the last tab), and the room they take.
         let mut broken = vec![false; count + 1];
@@ -213,7 +238,8 @@ impl<'a> TabStripCore<'a> {
             broken[b.before] = true;
             room[b.before] += pad[0] + b.length + pad[1];
         }
-        let prepared = PreparedGroups::prepare(std::mem::take(&mut self.groups), &slots, pinned, gap, vertical, &broken);
+        let prepared =
+            PreparedGroups::prepare(std::mem::take(&mut self.groups), &slots, pinned, gap, vertical, &broken);
         for (r, hr) in room.iter_mut().zip(&prepared.header_room) {
             *r += *hr;
         }
@@ -225,7 +251,9 @@ impl<'a> TabStripCore<'a> {
         let incoming = usize::from(drag.incoming().is_some());
         let (tab_w, pinned_w) = match overflow {
             TabOverflow::ShrinkThenScroll { max_width, pinned_width, min_width, .. } => {
-                let w = self.viewport.map_or(max_width.max(min_width), |v| overflow.tab_width(v - taken, visible_unpinned + incoming, pinned, gap));
+                let w = self.viewport.map_or(max_width.max(min_width), |v| {
+                    overflow.tab_width(v - taken, visible_unpinned + incoming, pinned, gap)
+                });
                 (drag.width_lock.map_or(w, |l| l.max(min_width)), pinned_width)
             }
             TabOverflow::Scroll { .. } => (f32::INFINITY, f32::INFINITY),
@@ -294,7 +322,12 @@ impl<'a> TabStripCore<'a> {
                     near
                 })
                 .collect();
-            let keep = [Some(0), Some(count - 1), slots.iter().position(|t| active == Some(t.id.as_ref())), st.drag.dragging()];
+            let keep = [
+                Some(0),
+                Some(count - 1),
+                slots.iter().position(|t| active == Some(t.id.as_ref())),
+                st.drag.dragging(),
+            ];
             let near_landing = landing.map(|s| [s.checked_sub(1), Some(s)]).unwrap_or_default();
             let dragged_group = st.drag.dragging_group_range().into_iter().flatten();
             for i in keep
@@ -342,12 +375,7 @@ impl<'a> TabStripCore<'a> {
         }
         // The breaks, each wrapped to carry its gaps and to follow the tabs after a torn-out one.
         let mut pending = breaks.into_iter().zip(pads).peekable();
-        let mut pending_groups = prepared
-            .groups
-            .into_iter()
-            .zip(prepared.pads)
-            .zip(group_layout.lanes)
-            .peekable();
+        let mut pending_groups = prepared.groups.into_iter().zip(prepared.pads).zip(group_layout.lanes).peekable();
         let mut prev_visible_tab: Option<usize> = None;
         let mut prev_was_tab = false;
         let mut group_ghost_header: Option<El> = None;
@@ -355,21 +383,26 @@ impl<'a> TabStripCore<'a> {
         let mut place_breaks = |tabs: &mut Vec<El>, upto: usize, prev_was_tab: &mut bool| {
             while let Some((b, pad)) = pending.next_if(|(b, _)| b.before <= upto) {
                 let shift = st.drag.break_shift(b.before, vertical);
-                let wrap = el().key(format!("{}-break-{}", st.list_key, b.key)).motion(elaris_ui_motion::motion::REFLOW).offset(shift[0], shift[1]).child(b.el);
+                let wrap = el()
+                    .key(format!("{}-break-{}", st.list_key, b.key))
+                    .motion(elaris_ui_motion::motion::REFLOW)
+                    .offset(shift[0], shift[1])
+                    .child(b.el);
                 tabs.push(if vertical { wrap.w_full().pt(pad[0]).pb(pad[1]) } else { wrap });
                 *prev_was_tab = false;
             }
         };
-        let mut place_groups = |tabs: &mut Vec<El>, upto: usize, prev_was_tab: &mut bool, ghost_header: &mut Option<El>| {
-            while let Some(((g, pad), lane)) = pending_groups.next_if(|((g, _), _)| g.range.start <= upto) {
-                let (header, gh) = group::build_header(g, pad, lane, vertical, &st, bind, k);
-                if gh.is_some() {
-                    *ghost_header = gh;
+        let mut place_groups =
+            |tabs: &mut Vec<El>, upto: usize, prev_was_tab: &mut bool, ghost_header: &mut Option<El>| {
+                while let Some(((g, pad), lane)) = pending_groups.next_if(|((g, _), _)| g.range.start <= upto) {
+                    let (header, gh) = group::build_header(g, pad, lane, vertical, &st, bind, k);
+                    if gh.is_some() {
+                        *ghost_header = gh;
+                    }
+                    tabs.push(header);
+                    *prev_was_tab = false;
                 }
-                tabs.push(header);
-                *prev_was_tab = false;
-            }
-        };
+            };
         for i in 0..count {
             if broken[i] || group_starts[i] {
                 space(&mut tabs, &mut run, i);
@@ -404,7 +437,11 @@ impl<'a> TabStripCore<'a> {
                 in_group: owning_group.is_some(),
                 group_accent: owning_group.and_then(|gi| group_colors[gi]),
                 width,
-                density: if pin { TabDensity::IconOnly } else { width.map_or(TabDensity::Full, TabOverflow::density_for) },
+                density: if pin {
+                    TabDensity::IconOnly
+                } else {
+                    width.map_or(TabDensity::Full, TabOverflow::density_for)
+                },
                 active: quiet(i),
                 separator: !vertical && prev_was_tab && !quiet(i) && prev_visible_tab.is_some_and(|p| !quiet(p)),
                 reach: [!tabs.is_empty() || run.is_some(), has_after[i]],
@@ -438,7 +475,14 @@ impl<'a> TabStripCore<'a> {
         }
         let fade = overflow.fade();
         let root = if vertical {
-            let list = col().key(st.list_key.clone()).role("tablist").label(self.label).focus_group().w_full().pb(fade).children(tabs);
+            let list = col()
+                .key(st.list_key.clone())
+                .role("tablist")
+                .label(self.label)
+                .focus_group()
+                .w_full()
+                .pb(fade)
+                .children(tabs);
             let scroll = col()
                 .key(st.scroll_key.clone())
                 .w_full()
@@ -451,8 +495,22 @@ impl<'a> TabStripCore<'a> {
             let scroll = auto_scroll::watch(scroll, &st.auto);
             col().key(self.key).w_full().grow(1.0).min_h(0.0).child(scroll).children(self.trailing)
         } else {
-            let list = row().key(st.list_key.clone()).role("tablist").label(self.label).focus_group().gap(gap).center_y().children(tabs);
-            let scroll = row().key(st.scroll_key.clone()).h(st.row_height).shrink().min_w(0.0).scroll_x().scroll_fade(ScrollFade::strength(fade).linear().full_at(0.1)).child(list);
+            let list = row()
+                .key(st.list_key.clone())
+                .role("tablist")
+                .label(self.label)
+                .focus_group()
+                .gap(gap)
+                .center_y()
+                .children(tabs);
+            let scroll = row()
+                .key(st.scroll_key.clone())
+                .h(st.row_height)
+                .shrink()
+                .min_w(0.0)
+                .scroll_x()
+                .scroll_fade(ScrollFade::strength(fade).linear().full_at(0.1))
+                .child(list);
             let scroll = auto_scroll::watch(scroll, &st.auto);
             // It grows into the space it's given, so its width is what the tabs may share.
             row().key(self.key).grow(1.0).shrink().min_w(0.0).gap(gap).center_y().child(scroll).children(self.trailing)
@@ -468,15 +526,27 @@ impl<'a> TabStripCore<'a> {
 fn band(list_key: &str, scroll_key: &str, vertical: bool, step: f32, fallback: f32) -> (f32, f32) {
     let a = usize::from(vertical);
     let start = elaris_ui::memo::layout_with(list_key, move |r| r[a]);
-    let at = start.and_then(|start| elaris_ui::memo::window_layout_with(list_key, move |w| ((start - w[a]) / step).floor() as i32)).unwrap_or(0);
-    let shows = elaris_ui::memo::layout_with(scroll_key, move |r| (r[2 + a] / step).ceil() as i32).unwrap_or((fallback / step).ceil() as i32);
+    let at = start
+        .and_then(|start| {
+            elaris_ui::memo::window_layout_with(list_key, move |w| ((start - w[a]) / step).floor() as i32)
+        })
+        .unwrap_or(0);
+    let shows = elaris_ui::memo::layout_with(scroll_key, move |r| (r[2 + a] / step).ceil() as i32)
+        .unwrap_or((fallback / step).ceil() as i32);
     ((at - 1) as f32 * step, (at + 2 + shows) as f32 * step)
 }
 
 /// The slot a tab dragged in from another strip lands in at `point` (view points): after each
 /// unpinned tab whose middle the point has passed, measured with each tab's own length (`pitches`)
 /// from where the strip's viewport drew and how far it has scrolled.
-fn landing_slot(pitches: &[f32], room: &[f32], pinned: usize, point: [f32; 2], auto: &auto_scroll::View, vertical: bool) -> usize {
+fn landing_slot(
+    pitches: &[f32],
+    room: &[f32],
+    pinned: usize,
+    point: [f32; 2],
+    auto: &auto_scroll::View,
+    vertical: bool,
+) -> usize {
     let a = usize::from(vertical);
     let along = point[a] - auto_scroll::rect(auto)[a] + auto_scroll::offset(auto, vertical);
     let mut start = 0.0;

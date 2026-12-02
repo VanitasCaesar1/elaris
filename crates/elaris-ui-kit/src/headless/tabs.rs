@@ -180,9 +180,8 @@ impl Tabs {
             }));
         }
         if self.bind_press.is_none() {
-            self.bind_press = Some(Rc::new(|e: El, h| {
-                e.on_press_tx(move |s: &mut S, tx: &mut Tx| h(s as &mut AnyState, tx))
-            }));
+            self.bind_press =
+                Some(Rc::new(|e: El, h| e.on_press_tx(move |s: &mut S, tx: &mut Tx| h(s as &mut AnyState, tx))));
         }
         self.on_select = Some(Rc::new(move |s: &mut AnyState, i: usize, id: &str, tx: &mut Tx| {
             if let Some(s) = s.downcast_mut::<S>() {
@@ -204,20 +203,13 @@ impl Tabs {
             Orientation::Horizontal => row(),
             Orientation::Vertical => col(),
         });
-        list = list
-            .key(format!("{}-tablist", self.key))
-            .role("tablist")
-            .orientation(self.orientation)
-            .focus_group();
+        list = list.key(format!("{}-tablist", self.key)).role("tablist").orientation(self.orientation).focus_group();
         if let Some(label) = self.label {
             list = list.label(label);
         }
 
-        let meta: Rc<[(String, String, bool)]> = self
-            .tabs
-            .iter()
-            .map(|t| (t.id.clone(), t.label.clone(), t.disabled))
-            .collect();
+        let meta: Rc<[(String, String, bool)]> =
+            self.tabs.iter().map(|t| (t.id.clone(), t.label.clone(), t.disabled)).collect();
 
         if let Some(bind_key) = self.bind_key {
             let key_prefix = self.key.clone();
@@ -305,22 +297,14 @@ impl Tabs {
                 if let (Some(bind_press), Some(on_select)) = (&self.bind_press, &self.on_select) {
                     let cb = on_select.clone();
                     let id = tab.id;
-                    trigger = bind_press(
-                        trigger,
-                        Rc::new(move |s: &mut AnyState, tx: &mut Tx| cb(s, i, &id, tx)),
-                    );
+                    trigger = bind_press(trigger, Rc::new(move |s: &mut AnyState, tx: &mut Tx| cb(s, i, &id, tx)));
                 }
             }
             list = list.child(trigger);
 
             if is_selected {
                 active_panel = Some(
-                    tab.panel
-                        .unwrap_or_else(el)
-                        .key(panel_key)
-                        .role("tabpanel")
-                        .labelled_by(tab_key)
-                        .label(tab.label),
+                    tab.panel.unwrap_or_else(el).key(panel_key).role("tabpanel").labelled_by(tab_key).label(tab.label),
                 );
             }
         }

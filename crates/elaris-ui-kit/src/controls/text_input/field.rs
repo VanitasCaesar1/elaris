@@ -128,9 +128,8 @@ impl TextField {
         let c = &k.c;
         let disabled = self.state == State::Disabled;
         let body = TextStyle::new(14.0, 400.0).lh(21.0);
-        let field = editor_input(k, &self.edit, body, c.text_strong, self.placeholder.clone(), c.text_weak)
-            .grow(1.0)
-            .shrink();
+        let field =
+            editor_input(k, &self.edit, body, c.text_strong, self.placeholder.clone(), c.text_weak).grow(1.0).shrink();
         let field = if self.multiline { field } else { field.single_line() };
         let desc = match (
             self.description.as_deref().filter(|s| !s.is_empty()),
@@ -179,13 +178,22 @@ impl TextField {
         }
         let mut root = col().role("textbox").gap(8.0).w_full();
         if !self.hide_label {
-            root = root.child(text(self.label.clone()).key("label").font(k.ty.text_xsmall_medium).color(c.text_weak).a11y_hidden());
+            root = root.child(
+                text(self.label.clone()).key("label").font(k.ty.text_xsmall_medium).color(c.text_weak).a11y_hidden(),
+            );
         }
         root = root.child(wrapper);
         if let Some(e) = &self.error {
             // Announced as it appears, and read again as the field's description.
-            root = root.child(text(e.clone()).key("error").font(k.ty.text_xsmall_medium).color(c.danger.fg)
-                .wrap().w_full().live_region(elaris_ui::LiveRegion::Assertive));
+            root = root.child(
+                text(e.clone())
+                    .key("error")
+                    .font(k.ty.text_xsmall_medium)
+                    .color(c.danger.fg)
+                    .wrap()
+                    .w_full()
+                    .live_region(elaris_ui::LiveRegion::Assertive),
+            );
         }
         k.disabled_dim(root, disabled)
     }

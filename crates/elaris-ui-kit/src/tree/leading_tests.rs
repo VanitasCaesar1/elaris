@@ -13,9 +13,7 @@ fn find_a11y<'a>(v: &'a serde_json::Value, key: &str) -> Option<&'a serde_json::
 }
 
 fn has_state(node: &serde_json::Value, state: &str) -> bool {
-    node.get("states")
-        .and_then(|s| s.as_array())
-        .is_some_and(|arr| arr.iter().any(|v| v.as_str() == Some(state)))
+    node.get("states").and_then(|s| s.as_array()).is_some_and(|arr| arr.iter().any(|v| v.as_str() == Some(state)))
 }
 
 fn find_row<S>(rt: &Runtime<S>, row_id: &str) -> elaris_ui::ElementInfo {
@@ -28,10 +26,7 @@ fn find_row<S>(rt: &Runtime<S>, row_id: &str) -> elaris_ui::ElementInfo {
 fn find_row_child<S>(rt: &Runtime<S>, row_id: &str, suffix: &str) -> elaris_ui::ElementInfo {
     let row = find_row(rt, row_id);
     let target = format!("{}{suffix}", row.path);
-    rt.elements()
-        .into_iter()
-        .find(|e| e.path == target)
-        .unwrap_or_else(|| panic!("element {target:?} not found"))
+    rt.elements().into_iter().find(|e| e.path == target).unwrap_or_else(|| panic!("element {target:?} not found"))
 }
 
 fn center(rect: [f32; 4]) -> (f32, f32) {
@@ -65,10 +60,11 @@ struct LeadingApp {
 }
 
 fn sample_file_tree() -> TreeModel<FileNode<()>> {
-    let mut m = FileTree::new()
-        .key("lead-tree")
-        .compact_folders(false)
-        .build([("src/a.rs", ()), ("src/b.rs", ()), ("README.md", ())]);
+    let mut m = FileTree::new().key("lead-tree").compact_folders(false).build([
+        ("src/a.rs", ()),
+        ("src/b.rs", ()),
+        ("README.md", ()),
+    ]);
     m.set_expanded("src", true);
     m
 }
@@ -282,12 +278,7 @@ impl CheckApp {
     fn set_checked(&mut self, id: &str, on: bool) {
         self.set_calls.push((id.to_owned(), on));
         if self.propagate && self.files.is_branch(id) {
-            let leaves: Vec<String> = self
-                .files
-                .subtree(id)
-                .filter(|n| !n.dir)
-                .map(|n| n.path.clone())
-                .collect();
+            let leaves: Vec<String> = self.files.subtree(id).filter(|n| !n.dir).map(|n| n.path.clone()).collect();
             for leaf in leaves {
                 if on {
                     self.checked.insert(leaf);
@@ -304,16 +295,13 @@ impl CheckApp {
 }
 
 fn check_model() -> TreeModel<FileNode<()>> {
-    let mut m = FileTree::new()
-        .key("chk-tree")
-        .compact_folders(false)
-        .build([
-            ("src/a.rs", ()),
-            ("src/b.rs", ()),
-            ("docs/guide.md", ()),
-            ("tests/t.rs", ()),
-            ("README.md", ()),
-        ]);
+    let mut m = FileTree::new().key("chk-tree").compact_folders(false).build([
+        ("src/a.rs", ()),
+        ("src/b.rs", ()),
+        ("docs/guide.md", ()),
+        ("tests/t.rs", ()),
+        ("README.md", ()),
+    ]);
     m.expand_all();
     m
 }
@@ -333,7 +321,13 @@ fn check_view(s: &CheckApp, _: &mut Cx<CheckApp>) -> El {
         .on_toggle(|s: &mut CheckApp, id, open, _| s.toggled.push((id.to_owned(), open)))
         .build(s, &k)
         .h(220.0);
-    let after = el().key("after").role("button").label("After").size(80.0, 24.0).focusable(true).on_press(|_: &mut CheckApp| {});
+    let after = el()
+        .key("after")
+        .role("button")
+        .label("After")
+        .size(80.0, 24.0)
+        .focusable(true)
+        .on_press(|_: &mut CheckApp| {});
     let root = col().size(320.0, 260.0).child(if s.inert { tree.inert() } else { tree }).child(after);
     if s.rtl { root.dir(Direction::Rtl) } else { root }
 }
@@ -539,8 +533,14 @@ fn leading_and_checkboxes_work_in_rtl() {
     let src_label = find_row_child(&rt, "src", "/label").rect;
 
     // In RTL: chevron sits to the right of leading, and leading to the right of the label.
-    assert!(src_chev[0] >= src_lead[0] + src_lead[2] - 0.5, "RTL chevron right of leading: chev={src_chev:?} lead={src_lead:?}");
-    assert!(src_lead[0] >= src_label[0] + src_label[2] - 0.5, "RTL leading right of label: lead={src_lead:?} label={src_label:?}");
+    assert!(
+        src_chev[0] >= src_lead[0] + src_lead[2] - 0.5,
+        "RTL chevron right of leading: chev={src_chev:?} lead={src_lead:?}"
+    );
+    assert!(
+        src_lead[0] >= src_label[0] + src_label[2] - 0.5,
+        "RTL leading right of label: lead={src_lead:?} label={src_label:?}"
+    );
 
     // Clicking the RTL checkbox toggles only the checkbox without selecting or collapsing the row.
     let src_cb = find_row_child(&rt, "src", "/leading/checkbox").rect;

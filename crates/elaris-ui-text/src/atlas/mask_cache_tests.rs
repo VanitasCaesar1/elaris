@@ -1,28 +1,33 @@
 use super::*;
 
-static ICON: Icon = Icon {
-    name: "corner",
-    view: 16.0,
-    body: r#"<path d="M2 2h9v4H6v8H2z" fill="currentColor"/>"#,
-};
+static ICON: Icon = Icon { name: "corner", view: 16.0, body: r#"<path d="M2 2h9v4H6v8H2z" fill="currentColor"/>"# };
 
-const ASKS: [((u32, f32), Facing); 3] = [((18, 18.0), Facing::Upright), ((18, 18.0), Facing::Mirrored), ((17, 16.5), Facing::Upright)];
+const ASKS: [((u32, f32), Facing); 3] =
+    [((18, 18.0), Facing::Upright), ((18, 18.0), Facing::Mirrored), ((17, 16.5), Facing::Upright)];
 
 /// Each of [`ASKS`]' slots as the atlas holds it, border included, in the order asked.
 fn slots(text: &mut TextSystem) -> Vec<Vec<u8>> {
-    ASKS.iter().map(|&(size, facing)| {
-        let before = text.atlas.icons.len();
-        assert!(text.icon_quad_sized(&ICON, size, [0.0, 0.0], facing).is_some());
-        assert_eq!(text.atlas.icons.len(), before + 1, "each ask is an atlas entry of its own");
-        let short = ((size.0 as f32 - size.1) * 64.0).round() as u32;
-        let key = super::super::IconKey { icon: &ICON as *const Icon as usize, size: size.0 | (short << 24) | (u32::from(facing == Facing::Mirrored) << 31), stroke_scale: crate::icon::stroke_scale::DEFAULT_STROKE_SCALE_Q };
-        let g = text.atlas.icons[&key].expect("placed");
-        let page = text.atlas.page_data(g.page as usize).expect("its page");
-        (0..g.h).flat_map(|row| {
-            let at = ((g.y + row) * ATLAS_SIZE + g.x) as usize;
-            page[at..at + g.w as usize].iter().copied()
-        }).collect()
-    }).collect()
+    ASKS.iter()
+        .map(|&(size, facing)| {
+            let before = text.atlas.icons.len();
+            assert!(text.icon_quad_sized(&ICON, size, [0.0, 0.0], facing).is_some());
+            assert_eq!(text.atlas.icons.len(), before + 1, "each ask is an atlas entry of its own");
+            let short = ((size.0 as f32 - size.1) * 64.0).round() as u32;
+            let key = super::super::IconKey {
+                icon: &ICON as *const Icon as usize,
+                size: size.0 | (short << 24) | (u32::from(facing == Facing::Mirrored) << 31),
+                stroke_scale: crate::icon::stroke_scale::DEFAULT_STROKE_SCALE_Q,
+            };
+            let g = text.atlas.icons[&key].expect("placed");
+            let page = text.atlas.page_data(g.page as usize).expect("its page");
+            (0..g.h)
+                .flat_map(|row| {
+                    let at = ((g.y + row) * ATLAS_SIZE + g.x) as usize;
+                    page[at..at + g.w as usize].iter().copied()
+                })
+                .collect()
+        })
+        .collect()
 }
 
 /// The icons a launch drew are in what it saves, and the next launch's atlas holds the same
@@ -75,7 +80,9 @@ fn another_builds_icons_are_drawn_afresh() {
     assert!(decode(&bytes, Some(8)).is_none());
     let mut cache = decode(&bytes, Some(7)).expect("this build's cache");
     cache.data.fill(0x5a);
-    for entry in cache.entries.values_mut() { entry.w -= 1; }
+    for entry in cache.entries.values_mut() {
+        entry.w -= 1;
+    }
     let mut second = TextSystem::default();
     second.masks.offered = Some(Arc::new(cache));
     assert_eq!(slots(&mut second), drawn);
@@ -95,10 +102,12 @@ fn saved_icons_keep_distinct_stroke_scales_apart() {
         let g = text.atlas.icons[&key].expect("entry");
         let page = text.atlas.page_data(g.page as usize).expect("page");
         let _ = q;
-        (0..g.h).flat_map(|row| {
-            let at = ((g.y + row) * ATLAS_SIZE + g.x) as usize;
-            page[at..at + g.w as usize].iter().copied()
-        }).collect()
+        (0..g.h)
+            .flat_map(|row| {
+                let at = ((g.y + row) * ATLAS_SIZE + g.x) as usize;
+                page[at..at + g.w as usize].iter().copied()
+            })
+            .collect()
     };
 
     let mut first = TextSystem::default();

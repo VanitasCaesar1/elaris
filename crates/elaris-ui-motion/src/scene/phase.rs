@@ -18,7 +18,19 @@ pub(super) const FX_ID: Fx = [1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 
 
 pub(super) fn fx_of(e: &Effect) -> Fx {
     let hidden = if e.reveal.is_some() { 1.0 } else { 0.0 };
-    [e.opacity, e.scale, e.offset.x, e.offset.y, e.offset_fraction.x, e.offset_fraction.y, e.blur, hidden, e.draw, e.opacity_window.0, e.opacity_window.1]
+    [
+        e.opacity,
+        e.scale,
+        e.offset.x,
+        e.offset.y,
+        e.offset_fraction.x,
+        e.offset_fraction.y,
+        e.blur,
+        hidden,
+        e.draw,
+        e.opacity_window.0,
+        e.opacity_window.1,
+    ]
 }
 
 /// Exact at both ends: `a` at p = 0, `b` at p = 1. Lane 0 uses `a`'s opacity window when set.
@@ -68,9 +80,7 @@ impl Presence {
 
     /// The looks at presence 0 and at presence 1.
     pub(super) fn pair(&self) -> (&Fx, &Fx) {
-        let (Presence::Present { at0, at1 }
-        | Presence::Entering { at0, at1 }
-        | Presence::Exiting { at0, at1 }) = self;
+        let (Presence::Present { at0, at1 } | Presence::Entering { at0, at1 } | Presence::Exiting { at0, at1 }) = self;
         (at0, at1)
     }
 
@@ -195,7 +205,10 @@ pub(super) fn step(state: &mut Presence, generation: &mut u32, event: Event) -> 
                 acts.extend([
                     Act::Land(0.0),
                     Act::Run { target: 1.0, anim: entrance },
-                    Act::Intent { bits: Intent::TRANSITION | Intent::OPACITY, seconds: entrance.curve.logical_duration() },
+                    Act::Intent {
+                        bits: Intent::TRANSITION | Intent::OPACITY,
+                        seconds: entrance.curve.logical_duration(),
+                    },
                 ]);
                 *state = Entering { at0: look, at1: FX_ID };
             } else {

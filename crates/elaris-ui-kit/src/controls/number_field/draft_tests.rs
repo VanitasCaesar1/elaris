@@ -50,7 +50,9 @@ impl Dev {
     }
     /// Whether a commit runs; one that does clears both.
     fn commit(&mut self, force: bool) -> bool {
-        if !force && !self.dirty && !self.invalid { return false; }
+        if !force && !self.dirty && !self.invalid {
+            return false;
+        }
         self.invalid = false;
         self.dirty = false;
         true
@@ -64,7 +66,9 @@ impl Dev {
 fn walk(len: usize, alphabet: &[Ev], mut each: impl FnMut(&[Ev])) {
     fn go(seq: &mut Vec<Ev>, len: usize, alphabet: &[Ev], each: &mut dyn FnMut(&[Ev])) {
         each(seq);
-        if seq.len() == len { return; }
+        if seq.len() == len {
+            return;
+        }
         for &ev in alphabet {
             seq.push(ev);
             go(seq, len, alphabet, each);
@@ -91,8 +95,16 @@ fn a_number_field_s_draft_steps_as_dev_s_invalid_and_dirty_flags_did_on_every_se
                     spec.apply_input_change(&mut s);
                     dev.typed(text);
                 }
-                Ev::Blur => assert_eq!(spec.commit(&mut s, false).committed.is_some(), dev.commit(false), "blur at {i} of {seq:?}"),
-                Ev::Enter => assert_eq!(spec.commit(&mut s, true).committed.is_some(), dev.commit(true), "enter at {i} of {seq:?}"),
+                Ev::Blur => assert_eq!(
+                    spec.commit(&mut s, false).committed.is_some(),
+                    dev.commit(false),
+                    "blur at {i} of {seq:?}"
+                ),
+                Ev::Enter => assert_eq!(
+                    spec.commit(&mut s, true).committed.is_some(),
+                    dev.commit(true),
+                    "enter at {i} of {seq:?}"
+                ),
                 Ev::Step => {
                     spec.step_by(&mut s, 1);
                     dev.settled();
@@ -105,7 +117,12 @@ fn a_number_field_s_draft_steps_as_dev_s_invalid_and_dirty_flags_did_on_every_se
             assert_eq!(s.is_invalid(), dev.invalid, "invalid after {:?}", &seq[..=i]);
             // A blur now would commit exactly when dev's flags say: checked on a copy.
             let (mut probe, mut dev_probe) = (s.clone(), dev);
-            assert_eq!(spec.commit(&mut probe, false).committed.is_some(), dev_probe.commit(false), "blur after {:?}", &seq[..=i]);
+            assert_eq!(
+                spec.commit(&mut probe, false).committed.is_some(),
+                dev_probe.commit(false),
+                "blur after {:?}",
+                &seq[..=i]
+            );
         }
     });
     assert_eq!(cases, (0..=5u32).map(|n| 10usize.pow(n)).sum::<usize>(), "every sequence walked");

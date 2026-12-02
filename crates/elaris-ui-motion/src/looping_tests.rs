@@ -58,10 +58,8 @@ fn a_sequence_that_ran_out_while_cooled_rests_instead_of_replaying() {
 }
 #[test]
 fn enabling_a_cooled_sequence_carries_on_from_its_presented_phase() {
-    const BEATS: &[Beat] = &[
-        Beat::new(0.0).opacity(0.0).easing(Easing::LINEAR),
-        Beat::new(1.0).opacity(1.0).easing(Easing::LINEAR),
-    ];
+    const BEATS: &[Beat] =
+        &[Beat::new(0.0).opacity(0.0).easing(Easing::LINEAR), Beat::new(1.0).opacity(1.0).easing(Easing::LINEAR)];
     let spec = LoopSpec::sequence(Sequence::new(BEATS).delay(0.2));
     let mut t = LoopTrack::new(spec, 0.0);
     let cooled = t.phase(0.7);
@@ -81,11 +79,8 @@ fn enabling_a_cooled_sequence_carries_on_from_its_presented_phase() {
 }
 #[test]
 fn enabling_leaves_a_looping_tracks_phase_alone() {
-    let specs = [
-        LoopSpec::opacity(1.0, 0.0, 0.2, 0.8),
-        LoopSpec::rotation(0.9),
-        LoopSpec::slide(2.0, [-1.0, 0.0], [3.0, 0.0]),
-    ];
+    let specs =
+        [LoopSpec::opacity(1.0, 0.0, 0.2, 0.8), LoopSpec::rotation(0.9), LoopSpec::slide(2.0, [-1.0, 0.0], [3.0, 0.0])];
     for spec in specs {
         let mut cooled = LoopTrack::new(spec, 0.0);
         let plain = LoopTrack::new(spec, 0.0);
@@ -121,7 +116,13 @@ fn a_delayed_loop_shifts_and_advances_its_start() {
 }
 #[test]
 fn cycle_preserves_wall_phase_stops_still_and_cadence() {
-    let c = Cycle { period: 1.7, phase: 0.3, stops: &[(0.0, 0.2), (0.2, 1.0), (0.7, 0.1), (1.0, 0.2)], still: 0.4, fps: 30.0 };
+    let c = Cycle {
+        period: 1.7,
+        phase: 0.3,
+        stops: &[(0.0, 0.2), (0.2, 1.0), (0.7, 0.1), (1.0, 0.2)],
+        still: 0.4,
+        fps: 30.0,
+    };
     let track = LoopTrack::new(LoopSpec::cycle(c), 4.0);
     for i in 0..200 {
         let wall = i as f64 * 0.037;
@@ -183,11 +184,17 @@ fn a_linear_slide_sweeps_at_a_constant_speed_and_holds_its_midpoint_reduced() {
     assert_eq!(t.sample(0.37, false), 1.0);
     // The default stays ease-in-out, and naming it is the same spec.
     let eased = LoopSpec::slide(2.0, [-1.0, 0.0], [3.0, 0.0]);
-    assert_eq!(eased.easing(Easing::LINEAR).easing(Easing::EASE_IN_OUT).kind,
-        LoopKind::SlideEased { from: [-1.0, 0.0], to: [3.0, 0.0], easing: Easing::EASE_IN_OUT });
+    assert_eq!(
+        eased.easing(Easing::LINEAR).easing(Easing::EASE_IN_OUT).kind,
+        LoopKind::SlideEased { from: [-1.0, 0.0], to: [3.0, 0.0], easing: Easing::EASE_IN_OUT }
+    );
     let e = LoopTrack::new(eased, 0.0);
-    let steps: Vec<f32> = (0..121).map(|i| e.offset(i as f64 / 120.0, false).unwrap()[0]).collect::<Vec<_>>()
-        .windows(2).map(|w| w[1] - w[0]).collect();
+    let steps: Vec<f32> = (0..121)
+        .map(|i| e.offset(i as f64 / 120.0, false).unwrap()[0])
+        .collect::<Vec<_>>()
+        .windows(2)
+        .map(|w| w[1] - w[0])
+        .collect();
     assert!(steps[60] > steps[0] * 4.0, "ease-in-out starts slow");
     assert_eq!(LoopSpec::rotation(1.0).easing(Easing::LINEAR), LoopSpec::rotation(1.0), "only slides take a curve");
 }
@@ -206,10 +213,14 @@ fn clock_pause_scale_step_and_seek_match_reference() {
     let spec = LoopSpec::rotation(0.9);
     let t = LoopTrack::new(spec, 0.0);
     let mut clock = crate::ManualClock::new(120.0);
-    for _ in 0..17 { clock.step(); }
+    for _ in 0..17 {
+        clock.step();
+    }
     let first = t.sample(clock.now(), false);
     clock.pause();
-    for _ in 0..40 { clock.step(); }
+    for _ in 0..40 {
+        clock.step();
+    }
     assert_eq!(t.sample(clock.now(), false), first);
     clock.resume();
     clock.set_scale(0.25);
@@ -365,7 +376,12 @@ fn a_sequence_blends_translate_and_rotate_and_only_moving_ones_report_motion() {
 fn releasing_sequence_returns_to_neutral_rest_when_not_playing_and_leaves_default_unchanged() {
     const FLOURISH: &[Beat] = &[
         Beat::new(0.0).opacity(0.4).scale(0.8).translate(-4.0, 2.0).rotate(-0.5),
-        Beat::new(0.4).opacity(0.6).scale(1.2).translate(8.0, -6.0).rotate(core::f32::consts::PI).easing(Easing::LINEAR),
+        Beat::new(0.4)
+            .opacity(0.6)
+            .scale(1.2)
+            .translate(8.0, -6.0)
+            .rotate(core::f32::consts::PI)
+            .easing(Easing::LINEAR),
     ];
     let held = Sequence::new(FLOURISH).delay(0.2);
     let released = Sequence::new(FLOURISH).delay(0.2).release();

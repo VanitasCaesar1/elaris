@@ -56,7 +56,9 @@ struct Entry {
 }
 
 impl Entry {
-    fn bytes(&self) -> usize { size_of::<Entry>() + self.text.len() }
+    fn bytes(&self) -> usize {
+        size_of::<Entry>() + self.text.len()
+    }
 }
 
 /// Inks by a hash of text and style, checked against both on a hit, so a hit allocates nothing.
@@ -83,7 +85,9 @@ impl Cache {
 
     fn insert(&mut self, key: u64, text: &str, style: TextStyle, ink: Option<TextInk>) {
         let entry = Entry { text: text.into(), style, ink };
-        if entry.bytes() > MAX_BYTES { return; }
+        if entry.bytes() > MAX_BYTES {
+            return;
+        }
         self.bytes += entry.bytes();
         // A colliding text takes the slot (and its place in line).
         match self.entries.insert(key, entry) {
@@ -92,7 +96,9 @@ impl Cache {
         }
         while self.entries.len() > MAX_ENTRIES || self.bytes > MAX_BYTES {
             let Some(oldest) = self.order.pop_front() else { break };
-            if let Some(old) = self.entries.remove(&oldest) { self.bytes -= old.bytes(); }
+            if let Some(old) = self.entries.remove(&oldest) {
+                self.bytes -= old.bytes();
+            }
         }
     }
 }
@@ -140,7 +146,11 @@ pub fn ink(text: &str, style: TextStyle) -> Option<TextInk> {
                     } else if let Some(outline) = outlines.get(GlyphId::new(g.id)) {
                         path.clear();
                         let mut pen = InkPen(&mut path);
-                        if outline.draw(DrawSettings::unhinted(Size::new(face.size), LocationRef::new(&location)), &mut pen).is_ok() && !path.is_empty() {
+                        if outline
+                            .draw(DrawSettings::unhinted(Size::new(face.size), LocationRef::new(&location)), &mut pen)
+                            .is_ok()
+                            && !path.is_empty()
+                        {
                             let offset = Vector::new(pen_x.fract(), 0.0);
                             mask.clear();
                             let at = Mask::with_scratch(&path[..], &mut scratch)
@@ -166,13 +176,21 @@ pub fn ink(text: &str, style: TextStyle) -> Option<TextInk> {
 struct InkPen<'a>(&'a mut Vec<Command>);
 
 impl OutlinePen for InkPen<'_> {
-    fn move_to(&mut self, x: f32, y: f32) { self.0.push(Command::MoveTo([x, y].into())); }
-    fn line_to(&mut self, x: f32, y: f32) { self.0.push(Command::LineTo([x, y].into())); }
-    fn quad_to(&mut self, cx0: f32, cy0: f32, x: f32, y: f32) { self.0.push(Command::QuadTo([cx0, cy0].into(), [x, y].into())); }
+    fn move_to(&mut self, x: f32, y: f32) {
+        self.0.push(Command::MoveTo([x, y].into()));
+    }
+    fn line_to(&mut self, x: f32, y: f32) {
+        self.0.push(Command::LineTo([x, y].into()));
+    }
+    fn quad_to(&mut self, cx0: f32, cy0: f32, x: f32, y: f32) {
+        self.0.push(Command::QuadTo([cx0, cy0].into(), [x, y].into()));
+    }
     fn curve_to(&mut self, c0x: f32, c0y: f32, c1x: f32, c1y: f32, x: f32, y: f32) {
         self.0.push(Command::CurveTo([c0x, c0y].into(), [c1x, c1y].into(), [x, y].into()));
     }
-    fn close(&mut self) { self.0.push(Command::Close); }
+    fn close(&mut self) {
+        self.0.push(Command::Close);
+    }
 }
 
 fn accumulate(acc: &mut Acc, pen_x: f32, pen_y: f32, at: Placement, data: &[u8], stride: usize) {
@@ -213,7 +231,12 @@ impl Acc {
         (self.weight > 0.0).then(|| {
             let k = OVERSAMPLE;
             TextInk {
-                bounds: [self.min[0] / k, self.min[1] / k, (self.max[0] - self.min[0]) / k, (self.max[1] - self.min[1]) / k],
+                bounds: [
+                    self.min[0] / k,
+                    self.min[1] / k,
+                    (self.max[0] - self.min[0]) / k,
+                    (self.max[1] - self.min[1]) / k,
+                ],
                 mass: [self.sum[0] / self.weight / k, self.sum[1] / self.weight / k],
             }
         })

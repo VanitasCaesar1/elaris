@@ -315,7 +315,8 @@ fn color_icon_honours_non_square_and_non_zero_origin_viewbox_in_square_canvas() 
 
 #[test]
 fn an_impossible_canvas_asks_for_no_coverage() {
-    static ICON: Icon = Icon { name: "box", view: 16.0, body: r#"<rect x="2" y="2" width="12" height="12" fill="currentColor"/>"# };
+    static ICON: Icon =
+        Icon { name: "box", view: 16.0, body: r#"<rect x="2" y="2" width="12" height="12" fill="currentColor"/>"# };
     assert!(icon_coverage(&ICON, u32::MAX).is_empty(), "a canvas no page holds draws nothing");
     assert!(icon_coverage(&ICON, 65_536).is_empty(), "a 65_536-pixel canvas is not allocated");
     assert!(icon_coverage_scaled(&ICON, u32::MAX, 1.0).is_empty());
@@ -324,7 +325,8 @@ fn an_impossible_canvas_asks_for_no_coverage() {
 
 #[test]
 fn an_impossible_canvas_is_unplaced_not_an_overflow() {
-    static ICON: Icon = Icon { name: "box", view: 16.0, body: r#"<rect x="2" y="2" width="12" height="12" fill="currentColor"/>"# };
+    static ICON: Icon =
+        Icon { name: "box", view: 16.0, body: r#"<rect x="2" y="2" width="12" height="12" fill="currentColor"/>"# };
     let mut text = TextSystem::default();
     assert!(text.icon_quad(&ICON, u32::MAX, [0.0, 0.0]).is_none());
 }

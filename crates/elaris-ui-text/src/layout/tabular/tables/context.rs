@@ -1,9 +1,9 @@
 //! Contextual and chained contextual OpenType rule verification (`SequenceContext` / `ChainedSequenceContext`).
 
+use skrifa::GlyphId16;
 use skrifa::raw::tables::layout::{
     ChainedSequenceContext, CoverageTable, LookupFlag, SequenceContext, SequenceLookupRecord,
 };
-use skrifa::GlyphId16;
 
 use super::flag_skips_bases_or_ligs;
 use super::run::{ClassMatcher, CoveredClassMatcher, GlyphMatcher, RunState};
@@ -72,7 +72,16 @@ pub(super) fn check_sequence_context(
                             continue;
                         }
                         if rest.iter().enumerate().all(|(k, m)| state.pos_matches(pos + 1 + k, m))
-                            && !check_matched_window(state, pos, EMPTY, &g, &rest, EMPTY, rule.seq_lookup_records(), nested_out)
+                            && !check_matched_window(
+                                state,
+                                pos,
+                                EMPTY,
+                                &g,
+                                &rest,
+                                EMPTY,
+                                rule.seq_lookup_records(),
+                                nested_out,
+                            )
                         {
                             return false;
                         }
@@ -113,7 +122,16 @@ pub(super) fn check_sequence_context(
                             continue;
                         }
                         if rest.iter().enumerate().all(|(k, m)| state.pos_matches(pos + 1 + k, m))
-                            && !check_matched_window(state, pos, EMPTY, &first_m, &rest, EMPTY, rule.seq_lookup_records(), nested_out)
+                            && !check_matched_window(
+                                state,
+                                pos,
+                                EMPTY,
+                                &first_m,
+                                &rest,
+                                EMPTY,
+                                rule.seq_lookup_records(),
+                                nested_out,
+                            )
                         {
                             return false;
                         }
@@ -179,7 +197,18 @@ pub(super) fn check_chained_context(
                         let ok = back.iter().enumerate().all(|(k, m)| state.pos_matches(pos - 1 - k, m))
                             && rest.iter().enumerate().all(|(k, m)| state.pos_matches(pos + 1 + k, m))
                             && look.iter().enumerate().all(|(k, m)| state.pos_matches(pos + input_len + k, m));
-                        if ok && !check_matched_window(state, pos, &back, &g, &rest, &look, rule.seq_lookup_records(), nested_out) {
+                        if ok
+                            && !check_matched_window(
+                                state,
+                                pos,
+                                &back,
+                                &g,
+                                &rest,
+                                &look,
+                                rule.seq_lookup_records(),
+                                nested_out,
+                            )
+                        {
                             return false;
                         }
                     }
@@ -234,7 +263,18 @@ pub(super) fn check_chained_context(
                         let ok = back.iter().enumerate().all(|(k, m)| state.pos_matches(pos - 1 - k, m))
                             && rest.iter().enumerate().all(|(k, m)| state.pos_matches(pos + 1 + k, m))
                             && look.iter().enumerate().all(|(k, m)| state.pos_matches(pos + input_len + k, m));
-                        if ok && !check_matched_window(state, pos, &back, &first_m, &rest, &look, rule.seq_lookup_records(), nested_out) {
+                        if ok
+                            && !check_matched_window(
+                                state,
+                                pos,
+                                &back,
+                                &first_m,
+                                &rest,
+                                &look,
+                                rule.seq_lookup_records(),
+                                nested_out,
+                            )
+                        {
                             return false;
                         }
                     }
@@ -270,7 +310,9 @@ pub(super) fn check_chained_context(
                 let ok = back.iter().enumerate().all(|(k, m)| state.pos_matches(pos - 1 - k, m))
                     && rest.iter().enumerate().all(|(k, m)| state.pos_matches(pos + 1 + k, m))
                     && look.iter().enumerate().all(|(k, m)| state.pos_matches(pos + input_len + k, m));
-                if ok && !check_matched_window(state, pos, &back, first, rest, &look, f3.seq_lookup_records(), nested_out) {
+                if ok
+                    && !check_matched_window(state, pos, &back, first, rest, &look, f3.seq_lookup_records(), nested_out)
+                {
                     return false;
                 }
             }
@@ -278,4 +320,3 @@ pub(super) fn check_chained_context(
         }
     }
 }
-

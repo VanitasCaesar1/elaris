@@ -8,10 +8,10 @@ mod owner;
 // Its tables are DirectWrite's alone; elsewhere only the luminance buckets key glyphs.
 pub(crate) mod skia_gamma;
 
-use elaris_ui_core::color::Color;
 use crate::Span;
 #[cfg(target_os = "windows")]
 use crate::{Atlas, Rasterized};
+use elaris_ui_core::color::Color;
 
 #[cfg(target_os = "windows")]
 pub(crate) use direct_write::Job;
@@ -51,7 +51,9 @@ impl Rasterizer {
         self.inks.extend(spans.iter().map(|s| s.color.map_or(base, skia_gamma::bucket)));
     }
 
-    pub(crate) fn inks(&self) -> &[u8] { &self.inks }
+    pub(crate) fn inks(&self) -> &[u8] {
+        &self.inks
+    }
 
     /// The luminance bucket glyphs in `ink` rasterise for.
     pub(crate) fn bucket(&self, ink: u32) -> u8 {

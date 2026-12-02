@@ -63,7 +63,23 @@ fn the_synthetic_paragraph_finds_its_four_equations_and_no_prices() {
 
 #[test]
 fn prices_shell_variables_and_lone_dollars_stay_text() {
-    for src in ["$0.60", "$11,884.62", "$10 to $20", "costs $5 and $6.", "$HOME", "$1", "$5.00/$6.00", "$HOME/$USER", "a$x$ b", "$x$y", "$ x$", "$x $", "$$", "$$$x$$$", r"\$x$ and \$y\$"] {
+    for src in [
+        "$0.60",
+        "$11,884.62",
+        "$10 to $20",
+        "costs $5 and $6.",
+        "$HOME",
+        "$1",
+        "$5.00/$6.00",
+        "$HOME/$USER",
+        "a$x$ b",
+        "$x$y",
+        "$ x$",
+        "$x $",
+        "$$",
+        "$$$x$$$",
+        r"\$x$ and \$y\$",
+    ] {
         assert!(maths(src).is_empty(), "{src:?}: {:?}", maths(src));
     }
     assert_eq!(para("$5.00/$6.00").text, "$5.00/$6.00");
@@ -180,7 +196,9 @@ fn scan_before(src: &str, run: Range<usize>, opaque: &[Range<usize>], out: &mut 
         while j < end {
             match s[j] {
                 b'\n' => return None,
-                b'\\' if s.get(j + 1) == Some(&b')') => return s[i + 2..j].iter().any(|c| !c.is_ascii_whitespace()).then_some(j + 2),
+                b'\\' if s.get(j + 1) == Some(&b')') => {
+                    return s[i + 2..j].iter().any(|c| !c.is_ascii_whitespace()).then_some(j + 2);
+                }
                 b'\\' => j += 2,
                 _ => j += 1,
             }
@@ -319,7 +337,10 @@ fn display_math_with_setext_underlines_stays_one_equation() {
 fn display_math_with_block_syntax_and_following_blocks() {
     let math = |t: &str| vec![(t.to_owned(), Some("math".to_owned()))];
     // List markers, quotes, headings, and numbered lines inside display math stay TeX.
-    assert_eq!(display("$$\na\n- b\n+ c\n* d\n1. e\n4. f\n> 0\n# g\n$$\n"), math("a\n- b\n+ c\n* d\n1. e\n4. f\n> 0\n# g"));
+    assert_eq!(
+        display("$$\na\n- b\n+ c\n* d\n1. e\n4. f\n> 0\n# g\n$$\n"),
+        math("a\n- b\n+ c\n* d\n1. e\n4. f\n> 0\n# g")
+    );
 
     // Following prose, list, rule, or another equation without a blank line stays distinct.
     let (blocks, ..) = parse_doc("$$\na\n- b\n$$\n- next item\n", true);
@@ -376,11 +397,7 @@ fn display_math_respects_code_blocks_and_non_equations() {
 #[test]
 fn streaming_display_math_with_equals_resolves_when_closer_arrives() {
     let prefix = "before\n\n";
-    for step in [
-        format!("{prefix}\\[\na\n"),
-        format!("{prefix}\\[\na\n=\n"),
-        format!("{prefix}\\[\na\n=\nb\n"),
-    ] {
+    for step in [format!("{prefix}\\[\na\n"), format!("{prefix}\\[\na\n=\n"), format!("{prefix}\\[\na\n=\nb\n")] {
         let _ = crate::markdown::cache::stream_cached(&step);
     }
     let done = format!("{prefix}\\[\na\n=\nb\n\\]\n");

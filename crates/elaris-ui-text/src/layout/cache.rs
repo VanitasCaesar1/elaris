@@ -75,11 +75,14 @@ fn evict_to<T>(cache: &mut Cache<T>, g: u32, budget: usize) {
     if total <= budget {
         return;
     }
-    let mut ages: Vec<(u32, usize)> = cache.values().filter(|e| stale(e.used)).map(|e| (g.wrapping_sub(e.used), e.cost as usize)).collect();
+    let mut ages: Vec<(u32, usize)> =
+        cache.values().filter(|e| stale(e.used)).map(|e| (g.wrapping_sub(e.used), e.cost as usize)).collect();
     ages.sort_unstable_by_key(|a| a.0);
     let (mut younger, mut kept, mut cutoff) = (0, 0, u32::MAX);
     for (i, &(age, cost)) in ages.iter().enumerate() {
-        if i > 0 && ages[i - 1].0 != age { younger = kept; }
+        if i > 0 && ages[i - 1].0 != age {
+            younger = kept;
+        }
         kept += cost;
         if kept > budget {
             cutoff = age;
@@ -89,7 +92,11 @@ fn evict_to<T>(cache: &mut Cache<T>, g: u32, budget: usize) {
     let mut room = budget - younger;
     cache.retain(|_, e| {
         let (age, cost) = (g.wrapping_sub(e.used), e.cost as usize);
-        age < cutoff || age == cutoff && cost <= room && { room -= cost; true }
+        age < cutoff
+            || age == cutoff && cost <= room && {
+                room -= cost;
+                true
+            }
     });
 }
 
@@ -139,7 +146,10 @@ impl TextSystem {
     /// redraws the current screen stays cached.
     #[doc(hidden)]
     pub fn rest(&mut self) {
-        fn shrink_map<K: Eq + std::hash::Hash, V, S: std::hash::BuildHasher>(m: &mut std::collections::HashMap<K, V, S>, floor: usize) {
+        fn shrink_map<K: Eq + std::hash::Hash, V, S: std::hash::BuildHasher>(
+            m: &mut std::collections::HashMap<K, V, S>,
+            floor: usize,
+        ) {
             let cap = (m.len().saturating_mul(2)).max(floor);
             if m.capacity() > cap {
                 m.shrink_to(cap);
@@ -208,18 +218,31 @@ impl TextSystem {
     #[doc(hidden)]
     pub fn keep_prepared(&mut self, before: &std::collections::HashSet<u64>, budget: usize) -> usize {
         thread_local! { static PASS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
-        let pass = PASS.with(|p| { p.set(p.get().wrapping_add(1).max(1)); p.get() });
+        let pass = PASS.with(|p| {
+            p.set(p.get().wrapping_add(1).max(1));
+            p.get()
+        });
         let mut added = 0;
         for (k, e) in self.layouts.iter_mut() {
-            if !before.contains(k) { e.prepared = pass; added += 1; }
+            if !before.contains(k) {
+                e.prepared = pass;
+                added += 1;
+            }
         }
         let held = |e: &Entry<Rc<Layout<Ink>>>| Rc::strong_count(&e.value) > 1;
-        let mut loose: Vec<(u32, u64, usize)> = self.layouts.iter().filter(|(_, e)| e.prepared != 0 && !held(e)).map(|(k, e)| (pass.wrapping_sub(e.prepared), *k, e.cost as usize)).collect();
+        let mut loose: Vec<(u32, u64, usize)> = self
+            .layouts
+            .iter()
+            .filter(|(_, e)| e.prepared != 0 && !held(e))
+            .map(|(k, e)| (pass.wrapping_sub(e.prepared), *k, e.cost as usize))
+            .collect();
         let mut total: usize = loose.iter().map(|l| l.2).sum();
         // Oldest pass first: the largest age.
         loose.sort_unstable_by(|a, b| b.0.cmp(&a.0).then(b.2.cmp(&a.2)));
         for (_, k, cost) in loose {
-            if total <= budget { break; }
+            if total <= budget {
+                break;
+            }
             self.layouts.remove(&k);
             total -= cost;
         }
@@ -254,18 +277,26 @@ impl TextSystem {
         if !cached {
             self.layouts.remove(&key);
             match prev_shape {
-                Some(prev) => { self.shapes.insert(key, prev); }
-                None => { self.shapes.remove(&key); }
+                Some(prev) => {
+                    self.shapes.insert(key, prev);
+                }
+                None => {
+                    self.shapes.remove(&key);
+                }
             }
         }
         layout
     }
 
     #[doc(hidden)]
-    pub fn cached_layout_count(&self) -> usize { self.layouts.len() }
+    pub fn cached_layout_count(&self) -> usize {
+        self.layouts.len()
+    }
 
     #[doc(hidden)]
-    pub fn cached_elision_count(&self) -> usize { self.elisions.len() }
+    pub fn cached_elision_count(&self) -> usize {
+        self.elisions.len()
+    }
 }
 
 #[cfg(test)]

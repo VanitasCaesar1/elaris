@@ -23,32 +23,27 @@ use std::ptr;
 use windows::Win32::Foundation::{CloseHandle, FreeLibrary, GENERIC_ALL, HMODULE, LUID};
 #[cfg(target_os = "windows")]
 use windows::Win32::Graphics::Direct3D::{
-    D3D_DRIVER_TYPE, D3D_DRIVER_TYPE_UNKNOWN, D3D_FEATURE_LEVEL, D3D_FEATURE_LEVEL_11_0,
-    D3D_FEATURE_LEVEL_11_1,
+    D3D_DRIVER_TYPE, D3D_DRIVER_TYPE_UNKNOWN, D3D_FEATURE_LEVEL, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_11_1,
 };
 #[cfg(target_os = "windows")]
 use windows::Win32::Graphics::Direct3D11::{
-    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_VIDEO_SUPPORT, D3D11_SDK_VERSION,
-    ID3D11Device, ID3D11Device1, ID3D11Device5, ID3D11DeviceContext, ID3D11DeviceContext4,
-    ID3D11Fence, ID3D11Multithread, ID3D11Texture2D,
+    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_VIDEO_SUPPORT, D3D11_SDK_VERSION, ID3D11Device,
+    ID3D11Device1, ID3D11Device5, ID3D11DeviceContext, ID3D11DeviceContext4, ID3D11Fence, ID3D11Multithread,
+    ID3D11Texture2D,
 };
 #[cfg(target_os = "windows")]
 use windows::Win32::Graphics::Direct3D12::{
-    D3D12_FENCE_FLAG_SHARED, D3D12_HEAP_FLAG_SHARED, D3D12_HEAP_PROPERTIES,
-    D3D12_HEAP_TYPE_DEFAULT, D3D12_MEMORY_POOL_UNKNOWN, D3D12_RESOURCE_DESC,
-    D3D12_RESOURCE_DIMENSION_TEXTURE2D, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
-    D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS, D3D12_RESOURCE_STATE_COMMON,
-    D3D12_TEXTURE_LAYOUT_UNKNOWN, D3D12_CPU_PAGE_PROPERTY_UNKNOWN, ID3D12Device, ID3D12Fence,
-    ID3D12Resource,
+    D3D12_CPU_PAGE_PROPERTY_UNKNOWN, D3D12_FENCE_FLAG_SHARED, D3D12_HEAP_FLAG_SHARED, D3D12_HEAP_PROPERTIES,
+    D3D12_HEAP_TYPE_DEFAULT, D3D12_MEMORY_POOL_UNKNOWN, D3D12_RESOURCE_DESC, D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+    D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS,
+    D3D12_RESOURCE_STATE_COMMON, D3D12_TEXTURE_LAYOUT_UNKNOWN, ID3D12Device, ID3D12Fence, ID3D12Resource,
 };
 #[cfg(target_os = "windows")]
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT, DXGI_SAMPLE_DESC};
 #[cfg(target_os = "windows")]
 use windows::Win32::Graphics::Dxgi::{IDXGIAdapter, IDXGIFactory2, IDXGIFactory4};
 #[cfg(target_os = "windows")]
-use windows::Win32::System::LibraryLoader::{
-    GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
-};
+use windows::Win32::System::LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
 #[cfg(target_os = "windows")]
 use windows::core::{GUID, HRESULT, HSTRING, Interface, PCSTR};
 
@@ -122,8 +117,7 @@ type CreateDeviceFn = unsafe extern "system" fn(
 ) -> HRESULT;
 
 #[cfg(target_os = "windows")]
-type CreateFactoryFn =
-    unsafe extern "system" fn(*const GUID, *mut *mut core::ffi::c_void) -> HRESULT;
+type CreateFactoryFn = unsafe extern "system" fn(*const GUID, *mut *mut core::ffi::c_void) -> HRESULT;
 
 /// A D3D11 device created on the exact DXGI adapter of a D3D12 device, with the interfaces needed
 /// for cross-API shared textures, shared fences, and HWND swap chains.
@@ -202,18 +196,15 @@ unsafe fn symbol<F: Copy>(module: HMODULE, name: &CStr) -> Option<F> {
 
 #[cfg(target_os = "windows")]
 fn d3d11_entry_points() -> Result<(CreateDeviceFn, CreateFactoryFn), &'static str> {
-    static EXPORTS: OnceLock<Result<(CreateDeviceFn, CreateFactoryFn), &'static str>> =
-        OnceLock::new();
+    static EXPORTS: OnceLock<Result<(CreateDeviceFn, CreateFactoryFn), &'static str>> = OnceLock::new();
     *EXPORTS.get_or_init(|| {
         let d3d11 = load_system_dll("d3d11.dll").ok_or("d3d11.dll is missing")?;
         let dxgi = load_system_dll("dxgi.dll").ok_or("dxgi.dll is missing")?;
         // SAFETY: documented System32 entry points cast to their documented signatures; both DLLs
         // remain loaded for the process's lifetime via `load_system_dll`.
         unsafe {
-            let create: CreateDeviceFn =
-                symbol(d3d11, c"D3D11CreateDevice").ok_or("no D3D11CreateDevice")?;
-            let create_factory: CreateFactoryFn =
-                symbol(dxgi, c"CreateDXGIFactory1").ok_or("no CreateDXGIFactory1")?;
+            let create: CreateDeviceFn = symbol(d3d11, c"D3D11CreateDevice").ok_or("no D3D11CreateDevice")?;
+            let create_factory: CreateFactoryFn = symbol(dxgi, c"CreateDXGIFactory1").ok_or("no CreateDXGIFactory1")?;
             Ok((create, create_factory))
         }
     })
@@ -236,29 +227,20 @@ pub fn d3d12_device_luid(device: &wgpu::Device) -> Option<(ID3D12Device, LUID)> 
 /// `video_support` enables `D3D11_CREATE_DEVICE_VIDEO_SUPPORT` (for Media Foundation DXVA
 /// decoders); `multithread` enables `ID3D11Multithread::SetMultithreadProtected(true)`.
 #[cfg(target_os = "windows")]
-pub fn create_d3d11_device_for_luid(
-    luid: LUID,
-    video_support: bool,
-    multithread: bool,
-) -> Result<D3d11Device, String> {
+pub fn create_d3d11_device_for_luid(luid: LUID, video_support: bool, multithread: bool) -> Result<D3d11Device, String> {
     let (create, create_factory) = d3d11_entry_points()?;
     // SAFETY: documented System32 entry points cached for the process; out pointers receive owned
     // COM references on success.
     unsafe {
         let mut raw_factory = ptr::null_mut();
-        create_factory(&IDXGIFactory4::IID, &mut raw_factory)
-            .ok()
-            .map_err(|e| format!("DXGI: {}", e.message()))?;
+        create_factory(&IDXGIFactory4::IID, &mut raw_factory).ok().map_err(|e| format!("DXGI: {}", e.message()))?;
         if raw_factory.is_null() {
             return Err("DXGI: CreateDXGIFactory1 returned null".into());
         }
         let factory = IDXGIFactory4::from_raw(raw_factory);
-        let factory2 = factory
-            .cast::<IDXGIFactory2>()
-            .map_err(|e| format!("IDXGIFactory2: {}", e.message()))?;
-        let adapter: IDXGIAdapter = factory
-            .EnumAdapterByLuid(luid)
-            .map_err(|e| format!("Rune's GPU: {}", e.message()))?;
+        let factory2 = factory.cast::<IDXGIFactory2>().map_err(|e| format!("IDXGIFactory2: {}", e.message()))?;
+        let adapter: IDXGIAdapter =
+            factory.EnumAdapterByLuid(luid).map_err(|e| format!("Rune's GPU: {}", e.message()))?;
         let levels = [D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0];
         let (mut raw_device, mut raw_context) = (ptr::null_mut(), ptr::null_mut());
         let mut flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT.0;
@@ -290,36 +272,24 @@ pub fn create_d3d11_device_for_luid(
         }
         let device = ID3D11Device::from_raw(raw_device);
         let context = ID3D11DeviceContext::from_raw(raw_context);
-        if multithread
-            && let Ok(mt) = device.cast::<ID3D11Multithread>()
-        {
+        if multithread && let Ok(mt) = device.cast::<ID3D11Multithread>() {
             let _prev = mt.SetMultithreadProtected(true);
         }
-        let device1 = device
-            .cast::<ID3D11Device1>()
-            .map_err(|_| "D3D11 shared resources need Windows 8+")?;
-        let device5 = device
-            .cast::<ID3D11Device5>()
-            .map_err(|_| "D3D11 fences need Windows 10 1703")?;
-        let context = context
-            .cast::<ID3D11DeviceContext4>()
-            .map_err(|_| "D3D11 fences need Windows 10 1703")?;
+        let device1 = device.cast::<ID3D11Device1>().map_err(|_| "D3D11 shared resources need Windows 8+")?;
+        let device5 = device.cast::<ID3D11Device5>().map_err(|_| "D3D11 fences need Windows 10 1703")?;
+        let context = context.cast::<ID3D11DeviceContext4>().map_err(|_| "D3D11 fences need Windows 10 1703")?;
         Ok(D3d11Device { device, device1, device5, context, factory, factory2, luid })
     }
 }
 
 /// Creates a shared fence on `d3d12` and opens it on `d3d11`, closing the transient NT handle.
 #[cfg(target_os = "windows")]
-pub fn create_shared_fence(
-    d3d12: &ID3D12Device,
-    d3d11: &ID3D11Device5,
-) -> Result<SharedFence, String> {
+pub fn create_shared_fence(d3d12: &ID3D12Device, d3d11: &ID3D11Device5) -> Result<SharedFence, String> {
     // SAFETY: creates a shared D3D12 fence, exports a transient NT handle, opens it on D3D11, and
     // closes the NT handle unconditionally.
     unsafe {
-        let fence12: ID3D12Fence = d3d12
-            .CreateFence(0, D3D12_FENCE_FLAG_SHARED)
-            .map_err(|e| format!("fence: {}", e.message()))?;
+        let fence12: ID3D12Fence =
+            d3d12.CreateFence(0, D3D12_FENCE_FLAG_SHARED).map_err(|e| format!("fence: {}", e.message()))?;
         let handle = d3d12
             .CreateSharedHandle(&fence12, None, GENERIC_ALL.0, None)
             .map_err(|e| format!("share fence: {}", e.message()))?;
@@ -361,8 +331,7 @@ pub fn create_shared_render_target(
         Format: format,
         SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
         Layout: D3D12_TEXTURE_LAYOUT_UNKNOWN,
-        Flags: D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET
-            | D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS,
+        Flags: D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET | D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS,
     };
     // SAFETY: creates a committed shared 2D texture on `d3d12`, shares it via an NT handle, opens
     // it on `d3d11` via `OpenSharedResource1`, and closes the NT handle unconditionally.

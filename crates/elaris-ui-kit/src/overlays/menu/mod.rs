@@ -86,8 +86,12 @@ impl SubToggle {
                     f(s, open);
                 }
             }),
-            hover: Rc::new(|e: El, h: HoverFn| e.on_hover_change(move |s: &mut S, inside: bool, tx: &mut Tx| h(s as &mut AnyState, inside, tx))),
-            key: Rc::new(|e: El, h: KeyFn| e.on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| h(s as &mut AnyState, ev, tx))),
+            hover: Rc::new(|e: El, h: HoverFn| {
+                e.on_hover_change(move |s: &mut S, inside: bool, tx: &mut Tx| h(s as &mut AnyState, inside, tx))
+            }),
+            key: Rc::new(|e: El, h: KeyFn| {
+                e.on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| h(s as &mut AnyState, ev, tx))
+            }),
         }
     }
 }
@@ -410,7 +414,8 @@ impl Menu {
     fn surface(self, k: &Kit, tree: &Closers, layer: &mut Vec<El>) -> El {
         let c = &k.c;
         let standard = self.standard;
-        let mut frame = col().key(format!("{}-menu", self.key)).role("menu").focus_group().min_w(self.min_width).items_stretch();
+        let mut frame =
+            col().key(format!("{}-menu", self.key)).role("menu").focus_group().min_w(self.min_width).items_stretch();
         if let Some(label) = self.label {
             frame = frame.label(label);
         }
@@ -487,11 +492,7 @@ impl Menu {
         let trigger = anchor_trigger(
             anchor_key.clone(),
             self.trigger.take().map(|t| {
-                if pointer {
-                    t
-                } else {
-                    t.expanded(open).has_popup(elaris_ui::HasPopup::Menu).controls(menu_key)
-                }
+                if pointer { t } else { t.expanded(open).has_popup(elaris_ui::HasPopup::Menu).controls(menu_key) }
             }),
         );
         if !self.open {

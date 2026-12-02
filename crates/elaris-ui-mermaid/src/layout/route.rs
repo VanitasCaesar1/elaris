@@ -80,15 +80,29 @@ pub(crate) struct Route {
 }
 
 impl<'a> Ctx<'a> {
-    pub(crate) fn new(placed: &'a Placed, sizes: &[[f32; 2]], shapes: Vec<NodeShape>, labels: Vec<Option<[f32; 2]>>, across: bool, ends: Vec<(usize, usize)>) -> Self {
+    pub(crate) fn new(
+        placed: &'a Placed,
+        sizes: &[[f32; 2]],
+        shapes: Vec<NodeShape>,
+        labels: Vec<Option<[f32; 2]>>,
+        across: bool,
+        ends: Vec<(usize, usize)>,
+    ) -> Self {
         let swap = |p: [f32; 2]| if across { [p[1], p[0]] } else { p };
-        let outlines = (0..sizes.len()).map(|v| outline(shapes[v], swap(placed.centers[v]), sizes[v]).into_iter().map(swap).collect()).collect();
+        let outlines = (0..sizes.len())
+            .map(|v| outline(shapes[v], swap(placed.centers[v]), sizes[v]).into_iter().map(swap).collect())
+            .collect();
         let centers = placed.centers.clone();
         let twins = compute_twins(&ends);
         let node_boxes: Vec<[f32; 4]> = (0..sizes.len())
             .map(|v| {
                 let (c, s) = (centers[v], swap(sizes[v]));
-                [c[0] - s[0] / 2.0 - NODE_GAP, c[1] - s[1] / 2.0 - NODE_GAP, c[0] + s[0] / 2.0 + NODE_GAP, c[1] + s[1] / 2.0 + NODE_GAP]
+                [
+                    c[0] - s[0] / 2.0 - NODE_GAP,
+                    c[1] - s[1] / 2.0 - NODE_GAP,
+                    c[0] + s[0] / 2.0 + NODE_GAP,
+                    c[1] + s[1] / 2.0 + NODE_GAP,
+                ]
             })
             .collect();
         let node_grid = Grid::new(&node_boxes);
@@ -151,14 +165,19 @@ impl<'a> Ctx<'a> {
         let mut boxes: Vec<(usize, usize)> = Vec::new();
         for (i, ends) in on.iter().enumerate().take(self.ends.len()) {
             for (k, c) in ends.iter().enumerate() {
-                let Some(b) = c.and_then(|c| self.placed.clusters.get(c).copied().filter(|b| *b != [0.0; 4]).map(|b| (c, b))) else { continue };
+                let Some(b) =
+                    c.and_then(|c| self.placed.clusters.get(c).copied().filter(|b| *b != [0.0; 4]).map(|b| (c, b)))
+                else {
+                    continue;
+                };
                 let v = match boxes.iter().find(|x| x.0 == b.0) {
                     Some(&(_, v)) => v,
                     None => {
                         let [x0, y0, x1, y1] = b.1;
                         let (c, size) = ([(x0 + x1) / 2.0, (y0 + y1) / 2.0], self.screen([x1 - x0, y1 - y0]));
                         let shape = NodeShape::Rect;
-                        self.outlines.push(outline(shape, self.screen(c), size).into_iter().map(|p| self.screen(p)).collect());
+                        self.outlines
+                            .push(outline(shape, self.screen(c), size).into_iter().map(|p| self.screen(p)).collect());
                         self.centers.push(c);
                         self.sizes.push(size);
                         self.shapes.push(shape);
@@ -402,7 +421,8 @@ impl<'a> Ctx<'a> {
             // The label sits on the line where it crosses the label's rank, if the line runs
             // straight through it there; a slanted line would jog across the gap.
             let line = curve(&anchors);
-            let upright = |p: &[f32; 2]| match (along(&line, p[1] - size[1] / 2.0), along(&line, p[1] + size[1] / 2.0)) {
+            let upright = |p: &[f32; 2]| match (along(&line, p[1] - size[1] / 2.0), along(&line, p[1] + size[1] / 2.0))
+            {
                 (Some(a), Some(b)) => (a - b).abs() < 1.0,
                 _ => false,
             };
@@ -446,7 +466,8 @@ impl<'a> Ctx<'a> {
         let mut k = 0;
         while k < n - 1 {
             let stop = (k + 1..n).find(|&j| j == n - 1 || keep(j)).unwrap_or(n - 1);
-            let next = (k + 1..=stop).rev().find(|&j| j == k + 1 || self.clear(i, pts[k], pts[j], ends)).unwrap_or(k + 1);
+            let next =
+                (k + 1..=stop).rev().find(|&j| j == k + 1 || self.clear(i, pts[k], pts[j], ends)).unwrap_or(k + 1);
             kept.push(next);
             k = next;
         }
@@ -481,12 +502,15 @@ impl<'a> Ctx<'a> {
             // Each end on its own: the port nearest straight at its neighbour that stays clear.
             let near = |v: usize, toward: [f32; 2], s: f32, first: bool| {
                 let (c, r) = (self.centers[v][0], self.port_reach(v));
-                let mut xs: Vec<f32> = (0..=8).map(|k| c - r + 2.0 * r * k as f32 / 8.0).chain([toward[0].clamp(c - r, c + r)]).collect();
+                let mut xs: Vec<f32> =
+                    (0..=8).map(|k| c - r + 2.0 * r * k as f32 / 8.0).chain([toward[0].clamp(c - r, c + r)]).collect();
                 xs.sort_by(|a, b| (a - toward[0]).abs().total_cmp(&(b - toward[0]).abs()));
                 if let Some(x) = slot[usize::from(!first)] {
                     xs.insert(0, x);
                 }
-                xs.into_iter().map(|x| self.port_within(v, x, s)).find(|&p| if first { self.clear(i, p, toward, ends) } else { self.clear(i, toward, p, ends) })
+                xs.into_iter()
+                    .map(|x| self.port_within(v, x, s))
+                    .find(|&p| if first { self.clear(i, p, toward, ends) } else { self.clear(i, toward, p, ends) })
             };
             if let Some(a) = near(from, out[1], s0, true) {
                 out[0] = a;
@@ -532,14 +556,17 @@ impl<'a> Ctx<'a> {
         };
         // Fanned ends first, at their slots; where those can't stay clear, the free choice.
         let slot = self.slot(i);
-        let fanned = (slot != [None, None]).then(|| best(pairs.iter().map(|&(a, b)| (slot[0].unwrap_or(a), slot[1].unwrap_or(b))).collect())).flatten();
+        let fanned = (slot != [None, None])
+            .then(|| best(pairs.iter().map(|&(a, b)| (slot[0].unwrap_or(a), slot[1].unwrap_or(b))).collect()))
+            .flatten();
         fanned.or_else(|| best(pairs))
     }
 
     /// Whether edge `i`'s label, centred at `p`, keeps clear of every node and other label.
     fn label_fits(&self, i: usize, p: [f32; 2], size: [f32; 2]) -> bool {
         let (hw, hh) = (size[0] / 2.0 + LABEL_GAP, size[1] / 2.0 + LABEL_GAP);
-        let corners = [[p[0] - hw, p[1] - hh], [p[0] + hw, p[1] - hh], [p[0] + hw, p[1] + hh], [p[0] - hw, p[1] + hh], p];
+        let corners =
+            [[p[0] - hw, p[1] - hh], [p[0] + hw, p[1] - hh], [p[0] + hw, p[1] + hh], [p[0] - hw, p[1] + hh], p];
         let rect = [p[0] - hw, p[1] - hh, p[0] + hw, p[1] + hh];
         let mut nodes_ok = true;
         self.node_grid.query(rect, |v| {
@@ -586,8 +613,6 @@ fn compute_twins(ends: &[(usize, usize)]) -> Vec<bool> {
     }
     ends.iter().map(|&(a, b)| counts[&(a.min(b), a.max(b))] > 1).collect()
 }
-
-
 
 /// The controls of the cubic from `a` to `b` that leaves and arrives along the rank axis, and
 /// how many samples flatten it; `None` when the pair is straight down the rank axis.

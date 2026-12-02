@@ -27,16 +27,11 @@ pub(crate) fn inks(ranges: &[Range<usize>], spans: &[Span]) -> Vec<(Range<usize>
     if ranges.is_empty() {
         return Vec::new();
     }
-    let map = crate::layout::span_map::SpanMap::new(
-        crate::layout::span::layout_spans(spans).enumerate().map(|(i, s)| {
-            let ink = i
-                .checked_add(1)
-                .and_then(|n| u32::try_from(n).ok())
-                .filter(|&n| n < SYNTHETIC_BOLD)
-                .unwrap_or(0);
+    let map =
+        crate::layout::span_map::SpanMap::new(crate::layout::span::layout_spans(spans).enumerate().map(|(i, s)| {
+            let ink = i.checked_add(1).and_then(|n| u32::try_from(n).ok()).filter(|&n| n < SYNTHETIC_BOLD).unwrap_or(0);
             (s.start as usize..s.end as usize, ink)
-        }),
-    );
+        }));
     let mut out = Vec::new();
     for r in ranges {
         map.for_each_in(r.clone(), |piece, ink| {
@@ -61,12 +56,20 @@ struct BoldPen {
 }
 
 impl BoldPen {
-    fn p(&self, x: f32, y: f32) -> Point { Point::new(x + y * self.lean + self.phase_x, y - self.shift_y) }
+    fn p(&self, x: f32, y: f32) -> Point {
+        Point::new(x + y * self.lean + self.phase_x, y - self.shift_y)
+    }
 }
 
 impl OutlinePen for BoldPen {
-    fn move_to(&mut self, x: f32, y: f32) { let a = self.p(x, y); self.path.push(Command::MoveTo(a)); }
-    fn line_to(&mut self, x: f32, y: f32) { let a = self.p(x, y); self.path.push(Command::LineTo(a)); }
+    fn move_to(&mut self, x: f32, y: f32) {
+        let a = self.p(x, y);
+        self.path.push(Command::MoveTo(a));
+    }
+    fn line_to(&mut self, x: f32, y: f32) {
+        let a = self.p(x, y);
+        self.path.push(Command::LineTo(a));
+    }
     fn quad_to(&mut self, cx0: f32, cy0: f32, x: f32, y: f32) {
         let (a, b) = (self.p(cx0, cy0), self.p(x, y));
         self.path.push(Command::QuadTo(a, b));
@@ -75,13 +78,23 @@ impl OutlinePen for BoldPen {
         let (a, b, c) = (self.p(c0x, c0y), self.p(c1x, c1y), self.p(x, y));
         self.path.push(Command::CurveTo(a, b, c));
     }
-    fn close(&mut self) { self.path.push(Command::Close); }
+    fn close(&mut self) {
+        self.path.push(Command::Close);
+    }
 }
 
 /// `glyph`'s coverage at `ppem` emboldened, its pen `phase_x` right and `shift_y` down of the
 /// whole pixel, leaning `skew` degrees (`top` is rows above the baseline).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn mask(font: &FontRef<'_>, coords: &[i16], glyph: u16, ppem: f32, phase_x: f32, shift_y: f32, skew: u8) -> Option<(Vec<u8>, Placement)> {
+pub(crate) fn mask(
+    font: &FontRef<'_>,
+    coords: &[i16],
+    glyph: u16,
+    ppem: f32,
+    phase_x: f32,
+    shift_y: f32,
+    skew: u8,
+) -> Option<(Vec<u8>, Placement)> {
     let g = font.outline_glyphs().get(GlyphId::new(glyph as u32))?;
     let location: Vec<NormalizedCoord> = coords.iter().map(|&c| NormalizedCoord::from_bits(c)).collect();
     let lean = if skew == 0 { 0.0 } else { (skew as f32).to_radians().tan() };
@@ -93,9 +106,15 @@ pub(crate) fn mask(font: &FontRef<'_>, coords: &[i16], glyph: u16, ppem: f32, ph
     }
     let mut style = Stroke::new(stroke(ppem));
     style.join(Join::Miter).miter_limit(4.0);
-    let (mut out, at) = Mask::new(&path[..]).style(style).format(Format::Alpha).origin(Origin::BottomLeft).inspect(|_, _, _| {}).render();
+    let (mut out, at) = Mask::new(&path[..])
+        .style(style)
+        .format(Format::Alpha)
+        .origin(Origin::BottomLeft)
+        .inspect(|_, _, _| {})
+        .render();
     // Stroke and fill: the fill's coverage joins the stroke's, inside its bounds.
-    let (fill, f) = Mask::new(&path[..]).format(Format::Alpha).origin(Origin::BottomLeft).inspect(|_, _, _| {}).render();
+    let (fill, f) =
+        Mask::new(&path[..]).format(Format::Alpha).origin(Origin::BottomLeft).inspect(|_, _, _| {}).render();
     let (dx, dy) = (f.left - at.left, at.top - f.top);
     for row in 0..f.height as i32 {
         for col in 0..f.width as i32 {

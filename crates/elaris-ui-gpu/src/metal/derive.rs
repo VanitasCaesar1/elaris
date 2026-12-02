@@ -37,7 +37,9 @@ pub(super) fn layout(label: &str, uses: &[Use<'_>]) -> Result<Arc<LayoutRaw>, St
             other => super::unsupported!("{other:?} shaders"),
         };
         for (handle, var) in module.global_variables.iter() {
-            if used[handle].is_empty() { continue }
+            if used[handle].is_empty() {
+                continue;
+            }
             if var.space == naga::AddressSpace::Immediate {
                 immediates = immediates.max(module.types[var.ty].inner.size(module.to_ctx()));
                 continue;
@@ -61,21 +63,18 @@ pub(super) fn layout(label: &str, uses: &[Use<'_>]) -> Result<Arc<LayoutRaw>, St
                     existing.get_mut().visibility |= visibility;
                 }
                 std::collections::btree_map::Entry::Vacant(vacant) => {
-                    vacant.insert(wgpu::BindGroupLayoutEntry {
-                        binding: binding.binding,
-                        visibility,
-                        ty,
-                        count: None,
-                    });
+                    vacant.insert(wgpu::BindGroupLayoutEntry { binding: binding.binding, visibility, ty, count: None });
                 }
             }
         }
     }
     let count = groups.keys().next_back().map_or(0, |&g| g + 1);
-    let layouts: Vec<BindGroupLayout> = (0..count).map(|g| {
-        let entries: Vec<_> = groups.get(&g).map(|g| g.values().copied().collect()).unwrap_or_default();
-        BindGroupLayout::new(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &entries })
-    }).collect();
+    let layouts: Vec<BindGroupLayout> = (0..count)
+        .map(|g| {
+            let entries: Vec<_> = groups.get(&g).map(|g| g.values().copied().collect()).unwrap_or_default();
+            BindGroupLayout::new(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &entries })
+        })
+        .collect();
     let refs: Vec<_> = layouts.iter().map(Some).collect();
     Ok(PipelineLayout::from_groups(&refs, immediates).raw)
 }
@@ -84,7 +83,9 @@ pub(super) fn layout(label: &str, uses: &[Use<'_>]) -> Result<Arc<LayoutRaw>, St
 fn entry(module: &naga::Module, point: &Use<'_>) -> Result<usize, String> {
     let mut of_kind = module.entry_points.iter().enumerate().filter(|(_, e)| e.stage == point.kind);
     match point.entry {
-        Some(name) => of_kind.find(|(_, e)| e.name == name).map(|(i, _)| i).ok_or_else(|| format!("no entry point {name}")),
+        Some(name) => {
+            of_kind.find(|(_, e)| e.name == name).map(|(i, _)| i).ok_or_else(|| format!("no entry point {name}"))
+        }
         None => match (of_kind.next(), of_kind.next()) {
             (Some((i, _)), None) => Ok(i),
             _ => Err(format!("no single {:?} entry point", point.kind)),
@@ -98,7 +99,9 @@ fn binding_type(module: &naga::Module, var: &naga::GlobalVariable) -> Result<wgp
     match var.space {
         naga::AddressSpace::Uniform => return buffer(wgpu::BufferBindingType::Uniform),
         naga::AddressSpace::Storage { access } => {
-            return buffer(wgpu::BufferBindingType::Storage { read_only: !access.contains(naga::StorageAccess::STORE) });
+            return buffer(wgpu::BufferBindingType::Storage {
+                read_only: !access.contains(naga::StorageAccess::STORE),
+            });
         }
         _ => {}
     }
@@ -127,9 +130,11 @@ fn binding_type(module: &naga::Module, var: &naga::GlobalVariable) -> Result<wgp
                     view_dimension,
                     multisampled: multi,
                 },
-                naga::ImageClass::Depth { multi } => {
-                    wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Depth, view_dimension, multisampled: multi }
-                }
+                naga::ImageClass::Depth { multi } => wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Depth,
+                    view_dimension,
+                    multisampled: multi,
+                },
                 naga::ImageClass::Storage { format, access } => wgpu::BindingType::StorageTexture {
                     access: if access.contains(naga::StorageAccess::ATOMIC) {
                         wgpu::StorageTextureAccess::Atomic

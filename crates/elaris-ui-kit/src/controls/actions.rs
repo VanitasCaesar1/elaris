@@ -8,7 +8,9 @@ use crate::{Acts, ControlSize, Kit, RollingText, State};
 /// or 28. For a `Button`, `Small` is `ControlSize::Regular`, `Normal` is `ControlSize::Large`
 /// and `Large` sits between `Large` (28) and `ExtraLarge` (36). For an `IconButton` the names
 /// match: `Small`, `Regular` and `Large`.
-#[deprecated(note = "use `control_size(ControlSize::..)`: for a Button, Small → Regular, Normal → Large, Large → Large or ExtraLarge; for an IconButton, Small → Small, Normal → Regular, Large → Large")]
+#[deprecated(
+    note = "use `control_size(ControlSize::..)`: for a Button, Small → Regular, Normal → Large, Large → Large or ExtraLarge; for an IconButton, Small → Small, Normal → Regular, Large → Large"
+)]
 #[allow(deprecated)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ButtonSize {
@@ -81,7 +83,9 @@ impl ButtonSkin {
             ButtonVariant::Neutral => neutral(c.text_base),
             ButtonVariant::Danger => neutral(c.danger.fg),
             ButtonVariant::Warning => neutral(c.warning.fg),
-            ButtonVariant::Outline => ButtonSkin { ring: Some((1.0, c.border_muted)), ..ghost(c.text_base, c.text_base) },
+            ButtonVariant::Outline => {
+                ButtonSkin { ring: Some((1.0, c.border_muted)), ..ghost(c.text_base, c.text_base) }
+            }
             ButtonVariant::Contrast => ButtonSkin {
                 fill: c.bg_contrast,
                 sheen: Some([k.light_on(0.2, c.bg_contrast), k.light(0.0)]),
@@ -130,7 +134,8 @@ impl ButtonSkin {
             2.0,
             state == State::Focus && interactive,
         );
-        let mut e = k.elevate(k.surface_state(e, state, self.fill, self.hover, self.pressed, interactive), &self.shadows);
+        let mut e =
+            k.elevate(k.surface_state(e, state, self.fill, self.hover, self.pressed, interactive), &self.shadows);
         if let Some([top, bottom]) = self.sheen {
             e = e.gradient(top, bottom);
         }
@@ -380,7 +385,9 @@ impl Button {
         // The label says what the icon and text inside show: they stay out of the tree.
         if let Some(i) = self.icon {
             let mut ic = icon(i, icon_size).key("icon").color(icon_c).a11y_hidden();
-            if matches!(self.look, Label::Rolling(_)) { ic = ic.width_leads(); }
+            if matches!(self.look, Label::Rolling(_)) {
+                ic = ic.width_leads();
+            }
             e = e.child(ic);
         }
         e = match self.look {
@@ -389,13 +396,22 @@ impl Button {
                 if self.show_shortcut
                     && let Some(sc) = self.shortcut.as_deref().map(format_shortcut).filter(|s| !s.is_empty())
                 {
-                    e = e.child(text(sc).key("shortcut").font(font).color(ink.alpha(ink.a * 0.6)).dir(elaris_ui::Direction::Ltr).a11y_hidden());
+                    e = e.child(
+                        text(sc)
+                            .key("shortcut")
+                            .font(font)
+                            .color(ink.alpha(ink.a * 0.6))
+                            .dir(elaris_ui::Direction::Ltr)
+                            .a11y_hidden(),
+                    );
                 }
                 e
             }
             // The button's edges spring on the label's own curve, so the padding holds while
             // the label grows or shrinks.
-            Label::Rolling(key) => e.motion(RollingText::SPRING).width_leads()
+            Label::Rolling(key) => e
+                .motion(RollingText::SPRING)
+                .width_leads()
                 .child(RollingText::new(key, self.label).font(font).color(ink).build(k).a11y_hidden()),
             Label::Custom(f) => e.child(f(font, ink).a11y_hidden()),
         };
@@ -529,7 +545,9 @@ impl IconButton {
         if self.state == State::Pressed && self.variant == IconButtonVariant::GhostMuted {
             s.icon = k.c.icon_base;
         }
-        if (self.expanded == Some(true) || self.pressed == Some(true)) && matches!(self.variant, IconButtonVariant::Ghost | IconButtonVariant::GhostMuted) {
+        if (self.expanded == Some(true) || self.pressed == Some(true))
+            && matches!(self.variant, IconButtonVariant::Ghost | IconButtonVariant::GhostMuted)
+        {
             s.fill = s.pressed;
             s.icon = if self.variant == IconButtonVariant::GhostMuted { k.c.icon_base } else { s.icon };
         }

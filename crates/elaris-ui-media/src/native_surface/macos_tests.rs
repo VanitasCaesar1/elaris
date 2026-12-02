@@ -7,11 +7,9 @@ fn set_matrix(buffer: &PixelBuffer, value: Option<&CFString>) {
     // is an immutable static `CFString` constant.
     unsafe {
         match value {
-            Some(v) => buffer.0.set_attachment(
-                kCVImageBufferYCbCrMatrixKey,
-                v.as_ref(),
-                CVAttachmentMode::ShouldPropagate,
-            ),
+            Some(v) => {
+                buffer.0.set_attachment(kCVImageBufferYCbCrMatrixKey, v.as_ref(), CVAttachmentMode::ShouldPropagate)
+            }
             None => buffer.0.remove_attachment(kCVImageBufferYCbCrMatrixKey),
         }
     }

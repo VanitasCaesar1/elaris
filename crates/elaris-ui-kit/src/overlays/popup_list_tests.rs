@@ -11,9 +11,15 @@ struct Counting {
 }
 
 impl PopupRows for Counting {
-    fn len(&self) -> usize { self.items.len() }
-    fn id(&self, i: usize) -> &str { &self.items[i].id }
-    fn disabled(&self, i: usize) -> bool { self.items[i].disabled }
+    fn len(&self) -> usize {
+        self.items.len()
+    }
+    fn id(&self, i: usize) -> &str {
+        &self.items[i].id
+    }
+    fn disabled(&self, i: usize) -> bool {
+        self.items[i].disabled
+    }
     fn item(&self, i: usize) -> Cow<'_, PopupItem> {
         self.built.set(self.built.get() + 1);
         Cow::Borrowed(&self.items[i])
@@ -36,7 +42,9 @@ fn view(s: &App, _: &mut Cx<App>) -> El {
 
 fn settle(rt: &mut Runtime<App>) {
     for _ in 0..60 {
-        if !rt.frame(1.0 / 60.0) && rt.wake_deadline().is_none() { break; }
+        if !rt.frame(1.0 / 60.0) && rt.wake_deadline().is_none() {
+            break;
+        }
     }
 }
 
@@ -46,7 +54,8 @@ fn options(rt: &Runtime<App>) -> Vec<elaris_ui::ElementInfo> {
 
 #[test]
 fn a_500_item_list_builds_only_the_rows_it_mounts() {
-    let mut rt = Runtime::new(App { built: Rc::new(Cell::new(0)), active: None }, view, (400.0, 600.0), Env::new(true, 1.0));
+    let mut rt =
+        Runtime::new(App { built: Rc::new(Cell::new(0)), active: None }, view, (400.0, 600.0), Env::new(true, 1.0));
     settle(&mut rt);
     let row_h = Kit::neutral(true).popup_row_metrics().height;
     // The 240 point viewport and two viewports' overscan below it.
@@ -64,13 +73,20 @@ fn a_500_item_list_builds_only_the_rows_it_mounts() {
 
 #[test]
 fn moving_the_active_row_far_down_reveals_it_without_building_the_rest() {
-    let mut rt = Runtime::new(App { built: Rc::new(Cell::new(0)), active: Some(0) }, view, (400.0, 600.0), Env::new(true, 1.0));
+    let mut rt =
+        Runtime::new(App { built: Rc::new(Cell::new(0)), active: Some(0) }, view, (400.0, 600.0), Env::new(true, 1.0));
     settle(&mut rt);
     rt.state.built.set(0);
     rt.update(|s, _| s.active = Some(400));
     settle(&mut rt);
-    let row = options(&rt).into_iter().find(|e| e.key.as_deref() == Some("big-option-400")).expect("the active row is built");
+    let row =
+        options(&rt).into_iter().find(|e| e.key.as_deref() == Some("big-option-400")).expect("the active row is built");
     let list = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("viewport")).expect("viewport").rect;
-    assert!(row.rect[1] >= list[1] - 0.5 && row.rect[1] + row.rect[3] <= list[1] + list[3] + 0.5, "{:?} in {:?}", row.rect, list);
+    assert!(
+        row.rect[1] >= list[1] - 0.5 && row.rect[1] + row.rect[3] <= list[1] + list[3] + 0.5,
+        "{:?} in {:?}",
+        row.rect,
+        list
+    );
     assert!(rt.state.built.get() < 250, "built {}", rt.state.built.get());
 }

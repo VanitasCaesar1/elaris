@@ -9,7 +9,12 @@ unsafe extern "C" {
     static _dispatch_main_q: u8;
     fn dispatch_time(when: u64, delta: i64) -> u64;
     fn dispatch_async_f(queue: *const u8, context: *mut std::ffi::c_void, work: extern "C" fn(*mut std::ffi::c_void));
-    fn dispatch_after_f(when: u64, queue: *const u8, context: *mut std::ffi::c_void, work: extern "C" fn(*mut std::ffi::c_void));
+    fn dispatch_after_f(
+        when: u64,
+        queue: *const u8,
+        context: *mut std::ffi::c_void,
+        work: extern "C" fn(*mut std::ffi::c_void),
+    );
 }
 
 type Job = Box<dyn FnOnce() + Send>;

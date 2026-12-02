@@ -39,12 +39,7 @@ pub(super) enum LayerChannel<S> {
     /// The decoder owns a live layer (`surface`). `ask` is the window's current request
     /// (`None` while teardown awaits `follow_layer`), and `shown` is the `(size, generation)`
     /// of the last picture presented on this layer.
-    Active {
-        ask: Option<(u32, u32)>,
-        surface: S,
-        shown: Option<((u32, u32), u32)>,
-        last_presented: Option<(f64, u32)>,
-    },
+    Active { ask: Option<(u32, u32)>, surface: S, shown: Option<((u32, u32), u32)>, last_presented: Option<(f64, u32)> },
     /// This clip cannot use a layer (rotated, software pictures, or a D3D11 layer/blit/present
     /// error). Surface and shown state cannot coexist with refusal; `last_presented` is kept
     /// until `Flush` so `unlayer` still sees the last picture shown before refusal.
@@ -205,9 +200,7 @@ impl<S: Copy> LayerChannel<S> {
     /// Status visible to the window after an `Ask`.
     pub(super) fn status(self, running: bool, generation: u32) -> LayerQuery<S> {
         match self {
-            Self::Off { .. } | Self::Requested { .. } => {
-                LayerQuery { surface: None, showing: false, refused: false }
-            }
+            Self::Off { .. } | Self::Requested { .. } => LayerQuery { surface: None, showing: false, refused: false },
             Self::Active { ask, surface, shown, .. } => LayerQuery {
                 surface: Some(surface),
                 showing: running && ask.is_some_and(|size| shown == Some((size, generation))),
@@ -333,8 +326,12 @@ impl EosPhase {
 pub(super) enum StreamTrack {
     #[default]
     Absent,
-    Open { index: u32 },
-    Ended { index: u32 },
+    Open {
+        index: u32,
+    },
+    Ended {
+        index: u32,
+    },
 }
 
 impl StreamTrack {
@@ -486,11 +483,7 @@ pub(super) enum AudioSkip {
 
 impl AudioSkip {
     pub(super) fn for_seek(target: f64, exact: bool, has_video: bool) -> Self {
-        if exact || !has_video {
-            Self::Before(target)
-        } else {
-            Self::AwaitKeyframe
-        }
+        if exact || !has_video { Self::Before(target) } else { Self::AwaitKeyframe }
     }
 
     /// Latches the cutoff to the first kept video picture's unwrapped PTS after a keyframe seek.
@@ -543,7 +536,13 @@ pub(super) fn next_read(sound: bool, picture: bool, landed: bool, burst: u32) ->
 /// drops future sound) and the screen's video position (so an undrawn muted clip whose picture
 /// queue froze stops advancing and stays ready for resume or parking). `front` is the first
 /// queued picture (one frame ahead of screen off the layer; the presented picture on it).
-pub(super) fn muted_audio_target(clock_pos: Option<f64>, front: Option<f64>, frame: f64, layered: bool, has_video: bool) -> Option<f64> {
+pub(super) fn muted_audio_target(
+    clock_pos: Option<f64>,
+    front: Option<f64>,
+    frame: f64,
+    layered: bool,
+    has_video: bool,
+) -> Option<f64> {
     let video_pos = front.map(|pts| if layered { pts } else { (pts - frame).max(0.0) });
     let pos = match (clock_pos, video_pos) {
         (Some(c), Some(v)) => Some(c.min(v)),

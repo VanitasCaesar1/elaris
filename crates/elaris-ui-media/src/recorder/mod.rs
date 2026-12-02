@@ -12,9 +12,9 @@
 
 mod control;
 mod fake;
-mod meter;
 #[cfg(target_os = "macos")]
 mod macos;
+mod meter;
 #[cfg(target_os = "macos")]
 use macos as backend;
 #[cfg(not(target_os = "macos"))]
@@ -135,7 +135,11 @@ pub struct Recorder {
 impl std::fmt::Debug for Recorder {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let c = lock(&self.shared.ctl);
-        f.debug_struct("Recorder").field("path", &self.shared.path).field("state", &c.status()).field("elapsed", &c.elapsed).finish_non_exhaustive()
+        f.debug_struct("Recorder")
+            .field("path", &self.shared.path)
+            .field("state", &c.status())
+            .field("elapsed", &c.elapsed)
+            .finish_non_exhaustive()
     }
 }
 
@@ -191,14 +195,18 @@ static HEADLESS_HOOKS: std::sync::OnceLock<HeadlessHooks> = std::sync::OnceLock:
 /// so bound level meters move and an unplugged fake microphone interrupts on time.
 #[doc(hidden)]
 pub fn headless_frame(_clock: f64) {
-    if let Some((follow, _)) = HEADLESS_HOOKS.get() { follow(); }
+    if let Some((follow, _)) = HEADLESS_HOOKS.get() {
+        follow();
+    }
 }
 
 /// A new runtime on this thread starts its clock at 0: fake recordings keep their elapsed
 /// time and go on from there.
 #[doc(hidden)]
 pub fn headless_reset() {
-    if let Some((_, reset)) = HEADLESS_HOOKS.get() { reset(); }
+    if let Some((_, reset)) = HEADLESS_HOOKS.get() {
+        reset();
+    }
 }
 
 fn follow_headless() {
@@ -301,7 +309,11 @@ impl Recorder {
     /// macOS shows its prompt with the app's `NSMicrophoneUsageDescription`; a bundled app
     /// without one gets `Denied` rather than the crash macOS would cause.
     pub fn request_permission(callback: impl FnOnce(MicPermission) + Send + 'static) {
-        if devices() { backend::request_permission(Box::new(callback)) } else { callback(FakeMicrophone::request_installed()) }
+        if devices() {
+            backend::request_permission(Box::new(callback))
+        } else {
+            callback(FakeMicrophone::request_installed())
+        }
     }
 
     /// Starts recording, from `Idle`, `Stopped`, `Interrupted` or `Failed` (an interrupted
@@ -446,13 +458,18 @@ impl Shared {
                                 Some(mic) => unlocked.push(Unlocked::OpenFake { attempt, mic, path: c.path.clone() }),
                                 None => {
                                     let opts = lock(&self.opts).clone();
-                                    events.push(Event::DeviceOpened { attempt, opened: backend::start(self, attempt, &c.path, &opts) });
+                                    events.push(Event::DeviceOpened {
+                                        attempt,
+                                        opened: backend::start(self, attempt, &c.path, &opts),
+                                    });
                                 }
                             },
                             Effect::FollowHeadless => self.follow_headless(),
                             Effect::PauseDevice => c.device().into_iter().for_each(backend::pause),
                             Effect::ResumeDevice => c.device().into_iter().for_each(backend::resume),
-                            Effect::StopDevice { attempt, session } => unlocked.push(Unlocked::StopDevice { attempt, session }),
+                            Effect::StopDevice { attempt, session } => {
+                                unlocked.push(Unlocked::StopDevice { attempt, session })
+                            }
                             Effect::CancelDevice(session) => unlocked.push(Unlocked::CancelDevice(session)),
                             Effect::RemoveFile(path) => unlocked.push(Unlocked::RemoveFile(path)),
                             Effect::Reply(result) => reply = Some(result),
@@ -477,7 +494,9 @@ impl Shared {
                 });
                 Some(Event::FakeOpened { attempt, opened })
             }
-            Unlocked::StopDevice { attempt, session } => Some(Event::Stopped { attempt, result: backend::stop(session) }),
+            Unlocked::StopDevice { attempt, session } => {
+                Some(Event::Stopped { attempt, result: backend::stop(session) })
+            }
             Unlocked::CancelDevice(session) => {
                 backend::cancel(session);
                 None

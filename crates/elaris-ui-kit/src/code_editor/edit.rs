@@ -25,7 +25,13 @@ impl IndentStyle {
     /// Column width of one indentation stop (clamped to at least 1).
     pub const fn width(self) -> usize {
         match self {
-            Self::Spaces(n) => if n == 0 { 1 } else { n },
+            Self::Spaces(n) => {
+                if n == 0 {
+                    1
+                } else {
+                    n
+                }
+            }
             Self::Tabs => 4,
         }
     }
@@ -211,10 +217,8 @@ pub fn auto_indent_enter(edit: &mut TextEdit, style: IndentStyle) {
     let after_first = edit.text[b..after_line_end].trim_start_matches([' ', '\t']).chars().next();
 
     let unit = style.unit();
-    let splits_pair = matches!(
-        (before_last, after_first),
-        (Some('{'), Some('}')) | (Some('['), Some(']')) | (Some('('), Some(')'))
-    );
+    let splits_pair =
+        matches!((before_last, after_first), (Some('{'), Some('}')) | (Some('['), Some(']')) | (Some('('), Some(')')));
     let opens_block = matches!(before_last, Some('{' | '(' | '[' | ':'));
 
     if splits_pair {

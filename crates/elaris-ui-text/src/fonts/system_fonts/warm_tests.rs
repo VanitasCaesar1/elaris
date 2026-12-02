@@ -60,7 +60,10 @@ fn warm_slot_prewarm_is_nonblocking_and_coalesces_with_caller() {
     SLOT.prewarm("rune-font-prewarm", || true, init);
     // Repeated prewarm while in-flight must return immediately without spawning a second init.
     SLOT.prewarm("rune-font-prewarm", || true, init);
-    assert!(elaris_ui_core::time::now().duration_since(start) < Duration::from_secs(1), "prewarm must not block the calling thread");
+    assert!(
+        elaris_ui_core::time::now().duration_since(start) < Duration::from_secs(1),
+        "prewarm must not block the calling thread"
+    );
 
     // Wait until the background worker has entered init.
     let worker_name = enter_rx.recv_timeout(Duration::from_secs(2)).expect("worker entered init");
@@ -133,9 +136,7 @@ fn warm_slot_prewarm_handles_collection_across_threads() {
 
     SLOT.prewarm("rune-font-prewarm-collection", || true, build);
 
-    let has_inter = std::thread::spawn(|| SLOT.with(build, |col| col.family_id("Inter").is_some()))
-        .join()
-        .unwrap();
+    let has_inter = std::thread::spawn(|| SLOT.with(build, |col| col.family_id("Inter").is_some())).join().unwrap();
     assert!(has_inter, "shared collection prewarmed on one thread must serve other threads");
     assert_eq!(INITS.load(Ordering::SeqCst), 1);
 }
@@ -215,14 +216,8 @@ fn canonical_script_cache_key_groups_zh_variants_and_preserves_distinct_cjk_loca
     assert_ne!(ja, ko, "Japanese and Korean Han must stay distinct");
     assert_ne!(zh_cn, none, "explicit zh-CN and untagged Han must stay distinct");
 
-    assert_eq!(
-        canonical_script_cache_key(*b"Hira", Some("ja")),
-        canonical_script_cache_key(*b"Hira", None),
-    );
-    assert_eq!(
-        canonical_script_cache_key(*b"Hang", Some("ko")),
-        canonical_script_cache_key(*b"Hang", None),
-    );
+    assert_eq!(canonical_script_cache_key(*b"Hira", Some("ja")), canonical_script_cache_key(*b"Hira", None),);
+    assert_eq!(canonical_script_cache_key(*b"Hang", Some("ko")), canonical_script_cache_key(*b"Hang", None),);
 }
 
 #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
@@ -239,10 +234,10 @@ fn fontconfig_zh_hits_prewarmed_cjk_synchronously_without_async_dispatch() {
     if !super::super::system_fonts_enabled() {
         return;
     }
-    use std::sync::Arc;
-    use parley::fontique::Language;
-    use elaris_ui_core::tok::TextStyle;
     use crate::TextSystem;
+    use elaris_ui_core::tok::TextStyle;
+    use parley::fontique::Language;
+    use std::sync::Arc;
 
     // Warm the zh-CN script cache and blob cache as preload_common_fallbacks does.
     let files = super::super::fontconfig::fallback_family_files(&['\u{6F22}'], Some("zh-CN"));

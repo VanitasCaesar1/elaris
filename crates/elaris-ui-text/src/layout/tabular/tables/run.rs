@@ -1,7 +1,7 @@
 //! Reachable per-position glyph state and glyph matchers for tabular run verification.
 
-use skrifa::raw::tables::layout::{ClassDef, CoverageTable};
 use skrifa::raw::FontRef;
+use skrifa::raw::tables::layout::{ClassDef, CoverageTable};
 use skrifa::{GlyphId, GlyphId16, MetadataProvider};
 
 /// Per-position reachable glyph sets inside one shaped run.
@@ -68,13 +68,7 @@ impl RunState {
             }
             obs_fixed.push((pos, u32_to_gid16(gid)?));
         }
-        Some(RunState {
-            digit_slot,
-            pos_glyphs,
-            cur_digit,
-            observed_digits: obs_digits,
-            observed_fixed: obs_fixed,
-        })
+        Some(RunState { digit_slot, pos_glyphs, cur_digit, observed_digits: obs_digits, observed_fixed: obs_fixed })
     }
 
     pub(super) fn len(&self) -> usize {
@@ -172,4 +166,3 @@ fn push_unique(v: &mut Vec<GlyphId16>, g: GlyphId16) {
         v.push(g);
     }
 }
-

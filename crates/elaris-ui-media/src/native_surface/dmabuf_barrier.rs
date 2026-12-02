@@ -23,11 +23,7 @@ impl ExternalQueueFamily {
     /// Picks `Foreign` when `VK_EXT_queue_family_foreign` is enabled on the device, otherwise
     /// `ExternalFallback`.
     pub(crate) fn from_extension_support(has_queue_family_foreign: bool) -> Self {
-        if has_queue_family_foreign {
-            Self::Foreign
-        } else {
-            Self::ExternalFallback
-        }
+        if has_queue_family_foreign { Self::Foreign } else { Self::ExternalFallback }
     }
 
     /// Raw Vulkan queue-family sentinel (`VK_QUEUE_FAMILY_FOREIGN_EXT` or
@@ -101,11 +97,7 @@ pub(crate) struct BarrierSpec {
 impl BarrierSpec {
     /// Computes the Vulkan barrier parameters for acquiring or releasing imported dmabufs on
     /// `queue_family_index`.
-    pub(crate) fn plan(
-        phase: TransferPhase,
-        external: ExternalQueueFamily,
-        queue_family_index: u32,
-    ) -> Self {
+    pub(crate) fn plan(phase: TransferPhase, external: ExternalQueueFamily, queue_family_index: u32) -> Self {
         let external_raw = external.raw();
         match (phase, external) {
             (TransferPhase::Acquire, ExternalQueueFamily::Foreign) => Self {

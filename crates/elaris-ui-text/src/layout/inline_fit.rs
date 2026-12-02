@@ -18,13 +18,27 @@ use elaris_ui_core::tok::TextStyle;
 
 /// Line heights (points) for the runs of the smaller spaces padding `layout`'s monospace spans
 /// whose box would stand out of the strut of proportional `style` text, by byte range.
-pub(super) fn mono_fits(layout: &Layout<Ink>, text: &str, spans: &[Span], style: TextStyle, scale: f32, strut: (f32, f32)) -> Vec<(Range<usize>, f32)> {
+pub(super) fn mono_fits(
+    layout: &Layout<Ink>,
+    text: &str,
+    spans: &[Span],
+    style: TextStyle,
+    scale: f32,
+    strut: (f32, f32),
+) -> Vec<(Range<usize>, f32)> {
     if !spans.iter().any(|s| s.mono) || style.size <= 0.0 || scale <= 0.0 {
         return Vec::new();
     }
     // The smaller spaces that stand for the code's padding: they make room and show nothing.
-    let room = |s: &Span| !s.mono && s.size.is_some_and(|z| z < style.size) && text.get(s.start as usize..s.end as usize).is_some_and(|t| !t.is_empty() && t.chars().all(char::is_whitespace));
-    let rooms = super::span_map::SpanMap::new(spans.iter().filter(|s| room(s)).map(|s| (s.start as usize..s.end as usize, ())));
+    let room = |s: &Span| {
+        !s.mono
+            && s.size.is_some_and(|z| z < style.size)
+            && text
+                .get(s.start as usize..s.end as usize)
+                .is_some_and(|t| !t.is_empty() && t.chars().all(char::is_whitespace))
+    };
+    let rooms =
+        super::span_map::SpanMap::new(spans.iter().filter(|s| room(s)).map(|s| (s.start as usize..s.end as usize, ())));
     if rooms.is_empty() {
         return Vec::new();
     }

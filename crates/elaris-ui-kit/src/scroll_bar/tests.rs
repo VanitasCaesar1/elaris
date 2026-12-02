@@ -19,17 +19,15 @@ fn the_thumb_is_as_long_as_the_share_shown_and_travels_the_track() {
 
 pub(super) fn view(rows: &usize, _: &mut elaris_ui::Cx<usize>) -> El {
     let k = Kit::neutral(true);
-    col()
-        .size(200.0, 100.0)
-        .child(
-            col()
-                .key("scroll")
-                .w_full()
-                .h(100.0)
-                .scroll(elaris_ui::ScrollSpec { stick_bottom: false })
-                .child(col().children((0..*rows).map(|i| el().key(format!("row{i}")).w_full().h(20.0))))
-                .scroll_bar(&k),
-        )
+    col().size(200.0, 100.0).child(
+        col()
+            .key("scroll")
+            .w_full()
+            .h(100.0)
+            .scroll(elaris_ui::ScrollSpec { stick_bottom: false })
+            .child(col().children((0..*rows).map(|i| el().key(format!("row{i}")).w_full().h(20.0))))
+            .scroll_bar(&k),
+    )
 }
 
 pub(super) fn info<S>(rt: &elaris_ui::Runtime<S>, key: &str) -> elaris_ui::ElementInfo {
@@ -59,12 +57,11 @@ fn a_wrapped_viewport_lays_out_as_the_bare_one_in_a_grow_column_without_min_h() 
             .scroll(elaris_ui::ScrollSpec { stick_bottom: false })
             .child(col().children((0..2000).map(|i| el().key(format!("row{i}")).w_full().h(20.0))));
         col().size(200.0, 100.0).child(
-            col()
-                .key("pane")
-                .w_full()
-                .grow(1.0)
-                .child(el().key("header").w_full().h(20.0))
-                .child(if *wrapped { viewport.scroll_bar(&k) } else { viewport }),
+            col().key("pane").w_full().grow(1.0).child(el().key("header").w_full().h(20.0)).child(if *wrapped {
+                viewport.scroll_bar(&k)
+            } else {
+                viewport
+            }),
         )
     }
     let rects = |wrapped: bool| {
@@ -153,7 +150,11 @@ fn a_track_press_pages_toward_itself_while_held_and_jump_modifier_jumps() {
         rt.pointer_up(195.0, 95.0);
         jump_mod(&mut rt, false);
         frames(&mut rt, 30);
-        assert_eq!((HOVER_RUNS.get(), elaris_ui::commit_generation()), (runs, generation), "paging never runs the view");
+        assert_eq!(
+            (HOVER_RUNS.get(), elaris_ui::commit_generation()),
+            (runs, generation),
+            "paging never runs the view"
+        );
         assert!(rt.live_only_warnings().is_empty(), "{:#?}", rt.live_only_warnings());
         top(&rt)
     };
@@ -308,14 +309,9 @@ fn hidden_overlay_bar_passes_presses_through_to_right_edge_content() {
             .w(200.0)
             .h(100.0)
             .scroll(elaris_ui::ScrollSpec { stick_bottom: false })
-            .child(
-                col().children((0..10).map(|i| {
-                    el().key(format!("row{i}"))
-                        .w_full()
-                        .h(24.0)
-                        .on_press(|c: &mut usize| *c += 1)
-                })),
-            )
+            .child(col().children(
+                (0..10).map(|i| el().key(format!("row{i}")).w_full().h(24.0).on_press(|c: &mut usize| *c += 1)),
+            ))
             .scroll_bar(&k)
     }
     let mut rt = elaris_ui::Runtime::new(0usize, pressable, (200.0, 100.0), elaris_ui::Env::new(true, 1.0));
@@ -371,10 +367,7 @@ fn two_panes_with_the_same_viewport_key_have_independent_scroll_bars_and_drag_ta
     };
     let scrolled_in = |rt: &elaris_ui::Runtime<()>, prefix: &str| {
         let es = rt.elements();
-        let vp = es
-            .iter()
-            .position(|e| e.key.as_deref() == Some("viewport") && e.path.starts_with(prefix))
-            .unwrap();
+        let vp = es.iter().position(|e| e.key.as_deref() == Some("viewport") && e.path.starts_with(prefix)).unwrap();
         es.iter().find(|c| c.parent == Some(vp)).unwrap().scrolled[1]
     };
 
@@ -480,10 +473,7 @@ fn two_panes_with_the_same_key_and_scroll_bar_hover_reveal_only_their_own_bar() 
 fn escaped_viewport_keys_and_moved_memo_scroll_bars_target_their_own_viewport() {
     fn scrolled_in<S>(rt: &elaris_ui::Runtime<S>, prefix: &str, key: &str) -> f32 {
         let es = rt.elements();
-        let vp = es
-            .iter()
-            .position(|e| e.key.as_deref() == Some(key) && e.path.starts_with(prefix))
-            .unwrap();
+        let vp = es.iter().position(|e| e.key.as_deref() == Some(key) && e.path.starts_with(prefix)).unwrap();
         es.iter().find(|c| c.parent == Some(vp)).unwrap().scrolled[1]
     }
     fn thumb_in<S>(rt: &elaris_ui::Runtime<S>, prefix: &str) -> [f32; 4] {
@@ -597,9 +587,7 @@ fn track_inset_adjusts_thumb_travel_endpoints_without_changing_thumb_width() {
     assert_eq!(rect(&rt, "thumb")[3], 0.0);
 
     // Preserves webkit_parts strip width and thumb border while overriding only track inset.
-    let parts = ScrollBarStyle::native(Color::WHITE, Color::WHITE)
-        .webkit_parts(10.0, 2.0, 4.0)
-        .track_inset(8.0);
+    let parts = ScrollBarStyle::native(Color::WHITE, Color::WHITE).webkit_parts(10.0, 2.0, 4.0).track_inset(8.0);
     assert_eq!(parts.strip(), 10.0);
     assert_eq!((parts.width, parts.hover_width, parts.track.border, parts.track.inset), (6.0, 6.0, 2.0, 8.0));
 }

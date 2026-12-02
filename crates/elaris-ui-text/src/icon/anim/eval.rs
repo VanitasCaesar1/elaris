@@ -2,15 +2,15 @@
 
 use zeno::{Cap, Fill, Join, Point, Transform};
 
+use super::super::area;
+use super::super::convex;
+use super::super::dash::{self, DashArray, MAX_DASH_VAL, StrokeDashSpec};
+use super::super::{then, union};
 use super::AnimState;
 use super::parse::{
     AttrKind, BaseGeom, CalcMode, CompiledAnim, KeyVal, MAX_COORD, MAX_LAYERS, MAX_SCALE, MAX_SKEW_DEG,
     MAX_STROKE_WIDTH, Op, PaintProps, Track, TrackValues, TransformKind, rotate_transform,
 };
-use super::super::area;
-use super::super::convex;
-use super::super::dash::{self, DashArray, MAX_DASH_VAL, StrokeDashSpec};
-use super::super::{then, union};
 
 /// User-space composed transform safety bound (enforced inside `parse_transform_bounded` and
 /// `resolve_transform` before multiplying by device scale `size / view`).
@@ -58,11 +58,7 @@ impl LayerPool {
     /// Active rasterization target: the top opacity layer when `depth > 0`, otherwise `acc`.
     #[inline]
     pub(super) fn target<'a>(&'a mut self, acc: &'a mut [u8]) -> &'a mut [u8] {
-        if self.depth == 0 {
-            acc
-        } else {
-            &mut self.slots[self.depth - 1].0
-        }
+        if self.depth == 0 { acc } else { &mut self.slots[self.depth - 1].0 }
     }
 
     /// Pops the top active layer and composites it into its parent (or `acc`) via `union`,
@@ -285,7 +281,20 @@ impl CompiledAnim {
         overrides: &mut Vec<NodeOverrides>,
         scope_stack: &mut Vec<RenderScope>,
     ) -> AnimState {
-        self.render_into_at(px, size, origin, stroke_scale, sample_t, runtime_t, false, acc, buf, layers, overrides, scope_stack)
+        self.render_into_at(
+            px,
+            size,
+            origin,
+            stroke_scale,
+            sample_t,
+            runtime_t,
+            false,
+            acc,
+            buf,
+            layers,
+            overrides,
+            scope_stack,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -366,7 +375,16 @@ impl CompiledAnim {
                         layers.pop_into(acc);
                     }
                 }
-                Op::DrawShape { node_id, geom, transform, opacity, display_none, paint, path_length, non_scaling_stroke } => {
+                Op::DrawShape {
+                    node_id,
+                    geom,
+                    transform,
+                    opacity,
+                    display_none,
+                    paint,
+                    path_length,
+                    non_scaling_stroke,
+                } => {
                     let up_ctm = scope_stack.last().map_or(root_ctm, |sc| sc.ctm);
                     let up_paints = scope_stack.last().is_none_or(|sc| sc.paints);
                     if !up_paints || *display_none {
@@ -386,7 +404,19 @@ impl CompiledAnim {
                     let resolved = up_paint.inherit(*paint, ov);
                     let effective_scale = if *non_scaling_stroke { 1.0 } else { stroke_scale };
                     let into = layers.target(acc);
-                    draw_compiled_shape(geom, *path_length, ov, ctm, origin, px, whole, resolved, effective_scale, buf, into);
+                    draw_compiled_shape(
+                        geom,
+                        *path_length,
+                        ov,
+                        ctm,
+                        origin,
+                        px,
+                        whole,
+                        resolved,
+                        effective_scale,
+                        buf,
+                        into,
+                    );
                 }
             }
         }
@@ -444,12 +474,10 @@ impl ResolvedPaint {
         let stroke_width = ov
             .resolve(AttrKind::StrokeWidth, props.stroke_width.unwrap_or(self.stroke_width))
             .clamp(0.0, MAX_STROKE_WIDTH);
-        let fill_opacity = ov
-            .resolve(AttrKind::FillOpacity, props.fill_opacity.unwrap_or(self.fill_opacity))
-            .clamp(0.0, 1.0);
-        let stroke_opacity = ov
-            .resolve(AttrKind::StrokeOpacity, props.stroke_opacity.unwrap_or(self.stroke_opacity))
-            .clamp(0.0, 1.0);
+        let fill_opacity =
+            ov.resolve(AttrKind::FillOpacity, props.fill_opacity.unwrap_or(self.fill_opacity)).clamp(0.0, 1.0);
+        let stroke_opacity =
+            ov.resolve(AttrKind::StrokeOpacity, props.stroke_opacity.unwrap_or(self.stroke_opacity)).clamp(0.0, 1.0);
         let stroke_dasharray = ov.resolve_dash(props.stroke_dasharray.unwrap_or(self.stroke_dasharray));
         let stroke_dashoffset = ov
             .resolve(AttrKind::StrokeDashoffset, props.stroke_dashoffset.unwrap_or(self.stroke_dashoffset))
@@ -564,7 +592,17 @@ fn draw_compiled_shape(
                 path_length,
             });
             let pen = area::Pen { width, cap: p.cap, join: p.join, miter_limit: p.miter_limit, dash };
-            super::super::paint_shape(&shape, ctm, origin, px, Some(&pen), Fill::NonZero, whole * p.stroke_opacity, buf, into);
+            super::super::paint_shape(
+                &shape,
+                ctm,
+                origin,
+                px,
+                Some(&pen),
+                Fill::NonZero,
+                whole * p.stroke_opacity,
+                buf,
+                into,
+            );
         }
     }
 }
@@ -611,7 +649,9 @@ impl Track {
     fn lerp_seg(&self, seg: usize, frac: f32) -> SampledVal {
         match &self.values {
             TrackValues::Scalar(v) => SampledVal::Scalar(lerp_key_val(v[seg], v[seg + 1], frac)),
-            TrackValues::Dash(v) => SampledVal::Dash(dash::lerp_dash_array(v[seg], v[seg + 1], frac, self.additive_sum)),
+            TrackValues::Dash(v) => {
+                SampledVal::Dash(dash::lerp_dash_array(v[seg], v[seg + 1], frac, self.additive_sum))
+            }
         }
     }
 
@@ -691,7 +731,14 @@ impl Track {
         self.lerp_seg(seg, frac)
     }
 
-    fn eval_u_with_state(&self, u: f32, cycle_start: f64, dur: f64, sample_t: f64, runtime_t: f64) -> (SampledVal, AnimState) {
+    fn eval_u_with_state(
+        &self,
+        u: f32,
+        cycle_start: f64,
+        dur: f64,
+        sample_t: f64,
+        runtime_t: f64,
+    ) -> (SampledVal, AnimState) {
         let n = self.values.len();
         if n <= 1 {
             return (self.val_at(0), AnimState::Finished);
@@ -813,7 +860,11 @@ fn cubic_bezier(x1: f32, y1: f32, x2: f32, y2: f32, x: f32) -> f32 {
         if (v - x).abs() < 1e-6 {
             break;
         }
-        if v < x { lo = s; } else { hi = s; }
+        if v < x {
+            lo = s;
+        } else {
+            hi = s;
+        }
         s = 0.5 * (lo + hi);
     }
     sample(y1, y2, s)

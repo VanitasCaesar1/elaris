@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
-use parley::{Layout, PositionedLayoutItem};
 use elaris_ui_core::color::Color;
 use elaris_ui_core::tok::{Family, TextStyle};
+use parley::{Layout, PositionedLayoutItem};
 
 use super::*;
 use crate::layout::cursor::{cursor_from_point, cursor_geometry, range_boxes};
@@ -50,14 +50,7 @@ fn layout_glyph_records(layout: &Layout<Ink>) -> Vec<(u64, u32, u32, u32, u32, u
             let font = gr.run().font();
             let mut rel = gr.offset();
             for g in gr.glyphs() {
-                out.push((
-                    font.data.id(),
-                    font.index,
-                    g.id,
-                    rel.to_bits(),
-                    g.x.to_bits(),
-                    g.y.to_bits(),
-                ));
+                out.push((font.data.id(), font.index, g.id, rel.to_bits(), g.x.to_bits(), g.y.to_bits()));
                 rel += g.advance;
             }
         }
@@ -111,14 +104,22 @@ fn assert_bit_identical(
     // 1. Layout and line box metrics.
     assert_eq!(fast_layout.len(), ref_layout.len(), "{ctx}: line count for {value:?}");
     assert_eq!(fast_layout.is_rtl(), ref_layout.is_rtl(), "{ctx}: is_rtl for {value:?}");
-    assert_eq!(fast_layout.full_width().to_bits(), ref_layout.full_width().to_bits(), "{ctx}: full_width for {value:?}");
+    assert_eq!(
+        fast_layout.full_width().to_bits(),
+        ref_layout.full_width().to_bits(),
+        "{ctx}: full_width for {value:?}"
+    );
     assert_eq!(fast_layout.width().to_bits(), ref_layout.width().to_bits(), "{ctx}: width for {value:?}");
     assert_eq!(fast_layout.height().to_bits(), ref_layout.height().to_bits(), "{ctx}: height for {value:?}");
     for li in 0..ref_layout.len() {
         let fa = fast_layout.get(li).unwrap();
         let fb = ref_layout.get(li).unwrap();
         assert_eq!(fa.text_range(), fb.text_range(), "{ctx}: line {li} range for {value:?}");
-        assert_eq!(line_metrics_bits(fa.metrics()), line_metrics_bits(fb.metrics()), "{ctx}: line {li} metrics for {value:?}");
+        assert_eq!(
+            line_metrics_bits(fa.metrics()),
+            line_metrics_bits(fb.metrics()),
+            "{ctx}: line {li} metrics for {value:?}"
+        );
     }
 
     // 2. Direct glyph ID and pen-position parity.
@@ -192,8 +193,10 @@ fn assert_bit_identical(
     let bounds: Vec<usize> = value.char_indices().map(|(i, _)| i).chain([value.len()]).collect();
     for (ai, &a) in bounds.iter().enumerate() {
         for &b in bounds.iter().skip(ai + 1) {
-            let rf: Vec<_> = range_boxes(&fast_layout, a, b, true).into_iter().map(|(bb, li)| (bbox_bits(bb), li)).collect();
-            let rr: Vec<_> = range_boxes(&ref_layout, a, b, true).into_iter().map(|(bb, li)| (bbox_bits(bb), li)).collect();
+            let rf: Vec<_> =
+                range_boxes(&fast_layout, a, b, true).into_iter().map(|(bb, li)| (bbox_bits(bb), li)).collect();
+            let rr: Vec<_> =
+                range_boxes(&ref_layout, a, b, true).into_iter().map(|(bb, li)| (bbox_bits(bb), li)).collect();
             assert_eq!(rf, rr, "{ctx}: selection range_boxes({a}..{b}) mismatch for {value:?}");
         }
     }
@@ -227,16 +230,7 @@ fn differential_sweep_inter_tnum_all_digits_positions_and_formats() {
         TextStyle::new(14.0, 400.0).features("'tnum' 1").tracking(0.5),
     ];
     let scales = [1.0f32, 1.25, 2.0];
-    let masks = [
-        "0",
-        "00",
-        "000.00 bar",
-        "-000.00 bar",
-        "+0,000.00 ms",
-        "$0,000.00",
-        "00:00:00",
-        "(000.0%)",
-    ];
+    let masks = ["0", "00", "000.00 bar", "-000.00 bar", "+0,000.00 ms", "$0,000.00", "00:00:00", "(000.0%)"];
 
     for style in styles {
         for scale in scales {
@@ -248,7 +242,8 @@ fn differential_sweep_inter_tnum_all_digits_positions_and_formats() {
                 assert_bit_identical(&mut text, &second, style, scale, Some(true), "inter second");
 
                 // Sweep all 10 digits in EVERY digit position, asserting 0 shapes on the fast path.
-                let digit_pos: Vec<usize> = mask.bytes().enumerate().filter(|(_, b)| b.is_ascii_digit()).map(|(i, _)| i).collect();
+                let digit_pos: Vec<usize> =
+                    mask.bytes().enumerate().filter(|(_, b)| b.is_ascii_digit()).map(|(i, _)| i).collect();
                 for &pos in &digit_pos {
                     for d in b'0'..=b'9' {
                         let mut buf = mask.as_bytes().to_vec();
@@ -493,35 +488,59 @@ fn build_single_ligature_gsub(seq: &[u16], target: u16) -> Vec<u8> {
     let mut b = Vec::new();
     let push_u16 = |b: &mut Vec<u8>, v: u16| b.extend_from_slice(&v.to_be_bytes());
     // Header (10 bytes): version 1.0, scriptList=10, featureList=30, lookupList=44
-    push_u16(&mut b, 1); push_u16(&mut b, 0);
-    push_u16(&mut b, 10); push_u16(&mut b, 30); push_u16(&mut b, 44);
+    push_u16(&mut b, 1);
+    push_u16(&mut b, 0);
+    push_u16(&mut b, 10);
+    push_u16(&mut b, 30);
+    push_u16(&mut b, 44);
     // ScriptList at 10 (20 bytes): 1 script 'DFLT' -> offset 8 (abs 18)
     push_u16(&mut b, 1);
-    b.extend_from_slice(b"DFLT"); push_u16(&mut b, 8);
+    b.extend_from_slice(b"DFLT");
+    push_u16(&mut b, 8);
     // Script at 18 (4 bytes): defaultLangSys=4 (abs 22), langSysCount=0
-    push_u16(&mut b, 4); push_u16(&mut b, 0);
+    push_u16(&mut b, 4);
+    push_u16(&mut b, 0);
     // LangSys at 22 (8 bytes): lookupOrder=0, reqFeature=0xffff, featureCount=1, idx=0
-    push_u16(&mut b, 0); push_u16(&mut b, 0xffff); push_u16(&mut b, 1); push_u16(&mut b, 0);
+    push_u16(&mut b, 0);
+    push_u16(&mut b, 0xffff);
+    push_u16(&mut b, 1);
+    push_u16(&mut b, 0);
     assert_eq!(b.len(), 30);
     // FeatureList at 30 (14 bytes): 1 feature 'liga' -> offset 8 (abs 38)
     push_u16(&mut b, 1);
-    b.extend_from_slice(b"liga"); push_u16(&mut b, 8);
+    b.extend_from_slice(b"liga");
+    push_u16(&mut b, 8);
     // Feature at 38 (6 bytes): params=0, lookupCount=1, lookupIdx=0
-    push_u16(&mut b, 0); push_u16(&mut b, 1); push_u16(&mut b, 0);
+    push_u16(&mut b, 0);
+    push_u16(&mut b, 1);
+    push_u16(&mut b, 0);
     assert_eq!(b.len(), 44);
     // LookupList at 44: 1 lookup -> offset 4 (abs 48)
-    push_u16(&mut b, 1); push_u16(&mut b, 4);
+    push_u16(&mut b, 1);
+    push_u16(&mut b, 4);
     // Lookup at 48: type=4 (Ligature), flag=0, subtableCount=1, subtableOff=8 (abs 56)
-    push_u16(&mut b, 4); push_u16(&mut b, 0); push_u16(&mut b, 1); push_u16(&mut b, 8);
+    push_u16(&mut b, 4);
+    push_u16(&mut b, 0);
+    push_u16(&mut b, 1);
+    push_u16(&mut b, 8);
     // LigatureSubstFormat1 at 56: format=1, covOff=8 (abs 64), ligSetCount=1, ligSetOff=14 (abs 70)
-    push_u16(&mut b, 1); push_u16(&mut b, 8); push_u16(&mut b, 1); push_u16(&mut b, 14);
+    push_u16(&mut b, 1);
+    push_u16(&mut b, 8);
+    push_u16(&mut b, 1);
+    push_u16(&mut b, 14);
     // CoverageFormat1 at 64 (6 bytes): format=1, count=1, glyph=seq[0]
-    push_u16(&mut b, 1); push_u16(&mut b, 1); push_u16(&mut b, seq[0]);
+    push_u16(&mut b, 1);
+    push_u16(&mut b, 1);
+    push_u16(&mut b, seq[0]);
     // LigatureSet at 70 (4 bytes): count=1, ligOff=4 (abs 74)
-    push_u16(&mut b, 1); push_u16(&mut b, 4);
+    push_u16(&mut b, 1);
+    push_u16(&mut b, 4);
     // Ligature at 74: ligGlyph=target, compCount=seq.len(), components=seq[1..]
-    push_u16(&mut b, target); push_u16(&mut b, seq.len() as u16);
-    for &c in &seq[1..] { push_u16(&mut b, c); }
+    push_u16(&mut b, target);
+    push_u16(&mut b, seq.len() as u16);
+    for &c in &seq[1..] {
+        push_u16(&mut b, c);
+    }
     b
 }
 
@@ -530,12 +549,20 @@ fn build_single_pair_kern(left: u16, right: u16, value: i16) -> Vec<u8> {
     let mut b = Vec::new();
     let push_u16 = |b: &mut Vec<u8>, v: u16| b.extend_from_slice(&v.to_be_bytes());
     // kern header: version=0, nTables=1
-    push_u16(&mut b, 0); push_u16(&mut b, 1);
+    push_u16(&mut b, 0);
+    push_u16(&mut b, 1);
     // subtable header: version=0, length=20, coverage=1 (horizontal format 0)
-    push_u16(&mut b, 0); push_u16(&mut b, 20); push_u16(&mut b, 1);
+    push_u16(&mut b, 0);
+    push_u16(&mut b, 20);
+    push_u16(&mut b, 1);
     // format 0: nPairs=1, searchRange=6, entrySelector=0, rangeShift=0
-    push_u16(&mut b, 1); push_u16(&mut b, 6); push_u16(&mut b, 0); push_u16(&mut b, 0);
-    push_u16(&mut b, left); push_u16(&mut b, right); b.extend_from_slice(&value.to_be_bytes());
+    push_u16(&mut b, 1);
+    push_u16(&mut b, 6);
+    push_u16(&mut b, 0);
+    push_u16(&mut b, 0);
+    push_u16(&mut b, left);
+    push_u16(&mut b, right);
+    b.extend_from_slice(&value.to_be_bytes());
     b
 }
 
@@ -667,9 +694,7 @@ fn tabular_perf_bench() {
     const N: usize = 500;
     const TICKS: usize = 61;
     const PAIRS: usize = 9;
-    let values: Vec<Vec<String>> = (0..TICKS)
-        .map(|k| (0..N).map(|i| reading(i, k as u64)).collect())
-        .collect();
+    let values: Vec<Vec<String>> = (0..TICKS).map(|k| (0..N).map(|i| reading(i, k as u64)).collect()).collect();
 
     for (label, style) in [
         ("Inter 12pt 'tnum' 1", TextStyle::new(12.0, 400.0).features("'tnum' 1")),
@@ -681,28 +706,52 @@ fn tabular_perf_bench() {
             if pair % 2 == 0 {
                 let (bc, bs, bt) = run_before(&values, style, 2.0);
                 let (ac, as_, at) = run_after(&values, style, 2.0);
-                bc_last = bc; ac_last = ac;
-                bs_v.push(bs); bt_v.push(bt); as_v.push(as_); at_v.push(at);
+                bc_last = bc;
+                ac_last = ac;
+                bs_v.push(bs);
+                bt_v.push(bt);
+                as_v.push(as_);
+                at_v.push(at);
             } else {
                 let (ac, as_, at) = run_after(&values, style, 2.0);
                 let (bc, bs, bt) = run_before(&values, style, 2.0);
-                bc_last = bc; ac_last = ac;
-                bs_v.push(bs); bt_v.push(bt); as_v.push(as_); at_v.push(at);
+                bc_last = bc;
+                ac_last = ac;
+                bs_v.push(bs);
+                bt_v.push(bt);
+                as_v.push(as_);
+                at_v.push(at);
             }
         }
-        let minmax = |v: &[f64]| (
-            v.iter().copied().fold(f64::INFINITY, f64::min),
-            v.iter().copied().fold(f64::NEG_INFINITY, f64::max),
-        );
+        let minmax = |v: &[f64]| {
+            (v.iter().copied().fold(f64::INFINITY, f64::min), v.iter().copied().fold(f64::NEG_INFINITY, f64::max))
+        };
         let (bsm, asm) = (median(bs_v.clone()), median(as_v.clone()));
         let (btm, atm) = (median(bt_v.clone()), median(at_v.clone()));
         println!("=== {label} (N={N}, {} ticks, {PAIRS} paired alternating runs, scale=2.0) ===", TICKS - 1);
         println!("  shaped/tick: before={} after={}", bc_last / (TICKS as u32 - 1), ac_last / (TICKS as u32 - 1));
-        println!("  shape-only ns/val: before median={bsm:.1} (min/max={:.1}..{:.1}) after median={asm:.1} (min/max={:.1}..{:.1}) ({:.1}x)",
-            minmax(&bs_v).0, minmax(&bs_v).1, minmax(&as_v).0, minmax(&as_v).1, bsm / asm);
-        println!("  shape+emit ns/val: before median={btm:.1} (min/max={:.1}..{:.1}) after median={atm:.1} (min/max={:.1}..{:.1}) ({:.1}x)",
-            minmax(&bt_v).0, minmax(&bt_v).1, minmax(&at_v).0, minmax(&at_v).1, btm / atm);
-        println!("  500-cell tick ms:  before shape={:.3} total={:.3} | after shape={:.3} total={:.3}",
-            bsm * 500.0 / 1e6, btm * 500.0 / 1e6, asm * 500.0 / 1e6, atm * 500.0 / 1e6);
+        println!(
+            "  shape-only ns/val: before median={bsm:.1} (min/max={:.1}..{:.1}) after median={asm:.1} (min/max={:.1}..{:.1}) ({:.1}x)",
+            minmax(&bs_v).0,
+            minmax(&bs_v).1,
+            minmax(&as_v).0,
+            minmax(&as_v).1,
+            bsm / asm
+        );
+        println!(
+            "  shape+emit ns/val: before median={btm:.1} (min/max={:.1}..{:.1}) after median={atm:.1} (min/max={:.1}..{:.1}) ({:.1}x)",
+            minmax(&bt_v).0,
+            minmax(&bt_v).1,
+            minmax(&at_v).0,
+            minmax(&at_v).1,
+            btm / atm
+        );
+        println!(
+            "  500-cell tick ms:  before shape={:.3} total={:.3} | after shape={:.3} total={:.3}",
+            bsm * 500.0 / 1e6,
+            btm * 500.0 / 1e6,
+            asm * 500.0 / 1e6,
+            atm * 500.0 / 1e6
+        );
     }
 }

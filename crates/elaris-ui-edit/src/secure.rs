@@ -50,9 +50,14 @@ impl TextEdit {
 
     /// Password editing: masked display, no undo, copy, cut or IME. All model buffers are
     /// wiped on drop; secure replacements also wipe the previous allocation before freeing it.
-    pub fn secure(mut self) -> Self { self.set_secure(true); self }
+    pub fn secure(mut self) -> Self {
+        self.set_secure(true);
+        self
+    }
 
-    pub fn is_secure(&self) -> bool { self.secure }
+    pub fn is_secure(&self) -> bool {
+        self.secure
+    }
 
     pub fn set_secure(&mut self, secure: bool) {
         self.secure = secure;
@@ -81,11 +86,18 @@ impl TextEdit {
     /// and zeroized buffers.
     /// Rune-owned source buffers are wiped; third-party shaping scratch used while revealed
     /// is released after shaping but is not guaranteed zeroized.
-    pub fn revealed(mut self, revealed: bool) -> Self { self.set_revealed(revealed); self }
+    pub fn revealed(mut self, revealed: bool) -> Self {
+        self.set_revealed(revealed);
+        self
+    }
 
-    pub fn is_revealed(&self) -> bool { self.revealed }
+    pub fn is_revealed(&self) -> bool {
+        self.revealed
+    }
 
-    pub fn set_revealed(&mut self, revealed: bool) { self.revealed = revealed; }
+    pub fn set_revealed(&mut self, revealed: bool) {
+        self.revealed = revealed;
+    }
 
     #[doc(hidden)]
     pub fn is_single_line(&self) -> bool {
@@ -121,7 +133,9 @@ impl TextEdit {
     /// the field paints the same dots (no placeholder) through the exit with no plaintext.
     #[doc(hidden)]
     pub fn conceal(&mut self) {
-        if !self.secure { return; }
+        if !self.secure {
+            return;
+        }
         self.revealed = false;
         let mask = self.masked_display();
         self.replace_text(mask);
@@ -134,7 +148,13 @@ impl TextEdit {
     #[doc(hidden)]
     pub fn display_index(&self, byte: usize) -> usize {
         match self.masking() {
-            Masking::Hidden { multiline: true } => if self.text.is_empty() { 0 } else { MULTILINE_SECURE_MASK.len() },
+            Masking::Hidden { multiline: true } => {
+                if self.text.is_empty() {
+                    0
+                } else {
+                    MULTILINE_SECURE_MASK.len()
+                }
+            }
             Masking::Hidden { multiline: false } => {
                 self.text[..Self::clamp_char_boundary(&self.text, byte)].chars().count() * '•'.len_utf8()
             }

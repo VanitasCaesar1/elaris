@@ -285,7 +285,9 @@ impl SurfaceImporter {
         {
             entry.direct = true;
             #[cfg(all(target_arch = "wasm32", feature = "web-video"))]
-            { entry.exported = true; }
+            {
+                entry.exported = true;
+            }
             entry.last_direct_gen = current_gen;
             let imported = entry.imported.clone();
             self.record_pending(&imported);
@@ -351,13 +353,16 @@ impl SurfaceImporter {
             Ok(imported) => {
                 let imported = Arc::new(imported);
                 let (direct, last_direct_gen) = prev.unwrap_or((false, 0));
-                self.cache.insert(key, CachedImport {
-                    imported: imported.clone(),
-                    direct,
-                    #[cfg(all(target_arch = "wasm32", feature = "web-video"))]
-                    exported: false,
-                    last_direct_gen,
-                });
+                self.cache.insert(
+                    key,
+                    CachedImport {
+                        imported: imported.clone(),
+                        direct,
+                        #[cfg(all(target_arch = "wasm32", feature = "web-video"))]
+                        exported: false,
+                        last_direct_gen,
+                    },
+                );
                 surface.set_error(None);
                 Ok(imported)
             }
@@ -388,9 +393,8 @@ impl SurfaceImporter {
         let mut signal_errors = Vec::new();
         #[cfg(target_os = "windows")]
         if let Some(shared) = &mut self.windows {
-            let is_live = |key| {
-                self.cache.get(&key).is_some_and(|v| matches!(v.imported.frame.source, Source::Shared(_)))
-            };
+            let is_live =
+                |key| self.cache.get(&key).is_some_and(|v| matches!(v.imported.frame.source, Source::Shared(_)));
             match queue {
                 Some(queue) => {
                     let (needs_wake, errors) = shared.finish_batch(Some(queue), is_live);
@@ -474,9 +478,7 @@ impl SurfaceImporter {
         }
         self.last_prune_gen = current_gen;
         let before = self.cache.len();
-        self.cache.retain(|_, entry| {
-            !entry.direct || entry.last_direct_gen.saturating_add(1) >= current_gen
-        });
+        self.cache.retain(|_, entry| !entry.direct || entry.last_direct_gen.saturating_add(1) >= current_gen);
         if self.cache.len() < before {
             let _ = self.finish_prepare(None, completion);
         }
@@ -489,9 +491,7 @@ impl SurfaceImporter {
             return;
         }
         self.last_prune_gen = current_gen;
-        self.cache.retain(|_, entry| {
-            !entry.direct || entry.last_direct_gen.saturating_add(1) >= current_gen
-        });
+        self.cache.retain(|_, entry| !entry.direct || entry.last_direct_gen.saturating_add(1) >= current_gen);
     }
 
     pub(super) fn flush_macos(&self) {
@@ -523,9 +523,8 @@ impl SurfaceImporter {
             return;
         }
         let mut slot = self.completion.lock().unwrap_or_else(|e| e.into_inner());
-        let worker = slot.get_or_insert_with(|| {
-            CompletionWorker::spawn(self.device.clone(), Arc::new(Parked::default()))
-        });
+        let worker =
+            slot.get_or_insert_with(|| CompletionWorker::spawn(self.device.clone(), Arc::new(Parked::default())));
         worker.wake();
     }
 
@@ -536,7 +535,11 @@ impl SurfaceImporter {
         frame: Arc<Frame>,
         batch: bool,
     ) -> Result<Imported, String> {
-        #[cfg(not(any(target_os = "windows", target_os = "linux", all(target_arch = "wasm32", feature = "web-video"))))]
+        #[cfg(not(any(
+            target_os = "windows",
+            target_os = "linux",
+            all(target_arch = "wasm32", feature = "web-video")
+        )))]
         let _ = surface;
         #[cfg(not(any(target_os = "windows", target_os = "linux")))]
         let _ = batch;
@@ -623,9 +626,8 @@ impl SurfaceImporter {
                 if self.macos.is_none() {
                     self.macos = Some(macos::Importer::new(device)?);
                 }
-                let textures = objc2::rc::autoreleasepool(|_| {
-                    self.macos.as_ref().unwrap().import(b, frame.format, frame.size)
-                })?;
+                let textures =
+                    objc2::rc::autoreleasepool(|_| self.macos.as_ref().unwrap().import(b, frame.format, frame.size))?;
                 (textures, false, None)
             }
             #[cfg(target_os = "windows")]

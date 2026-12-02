@@ -72,10 +72,7 @@ fn preferred_from_follows_posix_precedence_and_skips_c_posix() {
             _ => None,
         }
     };
-    assert_eq!(
-        linux::preferred_from(vars),
-        vec!["de-AT", "fr-FR", "es-MX", "en-US"]
-    );
+    assert_eq!(linux::preferred_from(vars), vec!["de-AT", "fr-FR", "es-MX", "en-US"]);
 
     let only_c = |k: &str| -> Option<String> {
         match k {
@@ -318,10 +315,7 @@ fn discover_in_follows_symlinks_like_distro_hunspell_dirs() {
 fn manifest_gates_spellbook_behind_hunspell_feature() {
     let spell_manifest = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"))
         .expect("read crates/elaris-ui-spell/Cargo.toml");
-    assert!(
-        spell_manifest.contains("default = [\"hunspell\"]"),
-        "elaris-ui-spell must enable hunspell by default"
-    );
+    assert!(spell_manifest.contains("default = [\"hunspell\"]"), "elaris-ui-spell must enable hunspell by default");
     assert!(
         spell_manifest.contains("\"dep:spellbook\"") && spell_manifest.contains("\"dep:unicode-segmentation\""),
         "elaris-ui-spell hunspell feature must gate optional spellbook and unicode-segmentation"

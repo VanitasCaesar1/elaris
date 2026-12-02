@@ -91,13 +91,7 @@ impl Binding {
     }
 }
 
-fn handle_drag(
-    b: Binding,
-    live: &Cell<f32>,
-    d: &mut Drag,
-    tx: &mut Tx,
-    mut emit: impl FnMut(f32, bool, &mut Tx),
-) {
+fn handle_drag(b: Binding, live: &Cell<f32>, d: &mut Drag, tx: &mut Tx, mut emit: impl FnMut(f32, bool, &mut Tx)) {
     let rtl = d.direction() == Direction::Rtl;
     let logical = |x: f32| if rtl { d.w - x } else { x };
     let w = d.w.max(b.knob);
@@ -109,11 +103,7 @@ fn handle_drag(
     let grab_offset = |pre_value: f32| {
         let knob_center = b.knob * 0.5 + b.frac(pre_value) * travel;
         let start_lx = logical(d.start_x);
-        if (start_lx - knob_center).abs() <= b.knob * 0.5 + 2.0 {
-            start_lx - knob_center
-        } else {
-            0.0
-        }
+        if (start_lx - knob_center).abs() <= b.knob * 0.5 + 2.0 { start_lx - knob_center } else { 0.0 }
     };
     match d.phase {
         Phase::Down => {

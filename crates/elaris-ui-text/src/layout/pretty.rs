@@ -60,7 +60,14 @@ struct Candidate {
 /// does, for [`super::line_break::break_lines_capped`]: `((paragraph, line in it), room)` in
 /// device px. Empty when every greedy line stands. `layout` is broken greedily at `max_width`
 /// (device px) and unindented; `font_size` is its style's, in points.
-pub(super) fn caps(layout: &Layout<Ink>, text: &str, no_wrap_ranges: &[(usize, usize)], font_size: f32, scale: f32, max_width: f32) -> Vec<((usize, usize), f32)> {
+pub(super) fn caps(
+    layout: &Layout<Ink>,
+    text: &str,
+    no_wrap_ranges: &[(usize, usize)],
+    font_size: f32,
+    scale: f32,
+    max_width: f32,
+) -> Vec<((usize, usize), f32)> {
     let lines: Vec<Line<'_, Ink>> = layout.lines().collect();
     // Inline boxes (a pill's chip, a link's icon) take room in a line: each one's byte, by id.
     let boxes: HashMap<u64, usize> = if layout.inline_boxes().next().is_none() {
@@ -95,7 +102,15 @@ fn trimmed(text: &str, range: Range<usize>) -> Range<usize> {
 }
 
 /// The line breaks one paragraph's lines take instead, as (line in the paragraph, room).
-fn paragraph(lines: &[Line<'_, Ink>], boxes: &HashMap<u64, usize>, text: &str, no_wrap_ranges: &[(usize, usize)], font_size: f32, scale: f32, max_width: f32) -> Option<Vec<(usize, f32)>> {
+fn paragraph(
+    lines: &[Line<'_, Ink>],
+    boxes: &HashMap<u64, usize>,
+    text: &str,
+    no_wrap_ranges: &[(usize, usize)],
+    font_size: f32,
+    scale: f32,
+    max_width: f32,
+) -> Option<Vec<(usize, f32)>> {
     let n = lines.len();
     // A line that holds no text (only an inline box) reports an empty range at `usize::MAX`:
     // nothing here can slice such a line, so keep the greedy breaks.
@@ -148,7 +163,12 @@ fn paragraph(lines: &[Line<'_, Ink>], boxes: &HashMap<u64, usize>, text: &str, n
                 PositionedLayoutItem::GlyphRun(g) => {
                     for c in g.run().clusters() {
                         let advance = c.advance();
-                        clusters.push((c.text_range().start, x, advance, c.is_space_or_nbsp() || c.is_hard_line_break()));
+                        clusters.push((
+                            c.text_range().start,
+                            x,
+                            advance,
+                            c.is_space_or_nbsp() || c.is_hard_line_break(),
+                        ));
                         x += advance;
                     }
                 }

@@ -17,16 +17,24 @@ pub enum Gesture {
 }
 
 impl Gesture {
-    pub fn panning(&self) -> bool { matches!(self, Gesture::Pressed { moved: true, .. }) }
+    pub fn panning(&self) -> bool {
+        matches!(self, Gesture::Pressed { moved: true, .. })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event {
-    Down { view: View },
+    Down {
+        view: View,
+    },
     /// The pointer's travel since the press, in points.
-    Moved { travel: [f32; 2] },
+    Moved {
+        travel: [f32; 2],
+    },
     /// The press ended; `clicks` is which click of a run it was.
-    Up { clicks: u32 },
+    Up {
+        clicks: u32,
+    },
     Cancel,
 }
 
@@ -46,7 +54,9 @@ pub fn step(state: &mut Gesture, event: Event) -> Effects<Effect> {
         }
         (Gesture::Pressed { travel, moved, before }, Event::Moved { travel: to }) => {
             let delta = [to[0] - travel[0], to[1] - travel[1]];
-            if delta == [0.0, 0.0] || (!moved && to[0].hypot(to[1]) < DRAG_THRESHOLD) { return Effects::none(); }
+            if delta == [0.0, 0.0] || (!moved && to[0].hypot(to[1]) < DRAG_THRESHOLD) {
+                return Effects::none();
+            }
             *state = Gesture::Pressed { travel: to, moved: true, before };
             Effects::one(Effect::Pan(delta))
         }

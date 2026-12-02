@@ -179,7 +179,12 @@ fn warnings_name_where_the_memory_is() {
     let events = w.observe(now(), &s);
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].kind, Kind::Footprint);
-    assert!(events[0].line.contains("heap 100 MB live") && events[0].line.ends_with("; video.frames 300 MB; unaccounted 1.6 GB"), "{}", events[0].line);
+    assert!(
+        events[0].line.contains("heap 100 MB live")
+            && events[0].line.ends_with("; video.frames 300 MB; unaccounted 1.6 GB"),
+        "{}",
+        events[0].line
+    );
 }
 
 #[test]
@@ -218,7 +223,9 @@ fn reports_once_per_period() {
     let mut w = Watcher::new(Config { report: Some(Duration::from_secs(30)), ..Config::release("t") });
     let t0 = now();
     let reported: Vec<u64> = (0..=9u64)
-        .filter(|i| w.observe(t0 + Duration::from_secs(i * 10), &at(50 << 20, 1.0)).iter().any(|e| e.kind == Kind::Report))
+        .filter(|i| {
+            w.observe(t0 + Duration::from_secs(i * 10), &at(50 << 20, 1.0)).iter().any(|e| e.kind == Kind::Report)
+        })
         .collect();
     assert_eq!(reported, [0, 3, 6, 9]);
 }
@@ -239,7 +246,11 @@ fn late_samples_still_fill_the_window() {
 #[test]
 fn an_exited_thread_counts_only_its_last_stretch() {
     let thread = |id, name: &str, cpu_s| Thread { id, name: name.into(), cpu_s };
-    let old = Snapshot { cpu_s: 101.0, threads: vec![thread(1, "main", 1.0), thread(2, "worker", 100.0)], ..Default::default() };
+    let old = Snapshot {
+        cpu_s: 101.0,
+        threads: vec![thread(1, "main", 1.0), thread(2, "worker", 100.0)],
+        ..Default::default()
+    };
     // The worker ran 6 more seconds and exited; main ran 54.
     let new = Snapshot { cpu_s: 161.0, threads: vec![thread(1, "main", 55.0)], ..Default::default() };
     assert_eq!(busiest(&old, &new, 60.0), "main 90%, exited threads 10%");

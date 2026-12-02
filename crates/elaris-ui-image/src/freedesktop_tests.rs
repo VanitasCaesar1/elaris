@@ -1,5 +1,9 @@
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, atomic::{AtomicU64, Ordering}, mpsc};
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+    mpsc,
+};
 
 use crate::{ImageCache, ImageError, freedesktop, themed_icon_rgba};
 
@@ -15,7 +19,9 @@ impl TempDir {
         std::fs::create_dir_all(&dir).unwrap();
         Self(dir)
     }
-    fn path(&self) -> &Path { &self.0 }
+    fn path(&self) -> &Path {
+        &self.0
+    }
     fn write(&self, rel: &str, bytes: &[u8]) -> PathBuf {
         let p = self.0.join(rel);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -25,14 +31,14 @@ impl TempDir {
 }
 
 impl Drop for TempDir {
-    fn drop(&mut self) { std::fs::remove_dir_all(&self.0).ok(); }
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).ok();
+    }
 }
 
 fn solid_png(w: u32, h: u32, rgba: [u8; 4]) -> Vec<u8> {
     let mut out = std::io::Cursor::new(Vec::new());
-    image::RgbaImage::from_pixel(w, h, image::Rgba(rgba))
-        .write_to(&mut out, image::ImageFormat::Png)
-        .unwrap();
+    image::RgbaImage::from_pixel(w, h, image::Rgba(rgba)).write_to(&mut out, image::ImageFormat::Png).unwrap();
     out.into_inner()
 }
 
@@ -169,8 +175,8 @@ fn inherits_walks_breadth_first_defers_hicolor_and_survives_cycles() {
     let pixmap_dirs = freedesktop::pixmap_dirs_from(&[share]);
     let cache = freedesktop::ThemeCache::new(16, 1024 * 1024);
 
-    let chain_names: Vec<String> = freedesktop::theme_chain("Child", &icon_dirs, &cache)
-        .into_iter().map(|(n, _)| n).collect();
+    let chain_names: Vec<String> =
+        freedesktop::theme_chain("Child", &icon_dirs, &cache).into_iter().map(|(n, _)| n).collect();
     assert_eq!(chain_names, vec!["Child", "ParentA", "ParentB", "GrandA", "hicolor"]);
 
     // Direct parent ParentB must beat grandparent GrandA (breadth-first order).
@@ -217,22 +223,35 @@ fn fallback_names_search_across_contexts_and_prefer_specific_hicolor_over_generi
     let cache = freedesktop::ThemeCache::new(16, 1024 * 1024);
 
     assert_eq!(
-        freedesktop::find_icon_in_dirs(&["missing-mime", "text-x-python", "text-plain"], Some("Active"), 48, 1, &icon_dirs, &pixmap_dirs, &cache),
+        freedesktop::find_icon_in_dirs(
+            &["missing-mime", "text-x-python", "text-plain"],
+            Some("Active"),
+            48,
+            1,
+            &icon_dirs,
+            &pixmap_dirs,
+            &cache
+        ),
         Some(hicolor_python),
         "specific name in hicolor beats generic fallback name in Active",
     );
     assert_eq!(
-        freedesktop::find_icon_in_dirs(&["missing-mime", "text-plain"], Some("Active"), 48, 1, &icon_dirs, &pixmap_dirs, &cache),
+        freedesktop::find_icon_in_dirs(
+            &["missing-mime", "text-plain"],
+            Some("Active"),
+            48,
+            1,
+            &icon_dirs,
+            &pixmap_dirs,
+            &cache
+        ),
         Some(active_plain),
     );
     assert_eq!(
         freedesktop::find_icon_in_dirs(&["custom-app"], Some("Active"), 48, 1, &icon_dirs, &pixmap_dirs, &cache),
         Some(app_icon),
     );
-    assert_eq!(
-        freedesktop::find_icon_in_dirs(&[], Some("Active"), 48, 1, &icon_dirs, &pixmap_dirs, &cache),
-        None,
-    );
+    assert_eq!(freedesktop::find_icon_in_dirs(&[], Some("Active"), 48, 1, &icon_dirs, &pixmap_dirs, &cache), None,);
 }
 
 #[test]
@@ -300,22 +319,34 @@ fn themed_icon_decodes_png_svg_distinguishes_not_found_from_corrupt_and_deduplic
     assert!(themed_icon_rgba(&["fixture-app"], Some("Fixture"), 0, 1).is_err());
     assert!(themed_icon_rgba(&["fixture-app"], Some("Fixture"), 1025, 1).is_err());
     assert!(themed_icon_rgba(&["fixture-app"], Some("Fixture"), 48, 0).is_err());
-    let (w, h, rgba) = freedesktop::themed_icon_rgba_in(&["fixture-app"], Some("Fixture"), 48, 1, std::slice::from_ref(&share), None)
-        .unwrap().expect("fixture-app resolves");
+    let (w, h, rgba) =
+        freedesktop::themed_icon_rgba_in(&["fixture-app"], Some("Fixture"), 48, 1, std::slice::from_ref(&share), None)
+            .unwrap()
+            .expect("fixture-app resolves");
     assert_eq!((w, h), (48, 48));
     assert_eq!(&rgba[..4], &[32, 160, 240, 255]);
     assert_eq!(
-        freedesktop::themed_icon_rgba_in(&["does-not-exist"], Some("Fixture"), 48, 1, std::slice::from_ref(&share), None),
+        freedesktop::themed_icon_rgba_in(
+            &["does-not-exist"],
+            Some("Fixture"),
+            48,
+            1,
+            std::slice::from_ref(&share),
+            None
+        ),
         Ok(None),
     );
     assert!(
-        freedesktop::themed_icon_rgba_in(&["corrupt-app"], Some("Fixture"), 48, 1, std::slice::from_ref(&share), None).is_err(),
+        freedesktop::themed_icon_rgba_in(&["corrupt-app"], Some("Fixture"), 48, 1, std::slice::from_ref(&share), None)
+            .is_err(),
     );
 
     // Off-thread ImageCache::themed_icon_in pipeline.
     let (tx, rx) = mpsc::channel();
     let caller = std::thread::current().id();
-    let cache = ImageCache::new(Arc::new(move || { tx.send(std::thread::current().id()).ok(); }));
+    let cache = ImageCache::new(Arc::new(move || {
+        tx.send(std::thread::current().id()).ok();
+    }));
 
     let ok_img = cache.themed_icon_in(&["fixture-app"], Some("Fixture"), 48.0, 1.0, vec![share.clone()]);
     let same_img = cache.themed_icon_in(&["fixture-app"], Some("Fixture"), 48.0, 1.0, vec![share.clone()]);
@@ -330,7 +361,8 @@ fn themed_icon_decodes_png_svg_distinguishes_not_found_from_corrupt_and_deduplic
 
     #[cfg(feature = "svg")]
     {
-        let svg_img = cache.themed_icon_in(&["missing-first", "text-x-rust"], Some("Fixture"), 48.0, 2.0, vec![share.clone()]);
+        let svg_img =
+            cache.themed_icon_in(&["missing-first", "text-x-rust"], Some("Fixture"), 48.0, 2.0, vec![share.clone()]);
         assert_eq!(svg_img.wait(), Ok([96, 96]), "scalable SVG rasterizes at size_pt * scale");
         assert_eq!(svg_img.intrinsic_size(), Some([24.0, 24.0]));
         assert!(!svg_img.is_not_found());
@@ -338,7 +370,8 @@ fn themed_icon_decodes_png_svg_distinguishes_not_found_from_corrupt_and_deduplic
         assert!(pixels.as_chunks::<4>().0.iter().any(|p| p[3] > 0), "rasterized SVG has visible pixels");
     }
 
-    let missing = cache.themed_icon_in(&["no-such-icon", "also-missing"], Some("Fixture"), 48.0, 1.0, vec![share.clone()]);
+    let missing =
+        cache.themed_icon_in(&["no-such-icon", "also-missing"], Some("Fixture"), 48.0, 1.0, vec![share.clone()]);
     assert!(missing.wait().is_err());
     assert!(missing.is_ready());
     assert!(missing.error().is_some());
@@ -380,7 +413,8 @@ fn theme_cache_bounds_entries_and_bytes_with_lru_eviction_and_reuses_parsed_inde
         let name = format!("theme-{i:02}");
         tmp.write(
             &format!("share/icons/{name}/index.theme"),
-            format!("[Icon Theme]\nName={name}\nDirectories=48x48/apps\n[48x48/apps]\nSize=48\nType=Fixed\n").as_bytes(),
+            format!("[Icon Theme]\nName={name}\nDirectories=48x48/apps\n[48x48/apps]\nSize=48\nType=Fixed\n")
+                .as_bytes(),
         );
         let _ = cache.get_or_load(&name, &icon_dirs);
         if i == 63 {

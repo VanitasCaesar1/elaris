@@ -27,7 +27,9 @@ fn layout_with_boxes(
         span_boxes,
         inline_boxes: &[],
         line_widgets: &[],
-        no_wrap_ranges: &[], span_styles: &[], element_features: &[],
+        no_wrap_ranges: &[],
+        span_styles: &[],
+        element_features: &[],
         text_indent: 0.0,
         style,
         shape_key: None,
@@ -61,11 +63,7 @@ fn span_box_padding_grows_layout_width_and_adjacent_chips_meet_without_overlap()
         SpanBoxRun {
             start: key_e as u32,
             end: val_e as u32,
-            style: SpanBox::new()
-                .bg(VAL_BG)
-                .pad_x(4.0, 6.0)
-                .corners([0.0, 5.0, 5.0, 0.0])
-                .border(RING, 1.0),
+            style: SpanBox::new().bg(VAL_BG).pad_x(4.0, 6.0).corners([0.0, 5.0, 5.0, 0.0]).border(RING, 1.0),
         },
     ];
     let padded = layout_with_boxes(&mut ts, src, &boxes, style, scale, None, TextDir::Auto);
@@ -78,10 +76,7 @@ fn span_box_padding_grows_layout_width_and_adjacent_chips_meet_without_overlap()
     let base_key = shape_key(src, &[], style, scale, false, &[]);
     let pad_key = mix_span_boxes(base_key, &boxes);
     assert_ne!(pad_key, base_key);
-    let recolored = vec![
-        SpanBoxRun { style: boxes[0].style.bg(VAL_BG).corners([2.0; 4]), ..boxes[0] },
-        boxes[1],
-    ];
+    let recolored = vec![SpanBoxRun { style: boxes[0].style.bg(VAL_BG).corners([2.0; 4]), ..boxes[0] }, boxes[1]];
     assert_eq!(mix_span_boxes(base_key, &recolored), pad_key);
 
     let mut out = Vec::new();
@@ -105,11 +100,7 @@ fn span_box_zero_pad_covers_exact_subrange_without_changing_shape_key() {
     let mut ts = TextSystem::default();
     let style = TextStyle::new(14.0, 400.0).lh(20.0);
     let src = "hello world";
-    let boxes = vec![SpanBoxRun {
-        start: 6,
-        end: 11,
-        style: SpanBox::new().bg(KEY_BG).corners([3.0, 1.0, 2.0, 4.0]),
-    }];
+    let boxes = vec![SpanBoxRun { start: 6, end: 11, style: SpanBox::new().bg(KEY_BG).corners([3.0, 1.0, 2.0, 4.0]) }];
     let base_key = shape_key(src, &[], style, 1.0, false, &[]);
     assert_eq!(mix_span_boxes(base_key, &boxes), base_key, "zero-pad SpanBox adds no shaping key salt");
 
@@ -255,7 +246,15 @@ fn overline_sits_above_strike_and_underline_splits_on_wrap_and_follows_font_size
     let m_spans = vec![Span::new(0, 3).size(28.0).color(OVER_C)];
     let m_layout = ts.layout_rich(mixed, &m_spans, style, scale, None);
     let mut m_overs = Vec::new();
-    ts.overline_decorations(&m_layout, &m_spans, &[(0, 3, None), (4, 9, None)], Color::BLACK, scale, origin, &mut m_overs);
+    ts.overline_decorations(
+        &m_layout,
+        &m_spans,
+        &[(0, 3, None), (4, 9, None)],
+        Color::BLACK,
+        scale,
+        origin,
+        &mut m_overs,
+    );
     assert_eq!(m_overs.len(), 2);
     assert_eq!(m_overs[0].color, OVER_C, "None color inherits covering span color");
     assert_eq!(m_overs[1].color, Color::BLACK, "uncovered range inherits default color");

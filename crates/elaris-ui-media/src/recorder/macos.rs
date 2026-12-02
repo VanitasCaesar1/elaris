@@ -8,12 +8,12 @@
 use super::meter::Meter;
 use super::{MicPermission, Options, RecordFormat, Recorder, Shared};
 use crate::lock::lock;
+use elaris_ui_core::machine::Attempt;
 use objc2::rc::{Allocated, Retained, autoreleasepool};
 use objc2::runtime::{AnyClass, AnyObject, Bool};
 use objc2::{class, msg_send};
 use objc2_av_foundation::AVMediaTypeAudio;
 use objc2_foundation::{NSDictionary, NSError, NSString, NSURL};
-use elaris_ui_core::machine::Attempt;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, Weak};
@@ -66,7 +66,8 @@ fn default_input() -> Option<u32> {
     let (mut device, mut size) = (0u32, 4u32);
     // kAudioObjectSystemObject is 1.
     // SAFETY: `address` is valid, qualifier is null with 0 length, and `size` matches the 4-byte `device` out-buffer.
-    let status = unsafe { AudioObjectGetPropertyData(1, &address, 0, std::ptr::null(), &mut size, (&raw mut device).cast()) };
+    let status =
+        unsafe { AudioObjectGetPropertyData(1, &address, 0, std::ptr::null(), &mut size, (&raw mut device).cast()) };
     (status == 0 && device != 0).then_some(device)
 }
 
@@ -112,10 +113,7 @@ pub(super) fn request_permission(callback: Box<dyn FnOnce(MicPermission) + Send>
 
 pub(super) type PermissionCallback = Box<dyn FnOnce(MicPermission) + Send>;
 
-pub(super) fn invoke_permission_callback(
-    callback: &Mutex<Option<PermissionCallback>>,
-    granted: bool,
-) {
+pub(super) fn invoke_permission_callback(callback: &Mutex<Option<PermissionCallback>>, granted: bool) {
     if let Some(callback) = lock(callback).take() {
         let perm = if granted { MicPermission::Granted } else { MicPermission::Denied };
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || callback(perm))).ok();
@@ -137,7 +135,9 @@ pub(super) fn preflight() -> Result<(), String> {
         let value: Option<Retained<AnyObject>> = msg_send![&*bundle, objectForInfoDictionaryKey: &*key];
         match value {
             Some(_) => Ok(()),
-            None => Err("the app's Info.plist has no NSMicrophoneUsageDescription, so macOS won't let it record".into()),
+            None => {
+                Err("the app's Info.plist has no NSMicrophoneUsageDescription, so macOS won't let it record".into())
+            }
         }
     }
 }
@@ -162,7 +162,10 @@ pub(super) fn make_recorder(path: &Path, opts: &Options) -> Result<Retained<AnyO
     let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
     // SAFETY: `AVSampleRateKey` and `AVNumberOfChannelsKey` are immutable static `NSString` constants exported by AVFoundation.
     let mut entries: Vec<(&NSString, Retained<AnyObject>)> = unsafe {
-        vec![(AVSampleRateKey, number_f64(opts.sample_rate as f64)), (AVNumberOfChannelsKey, number_u32(opts.channels as u32))]
+        vec![
+            (AVSampleRateKey, number_f64(opts.sample_rate as f64)),
+            (AVNumberOfChannelsKey, number_u32(opts.channels as u32)),
+        ]
     };
     // SAFETY: `AVFormatIDKey`, `AVEncoderAudioQualityKey`, and `AVLinearPCM*` are immutable static `NSString` constants exported by AVFoundation.
     unsafe {
@@ -186,7 +189,8 @@ pub(super) fn make_recorder(path: &Path, opts: &Options) -> Result<Retained<AnyO
     // SAFETY: `class` is `AVAudioRecorder`, `url` and `settings` are live Foundation objects, and the initializer matches AVFoundation's signature.
     unsafe {
         let recorder: Allocated<AnyObject> = msg_send![class, alloc];
-        let recorder: Result<Retained<AnyObject>, Retained<NSError>> = msg_send![recorder, initWithURL: &*url, settings: &*settings, error: _];
+        let recorder: Result<Retained<AnyObject>, Retained<NSError>> =
+            msg_send![recorder, initWithURL: &*url, settings: &*settings, error: _];
         recorder.map_err(|e| format!("couldn't record to {}: {}", path.display(), e.localizedDescription()))
     }
 }
@@ -317,7 +321,8 @@ fn run(weak: Weak<Shared>, attempt: Attempt, path: PathBuf, opts: Options, comma
             let _: () = msg_send![recorder, stop];
         }
     };
-    let (mut meter, mut last, mut ticks, mut paused, mut recorded) = (Meter::default(), elaris_ui_core::time::now(), 0u32, false, 0f64);
+    let (mut meter, mut last, mut ticks, mut paused, mut recorded) =
+        (Meter::default(), elaris_ui_core::time::now(), 0u32, false, 0f64);
     loop {
         let command = commands.recv_timeout(Recorder::METER_INTERVAL);
         let done = autoreleasepool(|_| match command {
@@ -359,7 +364,11 @@ fn run(weak: Weak<Shared>, attempt: Attempt, path: PathBuf, opts: Options, comma
                 // SAFETY: `recorder` is a live `AVAudioRecorder` with metering enabled; channel 0 exists and selectors match AVFoundation.
                 let (peak, average, recording): (f32, f32, Bool) = unsafe {
                     let _: () = msg_send![recorder, updateMeters];
-                    (msg_send![recorder, peakPowerForChannel: 0usize], msg_send![recorder, averagePowerForChannel: 0usize], msg_send![recorder, isRecording])
+                    (
+                        msg_send![recorder, peakPowerForChannel: 0usize],
+                        msg_send![recorder, averagePowerForChannel: 0usize],
+                        msg_send![recorder, isRecording],
+                    )
                 };
                 recorded = recorded.max(current_time());
                 let now = elaris_ui_core::time::now();

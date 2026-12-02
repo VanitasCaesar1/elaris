@@ -41,7 +41,14 @@ fn indeterminate_draws_dash_and_custom_icon_overrides() {
             .child(Checkbox::new(false).indeterminate(true).label("Indeterminate").build(&k).key("indeterminate"))
             .child(Checkbox::new(true).indeterminate(true).label("Both").build(&k).key("both"))
             .child(Checkbox::new(true).icon(k.glyph.close).label("Custom checked").build(&k).key("custom-checked"))
-            .child(Checkbox::new(false).indeterminate(true).icon(k.glyph.close).label("Custom indeterminate").build(&k).key("custom-indeterminate"))
+            .child(
+                Checkbox::new(false)
+                    .indeterminate(true)
+                    .icon(k.glyph.close)
+                    .label("Custom indeterminate")
+                    .build(&k)
+                    .key("custom-indeterminate"),
+            )
             .child(Checkbox::new(false).label("Unchecked").build(&k).key("unchecked"))
     }
 
@@ -96,7 +103,10 @@ fn kit_checked_colours_hold_at_rest_and_under_the_pointer() {
     let els = rt.elements();
     let part = |root: &str, key: &str| {
         let path = &els.iter().find(|e| e.key.as_deref() == Some(root)).unwrap_or_else(|| panic!("no {root}")).path;
-        els.iter().find(|e| e.key.as_deref() == Some(key) && e.path.starts_with(path)).unwrap_or_else(|| panic!("no {key} in {root}")).clone()
+        els.iter()
+            .find(|e| e.key.as_deref() == Some(key) && e.path.starts_with(path))
+            .unwrap_or_else(|| panic!("no {key} in {root}"))
+            .clone()
     };
     let (k, base) = (kit(), Kit::neutral(true));
 

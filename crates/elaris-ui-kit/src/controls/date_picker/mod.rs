@@ -22,16 +22,12 @@ use std::rc::Rc;
 
 use elaris_ui::{Current, Direction, El, Icon, Key, KeyEvent, LiveRegion, Tx, col, el, icon, row, text};
 
-pub(crate) use self::calendar::{DateConstraints, DisabledDateFn, day_key};
 pub use self::calendar::{CalendarDay, CalendarMonth, MonthGrid};
+pub(crate) use self::calendar::{DateConstraints, DisabledDateFn, day_key};
 pub use self::field::DateField;
 pub use self::field_state::DateFieldState;
-pub use self::state::{
-    DatePickerEffect, DatePickerEvent, DatePickerPhase, DatePickerState, DatePopoverPhase,
-};
-use crate::controls::time_field::bind::{
-    Bind, Erased, OptLensFn, SelectFn, TxFn, erase_opt_lens, state, typed,
-};
+pub use self::state::{DatePickerEffect, DatePickerEvent, DatePickerPhase, DatePickerState, DatePopoverPhase};
+use crate::controls::time_field::bind::{Bind, Erased, OptLensFn, SelectFn, TxFn, erase_opt_lens, state, typed};
 use crate::{DateValue, Kit, State, Weekday, glyphs};
 
 const CELL_W: f32 = 32.0;
@@ -187,10 +183,7 @@ impl DatePicker {
     );
 
     /// Binds this calendar to its [`DatePickerState`] in the application state.
-    pub fn on_edit<S: 'static>(
-        mut self,
-        f: impl for<'a> Fn(&'a mut S) -> &'a mut DatePickerState + 'static,
-    ) -> Self {
+    pub fn on_edit<S: 'static>(mut self, f: impl for<'a> Fn(&'a mut S) -> &'a mut DatePickerState + 'static) -> Self {
         self.lens = Some(erase_opt_lens::<S, DatePickerState>(move |s| Some(f(s))));
         self.bind = Some(typed::<S>());
         self
@@ -222,11 +215,7 @@ impl DatePicker {
         let prefix = self.key.clone().unwrap_or_else(|| format!("date-picker-{}", self.state.id));
         let month = self.state.view_month();
         let grid = MonthGrid::build(month, self.first_day_of_week);
-        let roving = if grid.contains(self.state.focused()) {
-            self.state.focused()
-        } else {
-            month.first_day()
-        };
+        let roving = if grid.contains(self.state.focused()) { self.state.focused() } else { month.first_day() };
 
         let wire = (!disabled)
             .then(|| {
@@ -245,10 +234,8 @@ impl DatePicker {
             .flatten();
 
         let header = build_header(k, &prefix, month, &constraints, disabled, wire.as_ref());
-        let grid_label = self
-            .label
-            .filter(|l| !l.trim().is_empty())
-            .unwrap_or_else(|| format!("Calendar, {}", month.title()));
+        let grid_label =
+            self.label.filter(|l| !l.trim().is_empty()).unwrap_or_else(|| format!("Calendar, {}", month.title()));
 
         let mut weekday_row = row().key(format!("{prefix}-weekdays")).role("row").row_index(1).gap(CELL_GAP);
         for (col_idx, wd) in grid.weekdays.into_iter().enumerate() {
@@ -261,7 +248,13 @@ impl DatePicker {
                     .column_index(col_idx + 1)
                     .size(CELL_W, 22.0)
                     .center()
-                    .child(text(wd.short_name()).font(k.ty.small_medium).color(k.c.text_muted).unselectable().a11y_hidden()),
+                    .child(
+                        text(wd.short_name())
+                            .font(k.ty.small_medium)
+                            .color(k.c.text_muted)
+                            .unselectable()
+                            .a11y_hidden(),
+                    ),
             );
         }
 
@@ -276,11 +269,8 @@ impl DatePicker {
 
         for (week_idx, week) in grid.weeks.into_iter().enumerate() {
             let a11y_row = week_idx + 2;
-            let mut week_row = row()
-                .key(format!("{prefix}-week-{week_idx}"))
-                .role("row")
-                .row_index(a11y_row)
-                .gap(CELL_GAP);
+            let mut week_row =
+                row().key(format!("{prefix}-week-{week_idx}")).role("row").row_index(a11y_row).gap(CELL_GAP);
             for (col_idx, cell) in week.into_iter().enumerate() {
                 let Some(day) = cell else {
                     week_row = week_row.child(el().size(CELL_W, CELL_H).a11y_hidden());
@@ -310,13 +300,7 @@ impl DatePicker {
             grid_col = grid_col.child(week_row);
         }
 
-        let mut root = col()
-            .key(prefix)
-            .w(GRID_W)
-            .gap(6.0)
-            .disabled(disabled)
-            .child(header)
-            .child(grid_col);
+        let mut root = col().key(prefix).w(GRID_W).gap(6.0).disabled(disabled).child(header).child(grid_col);
         if disabled {
             root = root.opacity(0.5);
         }
@@ -437,9 +421,7 @@ fn build_day_cell(
     let (fg, font) = if is_selected && !day_disabled {
         cell = cell.fill(c.bg_contrast);
         if !widget_disabled {
-            cell = cell
-                .hover(k.on(c.contrast_hover, c.bg_contrast))
-                .press(k.on(c.contrast_pressed, c.bg_contrast));
+            cell = cell.hover(k.on(c.contrast_hover, c.bg_contrast)).press(k.on(c.contrast_pressed, c.bg_contrast));
         }
         (c.text_contrast, k.ty.ui_medium)
     } else if day_disabled {
@@ -466,10 +448,7 @@ fn build_day_cell(
     if widget_disabled {
         cell = cell.disabled(true);
     } else {
-        cell = cell
-            .focusable(true)
-            .tab_index(if is_roving { 0 } else { -1 })
-            .focus_ring(2.0, 1.0, c.border_focus);
+        cell = cell.focusable(true).tab_index(if is_roving { 0 } else { -1 }).focus_ring(2.0, 1.0, c.border_focus);
         if day_disabled {
             cell = cell.aria_disabled(true);
         } else {
@@ -523,11 +502,7 @@ impl PickerWiring {
         e = self.bind.focus_change(
             e,
             Rc::new(move |s: &mut Erased, focused: bool, tx: &mut Tx| {
-                let ev = if focused {
-                    DatePickerEvent::CellFocused(date)
-                } else {
-                    DatePickerEvent::CellBlurred(date)
-                };
+                let ev = if focused { DatePickerEvent::CellFocused(date) } else { DatePickerEvent::CellBlurred(date) };
                 w_focus.dispatch(s, tx, ev);
             }),
         );
@@ -535,9 +510,7 @@ impl PickerWiring {
         let w_key = self.clone_wire();
         e = self.bind.key(
             e,
-            Rc::new(move |s: &mut Erased, ev: &KeyEvent, tx: &mut Tx| {
-                handle_picker_key(&w_key, s, ev, tx, date)
-            }),
+            Rc::new(move |s: &mut Erased, ev: &KeyEvent, tx: &mut Tx| handle_picker_key(&w_key, s, ev, tx, date)),
         );
 
         if !day_disabled {
@@ -565,13 +538,7 @@ impl PickerWiring {
     }
 }
 
-fn handle_picker_key(
-    w: &PickerWiring,
-    s: &mut Erased,
-    ev: &KeyEvent,
-    tx: &mut Tx,
-    cell_date: DateValue,
-) -> bool {
+fn handle_picker_key(w: &PickerWiring, s: &mut Erased, ev: &KeyEvent, tx: &mut Tx, cell_date: DateValue) -> bool {
     if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo {
         return false;
     }

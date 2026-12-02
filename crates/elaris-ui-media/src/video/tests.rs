@@ -1,5 +1,5 @@
-use super::*;
 use super::phases::{Event, Run, step};
+use super::*;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicU64;
 
@@ -323,68 +323,72 @@ fn run_with_timeout(name: &str, limit: std::time::Duration, body: impl FnOnce() 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 #[test]
 fn headless_step_and_presented_time_walk_every_frame_of_real_mp4_and_clamp() {
-    run_with_timeout("headless_step_and_presented_time_walk_every_frame_of_real_mp4_and_clamp", std::time::Duration::from_secs(20), || {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../elaris-ui/tests/fixtures/rgbw.mp4");
-    let v = Video::file(path);
-    let wake = elaris_ui_core::live::Wake::new(Arc::new(|| {}));
-    let pull = |clock: f64| v.shared.pull(v.surface(), Clock::Virtual(clock), &wake).active;
+    run_with_timeout(
+        "headless_step_and_presented_time_walk_every_frame_of_real_mp4_and_clamp",
+        std::time::Duration::from_secs(20),
+        || {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../elaris-ui/tests/fixtures/rgbw.mp4");
+            let v = Video::file(path);
+            let wake = elaris_ui_core::live::Wake::new(Arc::new(|| {}));
+            let pull = |clock: f64| v.shared.pull(v.surface(), Clock::Virtual(clock), &wake).active;
 
-    // Before first pull: unopened, no presented picture.
-    assert_eq!(v.frame_duration(), None);
-    assert_eq!(v.presented_time(), None);
+            // Before first pull: unopened, no presented picture.
+            assert_eq!(v.frame_duration(), None);
+            assert_eq!(v.presented_time(), None);
 
-    // First pull opens and decodes frame 0 (PTS 0.0, 4 fps -> 0.25 s/frame).
-    assert!(!pull(0.0));
-    assert!((v.frame_duration().unwrap() - 0.25).abs() < 1e-3, "{:?}", v.frame_duration());
-    assert!(v.presented_time().unwrap().abs() < 1e-3, "{:?}", v.presented_time());
-    assert!(!v.is_seeking());
+            // First pull opens and decodes frame 0 (PTS 0.0, 4 fps -> 0.25 s/frame).
+            assert!(!pull(0.0));
+            assert!((v.frame_duration().unwrap() - 0.25).abs() < 1e-3, "{:?}", v.frame_duration());
+            assert!(v.presented_time().unwrap().abs() < 1e-3, "{:?}", v.presented_time());
+            assert!(!v.is_seeking());
 
-    // Stepping backward at frame 0 stays on frame 0 without seeking.
-    v.step(-1);
-    assert!(!pull(0.0));
-    assert!(v.presented_time().unwrap().abs() < 1e-3, "{:?}", v.presented_time());
+            // Stepping backward at frame 0 stays on frame 0 without seeking.
+            v.step(-1);
+            assert!(!pull(0.0));
+            assert!(v.presented_time().unwrap().abs() < 1e-3, "{:?}", v.presented_time());
 
-    // Step forward through frames 1, 2, 3 and verify exact PTS at each step.
-    for expected in [0.25, 0.5, 0.75] {
-        v.step(1);
-        assert!(!v.is_playing());
-        assert!(!pull(0.0));
-        let pts = v.presented_time().expect("presented_time after step");
-        assert!((pts - expected).abs() < 1e-3, "got {pts}, want {expected}");
-    }
+            // Step forward through frames 1, 2, 3 and verify exact PTS at each step.
+            for expected in [0.25, 0.5, 0.75] {
+                v.step(1);
+                assert!(!v.is_playing());
+                assert!(!pull(0.0));
+                let pts = v.presented_time().expect("presented_time after step");
+                assert!((pts - expected).abs() < 1e-3, "got {pts}, want {expected}");
+            }
 
-    // Stepping forward past last frame clamps on frame 3 (0.75 s).
-    v.step(10);
-    assert!(!pull(0.0));
-    assert!((v.presented_time().unwrap() - 0.75).abs() < 1e-3, "{:?}", v.presented_time());
+            // Stepping forward past last frame clamps on frame 3 (0.75 s).
+            v.step(10);
+            assert!(!pull(0.0));
+            assert!((v.presented_time().unwrap() - 0.75).abs() < 1e-3, "{:?}", v.presented_time());
 
-    // Multi-frame backward step from frame 3 to frame 1 (0.25 s).
-    v.step(-2);
-    assert!(!pull(0.0));
-    assert!((v.presented_time().unwrap() - 0.25).abs() < 1e-3, "{:?}", v.presented_time());
+            // Multi-frame backward step from frame 3 to frame 1 (0.25 s).
+            v.step(-2);
+            assert!(!pull(0.0));
+            assert!((v.presented_time().unwrap() - 0.25).abs() < 1e-3, "{:?}", v.presented_time());
 
-    // Seeking to the middle of frame 2 (0.6 s): time() reports 0.6 while presented_time() reports 0.5.
-    v.seek(0.6);
-    assert!(!pull(0.0));
-    assert!((v.time() - 0.6).abs() < 1e-6, "{}", v.time());
-    assert!((v.presented_time().unwrap() - 0.5).abs() < 1e-3, "{:?}", v.presented_time());
+            // Seeking to the middle of frame 2 (0.6 s): time() reports 0.6 while presented_time() reports 0.5.
+            v.seek(0.6);
+            assert!(!pull(0.0));
+            assert!((v.time() - 0.6).abs() < 1e-6, "{}", v.time());
+            assert!((v.presented_time().unwrap() - 0.5).abs() < 1e-3, "{:?}", v.presented_time());
 
-    // Stepping while playing pauses playback and advances one frame to frame 3 (0.75 s).
-    v.play();
-    assert!(pull(0.0));
-    v.step(1);
-    assert!(!v.is_playing());
-    assert!(!pull(0.5), "paused after step requests no further frames");
-    assert!((v.presented_time().unwrap() - 0.75).abs() < 1e-3, "{:?}", v.presented_time());
+            // Stepping while playing pauses playback and advances one frame to frame 3 (0.75 s).
+            v.play();
+            assert!(pull(0.0));
+            v.step(1);
+            assert!(!v.is_playing());
+            assert!(!pull(0.5), "paused after step requests no further frames");
+            assert!((v.presented_time().unwrap() - 0.75).abs() < 1e-3, "{:?}", v.presented_time());
 
-    // step(0) while playing pauses without moving off the current frame.
-    v.play();
-    assert!(pull(0.5));
-    v.step(0);
-    assert!(!v.is_playing());
-    assert!(!pull(0.6));
-    assert!((v.presented_time().unwrap() - 0.75).abs() < 1e-3, "{:?}", v.presented_time());
-    });
+            // step(0) while playing pauses without moving off the current frame.
+            v.play();
+            assert!(pull(0.5));
+            v.step(0);
+            assert!(!v.is_playing());
+            assert!(!pull(0.6));
+            assert!((v.presented_time().unwrap() - 0.75).abs() < 1e-3, "{:?}", v.presented_time());
+        },
+    );
 }
 
 /// The parked list is process-wide: these tests take turns so each sees only its own clips.
@@ -654,7 +658,10 @@ fn requests_carry_headers_without_printing_their_values() {
     let a = request.audio();
     assert!(a.is_audio());
     assert_eq!(a.source(), &MediaSource::Url("https://example.com/media/a.m4a".into()));
-    assert_eq!(a.shared.headers, [("authorization".to_string(), "Bearer newer-token".to_string()), ("X-Board".into(), "1".into())]);
+    assert_eq!(
+        a.shared.headers,
+        [("authorization".to_string(), "Bearer newer-token".to_string()), ("X-Board".into(), "1".into())]
+    );
     assert!(!format!("{a:?}").contains("token"));
     let v = Player::request("https://example.com/media/a.mp4").header("Authorization", "Bearer t").video();
     assert!(!v.is_audio() && v.muted());
@@ -679,12 +686,18 @@ fn serve_with_auth(body: Vec<u8>, content_type: &'static str) -> (String, Arc<st
                 loop {
                     let (mut authorized, mut range) = (false, None);
                     let mut line = String::new();
-                    if reader.read_line(&mut line).unwrap_or(0) == 0 { return; }
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                        return;
+                    }
                     loop {
                         let mut header = String::new();
-                        if reader.read_line(&mut header).unwrap_or(0) == 0 { return; }
+                        if reader.read_line(&mut header).unwrap_or(0) == 0 {
+                            return;
+                        }
                         let header = header.trim_end();
-                        if header.is_empty() { break; }
+                        if header.is_empty() {
+                            break;
+                        }
                         let (name, value) = header.split_once(':').unwrap_or((header, ""));
                         match name.trim().to_ascii_lowercase().as_str() {
                             "authorization" => authorized = value.trim() == "Bearer let-me-in",
@@ -698,17 +711,21 @@ fn serve_with_auth(body: Vec<u8>, content_type: &'static str) -> (String, Arc<st
                         continue;
                     }
                     let len = body.len();
-                    let (start, end) = range.and_then(|r| {
-                        let (a, b) = r.split_once('-')?;
-                        let a: usize = a.parse().ok()?;
-                        let b = b.parse::<usize>().map_or(len - 1, |b| b.min(len - 1));
-                        Some((a, b))
-                    }).unwrap_or((0, len - 1));
+                    let (start, end) = range
+                        .and_then(|r| {
+                            let (a, b) = r.split_once('-')?;
+                            let a: usize = a.parse().ok()?;
+                            let b = b.parse::<usize>().map_or(len - 1, |b| b.min(len - 1));
+                            Some((a, b))
+                        })
+                        .unwrap_or((0, len - 1));
                     let head = format!(
                         "HTTP/1.1 206 Partial Content\r\nContent-Type: {content_type}\r\nAccept-Ranges: bytes\r\nContent-Range: bytes {start}-{end}/{len}\r\nContent-Length: {}\r\n\r\n",
                         end + 1 - start
                     );
-                    if stream.write_all(head.as_bytes()).and_then(|_| stream.write_all(&body[start..=end])).is_err() { return; }
+                    if stream.write_all(head.as_bytes()).and_then(|_| stream.write_all(&body[start..=end])).is_err() {
+                        return;
+                    }
                 }
             });
         }
@@ -777,49 +794,56 @@ fn preload_decodes_the_first_frame_before_anything_draws_it() {
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 #[test]
 fn headless_step_after_exact_seek_uses_presented_frame_across_whole_frame_width() {
-    run_with_timeout("headless_step_after_exact_seek_uses_presented_frame_across_whole_frame_width", std::time::Duration::from_secs(20), || {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../elaris-ui/tests/fixtures/rgbw.mp4");
-    let v = Video::file(path);
-    let wake = elaris_ui_core::live::Wake::new(Arc::new(|| {}));
-    let pull = |clock: f64| v.shared.pull(v.surface(), Clock::Virtual(clock), &wake).active;
-    assert!(!pull(0.0));
-    let tick = 1.0 / 16_384.0;
-    for (seek_t, from_pts, delta, want_pts) in [
-        (0.00, 0.00, 1, 0.25),
-        (0.06, 0.00, 1, 0.25),
-        (0.125, 0.00, 1, 0.25),
-        (0.18, 0.00, 1, 0.25),
-        (0.25 - tick, 0.00, 1, 0.25),
-        (0.25, 0.25, -1, 0.00),
-        (0.43, 0.25, 1, 0.50),
-        (0.43, 0.25, -1, 0.00),
-        (0.50 - tick, 0.25, 1, 0.50),
-        (0.50 - tick, 0.25, -1, 0.00),
-        (0.68, 0.50, 1, 0.75),
-        (0.68, 0.50, -1, 0.25),
-        (0.93, 0.75, -1, 0.50),
-        (1.00 - tick, 0.75, -1, 0.50),
-    ] {
-        v.seek(seek_t);
-        assert!(!pull(0.0));
-        let pts = v.presented_time().unwrap();
-        assert!((pts - from_pts).abs() < 1e-3, "seek({seek_t}): got {pts}, want {from_pts}");
-        v.step(delta);
-        assert!(!pull(0.0));
-        let after = v.presented_time().unwrap();
-        assert!((after - want_pts).abs() < 1e-3, "seek({seek_t}) then step({delta:+}): got {after}, want {want_pts}");
-    }
-    // First and last frame clamps after seeking into the second half of frame 0 / frame 3.
-    v.seek(0.18);
-    assert!(!pull(0.0));
-    v.step(-1);
-    assert!(!pull(0.0));
-    assert!(v.presented_time().unwrap().abs() < 1e-3);
+    run_with_timeout(
+        "headless_step_after_exact_seek_uses_presented_frame_across_whole_frame_width",
+        std::time::Duration::from_secs(20),
+        || {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../elaris-ui/tests/fixtures/rgbw.mp4");
+            let v = Video::file(path);
+            let wake = elaris_ui_core::live::Wake::new(Arc::new(|| {}));
+            let pull = |clock: f64| v.shared.pull(v.surface(), Clock::Virtual(clock), &wake).active;
+            assert!(!pull(0.0));
+            let tick = 1.0 / 16_384.0;
+            for (seek_t, from_pts, delta, want_pts) in [
+                (0.00, 0.00, 1, 0.25),
+                (0.06, 0.00, 1, 0.25),
+                (0.125, 0.00, 1, 0.25),
+                (0.18, 0.00, 1, 0.25),
+                (0.25 - tick, 0.00, 1, 0.25),
+                (0.25, 0.25, -1, 0.00),
+                (0.43, 0.25, 1, 0.50),
+                (0.43, 0.25, -1, 0.00),
+                (0.50 - tick, 0.25, 1, 0.50),
+                (0.50 - tick, 0.25, -1, 0.00),
+                (0.68, 0.50, 1, 0.75),
+                (0.68, 0.50, -1, 0.25),
+                (0.93, 0.75, -1, 0.50),
+                (1.00 - tick, 0.75, -1, 0.50),
+            ] {
+                v.seek(seek_t);
+                assert!(!pull(0.0));
+                let pts = v.presented_time().unwrap();
+                assert!((pts - from_pts).abs() < 1e-3, "seek({seek_t}): got {pts}, want {from_pts}");
+                v.step(delta);
+                assert!(!pull(0.0));
+                let after = v.presented_time().unwrap();
+                assert!(
+                    (after - want_pts).abs() < 1e-3,
+                    "seek({seek_t}) then step({delta:+}): got {after}, want {want_pts}"
+                );
+            }
+            // First and last frame clamps after seeking into the second half of frame 0 / frame 3.
+            v.seek(0.18);
+            assert!(!pull(0.0));
+            v.step(-1);
+            assert!(!pull(0.0));
+            assert!(v.presented_time().unwrap().abs() < 1e-3);
 
-    v.seek(0.93);
-    assert!(!pull(0.0));
-    v.step(1);
-    assert!(!pull(0.0));
-    assert!((v.presented_time().unwrap() - 0.75).abs() < 1e-3);
-    });
+            v.seek(0.93);
+            assert!(!pull(0.0));
+            v.step(1);
+            assert!(!pull(0.0));
+            assert!((v.presented_time().unwrap() - 0.75).abs() < 1e-3);
+        },
+    );
 }

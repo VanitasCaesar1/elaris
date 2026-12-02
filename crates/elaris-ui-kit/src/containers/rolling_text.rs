@@ -64,7 +64,8 @@ impl Store {
         if self.labels.len() <= MAX_LABELS && self.bytes <= MAX_BYTES {
             return;
         }
-        let mut order: Vec<(u64, String)> = self.labels.iter().filter(|(k, _)| k.as_str() != keep).map(|(k, m)| (m.used, k.clone())).collect();
+        let mut order: Vec<(u64, String)> =
+            self.labels.iter().filter(|(k, _)| k.as_str() != keep).map(|(k, m)| (m.used, k.clone())).collect();
         order.sort_unstable();
         // Down to three quarters, so the sort isn't paid on every new label.
         let (labels, bytes) = (MAX_LABELS * 3 / 4, MAX_BYTES * 3 / 4);
@@ -189,21 +190,23 @@ impl RollingText {
         // right-to-left window, so 12 never reads 21, and right to left for a label that opens
         // with right-to-left text.
         let dir = if Direction::of(&self.text) == Some(Direction::Rtl) { Direction::Rtl } else { Direction::Ltr };
-        let mut e = lead(row()
-            .key(self.key.clone())
-            .dir(dir)
-            .role("text")
-            .label(self.text.clone())
-            .h(font.line_px() + 2.0 * edge)
-            .px(side)
-            .py(edge)
-            .ml(-side)
-            .mr(-side)
-            .mt(-edge)
-            .mb(-edge)
-            .motion(self.spring))
-            .clip_fade(side, edge, side, edge)
-            .child_exit(exit);
+        let mut e = lead(
+            row()
+                .key(self.key.clone())
+                .dir(dir)
+                .role("text")
+                .label(self.text.clone())
+                .h(font.line_px() + 2.0 * edge)
+                .px(side)
+                .py(edge)
+                .ml(-side)
+                .mr(-side)
+                .mt(-edge)
+                .mb(-edge)
+                .motion(self.spring),
+        )
+        .clip_fade(side, edge, side, edge)
+        .child_exit(exit);
         // Every cell measures as its slice of the whole label shaped once, so the row keeps the
         // run's kerned, fractional advances and the width of the same string set as one text.
         let run = Run::new(self.text.as_str());
@@ -212,7 +215,8 @@ impl RollingText {
             let spring = if g.enter == Enter::Kept {
                 self.spring
             } else {
-                let s = Spring::new(self.spring.duration + self.stagger * rank.min(STAGGER_CAP) as f32, self.spring.bounce);
+                let s =
+                    Spring::new(self.spring.duration + self.stagger * rank.min(STAGGER_CAP) as f32, self.spring.bounce);
                 rank += 1;
                 s
             };
@@ -220,20 +224,24 @@ impl RollingText {
                 Enter::Kept => Transition::asymmetric(Transition::identity(), roll),
                 // A newly appended glyph with no removed partner (e.g. plural "s") fades in at
                 // the baseline as the row widens instead of climbing up like a subscript.
-                Enter::Faded => Transition::asymmetric(Transition::opacity(), roll).springs(SpringPair::new(spring, self.spring)),
+                Enter::Faded => {
+                    Transition::asymmetric(Transition::opacity(), roll).springs(SpringPair::new(spring, self.spring))
+                }
                 Enter::Rolled => roll.springs(SpringPair::new(spring, self.spring)),
             };
-            e = e.child(lead(
-                text(g.cluster)
-                    .key(format!("{}.{}", self.key, g.id))
-                    .font(font)
-                    .advance_in(&run, at)
-                    .color(color)
-                    .motion(spring)
-                    // The row's label reads the whole text; a reader never hears it a glyph at a time.
-                    .a11y_hidden(),
-            )
-            .transition(tr));
+            e = e.child(
+                lead(
+                    text(g.cluster)
+                        .key(format!("{}.{}", self.key, g.id))
+                        .font(font)
+                        .advance_in(&run, at)
+                        .color(color)
+                        .motion(spring)
+                        // The row's label reads the whole text; a reader never hears it a glyph at a time.
+                        .a11y_hidden(),
+                )
+                .transition(tr),
+            );
         }
         e
     }
@@ -289,7 +297,13 @@ fn keys(key: &str, text: &str, value: Option<f64>, trailing: bool) -> (Vec<Glyph
                 Some(i) => (mem.clusters[i].1, Enter::Kept),
                 None => {
                     mem.next += 1;
-                    let enter = if fresh { Enter::Kept } else if rolls { Enter::Rolled } else { Enter::Faded };
+                    let enter = if fresh {
+                        Enter::Kept
+                    } else if rolls {
+                        Enter::Rolled
+                    } else {
+                        Enter::Faded
+                    };
                     (mem.next, enter)
                 }
             };

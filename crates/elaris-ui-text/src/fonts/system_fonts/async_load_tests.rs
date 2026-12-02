@@ -119,9 +119,7 @@ fn empty_non_deferred_async_result_does_not_trigger_spurious_relayout() {
     ts.set_async_fallback_waker(Some(Arc::new(|| {})));
     let epoch_before = ts.shaped_epoch;
 
-    ts.fallbacks.async_load.push_for_test(FallbackResult::Cjk {
-        entries: Vec::new(),
-    });
+    ts.fallbacks.async_load.push_for_test(FallbackResult::Cjk { entries: Vec::new() });
     assert!(ts.async_fallbacks_ready());
     assert!(!ts.follow_async_fallbacks(), "empty CJK result adds no faces and needs no relayout");
     assert_eq!(ts.shaped_epoch, epoch_before);
@@ -341,8 +339,7 @@ fn fallback_worker_exits_after_idle_and_respawns_for_next_request() {
     })));
 
     ts.load_installed_maybe_async("RuneNonExistentFallbackProbeA", false);
-    rx.recv_timeout(Duration::from_secs(5))
-        .expect("first fallback probe must wake caller");
+    rx.recv_timeout(Duration::from_secs(5)).expect("first fallback probe must wake caller");
     let _ = ts.follow_async_fallbacks();
 
     assert!(
@@ -356,8 +353,7 @@ fn fallback_worker_exits_after_idle_and_respawns_for_next_request() {
     );
 
     ts.load_installed_maybe_async("RuneNonExistentFallbackProbeB", false);
-    rx.recv_timeout(Duration::from_secs(5))
-        .expect("second fallback probe must respawn worker and wake caller");
+    rx.recv_timeout(Duration::from_secs(5)).expect("second fallback probe must respawn worker and wake caller");
     let _ = ts.follow_async_fallbacks();
 
     assert!(

@@ -104,12 +104,7 @@ pub fn span_box_decorations(
                 if keep_left { raw_corners[3].min(half) } else { 0.0 },
             ];
             let byte = lr.end.min(b).saturating_sub(1) as u32;
-            out.push(PaintedDeco::with_corners(
-                Deco { rect, color: fill, radius: 0.0 },
-                ring,
-                corners,
-                byte,
-            ));
+            out.push(PaintedDeco::with_corners(Deco { rect, color: fill, radius: 0.0 }, ring, corners, byte));
         }
     }
 }

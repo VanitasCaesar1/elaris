@@ -20,10 +20,7 @@ fn win_view(rows: &usize, _: &mut elaris_ui::Cx<usize>) -> El {
 
 fn find_under<S>(rt: &elaris_ui::Runtime<S>, track_key: &str, child_key: &str) -> elaris_ui::ElementInfo {
     let suffix = format!("/{track_key}/{child_key}");
-    rt.elements()
-        .into_iter()
-        .find(|e| e.path.ends_with(&suffix))
-        .unwrap_or_else(|| panic!("missing {suffix}"))
+    rt.elements().into_iter().find(|e| e.path.ends_with(&suffix)).unwrap_or_else(|| panic!("missing {suffix}"))
 }
 
 #[test]
@@ -32,7 +29,10 @@ fn windows_preset_matches_measured_metrics_and_leaves_from_kit_unchanged() {
     // Default `from_kit` metrics must not move.
     let kit_style = ScrollBarStyle::from_kit(&k);
     assert_eq!(kit_style.strip(), TRACK);
-    assert_eq!((kit_style.width, kit_style.hover_width, kit_style.track.min_thumb, kit_style.track.arrow), (THUMB, THUMB_HOVER, MIN_THUMB, 0.0));
+    assert_eq!(
+        (kit_style.width, kit_style.hover_width, kit_style.track.min_thumb, kit_style.track.arrow),
+        (THUMB, THUMB_HOVER, MIN_THUMB, 0.0)
+    );
     assert_eq!(kit_style.thumb_radius(), THUMB_HOVER / 2.0);
 
     // Windows 11 measured metrics: 17 px strip, 17 px arrows, 6 px centred thumb, >=17 px long, 2 px radius.
@@ -56,7 +56,11 @@ fn windows_preset_matches_measured_metrics_and_leaves_from_kit_unchanged() {
     assert_eq!(down.text_color, Some(k.c.icon_muted));
 
     // Thumb track is 100 - 34 = 66 pt; viewport is 100 of 400 -> 66 * 0.25 = 16.5, clamped to min 17 pt.
-    assert_eq!(thumb.rect, [188.5, 17.0, WINDOWS_THUMB, WINDOWS_MIN_THUMB], "6 pt thumb centred in 17 pt strip, min 17 pt");
+    assert_eq!(
+        thumb.rect,
+        [188.5, 17.0, WINDOWS_THUMB, WINDOWS_MIN_THUMB],
+        "6 pt thumb centred in 17 pt strip, min 17 pt"
+    );
     assert_eq!(thumb.radius, WINDOWS_RADIUS, "2 pt corner radius");
     assert_eq!(thumb.fill, k.c.icon_muted);
 

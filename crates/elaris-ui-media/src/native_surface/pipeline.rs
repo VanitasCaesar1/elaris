@@ -10,9 +10,9 @@ pub use importer::ImportedSurface;
 pub use importer::SurfaceImporter;
 
 use super::*;
+use elaris_ui_core::Blend;
 #[cfg(any(not(target_arch = "wasm32"), feature = "web-video"))]
 use importer::Imported;
-use elaris_ui_core::Blend;
 
 /// The video pass's shader; on Windows its DX12 bytecode ships precompiled (`dxbc.rs`).
 #[cfg(any(not(target_arch = "wasm32"), feature = "web-video"))]
@@ -41,38 +41,80 @@ impl SurfaceRenderer {
     pub fn finish(_: &wgpu::Device, _: &Building) -> Option<Self> {
         None
     }
-    pub fn set_srgb_blend(&mut self, _: bool) { match self.0 {} }
-    pub fn srgb_blend(&self) -> bool { match self.0 {} }
+    pub fn set_srgb_blend(&mut self, _: bool) {
+        match self.0 {}
+    }
+    pub fn srgb_blend(&self) -> bool {
+        match self.0 {}
+    }
     #[doc(hidden)]
-    pub fn set_staging(&mut self, _: elaris_ui_staging::Staging) { match self.0 {} }
+    pub fn set_staging(&mut self, _: elaris_ui_staging::Staging) {
+        match self.0 {}
+    }
     #[doc(hidden)]
-    pub fn add_format(&mut self, _: &wgpu::Device, _: wgpu::TextureFormat) { match self.0 {} }
+    pub fn add_format(&mut self, _: &wgpu::Device, _: wgpu::TextureFormat) {
+        match self.0 {}
+    }
     #[doc(hidden)]
-    pub fn add_plus_lighter(&mut self, _: &wgpu::Device, _: wgpu::TextureFormat) { match self.0 {} }
-    pub fn surface_texture(&mut self, _: &wgpu::Queue, _: &NativeSurface) -> Result<Option<ImportedSurface>, String> { match self.0 {} }
+    pub fn add_plus_lighter(&mut self, _: &wgpu::Device, _: wgpu::TextureFormat) {
+        match self.0 {}
+    }
+    pub fn surface_texture(&mut self, _: &wgpu::Queue, _: &NativeSurface) -> Result<Option<ImportedSurface>, String> {
+        match self.0 {}
+    }
     #[doc(hidden)]
-    pub fn adopt_importer(&mut self, _: SurfaceImporter) { match self.0 {} }
+    pub fn adopt_importer(&mut self, _: SurfaceImporter) {
+        match self.0 {}
+    }
     #[doc(hidden)]
-    pub fn note_frame_submitted(&self) { match self.0 {} }
-    pub fn prepare(&mut self, _: &wgpu::Device, _: &wgpu::Queue, _: &[SurfaceDraw], _: (u32, u32)) { match self.0 {} }
-    pub fn len(&self) -> usize { match self.0 {} }
-    pub fn is_empty(&self) -> bool { match self.0 {} }
+    pub fn note_frame_submitted(&self) {
+        match self.0 {}
+    }
+    pub fn prepare(&mut self, _: &wgpu::Device, _: &wgpu::Queue, _: &[SurfaceDraw], _: (u32, u32)) {
+        match self.0 {}
+    }
+    pub fn len(&self) -> usize {
+        match self.0 {}
+    }
+    pub fn is_empty(&self) -> bool {
+        match self.0 {}
+    }
     #[doc(hidden)]
-    pub fn draws_nothing(&self) -> bool { match self.0 {} }
-    pub fn timestamp_writes(&self) -> Option<wgpu::RenderPassTimestampWrites<'_>> { match self.0 {} }
+    pub fn draws_nothing(&self) -> bool {
+        match self.0 {}
+    }
+    pub fn timestamp_writes(&self) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
+        match self.0 {}
+    }
     #[doc(hidden)]
-    pub fn draw_main(&self, _: &mut wgpu::RenderPass<'_>, _: usize, _: wgpu::TextureFormat, _: Blend) { match self.0 {} }
+    pub fn draw_main(&self, _: &mut wgpu::RenderPass<'_>, _: usize, _: wgpu::TextureFormat, _: Blend) {
+        match self.0 {}
+    }
     #[doc(hidden)]
-    pub fn draw_isolated(&self, _: &mut wgpu::RenderPass<'_>, _: usize, _: wgpu::TextureFormat, _: Blend) { match self.0 {} }
-    pub fn before_instance(&self, _: usize) -> u32 { match self.0 {} }
+    pub fn draw_isolated(&self, _: &mut wgpu::RenderPass<'_>, _: usize, _: wgpu::TextureFormat, _: Blend) {
+        match self.0 {}
+    }
+    pub fn before_instance(&self, _: usize) -> u32 {
+        match self.0 {}
+    }
     #[doc(hidden)]
-    pub fn target(&self, _: &wgpu::Queue, _: usize, _: [f32; 4]) { match self.0 {} }
-    pub fn draw(&self, _: &mut wgpu::RenderPass<'_>, _: usize) { match self.0 {} }
+    pub fn target(&self, _: &wgpu::Queue, _: usize, _: [f32; 4]) {
+        match self.0 {}
+    }
+    pub fn draw(&self, _: &mut wgpu::RenderPass<'_>, _: usize) {
+        match self.0 {}
+    }
     #[doc(hidden)]
-    pub fn draw_format(&self, _: &mut wgpu::RenderPass<'_>, _: usize, _: wgpu::TextureFormat) { match self.0 {} }
+    pub fn draw_format(&self, _: &mut wgpu::RenderPass<'_>, _: usize, _: wgpu::TextureFormat) {
+        match self.0 {}
+    }
     #[doc(hidden)]
-    pub fn draw_blended(&self, _: &mut wgpu::RenderPass<'_>, _: usize, _: wgpu::TextureFormat, _: Blend) { match self.0 {} }
-    pub fn submit(&self, _: &wgpu::Queue, _: wgpu::CommandEncoder) -> wgpu::SubmissionIndex { match self.0 {} }
+    pub fn draw_blended(&self, _: &mut wgpu::RenderPass<'_>, _: usize, _: wgpu::TextureFormat, _: Blend) {
+        match self.0 {}
+    }
+    pub fn submit(&self, _: &wgpu::Queue, _: wgpu::CommandEncoder) -> wgpu::SubmissionIndex {
+        match self.0 {}
+    }
 }
 
 #[cfg(any(not(target_arch = "wasm32"), feature = "web-video"))]
@@ -136,7 +178,11 @@ struct Prepared {
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
 const PUNCH: wgpu::BlendState = wgpu::BlendState { color: CLEAR, alpha: CLEAR };
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
-const CLEAR: wgpu::BlendComponent = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Zero, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add };
+const CLEAR: wgpu::BlendComponent = wgpu::BlendComponent {
+    src_factor: wgpu::BlendFactor::Zero,
+    dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+    operation: wgpu::BlendOperation::Add,
+};
 
 // Metal has a small limit on live counter sample buffers. Keep one query set and lease
 // disjoint pairs until their deferred resolve/readback completes, rather than allocating
@@ -280,7 +326,6 @@ impl Drop for SurfaceRenderer {
 
 #[cfg(any(not(target_arch = "wasm32"), feature = "web-video"))]
 impl SurfaceRenderer {
-
     /// Creates a native surface renderer targeting `format`.
     ///
     /// Blending defaults to sRGB-encoded (`srgb_blend() == true`) for 8-bit non-sRGB targets
@@ -357,7 +402,12 @@ impl SurfaceRenderer {
         }
     }
 
-    fn with_pipeline(device: &wgpu::Device, format: wgpu::TextureFormat, layout: wgpu::BindGroupLayout, pipeline: wgpu::RenderPipeline) -> Self {
+    fn with_pipeline(
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        layout: wgpu::BindGroupLayout,
+        pipeline: wgpu::RenderPipeline,
+    ) -> Self {
         #[cfg(not(target_arch = "wasm32"))]
         let timing_pool = device.features().contains(wgpu::Features::TIMESTAMP_QUERY).then(|| {
             Arc::new(TimingPool {
@@ -484,19 +534,36 @@ impl SurfaceRenderer {
         }
     }
 
-    fn pipeline(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, format: wgpu::TextureFormat, blend: Blend) -> wgpu::RenderPipeline {
+    fn pipeline(
+        device: &wgpu::Device,
+        layout: &wgpu::BindGroupLayout,
+        format: wgpu::TextureFormat,
+        blend: Blend,
+    ) -> wgpu::RenderPipeline {
         Self::pipeline_with(device, layout, format, blend_state(blend))
     }
 
-    fn pipeline_with(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, format: wgpu::TextureFormat, blend: wgpu::BlendState) -> wgpu::RenderPipeline {
+    fn pipeline_with(
+        device: &wgpu::Device,
+        layout: &wgpu::BindGroupLayout,
+        format: wgpu::TextureFormat,
+        blend: wgpu::BlendState,
+    ) -> wgpu::RenderPipeline {
         #[cfg(target_os = "windows")]
-        if let Some(pipeline) = super::dxbc::pipeline(device, |vertex, fragment| Self::make_pipeline(device, layout, format, blend, vertex, fragment)) {
+        if let Some(pipeline) = super::dxbc::pipeline(device, |vertex, fragment| {
+            Self::make_pipeline(device, layout, format, blend, vertex, fragment)
+        }) {
             return pipeline;
         }
         Self::wgsl_pipeline(device, layout, format, blend)
     }
 
-    fn wgsl_pipeline(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, format: wgpu::TextureFormat, blend: wgpu::BlendState) -> wgpu::RenderPipeline {
+    fn wgsl_pipeline(
+        device: &wgpu::Device,
+        layout: &wgpu::BindGroupLayout,
+        format: wgpu::TextureFormat,
+        blend: wgpu::BlendState,
+    ) -> wgpu::RenderPipeline {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("video"),
             source: wgpu::ShaderSource::Wgsl(WGSL.into()),
@@ -590,7 +657,10 @@ impl SurfaceRenderer {
     /// Transfers an existing per-device [`SurfaceImporter`] (from a compositor that sampled a
     /// surface before any `El::native_surface` built this renderer) so both paths share one cache.
     #[doc(hidden)]
-    pub fn adopt_importer(&mut self, #[cfg_attr(target_arch = "wasm32", allow(unused_mut))] mut importer: SurfaceImporter) {
+    pub fn adopt_importer(
+        &mut self,
+        #[cfg_attr(target_arch = "wasm32", allow(unused_mut))] mut importer: SurfaceImporter,
+    ) {
         #[cfg(not(target_arch = "wasm32"))]
         importer.stop_own_completion();
         self.importer = importer;
@@ -629,16 +699,12 @@ impl SurfaceRenderer {
 
     #[cfg(all(test, not(target_arch = "wasm32")))]
     pub(super) fn timing_buffer_allocations(&self) -> usize {
-        self.timing_pool
-            .as_ref()
-            .map_or(0, |p| p.allocated_buffers.load(std::sync::atomic::Ordering::Relaxed))
+        self.timing_pool.as_ref().map_or(0, |p| p.allocated_buffers.load(std::sync::atomic::Ordering::Relaxed))
     }
 
     #[cfg(all(test, not(target_arch = "wasm32")))]
     pub(super) fn pooled_timing_buffers(&self) -> usize {
-        self.timing_pool
-            .as_ref()
-            .map_or(0, |p| p.buffers.lock().unwrap_or_else(|e| e.into_inner()).len())
+        self.timing_pool.as_ref().map_or(0, |p| p.buffers.lock().unwrap_or_else(|e| e.into_inner()).len())
     }
 
     #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]

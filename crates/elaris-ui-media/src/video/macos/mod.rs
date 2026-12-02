@@ -18,14 +18,14 @@ use super::turn::{self, Turn};
 use super::{Control, Kind, MediaSource, Meta, Shared, playback_enabled};
 use crate::lock::lock;
 use crate::native_surface::{ByteFrame, NativeSurface, Orient};
+use elaris_ui_core::machine::{Attempt, Effects};
+use elaris_ui_core::main_queue::on_main;
+use elaris_ui_core::time::Instant;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_av_foundation::{AVAssetImageGenerator, AVPlayer, AVPlayerItem, AVPlayerItemVideoOutput};
 use objc2_core_media::CMTime;
 use port::Av;
-use elaris_ui_core::machine::{Attempt, Effects};
-use elaris_ui_core::main_queue::on_main;
-use elaris_ui_core::time::Instant;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
@@ -231,11 +231,7 @@ impl<J: Send + 'static> Drop for WorkerGuard<'_, J> {
         let stranded: Vec<J> = {
             let mut q = lock(&self.pool.state);
             q.workers = q.workers.saturating_sub(1);
-            if q.workers == 0 {
-                q.jobs.drain(..).collect()
-            } else {
-                Vec::new()
-            }
+            if q.workers == 0 { q.jobs.drain(..).collect() } else { Vec::new() }
         };
         for job in stranded {
             (self.fail)(job);
@@ -245,10 +241,7 @@ impl<J: Send + 'static> Drop for WorkerGuard<'_, J> {
 
 impl<J: Send + 'static> PosterPool<J> {
     const fn new(max_workers: usize) -> Self {
-        Self {
-            state: Mutex::new(PosterPoolState { jobs: VecDeque::new(), workers: 0 }),
-            max_workers,
-        }
+        Self { state: Mutex::new(PosterPoolState { jobs: VecDeque::new(), workers: 0 }), max_workers }
     }
 
     fn enqueue(
@@ -290,11 +283,7 @@ impl<J: Send + 'static> PosterPool<J> {
             let stranded: Vec<J> = {
                 let mut q = lock(&self.state);
                 q.workers = q.workers.saturating_sub(1);
-                if q.workers == 0 {
-                    q.jobs.drain(..).collect()
-                } else {
-                    Vec::new()
-                }
+                if q.workers == 0 { q.jobs.drain(..).collect() } else { Vec::new() }
             };
             for job in stranded {
                 fail(job);
@@ -525,7 +514,13 @@ pub(super) fn due(_: &Shared) -> Option<Instant> {
 
 /// Poster requests and parking, shared by video pulls and audio drives. Returns whether the
 /// clip is playing, seeking or loading (a seek waits for it).
-fn finish(shared: &Arc<Shared>, native: MutexGuard<'_, Native>, c: MutexGuard<'_, Control>, turn: Turn, asked: Option<(f64, Attempt)>) -> bool {
+fn finish(
+    shared: &Arc<Shared>,
+    native: MutexGuard<'_, Native>,
+    c: MutexGuard<'_, Control>,
+    turn: Turn,
+    asked: Option<(f64, Attempt)>,
+) -> bool {
     match turn {
         Turn::Idle => {
             drop(c);
@@ -541,7 +536,11 @@ fn finish(shared: &Arc<Shared>, native: MutexGuard<'_, Native>, c: MutexGuard<'_
             let (active, should_park) = (c.active(), c.parkable());
             drop(c);
             drop(native);
-            if should_park { park::park(shared) } else { park::unpark(shared) }
+            if should_park {
+                park::park(shared)
+            } else {
+                park::unpark(shared)
+            }
             active
         }
     }

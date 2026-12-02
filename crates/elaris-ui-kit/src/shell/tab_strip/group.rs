@@ -7,10 +7,10 @@ use std::rc::Rc;
 
 use elaris_ui::{Anim, Color, Drag, El, MotionIntent, Spring, Tx, col, el, row};
 
+use super::TabGroupTearMove;
 use super::auto_scroll;
 use super::drag::{Release, TabDragState, TearOutSpec};
 use super::layout::{Strip, TabBind};
-use super::TabGroupTearMove;
 use crate::Kit;
 
 /// A wrapper around a built group header (context menu, hover card anchor).
@@ -115,17 +115,12 @@ impl GroupLane {
         if to_unit == self.unit_index {
             (self.range.start, self.group_index)
         } else if to_unit > self.unit_index {
-            let passed_groups = self.units[(self.unit_index + 1)..=to_unit]
-                .iter()
-                .filter(|u| u.group_index.is_some())
-                .count();
+            let passed_groups =
+                self.units[(self.unit_index + 1)..=to_unit].iter().filter(|u| u.group_index.is_some()).count();
             let to_tab = self.units[to_unit].tab_range.end.saturating_sub(self.range.len());
             (to_tab, self.group_index + passed_groups)
         } else {
-            let passed_groups = self.units[to_unit..self.unit_index]
-                .iter()
-                .filter(|u| u.group_index.is_some())
-                .count();
+            let passed_groups = self.units[to_unit..self.unit_index].iter().filter(|u| u.group_index.is_some()).count();
             let to_tab = self.units[to_unit].tab_range.start;
             (to_tab, self.group_index.saturating_sub(passed_groups))
         }
@@ -200,7 +195,8 @@ impl PreparedGroups {
             .enumerate()
             .map(|(n, g)| {
                 if vertical {
-                    let before_any = n > 0 || g.range.start > 0 || has_breaks_before[..=g.range.start].iter().any(|&b| b);
+                    let before_any =
+                        n > 0 || g.range.start > 0 || has_breaks_before[..=g.range.start].iter().any(|&b| b);
                     let after_any = n < last_group
                         || (g.range.start..count).any(|i| !hidden[i])
                         || has_breaks_before[g.range.start + 1..].iter().any(|&b| b);
@@ -429,10 +425,7 @@ pub(super) fn build_header(
         );
     }
 
-    wrap = bind.bind_group_header(
-        wrap,
-        GroupBindCtx { lane, vertical, scroll_key: &st.scroll_key, auto: &st.auto },
-    );
+    wrap = bind.bind_group_header(wrap, GroupBindCtx { lane, vertical, scroll_key: &st.scroll_key, auto: &st.auto });
     if let Some(f) = g.wrap {
         wrap = f(wrap);
     }
@@ -441,14 +434,7 @@ pub(super) fn build_header(
 
 /// Builds the single floating ghost for a torn-out group in a layered strip: its header chip plus
 /// any visible member tab pills, anchored over the header's place and following the pointer.
-pub(super) fn build_ghost(
-    header: El,
-    members: Vec<El>,
-    offset: [f32; 2],
-    vertical: bool,
-    st: &Strip,
-    k: &Kit,
-) -> El {
+pub(super) fn build_ghost(header: El, members: Vec<El>, offset: [f32; 2], vertical: bool, st: &Strip, k: &Kit) -> El {
     let body = if vertical {
         col().gap(st.gap).child(header).children(members)
     } else {

@@ -9,8 +9,7 @@
 use std::sync::{Arc, LazyLock};
 
 use moxcms::{
-    ColorProfile, DataColorSpace, Layout, ParsingOptions, RenderingIntent, Transform8BitExecutor,
-    TransformOptions,
+    ColorProfile, DataColorSpace, Layout, ParsingOptions, RenderingIntent, Transform8BitExecutor, TransformOptions,
 };
 
 /// Upper bound on an embedded ICC profile accepted for parsing (16 MiB).
@@ -76,10 +75,7 @@ fn parse_rgb_profile(icc: &[u8]) -> Option<ColorProfile> {
     if icc.is_empty() || icc.len() > MAX_PROFILE_BYTES {
         return None;
     }
-    let parse_opts = ParsingOptions {
-        max_profile_size: MAX_PROFILE_BYTES + 1,
-        ..ParsingOptions::default()
-    };
+    let parse_opts = ParsingOptions { max_profile_size: MAX_PROFILE_BYTES + 1, ..ParsingOptions::default() };
     let profile = ColorProfile::new_from_slice_with_options(icc, parse_opts).ok()?;
     if profile.color_space != DataColorSpace::Rgb {
         return None;
@@ -88,10 +84,7 @@ fn parse_rgb_profile(icc: &[u8]) -> Option<ColorProfile> {
 }
 
 fn srgb_options() -> TransformOptions {
-    TransformOptions {
-        rendering_intent: RenderingIntent::RelativeColorimetric,
-        ..TransformOptions::default()
-    }
+    TransformOptions { rendering_intent: RenderingIntent::RelativeColorimetric, ..TransformOptions::default() }
 }
 
 /// A validated RGB-to-sRGB 8-bit RGBA transform that differs from identity.
@@ -105,9 +98,7 @@ impl Transform {
     /// not an RGB profile, or maps the 125-colour probe identically to sRGB.
     pub(crate) fn to_srgb(icc: &[u8]) -> Option<Self> {
         let profile = parse_rgb_profile(icc)?;
-        let executor = profile
-            .create_transform_8bit(Layout::Rgba, &SRGB_PROFILE, Layout::Rgba, srgb_options())
-            .ok()?;
+        let executor = profile.create_transform_8bit(Layout::Rgba, &SRGB_PROFILE, Layout::Rgba, srgb_options()).ok()?;
         let mut out = [0u8; PROBE_RGBA.len()];
         executor.transform(&PROBE_RGBA, &mut out).ok()?;
         if out == PROBE_RGBA {
@@ -139,9 +130,7 @@ impl RgbTransform {
     /// not an RGB profile, or maps the 125-colour probe identically to sRGB.
     pub(crate) fn to_srgb(icc: &[u8]) -> Option<Self> {
         let profile = parse_rgb_profile(icc)?;
-        let executor = profile
-            .create_transform_8bit(Layout::Rgb, &SRGB_PROFILE, Layout::Rgb, srgb_options())
-            .ok()?;
+        let executor = profile.create_transform_8bit(Layout::Rgb, &SRGB_PROFILE, Layout::Rgb, srgb_options()).ok()?;
         let mut out = [0u8; PROBE_RGB.len()];
         executor.transform(&PROBE_RGB, &mut out).ok()?;
         if out == PROBE_RGB {

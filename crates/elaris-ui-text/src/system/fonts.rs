@@ -207,13 +207,23 @@ impl TextSystem {
         let named = |list: &str| -> Vec<String> {
             family_list(list, system, &self.sans)
                 .into_iter()
-                .filter_map(|f| match f { FontFamilyName::Named(name) => Some(name.into_owned()), _ => None })
+                .filter_map(|f| match f {
+                    FontFamilyName::Named(name) => Some(name.into_owned()),
+                    _ => None,
+                })
                 .collect()
         };
         let names = match family {
             Family::Sans => named(&self.sans),
             Family::Mono => named(&self.mono),
-            Family::Named(list) => named_list(list).into_iter().filter_map(|f| match f { FontFamilyName::Named(name) => Some(name.into_owned()), _ => None }).chain(named(&self.sans)).collect(),
+            Family::Named(list) => named_list(list)
+                .into_iter()
+                .filter_map(|f| match f {
+                    FontFamilyName::Named(name) => Some(name.into_owned()),
+                    _ => None,
+                })
+                .chain(named(&self.sans))
+                .collect(),
             Family::SystemMono => system.iter().cloned().chain(named(&self.mono)).collect(),
         };
         let resolved: Vec<String> = names
@@ -223,7 +233,11 @@ impl TextSystem {
         let mut query = self.font_cx.collection.query(&mut self.font_cx.source_cache);
         query.set_families(resolved.iter().map(|name| parley::fontique::QueryFamily::Named(name)));
         let style = if italic { FontStyle::Italic } else { FontStyle::Normal };
-        query.set_attributes(parley::fontique::Attributes::new(parley::fontique::FontWidth::NORMAL, style, FontWeight::new(weight)));
+        query.set_attributes(parley::fontique::Attributes::new(
+            parley::fontique::FontWidth::NORMAL,
+            style,
+            FontWeight::new(weight),
+        ));
         query.first_available_font()
     }
 
@@ -244,5 +258,4 @@ impl TextSystem {
     pub(crate) fn system_mono(&mut self) -> &[String] {
         self.load_system_mono_maybe_async()
     }
-
 }

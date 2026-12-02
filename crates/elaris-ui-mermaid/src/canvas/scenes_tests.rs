@@ -39,7 +39,10 @@ fn a_line_longer_than_the_cache_keeps_the_line_before_and_builds_once_per_token(
         counts.push(BUILDS.get() - before);
         assert!(kept(checkpoint, &style), "token {i} pushed out the line before");
     }
-    assert!(counts.iter().all(|&n| n == 1), "each token builds its own string once, held to the line before: {counts:?}");
+    assert!(
+        counts.iter().all(|&n| n == 1),
+        "each token builds its own string once, held to the line before: {counts:?}"
+    );
     // The first line, the second, and the string asked for last: each shorter string of the
     // third line went as the next one replaced it.
     assert_eq!(SCENES.with_borrow(Cache::len), 3);
@@ -80,7 +83,8 @@ fn keys_that_hash_alike_keep_their_own_scenes() {
     let a = Lookup { hash: 7, ..Lookup::new("graph TD\n  A --> B", &style, None, false) };
     let b = Lookup { hash: 7, ..Lookup::new("graph TD\n  C --> D", &style, None, false) };
     let a_wide = Lookup { hash: 7, ..Lookup::new("graph TD\n  A --> B", &wide, None, false) };
-    let a_hover = Lookup { hash: 7, ..Lookup::new("graph TD\n  A --> B", &style, Some((Hover::default(), Color::WHITE)), false) };
+    let a_hover =
+        Lookup { hash: 7, ..Lookup::new("graph TD\n  A --> B", &style, Some((Hover::default(), Color::WHITE)), false) };
     let a_growing = Lookup { hash: 7, ..Lookup::new("graph TD\n  A --> B", &style, None, true) };
     let mut c = Cache::default();
     let scene_a = build(a.src, &style, None, None);

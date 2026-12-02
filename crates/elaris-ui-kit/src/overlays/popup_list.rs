@@ -106,10 +106,18 @@ pub(super) trait PopupRows {
 }
 
 impl PopupRows for Vec<PopupItem> {
-    fn len(&self) -> usize { self.as_slice().len() }
-    fn id(&self, i: usize) -> &str { &self[i].id }
-    fn disabled(&self, i: usize) -> bool { self[i].disabled }
-    fn item(&self, i: usize) -> Cow<'_, PopupItem> { Cow::Borrowed(&self[i]) }
+    fn len(&self) -> usize {
+        self.as_slice().len()
+    }
+    fn id(&self, i: usize) -> &str {
+        &self[i].id
+    }
+    fn disabled(&self, i: usize) -> bool {
+        self[i].disabled
+    }
+    fn item(&self, i: usize) -> Cow<'_, PopupItem> {
+        Cow::Borrowed(&self[i])
+    }
 }
 
 type RowKey = Rc<dyn Fn(usize) -> String>;
@@ -165,7 +173,8 @@ impl<S: 'static> PopupBind for PopupHandlers<S> {
     }
 
     fn virtual_rows(&self, list: El, count: usize, row_h: f32, key: RowKey, build: RowBuild) -> El {
-        let bind = PopupHandlers::<S> { on_active: self.on_active.clone(), on_choose: self.on_choose.clone(), on_close: None };
+        let bind =
+            PopupHandlers::<S> { on_active: self.on_active.clone(), on_choose: self.on_choose.clone(), on_close: None };
         list.virtual_rows(count, row_h, move |_: &S, i| Cow::Owned(key(i)), move |_: &S, i| build(i, &bind))
     }
 }
@@ -277,7 +286,9 @@ impl PopupListCore {
         if !self.open {
             return;
         }
-        let dismiss = bind.scrim(scrim_key(&self.key)).map(|s| if self.modal_wheel_outside { s.wheel_dismiss_below(true) } else { s });
+        let dismiss = bind
+            .scrim(scrim_key(&self.key))
+            .map(|s| if self.modal_wheel_outside { s.wheel_dismiss_below(true) } else { s });
         let key = content_key(&self.key);
         let anchor = self.anchor.clone();
         let side = self.side;
@@ -288,14 +299,8 @@ impl PopupListCore {
         let instant = !self.animate_filtering;
         let backdrop = (self.backdrop_blur, self.surface_fill);
         let list = self.build_list(k, bind);
-        let mut content = bind.bind_content(
-            col()
-                .key(key)
-                .preserve_focus_on_press(true)
-                .w(width)
-                .padding(padding),
-        )
-        .child(list);
+        let mut content =
+            bind.bind_content(col().key(key).preserve_focus_on_press(true).w(width).padding(padding)).child(list);
         if instant {
             content = content.instant_changes();
         }
@@ -305,7 +310,16 @@ impl PopupListCore {
 
 /// Option row `i` of `count`, highlighted when `active`.
 #[allow(clippy::too_many_arguments)]
-fn build_row(k: &Kit, option: &PopupItem, i: usize, count: usize, active: bool, row_h: f32, row_r: f32, bind: &dyn PopupBind) -> El {
+fn build_row(
+    k: &Kit,
+    option: &PopupItem,
+    i: usize,
+    count: usize,
+    active: bool,
+    row_h: f32,
+    row_r: f32,
+    bind: &dyn PopupBind,
+) -> El {
     let mut item = row()
         .role("option")
         .label(&option.label)
@@ -328,13 +342,26 @@ fn build_row(k: &Kit, option: &PopupItem, i: usize, count: usize, active: bool, 
             Some(el) => el.clone().shrink().a11y_hidden(),
             None => text(&option.label).font(k.ty.ui_compact).color(k.c.text_base).shrink().truncate().a11y_hidden(),
         };
-        item = item
-            .child(label)
-            .child(text(desc).key("description").font(k.ty.ui_compact).color(k.c.text_weak).grow(1.0).shrink().truncate().a11y_hidden());
+        item = item.child(label).child(
+            text(desc)
+                .key("description")
+                .font(k.ty.ui_compact)
+                .color(k.c.text_weak)
+                .grow(1.0)
+                .shrink()
+                .truncate()
+                .a11y_hidden(),
+        );
     } else {
         let label = match &option.label_el {
             Some(el) => el.clone().grow(1.0).shrink().a11y_hidden(),
-            None => text(&option.label).font(k.ty.ui_compact).color(k.c.text_base).grow(1.0).shrink().truncate().a11y_hidden(),
+            None => text(&option.label)
+                .font(k.ty.ui_compact)
+                .color(k.c.text_base)
+                .grow(1.0)
+                .shrink()
+                .truncate()
+                .a11y_hidden(),
         };
         item = item.child(label);
     }
@@ -365,7 +392,10 @@ impl<S: 'static> PopupList<S> {
             handlers: PopupHandlers { on_active: None, on_choose: None, on_close: None },
         }
     }
-    pub fn anchor(mut self, anchor: impl Into<String>) -> Self { self.core.anchor = anchor.into(); self }
+    pub fn anchor(mut self, anchor: impl Into<String>) -> Self {
+        self.core.anchor = anchor.into();
+        self
+    }
     /// Anchor to `anchor` with explicit side, alignment and offset, as [`El::anchored`].
     pub fn anchored(mut self, anchor: impl Into<String>, side: Side, align: Align, gap: f32) -> Self {
         self.core.anchor = anchor.into();
@@ -378,17 +408,44 @@ impl<S: 'static> PopupList<S> {
         (self.core.side, self.core.align) = placement.split();
         self
     }
-    pub fn side(mut self, side: Side) -> Self { self.core.side = side; self }
-    pub fn align(mut self, align: Align) -> Self { self.core.align = align; self }
-    pub fn offset(mut self, gap: f32) -> Self { self.core.gutter = gap; self }
-    pub fn gutter(mut self, gap: f32) -> Self { self.core.gutter = gap; self }
-    pub fn open(mut self, open: bool) -> Self { self.core.open = open; self }
-    pub fn width(mut self, width: f32) -> Self { self.core.width = width; self }
-    pub fn max_height(mut self, max_height: f32) -> Self { self.core.max_height = max_height; self }
+    pub fn side(mut self, side: Side) -> Self {
+        self.core.side = side;
+        self
+    }
+    pub fn align(mut self, align: Align) -> Self {
+        self.core.align = align;
+        self
+    }
+    pub fn offset(mut self, gap: f32) -> Self {
+        self.core.gutter = gap;
+        self
+    }
+    pub fn gutter(mut self, gap: f32) -> Self {
+        self.core.gutter = gap;
+        self
+    }
+    pub fn open(mut self, open: bool) -> Self {
+        self.core.open = open;
+        self
+    }
+    pub fn width(mut self, width: f32) -> Self {
+        self.core.width = width;
+        self
+    }
+    pub fn max_height(mut self, max_height: f32) -> Self {
+        self.core.max_height = max_height;
+        self
+    }
     /// Space between the popover's edge and its rows, in points (default 4).
-    pub fn padding(mut self, padding: f32) -> Self { self.core.padding = padding; self }
+    pub fn padding(mut self, padding: f32) -> Self {
+        self.core.padding = padding;
+        self
+    }
     /// Corner radius of each row's highlight, in points (overrides `Kit::metrics.popup_row`).
-    pub fn row_radius(mut self, radius: f32) -> Self { self.core.row_radius = Some(radius); self }
+    pub fn row_radius(mut self, radius: f32) -> Self {
+        self.core.row_radius = Some(radius);
+        self
+    }
     /// Blurs what the window draws behind the anchored popup surface ([`El::backdrop_blur`](elaris_ui::El::backdrop_blur)),
     /// overriding [`Kit::metrics`](crate::Kit::metrics)'s `popup_backdrop` when mounted with
     /// [`Self::build`]. `0.0` turns blur off; negative or non-finite values clamp to `0.0`.
@@ -414,14 +471,38 @@ impl<S: 'static> PopupList<S> {
     /// drops fade out where they stood (a 0.24 s spring) as the new ones fade in (0.3 s).
     /// Off by default, so a list that follows each keystroke swaps at once. Opening, closing
     /// and the hover highlight animate either way.
-    pub fn animate_filtering(mut self, animate: bool) -> Self { self.core.animate_filtering = animate; self }
-    pub fn item(mut self, item: impl Into<PopupItem>) -> Self { self.core.items.push(item.into()); self }
-    pub fn active(mut self, active: Option<usize>) -> Self { self.core.active = active; self }
-    pub fn empty_message(mut self, text: impl Into<String>) -> Self { self.core.empty = text.into(); self }
-    pub fn label(mut self, label: impl Into<String>) -> Self { self.core.label = Some(label.into()); self }
-    pub fn on_active(mut self, f: impl Fn(&mut S, usize) + 'static) -> Self { self.handlers.on_active = Some(Rc::new(f)); self }
-    pub fn on_choose(mut self, f: impl Fn(&mut S, &str, &mut Tx) + 'static) -> Self { self.handlers.on_choose = Some(Rc::new(f)); self }
-    pub fn on_close(mut self, f: impl Fn(&mut S) + 'static) -> Self { self.handlers.on_close = Some(Rc::new(f)); self }
+    pub fn animate_filtering(mut self, animate: bool) -> Self {
+        self.core.animate_filtering = animate;
+        self
+    }
+    pub fn item(mut self, item: impl Into<PopupItem>) -> Self {
+        self.core.items.push(item.into());
+        self
+    }
+    pub fn active(mut self, active: Option<usize>) -> Self {
+        self.core.active = active;
+        self
+    }
+    pub fn empty_message(mut self, text: impl Into<String>) -> Self {
+        self.core.empty = text.into();
+        self
+    }
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.core.label = Some(label.into());
+        self
+    }
+    pub fn on_active(mut self, f: impl Fn(&mut S, usize) + 'static) -> Self {
+        self.handlers.on_active = Some(Rc::new(f));
+        self
+    }
+    pub fn on_choose(mut self, f: impl Fn(&mut S, &str, &mut Tx) + 'static) -> Self {
+        self.handlers.on_choose = Some(Rc::new(f));
+        self
+    }
+    pub fn on_close(mut self, f: impl Fn(&mut S) + 'static) -> Self {
+        self.handlers.on_close = Some(Rc::new(f));
+        self
+    }
     /// Dismisses the popup list on a non-momentum wheel event outside its surface and forwards
     /// that wheel to what lies beneath (matching [`El::modal_wheel_outside`](elaris_ui::El::modal_wheel_outside))
     /// without stealing keyboard focus from the outside field.

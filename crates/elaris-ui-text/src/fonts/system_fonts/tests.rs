@@ -35,20 +35,48 @@ fn register_system_cjk_registers_already_loaded_files() {
         &mut all,
     );
 
-    assert_eq!(all, vec![mono_id], "cached non-primary family should be added to CJK fallbacks while shared sans+mono primary is excluded");
-    assert_eq!(collection.family(mono_id).expect("loaded family").fonts().len(), faces_before, "already-loaded file must not be reloaded");
+    assert_eq!(
+        all,
+        vec![mono_id],
+        "cached non-primary family should be added to CJK fallbacks while shared sans+mono primary is excluded"
+    );
+    assert_eq!(
+        collection.family(mono_id).expect("loaded family").fonts().len(),
+        faces_before,
+        "already-loaded file must not be reloaded"
+    );
     for script in [b"Hani", b"Hira", b"Kana", b"Hang", b"Bopo"] {
-        let registered: Vec<FamilyId> = collection.fallback_families(FallbackKey::new(Script::from_bytes(*script), None)).collect();
-        assert_eq!(registered, vec![mono_id], "script {} should register cached family", std::str::from_utf8(script).unwrap());
+        let registered: Vec<FamilyId> =
+            collection.fallback_families(FallbackKey::new(Script::from_bytes(*script), None)).collect();
+        assert_eq!(
+            registered,
+            vec![mono_id],
+            "script {} should register cached family",
+            std::str::from_utf8(script).unwrap()
+        );
     }
 
     // Calling again with the same already-loaded files keeps `all` deduplicated.
-    register_system_cjk(&mut collection, &mut aliases, &mut loaded, vec![primary_path.clone(), mono_path.clone()], ("Inter", "Inter"), &mut all);
+    register_system_cjk(
+        &mut collection,
+        &mut aliases,
+        &mut loaded,
+        vec![primary_path.clone(), mono_path.clone()],
+        ("Inter", "Inter"),
+        &mut all,
+    );
     assert_eq!(all, vec![mono_id]);
 
     // A family present in `sans` alone (not `mono`) stays eligible so mono runs can fall back to it.
     let mut sans_only = Vec::new();
-    register_system_cjk(&mut collection, &mut aliases, &mut loaded, vec![primary_path, mono_path], ("Inter", "OtherMono"), &mut sans_only);
+    register_system_cjk(
+        &mut collection,
+        &mut aliases,
+        &mut loaded,
+        vec![primary_path, mono_path],
+        ("Inter", "OtherMono"),
+        &mut sans_only,
+    );
     assert_eq!(sans_only, vec![primary_id, mono_id], "sans-only family must remain eligible for CJK fallbacks");
 }
 
@@ -196,8 +224,8 @@ fn apple_weight_trait_maps_standard_stops() {
 
 #[test]
 fn reader_is_monospace_distinguishes_bundled_faces_and_handles_invalid_inputs() {
-    use std::io::Cursor;
     use super::installed::reader_is_monospace;
+    use std::io::Cursor;
 
     const INTER: &[u8] = include_bytes!("../../../../elaris-ui/assets/Inter-Regular.ttf");
     const PLEX: &[u8] = include_bytes!("../../../../elaris-ui/assets/IBMPlexMono-Regular.ttf");
@@ -264,7 +292,12 @@ fn installed_families_are_sorted_deduplicated_and_public() {
     for pair in first.windows(2) {
         let a = pair[0].name().to_lowercase();
         let b = pair[1].name().to_lowercase();
-        assert!(a < b, "families not strictly sorted/deduped case-insensitively: {:?} vs {:?}", pair[0].name(), pair[1].name());
+        assert!(
+            a < b,
+            "families not strictly sorted/deduped case-insensitively: {:?} vs {:?}",
+            pair[0].name(),
+            pair[1].name()
+        );
     }
 }
 
@@ -364,7 +397,12 @@ fn fontconfig_extracts_names_weights_and_monospace_from_collection_paths() {
 }
 /// Returns `(family_name, glyph_id)` for every shaped glyph in `layout` plus the count of
 /// colour glyph quads emitted by `glyphs_for_layout`.
-pub(super) fn glyph_signature(ts: &mut TextSystem, text: &str, spans: &[Span], style: TextStyle) -> (Vec<(String, u32)>, usize, f32) {
+pub(super) fn glyph_signature(
+    ts: &mut TextSystem,
+    text: &str,
+    spans: &[Span],
+    style: TextStyle,
+) -> (Vec<(String, u32)>, usize, f32) {
     let layout = ts.layout_rich(text, spans, style, 2.0, None);
     let mut glyphs = Vec::new();
     for line in layout.lines() {
@@ -375,9 +413,7 @@ pub(super) fn glyph_signature(ts: &mut TextSystem, text: &str, spans: &[Span], s
                 .ok()
                 .and_then(|f| {
                     use skrifa::MetadataProvider;
-                    f.localized_strings(skrifa::string::StringId::FAMILY_NAME)
-                        .english_or_first()
-                        .map(|n| n.to_string())
+                    f.localized_strings(skrifa::string::StringId::FAMILY_NAME).english_or_first().map(|n| n.to_string())
                 })
                 .unwrap_or_default();
             for g in run.glyphs() {
@@ -417,7 +453,11 @@ fn covered_punctuation_skips_fallback_and_math_for_bundled_and_collection_fonts(
     assert_eq!(col_glyphs, bundled_glyphs, "collection-loaded Inter must emit identical glyphs");
     assert_eq!(col_color, 0);
     assert_eq!(col_w, bundled_w, "collection-loaded Inter must keep exact layout width");
-    assert!(col_ts.fallbacks.asked.is_empty(), "covered punctuation must not enter asked: {:?}", col_ts.fallbacks.asked);
+    assert!(
+        col_ts.fallbacks.asked.is_empty(),
+        "covered punctuation must not enter asked: {:?}",
+        col_ts.fallbacks.asked
+    );
     assert!(col_ts.math.is_none(), "covered '≥' must not load math fallback: {:?}", col_ts.math);
     assert!(col_ts.emoji.is_none(), "covered punctuation must not load emoji fallback: {:?}", col_ts.emoji);
 }
@@ -450,7 +490,11 @@ fn macos_slot_fallback_defers_emoji_and_loads_on_demand() {
     // 1. Unresolved slot with empty `own`: system UI text loads, Apple Color Emoji does not.
     let mut ts = TextSystem::new_local(&[b""], ("Rune Missing Family", "ui-monospace"));
     assert!(ts.emoji.is_none(), "unresolved slot must defer Apple Color Emoji at startup");
-    assert!(!ts.symbol_families.iter().any(|f| f.contains("Emoji")), "emoji family loaded eagerly: {:?}", ts.symbol_families);
+    assert!(
+        !ts.symbol_families.iter().any(|f| f.contains("Emoji")),
+        "emoji family loaded eagerly: {:?}",
+        ts.symbol_families
+    );
     assert!(!ts.symbol_families.is_empty(), "unresolved slot must load system UI text fallback");
 
     // First layout of covered punctuation avoids CoreText fallback, math, and emoji.
@@ -619,13 +663,7 @@ pub(crate) fn make_test_font(family: &str, codepoints: &[char], is_color: bool) 
 
     // Minimal Format 0 name table (UTF-16BE, Windows en-US) for family / full / PS / typographic names.
     let ps = family.replace(' ', "");
-    let entries: [(u16, &str); 5] = [
-        (1, family),
-        (2, "Regular"),
-        (4, family),
-        (6, &ps),
-        (16, family),
-    ];
+    let entries: [(u16, &str); 5] = [(1, family), (2, "Regular"), (4, family), (6, &ps), (16, family)];
     let mut str_data = Vec::new();
     let mut records = Vec::new();
     for (name_id, val) in entries {
@@ -748,32 +786,59 @@ fn selected_color_emoji_precedes_system_emoji_in_families_and_named() {
     }
     // Uncovered emoji still falls back to Sys Emoji.
     let (party, _, _) = glyph_signature(&mut ts, "Party 🎉", &[], style);
-    assert!(party.iter().any(|(fam, gid)| fam == "Sys Emoji" && *gid != 0), "uncovered emoji must fall back to Sys Emoji: {party:?}");
+    assert!(
+        party.iter().any(|(fam, gid)| fam == "Sys Emoji" && *gid != 0),
+        "uncovered emoji must fall back to Sys Emoji: {party:?}"
+    );
     // Plain text heart without U+FE0F stays on monochrome Inter.
     let (plain_heart, _, _) = glyph_signature(&mut ts, "Heart ❤", &[], style);
-    assert!(plain_heart.iter().all(|(fam, gid)| fam == "Inter" && *gid != 0), "plain heart must stay on Inter: {plain_heart:?}");
+    assert!(
+        plain_heart.iter().all(|(fam, gid)| fam == "Inter" && *gid != 0),
+        "plain heart must stay on Inter: {plain_heart:?}"
+    );
 
     // 2. Selected via Family::Named("App Emoji") while sans slot is plain "Inter".
     let mut named_ts = setup("Inter", "ui-monospace");
     let named_style = style.family(Family::Named("App Emoji"));
     for sample in ["Launch 🚀", "Heart ❤️", "Brazil 🇧🇷"] {
         let (glyphs, _, _) = glyph_signature(&mut named_ts, sample, &[], named_style);
-        assert!(glyphs.iter().any(|(fam, gid)| fam == "App Emoji" && *gid != 0), "Family::Named must use App Emoji for {sample:?}: {glyphs:?}");
-        assert!(!glyphs.iter().any(|(fam, _)| fam == "Sys Emoji"), "Family::Named must precede Sys Emoji for {sample:?}: {glyphs:?}");
+        assert!(
+            glyphs.iter().any(|(fam, gid)| fam == "App Emoji" && *gid != 0),
+            "Family::Named must use App Emoji for {sample:?}: {glyphs:?}"
+        );
+        assert!(
+            !glyphs.iter().any(|(fam, _)| fam == "Sys Emoji"),
+            "Family::Named must precede Sys Emoji for {sample:?}: {glyphs:?}"
+        );
     }
     let (named_party, _, _) = glyph_signature(&mut named_ts, "Party 🎉", &[], named_style);
-    assert!(named_party.iter().any(|(fam, gid)| fam == "Sys Emoji" && *gid != 0), "Family::Named uncovered emoji must fall back to Sys Emoji: {named_party:?}");
+    assert!(
+        named_party.iter().any(|(fam, gid)| fam == "Sys Emoji" && *gid != 0),
+        "Family::Named uncovered emoji must fall back to Sys Emoji: {named_party:?}"
+    );
 
     // 3. Selected in mono slot for both Family::Mono and inline mono spans.
     let mut mono_ts = setup("Inter", "ui-monospace, \"App Emoji\"");
     let (mono_glyphs, _, _) = glyph_signature(&mut mono_ts, "Launch 🚀", &[], style.mono());
-    assert!(mono_glyphs.iter().any(|(fam, gid)| fam == "App Emoji" && *gid != 0), "Family::Mono must use selected App Emoji: {mono_glyphs:?}");
-    assert!(!mono_glyphs.iter().any(|(fam, _)| fam == "Sys Emoji"), "Family::Mono must precede Sys Emoji: {mono_glyphs:?}");
+    assert!(
+        mono_glyphs.iter().any(|(fam, gid)| fam == "App Emoji" && *gid != 0),
+        "Family::Mono must use selected App Emoji: {mono_glyphs:?}"
+    );
+    assert!(
+        !mono_glyphs.iter().any(|(fam, _)| fam == "Sys Emoji"),
+        "Family::Mono must precede Sys Emoji: {mono_glyphs:?}"
+    );
     let text = "a 🚀 b";
     let span = [Span::new(0, text.len()).mono()];
     let (span_glyphs, _, _) = glyph_signature(&mut mono_ts, text, &span, style);
-    assert!(span_glyphs.iter().any(|(fam, gid)| fam == "App Emoji" && *gid != 0), "mono span must use selected App Emoji: {span_glyphs:?}");
-    assert!(!span_glyphs.iter().any(|(fam, _)| fam == "Sys Emoji"), "mono span must precede Sys Emoji: {span_glyphs:?}");
+    assert!(
+        span_glyphs.iter().any(|(fam, gid)| fam == "App Emoji" && *gid != 0),
+        "mono span must use selected App Emoji: {span_glyphs:?}"
+    );
+    assert!(
+        !span_glyphs.iter().any(|(fam, _)| fam == "Sys Emoji"),
+        "mono span must precede Sys Emoji: {span_glyphs:?}"
+    );
 
     // 4. Runtime face arrival (`swap_faces`) + `apply_families` follows the same precedence and
     // invalidates any cached monochrome classification when a colour face replaces a monochrome one.
@@ -788,14 +853,23 @@ fn selected_color_emoji_precedes_system_emoji_in_families_and_named() {
     rt_ts.fallbacks.asked.insert('\u{FE0F}');
     // Initially monochrome: Sys Emoji wins and caches false for Swapped Emoji.
     let (before_swap, _, _) = glyph_signature(&mut rt_ts, "Launch 🚀", &[], style);
-    assert!(before_swap.iter().any(|(fam, gid)| fam == "Sys Emoji" && *gid != 0), "monochrome Swapped Emoji must not win before swap: {before_swap:?}");
+    assert!(
+        before_swap.iter().any(|(fam, gid)| fam == "Sys Emoji" && *gid != 0),
+        "monochrome Swapped Emoji must not win before swap: {before_swap:?}"
+    );
     // Swap in the colour face for the same family: cache invalidates and Swapped Emoji now wins.
     rt_ts.swap_faces(&[parley::fontique::Blob::new(std::sync::Arc::new(color_slot))]);
     rt_ts.drop_shaped();
     for sample in ["Launch 🚀", "Brazil 🇧🇷"] {
         let (glyphs, _, _) = glyph_signature(&mut rt_ts, sample, &[], style);
-        assert!(glyphs.iter().any(|(fam, gid)| fam == "Swapped Emoji" && *gid != 0), "swapped colour face must win for {sample:?}: {glyphs:?}");
-        assert!(!glyphs.iter().any(|(fam, _)| fam == "Sys Emoji"), "swapped colour face must precede Sys Emoji for {sample:?}: {glyphs:?}");
+        assert!(
+            glyphs.iter().any(|(fam, gid)| fam == "Swapped Emoji" && *gid != 0),
+            "swapped colour face must win for {sample:?}: {glyphs:?}"
+        );
+        assert!(
+            !glyphs.iter().any(|(fam, _)| fam == "Sys Emoji"),
+            "swapped colour face must precede Sys Emoji for {sample:?}: {glyphs:?}"
+        );
     }
 }
 
@@ -818,8 +892,14 @@ fn unselected_registered_color_font_does_not_precede_system_emoji() {
 
     for sample in ["Launch 🚀", "Heart ❤️", "Brazil 🇧🇷"] {
         let (glyphs, _, _) = glyph_signature(&mut ts, sample, &[], style);
-        assert!(glyphs.iter().any(|(fam, gid)| fam == "Sys Emoji" && *gid != 0), "unselected color font must not override Sys Emoji for {sample:?}: {glyphs:?}");
-        assert!(!glyphs.iter().any(|(fam, _)| fam == "App Emoji"), "unselected App Emoji must not be promoted for {sample:?}: {glyphs:?}");
+        assert!(
+            glyphs.iter().any(|(fam, gid)| fam == "Sys Emoji" && *gid != 0),
+            "unselected color font must not override Sys Emoji for {sample:?}: {glyphs:?}"
+        );
+        assert!(
+            !glyphs.iter().any(|(fam, _)| fam == "App Emoji"),
+            "unselected App Emoji must not be promoted for {sample:?}: {glyphs:?}"
+        );
     }
 }
 
@@ -839,7 +919,10 @@ fn selected_color_emoji_skips_loading_system_emoji_when_covered() {
         let (glyphs, _, _) = glyph_signature(&mut ts, sample, &[], style);
         assert!(ts.emoji.is_none(), "covered {sample:?} must not load system emoji: {:?}", ts.emoji);
         assert!(ts.fallbacks.asked.is_empty(), "covered {sample:?} must not query fallback: {:?}", ts.fallbacks.asked);
-        assert!(glyphs.iter().any(|(fam, gid)| fam == "App Emoji" && *gid != 0), "{sample:?} must shape with App Emoji (not monochrome Inter): {glyphs:?}");
+        assert!(
+            glyphs.iter().any(|(fam, gid)| fam == "App Emoji" && *gid != 0),
+            "{sample:?} must shape with App Emoji (not monochrome Inter): {glyphs:?}"
+        );
     }
 
     // An emoji App Emoji lacks still triggers system emoji loading on demand.
@@ -865,14 +948,16 @@ fn monochrome_selected_font_cannot_steal_emoji() {
 
     for sample in ["Launch 🚀", "Heart ❤️"] {
         let (glyphs, _, _) = glyph_signature(&mut ts, sample, &[], style);
-        assert!(glyphs.iter().any(|(fam, gid)| fam == "Sys Emoji" && *gid != 0), "monochrome font must not steal {sample:?} from Sys Emoji: {glyphs:?}");
-        assert!(!glyphs.iter().any(|(fam, _)| fam == "Mono Extra"), "monochrome Mono Extra must not take {sample:?}: {glyphs:?}");
+        assert!(
+            glyphs.iter().any(|(fam, gid)| fam == "Sys Emoji" && *gid != 0),
+            "monochrome font must not steal {sample:?} from Sys Emoji: {glyphs:?}"
+        );
+        assert!(
+            !glyphs.iter().any(|(fam, _)| fam == "Mono Extra"),
+            "monochrome Mono Extra must not take {sample:?}: {glyphs:?}"
+        );
     }
 }
-
-
-
-
 
 /// `RUNE_SYSTEM_FONTS` turns system fonts off only for an explicit off value.
 #[test]

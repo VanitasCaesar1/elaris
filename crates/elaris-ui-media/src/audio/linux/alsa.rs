@@ -30,13 +30,11 @@ pub(super) type SndPcmSetParams = unsafe extern "C" fn(
     soft_resample: c_int,
     latency: c_uint,
 ) -> c_int;
-pub(super) type SndPcmWritei =
-    unsafe extern "C" fn(pcm: *mut c_void, buffer: *const c_void, size: c_ulong) -> c_long;
+pub(super) type SndPcmWritei = unsafe extern "C" fn(pcm: *mut c_void, buffer: *const c_void, size: c_ulong) -> c_long;
 pub(super) type SndPcmDelay = unsafe extern "C" fn(pcm: *mut c_void, delayp: *mut c_long) -> c_int;
 pub(super) type SndPcmDrop = unsafe extern "C" fn(pcm: *mut c_void) -> c_int;
 pub(super) type SndPcmPrepare = unsafe extern "C" fn(pcm: *mut c_void) -> c_int;
-pub(super) type SndPcmRecover =
-    unsafe extern "C" fn(pcm: *mut c_void, err: c_int, silent: c_int) -> c_int;
+pub(super) type SndPcmRecover = unsafe extern "C" fn(pcm: *mut c_void, err: c_int, silent: c_int) -> c_int;
 pub(super) type SndPcmWait = unsafe extern "C" fn(pcm: *mut c_void, timeout: c_int) -> c_int;
 pub(super) type SndStrerror = unsafe extern "C" fn(errnum: c_int) -> *const c_char;
 
@@ -157,11 +155,7 @@ impl AlsaSink {
             }
             return Err(format_alsa_error(api, set_rc));
         }
-        Ok(Self {
-            api,
-            handle,
-            frame_bytes: spec.frame_bytes,
-        })
+        Ok(Self { api, handle, frame_bytes: spec.frame_bytes })
     }
 }
 

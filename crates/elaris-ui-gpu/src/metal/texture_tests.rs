@@ -38,16 +38,14 @@ fn last(device: &wgpu::Device) -> u64 {
 /// GPUs) so every Mac host tests the `MTLStorageMode::Shared` + `replaceRegion` path.
 fn apple_silicon(device: &wgpu::Device) -> bool {
     let shared = shared_of(device);
-    if !shared.device.supportsFamily(MTLGPUFamily::Apple1) { return false; }
+    if !shared.device.supportsFamily(MTLGPUFamily::Apple1) {
+        return false;
+    }
     shared.set_shared_textures(true);
     true
 }
 
-fn make_texture(
-    device: &wgpu::Device,
-    (width, height): (u32, u32),
-    usage: wgpu::TextureUsages,
-) -> wgpu::Texture {
+fn make_texture(device: &wgpu::Device, (width, height): (u32, u32), usage: wgpu::TextureUsages) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
         label: Some("shared texture test"),
         size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
@@ -117,10 +115,7 @@ impl SamplerHarness {
                     write_mask: wgpu::ColorWrites::ALL,
                 })],
             }),
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
-                ..Default::default()
-            },
+            primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleStrip, ..Default::default() },
             depth_stencil: None,
             multisample: Default::default(),
             multiview_mask: None,
@@ -155,11 +150,7 @@ impl SamplerHarness {
         scissor: Option<(u32, u32, u32, u32)>,
         instances: u32,
     ) {
-        let load = if clear {
-            wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
-        } else {
-            wgpu::LoadOp::Load
-        };
+        let load = if clear { wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT) } else { wgpu::LoadOp::Load };
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: None,
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -179,11 +170,7 @@ impl SamplerHarness {
     }
 }
 
-fn read_texture(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    tex: &wgpu::Texture,
-) -> Vec<u8> {
+fn read_texture(device: &wgpu::Device, queue: &wgpu::Queue, tex: &wgpu::Texture) -> Vec<u8> {
     let w = tex.width();
     let h = tex.height();
     let row = (w * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
@@ -219,7 +206,9 @@ fn read_texture(
 
 fn fill_rgba(w: u32, h: u32, px: [u8; 4]) -> Vec<u8> {
     let mut out = vec![0u8; (w * h * 4) as usize];
-    for c in out.as_chunks_mut::<4>().0 { c.copy_from_slice(&px); }
+    for c in out.as_chunks_mut::<4>().0 {
+        c.copy_from_slice(&px);
+    }
     out
 }
 
@@ -227,7 +216,9 @@ fn fill_rgba(w: u32, h: u32, px: [u8; 4]) -> Vec<u8> {
 fn idle_shared_texture_writes_in_place_and_reads_exact_pixels() {
     use wgpu::TextureUsages as U;
     let (device, queue) = gpu();
-    if !apple_silicon(&device) { return; }
+    if !apple_silicon(&device) {
+        return;
+    }
 
     let shared_tex = make_texture(&device, (64, 64), U::TEXTURE_BINDING | U::COPY_DST);
     let mtl = shared_tex.as_custom::<MetalTexture>().unwrap();
@@ -295,7 +286,11 @@ fn idle_shared_texture_writes_in_place_and_reads_exact_pixels() {
         wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(64 * 4), rows_per_image: None },
         shared_tex.size(),
     );
-    assert_eq!(shared_of(&device).buffers.load(Ordering::Relaxed), bufs_before, "idle write_texture allocates no staging buffer");
+    assert_eq!(
+        shared_of(&device).buffers.load(Ordering::Relaxed),
+        bufs_before,
+        "idle write_texture allocates no staging buffer"
+    );
     let mut encoder = device.create_command_encoder(&Default::default());
     harness.draw_into(&mut encoder, &target_view, &group, true, None, 1);
     queue.submit([encoder.finish()]);
@@ -307,7 +302,9 @@ fn idle_shared_texture_writes_in_place_and_reads_exact_pixels() {
 fn busy_shared_texture_falls_back_to_staged_blit_preserving_order() {
     use wgpu::TextureUsages as U;
     let (device, queue) = gpu();
-    if !apple_silicon(&device) { return; }
+    if !apple_silicon(&device) {
+        return;
+    }
 
     let harness = SamplerHarness::new(&device);
     let tex = make_texture(&device, (32, 32), U::TEXTURE_BINDING | U::COPY_DST);
@@ -397,7 +394,9 @@ fn busy_shared_texture_falls_back_to_staged_blit_preserving_order() {
 fn inflight_shared_texture_stress_loop_never_writes_in_place_while_gpu_reads() {
     use wgpu::TextureUsages as U;
     let (device, queue) = gpu();
-    if !apple_silicon(&device) { return; }
+    if !apple_silicon(&device) {
+        return;
+    }
 
     const FRAMES: u32 = 200;
     const COLS: u32 = 20;
@@ -467,13 +466,7 @@ fn make_layered_texture(
     })
 }
 
-fn read_subresource(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    tex: &wgpu::Texture,
-    mip: u32,
-    layer: u32,
-) -> Vec<u8> {
+fn read_subresource(device: &wgpu::Device, queue: &wgpu::Queue, tex: &wgpu::Texture, mip: u32, layer: u32) -> Vec<u8> {
     let w = (tex.width() >> mip).max(1);
     let h = (tex.height() >> mip).max(1);
     let row = (w * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
@@ -557,7 +550,11 @@ fn private_render_target_skips_eager_zero_blit_and_texture_binding_only_uses_sha
         // + CPU zeroing with uses: None.
         let dummy = make_texture(&device, (1, 1), U::TEXTURE_BINDING);
         let dummy_raw = &dummy.as_custom::<MetalTexture>().unwrap().raw;
-        assert_eq!(dummy_raw.raw.storageMode(), MTLStorageMode::Shared, "TEXTURE_BINDING-only uses Shared on Apple Silicon");
+        assert_eq!(
+            dummy_raw.raw.storageMode(),
+            MTLStorageMode::Shared,
+            "TEXTURE_BINDING-only uses Shared on Apple Silicon"
+        );
         assert!(dummy_raw.uses.is_none(), "read-only Shared texture tracks no in-flight uses");
         assert!(!dummy_raw.is_lazy());
         queue.submit([]);
@@ -600,7 +597,10 @@ fn lazy_clear_render_pass_load_and_store_ops() {
         });
     }
     queue.submit([enc.finish()]);
-    assert!(read_texture(&device, &queue, &t_load).iter().all(|&b| b == 0), "uninitialized LoadOp::Load clears to zero");
+    assert!(
+        read_texture(&device, &queue, &t_load).iter().all(|&b| b == 0),
+        "uninitialized LoadOp::Load clears to zero"
+    );
     assert!(!t_load.as_custom::<MetalTexture>().unwrap().raw.lazy_init.as_ref().unwrap().has_uninit());
 
     // Store solid RED, then open another LoadOp::Load pass: RED must survive.
@@ -655,7 +655,10 @@ fn lazy_clear_render_pass_load_and_store_ops() {
         });
     }
     queue.submit([enc.finish()]);
-    assert!(read_texture(&device, &queue, &t_dc).iter().all(|&b| b == 0), "uninitialized LoadOp::DontCare clears to zero");
+    assert!(
+        read_texture(&device, &queue, &t_dc).iter().all(|&b| b == 0),
+        "uninitialized LoadOp::DontCare clears to zero"
+    );
 
     // 3. StoreOp::Discard leaves an uninitialized texture uninitialized, so a later LoadOp::Load
     // still promotes to Clear(0,0,0,0).
@@ -677,7 +680,10 @@ fn lazy_clear_render_pass_load_and_store_ops() {
             ..Default::default()
         });
     }
-    assert!(t_disc.as_custom::<MetalTexture>().unwrap().raw.lazy_init.as_ref().unwrap().has_uninit(), "Discard keeps subresource uninitialized");
+    assert!(
+        t_disc.as_custom::<MetalTexture>().unwrap().raw.lazy_init.as_ref().unwrap().has_uninit(),
+        "Discard keeps subresource uninitialized"
+    );
     queue.submit([enc.finish()]);
     let mut enc = device.create_command_encoder(&Default::default());
     {
@@ -693,7 +699,10 @@ fn lazy_clear_render_pass_load_and_store_ops() {
         });
     }
     queue.submit([enc.finish()]);
-    assert!(read_texture(&device, &queue, &t_disc).iter().all(|&b| b == 0), "after Discard, LoadOp::Load clears to zero");
+    assert!(
+        read_texture(&device, &queue, &t_disc).iter().all(|&b| b == 0),
+        "after Discard, LoadOp::Load clears to zero"
+    );
 }
 
 #[test]
@@ -711,7 +720,10 @@ fn lazy_clear_before_sample_compute_copy_and_partial_write() {
     let mut enc = device.create_command_encoder(&Default::default());
     harness.draw_into(&mut enc, &target_view, &group, true, None, 1);
     queue.submit([enc.finish()]);
-    assert!(read_texture(&device, &queue, &target).iter().all(|&b| b == 0), "sampling uninitialized render target reads zeros");
+    assert!(
+        read_texture(&device, &queue, &target).iter().all(|&b| b == 0),
+        "sampling uninitialized render target reads zeros"
+    );
 
     // 2. Reading an uninitialized Private RENDER_ATTACHMENT in a compute pass (set_bind_group).
     let comp_tex = make_texture(&device, (16, 16), U::RENDER_ATTACHMENT | U::TEXTURE_BINDING);
@@ -730,13 +742,16 @@ fn lazy_clear_before_sample_compute_copy_and_partial_write() {
     });
     let cs = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("read tex"),
-        source: wgpu::ShaderSource::Wgsl(r#"
+        source: wgpu::ShaderSource::Wgsl(
+            r#"
             @group(0) @binding(0) var t: texture_2d<f32>;
             @group(0) @binding(1) var<storage, read_write> out: vec4<f32>;
             @compute @workgroup_size(1) fn main() {
                 out = textureLoad(t, vec2<i32>(7, 9), 0);
             }
-        "#.into()),
+        "#
+            .into(),
+        ),
     });
     let cp = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
         label: Some("read tex"),
@@ -776,7 +791,10 @@ fn lazy_clear_before_sample_compute_copy_and_partial_write() {
     let mut enc = device.create_command_encoder(&Default::default());
     enc.copy_texture_to_texture(copy_src.as_image_copy(), copy_dst.as_image_copy(), copy_src.size());
     queue.submit([enc.finish()]);
-    assert!(read_texture(&device, &queue, &copy_dst).iter().all(|&b| b == 0), "copy_texture_to_texture from uninitialized src reads zeros");
+    assert!(
+        read_texture(&device, &queue, &copy_dst).iter().all(|&b| b == 0),
+        "copy_texture_to_texture from uninitialized src reads zeros"
+    );
 
     let red_src = make_texture(&device, (4, 4), U::RENDER_ATTACHMENT | U::COPY_SRC);
     let red_view = red_src.create_view(&Default::default());
@@ -789,7 +807,10 @@ fn lazy_clear_before_sample_compute_copy_and_partial_write() {
                 view: &red_view,
                 resolve_target: None,
                 depth_slice: None,
-                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color { r: 1.0, g: 0.0, b: 0.0, a: 1.0 }), store: wgpu::StoreOp::Store },
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color { r: 1.0, g: 0.0, b: 0.0, a: 1.0 }),
+                    store: wgpu::StoreOp::Store,
+                },
             })],
             ..Default::default()
         });
@@ -827,7 +848,11 @@ fn lazy_clear_before_sample_compute_copy_and_partial_write() {
     queue.submit([enc.finish()]);
     let px = read_texture(&device, &queue, &partial_buf_dst);
     assert_eq!(&px[0..4], &[0, 255, 0, 255], "partial copy_buffer_to_texture wrote patch");
-    assert_eq!(&px[(20 * 32 + 20) * 4..(20 * 32 + 20) * 4 + 4], &[0, 0, 0, 0], "outside partial buffer copy reads zero");
+    assert_eq!(
+        &px[(20 * 32 + 20) * 4..(20 * 32 + 20) * 4 + 4],
+        &[0, 0, 0, 0],
+        "outside partial buffer copy reads zero"
+    );
 
     let partial_q_dst = make_texture(&device, (32, 32), U::RENDER_ATTACHMENT | U::COPY_DST | U::COPY_SRC);
     let yellow = fill_rgba(4, 4, [255, 255, 0, 255]);
@@ -840,15 +865,22 @@ fn lazy_clear_before_sample_compute_copy_and_partial_write() {
     queue.submit([]);
     let px = read_texture(&device, &queue, &partial_q_dst);
     assert_eq!(&px[0..4], &[255, 255, 0, 255], "partial queue.write_texture wrote patch");
-    assert_eq!(&px[(24 * 32 + 24) * 4..(24 * 32 + 24) * 4 + 4], &[0, 0, 0, 0], "outside partial write_texture reads zero");
+    assert_eq!(
+        &px[(24 * 32 + 24) * 4..(24 * 32 + 24) * 4 + 4],
+        &[0, 0, 0, 0],
+        "outside partial write_texture reads zero"
+    );
 
     // 5. Multi-mip, multi-layer isolation: drawing into (mip=0, layer=0) leaves (mip=1, layer=0)
     // and (mip=0, layer=1) uninitialized so reading them clears them to zero without clobbering (0,0).
-    let layered = make_layered_texture(&device, (32, 32), 2, 2, U::RENDER_ATTACHMENT | U::TEXTURE_BINDING | U::COPY_SRC);
+    let layered =
+        make_layered_texture(&device, (32, 32), 2, 2, U::RENDER_ATTACHMENT | U::TEXTURE_BINDING | U::COPY_SRC);
     let m0l0 = layered.create_view(&wgpu::TextureViewDescriptor {
         dimension: Some(wgpu::TextureViewDimension::D2),
-        base_mip_level: 0, mip_level_count: Some(1),
-        base_array_layer: 0, array_layer_count: Some(1),
+        base_mip_level: 0,
+        mip_level_count: Some(1),
+        base_array_layer: 0,
+        array_layer_count: Some(1),
         ..Default::default()
     });
     let mut enc = device.create_command_encoder(&Default::default());
@@ -859,7 +891,10 @@ fn lazy_clear_before_sample_compute_copy_and_partial_write() {
                 view: &m0l0,
                 resolve_target: None,
                 depth_slice: None,
-                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color { r: 0.0, g: 0.0, b: 1.0, a: 1.0 }), store: wgpu::StoreOp::Store },
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color { r: 0.0, g: 0.0, b: 1.0, a: 1.0 }),
+                    store: wgpu::StoreOp::Store,
+                },
             })],
             ..Default::default()
         });
@@ -880,7 +915,9 @@ fn texture_writes_reap_completed_work_without_running_its_callbacks() {
     use super::store_tests::{Heard, complete_unretired};
     use wgpu::TextureUsages as U;
     let (device, queue) = gpu();
-    if !apple_silicon(&device) { return; }
+    if !apple_silicon(&device) {
+        return;
+    }
     let harness = SamplerHarness::new(&device);
     let tex = make_texture(&device, (32, 32), U::TEXTURE_BINDING | U::COPY_DST);
     let group = harness.bind(&device, &tex);
@@ -902,13 +939,16 @@ fn texture_writes_reap_completed_work_without_running_its_callbacks() {
             if through_staging {
                 staging.write_texture_rows(&tex, 0, &pixels);
             } else {
-                let layout = wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(32 * 4), rows_per_image: None };
+                let layout =
+                    wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(32 * 4), rows_per_image: None };
                 queue.write_texture(tex.as_image_copy(), &pixels, layout, tex.size());
             }
             assert_eq!(heard.ran(), 0, "staging {through_staging}: the write ran no callback");
         }
         assert_eq!(uses(), 0, "staging {through_staging}: the write reaped the completed draw");
-        if through_staging { assert_eq!(staging.stats().direct, direct + 1, "written in place"); }
+        if through_staging {
+            assert_eq!(staging.stats().direct, direct + 1, "written in place");
+        }
         device.poll(wgpu::PollType::Poll).unwrap();
         assert_eq!(heard.ran(), 1, "staging {through_staging}: the next poll ran the callback once");
         assert!(!heard.reentered());
@@ -924,8 +964,8 @@ fn texture_writes_reap_completed_work_without_running_its_callbacks() {
 #[test]
 #[allow(unsafe_code)]
 fn a_raw_texture_described_with_no_mips_or_layers_views_one_of_each() {
-    use objc2_metal::{MTLPixelFormat, MTLTextureDescriptor};
     use super::resource::MetalView;
+    use objc2_metal::{MTLPixelFormat, MTLTextureDescriptor};
     let (device, _queue) = gpu();
     let d = MTLTextureDescriptor::new();
     d.setPixelFormat(MTLPixelFormat::RGBA8Unorm);

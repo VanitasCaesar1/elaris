@@ -8,8 +8,8 @@ use elaris_ui::{Direction, El, Icon, Key, KeyEvent, TextStyle, Tx, col, el, icon
 use super::super::overlay::Placement;
 use super::super::popover::anchored;
 use super::{
-    AnyState, Closers, Menu, MenuEntry, MenuStyle, RowHover, SUBMENU_HOVER_DELAY, Select, SubToggle,
-    close_submenus, plain, submenu_arrows,
+    AnyState, Closers, Menu, MenuEntry, MenuStyle, RowHover, SUBMENU_HOVER_DELAY, Select, SubToggle, close_submenus,
+    plain, submenu_arrows,
 };
 use crate::{Kit, State};
 
@@ -211,7 +211,15 @@ impl MenuItem {
         self
     }
 
-    pub(super) fn build(self, k: &Kit, style: MenuStyle, fallback_key: String, row_hover: Option<RowHover>, tree: &Closers, layer: &mut Vec<El>) -> El {
+    pub(super) fn build(
+        self,
+        k: &Kit,
+        style: MenuStyle,
+        fallback_key: String,
+        row_hover: Option<RowHover>,
+        tree: &Closers,
+        layer: &mut Vec<El>,
+    ) -> El {
         let MenuStyle { standard, look } = style;
         let key = self.key.unwrap_or(fallback_key);
         let a11y_name = self.a11y_label.unwrap_or_else(|| self.label.clone());
@@ -248,9 +256,13 @@ impl MenuItem {
             Some(d) => {
                 let (font, ink) = if standard { (k.ty.text_xsmall, c.text_weak) } else { (k.ty.small, c.text_faint) };
                 content.child(
-                    col().key("text").shrink().min_w(0.0).gap(2.0).child(label).child(
-                        text(d.clone()).key("description").font(font).color(ink).truncate(),
-                    ),
+                    col()
+                        .key("text")
+                        .shrink()
+                        .min_w(0.0)
+                        .gap(2.0)
+                        .child(label)
+                        .child(text(d.clone()).key("description").font(font).color(ink).truncate()),
                 )
             }
             None => content.child(label),
@@ -323,7 +335,9 @@ impl MenuItem {
             e = (t.key)(
                 e,
                 Rc::new(move |s: &mut AnyState, ev: &KeyEvent, tx: &mut Tx| {
-                    if !plain(ev) || !(ev.key == submenu_arrows(tx).0 || ev.key == Key::Enter || ev.key == Key::Text(" ".into())) {
+                    if !plain(ev)
+                        || !(ev.key == submenu_arrows(tx).0 || ev.key == Key::Enter || ev.key == Key::Text(" ".into()))
+                    {
                         return false;
                     }
                     if !sub_open {
@@ -358,15 +372,18 @@ impl MenuItem {
         }
         if let Some((entries, open)) = self.sub {
             // It points where the submenu opens: left, right to left (`menu.css`).
-            e = e.child(icon(k.glyph.caret_right, 16.0).key("chevron").a11y_hidden().mirror_in_rtl().color(if standard {
-                c.std_icon
-            } else {
-                c.text_faint
-            }));
+            e = e.child(
+                icon(k.glyph.caret_right, 16.0).key("chevron").a11y_hidden().mirror_in_rtl().color(if standard {
+                    c.std_icon
+                } else {
+                    c.text_faint
+                }),
+            );
             if open {
                 let min_width = if self.sub_min_width.is_finite() { self.sub_min_width.max(0.0) } else { 0.0 };
                 let label = (!a11y_name.trim().is_empty()).then_some(a11y_name);
-                let sub = Menu { key: format!("{key}-sub"), label, entries, standard, min_width, look, ..Menu::new("") };
+                let sub =
+                    Menu { key: format!("{key}-sub"), label, entries, standard, min_width, look, ..Menu::new("") };
                 let mut deeper = Vec::new();
                 let mut surface = sub.surface(k, tree, &mut deeper);
                 if let Some(t) = &toggle {
@@ -400,4 +417,3 @@ impl MenuItem {
         e
     }
 }
-

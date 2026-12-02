@@ -26,8 +26,8 @@ mod lazy;
 mod tests;
 mod types;
 
-use keying::{Found, Keyed, Runs, count_newlines, flow_of, key_paragraphs, next_line_start, reuse_keys, with_isolates};
 pub(crate) use keying::LineScan;
+use keying::{Found, Keyed, Runs, count_newlines, flow_of, key_paragraphs, next_line_start, reuse_keys, with_isolates};
 pub use keying::{common_end, common_start};
 pub use lazy::AsciiLine;
 pub(crate) use lazy::Lazy;
@@ -48,4 +48,3 @@ const EAGER_START: usize = 4;
 /// The most lines one run holds: a keystroke inside a long paste keys its run's lines again,
 /// and the other runs keep theirs.
 const RUN_LINES: usize = 512;
-

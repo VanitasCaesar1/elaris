@@ -265,11 +265,8 @@ fn nested_clip_path_on_clip_path_and_safety_guards() {
     }
 
     // Unknown clip-path ID is treated as none (unclipped) without panicking.
-    let unknown = cov(
-        r#"<rect x="0" y="0" width="24" height="24" fill="currentColor" clip-path="url(#missing)"/>"#,
-        24.0,
-        24,
-    );
+    let unknown =
+        cov(r#"<rect x="0" y="0" width="24" height="24" fill="currentColor" clip-path="url(#missing)"/>"#, 24.0, 24);
     assert!(unknown.iter().all(|&c| c == 255), "unresolved clip-path renders unclipped");
 
     // clip-path="none" renders unclipped.
@@ -317,11 +314,7 @@ fn nested_clip_path_on_clip_path_and_safety_guards() {
 #[test]
 fn fill_and_stroke_and_child_shape_clip_path_and_transformed_group_obb() {
     // Shape with both fill and stroke clipped by a circle: pixel coverage never exceeds the circle mask.
-    let mask_only = cov(
-        r#"<circle cx="12" cy="12" r="8" fill="currentColor"/>"#,
-        24.0,
-        24,
-    );
+    let mask_only = cov(r#"<circle cx="12" cy="12" r="8" fill="currentColor"/>"#, 24.0, 24);
     let fill_and_stroke = cov(
         r#"<defs><clipPath id="c"><circle cx="12" cy="12" r="8"/></clipPath></defs><rect x="0" y="0" width="24" height="24" fill="currentColor" stroke="currentColor" stroke-width="4" clip-path="url(#c)"/>"#,
         24.0,

@@ -157,7 +157,9 @@ pub struct Substeps {
 
 /// `n` whole substeps.
 impl From<usize> for Substeps {
-    fn from(n: usize) -> Substeps { Substeps { whole: n as u32, left: 0.0 } }
+    fn from(n: usize) -> Substeps {
+        Substeps { whole: n as u32, left: 0.0 }
+    }
 }
 
 impl Iterator for Substeps {
@@ -311,7 +313,25 @@ const SETTLE_V: f32 = 1.5;
 
 impl GrowTrack {
     pub fn settled(h: f32) -> GrowTrack {
-        GrowTrack { h, v: 0.0, target: h, age: 0.0, mask: 0.0, linear_edge: false, streaming: false, whole: false, duration: 0.0, span: 0.0, motion: Motion::Spring, stage: Stage::Free, lift: Lift::None, restore: 0.0, give: None, pace: Pace::Rest, rate: 0.0 }
+        GrowTrack {
+            h,
+            v: 0.0,
+            target: h,
+            age: 0.0,
+            mask: 0.0,
+            linear_edge: false,
+            streaming: false,
+            whole: false,
+            duration: 0.0,
+            span: 0.0,
+            motion: Motion::Spring,
+            stage: Stage::Free,
+            lift: Lift::None,
+            restore: 0.0,
+            give: None,
+            pace: Pace::Rest,
+            rate: 0.0,
+        }
     }
 
     #[doc(hidden)]
@@ -329,9 +349,8 @@ impl GrowTrack {
         // viewport: their last step remains visible. A fold glide lands as other rows do:
         // its spring's tail under a sixteenth of a point creeps in steps the pixel snap
         // holds and lets go, which reads as the row stopping and setting off again.
-        let (distance, speed) = if self.duration > 0.0 || self.target == 0.0 {
-            (1.0 / 128.0, 0.5)
-        } else { (SETTLE, SETTLE_V) };
+        let (distance, speed) =
+            if self.duration > 0.0 || self.target == 0.0 { (1.0 / 128.0, 0.5) } else { (SETTLE, SETTLE_V) };
         remaining.abs() <= distance && self.v.abs() <= speed
     }
 
@@ -526,7 +545,9 @@ impl GrowTrack {
             self.v = 0.0;
         } else if matches!(self.pace, Pace::Climbing { .. }) && rem > 0.0 {
             self.climb(rem, carrying_tail, dt);
-        } else if !self.streaming && let Motion::Fold { spring: own, .. } = self.motion {
+        } else if !self.streaming
+            && let Motion::Fold { spring: own, .. } = self.motion
+        {
             // A fold: its own spring for its own time, however far, from the velocity it has.
             let (x, v) = own.sample(self.h, self.v, aim, dt);
             let landed = (rem >= 0.0 && x >= aim) || (rem <= 0.0 && x <= aim);
@@ -574,12 +595,10 @@ impl GrowTrack {
         }
         // Feather: aims for min(max, max(floor, 1.5 × left to grow)); grows ≤ MASK_GROW/s.
         let left = (self.target - self.h).max(0.0);
-        let aim = if left > 0.25 {
-            edge.mask_max.min(edge.floor.max(1.5 * left))
-        } else {
-            0.0
-        };
-        if !self.streaming && let Motion::Fold { feather, .. } = self.motion {
+        let aim = if left > 0.25 { edge.mask_max.min(edge.floor.max(1.5 * left)) } else { 0.0 };
+        if !self.streaming
+            && let Motion::Fold { feather, .. } = self.motion
+        {
             // A fold's edge feathers both ways, opening and shutting: it softens as the spring
             // picks up (at most FOLD_FEATHER_GROW/s), holds through a reversal, and goes crisp
             // as the glide lands. A live-tail row entering or adding a line (`linear_edge`)
@@ -591,7 +610,8 @@ impl GrowTrack {
             let riding = matches!(self.lift, Lift::Riding { .. });
             let depth = if self.linear_edge { 2.5 * left } else { 1.5 * left };
             let aim = if left > 0.25 && !riding { feather.unwrap_or(edge.mask_max).min(depth) } else { 0.0 };
-            self.mask = if aim <= self.mask || self.linear_edge { aim } else { (self.mask + FOLD_FEATHER_GROW * dt).min(aim) };
+            self.mask =
+                if aim <= self.mask || self.linear_edge { aim } else { (self.mask + FOLD_FEATHER_GROW * dt).min(aim) };
         } else if aim > self.mask {
             self.mask = if self.linear_edge { aim } else { (self.mask + caps::MASK_GROW * dt).min(aim) };
         } else {
@@ -600,7 +620,9 @@ impl GrowTrack {
         self.rate *= (-dt / pace::WINDOW).exp();
         if !self.moving() {
             // A glide that shut keeps its contents lifted until what it folded away has left.
-            if !self.shut() { self.lift = Lift::None; }
+            if !self.shut() {
+                self.lift = Lift::None;
+            }
             if !self.streaming {
                 self.pace = Pace::Rest;
                 self.rate = 0.0;

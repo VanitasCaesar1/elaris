@@ -1,17 +1,13 @@
 //! Active font coverage checks and on-demand system fallback loading (`TextSystem::load_fallbacks`).
 
+use parley::fontique::{Attributes, Blob, CharmapIndex, Collection, FamilyId, QueryFamily, QueryStatus};
 use parley::{FontContext, FontFamilyName};
-use parley::fontique::{
-    Attributes, Blob, CharmapIndex, Collection, FamilyId, QueryFamily, QueryStatus,
-};
 
 use crate::{TextSystem, family_list, fonts::fallback, named_list};
 
 #[cfg(not(windows))]
 use super::SYMBOL_FAMILIES;
-use super::{
-    emoji_family_list, is_cjk, needs_no_font, reader_has_color_table,
-};
+use super::{emoji_family_list, is_cjk, needs_no_font, reader_has_color_table};
 
 /// Resolves `names` to deduplicated `FamilyId`s in `collection`, preserving order.
 pub(super) fn push_family_ids<'a>(
@@ -119,11 +115,8 @@ impl TextSystem {
         if let Some(&cached) = self.fallbacks.color_families.get(&id) {
             return cached;
         }
-        let font = self
-            .font_cx
-            .collection
-            .family(id)
-            .and_then(|f| f.default_font().or_else(|| f.fonts().first()).cloned());
+        let font =
+            self.font_cx.collection.family(id).and_then(|f| f.default_font().or_else(|| f.fonts().first()).cloned());
         let is_color = font.is_some_and(|font| {
             font.load(Some(&mut self.font_cx.source_cache)).is_some_and(|blob| {
                 reader_has_color_table(&mut std::io::Cursor::new(blob.as_ref()), Some(font.index()))
@@ -192,18 +185,18 @@ impl TextSystem {
     /// Resolved family names for the app's opt-in `preferred_emoji` setting, in shaping order.
     pub(crate) fn preferred_emoji_family_names(&mut self) -> Vec<String> {
         let ids = self.preferred_emoji_family_ids();
-        ids.into_iter()
-            .filter_map(|id| self.font_cx.collection.family_name(id).map(str::to_owned))
-            .collect()
+        ids.into_iter().filter_map(|id| self.font_cx.collection.family_name(id).map(str::to_owned)).collect()
     }
 
     /// Family names of colour fonts explicitly selected by name in the active stack for `family`
     /// (or the mono-span stack when `mono_span` is true), in shaping order.
-    pub(crate) fn selected_color_family_names(&mut self, family: elaris_ui_core::tok::Family, mono_span: bool) -> Vec<String> {
+    pub(crate) fn selected_color_family_names(
+        &mut self,
+        family: elaris_ui_core::tok::Family,
+        mono_span: bool,
+    ) -> Vec<String> {
         let ids = self.selected_color_family_ids(family, mono_span);
-        ids.into_iter()
-            .filter_map(|id| self.font_cx.collection.family_name(id).map(str::to_owned))
-            .collect()
+        ids.into_iter().filter_map(|id| self.font_cx.collection.family_name(id).map(str::to_owned)).collect()
     }
 
     /// Active non-emoji `FamilyId`s in shaping order for `family` (or the mono-span stack when
@@ -215,19 +208,20 @@ impl TextSystem {
         let mono_scripts = self.mono_scripts.as_deref().unwrap_or(&[]);
         let collection = &mut self.font_cx.collection;
         let aliases = &self.family_aliases;
-        let push_tail = |collection: &mut Collection, primary: &str, extra: &[&'static str], ids: &mut Vec<FamilyId>| {
-            push_family_ids(collection, aliases, family_list(primary, system, self.sans.as_str()), ids);
-            push_named_ids(collection, aliases, extra.iter().copied(), ids);
-            push_named_ids(
-                collection,
-                aliases,
-                self.symbol_families.iter().copied().filter(|f| self.emoji != Some(*f) && !f.contains("Emoji")),
-                ids,
-            );
-            if let Some(math) = self.math.as_deref() {
-                push_named_ids(collection, aliases, math.iter().copied(), ids);
-            }
-        };
+        let push_tail =
+            |collection: &mut Collection, primary: &str, extra: &[&'static str], ids: &mut Vec<FamilyId>| {
+                push_family_ids(collection, aliases, family_list(primary, system, self.sans.as_str()), ids);
+                push_named_ids(collection, aliases, extra.iter().copied(), ids);
+                push_named_ids(
+                    collection,
+                    aliases,
+                    self.symbol_families.iter().copied().filter(|f| self.emoji != Some(*f) && !f.contains("Emoji")),
+                    ids,
+                );
+                if let Some(math) = self.math.as_deref() {
+                    push_named_ids(collection, aliases, math.iter().copied(), ids);
+                }
+            };
         if mono_span {
             push_tail(collection, &self.mono, mono_scripts, &mut ids);
             return ids;
@@ -263,7 +257,12 @@ impl TextSystem {
         let mut cov = if families.is_empty() {
             None
         } else {
-            Some(FamilyCoverage::from_names(&mut self.font_cx.collection, &self.family_aliases, families.iter().copied(), attributes))
+            Some(FamilyCoverage::from_names(
+                &mut self.font_cx.collection,
+                &self.family_aliases,
+                families.iter().copied(),
+                attributes,
+            ))
         };
         for ch in pending.drain(..) {
             if cov.as_mut().is_some_and(|c| c.covers(&mut self.font_cx, ch)) {
@@ -316,11 +315,8 @@ impl TextSystem {
         }
         let locale = language.as_ref().map(|l| l.to_string());
         let font_style = if style.italic { parley::FontStyle::Italic } else { parley::FontStyle::Normal };
-        let attributes = Attributes::new(
-            parley::fontique::FontWidth::NORMAL,
-            font_style,
-            parley::FontWeight::new(style.weight),
-        );
+        let attributes =
+            Attributes::new(parley::fontique::FontWidth::NORMAL, font_style, parley::FontWeight::new(style.weight));
         let primary_ids = self.active_family_ids(style.family, false);
         let mut primary_cov = FamilyCoverage::from_ids(primary_ids, attributes);
         let mut mono_cov = (!mono_spans.is_empty() && style.family != elaris_ui_core::tok::Family::Mono)
@@ -341,8 +337,10 @@ impl TextSystem {
         let mut script_covs: elaris_ui_core::HashMap<[u8; 4], FamilyCoverage> = elaris_ui_core::HashMap::default();
 
         let (mut math, mut emoji, mut scripts) = (false, false, Vec::new());
-        let (mut cjk, mut cjk_more, mut missing): (Vec<char>, Vec<char>, Vec<char>) = (Vec::new(), Vec::new(), Vec::new());
-        let (mut emoji_chars, mut math_chars, mut symbol_math_chars): (Vec<char>, Vec<char>, Vec<char>) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut cjk, mut cjk_more, mut missing): (Vec<char>, Vec<char>, Vec<char>) =
+            (Vec::new(), Vec::new(), Vec::new());
+        let (mut emoji_chars, mut math_chars, mut symbol_math_chars): (Vec<char>, Vec<char>, Vec<char>) =
+            (Vec::new(), Vec::new(), Vec::new());
         let cjk_done = self.fallbacks.cjk.contains(&locale);
         let mut route_cursor = 0usize;
         for (idx, ch) in text.char_indices() {
@@ -419,7 +417,8 @@ impl TextSystem {
                     // Japanese font): the platform names a font that has it, once per character.
                     // One they have is drawn in them, without asking: each lookup costs the UI
                     // thread a platform call, and a page of new kanji made dozens in one frame.
-                    let loaded = cjk_loaded_cov.get_or_insert_with(|| FamilyCoverage::from_ids(self.fallbacks.system_cjk.clone(), attributes));
+                    let loaded = cjk_loaded_cov
+                        .get_or_insert_with(|| FamilyCoverage::from_ids(self.fallbacks.system_cjk.clone(), attributes));
                     if !loaded.covers(&mut self.font_cx, ch) {
                         cjk_more.push(ch);
                     }
@@ -468,7 +467,9 @@ impl TextSystem {
                 continue;
             }
             // An emoji by default (✅ ⚡) wants the colour emoji family as `U+FE0F` does.
-            emoji |= (ch == '\u{FE0F}' || fallback::is_emoji(ch.encode_utf8(&mut [0; 4]))) && self.emoji.is_none() && !self.fallbacks.asked.contains(&'\u{FE0F}');
+            emoji |= (ch == '\u{FE0F}' || fallback::is_emoji(ch.encode_utf8(&mut [0; 4])))
+                && self.emoji.is_none()
+                && !self.fallbacks.asked.contains(&'\u{FE0F}');
             if needs_no_font(ch) {
                 continue;
             }
@@ -487,20 +488,34 @@ impl TextSystem {
             if !self.fallbacks.asked.contains(&ch) && !missing.contains(&ch) {
                 missing.push(ch);
             }
-            if !cfg!(windows) && self.math.is_none() && fallback::needs_symbols(ch) && !symbol_math_chars.contains(&ch) {
+            if !cfg!(windows) && self.math.is_none() && fallback::needs_symbols(ch) && !symbol_math_chars.contains(&ch)
+            {
                 symbol_math_chars.push(ch);
             }
         }
         // Check already-loaded emoji/math fonts before deciding whether any fallback work is needed.
         if !emoji {
             let loaded_emoji = self.emoji;
-            self.drain_uncovered(&mut emoji_chars, loaded_emoji.as_slice(), attributes, &mut missing, Some(&mut symbol_math_chars));
+            self.drain_uncovered(
+                &mut emoji_chars,
+                loaded_emoji.as_slice(),
+                attributes,
+                &mut missing,
+                Some(&mut symbol_math_chars),
+            );
         }
         if !math {
             let loaded_math: Vec<&'static str> = self.math.as_deref().unwrap_or(&[]).to_vec();
             self.drain_uncovered(&mut math_chars, &loaded_math, attributes, &mut missing, None);
         }
-        if scripts.is_empty() && !math && cjk.is_empty() && cjk_more.is_empty() && !emoji && missing.is_empty() && symbol_math_chars.is_empty() {
+        if scripts.is_empty()
+            && !math
+            && cjk.is_empty()
+            && cjk_more.is_empty()
+            && !emoji
+            && missing.is_empty()
+            && symbol_math_chars.is_empty()
+        {
             return;
         }
         // The first system font a launch loads, for its trace (`marks`).
@@ -515,7 +530,13 @@ impl TextSystem {
         }
         if emoji && self.load_emoji_maybe_async() {
             let loaded_emoji = self.emoji;
-            self.drain_uncovered(&mut emoji_chars, loaded_emoji.as_slice(), attributes, &mut missing, Some(&mut symbol_math_chars));
+            self.drain_uncovered(
+                &mut emoji_chars,
+                loaded_emoji.as_slice(),
+                attributes,
+                &mut missing,
+                Some(&mut symbol_math_chars),
+            );
         }
         if math && self.load_math_maybe_async() {
             let loaded_math: Vec<&'static str> = self.math.as_deref().unwrap_or(&[]).to_vec();
@@ -531,7 +552,9 @@ impl TextSystem {
             // which Inter and Segoe UI lack, is Arial's (CDP `getPlatformFontsForNode`,
             // `proof\languages\symbols\chromium-faces.tsv`).
             let windows_text_symbols = !self.fallbacks.text_symbols
-                && missing.iter().any(|&c| fallback::needs_symbols(c) && !fallback::is_emoji(c.encode_utf8(&mut [0; 4])));
+                && missing
+                    .iter()
+                    .any(|&c| fallback::needs_symbols(c) && !fallback::is_emoji(c.encode_utf8(&mut [0; 4])));
             self.load_missing_chars_maybe_async(missing, locale.as_deref(), windows_text_symbols);
         }
         #[cfg(not(windows))]
@@ -544,8 +567,14 @@ impl TextSystem {
             if symbols_ready {
                 // Skip the platform fallback scan for characters already covered by the non-emoji
                 // symbol families just loaded (avoids a second synchronous fallback load on Linux/macOS).
-                let non_emoji = SYMBOL_FAMILIES.iter().copied().filter(|f| self.emoji != Some(*f) && !f.contains("Emoji"));
-                let mut sym_cov = FamilyCoverage::from_names(&mut self.font_cx.collection, &self.family_aliases, non_emoji, attributes);
+                let non_emoji =
+                    SYMBOL_FAMILIES.iter().copied().filter(|f| self.emoji != Some(*f) && !f.contains("Emoji"));
+                let mut sym_cov = FamilyCoverage::from_names(
+                    &mut self.font_cx.collection,
+                    &self.family_aliases,
+                    non_emoji,
+                    attributes,
+                );
                 missing.retain(|&ch| !sym_cov.covers(&mut self.font_cx, ch));
                 // What the symbol families lack (Ethiopic, Khmer, Tibetan...): the platform's own
                 // fallback, once per character.
@@ -564,7 +593,8 @@ impl TextSystem {
                 .copied()
                 .filter(|f| self.emoji != Some(*f) && !f.contains("Emoji"))
                 .collect();
-            let mut sym_cov = FamilyCoverage::from_names(&mut self.font_cx.collection, &self.family_aliases, non_emoji, attributes);
+            let mut sym_cov =
+                FamilyCoverage::from_names(&mut self.font_cx.collection, &self.family_aliases, non_emoji, attributes);
             if symbol_math_chars.iter().any(|&ch| !sym_cov.covers(&mut self.font_cx, ch)) {
                 let _ = self.load_math_maybe_async();
             }
@@ -614,9 +644,6 @@ pub(super) fn canonical_script_cache_key(
     locale: Option<&str>,
 ) -> ([u8; 4], Option<parley::fontique::Language>) {
     let language = locale.and_then(|tag| parley::fontique::Language::parse(tag).ok());
-    let key = parley::fontique::FallbackKey::new(
-        parley::fontique::Script::from_bytes(script),
-        language.as_ref(),
-    );
+    let key = parley::fontique::FallbackKey::new(parley::fontique::Script::from_bytes(script), language.as_ref());
     (script, key.locale())
 }

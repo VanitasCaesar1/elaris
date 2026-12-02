@@ -8,7 +8,9 @@
 
 use elaris_ui::{Color, El, Icon, TextStyle, Tx, col, el, icon, row, text};
 
-use super::overlay::{Modal, Placement, content_key, dismissal, dismissal_tx, push_anchored_modal, scrim_key, trigger_key};
+use super::overlay::{
+    Modal, Placement, content_key, dismissal, dismissal_tx, push_anchored_modal, scrim_key, trigger_key,
+};
 use super::popover::fit_scroll_bar;
 use crate::{Kit, State, over};
 
@@ -288,7 +290,8 @@ impl Select {
         }));
         self.step_key = Some(Box::new(move |e: El, options: Vec<String>, current: Option<String>| {
             e.on_key(move |s: &mut S, ev: &elaris_ui::KeyEvent, tx: &mut Tx| {
-                if ev.mods != elaris_ui::Mods::default() || !matches!(ev.key, elaris_ui::Key::Up | elaris_ui::Key::Down) {
+                if ev.mods != elaris_ui::Mods::default() || !matches!(ev.key, elaris_ui::Key::Up | elaris_ui::Key::Down)
+                {
                     return false;
                 }
                 let Some(next) = step_option(&options, current.as_deref(), ev.key == elaris_ui::Key::Down) else {
@@ -310,9 +313,7 @@ impl Select {
     }
 
     pub fn build(mut self, k: &Kit, layer: &mut Vec<El>) -> El {
-        let trigger = self.field(k)
-            .has_popup(elaris_ui::HasPopup::Listbox)
-            .controls(content_key(&self.key));
+        let trigger = self.field(k).has_popup(elaris_ui::HasPopup::Listbox).controls(content_key(&self.key));
         if self.state == State::Disabled || !self.open {
             return trigger;
         }
@@ -345,7 +346,8 @@ impl Select {
             let mut item = row()
                 .key(format!("option{i}"))
                 .role("option")
-                .focusable(true).focus_selected(selected)
+                .focusable(true)
+                .focus_selected(selected)
                 .label(o.clone())
                 .position_in_set(i + 1, count)
                 .h(row_m.height)
@@ -356,7 +358,14 @@ impl Select {
                 .radius(row_m.radius)
                 .mt(if after_item { 2.0 } else { 0.0 })
                 .child(
-                    text(o.clone()).key("label").font(k.ty.ui_compact).color(c.text_base).grow(1.0).shrink().truncate().a11y_hidden(),
+                    text(o.clone())
+                        .key("label")
+                        .font(k.ty.ui_compact)
+                        .color(c.text_base)
+                        .grow(1.0)
+                        .shrink()
+                        .truncate()
+                        .a11y_hidden(),
                 )
                 .child(el().key("indicator").size(16.0, 16.0).center().a11y_hidden().child(
                     icon(k.glyph.check_small, 14.0).color(c.icon_base).opacity(if selected { 1.0 } else { 0.0 }),
@@ -389,17 +398,19 @@ impl Select {
             Some(w) => listbox.w(w),
             None => listbox.min_w(160.0).max_w(368.0),
         };
-        let surface = k.apply_popup_surface(
-            listbox.radius(k.radius_md()),
-            c.layer_01,
-            self.backdrop_blur,
-            self.surface_fill,
+        let surface =
+            k.apply_popup_surface(listbox.radius(k.radius_md()), c.layer_01, self.backdrop_blur, self.surface_fill);
+        let content = k.elevate(surface.child(fit_scroll_bar(k, &self.key, list)), &k.elevation.floating);
+        push_anchored_modal(
+            k,
+            layer,
+            self.dismiss,
+            content,
+            &anchor_key,
+            self.placement,
+            2.0,
+            self.modal_wheel_outside,
         );
-        let content = k.elevate(
-            surface.child(fit_scroll_bar(k, &self.key, list)),
-            &k.elevation.floating,
-        );
-        push_anchored_modal(k, layer, self.dismiss, content, &anchor_key, self.placement, 2.0, self.modal_wheel_outside);
         trigger
     }
 
@@ -418,8 +429,13 @@ impl Select {
         // Named for what it chooses, its value the chosen option; the text and chevron inside
         // show the same.
         let name = self.name.clone().unwrap_or_else(|| self.placeholder.clone());
-        let mut trigger = row().key(anchor_key.clone()).role("combobox").label(name)
-            .expanded(self.open).disabled(disabled).center_y()
+        let mut trigger = row()
+            .key(anchor_key.clone())
+            .role("combobox")
+            .label(name)
+            .expanded(self.open)
+            .disabled(disabled)
+            .center_y()
             .focusable(!disabled);
         if let Some(v) = &self.current {
             trigger = trigger.a11y_value(v.clone());
@@ -430,7 +446,11 @@ impl Select {
                 let hover = self.state == State::Hover || self.open;
                 // select.css: the inline trigger takes the default ring, 2 out, while closed
                 // (opencode#64909).
-                let t = if self.open { trigger.no_focus_ring() } else { k.focus_ring_state(trigger, 2.0, 2.0, self.state == State::Focus) };
+                let t = if self.open {
+                    trigger.no_focus_ring()
+                } else {
+                    k.focus_ring_state(trigger, 2.0, 2.0, self.state == State::Focus)
+                };
                 let t = t
                     .h(24.0)
                     .pl(8.0)
@@ -460,7 +480,10 @@ impl Select {
                             .a11y_hidden(),
                     )
                     .child(
-                        el().size(sm.chevron_box, sm.chevron_box).center().child(icon(chevron, sm.chevron).key("chevron").color(c.icon_muted)).a11y_hidden(),
+                        el().size(sm.chevron_box, sm.chevron_box)
+                            .center()
+                            .child(icon(chevron, sm.chevron).key("chevron").color(c.icon_muted))
+                            .a11y_hidden(),
                     );
                 // select.css:34-35, 100-108: a 1 point ring just inside the box, in place of the
                 // shadow, while focus is in the closed field (`:focus-within`) or it's invalid.
@@ -471,7 +494,11 @@ impl Select {
                 } else {
                     t = k.elevate(t, k.elevation.input());
                     // select.css:73,100-103: focus inside drops the shadow and the hover tint.
-                    t = if self.open { t.no_focus_ring() } else { t.focus_within_ring(1.0, -1.0, c.border_focus).focus_within_flat() };
+                    t = if self.open {
+                        t.no_focus_ring()
+                    } else {
+                        t.focus_within_ring(1.0, -1.0, c.border_focus).focus_within_flat()
+                    };
                     if self.state == State::Rest && !self.open {
                         t = k.apply_hover_motion(t.hover(c.hover));
                     }
@@ -485,7 +512,10 @@ impl Select {
         if let Some(f) = self.toggle.take() {
             trigger = f(trigger);
         }
-        if self.step_closed && !self.open && let Some(step) = self.step_key.take() {
+        if self.step_closed
+            && !self.open
+            && let Some(step) = self.step_key.take()
+        {
             let options: Vec<String> = self.options.iter().map(|(_, o)| o.clone()).collect();
             trigger = step(trigger, options, self.current.clone());
         }

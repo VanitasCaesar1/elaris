@@ -9,9 +9,14 @@ static CURRENT: Icon = Icon::svg(
     r##"<svg viewBox="0 0 16 16"><rect width="8" height="16" fill="currentColor"/><rect x="8" width="8" height="16" fill="#ff0000"/></svg>"##,
 );
 #[cfg(feature = "svg")]
-static OWN: Icon = Icon::svg("own", r##"<svg viewBox="0 0 16 16"><rect width="16" height="16" fill="#00ff00"/></svg>"##);
+static OWN: Icon =
+    Icon::svg("own", r##"<svg viewBox="0 0 16 16"><rect width="16" height="16" fill="#00ff00"/></svg>"##);
 /// A colour icon that never rasterizes (an empty view box): each size caches a 0-byte None.
-static BROKEN: Icon = Icon { name: "broken", view: 16.0, body: r##"<svg viewBox="0 0 0 16"><rect width="16" height="16" fill="#ff0000"/></svg>"## };
+static BROKEN: Icon = Icon {
+    name: "broken",
+    view: 16.0,
+    body: r##"<svg viewBox="0 0 0 16"><rect width="16" height="16" fill="#ff0000"/></svg>"##,
+};
 
 #[cfg(feature = "svg")]
 fn srgb(r: u8, g: u8, b: u8) -> Color {
@@ -80,7 +85,12 @@ fn failed_colour_icons_count_toward_an_entry_cap() {
     assert!(text.color_icon(&BROKEN, 1, Color::WHITE, false).is_none());
     text.color_icons.begin_frame();
     assert_eq!(text.color_icons.images.len(), 1);
-    assert!(text.color_icons.images.contains_key(&(&BROKEN as *const Icon as usize, 1, Paint::Own, super::super::stroke_scale::DEFAULT_STROKE_SCALE_Q)));
+    assert!(text.color_icons.images.contains_key(&(
+        &BROKEN as *const Icon as usize,
+        1,
+        Paint::Own,
+        super::super::stroke_scale::DEFAULT_STROKE_SCALE_Q
+    )));
 }
 
 #[test]

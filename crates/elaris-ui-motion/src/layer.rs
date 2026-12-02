@@ -60,9 +60,7 @@ impl Layer {
             Curve::Spring(s) => Layer::spring(s, t0, offset, velocity, eps),
             Curve::Tween { duration, easing } => Layer::tween(duration, easing, t0, offset, velocity),
             Curve::Decay(d) => Layer::decay(d.k(), t0, velocity, eps),
-            Curve::Hermite { duration, end_velocity } => {
-                Layer::hermite(duration, t0, offset, velocity, end_velocity)
-            }
+            Curve::Hermite { duration, end_velocity } => Layer::hermite(duration, t0, offset, velocity, end_velocity),
             Curve::Instant => Layer::REST,
         }
     }
@@ -122,7 +120,8 @@ impl Layer {
             return Layer::REST;
         }
         let a = -v0 / k;
-        let mut layer = Layer { t0, end: 0.0, c: [a, k, 0.0, 0.0, 0.0, 0.0], kind: Kind::Decay, easing: Easing::Linear };
+        let mut layer =
+            Layer { t0, end: 0.0, c: [a, k, 0.0, 0.0, 0.0, 0.0], kind: Kind::Decay, easing: Easing::Linear };
         let tp = ((a.abs() / eps.pos) as f64).ln();
         let tv = ((v0.abs() / eps.vel) as f64).ln();
         layer.end = t0 + (tp.max(tv) / k as f64).clamp(0.0, MAX_SETTLE);
@@ -147,9 +146,7 @@ impl Layer {
     /// a keyframe ends with is handed to the next one.
     #[inline(always)]
     pub fn sample(&self, now: f64) -> (f32, f32) {
-        if self.kind == Kind::Rest
-            || (now >= self.end && !matches!(self.kind, Kind::Tween | Kind::Poly))
-        {
+        if self.kind == Kind::Rest || (now >= self.end && !matches!(self.kind, Kind::Tween | Kind::Poly)) {
             return (0.0, 0.0);
         }
         let tau = (now - self.t0).max(0.0) as f32;
@@ -217,9 +214,7 @@ impl Layer {
             }
             Kind::Over => {
                 let env = |t: f64| c[0].abs() * (c[2] * t).exp() + c[1].abs() * (c[3] * t).exp();
-                let envv = |t: f64| {
-                    (c[0] * c[2]).abs() * (c[2] * t).exp() + (c[1] * c[3]).abs() * (c[3] * t).exp()
-                };
+                let envv = |t: f64| (c[0] * c[2]).abs() * (c[2] * t).exp() + (c[1] * c[3]).abs() * (c[3] * t).exp();
                 bisect(|t| env(t) <= ep && envv(t) <= ev, -1.0 / c[2])
             }
             _ => 0.0,
@@ -260,7 +255,9 @@ mod bench {
 
     // elaris-ui-motion has no Rune dependencies; this benchmark runs natively.
     #[allow(clippy::disallowed_methods)]
-    fn now() -> Instant { Instant::now() }
+    fn now() -> Instant {
+        Instant::now()
+    }
 
     #[test]
     #[ignore]

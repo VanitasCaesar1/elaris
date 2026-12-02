@@ -32,19 +32,36 @@ pub(super) enum Phase {
     /// No decoder: never asked for, or let go while undrawn. The surface keeps the picture at
     /// `at`, and opening starts there. `seek` is `Some` when a seek was asked while idle and
     /// still waits for its picture.
-    Idle { at: f64, seek: Option<SeekMode> },
+    Idle {
+        at: f64,
+        seek: Option<SeekMode>,
+    },
     /// The decoder is opening the source. `seeking` is true when opening for a seek.
-    Opening { at: f64, play: bool, seeking: bool },
+    Opening {
+        at: f64,
+        play: bool,
+        seeking: bool,
+    },
     /// Waiting for the picture at `at`: after opening, a seek, or a stall while playing, when
     /// the clock holds. `play`: playback goes on once it lands. `seeking`: waiting for a seek's
     /// picture (false for initial open or a playback stall).
-    Buffering { at: f64, play: bool, seeking: bool },
+    Buffering {
+        at: f64,
+        play: bool,
+        seeking: bool,
+    },
     /// Pictures follow the clock.
-    Playing { clock: Anchor },
+    Playing {
+        clock: Anchor,
+    },
     /// The picture at `at` holds.
-    Paused { at: f64 },
+    Paused {
+        at: f64,
+    },
     /// The last picture showed and the clip doesn't loop.
-    Ended { at: f64 },
+    Ended {
+        at: f64,
+    },
     Failed,
 }
 
@@ -121,12 +138,7 @@ pub(crate) fn clamp_aperture(
 /// Validates NV12 plane pitch and byte length against `crop` (`(x, y, w, h)`), returning the
 /// luma plane row count (`uv` starts at `rows * pitch`) when every luma and chroma row slice
 /// lies within `avail` bytes from scanline 0.
-pub(crate) fn nv12_luma_rows(
-    pitch: i32,
-    avail: usize,
-    coded_h: u32,
-    crop: (u32, u32, u32, u32),
-) -> Option<usize> {
+pub(crate) fn nv12_luma_rows(pitch: i32, avail: usize, coded_h: u32, crop: (u32, u32, u32, u32)) -> Option<usize> {
     let pitch = usize::try_from(pitch).ok().filter(|&p| p > 0)?;
     let (x, y, w, h) = (crop.0 as usize, crop.1 as usize, crop.2 as usize, crop.3 as usize);
     if w < 2 || h < 2 || (x | y | w | h) & 1 != 0 || x.checked_add(w)? > pitch {
@@ -144,28 +156,61 @@ pub(crate) fn nv12_luma_rows(
 
 pub(super) enum Event {
     /// A frame wants the clip's pictures and no decoder runs.
-    Open { play: bool },
+    Open {
+        play: bool,
+    },
     Opened,
     Failed,
     /// The first picture at or after the phase's time reached the surface, at presentation `target`.
-    Shown { pts: f64, target: Instant, lead: f64, rate: f64 },
-    Play { target: Instant, lead: f64, rate: f64 },
+    Shown {
+        pts: f64,
+        target: Instant,
+        lead: f64,
+        rate: f64,
+    },
+    Play {
+        target: Instant,
+        lead: f64,
+        rate: f64,
+    },
     /// Hold the picture on screen, at `at`.
-    Pause { at: f64 },
-    Seek { to: f64, exact: bool },
+    Pause {
+        at: f64,
+    },
+    Seek {
+        to: f64,
+        exact: bool,
+    },
     /// Pause and perform an exact seek to a neighbouring video frame.
-    Step { to: f64 },
-    Rate { target: Instant, rate: f64 },
+    Step {
+        to: f64,
+    },
+    Rate {
+        target: Instant,
+        rate: f64,
+    },
     /// Playing, with no picture due and the decoder behind: hold the clock at `at`.
-    Stalled { at: f64 },
+    Stalled {
+        at: f64,
+    },
     /// The last picture showed, at `at`.
-    Ended { at: f64 },
+    Ended {
+        at: f64,
+    },
     /// Drawn again after a gap with nothing heard: the clock picks up at the picture on screen.
-    Resumed { target: Instant, at: f64, lead: f64 },
+    Resumed {
+        target: Instant,
+        at: f64,
+        lead: f64,
+    },
     /// The decoder let go of the clip.
-    Released { at: f64 },
+    Released {
+        at: f64,
+    },
     /// The sound output moved the running clock to where it plays.
-    Synced { clock: Anchor },
+    Synced {
+        clock: Anchor,
+    },
 }
 
 #[derive(Debug, PartialEq)]
@@ -305,7 +350,10 @@ pub(super) fn step(phase: &mut Phase, event: Event) -> Effects<Effect> {
             *phase = P::Playing { clock };
             Effects::one(Effect::Clock(Some(clock)))
         }
-        (P::Opening { .. } | P::Buffering { .. } | P::Playing { .. } | P::Paused { .. } | P::Ended { .. }, Event::Released { at }) => {
+        (
+            P::Opening { .. } | P::Buffering { .. } | P::Playing { .. } | P::Paused { .. } | P::Ended { .. },
+            Event::Released { at },
+        ) => {
             *phase = P::Idle { at, seek: None };
             Effects::one(Effect::Clock(None))
         }

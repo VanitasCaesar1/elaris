@@ -8,11 +8,10 @@
 //! (`morx`/`mort`/`kerx`). Any table or rule that cannot be proven invariant to digit choice
 //! returns `false` so the caller falls back to full shaping.
 
-
 use elaris_ui_core::tok::{Family, TextStyle};
+use skrifa::Tag;
 use skrifa::raw::tables::layout::{FeatureList, FeatureVariations, LookupFlag};
 use skrifa::raw::{FontRef, TableProvider};
-use skrifa::Tag;
 
 mod context;
 mod placement;
@@ -113,8 +112,8 @@ pub(super) fn verify_run_tables(
 /// HarfRust's defaults plus `shape.rs`'s overrides.
 fn active_feature_tags(style: TextStyle) -> Vec<Tag> {
     let mut tags: Vec<Tag> = [
-        b"abvm", b"blwm", b"calt", b"ccmp", b"clig", b"curs", b"dist", b"kern", b"liga", b"locl",
-        b"ltra", b"ltrm", b"mark", b"mkmk", b"rand", b"rclt", b"rlig", b"rvrn",
+        b"abvm", b"blwm", b"calt", b"ccmp", b"clig", b"curs", b"dist", b"kern", b"liga", b"locl", b"ltra", b"ltrm",
+        b"mark", b"mkmk", b"rand", b"rclt", b"rlig", b"rvrn",
     ]
     .into_iter()
     .map(Tag::new)

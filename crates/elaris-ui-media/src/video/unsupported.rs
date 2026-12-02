@@ -1,7 +1,7 @@
 //! Platforms without a player yet: every clip fails with a clear message, and video draws the
 //! neutral placeholder.
-use crate::lock::lock;
 use super::*;
+use crate::lock::lock;
 
 fn unsupported(kind: Kind) -> String {
     match kind {
@@ -23,7 +23,12 @@ pub(super) fn probe(_: &mut Native, _: &MediaSource, _: &[(String, String)], kin
     Err(unsupported(kind))
 }
 
-pub(super) fn decode(_: &mut Native, _: &MediaSource, _: &[(String, String)], _: f64) -> Result<(ByteFrame, f64), String> {
+pub(super) fn decode(
+    _: &mut Native,
+    _: &MediaSource,
+    _: &[(String, String)],
+    _: f64,
+) -> Result<(ByteFrame, f64), String> {
     Err(unsupported(Kind::Video))
 }
 

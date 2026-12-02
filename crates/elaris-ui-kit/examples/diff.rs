@@ -12,7 +12,9 @@
 //! `--scene long` folds a longer one around two changes, and `--scene line-info` draws it with
 //! `FoldRow::LineInfo`, as OpenCode Desktop's review does.
 use elaris_ui::{App, AppSpec, Cx, El, KeyEvent, Tx, col, row, text};
-use elaris_ui_kit::diff::{Annotation, DiffMode, DiffState, DiffView, FileDiff, FoldRow, LineRange, LineRef, Side, parse};
+use elaris_ui_kit::diff::{
+    Annotation, DiffMode, DiffState, DiffView, FileDiff, FoldRow, LineRange, LineRef, Side, parse,
+};
 use elaris_ui_kit::{Button, ButtonVariant, Kit, SegmentedControl};
 
 const OLD_RS: &str = "use std::time::Duration;
@@ -307,7 +309,15 @@ fn main() {
                 s.diff = DiffState::new(vec![FileDiff::from_texts("src/net/backoff.rs", LONG_OLD, LONG_NEW)])
             }),
             ("folded", |s: &mut Review| {
-                let full: String = (1..=40).map(|n| if n == 8 { "-    attempts: 3,\n+    attempts: 5,\n".to_owned() } else { format!("     line {n}\n") }).collect();
+                let full: String = (1..=40)
+                    .map(|n| {
+                        if n == 8 {
+                            "-    attempts: 3,\n+    attempts: 5,\n".to_owned()
+                        } else {
+                            format!("     line {n}\n")
+                        }
+                    })
+                    .collect();
                 let patch = format!("--- a/config/retry.rs\t\n+++ b/config/retry.rs\t\n@@ -1,40 +1,40 @@\n{full}");
                 s.diff = DiffState::new(parse(&patch).into_iter().map(|f| f.fold(4)).collect());
             }),

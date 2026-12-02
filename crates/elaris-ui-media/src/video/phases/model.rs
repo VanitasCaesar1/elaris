@@ -40,7 +40,16 @@ pub(in crate::video) enum Stage {
     /// A player that can. `rate` was last applied to it (0 = paused); `shown` is the item time
     /// of the frame on the surface; `cursor` tracks whether the native item's current time stands
     /// on that frame's exact start.
-    Ready { created: Instant, muted: bool, volume: f32, output: u64, rate: f32, settle: Settle, shown: Option<f64>, cursor: FrameCursor },
+    Ready {
+        created: Instant,
+        muted: bool,
+        volume: f32,
+        output: u64,
+        rate: f32,
+        settle: Settle,
+        shown: Option<f64>,
+        cursor: FrameCursor,
+    },
 }
 
 /// Whether the native player's current time stands on the presented frame's exact start
@@ -153,7 +162,10 @@ pub(in crate::video) enum Event {
     // The handle.
     Play,
     Pause,
-    Seek { to: f64, exact: bool },
+    Seek {
+        to: f64,
+        exact: bool,
+    },
     /// Pause and step by `frames` video pictures, clamped at the clip's ends.
     Step(i32),
     Rate(f32),
@@ -170,29 +182,57 @@ pub(in crate::video) enum Event {
     LoadAudio,
     /// The poster worker finished the request made under `attempt`: the clip's facts, or why it
     /// couldn't open.
-    PosterDone { attempt: Attempt, result: Result<Meta, String> },
+    PosterDone {
+        attempt: Attempt,
+        result: Result<Meta, String>,
+    },
     /// A poster frame reached the surface, at this presentation timestamp.
-    PosterShown { shown: f64 },
+    PosterShown {
+        shown: f64,
+    },
     /// A pull or tick reached a clip that hasn't failed, on the main thread.
     Pull,
-    PlayerMade { created: Instant },
-    Item { item: Item, now: Instant },
+    PlayerMade {
+        created: Instant,
+    },
+    Item {
+        item: Item,
+        now: Instant,
+    },
     /// The handle's intent is due at the player.
-    Reconcile { now: Instant },
+    Reconcile {
+        now: Instant,
+    },
     /// A snap-before-step seek for `attempt` completed (`finished == true`) or was interrupted.
-    SnapDone { attempt: Attempt, finished: bool },
+    SnapDone {
+        attempt: Attempt,
+        finished: bool,
+    },
     /// Native `stepByCount` ran (rather than falling back to a seek), leaving the cursor aligned.
     Stepped,
     /// A new frame reached the surface, at this item time.
-    Framed { shown: f64 },
+    Framed {
+        shown: f64,
+    },
     /// The player reports its position, and that it stopped though told to run; `frame_time`
     /// is the frame's item time, for video.
-    Follow { current: f64, stopped: bool, frame_time: Option<f64>, now: Instant },
+    Follow {
+        current: f64,
+        stopped: bool,
+        frame_time: Option<f64>,
+        now: Instant,
+    },
     /// A browser media element reports its position after any in-flight DOM seek.
     #[cfg(any(test, all(target_arch = "wasm32", feature = "web-video")))]
-    WebFollow { current: f64, ended: bool, now: Instant },
+    WebFollow {
+        current: f64,
+        ended: bool,
+        now: Instant,
+    },
     /// The turn is over.
-    Finish { now: Instant },
+    Finish {
+        now: Instant,
+    },
     /// The player goes because the clip failed.
     Release,
     /// The player goes because parked players are over their limit.
@@ -216,12 +256,21 @@ pub(in crate::video) enum Effect {
     SetMuted(bool),
     SetVolume(f32),
     SetOutputDevice,
-    SeekTo { at: f64, exact: bool },
+    SeekTo {
+        at: f64,
+        exact: bool,
+    },
     /// Snap an off-boundary native player to the presented frame's exact start before stepping by
     /// `frames`, reporting completion under `attempt`.
-    SnapForStep { attempt: Attempt, frames: i32 },
+    SnapForStep {
+        attempt: Attempt,
+        frames: i32,
+    },
     /// Step by `frames` on the native item when supported, else fall back to an exact seek to `fallback`.
-    StepBy { frames: i32, fallback: f64 },
+    StepBy {
+        frames: i32,
+        fallback: f64,
+    },
     /// 0 pauses.
     SetRate(f32),
     /// Back to zero at this rate, for a loop.

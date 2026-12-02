@@ -96,13 +96,7 @@ pub struct BoxLayout {
 const _: () = assert!(core::mem::size_of::<BoxLayout>() == 32);
 
 impl BoxLayout {
-    pub const ZERO: Self = Self {
-        x: 0.0,
-        y: 0.0,
-        w: 0.0,
-        h: 0.0,
-        inset: [0.0; 4],
-    };
+    pub const ZERO: Self = Self { x: 0.0, y: 0.0, w: 0.0, h: 0.0, inset: [0.0; 4] };
 
     #[inline(always)]
     pub fn from_taffy(l: &Layout) -> Self {
@@ -122,10 +116,7 @@ impl BoxLayout {
 
     #[inline(always)]
     pub const fn size(&self) -> Size<f32> {
-        Size {
-            width: self.w,
-            height: self.h,
-        }
+        Size { width: self.w, height: self.h }
     }
 }
 
@@ -278,9 +269,7 @@ impl LayoutStore {
     /// Whether `key` has already been claimed earlier in this commit.
     #[inline]
     pub fn is_used_this_commit(&self, key: u64) -> bool {
-        self.by_key
-            .get(&key)
-            .is_some_and(|&s| self.node_idx.get(s as usize).copied() != Some(UNMOUNTED))
+        self.by_key.get(&key).is_some_and(|&s| self.node_idx.get(s as usize).copied() != Some(UNMOUNTED))
     }
 
     /// Reuses an unchanged slot (`memo_reuse`) by copying its previous child slice into
@@ -297,18 +286,14 @@ impl LayoutStore {
         let len = self.slots[idx].child_len() as usize;
         let new_start = self.curr_children.len() as u32;
         if len > 0 {
-            self.curr_children
-                .extend_from_slice(&self.prev_children[old_start..old_start + len]);
+            self.curr_children.extend_from_slice(&self.prev_children[old_start..old_start + len]);
         }
         self.slots[idx].child_start = new_start;
     }
 
     /// Rebases a slice of `(old_key, new_key, slot, node_idx)` entries when a memoized subtree
     /// moves to a new parent path, preserving each slot's warm cache and children.
-    pub fn rekey_and_reuse_batch(
-        &mut self,
-        items: impl ExactSizeIterator<Item = (u64, u64, SlotId, u32)> + Clone,
-    ) {
+    pub fn rekey_and_reuse_batch(&mut self, items: impl ExactSizeIterator<Item = (u64, u64, SlotId, u32)> + Clone) {
         for (old_key, _, slot, _) in items.clone() {
             let removed = self.by_key.remove(&old_key);
             debug_assert_eq!(removed, Some(slot.0));
@@ -374,9 +359,8 @@ impl LayoutStore {
                 had_measure != has_measure || (has_measure && (force_measure_dirty || slot.measure != new_m));
             let was_mutated = slot.has_mutated();
             let now_mutated = was_mutated || style_changed || kids_changed || measure_changed;
-            slot.child_len_and_flags = child_len
-                | if has_measure { HAS_CTX_BIT } else { 0 }
-                | if now_mutated { MUTATED_BIT } else { 0 };
+            slot.child_len_and_flags =
+                child_len | if has_measure { HAS_CTX_BIT } else { 0 } | if now_mutated { MUTATED_BIT } else { 0 };
             slot.measure = new_m;
 
             let dirty = style_changed || kids_changed || measure_changed || children_dirty;
@@ -397,9 +381,7 @@ impl LayoutStore {
                 measure: measure.unwrap_or(0),
                 grid_info: None,
                 child_start,
-                child_len_and_flags: child_len
-                    | if measure.is_some() { HAS_CTX_BIT } else { 0 }
-                    | MUTATED_BIT,
+                child_len_and_flags: child_len | if measure.is_some() { HAS_CTX_BIT } else { 0 } | MUTATED_BIT,
             };
             let s = if let Some(free_s) = self.free.pop() {
                 let idx = free_s as usize;
@@ -425,13 +407,7 @@ impl LayoutStore {
         if self.visited_existing == self.prev_live {
             return;
         }
-        let Self {
-            slots,
-            node_idx,
-            by_key,
-            free,
-            ..
-        } = self;
+        let Self { slots, node_idx, by_key, free, .. } = self;
         by_key.retain(|_, &mut s| {
             let idx = s as usize;
             if node_idx[idx] == UNMOUNTED {
@@ -461,16 +437,7 @@ impl LayoutStore {
         if self.slots.capacity() <= 64 || live.saturating_mul(4) > self.slots.capacity() {
             return;
         }
-        let Self {
-            slots,
-            node_idx,
-            by_key,
-            free,
-            curr_children,
-            prev_children,
-            child_scratch,
-            ..
-        } = self;
+        let Self { slots, node_idx, by_key, free, curr_children, prev_children, child_scratch, .. } = self;
         let cap = (live * 2).max(32);
         let mut remap_table = vec![UNMOUNTED; slots.len()];
         let mut new_slots = Vec::with_capacity(cap);
@@ -582,12 +549,7 @@ impl LayoutStore {
     where
         F: FnMut(LayoutInput, Option<usize>, &CompactStyle) -> LayoutOutput,
     {
-        let mut view = LayoutStoreView {
-            store: self,
-            measure_leaf,
-            in_whole_rows_col: false,
-            container_ctx: None,
-        };
+        let mut view = LayoutStoreView { store: self, measure_leaf, in_whole_rows_col: false, container_ctx: None };
         compute_root_layout(&mut view, root.to_taffy(), available_space);
     }
 

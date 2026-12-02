@@ -31,12 +31,10 @@ fn box_ink<S: 'static>(rt: &Runtime<S>, key: &str) -> usize {
     rt.instances
         .iter()
         .filter(|i| {
-            i.params[1] != KIND_LAYER
-                && i.params[1] != KIND_LAYER_END
-                && {
-                    let (cx, cy) = (i.rect[0] + i.rect[2] * 0.5, i.rect[1] + i.rect[3] * 0.5);
-                    cx >= r[0] && cx <= r[0] + r[2] && cy >= r[1] && cy <= r[1] + r[3] && i.rect[2] >= r[2] - 0.5
-                }
+            i.params[1] != KIND_LAYER && i.params[1] != KIND_LAYER_END && {
+                let (cx, cy) = (i.rect[0] + i.rect[2] * 0.5, i.rect[1] + i.rect[3] * 0.5);
+                cx >= r[0] && cx <= r[0] + r[2] && cy >= r[1] && cy <= r[1] + r[3] && i.rect[2] >= r[2] - 0.5
+            }
         })
         .count()
 }
@@ -162,22 +160,12 @@ fn plain_text_input_state_focus_draws_forced_colors_outline() {
             .child(TextInput::new(&s.ti).plain().state(State::Focus).build(&k).key("ti-focus"))
             .child(TextArea::new(&s.ta).plain().state(State::Focus).build(&k).key("ta-focus"))
             .child(
-                TextInput::new(&s.ti_disabled)
-                    .plain()
-                    .state(State::Focus)
-                    .disabled(true)
-                    .build(&k)
-                    .key("ti-disabled"),
+                TextInput::new(&s.ti_disabled).plain().state(State::Focus).disabled(true).build(&k).key("ti-disabled"),
             )
     }
 
     let mut rt = Runtime::new(
-        S {
-            ti: TextEdit::new("hello"),
-            ta: TextEdit::new("hello"),
-            ti_disabled: TextEdit::new("off"),
-            forced: None,
-        },
+        S { ti: TextEdit::new("hello"), ta: TextEdit::new("hello"), ti_disabled: TextEdit::new("off"), forced: None },
         view,
         (360.0, 280.0),
         Env::new(true, 1.0),
@@ -312,9 +300,7 @@ fn boxed_text_input_and_text_field_neighbor_chrome_unchanged() {
 }
 
 fn caret_fill<S: 'static>(rt: &Runtime<S>, path_suffix: &str) -> [f32; 4] {
-    let caret = find_path(rt, path_suffix)
-        .caret
-        .unwrap_or_else(|| panic!("no caret on {path_suffix:?}"));
+    let caret = find_path(rt, path_suffix).caret.unwrap_or_else(|| panic!("no caret on {path_suffix:?}"));
     rt.instances
         .iter()
         .find(|i| {
@@ -509,19 +495,11 @@ fn kit_fields_caret_and_selection_colors() {
     assert_eq!(caret_fill(&rt, "ti-blink-off/value/input"), Color::TRANSPARENT.premul(1.0));
 
     // caret_color + selection_color work together on TextInput, TextArea, TextField, and NumberField.
-    for path in [
-        "ti-both/value/input",
-        "ta-caret/input",
-        "tf-caret/wrapper/input",
-        "nf-caret/value/input",
-    ] {
+    for path in ["ti-both/value/input", "ta-caret/input", "tf-caret/wrapper/input", "nf-caret/value/input"] {
         focus_field(&mut rt, path, false);
         assert_eq!(caret_fill(&rt, path), ACCENT.premul(1.0), "{path} caret_color");
         focus_field(&mut rt, path, true);
-        assert!(
-            has_selection_fill(&rt, path, CUSTOM_SEL.premul(1.0)),
-            "{path} selection_color"
-        );
+        assert!(has_selection_fill(&rt, path, CUSTOM_SEL.premul(1.0)), "{path} selection_color");
     }
 
     // selection_style reaches the inner editor.
@@ -559,10 +537,38 @@ fn caret_blink_opt_out_reaches_all_kit_text_fields() {
             let k = Kit::neutral(true);
             col()
                 .size(360.0, 260.0)
-                .child(TextInput::new(&s.ti).label("TI").caret_blink(s.blink).on_edit(|s: &mut State| &mut s.ti).build(&k).key("ti"))
-                .child(TextArea::new(&s.ta).label("TA").caret_blink(s.blink).rows(1).on_edit(|s: &mut State| &mut s.ta).build(&k).key("ta"))
-                .child(TextField::new("TF", &s.tf).caret_blink(s.blink).on_edit(|s: &mut State| &mut s.tf).build(&k).key("tf"))
-                .child(NumberField::new(&s.nf).label("NF").caret_blink(s.blink).on_edit(|s: &mut State| &mut s.nf).build(&k).key("nf"))
+                .child(
+                    TextInput::new(&s.ti)
+                        .label("TI")
+                        .caret_blink(s.blink)
+                        .on_edit(|s: &mut State| &mut s.ti)
+                        .build(&k)
+                        .key("ti"),
+                )
+                .child(
+                    TextArea::new(&s.ta)
+                        .label("TA")
+                        .caret_blink(s.blink)
+                        .rows(1)
+                        .on_edit(|s: &mut State| &mut s.ta)
+                        .build(&k)
+                        .key("ta"),
+                )
+                .child(
+                    TextField::new("TF", &s.tf)
+                        .caret_blink(s.blink)
+                        .on_edit(|s: &mut State| &mut s.tf)
+                        .build(&k)
+                        .key("tf"),
+                )
+                .child(
+                    NumberField::new(&s.nf)
+                        .label("NF")
+                        .caret_blink(s.blink)
+                        .on_edit(|s: &mut State| &mut s.nf)
+                        .build(&k)
+                        .key("nf"),
+                )
         },
         (360.0, 260.0),
         Env::new(true, 1.0),
@@ -573,12 +579,7 @@ fn caret_blink_opt_out_reaches_all_kit_text_fields() {
 
     // Opting out via .caret_blink(false) stops blink wakes on TextInput, TextArea, TextField, and NumberField.
     rt.update(|s, _| s.blink = false);
-    for path in [
-        "ti/value/input",
-        "ta/input",
-        "tf/wrapper/input",
-        "nf/value/input",
-    ] {
+    for path in ["ti/value/input", "ta/input", "tf/wrapper/input", "nf/value/input"] {
         rt.update(move |_, tx| tx.focus(path, false));
         rt.frame(0.5);
         assert_eq!(rt.wake_deadline(), None, "kit field {path} with caret_blink(false) must schedule zero wakes");

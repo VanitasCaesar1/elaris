@@ -601,18 +601,24 @@ impl AnimationStore {
             changed = true;
             self.cancel_pending(l);
             if anim.delay > 0.0 {
-                self.push_pending(l, Pending {
-                    at: now + anim.delay as f64,
-                    target,
-                    velocity: vel.unwrap_or(f32::NAN),
-                    curve: anim.curve,
-                    blend,
-                    next: NONE,
-                });
+                self.push_pending(
+                    l,
+                    Pending {
+                        at: now + anim.delay as f64,
+                        target,
+                        velocity: vel.unwrap_or(f32::NAN),
+                        curve: anim.curve,
+                        blend,
+                        next: NONE,
+                    },
+                );
             } else {
-                let before = (self.retarget_audit.is_some() && class == PropClass::Spatial
-                    && matches!(anim.curve, Curve::Spring(_)) && vel.is_none()
-                    && self.l_layer[l].end > now).then(|| self.sample_lane(l, now).1);
+                let before = (self.retarget_audit.is_some()
+                    && class == PropClass::Spatial
+                    && matches!(anim.curve, Curve::Spring(_))
+                    && vel.is_none()
+                    && self.l_layer[l].end > now)
+                    .then(|| self.sample_lane(l, now).1);
                 self.start_lane(l, now, target, anim.curve, blend, vel, eps);
                 if let Some(before) = before {
                     let error = (self.sample_lane(l, now).1 - before).abs();
@@ -629,7 +635,12 @@ impl AnimationStore {
         } else if anim.token != 0 {
             if self.t_slot[t] == NONE {
                 let m = self.t_meta[t];
-                self.events.push(MotionEvent::Completed { token: anim.token, node: m.node, prop: m.prop, finished: true });
+                self.events.push(MotionEvent::Completed {
+                    token: anim.token,
+                    node: m.node,
+                    prop: m.prop,
+                    finished: true,
+                });
             } else {
                 self.take_token(t, false);
                 self.t_meta[t].token = anim.token;
@@ -641,13 +652,7 @@ impl AnimationStore {
     /// Animates a 2-lane track (`prop::TRAVEL`) with independent per-axis curves and starting
     /// velocities in one pass, avoiding double-starting lane 0 when `anim_x` and `anim_y` are
     /// additive tweens or differ by axis.
-    pub(crate) fn animate_axes_2(
-        &mut self,
-        t: usize,
-        targets: [f32; 2],
-        anims: [Anim; 2],
-        vels: [f32; 2],
-    ) {
+    pub(crate) fn animate_axes_2(&mut self, t: usize, targets: [f32; 2], anims: [Anim; 2], vels: [f32; 2]) {
         let now = self.time_of(t);
         if self.t_next_due[t] <= now {
             self.apply_due(t, now);
@@ -665,14 +670,17 @@ impl AnimationStore {
             let l = l0 + i;
             self.cancel_pending(l);
             if anim.delay > 0.0 {
-                self.push_pending(l, Pending {
-                    at: now + anim.delay as f64,
-                    target,
-                    velocity: vel,
-                    curve: anim.curve,
-                    blend,
-                    next: NONE,
-                });
+                self.push_pending(
+                    l,
+                    Pending {
+                        at: now + anim.delay as f64,
+                        target,
+                        velocity: vel,
+                        curve: anim.curve,
+                        blend,
+                        next: NONE,
+                    },
+                );
             } else {
                 self.start_lane(l, now, target, anim.curve, blend, Some(vel), eps);
             }
@@ -685,6 +693,16 @@ impl AnimationStore {
 
 impl Meta {
     fn new(node: NodeId, prop: PropId, class: PropClass, generation: u32, node_next: u32) -> Meta {
-        Meta { node, prop, class, generation, alive: true, epoch: 0, token: 0, logical_at: f64::NEG_INFINITY, node_next }
+        Meta {
+            node,
+            prop,
+            class,
+            generation,
+            alive: true,
+            epoch: 0,
+            token: 0,
+            logical_at: f64::NEG_INFINITY,
+            node_next,
+        }
     }
 }

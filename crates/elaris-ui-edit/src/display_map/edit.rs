@@ -63,10 +63,7 @@ impl TextEdit {
     /// Replace the drawn replacement text ranges on `self.text` (clamped to char boundaries,
     /// sorted, overlapping later entries skipped, touching entries kept distinct). Ignored on
     /// [`secure`](Self::secure) fields. Does not mutate `self.text` or record an undo step.
-    pub fn set_replacements<S: Into<String>>(
-        &mut self,
-        replacements: impl IntoIterator<Item = (Range<usize>, S)>,
-    ) {
+    pub fn set_replacements<S: Into<String>>(&mut self, replacements: impl IntoIterator<Item = (Range<usize>, S)>) {
         if self.secure {
             self.replacements.clear();
             return;
@@ -115,8 +112,7 @@ impl TextEdit {
         if self.secure || (self.concealed.is_empty() && self.replacements.is_empty()) {
             return Vec::new();
         }
-        let mut raw: Vec<(Range<usize>, &str)> =
-            Vec::with_capacity(self.concealed.len() + self.replacements.len());
+        let mut raw: Vec<(Range<usize>, &str)> = Vec::with_capacity(self.concealed.len() + self.replacements.len());
         for r in &self.concealed {
             raw.push((r.clone(), ""));
         }
@@ -158,8 +154,7 @@ impl TextEdit {
         }
         let transforms = self.active_transforms();
         let Some(((sel_a, sel_b), pre_len)) = pre else {
-            let pairs: Vec<(Range<usize>, usize)> =
-                transforms.into_iter().map(|(r, s)| (r, s.len())).collect();
+            let pairs: Vec<(Range<usize>, usize)> = transforms.into_iter().map(|(r, s)| (r, s.len())).collect();
             return DisplayMap::from_replacements(self.text.len(), &pairs);
         };
         let mut pairs: Vec<(Range<usize>, usize)> = Vec::with_capacity(transforms.len() + 1);
@@ -175,11 +170,7 @@ impl TextEdit {
                 }
             }
         }
-        DisplayMap::from_replacements_with_preedit(
-            self.text.len(),
-            &pairs,
-            Some((sel_a..sel_b, pre_len)),
-        )
+        DisplayMap::from_replacements_with_preedit(self.text.len(), &pairs, Some((sel_a..sel_b, pre_len)))
     }
 
     /// Plain (no IME preedit) display map used by offset/hit-test helpers when replacements are
@@ -377,18 +368,11 @@ impl TextEdit {
         }
         if self.replacements.is_empty() {
             let idx = self.concealed.partition_point(|r| r.end <= byte);
-            return self
-                .concealed
-                .get(idx)
-                .filter(|r| r.start < byte && byte < r.end)
-                .map(|r| (r.start, r.end));
+            return self.concealed.get(idx).filter(|r| r.start < byte && byte < r.end).map(|r| (r.start, r.end));
         }
         let transforms = self.active_transforms();
         let idx = transforms.partition_point(|(r, _)| r.end <= byte);
-        transforms
-            .get(idx)
-            .filter(|(r, _)| r.start < byte && byte < r.end)
-            .map(|(r, _)| (r.start, r.end))
+        transforms.get(idx).filter(|(r, _)| r.start < byte && byte < r.end).map(|(r, _)| (r.start, r.end))
     }
 
     /// Transform range whose end equals `byte`.
@@ -398,18 +382,11 @@ impl TextEdit {
         }
         if self.replacements.is_empty() {
             let idx = self.concealed.partition_point(|r| r.end < byte);
-            return self
-                .concealed
-                .get(idx)
-                .filter(|r| r.end == byte)
-                .map(|r| (r.start, r.end));
+            return self.concealed.get(idx).filter(|r| r.end == byte).map(|r| (r.start, r.end));
         }
         let transforms = self.active_transforms();
         let idx = transforms.partition_point(|(r, _)| r.end < byte);
-        transforms
-            .get(idx)
-            .filter(|(r, _)| r.end == byte)
-            .map(|(r, _)| (r.start, r.end))
+        transforms.get(idx).filter(|(r, _)| r.end == byte).map(|(r, _)| (r.start, r.end))
     }
 
     /// Transform range whose start equals `byte`.
@@ -419,18 +396,11 @@ impl TextEdit {
         }
         if self.replacements.is_empty() {
             let idx = self.concealed.partition_point(|r| r.start < byte);
-            return self
-                .concealed
-                .get(idx)
-                .filter(|r| r.start == byte)
-                .map(|r| (r.start, r.end));
+            return self.concealed.get(idx).filter(|r| r.start == byte).map(|r| (r.start, r.end));
         }
         let transforms = self.active_transforms();
         let idx = transforms.partition_point(|(r, _)| r.start < byte);
-        transforms
-            .get(idx)
-            .filter(|(r, _)| r.start == byte)
-            .map(|(r, _)| (r.start, r.end))
+        transforms.get(idx).filter(|(r, _)| r.start == byte).map(|(r, _)| (r.start, r.end))
     }
 
     /// Snap `byte` out of any concealed or replacement range that strictly contains it.
@@ -520,11 +490,7 @@ impl TextEdit {
         self.focus = f;
     }
 
-    pub(crate) fn snap_pair_to_display_transforms(
-        &self,
-        mut anchor: usize,
-        mut focus: usize,
-    ) -> (usize, usize) {
+    pub(crate) fn snap_pair_to_display_transforms(&self, mut anchor: usize, mut focus: usize) -> (usize, usize) {
         if !self.has_display_transforms() {
             return (anchor, focus);
         }
@@ -543,12 +509,7 @@ impl TextEdit {
 
     /// Shift or clip `self.concealed` and `self.replacements` after replacing model bytes `a..b`
     /// with `ins_len` bytes.
-    pub(crate) fn shift_display_transforms_for_replace(
-        &mut self,
-        a: usize,
-        b: usize,
-        ins_len: usize,
-    ) {
+    pub(crate) fn shift_display_transforms_for_replace(&mut self, a: usize, b: usize, ins_len: usize) {
         let del_len = b - a;
         if !self.concealed.is_empty() {
             let mut next: Vec<Range<usize>> = Vec::with_capacity(self.concealed.len());

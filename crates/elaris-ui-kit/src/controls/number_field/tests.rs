@@ -131,12 +131,10 @@ fn box_ink<S: 'static>(rt: &Runtime<S>, key: &str) -> usize {
     rt.instances
         .iter()
         .filter(|i| {
-            i.params[1] != KIND_LAYER
-                && i.params[1] != KIND_LAYER_END
-                && {
-                    let (cx, cy) = (i.rect[0] + i.rect[2] * 0.5, i.rect[1] + i.rect[3] * 0.5);
-                    cx >= r[0] && cx <= r[0] + r[2] && cy >= r[1] && cy <= r[1] + r[3] && i.rect[2] >= r[2] - 0.5
-                }
+            i.params[1] != KIND_LAYER && i.params[1] != KIND_LAYER_END && {
+                let (cx, cy) = (i.rect[0] + i.rect[2] * 0.5, i.rect[1] + i.rect[3] * 0.5);
+                cx >= r[0] && cx <= r[0] + r[2] && cy >= r[1] && cy <= r[1] + r[3] && i.rect[2] >= r[2] - 0.5
+            }
         })
         .count()
 }
@@ -309,7 +307,11 @@ fn plain_number_field_state_focus_draws_forced_colors_outline() {
 
     // Without forced colors, State::Focus plain NumberField draws no box chrome.
     assert_eq!(box_ink(&rt, "nf-focus"), 0, "plain NumberField State::Focus draws no outline when forced is None");
-    assert_eq!(box_ink(&rt, "nf-focus-invalid"), 0, "invalid plain NumberField State::Focus draws no outline when forced is None");
+    assert_eq!(
+        box_ink(&rt, "nf-focus-invalid"),
+        0,
+        "invalid plain NumberField State::Focus draws no outline when forced is None"
+    );
     assert_eq!(box_ink(&rt, "nf-disabled"), 0, "disabled plain NumberField draws no outline when forced is None");
 
     // In forced-colors mode, State::Focus plain NumberField draws the highlight outline
@@ -320,10 +322,7 @@ fn plain_number_field_state_focus_draws_forced_colors_outline() {
         tx.instant();
     });
     rt.frame(0.0);
-    assert!(
-        has_outline(&rt, "nf-focus", highlight),
-        "plain NumberField State::Focus must draw forced-colors outline"
-    );
+    assert!(has_outline(&rt, "nf-focus", highlight), "plain NumberField State::Focus must draw forced-colors outline");
     assert!(
         has_outline(&rt, "nf-focus-invalid", highlight),
         "invalid plain NumberField State::Focus must draw forced-colors outline"

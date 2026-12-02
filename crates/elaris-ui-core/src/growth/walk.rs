@@ -75,7 +75,29 @@ struct Dev {
 
 impl Dev {
     fn settled(h: f32) -> Dev {
-        Dev { h, v: 0.0, target: h, age: 0.0, mask: 0.0, streaming: false, whole: false, duration: 0.0, span: 0.0, glide: None, feather: None, limit: f32::INFINITY, stage: None, slide: None, riding: false, restore: 0.0, give: None, paced: false, rate: 0.0, ended: 0.0, shut: false }
+        Dev {
+            h,
+            v: 0.0,
+            target: h,
+            age: 0.0,
+            mask: 0.0,
+            streaming: false,
+            whole: false,
+            duration: 0.0,
+            span: 0.0,
+            glide: None,
+            feather: None,
+            limit: f32::INFINITY,
+            stage: None,
+            slide: None,
+            riding: false,
+            restore: 0.0,
+            give: None,
+            paced: false,
+            rate: 0.0,
+            ended: 0.0,
+            shut: false,
+        }
     }
 
     fn moving(&self) -> bool {
@@ -83,11 +105,8 @@ impl Dev {
     }
 
     fn at_rest(&self, remaining: f32) -> bool {
-        let (distance, speed) = if self.duration > 0.0 || self.target == 0.0 {
-            (1.0 / 128.0, 0.5)
-        } else {
-            (DEV_SETTLE, DEV_SETTLE_V)
-        };
+        let (distance, speed) =
+            if self.duration > 0.0 || self.target == 0.0 { (1.0 / 128.0, 0.5) } else { (DEV_SETTLE, DEV_SETTLE_V) };
         remaining.abs() <= distance && self.v.abs() <= speed
     }
 
@@ -216,11 +235,7 @@ impl Dev {
             self.age += dt;
         }
         let left = (self.target - self.h).max(0.0);
-        let aim = if left > 0.25 {
-            edge.mask_max.min(edge.floor.max(1.5 * left))
-        } else {
-            0.0
-        };
+        let aim = if left > 0.25 { edge.mask_max.min(edge.floor.max(1.5 * left)) } else { 0.0 };
         if self.glide.is_some() && !self.streaming {
             let left = (self.target - self.h).abs();
             // differs from dev: dev read riding off the float (`b == -1.0`), so a computed slope
@@ -251,7 +266,8 @@ impl Dev {
         let dt = DEV_SUBSTEP;
         self.ended = if self.streaming { 0.0 } else { self.ended + dt };
         let landing = (self.ended / devpace::LAND_RAMP).min(1.0);
-        let w = (self.rate / devpace::TRAIL).clamp(devpace::MIN + (devpace::LAND - devpace::MIN) * landing, devpace::MAX);
+        let w =
+            (self.rate / devpace::TRAIL).clamp(devpace::MIN + (devpace::LAND - devpace::MIN) * landing, devpace::MAX);
         let a = (w * w * rem - 2.0 * w * self.v).clamp(-devpace::ACCEL, devpace::ACCEL);
         let mut cap = if rem > devcaps::LONG_DISTANCE { devcaps::MAX_LONG } else { devcaps::MAX };
         if carrying_tail {
@@ -288,7 +304,11 @@ fn alphabet() -> Vec<Ev> {
         Ev::Kind { streaming: true, whole: false, fold: None },
         Ev::Kind { streaming: false, whole: true, fold: None },
         Ev::Kind { streaming: false, whole: false, fold: Some((FoldGlide { spring: FOLD, feather: None }, 900.0)) },
-        Ev::Kind { streaming: false, whole: false, fold: Some((FoldGlide { spring: FOLD, feather: Some(20.0) }, 400.0)) },
+        Ev::Kind {
+            streaming: false,
+            whole: false,
+            fold: Some((FoldGlide { spring: FOLD, feather: Some(20.0) }, 400.0)),
+        },
         Ev::Retarget(120.0),
         Ev::Retarget(640.0),
         Ev::HideAbove(12.0),
@@ -328,7 +348,8 @@ fn drive(t: &mut GrowTrack, d: &mut Dev, e: Ev, path: &[Ev]) {
 
 fn compare(t: &GrowTrack, d: &Dev, path: &[Ev], e: Ev) {
     let what = || format!("{path:?} then {e:?}");
-    let same = |name: &str, a: f32, b: f32| assert!(a.to_bits() == b.to_bits(), "{name}: {} vs dev's {b} after {}", a, what());
+    let same =
+        |name: &str, a: f32, b: f32| assert!(a.to_bits() == b.to_bits(), "{name}: {} vs dev's {b} after {}", a, what());
     same("h", t.h, d.h);
     same("v", t.v, d.v);
     same("target", t.target, d.target);

@@ -22,9 +22,7 @@ pub(super) struct MeasuredWidths {
 /// falling back to `0.6 * font.size` when metrics are unavailable.
 pub(crate) fn mono_advance(font: TextStyle) -> f32 {
     if let Some((advance, _, _)) = elaris_ui::text::ascii_metrics(font) {
-        let digits = (b'0'..=b'9')
-            .map(|b| advance[(b - 0x20) as usize])
-            .fold(0.0f32, f32::max);
+        let digits = (b'0'..=b'9').map(|b| advance[(b - 0x20) as usize]).fold(0.0f32, f32::max);
         if digits.is_finite() && digits > 0.0 {
             return digits;
         }

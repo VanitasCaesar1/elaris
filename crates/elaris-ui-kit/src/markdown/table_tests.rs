@@ -11,12 +11,8 @@ const PROSE_TABLE: &str = concat!(
     "| Snapshot | 42 ms | Compact point-in-time image written asynchronously in the background while readers keep going. |\n",
 );
 
-const ALIGNED_TABLE: &str = concat!(
-    "| Name | Score | Status |\n",
-    "|:---|:---:|---:|\n",
-    "| alpha | 98 | ok |\n",
-    "| beta | 100 | done |\n",
-);
+const ALIGNED_TABLE: &str =
+    concat!("| Name | Score | Status |\n", "|:---|:---:|---:|\n", "| alpha | 98 | ok |\n", "| beta | 100 | done |\n",);
 
 const RTL_TABLE: &str = concat!(
     "| الاسم | القيمة | ملاحظات |\n",
@@ -24,7 +20,12 @@ const RTL_TABLE: &str = concat!(
     "| ملف | 9000 | نص عربي طويل يمتد عبر عدة سطور لاختبار التفاف النص داخل الجدول |\n",
 );
 
-fn run_table(src: &str, style: MarkdownStyle, width: f32, scroll_wide: bool) -> Runtime<(String, MarkdownStyle, f32, bool)> {
+fn run_table(
+    src: &str,
+    style: MarkdownStyle,
+    width: f32,
+    scroll_wide: bool,
+) -> Runtime<(String, MarkdownStyle, f32, bool)> {
     let mut rt = Runtime::new(
         (src.to_owned(), style, width, scroll_wide),
         |(doc, st, w, sw): &(String, MarkdownStyle, f32, bool), _: &mut Cx<(String, MarkdownStyle, f32, bool)>| {
@@ -65,10 +66,7 @@ fn defaults_are_unchanged() {
     assert_eq!(TableShrink::default(), TableShrink::Proportional);
 
     let rt = run_table(PROSE_TABLE, style, 500.0, false);
-    assert!(
-        !rt.elements().iter().any(|e| e.key.as_deref() == Some("rule")),
-        "default table emits no column rules"
-    );
+    assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some("rule")), "default table emits no column rules");
     assert!(
         !rt.elements().iter().any(|e| e.key.as_deref().is_some_and(|k| k.starts_with('g'))),
         "default table emits no gap elements"
@@ -100,10 +98,16 @@ fn column_rules_place_height_width_invariance_and_rtl() {
             let cell = find_by_suffix(&rt_ruled, &format!("/{row}/c{j}"));
             let rule = find_by_suffix(&rt_ruled, &format!("/{row}/c{j}/rule"));
             assert_eq!(rule.fill, rule_color);
-            assert!((rule.rect[0] - cell.rect[0]).abs() < 0.01, "LTR rule sits at cell left edge: {rule:?} vs {cell:?}");
+            assert!(
+                (rule.rect[0] - cell.rect[0]).abs() < 0.01,
+                "LTR rule sits at cell left edge: {rule:?} vs {cell:?}"
+            );
             assert!((rule.rect[2] - 0.5).abs() < 0.01, "rule width is 0.5pt: {rule:?}");
             assert!((rule.rect[1] - row_rect[1]).abs() < 0.01, "rule starts at row top");
-            assert!((rule.rect[3] - row_rect[3]).abs() < 0.01, "rule spans full row height ({row}): {rule:?} vs {row_rect:?}");
+            assert!(
+                (rule.rect[3] - row_rect[3]).abs() < 0.01,
+                "rule spans full row height ({row}): {rule:?} vs {row_rect:?}"
+            );
         }
     }
 
@@ -254,10 +258,7 @@ fn widest_first_flex_keeps_short_columns_on_one_line_and_matches_proportional_wh
     );
     let rt_w_wide = run_table(
         ALIGNED_TABLE,
-        base.clone()
-            .table_full_width(true)
-            .table_column_rules(Some(rule_color))
-            .table_shrink(TableShrink::WidestFirst),
+        base.clone().table_full_width(true).table_column_rules(Some(rule_color)).table_shrink(TableShrink::WidestFirst),
         600.0,
         false,
     );
@@ -306,23 +307,12 @@ fn widest_first_flex_keeps_short_columns_on_one_line_and_matches_proportional_wh
     }
 
     // RTL full-width WidestFirst + column rules across Start, Center, End alignments (wide and narrow).
-    const RTL_ALIGNED: &str = concat!(
-        "| الاسم | النتيجة | الحالة |\n",
-        "|:---|:---:|---:|\n",
-        "| ألف | 98 | تمام |\n",
-    );
-    let rt_rtl_p = run_table(
-        RTL_ALIGNED,
-        base.clone().table_full_width(true).table_column_rules(Some(rule_color)),
-        600.0,
-        false,
-    );
+    const RTL_ALIGNED: &str = concat!("| الاسم | النتيجة | الحالة |\n", "|:---|:---:|---:|\n", "| ألف | 98 | تمام |\n",);
+    let rt_rtl_p =
+        run_table(RTL_ALIGNED, base.clone().table_full_width(true).table_column_rules(Some(rule_color)), 600.0, false);
     let rt_rtl_w = run_table(
         RTL_ALIGNED,
-        base.clone()
-            .table_full_width(true)
-            .table_column_rules(Some(rule_color))
-            .table_shrink(TableShrink::WidestFirst),
+        base.clone().table_full_width(true).table_column_rules(Some(rule_color)).table_shrink(TableShrink::WidestFirst),
         600.0,
         false,
     );
@@ -384,7 +374,8 @@ fn widest_first_fixed_text_width_and_water_filling_math() {
 
     // End-to-end fixed text_width + scroll_wide layout path.
     let base = MarkdownStyle::neutral(true).text_width(500.0);
-    let one_line_h = by_text(&run_table(PROSE_TABLE, MarkdownStyle::neutral(true), 1600.0, false), "more than 9,000").rect[3];
+    let one_line_h =
+        by_text(&run_table(PROSE_TABLE, MarkdownStyle::neutral(true), 1600.0, false), "more than 9,000").rect[3];
     let rt_fixed_wf = run_table(PROSE_TABLE, base.clone().table_shrink(TableShrink::WidestFirst), 500.0, true);
     assert!(
         (by_text(&rt_fixed_wf, "more than 9,000").rect[3] - one_line_h).abs() < 0.5,
@@ -419,28 +410,33 @@ fn new_table_style_fields_affect_hash_and_invalidate_cache() {
     RENDERS.with(|n| n.set(0));
     rt.frame(0.0);
     let r0 = RENDERS.with(Cell::get);
-    rt.update(|s, tx| { tx.instant(); s.0 = true; });
+    rt.update(|s, tx| {
+        tx.instant();
+        s.0 = true;
+    });
     rt.frame(1.0 / 60.0);
     let r1 = RENDERS.with(Cell::get);
     assert!(r1 > r0, "toggling table_column_rules must invalidate outer Markdown cache");
 
-    rt.update(|s, tx| { tx.instant(); s.1 = true; });
+    rt.update(|s, tx| {
+        tx.instant();
+        s.1 = true;
+    });
     rt.frame(2.0 / 60.0);
     let r2 = RENDERS.with(Cell::get);
     assert!(r2 > r1, "toggling table_row_hover must invalidate outer Markdown cache");
 
-    rt.update(|s, tx| { tx.instant(); s.2 = TableShrink::WidestFirst; });
+    rt.update(|s, tx| {
+        tx.instant();
+        s.2 = TableShrink::WidestFirst;
+    });
     rt.frame(3.0 / 60.0);
     let r3 = RENDERS.with(Cell::get);
     assert!(r3 > r2, "toggling table_shrink must invalidate outer Markdown cache");
 }
 
 /// A two-column table that fits inside a 696 pt prose measure.
-const NARROW_TABLE: &str = concat!(
-    "| Who | Role |\n",
-    "|---|---|\n",
-    "| Ada | Writer |\n",
-);
+const NARROW_TABLE: &str = concat!("| Who | Role |\n", "|---|---|\n", "| Ada | Writer |\n",);
 
 /// A ten-column table whose every column's longest word is ~170 pt, so even at the 120 pt
 /// minimum each column needs its padding and the narrowest total (1,400 pt) overflows 1,200.
@@ -459,20 +455,12 @@ fn rect_of<S>(rt: &Runtime<S>, key: &str) -> [f32; 4] {
 }
 
 fn table_cards<S>(rt: &Runtime<S>) -> Vec<[f32; 4]> {
-    rt.elements()
-        .into_iter()
-        .filter(|e| e.role == "table")
-        .map(|e| e.rect)
-        .collect()
+    rt.elements().into_iter().filter(|e| e.role == "table").map(|e| e.rect).collect()
 }
 
 /// The right-edge fade widths of every painted instance, in window points.
 fn right_fades<S>(rt: &Runtime<S>) -> Vec<f32> {
-    rt.instances
-        .iter()
-        .map(|i| elaris_ui::render::unpack_fade(i.fade).0[2])
-        .filter(|w| *w > 0.0)
-        .collect()
+    rt.instances.iter().map(|i| elaris_ui::render::unpack_fade(i.fade).0[2]).filter(|w| *w > 0.0).collect()
 }
 
 #[test]
@@ -484,10 +472,7 @@ fn table_fade_softens_only_overflowing_tables_and_zero_disables_it() {
     let rt = run_table(MEGA_TABLE, base.clone().table_fade(24.0), 1200.0, true);
     let fades = right_fades(&rt);
     assert!(!fades.is_empty(), "an overflowing table must fade its right edge");
-    assert!(
-        fades.iter().all(|w| (w - 24.0).abs() < 0.5),
-        "the fade is 24 pt, got {fades:?}"
-    );
+    assert!(fades.iter().all(|w| (w - 24.0).abs() < 0.5), "the fade is 24 pt, got {fades:?}");
     assert!(
         rt.instances.iter().all(|i| elaris_ui::render::unpack_fade(i.fade).0[0] == 0.0),
         "at rest the left edge is hard"
@@ -539,11 +524,8 @@ fn prose_center_centres_every_top_level_block_and_breaks_wide_tables_out_symmetr
         "```rust\nlet centred = true;\n```\n\n",
         "---\n",
     );
-    let style = MarkdownStyle::neutral(true)
-        .text_width(1200.0)
-        .prose_width(696.0)
-        .prose_center(true)
-        .table_full_width(true);
+    let style =
+        MarkdownStyle::neutral(true).text_width(1200.0).prose_width(696.0).prose_center(true).table_full_width(true);
 
     // Natural widths, measured in a 4,000 pt column with no text width: the narrow table is a
     // little over 100 pt and the middle one is between the prose width and the column.
@@ -600,12 +582,8 @@ fn prose_center_centres_every_top_level_block_and_breaks_wide_tables_out_symmetr
 
     // Only the table that overflows has anything hidden under an edge, so only it fades; the
     // other two clip nothing and scroll nothing.
-    let faded: Vec<[f32; 4]> = rt
-        .instances
-        .iter()
-        .filter(|i| elaris_ui::render::unpack_fade(i.fade).0[2] > 0.0)
-        .map(|i| i.rect)
-        .collect();
+    let faded: Vec<[f32; 4]> =
+        rt.instances.iter().filter(|i| elaris_ui::render::unpack_fade(i.fade).0[2] > 0.0).map(|i| i.rect).collect();
     assert!(!faded.is_empty(), "case 3's overflowing rows fade instead of clipping at a hard edge");
     assert!(
         faded.iter().all(|r| r[1] >= v3[1] - 1.0 && r[1] < v3[1] + v3[3]),
@@ -628,11 +606,8 @@ fn prose_center_is_off_by_default_and_centres_rtl_prose_and_tables() {
         "|---|---|\n",
         "| ملف | 9000 |\n",
     );
-    let style = MarkdownStyle::neutral(true)
-        .text_width(800.0)
-        .prose_width(480.0)
-        .prose_center(true)
-        .table_full_width(true);
+    let style =
+        MarkdownStyle::neutral(true).text_width(800.0).prose_width(480.0).prose_center(true).table_full_width(true);
     let rt_rtl = run_table(rtl, style, 800.0, true);
     let prose = rect_of(&rt_rtl, "b0");
     assert!(
@@ -682,24 +657,43 @@ fn nested_tables_stay_inside_their_quote_or_list_under_a_prose_measure() {
         assert!((quote[0] - left).abs() < 0.5 && (quote[2] - 696.0).abs() < 0.5, "center={center}: quote {quote:?}");
         let inset = style.quote.width + style.quote.pad;
         let card = table_cards(&rt)[0];
-        assert!((card[0] - (left + inset)).abs() < 0.5, "center={center}: quoted table starts at the indent, got {card:?}");
-        assert!((card[0] + card[2] - (left + 696.0)).abs() < 0.5, "center={center}: quoted table fills the quote, got {card:?}");
+        assert!(
+            (card[0] - (left + inset)).abs() < 0.5,
+            "center={center}: quoted table starts at the indent, got {card:?}"
+        );
+        assert!(
+            (card[0] + card[2] - (left + 696.0)).abs() < 0.5,
+            "center={center}: quoted table fills the quote, got {card:?}"
+        );
 
         // In a list item: after the marker, inside the list's measure.
         let rt = run_table(&format!("- Item\n\n{}", nest("  ", NARROW_TABLE)), style.clone(), 1200.0, true);
         let list = rect_of(&rt, "b0");
         let card = table_cards(&rt)[0];
-        assert!(card[0] > list[0] + 1.0, "center={center}: listed table starts after the marker, got {card:?} in {list:?}");
-        assert!(card[0] + card[2] <= list[0] + list[2] + 0.5, "center={center}: listed table stays in the list, got {card:?} in {list:?}");
+        assert!(
+            card[0] > list[0] + 1.0,
+            "center={center}: listed table starts after the marker, got {card:?} in {list:?}"
+        );
+        assert!(
+            card[0] + card[2] <= list[0] + list[2] + 0.5,
+            "center={center}: listed table stays in the list, got {card:?} in {list:?}"
+        );
 
         // Overflowing in a quote: scrolls inside the quote with the scroll bar's strip under it.
         let quoted_mega = nest("> ", MEGA_TABLE);
         let rt = run_table(&quoted_mega, style.clone(), 1200.0, true);
         let card = table_cards(&rt)[0];
         let viewport = find_by_suffix(&rt, "/scroll").rect;
-        assert!(card[0] + card[2] <= left + 696.5, "center={center}: wide quoted table stays in the quote, got {card:?}");
+        assert!(
+            card[0] + card[2] <= left + 696.5,
+            "center={center}: wide quoted table stays in the quote, got {card:?}"
+        );
         assert!(viewport[0] + viewport[2] <= left + 696.5, "center={center}: its viewport too, got {viewport:?}");
-        let no_bar = MarkdownStyle::neutral(true).text_width(1200.0).prose_width(696.0).prose_center(center).table_full_width(true);
+        let no_bar = MarkdownStyle::neutral(true)
+            .text_width(1200.0)
+            .prose_width(696.0)
+            .prose_center(center)
+            .table_full_width(true);
         let bare = table_cards(&run_table(&quoted_mega, no_bar, 1200.0, true))[0];
         assert!(card[3] > bare[3] + 4.0, "center={center}: overflowing, it keeps the scroll bar: {card:?} vs {bare:?}");
     }
@@ -722,13 +716,17 @@ fn prose_center_without_prose_width_leaves_tables_start_aligned() {
 fn prose_center_with_content_width_tables_sizes_to_content_and_centres() {
     let natural = table_cards(&run_table(NARROW_TABLE, MarkdownStyle::neutral(true), 4000.0, false))[0][2];
     assert!(natural < 400.0, "the narrow table's natural width {natural} fits the measure");
-    let style = MarkdownStyle::neutral(true).text_width(1200.0).prose_width(696.0).prose_center(true).table_full_width(false);
+    let style =
+        MarkdownStyle::neutral(true).text_width(1200.0).prose_width(696.0).prose_center(true).table_full_width(false);
     let card = table_cards(&run_table(NARROW_TABLE, style, 1200.0, true))[0];
     assert!((card[2] - natural).abs() < 0.5, "sized to content, got {card:?} vs {natural}");
     assert!((card[0] - (1200.0 - natural) / 2.0).abs() < 0.5, "centred in the column, got {card:?}");
     let plain = MarkdownStyle::neutral(true).prose_width(480.0).prose_center(true).table_full_width(false);
     let card = table_cards(&run_table(NARROW_TABLE, plain, 800.0, false))[0];
-    assert!((card[2] - natural).abs() < 0.5 && (card[0] - (800.0 - natural) / 2.0).abs() < 0.5, "plain path too, got {card:?}");
+    assert!(
+        (card[2] - natural).abs() < 0.5 && (card[0] - (800.0 - natural) / 2.0).abs() < 0.5,
+        "plain path too, got {card:?}"
+    );
 }
 
 thread_local! {
@@ -765,5 +763,9 @@ fn code_frame_overflows_against_the_prose_measure_that_caps_it() {
     assert_eq!(code_overflows(&fence, base.clone().prose_center(true)), [true], "centred, it is capped at the measure");
     assert_eq!(code_overflows(&fence, base.clone()), [false], "uncentred, a top-level block keeps the column");
     assert_eq!(code_overflows(&nest("> ", &fence), base.clone()), [true], "in a quote, the measure caps it");
-    assert_eq!(code_overflows(&fence, MarkdownStyle::neutral(true).text_width(1200.0).prose_center(true)), [false], "no measure, no cap");
+    assert_eq!(
+        code_overflows(&fence, MarkdownStyle::neutral(true).text_width(1200.0).prose_center(true)),
+        [false],
+        "no measure, no cap"
+    );
 }

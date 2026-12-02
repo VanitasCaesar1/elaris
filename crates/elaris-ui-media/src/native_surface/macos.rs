@@ -169,7 +169,8 @@ impl PixelBuffer {
         };
         let mut raw = null_mut();
         // SAFETY: `w`, `h`, and `attrs` are valid, and `raw` is a valid aligned out-pointer.
-        let status = unsafe { CVPixelBufferCreate(None, w, h, format, Some(attrs.as_opaque()), NonNull::from(&mut raw)) };
+        let status =
+            unsafe { CVPixelBufferCreate(None, w, h, format, Some(attrs.as_opaque()), NonNull::from(&mut raw)) };
         check(status, "CVPixelBufferCreate")?;
         // SAFETY: `CVPixelBufferCreate` returned 0 and transferred ownership of a retained `CVPixelBuffer` in `raw`.
         let buffer = Self(unsafe { CFRetained::from_raw(NonNull::new(raw).ok_or("null created pixel buffer")?) });
@@ -236,7 +237,10 @@ impl Importer {
         let mut raw = null_mut();
         let mut create = |metal: &objc2::runtime::ProtocolObject<dyn objc2_metal::MTLDevice>| {
             // SAFETY: `metal` is a live `MTLDevice` and `raw` is a valid out-pointer.
-            check(unsafe { CVMetalTextureCache::create(None, None, metal, None, NonNull::from(&mut raw)) }, "CVMetalTextureCacheCreate")
+            check(
+                unsafe { CVMetalTextureCache::create(None, None, metal, None, NonNull::from(&mut raw)) },
+                "CVMetalTextureCacheCreate",
+            )
         };
         // SAFETY: only borrows the underlying `MTLDevice` to create the `CVMetalTextureCache`; no HAL state is mutated.
         let native = if let Some(metal) = unsafe { device.as_hal::<wgpu::hal::api::Metal>() } {
@@ -382,7 +386,13 @@ impl NativeSurface {
         if shown {
             // The surface draws one opaque texel over its whole place, which the window punches
             // out: the layer shows the content, so no frame of the app's is needed.
-            let opaque = ByteFrame { width: 1, height: 1, format: Format::Bgra, color: ColorInfo::default(), planes: [vec![0, 0, 0, 255], Vec::new()] };
+            let opaque = ByteFrame {
+                width: 1,
+                height: 1,
+                format: Format::Bgra,
+                color: ColorInfo::default(),
+                planes: [vec![0, 0, 0, 255], Vec::new()],
+            };
             self.push_bytes(opaque, 0).expect("a 1x1 BGRA frame is valid");
         }
     }

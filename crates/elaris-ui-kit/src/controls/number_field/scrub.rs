@@ -84,12 +84,7 @@ pub(super) enum ScrubEffect {
     Ended(f64),
     /// Restore the pre-scrub state and emit `ScrubPhase::Cancelled` (or fallback `on_change` when
     /// the value reverted).
-    Cancelled {
-        start_numeric: f64,
-        restore_value: Option<f64>,
-        restore_text: String,
-        changed: bool,
-    },
+    Cancelled { start_numeric: f64, restore_value: Option<f64>, restore_text: String, changed: bool },
     /// Press released within the dead zone without scrubbing: focus the inner editor.
     FocusInput,
 }

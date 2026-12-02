@@ -203,7 +203,14 @@ fn place(g: &Graph, sp: &Spacing, held: Option<&Memo>) -> Option<(Placed, Memo)>
         return None;
     }
     let mut nodes: Vec<LNode> = (0..n)
-        .map(|v| LNode { kind: Kind::Real(v), rank: rank[v], size: g.sizes[v], cluster: g.node_cluster[v], preds: Vec::new(), succs: Vec::new() })
+        .map(|v| LNode {
+            kind: Kind::Real(v),
+            rank: rank[v],
+            size: g.sizes[v],
+            cluster: g.node_cluster[v],
+            preds: Vec::new(),
+            succs: Vec::new(),
+        })
         .collect();
     let mut edge_chain: Vec<Vec<usize>> = vec![Vec::new(); g.edges.len()];
     for &i in &live {
@@ -325,9 +332,11 @@ fn place(g: &Graph, sp: &Spacing, held: Option<&Memo>) -> Option<(Placed, Memo)>
     let mut y = vec![0.0f32; ranks];
     let mut at = 0.0;
     for r in 0..ranks {
-        let opening: f32 = (0..g.clusters.len()).filter(|&c| first[c] == r).map(|c| sp.cluster + g.clusters[c].lead[1]).sum();
+        let opening: f32 =
+            (0..g.clusters.len()).filter(|&c| first[c] == r).map(|c| sp.cluster + g.clusters[c].lead[1]).sum();
         if r > 0 {
-            let closing = (0..g.clusters.len()).filter(|&c| last[c] == r - 1 && first[c] != usize::MAX).count() as f32 * sp.cluster;
+            let closing = (0..g.clusters.len()).filter(|&c| last[c] == r - 1 && first[c] != usize::MAX).count() as f32
+                * sp.cluster;
             at += heights[r - 1] / 2.0 + sp.rank / 2.0 + closing;
         }
         at += opening;
@@ -390,7 +399,8 @@ fn place(g: &Graph, sp: &Spacing, held: Option<&Memo>) -> Option<(Placed, Memo)>
             }
             let lead = g.clusters[c].lead;
             let min_span = g.clusters[c].min_span;
-            let mut padded = [b[0] - sp.cluster - lead[0], b[1] - sp.cluster - lead[1], b[2] + sp.cluster, b[3] + sp.cluster];
+            let mut padded =
+                [b[0] - sp.cluster - lead[0], b[1] - sp.cluster - lead[1], b[2] + sp.cluster, b[3] + sp.cluster];
             for axis in [0, 1] {
                 let cur = padded[axis + 2] - padded[axis];
                 if cur < min_span[axis] {
@@ -526,7 +536,8 @@ fn place(g: &Graph, sp: &Spacing, held: Option<&Memo>) -> Option<(Placed, Memo)>
             }
             for (layer, sep) in layers.iter().zip(&seps) {
                 let want: Vec<f32> = layer.iter().map(|&v| x[v]).collect();
-                let placed = isotonic_above(want, vec![1.0; layer.len()], sep, layer.iter().map(|&v| floor(v).copied()));
+                let placed =
+                    isotonic_above(want, vec![1.0; layer.len()], sep, layer.iter().map(|&v| floor(v).copied()));
                 for (&v, p) in layer.iter().zip(placed) {
                     x[v] = p;
                 }
@@ -572,7 +583,12 @@ fn place(g: &Graph, sp: &Spacing, held: Option<&Memo>) -> Option<(Placed, Memo)>
         .iter()
         .map(|b| if b[0] <= b[2] { [b[0] - lo[0], b[1] - lo[1], b[2] - lo[0], b[3] - lo[1]] } else { [0.0; 4] })
         .collect();
-    let memo = Memo { rank, along: (0..n).map(|v| Some(x[v] - lo[0])).collect(), depth: y.iter().map(|d| d - lo[1]).collect(), ..Memo::default() };
+    let memo = Memo {
+        rank,
+        along: (0..n).map(|v| Some(x[v] - lo[0])).collect(),
+        depth: y.iter().map(|d| d - lo[1]).collect(),
+        ..Memo::default()
+    };
     Some((Placed { centers, paths, labels, clusters }, memo))
 }
 
@@ -626,7 +642,12 @@ const HOLD: f32 = 1000.0;
 
 /// [`isotonic`], with places some nodes never go below: those that end up below theirs are
 /// pinned there, the rest solved again around them.
-fn isotonic_above(mut want: Vec<f32>, mut w: Vec<f32>, sep: &[f32], floors: impl Iterator<Item = Option<f32>>) -> Vec<f32> {
+fn isotonic_above(
+    mut want: Vec<f32>,
+    mut w: Vec<f32>,
+    sep: &[f32],
+    floors: impl Iterator<Item = Option<f32>>,
+) -> Vec<f32> {
     // A floor also lifts the floors after it by the room between them.
     let (mut gap, mut lift) = (0.0, f32::MIN);
     let floors: Vec<Option<f32>> = floors

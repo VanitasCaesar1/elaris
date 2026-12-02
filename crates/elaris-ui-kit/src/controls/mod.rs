@@ -51,13 +51,9 @@ pub(crate) fn label_texts(mut root: El, spec: LabelSpec<'_>) -> (El, Option<El>,
     if let Some((d, ..)) = spec.desc {
         root = root.description(d);
     }
-    let label_el = spec
-        .label
-        .filter(|_| !spec.hide_label)
-        .map(|(l, font, color)| text(l).key("label").font(font).color(color));
-    let desc_el = spec
-        .desc
-        .map(|(d, font, color)| text(d).key("description").font(font).color(color).wrap());
+    let label_el =
+        spec.label.filter(|_| !spec.hide_label).map(|(l, font, color)| text(l).key("label").font(font).color(color));
+    let desc_el = spec.desc.map(|(d, font, color)| text(d).key("description").font(font).color(color).wrap());
     (root, label_el, desc_el)
 }
 

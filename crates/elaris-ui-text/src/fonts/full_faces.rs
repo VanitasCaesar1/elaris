@@ -255,10 +255,8 @@ impl TextSystem {
         if COUNT.load(Ordering::Acquire) <= self.faces_taken {
             return false;
         }
-        let Some(faces) = ARRIVED
-            .lock()
-            .ok()
-            .map(|a| a.faces[self.faces_taken..].iter().map(|f| f.blob.clone()).collect::<Vec<_>>())
+        let Some(faces) =
+            ARRIVED.lock().ok().map(|a| a.faces[self.faces_taken..].iter().map(|f| f.blob.clone()).collect::<Vec<_>>())
         else {
             return false;
         };

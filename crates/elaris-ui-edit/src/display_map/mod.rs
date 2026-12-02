@@ -81,11 +81,7 @@ impl DisplayMap {
         Self::build(model_len, replacements, preedit)
     }
 
-    fn build(
-        model_len: usize,
-        replacements: &[(Range<usize>, usize)],
-        preedit: Option<(Range<usize>, usize)>,
-    ) -> Self {
+    fn build(model_len: usize, replacements: &[(Range<usize>, usize)], preedit: Option<(Range<usize>, usize)>) -> Self {
         if replacements.is_empty() && preedit.is_none() {
             return Self::identity(model_len);
         }
@@ -247,11 +243,7 @@ impl DisplayMap {
             && d > span.display.start
             && d < span.display.end
         {
-            return if d - span.display.start < span.display.end - d {
-                span.model.start
-            } else {
-                span.model.end
-            };
+            return if d - span.display.start < span.display.end - d { span.model.start } else { span.model.end };
         }
         self.display_to_model_inner(d, false)
     }
@@ -332,9 +324,9 @@ impl DisplayMap {
         }
         let mut out: Vec<(u32, u32)> = Vec::new();
         let mut cur = s;
-        let first = self.spans.partition_point(|sp| {
-            sp.model.end <= s && !(sp.model.start == sp.model.end && sp.model.start == s)
-        });
+        let first = self
+            .spans
+            .partition_point(|sp| sp.model.end <= s && !(sp.model.start == sp.model.end && sp.model.start == s));
         for (offset, sp) in self.spans[first..].iter().enumerate() {
             let idx = first + offset;
             if sp.model.start >= e {
@@ -380,10 +372,7 @@ fn push_merged(out: &mut Vec<(u32, u32)>, ds: u32, de: u32) {
 
 /// Clamp `ranges` to UTF-8 char boundaries of `text`, drop empty/inverted ranges, sort, and
 /// merge overlapping or touching ranges so no adjacent invisible gaps remain.
-pub(crate) fn canonicalize_concealed(
-    text: &str,
-    ranges: impl IntoIterator<Item = Range<usize>>,
-) -> Vec<Range<usize>> {
+pub(crate) fn canonicalize_concealed(text: &str, ranges: impl IntoIterator<Item = Range<usize>>) -> Vec<Range<usize>> {
     let mut out: Vec<Range<usize>> = ranges
         .into_iter()
         .filter_map(|r| {

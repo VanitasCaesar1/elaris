@@ -129,7 +129,8 @@ impl Look {
             bar: hue,
             count: fg,
         };
-        let font = spec.code_font.map_or(TextStyle { size: 13.0, line_height: LINE_H, ..k.ty.mono }, resolve_line_height);
+        let font =
+            spec.code_font.map_or(TextStyle { size: 13.0, line_height: LINE_H, ..k.ty.mono }, resolve_line_height);
         let info = c.info.icon;
         let mut look = Look {
             font,
@@ -196,10 +197,14 @@ impl Look {
     }
 
     /// The height of a code line: the code font's line height.
-    pub(super) fn line_h(&self) -> f32 { self.font.line_height }
+    pub(super) fn line_h(&self) -> f32 {
+        self.font.line_height
+    }
 
     /// Where the 16 pt comment button sits in a line's gutter: centred on the first line.
-    pub(super) fn plus_y(&self) -> f32 { ((self.line_h() - 16.0) / 2.0).max(0.0) }
+    pub(super) fn plus_y(&self) -> f32 {
+        ((self.line_h() - 16.0) / 2.0).max(0.0)
+    }
 
     /// One line-number column for numbers of `digits` digits.
     pub(super) fn number_w(&self, digits: u32) -> f32 {

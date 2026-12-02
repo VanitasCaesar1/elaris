@@ -17,7 +17,10 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 
 use std::cell::{Cell, UnsafeCell};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::{Acquire, Relaxed, Release}};
+use std::sync::atomic::{
+    AtomicBool, AtomicU64,
+    Ordering::{Acquire, Relaxed, Release},
+};
 
 /// One sample per this many bytes asked for.
 pub const INTERVAL: usize = 32 << 10;
@@ -440,7 +443,14 @@ mod os {
         fn RtlCaptureStackBackTrace(skip: u32, count: u32, frames: *mut *mut c_void, hash: *mut u32) -> u16;
         fn VirtualAlloc(addr: *mut c_void, size: usize, kind: u32, protect: u32) -> *mut c_void;
         fn VirtualFree(addr: *mut c_void, size: usize, kind: u32) -> i32;
-        fn CreateThread(attrs: *mut c_void, stack: usize, start: unsafe extern "system" fn(*mut c_void) -> u32, param: *mut c_void, flags: u32, id: *mut u32) -> *mut c_void;
+        fn CreateThread(
+            attrs: *mut c_void,
+            stack: usize,
+            start: unsafe extern "system" fn(*mut c_void) -> u32,
+            param: *mut c_void,
+            flags: u32,
+            id: *mut u32,
+        ) -> *mut c_void;
         fn CloseHandle(h: *mut c_void) -> i32;
         fn CreateEventW(attrs: *mut c_void, manual: i32, initial: i32, name: *const u16) -> *mut c_void;
         fn WaitForSingleObject(h: *mut c_void, ms: u32) -> u32;
@@ -479,7 +489,10 @@ mod os {
         fn capture(&self, frames: &mut [usize; super::FRAMES]) -> usize {
             // From the caller of this frame; the symbolizer drops procwatch's and the allocator's own.
             // SAFETY: `frames` has room for `FRAMES` pointers.
-            unsafe { RtlCaptureStackBackTrace(1, super::FRAMES as u32, frames.as_mut_ptr().cast(), std::ptr::null_mut()) as usize }
+            unsafe {
+                RtlCaptureStackBackTrace(1, super::FRAMES as u32, frames.as_mut_ptr().cast(), std::ptr::null_mut())
+                    as usize
+            }
         }
 
         fn zeroed(&self, size: usize) -> *mut u8 {
@@ -497,7 +510,8 @@ mod os {
             // SAFETY: `dumper` takes no parameter and runs for the life of the process; nothing
             // waits on it, so its handle is closed at once.
             unsafe {
-                let thread = CreateThread(std::ptr::null_mut(), 0, dumper, std::ptr::null_mut(), 0, std::ptr::null_mut());
+                let thread =
+                    CreateThread(std::ptr::null_mut(), 0, dumper, std::ptr::null_mut(), 0, std::ptr::null_mut());
                 if !thread.is_null() {
                     CloseHandle(thread);
                 }
@@ -519,7 +533,17 @@ mod os {
             .map(|h| {
                 let (mut regions, mut busy, mut blocks, mut big) = (Vec::new(), 0u64, 0u64, Vec::new());
                 let null = std::ptr::null_mut();
-                let mut e = HeapEntry { data: null, size: 0, overhead: 0, region_index: 0, flags: 0, committed: 0, uncommitted: 0, first_block: null, last_block: null };
+                let mut e = HeapEntry {
+                    data: null,
+                    size: 0,
+                    overhead: 0,
+                    region_index: 0,
+                    flags: 0,
+                    committed: 0,
+                    uncommitted: 0,
+                    first_block: null,
+                    last_block: null,
+                };
                 // SAFETY: a heap of this process, locked while it's walked; `e` starts with a null `data`.
                 unsafe {
                     HeapLock(h);
@@ -546,7 +570,14 @@ mod os {
         let mut mods = vec![std::ptr::null_mut(); 1024];
         let mut needed = 0u32;
         // SAFETY: the buffer's size in bytes is passed; the pseudo-handle needs no closing.
-        let ok = unsafe { K32EnumProcessModules(GetCurrentProcess(), mods.as_mut_ptr(), size_of_val(mods.as_slice()) as u32, &mut needed) };
+        let ok = unsafe {
+            K32EnumProcessModules(
+                GetCurrentProcess(),
+                mods.as_mut_ptr(),
+                size_of_val(mods.as_slice()) as u32,
+                &mut needed,
+            )
+        };
         if ok == 0 {
             return Vec::new();
         }
@@ -568,24 +599,26 @@ mod os {
     unsafe extern "system" fn dumper(_: *mut c_void) -> u32 {
         // A panic must not unwind through this Win32 thread function (`extern "system"`):
         // `run_sections` catches a section's, and anything else ends the dumper, not the process.
-        let _ = std::panic::catch_unwind(|| super::unsampled(|| {
-            #[allow(clippy::disallowed_methods)]
-            let Some(dir) = std::env::var_os("PROCWATCH_ALLOC_SITES") else { return };
-            // SAFETY: plain Win32 calls.
-            let pid = unsafe { GetCurrentProcessId() };
-            let name: Vec<u16> = format!("Local\\procwatch-alloc-sites-{pid}").encode_utf16().chain([0]).collect();
-            // SAFETY: an auto-reset event named for this process.
-            let event = unsafe { CreateEventW(std::ptr::null_mut(), 0, 0, name.as_ptr()) };
-            if event.is_null() {
-                return;
-            }
-            for n in 0u64..=u64::MAX {
-                // SAFETY: a valid event handle, kept for the life of the process.
-                unsafe { WaitForSingleObject(event, u32::MAX) };
-                let path = std::path::Path::new(&dir).join(format!("alloc-sites-{pid}-{n}.txt"));
-                std::fs::write(path, super::report()).ok();
-            }
-        }));
+        let _ = std::panic::catch_unwind(|| {
+            super::unsampled(|| {
+                #[allow(clippy::disallowed_methods)]
+                let Some(dir) = std::env::var_os("PROCWATCH_ALLOC_SITES") else { return };
+                // SAFETY: plain Win32 calls.
+                let pid = unsafe { GetCurrentProcessId() };
+                let name: Vec<u16> = format!("Local\\procwatch-alloc-sites-{pid}").encode_utf16().chain([0]).collect();
+                // SAFETY: an auto-reset event named for this process.
+                let event = unsafe { CreateEventW(std::ptr::null_mut(), 0, 0, name.as_ptr()) };
+                if event.is_null() {
+                    return;
+                }
+                for n in 0u64..=u64::MAX {
+                    // SAFETY: a valid event handle, kept for the life of the process.
+                    unsafe { WaitForSingleObject(event, u32::MAX) };
+                    let path = std::path::Path::new(&dir).join(format!("alloc-sites-{pid}-{n}.txt"));
+                    std::fs::write(path, super::report()).ok();
+                }
+            })
+        });
         0
     }
 }

@@ -21,20 +21,38 @@ fn image_staging_costs() {
         let (lo, hi) = page.dirty.take().unwrap();
         upload_bytes += u64::from((hi - lo) * page.width * 4);
     }
-    eprintln!("stream 224x128: {:.1} us/stage, {} upload bytes/frame, {} page", start.elapsed().as_secs_f64() * 1e6 / 120.0, upload_bytes / 120, atlas.pages.len());
+    eprintln!(
+        "stream 224x128: {:.1} us/stage, {} upload bytes/frame, {} page",
+        start.elapsed().as_secs_f64() * 1e6 / 120.0,
+        upload_bytes / 120,
+        atlas.pages.len()
+    );
     let cache = crate::ImageCache::new(Arc::new(|| {}));
     let icons: Vec<_> = (0..100).map(|i| cache.rgba(128, 128, [i, 50, 100, 255].repeat(128 * 128))).collect();
-    for icon in &icons { icon.wait().unwrap(); }
+    for icon in &icons {
+        icon.wait().unwrap();
+    }
     let mut atlas = ImageAtlas::default();
-    for icon in &icons { atlas.place(icon.pixels(), [32.0; 2]); }
+    for icon in &icons {
+        atlas.place(icon.pixels(), [32.0; 2]);
+    }
     atlas.end_frame();
-    for page in &mut atlas.pages { page.dirty = None; }
+    for page in &mut atlas.pages {
+        page.dirty = None;
+    }
     let start = elaris_ui_core::time::now();
     for _ in 0..120 {
-        for icon in &icons { black_box(atlas.place(icon.pixels(), [32.0; 2])); }
+        for icon in &icons {
+            black_box(atlas.place(icon.pixels(), [32.0; 2]));
+        }
         atlas.end_frame();
     }
-    eprintln!("100 static 128->32 icons: {:.1} us/frame, {} pages, {} dirty pages", start.elapsed().as_secs_f64() * 1e6 / 120.0, atlas.pages.len(), atlas.pages.iter().filter(|p| p.dirty.is_some()).count());
+    eprintln!(
+        "100 static 128->32 icons: {:.1} us/frame, {} pages, {} dirty pages",
+        start.elapsed().as_secs_f64() * 1e6 / 120.0,
+        atlas.pages.len(),
+        atlas.pages.iter().filter(|p| p.dirty.is_some()).count()
+    );
 }
 
 #[test]
@@ -69,14 +87,24 @@ fn fit_in_handles_sub_pixel_negative_and_non_finite_boxes_without_panicking() {
         (0.001, 0.001),
     ] {
         let rect = [10.0, 20.0, w, h];
-        for (mode, place) in [(None, C), (Some(Fit), C), (Some(Fill), C), (Some(Fit), UNSCALED), (Some(Fill), UNSCALED)] {
+        for (mode, place) in [(None, C), (Some(Fit), C), (Some(Fill), C), (Some(Fit), UNSCALED), (Some(Fill), UNSCALED)]
+        {
             for snap in [0.0, 0.5, 1.0, f32::NAN] {
                 let (out, crop) = fit_in(mode, place, rect, (80, 20), snap);
-                assert!(out.iter().all(|v| v.is_finite()), "non-finite rect for {mode:?} {place:?} ({w}, {h}) snap={snap}: {out:?}");
+                assert!(
+                    out.iter().all(|v| v.is_finite()),
+                    "non-finite rect for {mode:?} {place:?} ({w}, {h}) snap={snap}: {out:?}"
+                );
                 assert!(out[2] > 0.0 && out[2] <= w, "width out of bounds for ({w}, {h}): {out:?}");
                 assert!(out[3] > 0.0 && out[3] <= h, "height out of bounds for ({w}, {h}): {out:?}");
-                assert!(out[0] >= rect[0] - 1e-4 && out[0] + out[2] <= rect[0] + w + 1e-4, "x out of bounds for ({w}, {h}): {out:?}");
-                assert!(out[1] >= rect[1] - 1e-4 && out[1] + out[3] <= rect[1] + h + 1e-4, "y out of bounds for ({w}, {h}): {out:?}");
+                assert!(
+                    out[0] >= rect[0] - 1e-4 && out[0] + out[2] <= rect[0] + w + 1e-4,
+                    "x out of bounds for ({w}, {h}): {out:?}"
+                );
+                assert!(
+                    out[1] >= rect[1] - 1e-4 && out[1] + out[3] <= rect[1] + h + 1e-4,
+                    "y out of bounds for ({w}, {h}): {out:?}"
+                );
                 assert!(crop.iter().all(|v| v.is_finite() && (0.0..=1.0).contains(v)), "bad crop: {crop:?}");
                 assert!(crop[0] <= crop[2] && crop[1] <= crop[3], "inverted crop: {crop:?}");
             }
@@ -132,7 +160,10 @@ fn frames_copy_in_once_per_generation_and_resize_moves_the_slot() {
     atlas.end_frame();
     atlas.place(&px, [3.0, 2.0]);
     atlas.end_frame();
-    assert!(atlas.slots.contains_key(&(px.id, 0)) && atlas.slots.contains_key(&(other.id, 0)), "the first page keeps unshown images");
+    assert!(
+        atlas.slots.contains_key(&(px.id, 0)) && atlas.slots.contains_key(&(other.id, 0)),
+        "the first page keeps unshown images"
+    );
 }
 
 #[test]
@@ -155,8 +186,16 @@ fn an_image_shown_again_after_a_while_is_not_copied_again() {
 #[test]
 fn a_full_atlas_starts_over_pages_that_show_nothing_before_it_grows() {
     let mut atlas = ImageAtlas::default();
-    let old: Vec<Pixels> = (0..4).map(|_| { let p = Pixels::new(); p.set(512, 512, vec![1; 512 * 512 * 4]); p }).collect();
-    for p in &old { atlas.place(p, [512.0; 2]); }
+    let old: Vec<Pixels> = (0..4)
+        .map(|_| {
+            let p = Pixels::new();
+            p.set(512, 512, vec![1; 512 * 512 * 4]);
+            p
+        })
+        .collect();
+    for p in &old {
+        atlas.place(p, [512.0; 2]);
+    }
     atlas.end_frame();
     atlas.end_frame();
     assert_eq!(atlas.pages.len(), 1);
@@ -172,7 +211,13 @@ fn a_full_atlas_starts_over_pages_that_show_nothing_before_it_grows() {
 #[test]
 fn a_full_page_shown_last_frame_is_not_started_over_before_its_images_are_drawn() {
     let mut atlas = ImageAtlas::default();
-    let body: Vec<Pixels> = (0..4).map(|i| { let p = Pixels::new(); p.set(512, 512, vec![i; 512 * 512 * 4]); p }).collect();
+    let body: Vec<Pixels> = (0..4)
+        .map(|i| {
+            let p = Pixels::new();
+            p.set(512, 512, vec![i; 512 * 512 * 4]);
+            p
+        })
+        .collect();
     let placed: Vec<_> = body.iter().map(|p| atlas.place(p, [512.0; 2]).unwrap()).collect();
     atlas.end_frame();
     atlas.pages[0].dirty = None;
@@ -190,9 +235,17 @@ fn an_image_resized_between_two_draws_keeps_the_first_draws_pixels() {
     let mut atlas = ImageAtlas::default();
     let px = Pixels::new();
     px.set(512, 512, vec![1; 512 * 512 * 4]);
-    let fill: Vec<Pixels> = (0..3).map(|_| { let p = Pixels::new(); p.set(512, 512, vec![2; 512 * 512 * 4]); p }).collect();
+    let fill: Vec<Pixels> = (0..3)
+        .map(|_| {
+            let p = Pixels::new();
+            p.set(512, 512, vec![2; 512 * 512 * 4]);
+            p
+        })
+        .collect();
     atlas.place(&px, [512.0; 2]);
-    for p in &fill { atlas.place(p, [512.0; 2]); }
+    for p in &fill {
+        atlas.place(p, [512.0; 2]);
+    }
     atlas.end_frame();
     let first = atlas.place(&px, [512.0; 2]).unwrap();
     px.set(600, 600, vec![3; 600 * 600 * 4]);
@@ -285,15 +338,23 @@ fn pixels_set_does_not_wait_for_atlas_copy_and_copy_stays_consistent() {
     });
 
     let mut atlas = ImageAtlas::default();
-    let placed = atlas.place_at_with_copy_hook(&px, [w as f32, h as f32], None, |line| {
-        if line == (h as usize) / 2 - 1 {
-            // Confirm the frame lock is already released before handing off to the producer;
-            // if the copy still holds the lock, fail immediately instead of deadlocking.
-            drop(px.inner.frame.try_lock().expect("atlas copy held pixels.frame lock; a producer's Pixels::set would block behind it"));
-            mid_tx.send(()).unwrap();
-            done_rx.recv().unwrap();
-        }
-    }).unwrap().0;
+    let placed = atlas
+        .place_at_with_copy_hook(&px, [w as f32, h as f32], None, |line| {
+            if line == (h as usize) / 2 - 1 {
+                // Confirm the frame lock is already released before handing off to the producer;
+                // if the copy still holds the lock, fail immediately instead of deadlocking.
+                drop(
+                    px.inner
+                        .frame
+                        .try_lock()
+                        .expect("atlas copy held pixels.frame lock; a producer's Pixels::set would block behind it"),
+                );
+                mid_tx.send(()).unwrap();
+                done_rx.recv().unwrap();
+            }
+        })
+        .unwrap()
+        .0;
     drop(mid_tx);
     producer.join().unwrap();
 
@@ -305,7 +366,11 @@ fn pixels_set_does_not_wait_for_atlas_copy_and_copy_stays_consistent() {
     let first_row = first_pixel.repeat(w as usize);
     for line in 0..h as usize {
         let start = (placed.rect[1] as usize + line) * stride + placed.rect[0] as usize * 4;
-        assert_eq!(&page.data[start..start + (w as usize * 4)], first_row.as_slice(), "row {line} must match the snapshotted first frame");
+        assert_eq!(
+            &page.data[start..start + (w as usize * 4)],
+            first_row.as_slice(),
+            "row {line} must match the snapshotted first frame"
+        );
     }
 
     let next = atlas.place(&px, [w as f32, h as f32]).unwrap();
@@ -315,7 +380,11 @@ fn pixels_set_does_not_wait_for_atlas_copy_and_copy_stays_consistent() {
     let second_row = second_pixel.repeat(w as usize);
     for line in 0..h as usize {
         let start = (next.rect[1] as usize + line) * stride + next.rect[0] as usize * 4;
-        assert_eq!(&page.data[start..start + (w as usize * 4)], second_row.as_slice(), "row {line} must match the frame set mid-copy");
+        assert_eq!(
+            &page.data[start..start + (w as usize * 4)],
+            second_row.as_slice(),
+            "row {line} must match the frame set mid-copy"
+        );
     }
 
     assert_eq!(atlas.place(&px, [w as f32, h as f32]), Some(next));
@@ -349,17 +418,22 @@ fn pixels_set_resize_during_copy_finishes_old_frame_and_next_place_resizes() {
         let (done_tx, done_rx) = std::sync::mpsc::channel();
         let producer_px = px.clone();
         let producer = std::thread::spawn(move || {
-            if mid_rx.recv().is_err() { return; }
+            if mid_rx.recv().is_err() {
+                return;
+            }
             producer_px.set(new_w, new_h, new_px.repeat((new_w * new_h) as usize));
             done_tx.send(()).ok();
         });
 
-        let placed = atlas.place_at_with_copy_hook(&px, [old_w as f32, old_h as f32], None, |line| {
-            if line == (old_h as usize) / 2 - 1 {
-                mid_tx.send(()).unwrap();
-                done_rx.recv().unwrap();
-            }
-        }).unwrap().0;
+        let placed = atlas
+            .place_at_with_copy_hook(&px, [old_w as f32, old_h as f32], None, |line| {
+                if line == (old_h as usize) / 2 - 1 {
+                    mid_tx.send(()).unwrap();
+                    done_rx.recv().unwrap();
+                }
+            })
+            .unwrap()
+            .0;
         drop(mid_tx);
         producer.join().unwrap();
 
@@ -391,7 +465,9 @@ fn pixels_concurrent_sets_during_copy_stay_bounded_to_one_extra_frame() {
     let producer_px = px.clone();
     let w1_producer = w1.clone();
     let producer = std::thread::spawn(move || {
-        if mid_rx.recv().is_err() { return; }
+        if mid_rx.recv().is_err() {
+            return;
+        }
         // While place_at is copying frame 1, frame 1 is held by both Frame and place_at.
         assert_eq!(w1_producer.strong_count(), 2);
 
@@ -418,12 +494,15 @@ fn pixels_concurrent_sets_during_copy_stay_bounded_to_one_extra_frame() {
     });
 
     let mut atlas = ImageAtlas::default();
-    let placed = atlas.place_at_with_copy_hook(&px, [w as f32, h as f32], None, |line| {
-        if line == 1 {
-            mid_tx.send(()).unwrap();
-            done_rx.recv().unwrap();
-        }
-    }).unwrap().0;
+    let placed = atlas
+        .place_at_with_copy_hook(&px, [w as f32, h as f32], None, |line| {
+            if line == 1 {
+                mid_tx.send(()).unwrap();
+                done_rx.recv().unwrap();
+            }
+        })
+        .unwrap()
+        .0;
     drop(mid_tx);
     producer.join().unwrap();
 
@@ -473,13 +552,19 @@ fn pixels_set_reuses_arc_in_place_when_unshared_and_during_coalesced_updates() {
     let producer_px = px.clone();
     let first_addr = first_arc as usize;
     let producer = std::thread::spawn(move || {
-        if mid_rx.recv().is_err() { return 0usize; }
+        if mid_rx.recv().is_err() {
+            return 0usize;
+        }
         producer_px.set(w, h, [20u8, 2, 3, 255].repeat((w * h) as usize));
         let second_addr = producer_px.rgba_arc_ptr().unwrap() as usize;
         assert_ne!(second_addr, first_addr, "concurrent set during copy must not mutate the in-flight Arc");
 
         producer_px.set(w, h, [30u8, 2, 3, 255].repeat((w * h) as usize));
-        assert_eq!(producer_px.rgba_arc_ptr().unwrap() as usize, second_addr, "coalesced set during copy reuses the second Arc");
+        assert_eq!(
+            producer_px.rgba_arc_ptr().unwrap() as usize,
+            second_addr,
+            "coalesced set during copy reuses the second Arc"
+        );
 
         producer_px.set(w, h, [40u8, 2, 3, 255].repeat((w * h) as usize));
         assert_eq!(producer_px.rgba_arc_ptr().unwrap() as usize, second_addr);
@@ -488,12 +573,14 @@ fn pixels_set_reuses_arc_in_place_when_unshared_and_during_coalesced_updates() {
         second_addr
     });
 
-    atlas.place_at_with_copy_hook(&px, [w as f32, h as f32], None, |line| {
-        if line == 1 {
-            mid_tx.send(()).unwrap();
-            done_rx.recv().unwrap();
-        }
-    }).unwrap();
+    atlas
+        .place_at_with_copy_hook(&px, [w as f32, h as f32], None, |line| {
+            if line == 1 {
+                mid_tx.send(()).unwrap();
+                done_rx.recv().unwrap();
+            }
+        })
+        .unwrap();
     drop(mid_tx);
     let second_addr = producer.join().unwrap();
 
@@ -538,7 +625,11 @@ fn pixels_with_rgba_borrows_zero_copy_releases_lock_and_returns_none_for_empty_o
 
     // After with_rgba returns, the Arc refcount drops back to 1 so set keeps its in-place reuse.
     px.set(2, 1, vec![99; 8]);
-    assert_eq!(px.rgba_arc_ptr(), Some(first_arc), "subsequent set must keep Arc::get_mut reuse after with_rgba returns");
+    assert_eq!(
+        px.rgba_arc_ptr(),
+        Some(first_arc),
+        "subsequent set must keep Arc::get_mut reuse after with_rgba returns"
+    );
 
     // Calling set/replace inside with_rgba does not deadlock and preserves the snapshotted bytes
     // for the callback while publishing the replacement.
@@ -602,7 +693,12 @@ fn pixels_replace_recycles_buffers_in_steady_state_coalesced_and_edge_transition
     let (wakes, wake) = {
         let count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let c = count.clone();
-        (count, elaris_ui_core::live::Wake::new(Arc::new(move || { c.fetch_add(1, Ordering::SeqCst); })))
+        (
+            count,
+            elaris_ui_core::live::Wake::new(Arc::new(move || {
+                c.fetch_add(1, Ordering::SeqCst);
+            })),
+        )
     };
     let _sub = px.source.subscribe(&wake);
     for i in 20..=25u8 {
@@ -648,7 +744,9 @@ fn pixels_replace_during_concurrent_atlas_copy_returns_empty_and_drops_old_after
     let (done_tx, done_rx) = std::sync::mpsc::channel();
     let producer_px = px.clone();
     let producer = std::thread::spawn(move || {
-        if mid_rx.recv().is_err() { return; }
+        if mid_rx.recv().is_err() {
+            return;
+        }
         // First replace while place_at holds frame 1's Arc cannot reclaim frame 1.
         let b2 = vec![20u8; len];
         let ptr2 = b2.as_ptr();
@@ -663,12 +761,15 @@ fn pixels_replace_during_concurrent_atlas_copy_returns_empty_and_drops_old_after
     });
 
     let mut atlas = ImageAtlas::default();
-    let placed = atlas.place_at_with_copy_hook(&px, [w as f32, h as f32], None, |line| {
-        if line == 1 {
-            mid_tx.send(()).unwrap();
-            done_rx.recv().unwrap();
-        }
-    }).unwrap().0;
+    let placed = atlas
+        .place_at_with_copy_hook(&px, [w as f32, h as f32], None, |line| {
+            if line == 1 {
+                mid_tx.send(()).unwrap();
+                done_rx.recv().unwrap();
+            }
+        })
+        .unwrap()
+        .0;
     drop(mid_tx);
     producer.join().unwrap();
 
@@ -843,7 +944,10 @@ fn pixels_from_rgba_moves_buffer_zero_copy_and_rejects_mismatched_lengths() {
     let orig_cap = raw.capacity();
     let px = Pixels::from_rgba(2, 1, raw);
     assert_eq!(px.size(), (2, 1));
-    assert_eq!(px.with_rgba(|w, h, b| (w, h, b.as_ptr(), b.to_vec())), Some((2, 1, orig_ptr, vec![11, 22, 33, 255, 44, 55, 66, 128])));
+    assert_eq!(
+        px.with_rgba(|w, h, b| (w, h, b.as_ptr(), b.to_vec())),
+        Some((2, 1, orig_ptr, vec![11, 22, 33, 255, 44, 55, 66, 128]))
+    );
 
     // Initial generation is non-zero so first ImageAtlas::place stages it immediately.
     let mut atlas = ImageAtlas::default();
@@ -879,14 +983,16 @@ fn pixels_shared_arc_zero_copy_from_caller_through_gpu_atlas_upload() {
         assert_eq!((bw, bh), (w, h));
         assert_eq!(slice.as_ptr(), ptr_a, "with_rgba must borrow shared Arc<[u8]> zero-copy");
         drop(px.inner.frame.try_lock().expect("with_rgba must drop frame lock before callback"));
-    }).expect("shared frame present");
+    })
+    .expect("shared frame present");
     px.with_copy_pixels(|cp| match cp {
         crate::CopyPixels::Straight { width, height, bytes } => {
             assert_eq!((width, height), (w, h));
             assert_eq!(bytes.as_ptr(), ptr_a, "with_copy_pixels must borrow shared Arc<[u8]> zero-copy");
         }
         _ => panic!("expected straight RGBA"),
-    }).expect("copy pixels present");
+    })
+    .expect("copy pixels present");
 
     // GPU-backed ImageAtlas stages and uploads directly from shared_a with zero CPU shadow copy.
     let mut atlas = ImageAtlas::default();
@@ -904,7 +1010,9 @@ fn pixels_shared_arc_zero_copy_from_caller_through_gpu_atlas_upload() {
 
     // Force-full re-upload (texture resize / device loss) also reads zero-copy from shared_a.
     let mut reupload_ptr = None;
-    atlas.drain_page_uploads(placed.page, true, |_, _, _, _, bytes| { reupload_ptr = Some(bytes.as_ptr()); });
+    atlas.drain_page_uploads(placed.page, true, |_, _, _, _, bytes| {
+        reupload_ptr = Some(bytes.as_ptr());
+    });
     assert_eq!(reupload_ptr, Some(ptr_a));
     let reconstructed = atlas.read_page_rgba(placed.page);
     assert_eq!(&reconstructed[..(w as usize * 4)], &bytes_a[..(w as usize * 4)]);
@@ -912,7 +1020,9 @@ fn pixels_shared_arc_zero_copy_from_caller_through_gpu_atlas_upload() {
     // set_shared swaps in a new Arc<[u8]>, releases shared_a, and wakes subscribers.
     let wakes = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let w_cnt = wakes.clone();
-    let wake = elaris_ui_core::live::Wake::new(Arc::new(move || { w_cnt.fetch_add(1, Ordering::SeqCst); }));
+    let wake = elaris_ui_core::live::Wake::new(Arc::new(move || {
+        w_cnt.fetch_add(1, Ordering::SeqCst);
+    }));
     let _sub = px.source.subscribe(&wake);
 
     let shared_b: Arc<[u8]> = Arc::from(vec![77u8; (w * h * 4) as usize]);

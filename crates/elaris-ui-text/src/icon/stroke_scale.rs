@@ -22,11 +22,7 @@ pub(crate) fn quantize(scale: f32) -> (u16, f32) {
     }
     let clamped = scale.min(MAX_STROKE_SCALE);
     let q = (clamped * STROKE_SCALE_DENOM).round().clamp(1.0, MAX_STROKE_SCALE_Q as f32) as u16;
-    if q == DEFAULT_STROKE_SCALE_Q {
-        (DEFAULT_STROKE_SCALE_Q, 1.0)
-    } else {
-        (q, q as f32 / STROKE_SCALE_DENOM)
-    }
+    if q == DEFAULT_STROKE_SCALE_Q { (DEFAULT_STROKE_SCALE_Q, 1.0) } else { (q, q as f32 / STROKE_SCALE_DENOM) }
 }
 
 /// Rewrites an SVG document so every stroked element's effective `stroke-width` (explicit
@@ -607,9 +603,5 @@ fn fmt_f64(v: f64) -> String {
     if s.ends_with('.') {
         s.pop();
     }
-    if s.is_empty() || s == "-0" {
-        "0".to_owned()
-    } else {
-        s
-    }
+    if s.is_empty() || s == "-0" { "0".to_owned() } else { s }
 }

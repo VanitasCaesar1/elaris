@@ -31,7 +31,10 @@ impl NodeStyle {
     /// (like `fill:#dcf5dc`) read cleanly in both dark and light themes without washing out text.
     pub(crate) fn resolve(self, paint: &DiagramStyle) -> (Color, Color, Color) {
         let fill = self.fill.map_or(paint.node_fill, |c| adapt_fill(paint.node_fill, c, 0.055, 0.035));
-        let border = self.stroke.or(self.fill).map_or(paint.node_border, |c| adapt_stroke(paint.node_border, c, paint.node_fill.to_oklab()[0] < 0.5));
+        let border = self
+            .stroke
+            .or(self.fill)
+            .map_or(paint.node_border, |c| adapt_stroke(paint.node_border, c, paint.node_fill.to_oklab()[0] < 0.5));
         let text = match self.color {
             Some(c) if (c.to_oklab()[0] - fill.to_oklab()[0]).abs() > 0.35 => c,
             _ => paint.text,
@@ -206,10 +209,13 @@ pub(crate) fn parse_color_spec(s: &str) -> Option<Color> {
         return Some(c);
     }
     let lower = s.to_ascii_lowercase();
-    if let Some(inner) = lower.strip_prefix("rgb(").or_else(|| lower.strip_prefix("rgba(")).and_then(|r| r.strip_suffix(')')) {
+    if let Some(inner) =
+        lower.strip_prefix("rgb(").or_else(|| lower.strip_prefix("rgba(")).and_then(|r| r.strip_suffix(')'))
+    {
         let nums: Vec<f32> = inner.split(',').filter_map(|p| p.trim().parse::<f32>().ok()).collect();
         if nums.len() >= 3 {
-            let [r, g, b] = [nums[0], nums[1], nums[2]].map(|v| elaris_ui::color::srgb_decode((v / 255.0).clamp(0.0, 1.0)));
+            let [r, g, b] =
+                [nums[0], nums[1], nums[2]].map(|v| elaris_ui::color::srgb_decode((v / 255.0).clamp(0.0, 1.0)));
             let a = nums.get(3).copied().unwrap_or(1.0).clamp(0.0, 1.0);
             return Some(Color { r, g, b, a });
         }

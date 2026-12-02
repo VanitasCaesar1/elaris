@@ -1,7 +1,9 @@
 use std::f32::consts::{FRAC_PI_2, PI};
 
 use crate::color::Color;
-use crate::shape::{Area, FillRule, Gradient, GradientKind, LineCap, Op, Path, RadialRadius, Shape, rounded_rect_points};
+use crate::shape::{
+    Area, FillRule, Gradient, GradientKind, LineCap, Op, Path, RadialRadius, Shape, rounded_rect_points,
+};
 
 const RED: Color = Color { r: 1.0, g: 0.0, b: 0.0, a: 1.0 };
 const GREEN: Color = Color { r: 0.0, g: 1.0, b: 0.0, a: 1.0 };
@@ -10,11 +12,7 @@ const BLUE: Color = Color { r: 0.0, g: 0.0, b: 1.0, a: 1.0 };
 #[test]
 fn gradient_normalizes_stops_and_rejects_invalid_geometry() {
     // Unsorted and out-of-range stops normalize cleanly; non-finite stops are dropped.
-    let g = Gradient::linear(
-        [0.0, 0.0],
-        [100.0, 0.0],
-        [(1.5, BLUE), (f32::NAN, GREEN), (-0.2, RED), (0.5, GREEN)],
-    );
+    let g = Gradient::linear([0.0, 0.0], [100.0, 0.0], [(1.5, BLUE), (f32::NAN, GREEN), (-0.2, RED), (0.5, GREEN)]);
     assert!(!g.is_empty());
     assert_eq!(g.stops().len(), 3);
     assert_eq!(g.stops()[0], (0.0, RED));
@@ -109,9 +107,12 @@ fn shape_gradient_builders_overlaps_and_trimmed() {
     }
 
     // Multiple ops count as overlapping for opacity layer isolation.
-    let combo = Shape::new()
-        .rect_gradient([0.0, 0.0, 20.0, 20.0], grad.clone())
-        .stroke_svg("M0 0 L20 20", 2.0, LineCap::Round, Color::WHITE);
+    let combo = Shape::new().rect_gradient([0.0, 0.0, 20.0, 20.0], grad.clone()).stroke_svg(
+        "M0 0 L20 20",
+        2.0,
+        LineCap::Round,
+        Color::WHITE,
+    );
     assert!(combo.overlaps());
 }
 
@@ -136,9 +137,11 @@ fn path_area_and_shape_rotated_preserve_geometry_and_containment() {
     assert!(!area_from_rot_path.contains([75.0, 50.0]));
 
     // Shape::rotated converts Op::Rect and Op::RectGradient into rotated polygons.
-    let sh = Shape::new()
-        .rect([50.0, 45.0, 40.0, 10.0], RED)
-        .rounded_rect_gradient([50.0, 45.0, 40.0, 10.0], 2.0, Gradient::vertical(RED, BLUE));
+    let sh = Shape::new().rect([50.0, 45.0, 40.0, 10.0], RED).rounded_rect_gradient(
+        [50.0, 45.0, 40.0, 10.0],
+        2.0,
+        Gradient::vertical(RED, BLUE),
+    );
     let rot_sh = sh.rotated(FRAC_PI_2, [50.0, 50.0]);
     assert!(matches!(rot_sh.ops[0], Op::Fill { .. }));
     assert!(matches!(rot_sh.ops[1], Op::FillGradient { .. }));

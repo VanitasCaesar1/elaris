@@ -71,7 +71,18 @@ impl View {
         if hidden > 0 {
             let count = text(self.label(DiffLabel::UnchangedLines(hidden))).font(l.small).color(l.muted).key("count");
             let count = if expandable && hidden > EXPAND_STEP {
-                let all = l.apply_hover_motion(row().key("all").px(6.0).h(24.0).items_center().radius(6.0).hover(l.hover).cursor(Cursor::Pointer).role("button").label(self.label(DiffLabel::ShowAllLines(hidden))));
+                let all = l.apply_hover_motion(
+                    row()
+                        .key("all")
+                        .px(6.0)
+                        .h(24.0)
+                        .items_center()
+                        .radius(6.0)
+                        .hover(l.hover)
+                        .cursor(Cursor::Pointer)
+                        .role("button")
+                        .label(self.label(DiffLabel::ShowAllLines(hidden))),
+                );
                 self.bind.bind_expand(all, f, gap, Expand::All, false).child(count)
             } else {
                 row().key("all").px(6.0).child(count)
@@ -105,7 +116,12 @@ impl View {
             DiffLabel::NoChanges
         };
         let msg = self.label(kind);
-        let mut inner = row().key("inner").h(NOTE_H).items_center().pl(self.gutter_w(st, f) + CODE_PAD.0).child(text(msg.clone()).font(l.small).color(l.muted));
+        let mut inner = row()
+            .key("inner")
+            .h(NOTE_H)
+            .items_center()
+            .pl(self.gutter_w(st, f) + CODE_PAD.0)
+            .child(text(msg.clone()).font(l.small).color(l.muted));
         if let Some(w) = self.view_w(st, false) {
             inner = inner.max_w(w).sticky_left(0.0);
         }
@@ -131,16 +147,19 @@ impl View {
                     .hover(l.hover)
                     .cursor(Cursor::Pointer)
                     .role("button")
-                    .label(toggle_label).expanded(!collapsed)
+                    .label(toggle_label)
+                    .expanded(!collapsed)
                     .child(icon(if collapsed { l.triangle_right } else { l.triangle_down }, 16.0).color(l.muted)),
             );
             let toggle = self.bind.bind_toggle_file(toggle, f, sticky);
-            let path = |p: &str, c: Color| text(p.to_owned()).font(l.label).color(c).truncate_head().min_w(0.0).shrink();
+            let path =
+                |p: &str, c: Color| text(p.to_owned()).font(l.label).color(c).truncate_head().min_w(0.0).shrink();
             let mut name = row().key("path").items_center().gap(6.0).min_w(0.0).shrink();
             name = match (file.status, old, new) {
-                (FileStatus::Renamed | FileStatus::Copied, Some(a), Some(b)) => {
-                    name.child(path(a, l.muted).key("old")).child(text("→").font(l.label).color(l.faint).key("arrow")).child(path(b, l.text).key("new"))
-                }
+                (FileStatus::Renamed | FileStatus::Copied, Some(a), Some(b)) => name
+                    .child(path(a, l.muted).key("old"))
+                    .child(text("→").font(l.label).color(l.faint).key("arrow"))
+                    .child(path(b, l.text).key("new")),
                 _ => name.child(path(file.path(), l.text).key("new")),
             };
             let status_color = match file.status {
@@ -149,9 +168,12 @@ impl View {
                 FileStatus::Renamed | FileStatus::Copied => Some(l.muted),
                 FileStatus::Modified => None,
             };
-            let mut inner = row().key("inner").w_full().grow(1.0).px(10.0).gap(8.0).items_center().child(toggle).child(name);
+            let mut inner =
+                row().key("inner").w_full().grow(1.0).px(10.0).gap(8.0).items_center().child(toggle).child(name);
             if let Some(color) = status_color {
-                inner = inner.child(text(self.label(DiffLabel::FileStatus(file.status))).font(l.small).color(color).key("status"));
+                inner = inner.child(
+                    text(self.label(DiffLabel::FileStatus(file.status))).font(l.small).color(color).key("status"),
+                );
             }
             if let (Some(a), Some(b)) = (&file.old_mode, &file.new_mode)
                 && a != b
@@ -171,12 +193,8 @@ impl View {
             inner
         };
         let renamed_from = (file.status == FileStatus::Renamed).then_some(old).flatten();
-        let label = self.label(DiffLabel::FileSummary {
-            path: file.path(),
-            renamed_from,
-            additions: adds,
-            deletions: dels,
-        });
+        let label =
+            self.label(DiffLabel::FileSummary { path: file.path(), renamed_from, additions: adds, deletions: dels });
         let line = |key: &'static str, c: Color| col().key(key).w_full().h(1.0).fill(c).a11y_hidden();
         let mut h = col().w_full().h(HEADER_H).fill(l.header_bg).role("heading").label(label);
         // In the list, as wide as the view and held to its left edge while the code scrolls

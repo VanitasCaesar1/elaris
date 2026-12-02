@@ -183,12 +183,7 @@ fn large_markdown_close_and_rest_returns_near_start_page_baseline() {
     rt.frame(1.0 / 60.0);
     let reopen_ms = t_reopen.elapsed().as_secs_f64() * 1000.0;
     let reopened = heap();
-    eprintln!(
-        "reopened: live={:.2} MiB inst={} reopen={:.1}ms",
-        mb(reopened.live),
-        rt.instances.len(),
-        reopen_ms
-    );
+    eprintln!("reopened: live={:.2} MiB inst={} reopen={:.1}ms", mb(reopened.live), rt.instances.len(), reopen_ms);
 
     // Post-rest live heap must be within 2 MiB of the start-page baseline and layouts <= 4.
     let delta = rested.live - baseline.live;

@@ -172,8 +172,13 @@ fn element_path(el: &str) -> Option<String> {
         "line" => format!("M{} {}L{} {}", num(el, "x1"), num(el, "y1"), num(el, "x2"), num(el, "y2")),
         "polyline" | "polygon" => {
             let p = numbers(attr(el, "points")?);
-            let mut d: String =
-                p.as_chunks::<2>().0.iter().enumerate().map(|(i, [x, y])| format!("{}{x} {y}", if i == 0 { 'M' } else { 'L' })).collect();
+            let mut d: String = p
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .enumerate()
+                .map(|(i, [x, y])| format!("{}{x} {y}", if i == 0 { 'M' } else { 'L' }))
+                .collect();
             if tag == "polygon" {
                 d.push('Z');
             }
@@ -190,17 +195,27 @@ fn element_shape(el: &str) -> Option<area::Shape<'static>> {
     match tag {
         "circle" => {
             let r = num(el, "r");
-            (r > 0.0).then(|| area::Shape::Oval { center: Point::new(num(el, "cx"), num(el, "cy")), radii: Point::new(r, r) })
+            (r > 0.0).then(|| area::Shape::Oval {
+                center: Point::new(num(el, "cx"), num(el, "cy")),
+                radii: Point::new(r, r),
+            })
         }
         "ellipse" => {
             let (rx, ry) = (num(el, "rx"), num(el, "ry"));
-            (rx > 0.0 && ry > 0.0).then(|| area::Shape::Oval { center: Point::new(num(el, "cx"), num(el, "cy")), radii: Point::new(rx, ry) })
+            (rx > 0.0 && ry > 0.0).then(|| area::Shape::Oval {
+                center: Point::new(num(el, "cx"), num(el, "cy")),
+                radii: Point::new(rx, ry),
+            })
         }
         "rect" => {
             let (x, y, w, h) = (num(el, "x"), num(el, "y"), num(el, "width"), num(el, "height"));
             let r = num(el, "rx").min(w / 2.0).min(h / 2.0);
             let ry = attr(el, "ry").map_or(r, |_| num(el, "ry").min(h / 2.0));
-            (r == 0.0 || ry == r).then(|| area::Shape::Rounded { lo: Point::new(x, y), hi: Point::new(x + w, y + h), r: r.max(0.0) })
+            (r == 0.0 || ry == r).then(|| area::Shape::Rounded {
+                lo: Point::new(x, y),
+                hi: Point::new(x + w, y + h),
+                r: r.max(0.0),
+            })
         }
         _ => None,
     }
@@ -219,7 +234,13 @@ pub enum Facing {
 /// `icon` drawn `size` device pixels across (its viewBox's scale) on a `px` × `px` canvas,
 /// `px` the size rounded up, so an icon at a fractional size keeps its exact scale and its canvas
 /// lands 1:1 on the device grid, as Chromium paints an SVG at its scale from a snapped origin.
-pub(super) fn rasterize_icon(icon: &Icon, (px, size): (u32, f32), facing: Facing, stroke_scale: f32, atlas: &mut Atlas) -> Rasterized {
+pub(super) fn rasterize_icon(
+    icon: &Icon,
+    (px, size): (u32, f32),
+    facing: Facing,
+    stroke_scale: f32,
+    atlas: &mut Atlas,
+) -> Rasterized {
     if px == 0 {
         return Rasterized::Empty;
     }
@@ -251,7 +272,17 @@ struct Scope<'a> {
 
 /// Paint attributes SVG passes from a group to the elements inside it.
 const INHERITED: [&str; 11] = [
-    "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "fill-rule", "fill-opacity", "stroke-opacity", "stroke-dasharray", "stroke-dashoffset",
+    "fill",
+    "stroke",
+    "stroke-width",
+    "stroke-linecap",
+    "stroke-linejoin",
+    "stroke-miterlimit",
+    "fill-rule",
+    "fill-opacity",
+    "stroke-opacity",
+    "stroke-dasharray",
+    "stroke-dashoffset",
 ];
 
 /// The largest canvas `icon_coverage` draws, in device pixels: an icon is placed on an atlas
@@ -406,7 +437,8 @@ fn icon_coverage_at(icon: &Icon, px: u32, size: f32, origin: Point, stroke_scale
         let open = !el.ends_with('/');
         let up = scopes.last().unwrap_or(&root);
         let ctm = attr(el, "transform").map_or(up.ctm, |t| then(transform(t), up.ctm));
-        let mut paints = up.paints && ctm_is_safe(ctm) && attr(el, "display") != Some("none") && !NON_RENDERING.contains(&tag);
+        let mut paints =
+            up.paints && ctm_is_safe(ctm) && attr(el, "display") != Some("none") && !NON_RENDERING.contains(&tag);
         if tag == "g" || tag == "a" || tag == "svg" {
             if open {
                 let alpha = opacity(attr(el, "opacity"));
@@ -457,7 +489,12 @@ fn icon_coverage_at(icon: &Icon, px: u32, size: f32, origin: Point, stroke_scale
         // The element's own attribute, else the innermost group's that sets it.
         let get = |name: &str| {
             attr(el, name).or_else(|| {
-                scopes.iter().rev().filter_map(|sc| sc.group).find_map(|g| attr(g, name)).filter(|_| INHERITED.contains(&name))
+                scopes
+                    .iter()
+                    .rev()
+                    .filter_map(|sc| sc.group)
+                    .find_map(|g| attr(g, name))
+                    .filter(|_| INHERITED.contains(&name))
             })
         };
         let stroke = get("stroke").is_some_and(|v| v != "none");
@@ -470,7 +507,18 @@ fn icon_coverage_at(icon: &Icon, px: u32, size: f32, origin: Point, stroke_scale
         let target: &mut [u8] = combined_buf.as_deref_mut().unwrap_or(into);
         if fill {
             let rule = if get("fill-rule") == Some("evenodd") { Fill::EvenOdd } else { Fill::NonZero };
-            paint_shape_clipped(&shape, ctm, origin, px, None, rule, whole * opacity(get("fill-opacity")), direct_clip, &mut buf, target);
+            paint_shape_clipped(
+                &shape,
+                ctm,
+                origin,
+                px,
+                None,
+                rule,
+                whole * opacity(get("fill-opacity")),
+                direct_clip,
+                &mut buf,
+                target,
+            );
         }
         if stroke {
             let raw_w = get("stroke-width").and_then(|v| v.trim_end_matches("px").parse().ok()).unwrap_or(1.0f32);
@@ -509,7 +557,18 @@ fn icon_coverage_at(icon: &Icon, px: u32, size: f32, origin: Point, stroke_scale
                 });
                 // The transform scales the width with the geometry.
                 let pen = area::Pen { width: w, cap, join, miter_limit, dash };
-                paint_shape_clipped(&shape, ctm, origin, px, Some(&pen), Fill::NonZero, whole * opacity(get("stroke-opacity")), direct_clip, &mut buf, target);
+                paint_shape_clipped(
+                    &shape,
+                    ctm,
+                    origin,
+                    px,
+                    Some(&pen),
+                    Fill::NonZero,
+                    whole * opacity(get("stroke-opacity")),
+                    direct_clip,
+                    &mut buf,
+                    target,
+                );
             }
         }
         if let (Some(mut shape_acc), Some(mask)) = (combined_buf, clip_mask.as_deref()) {
@@ -526,8 +585,18 @@ fn icon_coverage_at(icon: &Icon, px: u32, size: f32, origin: Point, stroke_scale
 
 /// Elements whose contents are referenced, not drawn where they stand.
 const NON_RENDERING: [&str; 12] = [
-    "defs", "clipPath", "mask", "symbol", "linearGradient", "radialGradient", "pattern", "marker", "filter", "title",
-    "desc", "style",
+    "defs",
+    "clipPath",
+    "mask",
+    "symbol",
+    "linearGradient",
+    "radialGradient",
+    "pattern",
+    "marker",
+    "filter",
+    "title",
+    "desc",
+    "style",
 ];
 
 /// Coverage `top` at `alpha` over `acc`, as overlapping ink adds up.

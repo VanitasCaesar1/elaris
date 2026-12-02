@@ -35,9 +35,7 @@ fn opt_lens_fn<St, F: for<'a> Fn(&'a mut Erased) -> Option<&'a mut St> + 'static
     f
 }
 
-pub(crate) fn erase_lens<S: 'static, St: 'static>(
-    f: impl for<'a> Fn(&'a mut S) -> &'a mut St + 'static,
-) -> LensFn<St> {
+pub(crate) fn erase_lens<S: 'static, St: 'static>(f: impl for<'a> Fn(&'a mut S) -> &'a mut St + 'static) -> LensFn<St> {
     Rc::new(lens_fn(move |s| f(state::<S>(s))))
 }
 

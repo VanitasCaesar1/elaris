@@ -1,6 +1,6 @@
 use super::*;
-use parley::layout::Affinity;
 use elaris_ui_core::color::Color;
+use parley::layout::Affinity;
 
 fn input<'a>(content: &'a str, blocks: &'a [Block], style: TextStyle, dir: TextDir) -> TextInput<'a> {
     TextInput {
@@ -12,7 +12,9 @@ fn input<'a>(content: &'a str, blocks: &'a [Block], style: TextStyle, dir: TextD
         span_boxes: &[],
         inline_boxes: &[],
         line_widgets: &[],
-        no_wrap_ranges: &[], span_styles: &[], element_features: &[],
+        no_wrap_ranges: &[],
+        span_styles: &[],
+        element_features: &[],
         text_indent: 0.0,
         style,
         shape_key: None,
@@ -43,10 +45,34 @@ fn caret_on_empty_indented_block_matches_filled_block_start() {
         Block::Code,
     ] {
         let blocks = [blk, blk];
-        let empty = ts.layout_text(&input("one
-", &blocks, style, TextDir::Fixed(Flow::Ltr)), true, scale, Some(max_w), Alignment::Start, None);
-        let filled = ts.layout_text(&input("one
-x", &blocks, style, TextDir::Fixed(Flow::Ltr)), true, scale, Some(max_w), Alignment::Start, None);
+        let empty = ts.layout_text(
+            &input(
+                "one
+",
+                &blocks,
+                style,
+                TextDir::Fixed(Flow::Ltr),
+            ),
+            true,
+            scale,
+            Some(max_w),
+            Alignment::Start,
+            None,
+        );
+        let filled = ts.layout_text(
+            &input(
+                "one
+x",
+                &blocks,
+                style,
+                TextDir::Fixed(Flow::Ltr),
+            ),
+            true,
+            scale,
+            Some(max_w),
+            Alignment::Start,
+            None,
+        );
         let empty_x = empty.view().caret(4, Affinity::Downstream, caret_w).x0 as f32;
         let filled_x = filled.view().caret(4, Affinity::Downstream, caret_w).x0 as f32;
         let indent = (blk.indent_pt(style.size) * scale).round();
@@ -59,21 +85,61 @@ x", &blocks, style, TextDir::Fixed(Flow::Ltr)), true, scale, Some(max_w), Alignm
         }
 
         // RTL: right-edge caret respects code block right padding.
-        let rtl_empty = ts.layout_text(&input("א
-", &blocks, style, TextDir::Fixed(Flow::Rtl)), true, scale, Some(max_w), Alignment::Start, None);
+        let rtl_empty = ts.layout_text(
+            &input(
+                "א
+",
+                &blocks,
+                style,
+                TextDir::Fixed(Flow::Rtl),
+            ),
+            true,
+            scale,
+            Some(max_w),
+            Alignment::Start,
+            None,
+        );
         let at = "א
-".len();
+"
+        .len();
         let rtl_x = rtl_empty.view().caret(at, Affinity::Downstream, caret_w).x0 as f32;
         let right_pad = if blk == Block::Code { indent } else { 0.0 };
         assert_eq!(rtl_x, (max_w - right_pad - caret_w).max(indent), "RTL {blk:?}");
     }
 
     // Each paragraph uses its own block indent rather than the previous paragraph's.
-    let to_list = ts.layout_text(&input("one
-", &[Block::Paragraph, Block::Numbered(0)], style, TextDir::Fixed(Flow::Ltr)), true, scale, Some(max_w), Alignment::Start, None);
-    let to_para = ts.layout_text(&input("one
-", &[Block::Numbered(0), Block::Paragraph], style, TextDir::Fixed(Flow::Ltr)), true, scale, Some(max_w), Alignment::Start, None);
-    assert_eq!(to_list.view().caret(4, Affinity::Downstream, caret_w).x0 as f32, (Block::Numbered(0).indent_pt(style.size) * scale).round());
+    let to_list = ts.layout_text(
+        &input(
+            "one
+",
+            &[Block::Paragraph, Block::Numbered(0)],
+            style,
+            TextDir::Fixed(Flow::Ltr),
+        ),
+        true,
+        scale,
+        Some(max_w),
+        Alignment::Start,
+        None,
+    );
+    let to_para = ts.layout_text(
+        &input(
+            "one
+",
+            &[Block::Numbered(0), Block::Paragraph],
+            style,
+            TextDir::Fixed(Flow::Ltr),
+        ),
+        true,
+        scale,
+        Some(max_w),
+        Alignment::Start,
+        None,
+    );
+    assert_eq!(
+        to_list.view().caret(4, Affinity::Downstream, caret_w).x0 as f32,
+        (Block::Numbered(0).indent_pt(style.size) * scale).round()
+    );
     assert_eq!(to_para.view().caret(4, Affinity::Downstream, caret_w).x0 as f32, 0.0);
 }
 
@@ -89,7 +155,14 @@ fn empty_indented_block_move_line_selection_and_highlight_use_indent() {
     let indent = (nested.indent_pt(style.size) * scale).round();
     let text = "hello world across the top line
 ";
-    let laid = ts.layout_text(&input(text, &[Block::Paragraph, nested], style, TextDir::Fixed(Flow::Ltr)), true, scale, Some(max_w), Alignment::Start, None);
+    let laid = ts.layout_text(
+        &input(text, &[Block::Paragraph, nested], style, TextDir::Fixed(Flow::Ltr)),
+        true,
+        scale,
+        Some(max_w),
+        Alignment::Start,
+        None,
+    );
     let (up_idx, goal_x) = laid.view().move_line(text.len(), false, None).expect("move up");
     assert_eq!(goal_x, indent);
     assert!(up_idx > 0, "moving up from indented empty item should land inside the paragraph above, not at byte 0");
@@ -100,7 +173,14 @@ fn empty_indented_block_move_line_selection_and_highlight_use_indent() {
     let multi = "a
 
 b";
-    let list_laid = ts.layout_text(&input(multi, &[num, num, num], style, TextDir::Fixed(Flow::Ltr)), true, scale, Some(max_w), Alignment::Start, None);
+    let list_laid = ts.layout_text(
+        &input(multi, &[num, num, num], style, TextDir::Fixed(Flow::Ltr)),
+        true,
+        scale,
+        Some(max_w),
+        Alignment::Start,
+        None,
+    );
     let boxes = list_laid.view().range_boxes(0, multi.len(), false);
     assert_eq!(boxes.len(), 3, "one box per paragraph");
     assert_eq!(boxes[1].0.x0 as f32, num_indent, "empty list item selection starts after indent");
@@ -118,7 +198,15 @@ b";
         vpad: 0.0,
         key: None,
     };
-    ts.highlight_decorations_flow(list_laid.view(), &[hl], multi.len(), scale, [0.0, 0.0], f32::NEG_INFINITY..f32::INFINITY, &mut decos);
+    ts.highlight_decorations_flow(
+        list_laid.view(),
+        &[hl],
+        multi.len(),
+        scale,
+        [0.0, 0.0],
+        f32::NEG_INFINITY..f32::INFINITY,
+        &mut decos,
+    );
     assert_eq!(decos.len(), 3, "one highlight box per paragraph");
     assert_eq!(decos[1].rect[0], num_indent, "empty list item highlight starts after indent");
 }
@@ -132,13 +220,7 @@ fn mono_text_system() -> TextSystem {
     TextSystem::new_local(&[INTER, PLEX], ("Inter", "IBM Plex Mono"))
 }
 
-fn rich_input<'a>(
-    content: &'a str,
-    spans: &'a [Span],
-    style: TextStyle,
-    by_line: bool,
-    dir: TextDir,
-) -> TextInput<'a> {
+fn rich_input<'a>(content: &'a str, spans: &'a [Span], style: TextStyle, by_line: bool, dir: TextDir) -> TextInput<'a> {
     TextInput {
         content,
         spans,
@@ -148,7 +230,9 @@ fn rich_input<'a>(
         span_boxes: &[],
         inline_boxes: &[],
         line_widgets: &[],
-        no_wrap_ranges: &[], span_styles: &[], element_features: &[],
+        no_wrap_ranges: &[],
+        span_styles: &[],
+        element_features: &[],
         text_indent: 0.0,
         style,
         shape_key: None,
@@ -198,13 +282,27 @@ fn by_line_defers_plain_ascii_paragraphs_when_head_has_underline() {
     let max_w = Some(320.0 * scale);
 
     let mut plain_ts = mono_text_system();
-    let plain_tl = plain_ts.layout_text(&rich_input(&content, &[], style, true, TextDir::Auto), false, scale, max_w, Alignment::Start, None);
+    let plain_tl = plain_ts.layout_text(
+        &rich_input(&content, &[], style, true, TextDir::Auto),
+        false,
+        scale,
+        max_w,
+        Alignment::Start,
+        None,
+    );
     let plain_pl = as_paragraphs(&plain_tl);
     assert!(plain_pl.waiting(), "unspanned baseline should defer plain interior lines");
     let baseline_shaped = plain_ts.shaped;
 
     let mut spanned_ts = mono_text_system();
-    let spanned_tl = spanned_ts.layout_text(&rich_input(&content, &spans, style, true, TextDir::Auto), false, scale, max_w, Alignment::Start, None);
+    let spanned_tl = spanned_ts.layout_text(
+        &rich_input(&content, &spans, style, true, TextDir::Auto),
+        false,
+        scale,
+        max_w,
+        Alignment::Start,
+        None,
+    );
     let spanned_pl = as_paragraphs(&spanned_tl);
     assert!(spanned_pl.waiting(), "decorated head line must not disable deferral for plain lines below it");
     assert_eq!(spanned_ts.shaped, baseline_shaped, "initial shaped count matches unspanned baseline");
@@ -261,22 +359,35 @@ fn interior_disjoint_overlapping_multiline_and_input_spans_keep_waiting_runs_spa
         Span::new(starts[280].0 + 2, starts[282].1 - 2).italic(),
     ];
     let mut ts = mono_text_system();
-    let tl = ts.layout_text(&rich_input(&content, &disjoint, style, true, TextDir::Auto), false, scale, max_w, Alignment::Start, None);
+    let tl = ts.layout_text(
+        &rich_input(&content, &disjoint, style, true, TextDir::Auto),
+        false,
+        scale,
+        max_w,
+        Alignment::Start,
+        None,
+    );
     let pl = as_paragraphs(&tl);
     assert!(pl.waiting(), "interior disjoint spans keep plain runs waiting");
     assert_waiting_runs_span_free(pl, &disjoint);
     for idx in [120usize, 200, 280, 281, 282] {
         let (s, e) = starts[idx];
-        let p = pl.paragraphs.iter().find(|p| p.start == s && p.end == e).unwrap_or_else(|| panic!("line {idx} should be its own eager paragraph"));
+        let p = pl
+            .paragraphs
+            .iter()
+            .find(|p| p.start == s && p.end == e)
+            .unwrap_or_else(|| panic!("line {idx} should be its own eager paragraph"));
         assert!(p.shaped, "spanned line {idx} must shape eagerly");
     }
     // Colour-only line 160 stays inside a waiting run rather than forcing eager shaping.
     let (s160, e160) = starts[160];
-    assert!(pl.paragraphs.iter().any(|p| !p.shaped && p.start <= s160 && e160 <= p.end), "colour-only interior line remains deferred");
+    assert!(
+        pl.paragraphs.iter().any(|p| !p.shaped && p.start <= s160 && e160 <= p.end),
+        "colour-only interior line remains deferred"
+    );
     let expected_height = pl.height;
-    let (filled, moved) = ts
-        .fill_paragraphs(pl, std::time::Duration::MAX, (0.0, f32::INFINITY), f32::INFINITY)
-        .expect("fill");
+    let (filled, moved) =
+        ts.fill_paragraphs(pl, std::time::Duration::MAX, (0.0, f32::INFINITY), f32::INFINITY).expect("fill");
     assert!(!moved, "filling around a 22pt spanned line must not shift heights");
     assert_eq!(filled.height, expected_height);
     assert!(filled.paragraphs[200].height > filled.paragraphs[199].height, "22pt line keeps its taller height");
@@ -288,7 +399,14 @@ fn interior_disjoint_overlapping_multiline_and_input_spans_keep_waiting_runs_spa
         Span::new(starts[140].0 + 2, starts[140].1 - 2).italic(),
     ];
     let mut ts_ov = mono_text_system();
-    let tl_ov = ts_ov.layout_text(&rich_input(&content, &overlapping, style, true, TextDir::Auto), false, scale, max_w, Alignment::Start, None);
+    let tl_ov = ts_ov.layout_text(
+        &rich_input(&content, &overlapping, style, true, TextDir::Auto),
+        false,
+        scale,
+        max_w,
+        Alignment::Start,
+        None,
+    );
     let pl_ov = as_paragraphs(&tl_ov);
     assert!(pl_ov.waiting(), "unsorted/overlapping layout spans still defer plain runs");
     assert_waiting_runs_span_free(pl_ov, &overlapping);
@@ -304,7 +422,14 @@ fn interior_disjoint_overlapping_multiline_and_input_spans_keep_waiting_runs_spa
 
     // 3. Multi-line input (by_line: false) with a layout span also defers plain ASCII runs.
     let mut ts_in = mono_text_system();
-    let tl_in = ts_in.layout_text(&rich_input(&content, &disjoint, style, false, TextDir::Plaintext(Some(Flow::Ltr))), true, scale, max_w, Alignment::Start, None);
+    let tl_in = ts_in.layout_text(
+        &rich_input(&content, &disjoint, style, false, TextDir::Plaintext(Some(Flow::Ltr))),
+        true,
+        scale,
+        max_w,
+        Alignment::Start,
+        None,
+    );
     let pl_in = as_paragraphs(&tl_in);
     assert!(pl_in.waiting(), "by_paragraph input with layout spans still defers plain runs");
     assert_waiting_runs_span_free(pl_in, &disjoint);
@@ -315,7 +440,14 @@ fn interior_disjoint_overlapping_multiline_and_input_spans_keep_waiting_runs_spa
 
     // 4. Rebreaking at a narrower width keeps span-free invariant and exact height.
     let narrower = Some(200.0 * scale);
-    let rebroken_tl = ts.layout_text(&rich_input(&content, &disjoint, style, true, TextDir::Auto), false, scale, narrower, Alignment::Start, Some(&tl));
+    let rebroken_tl = ts.layout_text(
+        &rich_input(&content, &disjoint, style, true, TextDir::Auto),
+        false,
+        scale,
+        narrower,
+        Alignment::Start,
+        Some(&tl),
+    );
     let rebroken_pl = as_paragraphs(&rebroken_tl);
     assert!(rebroken_pl.waiting());
     assert_waiting_runs_span_free(rebroken_pl, &disjoint);
@@ -335,7 +467,14 @@ fn rtl_blocks_and_pills_preserve_existing_deferral_limits() {
 
     // Fixed RTL by_line stays eager (not deferred).
     let mut ts = mono_text_system();
-    let rtl = ts.layout_text(&rich_input(&content, &spans, style, true, TextDir::Fixed(Flow::Rtl)), false, scale, max_w, Alignment::Start, None);
+    let rtl = ts.layout_text(
+        &rich_input(&content, &spans, style, true, TextDir::Fixed(Flow::Rtl)),
+        false,
+        scale,
+        max_w,
+        Alignment::Start,
+        None,
+    );
     assert!(!as_paragraphs(&rtl).waiting(), "RTL by_line must not defer");
 
     // Non-Paragraph blocks disable deferral.
@@ -346,7 +485,21 @@ fn rtl_blocks_and_pills_preserve_existing_deferral_limits() {
     assert!(!as_paragraphs(&blk_tl).waiting(), "non-Paragraph blocks must not defer");
 
     // Pills disable deferral.
-    let pills = [PillChip { start: 0, end: 4, icon: None, icon_anim_rate: None, icon_playback: None, image: None, bg: None, fg: None, ring: None, radius: None, pad_x: None, margin_x: None, bare: None }];
+    let pills = [PillChip {
+        start: 0,
+        end: 4,
+        icon: None,
+        icon_anim_rate: None,
+        icon_playback: None,
+        image: None,
+        bg: None,
+        fg: None,
+        ring: None,
+        radius: None,
+        pad_x: None,
+        margin_x: None,
+        bare: None,
+    }];
     let mut with_pill = rich_input(&content, &spans, style, true, TextDir::Auto);
     with_pill.pills = &pills;
     let pill_tl = ts.layout_text(&with_pill, false, scale, max_w, Alignment::Start, None);
@@ -356,7 +509,14 @@ fn rtl_blocks_and_pills_preserve_existing_deferral_limits() {
     let mut mixed_lines: Vec<String> = (0..200).map(|i| format!("line {i:03} plain")).collect();
     mixed_lines[100] = "שלום עולם".to_string();
     let mixed = mixed_lines.join("\n");
-    let mixed_tl = ts.layout_text(&rich_input(&mixed, &spans, style, true, TextDir::Plaintext(Some(Flow::Ltr))), false, scale, max_w, Alignment::Start, None);
+    let mixed_tl = ts.layout_text(
+        &rich_input(&mixed, &spans, style, true, TextDir::Plaintext(Some(Flow::Ltr))),
+        false,
+        scale,
+        max_w,
+        Alignment::Start,
+        None,
+    );
     let mixed_pl = as_paragraphs(&mixed_tl);
     assert!(mixed_pl.waiting(), "plain ASCII lines around an RTL line still defer");
     assert_waiting_runs_span_free(mixed_pl, &spans);
@@ -368,7 +528,14 @@ fn rtl_blocks_and_pills_preserve_existing_deferral_limits() {
     // When the mono slot resolves to a proportional face (e.g. a host with no monospace font
     // installed and none bundled), `by_line` intentionally disables deferral and shapes eagerly.
     let mut prop_ts = TextSystem::new_local(&[INTER], ("Inter", "Inter"));
-    let prop_tl = prop_ts.layout_text(&rich_input(&content, &[], style, true, TextDir::Auto), false, scale, max_w, Alignment::Start, None);
+    let prop_tl = prop_ts.layout_text(
+        &rich_input(&content, &[], style, true, TextDir::Auto),
+        false,
+        scale,
+        max_w,
+        Alignment::Start,
+        None,
+    );
     assert!(!as_paragraphs(&prop_tl).waiting(), "proportional fallback in mono slot must not defer by_line");
 }
 
@@ -381,15 +548,36 @@ fn layout_text_and_fill_paragraphs_ignore_prev_from_older_shaped_epoch() {
     let sample = "iiiiiiiiii 0123456789\niiiiiiiiii 0123456789";
 
     let mut ts = TextSystem::new_local(&[INTER, PLEX], ("Inter", "IBM Plex Mono"));
-    let old_tl = ts.layout_text(&rich_input(sample, &[], style, true, TextDir::Auto), false, scale, max_w, Alignment::Start, None);
+    let old_tl = ts.layout_text(
+        &rich_input(sample, &[], style, true, TextDir::Auto),
+        false,
+        scale,
+        max_w,
+        Alignment::Start,
+        None,
+    );
     let old_w = old_tl.view().full_width();
 
     // Switching families drops shaped caches and advances shaped_epoch: passing the previous
     // ParagraphLayout must re-shape in the new font instead of reusing old-font paragraphs.
     assert!(ts.set_families("IBM Plex Mono", "Inter"));
-    let switched_tl = ts.layout_text(&rich_input(sample, &[], style, true, TextDir::Auto), false, scale, max_w, Alignment::Start, Some(&old_tl));
+    let switched_tl = ts.layout_text(
+        &rich_input(sample, &[], style, true, TextDir::Auto),
+        false,
+        scale,
+        max_w,
+        Alignment::Start,
+        Some(&old_tl),
+    );
     let mut fresh_ts = TextSystem::new_local(&[INTER, PLEX], ("IBM Plex Mono", "Inter"));
-    let fresh_tl = fresh_ts.layout_text(&rich_input(sample, &[], style, true, TextDir::Auto), false, scale, max_w, Alignment::Start, None);
+    let fresh_tl = fresh_ts.layout_text(
+        &rich_input(sample, &[], style, true, TextDir::Auto),
+        false,
+        scale,
+        max_w,
+        Alignment::Start,
+        None,
+    );
     assert!(
         (switched_tl.view().full_width() - fresh_tl.view().full_width()).abs() < 0.01,
         "switched layout must match fresh launch: {} vs {}",
@@ -406,7 +594,14 @@ fn layout_text_and_fill_paragraphs_ignore_prev_from_older_shaped_epoch() {
     let long: String = (0..200).map(|i| format!("line {i:03} plain\n")).collect();
     let mono_style = TextStyle::new(13.0, 400.0).mono();
     let mut lazy_ts = mono_text_system();
-    let lazy_tl = lazy_ts.layout_text(&rich_input(&long, &[], mono_style, true, TextDir::Auto), false, scale, Some(400.0 * scale), Alignment::Start, None);
+    let lazy_tl = lazy_ts.layout_text(
+        &rich_input(&long, &[], mono_style, true, TextDir::Auto),
+        false,
+        scale,
+        Some(400.0 * scale),
+        Alignment::Start,
+        None,
+    );
     let lazy_pl = as_paragraphs(&lazy_tl);
     assert!(lazy_pl.waiting());
     assert!(lazy_ts.set_families("IBM Plex Mono", "Inter"));
@@ -465,7 +660,14 @@ fn spanned_multiline_edits_reuse_unchanged_paragraphs() {
     let mut ts = mono_text_system();
 
     // Initial load still defers plain ASCII interior paragraphs (#1900).
-    let tl0 = ts.layout_text(&rich_input(&content, &spans, style, false, TextDir::Plaintext(Some(Flow::Ltr))), true, scale, max_w, Alignment::Start, None);
+    let tl0 = ts.layout_text(
+        &rich_input(&content, &spans, style, false, TextDir::Plaintext(Some(Flow::Ltr))),
+        true,
+        scale,
+        max_w,
+        Alignment::Start,
+        None,
+    );
     let pl0 = as_paragraphs(&tl0);
     assert!(pl0.waiting(), "initial spanned load should keep plain interior lines deferred");
     assert_waiting_runs_span_free(pl0, &spans);
@@ -475,15 +677,25 @@ fn spanned_multiline_edits_reuse_unchanged_paragraphs() {
     lines_while_waiting[219].push('!');
     let (cw, sw) = build_markdown_like_doc(&lines_while_waiting);
     let shaped_before = ts.shaped;
-    let tlw = ts.layout_text(&rich_input(&cw, &sw, style, false, TextDir::Plaintext(Some(Flow::Ltr))), true, scale, max_w, Alignment::Start, Some(&tl0));
+    let tlw = ts.layout_text(
+        &rich_input(&cw, &sw, style, false, TextDir::Plaintext(Some(Flow::Ltr))),
+        true,
+        scale,
+        max_w,
+        Alignment::Start,
+        Some(&tl0),
+    );
     let plw = as_paragraphs(&tlw);
     assert!(plw.waiting(), "edit at end while waiting runs exist must keep interior runs waiting");
-    assert!(ts.shaped - shaped_before <= 2, "edit while waiting should shape only edited line, got {}", ts.shaped - shaped_before);
+    assert!(
+        ts.shaped - shaped_before <= 2,
+        "edit while waiting should shape only edited line, got {}",
+        ts.shaped - shaped_before
+    );
 
     // Fill all waiting paragraphs, matching a settled editor after initial load.
-    let (filled, moved) = ts
-        .fill_paragraphs(pl0, std::time::Duration::MAX, (0.0, f32::INFINITY), f32::INFINITY)
-        .expect("fill all");
+    let (filled, moved) =
+        ts.fill_paragraphs(pl0, std::time::Duration::MAX, (0.0, f32::INFINITY), f32::INFINITY).expect("fill all");
     assert!(!moved);
     assert!(!filled.waiting());
     let mut cur_tl = TextLayout::Paragraphs(filled);
@@ -495,35 +707,51 @@ fn spanned_multiline_edits_reuse_unchanged_paragraphs() {
         ("middle_plain", Box::new(|l| l[111].push('y'))),
         ("middle_spanned", Box::new(|l| l[100].push('z'))),
         ("end", Box::new(|l| l[219].push('w'))),
-        ("same_len_replace", Box::new(|l| {
-            let last = if l[111].ends_with('A') { 'B' } else { 'A' };
-            l[111].pop();
-            l[111].push(last);
-        })),
+        (
+            "same_len_replace",
+            Box::new(|l| {
+                let last = if l[111].ends_with('A') { 'B' } else { 'A' };
+                l[111].pop();
+                l[111].push(last);
+            }),
+        ),
         ("insert_newline", Box::new(|l| l.insert(112, "inserted plain line".to_string()))),
-        ("delete_newline", Box::new(|l| { l.remove(112); })),
+        (
+            "delete_newline",
+            Box::new(|l| {
+                l.remove(112);
+            }),
+        ),
     ];
 
     for (label, apply) in edits {
         apply(&mut lines);
         let (c, s) = build_markdown_like_doc(&lines);
         let shaped_before = ts.shaped;
-        let next_tl = ts.layout_text(&rich_input(&c, &s, style, false, TextDir::Plaintext(Some(Flow::Ltr))), true, scale, max_w, Alignment::Start, Some(&cur_tl));
+        let next_tl = ts.layout_text(
+            &rich_input(&c, &s, style, false, TextDir::Plaintext(Some(Flow::Ltr))),
+            true,
+            scale,
+            max_w,
+            Alignment::Start,
+            Some(&cur_tl),
+        );
         let next_pl = as_paragraphs(&next_tl);
         let shaped_delta = ts.shaped - shaped_before;
-        assert!(
-            shaped_delta <= 2,
-            "{label}: expected at most 2 reshaped paragraphs, got {shaped_delta}",
-        );
-        assert!(
-            !next_pl.waiting(),
-            "{label}: editing an already-shaped spanned document must not re-defer paragraphs",
-        );
+        assert!(shaped_delta <= 2, "{label}: expected at most 2 reshaped paragraphs, got {shaped_delta}",);
+        assert!(!next_pl.waiting(), "{label}: editing an already-shaped spanned document must not re-defer paragraphs",);
         assert_eq!(next_pl.paragraphs.len(), lines.len(), "{label}: paragraph count");
 
         // Fresh layout from scratch must agree on total height and paragraph boundaries.
         let mut fresh_ts = mono_text_system();
-        let fresh_tl = fresh_ts.layout_text(&rich_input(&c, &s, style, false, TextDir::Plaintext(Some(Flow::Ltr))), true, scale, max_w, Alignment::Start, None);
+        let fresh_tl = fresh_ts.layout_text(
+            &rich_input(&c, &s, style, false, TextDir::Plaintext(Some(Flow::Ltr))),
+            true,
+            scale,
+            max_w,
+            Alignment::Start,
+            None,
+        );
         let fresh_pl = as_paragraphs(&fresh_tl);
         assert!(
             (next_pl.height - fresh_pl.height).abs() < 0.01,
@@ -541,7 +769,14 @@ fn spanned_multiline_edits_reuse_unchanged_paragraphs() {
     s.push(Span::new(line55_start, line55_end).size(24.0).bold());
     let prev_pl = as_paragraphs(&cur_tl).clone();
     let shaped_before = ts.shaped;
-    let span_tl = ts.layout_text(&rich_input(&c, &s, style, false, TextDir::Plaintext(Some(Flow::Ltr))), true, scale, max_w, Alignment::Start, Some(&cur_tl));
+    let span_tl = ts.layout_text(
+        &rich_input(&c, &s, style, false, TextDir::Plaintext(Some(Flow::Ltr))),
+        true,
+        scale,
+        max_w,
+        Alignment::Start,
+        Some(&cur_tl),
+    );
     let span_pl = as_paragraphs(&span_tl);
     assert_eq!(ts.shaped - shaped_before, 1, "adding a span on one line must shape only that paragraph");
     assert!(!span_pl.waiting());
@@ -554,7 +789,14 @@ fn spanned_multiline_edits_reuse_unchanged_paragraphs() {
     let m_start = c.find("Paragraph 080").unwrap();
     let m_end = c.find("Paragraph 082").unwrap() + "Paragraph 082".len();
     multi_spans.push(Span::new(m_start, m_end).italic());
-    let multi_tl = ts.layout_text(&rich_input(&c, &multi_spans, style, false, TextDir::Plaintext(Some(Flow::Ltr))), true, scale, max_w, Alignment::Start, Some(&span_tl));
+    let multi_tl = ts.layout_text(
+        &rich_input(&c, &multi_spans, style, false, TextDir::Plaintext(Some(Flow::Ltr))),
+        true,
+        scale,
+        max_w,
+        Alignment::Start,
+        Some(&span_tl),
+    );
     let multi_pl = as_paragraphs(&multi_tl);
     assert!(!multi_pl.waiting());
     // Changing only underline color (no layout-attribute change) shapes nothing.
@@ -565,7 +807,14 @@ fn spanned_multiline_edits_reuse_unchanged_paragraphs() {
         }
     }
     let shaped_before = ts.shaped;
-    let recolored_tl = ts.layout_text(&rich_input(&c, &recolored, style, false, TextDir::Plaintext(Some(Flow::Ltr))), true, scale, max_w, Alignment::Start, Some(&multi_tl));
+    let recolored_tl = ts.layout_text(
+        &rich_input(&c, &recolored, style, false, TextDir::Plaintext(Some(Flow::Ltr))),
+        true,
+        scale,
+        max_w,
+        Alignment::Start,
+        Some(&multi_tl),
+    );
     assert_eq!(ts.shaped - shaped_before, 0, "recolouring underline span must not reshape any paragraph");
     assert!(Rc::ptr_eq(&as_paragraphs(&recolored_tl).paragraphs[57].layout, &multi_pl.paragraphs[57].layout));
 
@@ -575,12 +824,25 @@ fn spanned_multiline_edits_reuse_unchanged_paragraphs() {
     let paste_block: Vec<String> = (0..120).map(|i| format!("pasted line {i:03} plain ascii")).collect();
     pasted_lines.splice(112..112, paste_block);
     let (pc, ps) = build_markdown_like_doc(&pasted_lines);
-    let pasted_tl = ts.layout_text(&rich_input(&pc, &ps, style, false, TextDir::Plaintext(Some(Flow::Ltr))), true, scale, max_w, Alignment::Start, Some(&cur_tl));
+    let pasted_tl = ts.layout_text(
+        &rich_input(&pc, &ps, style, false, TextDir::Plaintext(Some(Flow::Ltr))),
+        true,
+        scale,
+        max_w,
+        Alignment::Start,
+        Some(&cur_tl),
+    );
     let pasted_pl = as_paragraphs(&pasted_tl);
     assert!(pasted_pl.waiting(), "large paste into spanned doc should defer its plain ASCII interior");
     assert_waiting_runs_span_free(pasted_pl, &ps);
-    assert!(Rc::ptr_eq(&pasted_pl.paragraphs[0].layout, &prev_pl.paragraphs[0].layout), "head preserved across large paste");
-    assert!(Rc::ptr_eq(&pasted_pl.paragraphs.last().unwrap().layout, &prev_pl.paragraphs.last().unwrap().layout), "tail preserved across large paste");
+    assert!(
+        Rc::ptr_eq(&pasted_pl.paragraphs[0].layout, &prev_pl.paragraphs[0].layout),
+        "head preserved across large paste"
+    );
+    assert!(
+        Rc::ptr_eq(&pasted_pl.paragraphs.last().unwrap().layout, &prev_pl.paragraphs.last().unwrap().layout),
+        "tail preserved across large paste"
+    );
 }
 
 #[test]
@@ -594,23 +856,40 @@ fn by_line_spanned_streaming_append_reuses_shaped_and_waiting_paragraphs() {
     let max_w = Some(320.0 * scale);
 
     let mut ts = mono_text_system();
-    let tl0 = ts.layout_text(&rich_input(&content, &spans, style, true, TextDir::Auto), false, scale, max_w, Alignment::Start, None);
+    let tl0 = ts.layout_text(
+        &rich_input(&content, &spans, style, true, TextDir::Auto),
+        false,
+        scale,
+        max_w,
+        Alignment::Start,
+        None,
+    );
     let pl0 = as_paragraphs(&tl0);
     assert!(pl0.waiting());
 
     // Fill all waiting paragraphs, then append a line (simulating a scrolled/settled streaming log).
-    let (filled, moved) = ts
-        .fill_paragraphs(pl0, std::time::Duration::MAX, (0.0, f32::INFINITY), f32::INFINITY)
-        .expect("fill");
+    let (filled, moved) =
+        ts.fill_paragraphs(pl0, std::time::Duration::MAX, (0.0, f32::INFINITY), f32::INFINITY).expect("fill");
     assert!(!moved);
     let filled_tl = TextLayout::Paragraphs(filled.clone());
 
     content.push_str("line 300 appended\n");
     let shaped_before = ts.shaped;
-    let tl1 = ts.layout_text(&rich_input(&content, &spans, style, true, TextDir::Auto), false, scale, max_w, Alignment::Start, Some(&filled_tl));
+    let tl1 = ts.layout_text(
+        &rich_input(&content, &spans, style, true, TextDir::Auto),
+        false,
+        scale,
+        max_w,
+        Alignment::Start,
+        Some(&filled_tl),
+    );
     let pl1 = as_paragraphs(&tl1);
     assert!(!pl1.waiting(), "appending one line must not re-defer already-shaped lines");
-    assert!(ts.shaped - shaped_before <= 2, "streaming append must shape only the new line, got {}", ts.shaped - shaped_before);
+    assert!(
+        ts.shaped - shaped_before <= 2,
+        "streaming append must shape only the new line, got {}",
+        ts.shaped - shaped_before
+    );
     assert!(Rc::ptr_eq(&pl1.paragraphs[100].layout, &filled.paragraphs[100].layout), "interior line 100 reused");
 }
 
@@ -627,7 +906,8 @@ fn paragraphs_invalidate_when_pill_switches_to_or_resizes_replaced_image() {
         start,
         end,
         icon: None,
-        icon_anim_rate: None, icon_playback: None,
+        icon_anim_rate: None,
+        icon_playback: None,
         image: None,
         bg: None,
         fg: None,
@@ -637,28 +917,31 @@ fn paragraphs_invalidate_when_pill_switches_to_or_resizes_replaced_image() {
         margin_x: None,
         bare: None,
     }];
-    let replaced = |w: f32, asc: f32, desc: f32| [PillChip {
-        start,
-        end,
-        icon: None,
-        icon_anim_rate: None, icon_playback: None,
-        image: None,
-        bg: None,
-        fg: None,
-        ring: None,
-        radius: None,
-        pad_x: None,
-        margin_x: None,
-        bare: Some(Box::new(BareIcon {
-            size: 0.0,
-            gap: 0.0,
-            radius: 0.0,
+    let replaced = |w: f32, asc: f32, desc: f32| {
+        [PillChip {
+            start,
+            end,
+            icon: None,
+            icon_anim_rate: None,
+            icon_playback: None,
             image: None,
-            replace: Some(Replace { width: w, ascent: asc, descent: desc, rise: 0.0, bleed: 0.0 }),
-            label: None,
-            help: None,
-        })),
-    }];
+            bg: None,
+            fg: None,
+            ring: None,
+            radius: None,
+            pad_x: None,
+            margin_x: None,
+            bare: Some(Box::new(BareIcon {
+                size: 0.0,
+                gap: 0.0,
+                radius: 0.0,
+                image: None,
+                replace: Some(Replace { width: w, ascent: asc, descent: desc, rise: 0.0, bleed: 0.0 }),
+                label: None,
+                help: None,
+            })),
+        }]
+    };
 
     fn input_with<'a>(content: &'a str, style: TextStyle, pills: &'a [PillChip]) -> TextInput<'a> {
         let mut inp = rich_input(content, &[], style, true, TextDir::Auto);
@@ -670,16 +953,42 @@ fn paragraphs_invalidate_when_pill_switches_to_or_resizes_replaced_image() {
     let pl_chip = as_paragraphs(&tl_chip);
 
     let r_small = replaced(18.0, 14.0, 4.0);
-    let tl_small = ts.layout_text(&input_with(content, style, &r_small), false, scale, Some(300.0), Alignment::Start, Some(&tl_chip));
+    let tl_small = ts.layout_text(
+        &input_with(content, style, &r_small),
+        false,
+        scale,
+        Some(300.0),
+        Alignment::Start,
+        Some(&tl_chip),
+    );
     let pl_small = as_paragraphs(&tl_small);
-    assert!(Rc::ptr_eq(&pl_small.paragraphs[0].layout, &pl_chip.paragraphs[0].layout), "unchanged first paragraph reused");
-    assert!(!Rc::ptr_eq(&pl_small.paragraphs[1].layout, &pl_chip.paragraphs[1].layout), "pill paragraph must re-shape when switching to replaced image");
+    assert!(
+        Rc::ptr_eq(&pl_small.paragraphs[0].layout, &pl_chip.paragraphs[0].layout),
+        "unchanged first paragraph reused"
+    );
+    assert!(
+        !Rc::ptr_eq(&pl_small.paragraphs[1].layout, &pl_chip.paragraphs[1].layout),
+        "pill paragraph must re-shape when switching to replaced image"
+    );
 
     let r_big = replaced(40.0, 26.0, 8.0);
-    let tl_big = ts.layout_text(&input_with(content, style, &r_big), false, scale, Some(300.0), Alignment::Start, Some(&tl_small));
+    let tl_big = ts.layout_text(
+        &input_with(content, style, &r_big),
+        false,
+        scale,
+        Some(300.0),
+        Alignment::Start,
+        Some(&tl_small),
+    );
     let pl_big = as_paragraphs(&tl_big);
-    assert!(!Rc::ptr_eq(&pl_big.paragraphs[1].layout, &pl_small.paragraphs[1].layout), "pill paragraph must re-shape when replaced image size changes");
-    assert!(pl_big.paragraphs[1].height > pl_small.paragraphs[1].height + 4.0, "taller replaced image grows paragraph height");
+    assert!(
+        !Rc::ptr_eq(&pl_big.paragraphs[1].layout, &pl_small.paragraphs[1].layout),
+        "pill paragraph must re-shape when replaced image size changes"
+    );
+    assert!(
+        pl_big.paragraphs[1].height > pl_small.paragraphs[1].height + 4.0,
+        "taller replaced image grows paragraph height"
+    );
 }
 
 #[test]
@@ -691,7 +1000,14 @@ fn layout_text_and_fill_paragraphs_share_unified_cache_cost() {
     let content0 = lines.join("\n");
 
     let mut ts = mono_text_system();
-    let tl0 = ts.layout_text(&rich_input(&content0, &[], style, true, TextDir::Auto), false, scale, max_w, Alignment::Start, None);
+    let tl0 = ts.layout_text(
+        &rich_input(&content0, &[], style, true, TextDir::Auto),
+        false,
+        scale,
+        max_w,
+        Alignment::Start,
+        None,
+    );
     let pl0 = as_paragraphs(&tl0);
     assert!(pl0.waiting(), "220-line mono doc should defer interior lines");
 
@@ -699,7 +1015,14 @@ fn layout_text_and_fill_paragraphs_share_unified_cache_cost() {
     // layout_text as a zero-work fill_paragraphs pass.
     lines[219].push('!');
     let content1 = lines.join("\n");
-    let tl1 = ts.layout_text(&rich_input(&content1, &[], style, true, TextDir::Auto), false, scale, max_w, Alignment::Start, Some(&tl0));
+    let tl1 = ts.layout_text(
+        &rich_input(&content1, &[], style, true, TextDir::Auto),
+        false,
+        scale,
+        max_w,
+        Alignment::Start,
+        Some(&tl0),
+    );
     let pl1 = as_paragraphs(&tl1);
     assert!(pl1.waiting(), "tail edit keeps interior lines waiting");
     let cache_key = pl1.lazy.as_ref().expect("lazy").cache_key;
@@ -714,9 +1037,8 @@ fn layout_text_and_fill_paragraphs_share_unified_cache_cost() {
     let want_before_fill = expected_cost(pl1);
 
     // Zero-work fill (rows out of reach): shapes 0 new lines, replaces the cache entry.
-    let (noop_filled, noop_moved) = ts
-        .fill_paragraphs(pl1, std::time::Duration::MAX, (-1000.0, -900.0), 0.0)
-        .expect("noop fill returns layout");
+    let (noop_filled, noop_moved) =
+        ts.fill_paragraphs(pl1, std::time::Duration::MAX, (-1000.0, -900.0), 0.0).expect("noop fill returns layout");
     assert!(!noop_moved);
     let cost_after_noop = ts.paragraphs.get(&cache_key).expect("cached after noop fill").cost;
     assert_eq!(cost_after_layout, want_before_fill, "layout_text cost must match unified shaped-bytes formula");
@@ -739,7 +1061,14 @@ fn fill_paragraphs_preserves_text_indent_and_applies_to_first_paragraph() {
     let content: String = (0..220).map(|i| format!("line {i:03} plain ascii content")).collect::<Vec<_>>().join("\n");
 
     let mut ts = mono_text_system();
-    let tl0 = ts.layout_text(&rich_input(&content, &[], style, true, TextDir::Auto), false, scale, max_w, Alignment::Start, None);
+    let tl0 = ts.layout_text(
+        &rich_input(&content, &[], style, true, TextDir::Auto),
+        false,
+        scale,
+        max_w,
+        Alignment::Start,
+        None,
+    );
     let pl0 = as_paragraphs(&tl0);
     assert!(pl0.waiting());
 
@@ -792,7 +1121,8 @@ fn move_line_and_newline_range_boxes_preserve_dev_invariants() {
     let scale = 2.0;
     let max_w = Some(400.0);
     let text = "alpha\n\nbeta";
-    let tl = ts.layout_text(&input(text, &[], style, TextDir::Fixed(Flow::Ltr)), true, scale, max_w, Alignment::Start, None);
+    let tl =
+        ts.layout_text(&input(text, &[], style, TextDir::Fixed(Flow::Ltr)), true, scale, max_w, Alignment::Start, None);
     let flow = tl.view();
 
     // Top line up: move_line clamps to byte 0; move_line_strict returns None.

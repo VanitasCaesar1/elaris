@@ -257,8 +257,14 @@ impl Transition {
     /// over the first part of its exit (`p: 1.0 → 0.30`) while the incoming element stays hidden
     /// until `p = 0.45`, so old and new glyphs never read on top of each other.
     pub fn roll(edge: Edge) -> Transition {
-        let insertion = Effect { offset_fraction: edge.direction(), opacity: 0.0, opacity_window: (0.45, 1.0), ..Effect::IDENTITY };
-        let removal = Effect { offset_fraction: edge.opposite().direction(), opacity: 0.0, opacity_window: (0.30, 1.0), ..Effect::IDENTITY };
+        let insertion =
+            Effect { offset_fraction: edge.direction(), opacity: 0.0, opacity_window: (0.45, 1.0), ..Effect::IDENTITY };
+        let removal = Effect {
+            offset_fraction: edge.opposite().direction(),
+            opacity: 0.0,
+            opacity_window: (0.30, 1.0),
+            ..Effect::IDENTITY
+        };
         Transition { insertion, removal, ..Transition::symmetric(Effect::IDENTITY) }
     }
     /// `.slide`: in from the leading edge, out through the trailing edge.
@@ -269,7 +275,11 @@ impl Transition {
     /// out of view.
     pub fn slide() -> Transition {
         let e = |d: Edge| Effect { offset_fraction: d.direction(), ..Effect::IDENTITY };
-        Transition { insertion: e(Edge::Leading), removal: e(Edge::Trailing), ..Transition::symmetric(Effect::IDENTITY) }
+        Transition {
+            insertion: e(Edge::Leading),
+            removal: e(Edge::Trailing),
+            ..Transition::symmetric(Effect::IDENTITY)
+        }
     }
     /// `.blurReplace`: whole-element in-place replacement: sigma 1.5 pt, scale .96, fade.
     /// The old 4 pt shape-edge ramp left glyphs sharp; it is not equivalent to sigma 4.

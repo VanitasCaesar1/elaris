@@ -84,7 +84,9 @@ struct Glyph {
 
 impl Entry {
     fn size(&self) -> usize {
-        size_of::<Self>() + size_of::<Layout<Ink>>() + self.inks.capacity()
+        size_of::<Self>()
+            + size_of::<Layout<Ink>>()
+            + self.inks.capacity()
             + self.lines.capacity() * size_of::<(u32, u32)>()
             + self.glyphs.capacity() * size_of::<Glyph>()
             + self.faces.capacity() * size_of::<(Face, u32, u32)>()
@@ -120,7 +122,18 @@ impl Entry {
             for g in glyph_run.glyphs() {
                 let byte = table.get(gi).copied().unwrap_or(0);
                 gi += 1;
-                self.glyphs.push(Glyph { id: g.id, rel, x: g.x, y: g.y, byte, face, sub: [0; 2], bucket: 0, state: UNKNOWN, mask: NO_MASK });
+                self.glyphs.push(Glyph {
+                    id: g.id,
+                    rel,
+                    x: g.x,
+                    y: g.y,
+                    byte,
+                    face,
+                    sub: [0; 2],
+                    bucket: 0,
+                    state: UNKNOWN,
+                    mask: NO_MASK,
+                });
                 rel += g.advance;
             }
         }
@@ -188,10 +201,14 @@ impl GlyphCache {
     }
 
     #[doc(hidden)]
-    pub fn len(&self) -> usize { self.entries.len() }
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
 
     #[doc(hidden)]
-    pub fn bytes(&self) -> usize { self.bytes }
+    pub fn bytes(&self) -> usize {
+        self.bytes
+    }
 }
 
 /// Keeps the roomiest of the entries that went this frame, up to one paragraph's share, and
@@ -276,7 +293,16 @@ impl TextSystem {
 
     /// Line `i`'s quads from `entry`, positioned as [`Self::glyphs_in_band`] positions them.
     #[allow(clippy::too_many_arguments)]
-    fn replay(&mut self, entry: &mut Entry, i: usize, origin: [f32; 2], k: f32, bytes: bool, cursor: &mut usize, out: &mut Vec<GlyphQuad>) {
+    fn replay(
+        &mut self,
+        entry: &mut Entry,
+        i: usize,
+        origin: [f32; 2],
+        k: f32,
+        bytes: bool,
+        cursor: &mut usize,
+        out: &mut Vec<GlyphQuad>,
+    ) {
         let (start, end) = entry.lines[i];
         let (mut face, mut baseline, mut size) = (None, 0.0, 0.0);
         let quarters = self.quarter_pens();
@@ -284,15 +310,20 @@ impl TextSystem {
             if entry.clock != self.atlas.clock {
                 // A page went: every mask is looked up again.
                 entry.clock = self.atlas.clock;
-                for g in &mut entry.glyphs { g.state = UNKNOWN; }
+                for g in &mut entry.glyphs {
+                    g.state = UNKNOWN;
+                }
             }
             let g = entry.glyphs[gi];
             let f = &entry.faces[g.face as usize];
             if face != Some(g.face) {
                 (face, baseline, size) = (Some(g.face), (origin[1] + f.0.baseline * k).round(), f.0.size * k);
             }
-            let at = if k == 1.0 { [origin[0] + g.rel + g.x, baseline + g.y] }
-                else { [origin[0] + (g.rel + g.x) * k, baseline + g.y * k] };
+            let at = if k == 1.0 {
+                [origin[0] + g.rel + g.x, baseline + g.y]
+            } else {
+                [origin[0] + (g.rel + g.x) * k, baseline + g.y * k]
+            };
             let ([fx, fy], sub) = place(at, size, self.glide, quarters);
             let ink = if self.ink_spans.is_empty() { 0 } else { self.ink_at(g.byte, cursor) };
             let out_byte = if bytes { g.byte } else { 0 };
@@ -305,7 +336,8 @@ impl TextSystem {
             if g.sub == sub && g.bucket == bucket && g.state == EMPTY {
                 continue;
             }
-            let placed = self.push_glyph(&f.0, &entry.coords[f.1 as usize..f.2 as usize], g.id, at, k, ink, out_byte, out);
+            let placed =
+                self.push_glyph(&f.0, &entry.coords[f.1 as usize..f.2 as usize], g.id, at, k, ink, out_byte, out);
             let g = &mut entry.glyphs[gi];
             (g.state, g.sub, g.bucket, g.mask) = match placed {
                 Placed::Atlas(mask, sub) => (PLACED, sub, bucket, mask),

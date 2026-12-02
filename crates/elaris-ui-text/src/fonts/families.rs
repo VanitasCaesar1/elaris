@@ -2,8 +2,8 @@
 
 use std::cell::RefCell;
 
-use parley::{FontFamilyName, Layout, PositionedLayoutItem};
 use elaris_ui_core::tok::Family;
+use parley::{FontFamilyName, Layout, PositionedLayoutItem};
 use skrifa::string::StringId;
 use skrifa::{FontRef, MetadataProvider};
 
@@ -186,7 +186,8 @@ impl TextSystem {
     pub(crate) fn needs_system_mono(&self, family: elaris_ui_core::tok::Family, has_mono_span: bool) -> bool {
         family == elaris_ui_core::tok::Family::SystemMono
             || (self.slot_system_mono[1] && (family == elaris_ui_core::tok::Family::Mono || has_mono_span))
-            || (self.slot_system_mono[0] && matches!(family, elaris_ui_core::tok::Family::Sans | elaris_ui_core::tok::Family::Named(_)))
+            || (self.slot_system_mono[0]
+                && matches!(family, elaris_ui_core::tok::Family::Sans | elaris_ui_core::tok::Family::Named(_)))
     }
 
     /// Drops every layout, run and measurement shaped so far, for new families or a new
@@ -255,10 +256,9 @@ impl TextSystem {
         match family {
             Family::Sans => family_list(&self.sans, system, &self.sans).into_iter().find_map(&mut find),
             Family::Mono => family_list(&self.mono, system, &self.sans).into_iter().find_map(&mut find),
-            Family::Named(list) => named_list(list)
-                .into_iter()
-                .chain(family_list(&self.sans, system, &self.sans))
-                .find_map(&mut find),
+            Family::Named(list) => {
+                named_list(list).into_iter().chain(family_list(&self.sans, system, &self.sans)).find_map(&mut find)
+            }
             Family::SystemMono => system
                 .iter()
                 .map(|name| FontFamilyName::named(name.as_str()))
@@ -273,11 +273,9 @@ impl TextSystem {
 pub fn resolved_family_of(layout: &TextLayout) -> Option<String> {
     match layout {
         TextLayout::Single(l) => layout_resolved_family(l),
-        TextLayout::Paragraphs(p) => p
-            .paragraphs
-            .iter()
-            .filter(|para| para.shaped)
-            .find_map(|para| layout_resolved_family(&para.layout)),
+        TextLayout::Paragraphs(p) => {
+            p.paragraphs.iter().filter(|para| para.shaped).find_map(|para| layout_resolved_family(&para.layout))
+        }
     }
 }
 
@@ -289,7 +287,9 @@ fn layout_resolved_family(layout: &Layout<Ink>) -> Option<String> {
                 continue;
             }
             let font = gr.run().font();
-            if let Some(name) = FontRef::from_index(font.data.as_ref(), font.index).ok().and_then(|f| font_family_name(&f)) {
+            if let Some(name) =
+                FontRef::from_index(font.data.as_ref(), font.index).ok().and_then(|f| font_family_name(&f))
+            {
                 return Some(name);
             }
         }
@@ -298,11 +298,6 @@ fn layout_resolved_family(layout: &Layout<Ink>) -> Option<String> {
 }
 
 fn font_family_name(font: &FontRef<'_>) -> Option<String> {
-    let pick = |id| {
-        font.localized_strings(id)
-            .english_or_first()
-            .map(|s| s.to_string())
-            .filter(|s| !s.is_empty())
-    };
+    let pick = |id| font.localized_strings(id).english_or_first().map(|s| s.to_string()).filter(|s| !s.is_empty());
     pick(StringId::TYPOGRAPHIC_FAMILY_NAME).or_else(|| pick(StringId::FAMILY_NAME))
 }

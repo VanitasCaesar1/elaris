@@ -4,10 +4,10 @@
 //! renderer can), and text whose scale moves draws the same coverage straight from the outline
 //! store, on the pen its mask would sit at, so the two meet exactly when it lands.
 
-use crate::*;
+use super::synthetic_bold;
 use crate::atlas::fill::{Fill, Residency};
 use crate::atlas::glyph_emit::{GLIDE_PHASES, Placed};
-use super::synthetic_bold;
+use crate::*;
 
 /// What a face is, for drawing it from outlines.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -72,7 +72,9 @@ impl TextSystem {
     }
 
     #[doc(hidden)]
-    pub fn emit(&self) -> outline::Emit { self.emit }
+    pub fn emit(&self) -> outline::Emit {
+        self.emit
+    }
 
     /// How glyphs that move outside a text's own path draw (a text flight's).
     #[doc(hidden)]
@@ -97,12 +99,23 @@ impl TextSystem {
             outline::Hinting::Auto(ppem)
         } else if kind == FaceKind::Cjk && ppem <= CJK_HINT_MAX {
             outline::Hinting::TrueType(ppem)
-        } else if cfg!(not(target_os = "macos")) && look == Some(coretext_match::OutlineHint::DirectWrite) && kind == FaceKind::Hinted && gasp_grid_fits(&font_ref, ppem) {
+        } else if cfg!(not(target_os = "macos"))
+            && look == Some(coretext_match::OutlineHint::DirectWrite)
+            && kind == FaceKind::Hinted
+            && gasp_grid_fits(&font_ref, ppem)
+        {
             outline::Hinting::Vertical(ppem)
         } else {
             outline::Hinting::None
         };
-        let key = outline::Key { font: face_key.0, index: face_key.1, glyph, coords: face.coords_key, skew, hinted: hint.key() };
+        let key = outline::Key {
+            font: face_key.0,
+            index: face_key.1,
+            glyph,
+            coords: face.coords_key,
+            skew,
+            hinted: hint.key(),
+        };
         match self.atlas.outlines.glyph(key, || {
             let _built = elaris_ui_core::marks::Timed::start("text.outline_ns", true);
             outline::extract(&font_ref, face_key.0, face_key.1, coords, glyph as u16, skew, hint)
@@ -120,14 +133,24 @@ impl TextSystem {
         if self.direct_write() {
             return (0.0, 0);
         }
-        let weight = if self.smoothing != FontSmoothing::Windfoil { 1.0 } else if tt_hinted { CJK_WEIGHT } else { outline::TEXT_WEIGHT };
+        let weight = if self.smoothing != FontSmoothing::Windfoil {
+            1.0
+        } else if tt_hinted {
+            CJK_WEIGHT
+        } else {
+            outline::TEXT_WEIGHT
+        };
         // Synthetic bold grows the outline by half Skia's stroke on every side (`synthetic_bold`).
         let bold = if face.bold { f64::from(synthetic_bold::stroke(ppem)) / 2.0 } else { 0.0 };
         let radius = self.apple.radius(ink, ppem) * weight + bold;
         let font = &face.font;
-        let Ok(font_ref) = skrifa::FontRef::from_index(font.data.as_ref(), font.index) else { return (radius as f32, 0) };
+        let Ok(font_ref) = skrifa::FontRef::from_index(font.data.as_ref(), font.index) else {
+            return (radius as f32, 0);
+        };
         let cg_hint = self.smoothing.look().is_none_or(|l| l.hint == coretext_match::OutlineHint::CoreGraphics);
-        let hint = if face.skew != 0 || tt_hinted || !cg_hint { None } else {
+        let hint = if face.skew != 0 || tt_hinted || !cg_hint {
+            None
+        } else {
             self.apple.hint(&font_ref, (font.data.id(), font.index, face.coords_key), coords, ppem as f64, radius)
         };
         (radius as f32, hint.map_or(0, |t| self.atlas.outlines.hint(t.values)))
@@ -136,7 +159,17 @@ impl TextSystem {
     /// [`Self::push_glyph`] from the glyph's outline, on the pen its atlas mask would sit at.
     /// None for a glyph outlines can't draw, which takes the atlas.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn push_outline(&mut self, face: &Face, coords: &[i16], glyph: u32, at: [f32; 2], k: f32, ink: u32, byte: u32, out: &mut Vec<GlyphQuad>) -> Option<Placed> {
+    pub(crate) fn push_outline(
+        &mut self,
+        face: &Face,
+        coords: &[i16],
+        glyph: u32,
+        at: [f32; 2],
+        k: f32,
+        ink: u32,
+        byte: u32,
+        out: &mut Vec<GlyphQuad>,
+    ) -> Option<Placed> {
         let ppem = face.size * k;
         let (g, tt_hinted) = match self.find_outline(face, coords, glyph, ppem) {
             Found::Draws(g, tt_hinted) => (g, tt_hinted),
@@ -148,11 +181,27 @@ impl TextSystem {
         let (radius, hint) = self.outline_look(face, coords, ppem, ink, tt_hinted);
         let (phase_x, nudge) = pen_phase(self.whole_pens(tt_hinted), subpx);
         let shift_y = subpy as f32 / GLIDE_PHASES as f32;
-        let mut o = Outline { pen: [phase_x, 0.0], scale: ppem / g.upem, zoom: 1.0, record: g.record, hint, radius, coverage: self.coverage_fn() };
+        let mut o = Outline {
+            pen: [phase_x, 0.0],
+            scale: ppem / g.upem,
+            zoom: 1.0,
+            record: g.record,
+            hint,
+            radius,
+            coverage: self.coverage_fn(),
+        };
         // The quad of the atlas mask it lands on, so nothing that reads quads sees it change.
         let [left, top, w, h] = mask_box(&o, g.bbox);
         o.pen = [fx + nudge + phase_x, fy + shift_y];
-        out.push(GlyphQuad { rect: [fx + nudge + left, fy + top, w, h], uv: [0.0; 2], ink, byte, color: 0, outline: Some(o), lcd: false });
+        out.push(GlyphQuad {
+            rect: [fx + nudge + left, fy + top, w, h],
+            uv: [0.0; 2],
+            ink,
+            byte,
+            color: 0,
+            outline: Some(o),
+            lcd: false,
+        });
         Some(Placed::Other)
     }
 
@@ -160,7 +209,15 @@ impl TextSystem {
     /// renderer's GPU fill when it draws outlines, filled here on the CPU otherwise, from the same
     /// coverage. Its box doesn't move with the y phase, which moves the ink down inside it. None
     /// for a glyph outlines can't draw.
-    pub(crate) fn windfoil_mask(&mut self, key: GlyphKey, face: &Face, coords: &[i16], ppem: f32, ink: u32, phase: [u8; 2]) -> Option<Rasterized> {
+    pub(crate) fn windfoil_mask(
+        &mut self,
+        key: GlyphKey,
+        face: &Face,
+        coords: &[i16],
+        ppem: f32,
+        ink: u32,
+        phase: [u8; 2],
+    ) -> Option<Rasterized> {
         let (g, tt_hinted) = match self.find_outline(face, coords, key.glyph, ppem) {
             Found::Draws(g, tt_hinted) => (g, tt_hinted),
             Found::Blank => {
@@ -172,9 +229,24 @@ impl TextSystem {
         let (radius, hint) = self.outline_look(face, coords, ppem, ink, tt_hinted);
         let (phase_x, nudge) = pen_phase(self.whole_pens(tt_hinted), phase[0]);
         let shift_y = phase[1] as f32 / GLIDE_PHASES as f32;
-        let o = Outline { pen: [phase_x, 0.0], scale: ppem / g.upem, zoom: 1.0, record: g.record, hint, radius, coverage: self.coverage_fn() };
+        let o = Outline {
+            pen: [phase_x, 0.0],
+            scale: ppem / g.upem,
+            zoom: 1.0,
+            record: g.record,
+            hint,
+            radius,
+            coverage: self.coverage_fn(),
+        };
         let [left, top, w, h] = mask_box(&o, g.bbox);
-        let fill = Fill { record: g.record, hint, scale: o.scale, radius, pen: [phase_x - left, shift_y - top], coverage: o.coverage };
+        let fill = Fill {
+            record: g.record,
+            hint,
+            scale: o.scale,
+            radius,
+            pen: [phase_x - left, shift_y - top],
+            coverage: o.coverage,
+        };
         if self.atlas.outlines.support() == outline::Support::Drawn {
             // A subpixel mask is three texels a pixel, each one subpixel's box (coverage 3).
             let (texels, fill) = if self.smoothing.lcd() {
@@ -182,10 +254,12 @@ impl TextSystem {
             } else {
                 (1, fill)
             };
-            return Some(match self.atlas.reserve(key, w as u32 * texels, h as u32, (left + nudge) as i32, -top as i32, fill) {
-                Some(mask) => Rasterized::Placed(mask),
-                None => Rasterized::Unplaced,
-            });
+            return Some(
+                match self.atlas.reserve(key, w as u32 * texels, h as u32, (left + nudge) as i32, -top as i32, fill) {
+                    Some(mask) => Rasterized::Placed(mask),
+                    None => Rasterized::Unplaced,
+                },
+            );
         }
         // The CPU has Windfoil's box coverage only: a Slug mask filled here is Windfoil's. With no
         // renderer to match, it's filled as if at its page's origin.
@@ -212,7 +286,11 @@ impl TextSystem {
 /// a TrueType-hinted outline keeps its strokes on the grid only from a whole-pixel pen, the
 /// nearest, and a mode on whole pens (`whole`) takes it too.
 fn pen_phase(whole: bool, subpx: u8) -> (f32, f32) {
-    if whole { (0.0, (subpx as f32 >= coretext_match::PHASES / 2.0) as u8 as f32) } else { (subpx as f32 / coretext_match::PHASES, 0.0) }
+    if whole {
+        (0.0, (subpx as f32 >= coretext_match::PHASES / 2.0) as u8 as f32)
+    } else {
+        (subpx as f32 / coretext_match::PHASES, 0.0)
+    }
 }
 
 /// The texels `[left, top, w, h]` of the mask of outline `o` (its pen at its x phase on the
@@ -230,8 +308,13 @@ fn face_kind(font: &skrifa::FontRef<'_>) -> FaceKind {
         return FaceKind::Color;
     }
     // ulUnicodeRange2: Hiragana (bit 49), Hangul syllables (56), CJK unified ideographs (59).
-    let range2 = font.table_data(skrifa::Tag::new(b"OS/2")).and_then(|t| t.as_bytes().get(46..50)).map_or(0, |b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
-    if range2 & (1 << 17 | 1 << 24 | 1 << 27) != 0 { return FaceKind::Cjk; }
+    let range2 = font
+        .table_data(skrifa::Tag::new(b"OS/2"))
+        .and_then(|t| t.as_bytes().get(46..50))
+        .map_or(0, |b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
+    if range2 & (1 << 17 | 1 << 24 | 1 << 27) != 0 {
+        return FaceKind::Cjk;
+    }
     if font.table_data(skrifa::Tag::new(b"fpgm")).is_some() { FaceKind::Hinted } else { FaceKind::Plain }
 }
 
@@ -243,5 +326,8 @@ fn gasp_grid_fits(font: &skrifa::FontRef<'_>, ppem: f32) -> bool {
     let u16_at = |i: usize| gasp.get(i..i + 2).map(|b| u16::from_be_bytes([b[0], b[1]]));
     let count = u16_at(2).unwrap_or(0) as usize;
     let size = ppem.round() as u32;
-    (0..count).filter_map(|k| Some((u16_at(4 + 4 * k)?, u16_at(6 + 4 * k)?))).find(|&(max, _)| size <= u32::from(max)).is_none_or(|(_, flags)| flags & (0x0001 | 0x0004) != 0)
+    (0..count)
+        .filter_map(|k| Some((u16_at(4 + 4 * k)?, u16_at(6 + 4 * k)?)))
+        .find(|&(max, _)| size <= u32::from(max))
+        .is_none_or(|(_, flags)| flags & (0x0001 | 0x0004) != 0)
 }

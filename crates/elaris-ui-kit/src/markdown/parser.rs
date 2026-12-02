@@ -10,7 +10,8 @@ mod math;
 mod table;
 
 use builder::{
-    Builder, Container, Fence, InlineKind, ListSlot, MAX_ELEMENT_DEPTH, MAX_FLATTENED_TAIL_ITEMS, MAX_TABLE_COLUMNS, QuoteSlot, close, open,
+    Builder, Container, Fence, InlineKind, ListSlot, MAX_ELEMENT_DEPTH, MAX_FLATTENED_TAIL_ITEMS, MAX_TABLE_COLUMNS,
+    QuoteSlot, close, open,
 };
 use map::{code_span_content_range, map_code_span};
 use table::pending_table;
@@ -40,7 +41,8 @@ pub(super) enum Scope {
     Cell,
 }
 
-pub(super) type ParsedDoc = (Vec<Block>, Vec<Source>, Vec<Option<(TaskState, usize)>>, Vec<Cut>, Vec<usize>, Vec<BlockMap>);
+pub(super) type ParsedDoc =
+    (Vec<Block>, Vec<Source>, Vec<Option<(TaskState, usize)>>, Vec<Cut>, Vec<usize>, Vec<BlockMap>);
 
 /// Where a top-level block starts: the start of its first line, and how many top-level blocks,
 /// [`Source`]s and list items come before it.
@@ -167,7 +169,13 @@ pub(super) fn parse_doc_tail(src: &str, autolink: bool, hard_breaks: bool) -> (P
         let starts_block = matches!(
             ev,
             Event::Start(
-                Tag::Paragraph | Tag::Heading { .. } | Tag::CodeBlock(_) | Tag::BlockQuote(_) | Tag::List(_) | Tag::Table(_) | Tag::HtmlBlock
+                Tag::Paragraph
+                    | Tag::Heading { .. }
+                    | Tag::CodeBlock(_)
+                    | Tag::BlockQuote(_)
+                    | Tag::List(_)
+                    | Tag::Table(_)
+                    | Tag::HtmlBlock
             ) | Event::Rule
         );
         if starts_block && b.stack.len() == 1 && b.code.is_none() {
@@ -183,10 +191,8 @@ pub(super) fn parse_doc_tail(src: &str, autolink: bool, hard_breaks: bool) -> (P
                 b.cuts.push(Cut { at, blocks: b.stack[0].1.len(), sources: b.sources.len(), tasks: b.tasks.len() });
             }
         }
-        if matches!(
-            &ev,
-            Event::Start(Tag::Paragraph | Tag::Heading { .. } | Tag::CodeBlock(_) | Tag::Table(_))
-        ) && b.code.is_none()
+        if matches!(&ev, Event::Start(Tag::Paragraph | Tag::Heading { .. } | Tag::CodeBlock(_) | Tag::Table(_)))
+            && b.code.is_none()
             && let Some((q_idx, stack_len, list_slots_len)) = b.first_merged_quote()
         {
             let in_fresh_item = matches!(b.stack.last(), Some((Container::Item(_), blocks, _)) if blocks.is_empty())
@@ -260,7 +266,8 @@ pub(super) fn parse_doc_tail(src: &str, autolink: bool, hard_breaks: bool) -> (P
                         b.quote_slots.push(QuoteSlot::Nested);
                         b.stack.push((Container::Quote, Vec::new(), Vec::new()));
                     } else {
-                        b.quote_slots.push(QuoteSlot::Merged { stack_len: b.stack.len(), list_slots_len: b.list_slots.len() });
+                        b.quote_slots
+                            .push(QuoteSlot::Merged { stack_len: b.stack.len(), list_slots_len: b.list_slots.len() });
                     }
                 }
                 Tag::List(start) => {
@@ -314,7 +321,13 @@ pub(super) fn parse_doc_tail(src: &str, autolink: bool, hard_breaks: bool) -> (P
                         })
                         .collect();
                     b.stack.push((
-                        Container::Table(Table { align, ..Table::default() }, Vec::new(), Vec::new(), Vec::new(), Vec::new()),
+                        Container::Table(
+                            Table { align, ..Table::default() },
+                            Vec::new(),
+                            Vec::new(),
+                            Vec::new(),
+                            Vec::new(),
+                        ),
                         Vec::new(),
                         Vec::new(),
                     ));
@@ -336,7 +349,9 @@ pub(super) fn parse_doc_tail(src: &str, autolink: bool, hard_breaks: bool) -> (P
                 }
                 Tag::Strong => open(&mut b, Style::Strong, None),
                 Tag::Emphasis => open(&mut b, Style::Em, None),
-                Tag::Strikethrough if b.active.is_some_and(|(_, at, end)| (at..end).contains(&range.start)) => b.skip_strike_end = true,
+                Tag::Strikethrough if b.active.is_some_and(|(_, at, end)| (at..end).contains(&range.start)) => {
+                    b.skip_strike_end = true
+                }
                 Tag::Strikethrough => open(&mut b, Style::Strike, None),
                 Tag::Link { dest_url, .. } => open(&mut b, Style::Link, Some(dest_url.into_string())),
                 Tag::Image { dest_url, title, .. } => {
@@ -546,10 +561,7 @@ pub(in crate::markdown) fn backward_scan_steps() -> usize {
 /// past outer runs (such as `[``a``](url)` or `**``a``**`) that closed at the same `prev_len`
 /// after the `CodePad`.
 #[inline]
-fn trailing_code_pad(
-    spans: &mut [(usize, usize, Style)],
-    prev_len: usize,
-) -> Option<&mut (usize, usize, Style)> {
+fn trailing_code_pad(spans: &mut [(usize, usize, Style)], prev_len: usize) -> Option<&mut (usize, usize, Style)> {
     spans
         .iter_mut()
         .rev()
@@ -586,10 +598,47 @@ fn is_cjk_letter(c: char) -> bool {
 fn is_cjk_non_starter(c: char) -> bool {
     matches!(
         c,
-        '々' | 'ゝ' | 'ゞ' | 'ヽ' | 'ヾ' | 'ー' | '・' | '･'
-        | 'ぁ' | 'ぃ' | 'ぅ' | 'ぇ' | 'ぉ' | 'っ' | 'ゃ' | 'ゅ' | 'ょ' | 'ゎ' | 'ゕ' | 'ゖ'
-        | 'ァ' | 'ィ' | 'ゥ' | 'ェ' | 'ォ' | 'ッ' | 'ャ' | 'ュ' | 'ョ' | 'ヮ' | 'ヵ' | 'ヶ'
-        | 'ｧ' | 'ｨ' | 'ｩ' | 'ｪ' | 'ｫ' | 'ｯ' | 'ｬ' | 'ｭ' | 'ｮ' | 'ｰ'
+        '々' | 'ゝ'
+            | 'ゞ'
+            | 'ヽ'
+            | 'ヾ'
+            | 'ー'
+            | '・'
+            | '･'
+            | 'ぁ'
+            | 'ぃ'
+            | 'ぅ'
+            | 'ぇ'
+            | 'ぉ'
+            | 'っ'
+            | 'ゃ'
+            | 'ゅ'
+            | 'ょ'
+            | 'ゎ'
+            | 'ゕ'
+            | 'ゖ'
+            | 'ァ'
+            | 'ィ'
+            | 'ゥ'
+            | 'ェ'
+            | 'ォ'
+            | 'ッ'
+            | 'ャ'
+            | 'ュ'
+            | 'ョ'
+            | 'ヮ'
+            | 'ヵ'
+            | 'ヶ'
+            | 'ｧ'
+            | 'ｨ'
+            | 'ｩ'
+            | 'ｪ'
+            | 'ｫ'
+            | 'ｯ'
+            | 'ｬ'
+            | 'ｭ'
+            | 'ｮ'
+            | 'ｰ'
     )
 }
 
@@ -598,23 +647,45 @@ fn is_cjk_non_starter(c: char) -> bool {
 fn is_break_after_punct(c: char) -> bool {
     matches!(
         c,
-        '、' | '。' | '，' | '．' | '：' | '；' | '！' | '？'
-        | '）' | '］' | '｝'
-        | '」' | '』' | '】' | '》' | '〉' | '〕' | '〗' | '〙' | '〛' | '〞' | '〟'
-        | '・' | '･' | '｡' | '｣' | '､'
-        | '〜' | '～' | '／' | '｜'
-        | '—' | '…'
+        '、' | '。'
+            | '，'
+            | '．'
+            | '：'
+            | '；'
+            | '！'
+            | '？'
+            | '）'
+            | '］'
+            | '｝'
+            | '」'
+            | '』'
+            | '】'
+            | '》'
+            | '〉'
+            | '〕'
+            | '〗'
+            | '〙'
+            | '〛'
+            | '〞'
+            | '〟'
+            | '・'
+            | '･'
+            | '｡'
+            | '｣'
+            | '､'
+            | '〜'
+            | '～'
+            | '／'
+            | '｜'
+            | '—'
+            | '…'
     )
 }
 
 /// CJK/fullwidth opening punctuation that stays attached to what follows it and allows a break
 /// before it after an inline code span.
 fn is_cjk_open_punct(c: char) -> bool {
-    matches!(
-        c,
-        '（' | '［' | '｛'
-        | '「' | '『' | '【' | '《' | '〈' | '〔' | '〖' | '〘' | '〚' | '〝' | '｢'
-    )
+    matches!(c, '（' | '［' | '｛' | '「' | '『' | '【' | '《' | '〈' | '〔' | '〖' | '〘' | '〚' | '〝' | '｢')
 }
 
 fn is_open_or_prefix(c: char) -> bool {
@@ -631,10 +702,7 @@ fn should_break_before_code(prev: char, code: &str) -> bool {
         return true;
     }
     !is_open_or_prefix(prev)
-        && code
-            .chars()
-            .next()
-            .is_some_and(|c| (is_cjk_letter(c) && !is_cjk_non_starter(c)) || is_cjk_open_punct(c))
+        && code.chars().next().is_some_and(|c| (is_cjk_letter(c) && !is_cjk_non_starter(c)) || is_cjk_open_punct(c))
 }
 
 /// Whether a zero-width break opportunity belongs after `CLOSE` so `U+202F` (`GL`) does not glue
@@ -647,10 +715,7 @@ fn should_break_after_code(before_close: &str, next: char) -> bool {
         return true;
     }
     next.is_ascii_alphanumeric()
-        && before_close
-            .chars()
-            .next_back()
-            .is_some_and(|c| is_cjk_letter(c) || is_break_after_punct(c))
+        && before_close.chars().next_back().is_some_and(|c| is_cjk_letter(c) || is_break_after_punct(c))
 }
 
 /// Whether a fenced code block's source (from its opening fence) has its closing fence.

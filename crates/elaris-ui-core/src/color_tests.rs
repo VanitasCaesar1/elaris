@@ -74,9 +74,7 @@ fn oklch_wide_preserves_out_of_srgb_gamut_while_oklch_stays_clamped() {
     let wide = oklch_wide(0.65, 0.29, 29.0);
 
     assert!(
-        (0.0..=1.0).contains(&clamped.r)
-            && (0.0..=1.0).contains(&clamped.g)
-            && (0.0..=1.0).contains(&clamped.b),
+        (0.0..=1.0).contains(&clamped.r) && (0.0..=1.0).contains(&clamped.g) && (0.0..=1.0).contains(&clamped.b),
         "default oklch must remain clamped to sRGB: {clamped:?}"
     );
     assert!(

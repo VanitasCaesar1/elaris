@@ -4,8 +4,8 @@
 use std::borrow::Cow;
 use std::ops::Range;
 
-use parley::{FontFamilyName, FontFeature};
 use elaris_ui_core::tok::{Family, TextStyle};
+use parley::{FontFamilyName, FontFeature};
 
 use crate::layout::span::merge_parley_features;
 use crate::layout::span_map::SpanMap;
@@ -94,12 +94,10 @@ impl TextSystem {
     /// `PLATFORM_FAMILY`) for an element `Family` or a `SpanFamily`.
     fn own_family_names(&mut self, family: SpanFamilyRef<'_>) -> (Vec<FontFamilyName<'static>>, bool) {
         let system = self.system_mono.as_deref().unwrap_or_default();
-        let resolve = |collection: &mut parley::fontique::Collection, list: Vec<FontFamilyName<'_>>| -> Vec<FontFamilyName<'static>> {
-            self.family_aliases
-                .resolve_family_names(collection, list)
-                .into_iter()
-                .map(into_owned_family)
-                .collect()
+        let resolve = |collection: &mut parley::fontique::Collection,
+                       list: Vec<FontFamilyName<'_>>|
+         -> Vec<FontFamilyName<'static>> {
+            self.family_aliases.resolve_family_names(collection, list).into_iter().map(into_owned_family).collect()
         };
         match family {
             SpanFamilyRef::Sans => (
@@ -111,10 +109,8 @@ impl TextSystem {
                 true,
             ),
             SpanFamilyRef::SystemMono => {
-                let mut out: Vec<FontFamilyName<'static>> = system
-                    .iter()
-                    .map(|name| FontFamilyName::Named(Cow::Owned(name.clone())))
-                    .collect();
+                let mut out: Vec<FontFamilyName<'static>> =
+                    system.iter().map(|name| FontFamilyName::Named(Cow::Owned(name.clone()))).collect();
                 out.extend(resolve(
                     &mut self.font_cx.collection,
                     family_list(self.mono.as_str(), system, self.sans.as_str()),
@@ -199,14 +195,9 @@ impl TextSystem {
                 Some(fam) => fam.is_mono(),
                 None => mono_style || mono_spans.overlaps(range.clone()),
             };
-            let wants_features = !s.span_features().is_empty()
-                || s.span_family().is_some_and(SpanFamily::is_mono);
+            let wants_features = !s.span_features().is_empty() || s.span_family().is_some_and(SpanFamily::is_mono);
             if wants_features {
-                let base = if span_is_mono {
-                    unligated
-                } else {
-                    ligated_base.unwrap_or(base_features)
-                };
+                let base = if span_is_mono { unligated } else { ligated_base.unwrap_or(base_features) };
                 let merged = merge_parley_features(base, s.span_features());
                 resolved.features.push((range, merged));
             }

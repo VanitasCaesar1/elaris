@@ -268,9 +268,7 @@ impl DateFieldState {
         let wrap = !spec.constraints.is_bounded();
         match seg {
             DateSegment::Year => {
-                let base = self
-                    .year
-                    .unwrap_or_else(|| spec.constraints.min.map_or(DEFAULT_STEP_YEAR, DateValue::year));
+                let base = self.year.unwrap_or_else(|| spec.constraints.min.map_or(DEFAULT_STEP_YEAR, DateValue::year));
                 self.year = Some(step_segment(base, delta, MIN_YEAR, MAX_YEAR, 1, false));
                 self.clamp_day_to_month();
             }
@@ -313,7 +311,9 @@ impl DateFieldState {
                 self.day = Some(next);
             }
         }
-        if spec.constraints.is_bounded() && let Some(d) = self.assembled() {
+        if spec.constraints.is_bounded()
+            && let Some(d) = self.assembled()
+        {
             let clamped = spec.constraints.clamp(d);
             self.sync_slots_from(clamped);
         }
@@ -347,7 +347,9 @@ impl DateFieldState {
                 self.day = Some(if to_max { max_d } else { 1 });
             }
         }
-        if spec.constraints.is_bounded() && let Some(d) = self.assembled() {
+        if spec.constraints.is_bounded()
+            && let Some(d) = self.assembled()
+        {
             let clamped = spec.constraints.clamp(d);
             self.sync_slots_from(clamped);
         }
@@ -367,7 +369,9 @@ impl DateFieldState {
         let _ = step(&mut self.phase, EditEvent::Settled(seg));
         let rounded = target.round().max(0.0) as u32;
         self.apply_segment_number(seg, rounded);
-        if spec.constraints.is_bounded() && let Some(d) = self.assembled() {
+        if spec.constraints.is_bounded()
+            && let Some(d) = self.assembled()
+        {
             let clamped = spec.constraints.clamp(d);
             self.sync_slots_from(clamped);
         }

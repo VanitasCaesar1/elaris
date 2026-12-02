@@ -31,9 +31,7 @@ fn heading_levels_clamp_and_same_kind_distinguishes_levels() {
     assert!(Block::Rule.same_kind(Block::Rule));
 
     // Heading font sizes step down monotonically from H1 to H6.
-    let sizes: Vec<f32> = (1..=MAX_HEADING_LEVEL)
-        .map(|l| Block::Heading(l).heading_size(14.0).unwrap())
-        .collect();
+    let sizes: Vec<f32> = (1..=MAX_HEADING_LEVEL).map(|l| Block::Heading(l).heading_size(14.0).unwrap()).collect();
     assert!(sizes.windows(2).all(|w| w[0] >= w[1]), "sizes: {sizes:?}");
     assert!(sizes[0] > 14.0 && sizes[1] > sizes[2]);
 
@@ -123,10 +121,7 @@ fn heading_reports_bold_active_and_ignores_bold_toggle_while_keeping_other_marks
         "paragraph portion gained bold: {:?}",
         e.marks()
     );
-    assert!(
-        !e.marks().iter().any(|m| m.mark == Mark::Bold && m.start < 5),
-        "heading stores no redundant bold mark"
-    );
+    assert!(!e.marks().iter().any(|m| m.mark == Mark::Bold && m.start < 5), "heading stores no redundant bold mark");
     e.toggle_mark(Mark::Bold);
     assert!(!e.has_mark(&Mark::Bold));
     assert!(!e.marks().iter().any(|m| m.mark == Mark::Bold));
@@ -309,7 +304,8 @@ fn horizontal_rule_insertion_caret_stepping_deletion_and_undo() {
 
 #[test]
 fn html_round_trip_and_history_json_for_headings_and_rules() {
-    let html = "<h1>One</h1><h2>Two <em>em</em></h2><h3>Three</h3><h4>Four</h4><h5>Five</h5><h6>Six</h6><hr><p>Body</p><hr>";
+    let html =
+        "<h1>One</h1><h2>Two <em>em</em></h2><h3>Three</h3><h4>Four</h4><h5>Five</h5><h6>Six</h6><hr><p>Body</p><hr>";
     let e = TextEdit::from_html(html);
     assert_eq!(e.text, "One\nTwo em\nThree\nFour\nFive\nSix\n\nBody\n");
     assert_eq!(
@@ -380,5 +376,8 @@ fn rich_display_specs_styles_headings_with_size_bold_and_inline_marks_and_ime() 
     let (spans_ime, _, _, blocks_ime) = e.rich_display_specs(base, RichStyle::default());
     assert_eq!(blocks_ime, vec![Block::Heading(1), Block::Rule, Block::Paragraph]);
     let flat_ime = elaris_ui_text::flatten_spans(&spans_ime);
-    assert!(flat_ime.iter().any(|s| s.start <= 3 && s.end >= 6 && s.size == Block::Heading(1).heading_size(14.0) && s.weight == Some(650.0)));
+    assert!(flat_ime.iter().any(|s| s.start <= 3
+        && s.end >= 6
+        && s.size == Block::Heading(1).heading_size(14.0)
+        && s.weight == Some(650.0)));
 }

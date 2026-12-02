@@ -6,7 +6,12 @@ use super::{BlockMap, SpanMap, parse_doc_with};
 
 /// The header (and partial delimiter row) of a table still streaming in, from the source of the
 /// document's last paragraph: `| a | b |` alone, or followed by a delimiter row in progress.
-pub(super) fn pending_table(src: &str, base_offset: usize, autolink: bool, hard_breaks: bool) -> Option<(Table, BlockMap)> {
+pub(super) fn pending_table(
+    src: &str,
+    base_offset: usize,
+    autolink: bool,
+    hard_breaks: bool,
+) -> Option<(Table, BlockMap)> {
     let mut lines = src.trim_end().lines();
     let raw_head = lines.next()?;
     let lead_ws = raw_head.len() - raw_head.trim_start().len();

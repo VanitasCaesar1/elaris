@@ -97,11 +97,7 @@ pub fn non_complex_word_starts(words: &str, max_byte: usize) -> Vec<u8> {
             icu_segmenter::options::WordBreakInvariantOptions::default(),
         )
     };
-    wb_seg
-        .segment_str(words)
-        .filter(|&w| w > 0 && w < max_byte && w < 256)
-        .map(|w| w as u8)
-        .collect()
+    wb_seg.segment_str(words).filter(|&w| w > 0 && w < max_byte && w < 256).map(|w| w as u8).collect()
 }
 
 /// Word start character indices (indices into `lengths`, `< 256`) for `text`, where `lengths`

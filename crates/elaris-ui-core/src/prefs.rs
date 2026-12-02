@@ -23,13 +23,13 @@
 //! parse is kept under `rune.prefs.<app id>.bad` and the store starts empty. Where there is no
 //! storage (a worker, storage turned off) or no config directory can be found, the store is in
 //! memory and `is_persistent` says so.
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::{
     collections::BTreeMap,
     fmt, io,
     path::{Path, PathBuf},
 };
-#[cfg(not(target_arch = "wasm32"))]
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
@@ -110,7 +110,9 @@ impl Prefs {
     }
 
     /// Settings that live only as long as this value, for tests and headless runs.
-    pub fn memory() -> Prefs { Prefs { values: BTreeMap::new(), backend: Backend::Memory } }
+    pub fn memory() -> Prefs {
+        Prefs { values: BTreeMap::new(), backend: Backend::Memory }
+    }
 
     /// The file this store saves to, if it has one.
     pub fn path(&self) -> Option<&Path> {
@@ -121,7 +123,9 @@ impl Prefs {
     }
 
     /// Whether changes reach a file, or on the web the page's storage.
-    pub fn is_persistent(&self) -> bool { !matches!(self.backend, Backend::Memory) }
+    pub fn is_persistent(&self) -> bool {
+        !matches!(self.backend, Backend::Memory)
+    }
 
     /// The value under `key`, or `None` if it is unset or isn't a `T` (a setting written by
     /// another version of the app).
@@ -138,12 +142,16 @@ impl Prefs {
 
     /// Unsets `key` and saves.
     pub fn remove(&mut self, key: &str) -> Result<(), PrefsError> {
-        if self.values.remove(key).is_none() { return Ok(()); }
+        if self.values.remove(key).is_none() {
+            return Ok(());
+        }
         self.save()
     }
 
     /// Whether `key` has a value of any type.
-    pub fn contains(&self, key: &str) -> bool { self.values.contains_key(key) }
+    pub fn contains(&self, key: &str) -> bool {
+        self.values.contains_key(key)
+    }
 
     fn save(&self) -> Result<(), PrefsError> {
         let path = match &self.backend {
@@ -169,10 +177,14 @@ fn load(path: &Path) -> BTreeMap<String, Value> {
         Ok(bytes) => bytes,
         Err(_) => return BTreeMap::new(),
     };
-    if let Ok(values) = serde_json::from_slice(&bytes) { return values; }
+    if let Ok(values) = serde_json::from_slice(&bytes) {
+        return values;
+    }
     let mut bad = path.as_os_str().to_owned();
     bad.push(".bad");
-    if std::fs::rename(path, &bad).is_err() { std::fs::write(&bad, &bytes).ok(); }
+    if std::fs::rename(path, &bad).is_err() {
+        std::fs::write(&bad, &bytes).ok();
+    }
     BTreeMap::new()
 }
 
@@ -193,7 +205,9 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
         drop(file);
         rename_replace(&tmp, path)
     })();
-    if result.is_err() { std::fs::remove_file(&tmp).ok(); }
+    if result.is_err() {
+        std::fs::remove_file(&tmp).ok();
+    }
     result
 }
 
@@ -230,9 +244,18 @@ fn rename_replace(tmp: &Path, path: &Path) -> io::Result<()> {
 }
 
 pub(crate) fn sanitize(app_id: &str) -> String {
-    let id: String = app_id.trim().chars()
-        .map(|c| if c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') { '_' } else { c })
-        .collect();
+    let id: String =
+        app_id
+            .trim()
+            .chars()
+            .map(|c| {
+                if c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+                    '_'
+                } else {
+                    c
+                }
+            })
+            .collect();
     let trimmed = id.trim_end_matches(|c: char| c.is_whitespace() || c == '.');
     if trimmed.is_empty() { "app".into() } else { trimmed.to_owned() }
 }
@@ -240,7 +263,9 @@ pub(crate) fn sanitize(app_id: &str) -> String {
 /// The directory app folders live in, from an environment lookup.
 fn config_dir(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
     let set = |k: &str| var(k).filter(|v| !v.is_empty()).map(PathBuf::from);
-    if let Some(dir) = set("RUNE_PREFS_DIR") { return Some(dir); }
+    if let Some(dir) = set("RUNE_PREFS_DIR") {
+        return Some(dir);
+    }
     crate::dirs::config_base(&var)
 }
 

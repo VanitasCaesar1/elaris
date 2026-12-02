@@ -1,8 +1,8 @@
 //! Baseline "must not change" and optimization tests for `MetalPass` and `MetalComputePass`.
 
-use super::{INLINE_U32, SmallU32, VERTEX_BIND_CALLS};
 use super::super::bench::{clear, gpu};
 use super::super::*;
+use super::{INLINE_U32, SmallU32, VERTEX_BIND_CALLS};
 
 const VERTEX_SHADER: &str = r#"
 struct VOut { @builtin(position) pos: vec4<f32>, @location(0) color: vec4<f32> };
@@ -18,12 +18,7 @@ struct VOut { @builtin(position) pos: vec4<f32>, @location(0) color: vec4<f32> }
 "#;
 
 fn make_buffer(device: &wgpu::Device, size: u64, usage: wgpu::BufferUsages) -> wgpu::Buffer {
-    device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size,
-        usage,
-        mapped_at_creation: false,
-    })
+    device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage, mapped_at_creation: false })
 }
 
 fn read_buffer(device: &wgpu::Device, buffer: &wgpu::Buffer) -> Vec<u8> {
@@ -63,22 +58,33 @@ fn a_pipeline_an_error_scope_caught_draws_nothing() {
         source: wgpu::ShaderSource::Wgsl(FLAT_VERTEX.into()),
     });
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: None, bind_group_layouts: &[], immediate_size: 0,
+        label: None,
+        bind_group_layouts: &[],
+        immediate_size: 0,
     });
-    let pipeline = |label: &str, module: &wgpu::ShaderModule| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some(label),
-        layout: Some(&layout),
-        vertex: wgpu::VertexState { module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
-        fragment: Some(wgpu::FragmentState {
-            module, entry_point: Some("fs"), compilation_options: Default::default(),
-            targets: &[Some(wgpu::TextureFormat::Rgba8Unorm.into())],
-        }),
-        primitive: Default::default(),
-        depth_stencil: None,
-        multisample: Default::default(),
-        multiview_mask: None,
-        cache: None,
-    });
+    let pipeline = |label: &str, module: &wgpu::ShaderModule| {
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(label),
+            layout: Some(&layout),
+            vertex: wgpu::VertexState {
+                module,
+                entry_point: Some("vs"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module,
+                entry_point: Some("fs"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::TextureFormat::Rgba8Unorm.into())],
+            }),
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        })
+    };
     let valid = pipeline("valid", &module);
     // An explicit layout, so this covers the stale pipeline alone: the broken module's failure is
     // compile's, not layout derivation's.
@@ -86,7 +92,9 @@ fn a_pipeline_an_error_scope_caught_draws_nothing() {
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("broken module"),
-            source: wgpu::ShaderSource::Wgsl("@vertex fn vs() -> @builtin(position) vec4<f32> { return missing_symbol; }".into()),
+            source: wgpu::ShaderSource::Wgsl(
+                "@vertex fn vs() -> @builtin(position) vec4<f32> { return missing_symbol; }".into(),
+            ),
         });
         drop(pollster::block_on(scope.pop()));
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
@@ -131,10 +139,14 @@ fn a_pipeline_an_error_scope_caught_draws_nothing() {
         pass.set_scissor_rect(W / 2, 0, W / 2, H);
         pass.draw(0..3, 0..1);
     }
-    encoder.copy_texture_to_buffer(target.as_image_copy(), wgpu::TexelCopyBufferInfo {
-        buffer: &out,
-        layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(256), rows_per_image: Some(H) },
-    }, target.size());
+    encoder.copy_texture_to_buffer(
+        target.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &out,
+            layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(256), rows_per_image: Some(H) },
+        },
+        target.size(),
+    );
     queue.submit([encoder.finish()]);
     let px = read_buffer(&device, &out);
     let sample = |x: u32, y: u32| -> [u8; 4] {
@@ -159,34 +171,47 @@ fn unbinding_a_depth_stencil_pipeline_resets_with_default_state() {
         source: wgpu::ShaderSource::Wgsl(FLAT_VERTEX.into()),
     });
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: None, bind_group_layouts: &[], immediate_size: 0,
+        label: None,
+        bind_group_layouts: &[],
+        immediate_size: 0,
     });
-    let make_pipeline = |label: &str, module: &wgpu::ShaderModule| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some(label),
-        layout: Some(&layout),
-        vertex: wgpu::VertexState { module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
-        fragment: Some(wgpu::FragmentState {
-            module, entry_point: Some("fs"), compilation_options: Default::default(),
-            targets: &[Some(wgpu::TextureFormat::Rgba8Unorm.into())],
-        }),
-        primitive: Default::default(),
-        depth_stencil: Some(wgpu::DepthStencilState {
-            format: wgpu::TextureFormat::Depth32Float,
-            depth_write_enabled: Some(true),
-            depth_compare: Some(wgpu::CompareFunction::LessEqual),
-            stencil: Default::default(),
-            bias: Default::default(),
-        }),
-        multisample: Default::default(),
-        multiview_mask: None,
-        cache: None,
-    });
+    let make_pipeline = |label: &str, module: &wgpu::ShaderModule| {
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(label),
+            layout: Some(&layout),
+            vertex: wgpu::VertexState {
+                module,
+                entry_point: Some("vs"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module,
+                entry_point: Some("fs"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::TextureFormat::Rgba8Unorm.into())],
+            }),
+            primitive: Default::default(),
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth32Float,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::LessEqual),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        })
+    };
     let valid = make_pipeline("valid_depth", &module);
     let broken = {
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let bad = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("broken_depth_module"),
-            source: wgpu::ShaderSource::Wgsl("@vertex fn vs() -> @builtin(position) vec4<f32> { return missing_symbol; }".into()),
+            source: wgpu::ShaderSource::Wgsl(
+                "@vertex fn vs() -> @builtin(position) vec4<f32> { return missing_symbol; }".into(),
+            ),
         });
         drop(pollster::block_on(scope.pop()));
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
@@ -248,10 +273,14 @@ fn unbinding_a_depth_stencil_pipeline_resets_with_default_state() {
         pass.set_scissor_rect(8, 0, 4, H);
         pass.draw(0..3, 0..1);
     }
-    encoder.copy_texture_to_buffer(color.as_image_copy(), wgpu::TexelCopyBufferInfo {
-        buffer: &out,
-        layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(256), rows_per_image: Some(H) },
-    }, color.size());
+    encoder.copy_texture_to_buffer(
+        color.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &out,
+            layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(256), rows_per_image: Some(H) },
+        },
+        color.size(),
+    );
     queue.submit([encoder.finish()]);
     let px = read_buffer(&device, &out);
     let sample = |x: u32, y: u32| -> [u8; 4] {
@@ -331,10 +360,7 @@ fn vertex_buffer_switch_offset_rebind_and_mid_pass_swap_render_correctly() {
             compilation_options: Default::default(),
             targets: &[Some(wgpu::TextureFormat::Rgba8Unorm.into())],
         }),
-        primitive: wgpu::PrimitiveState {
-            topology: wgpu::PrimitiveTopology::TriangleStrip,
-            ..Default::default()
-        },
+        primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleStrip, ..Default::default() },
         depth_stencil: None,
         multisample: Default::default(),
         multiview_mask: None,
@@ -350,10 +376,7 @@ fn vertex_buffer_switch_offset_rebind_and_mid_pass_swap_render_correctly() {
     let buf_a = make_buffer(&device, 64, B::VERTEX | B::COPY_DST);
     let buf_b = make_buffer(&device, 32, B::VERTEX | B::COPY_DST);
     let unrelated = make_buffer(&device, 32, B::VERTEX | B::COPY_DST);
-    let a_init: [[f32; 8]; 2] = [
-        [0.0, 0.0, 0.2, 1.0, 1.0, 0.0, 0.0, 1.0],
-        [0.2, 0.0, 0.2, 1.0, 0.0, 1.0, 0.0, 1.0],
-    ];
+    let a_init: [[f32; 8]; 2] = [[0.0, 0.0, 0.2, 1.0, 1.0, 0.0, 0.0, 1.0], [0.2, 0.0, 0.2, 1.0, 0.0, 1.0, 0.0, 1.0]];
     let b_init: [f32; 8] = [0.4, 0.0, 0.2, 1.0, 0.0, 0.0, 1.0, 1.0];
     assert!(write_in_place(&buf_a, 0, bytemuck::cast_slice(&a_init)));
     assert!(write_in_place(&buf_b, 0, bytemuck::cast_slice(&b_init)));

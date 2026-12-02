@@ -6,7 +6,12 @@ use taffy::geometry::Size;
 use taffy::style::{AvailableSpace, Display, FlexDirection, RepetitionCount, Style};
 use taffy::tree::LayoutOutput;
 
-fn layout_compact(store: &mut LayoutStore, grid_style: CompactStyle, count: usize, width: f32) -> (SlotId, Vec<SlotId>) {
+fn layout_compact(
+    store: &mut LayoutStore,
+    grid_style: CompactStyle,
+    count: usize,
+    width: f32,
+) -> (SlotId, Vec<SlotId>) {
     store.begin_commit();
     let mark = store.begin_children();
     let mut kids = Vec::with_capacity(count);
@@ -30,7 +35,12 @@ fn layout_compact(store: &mut LayoutStore, grid_style: CompactStyle, count: usiz
     (root, kids)
 }
 
-fn layout_baseline(store: &mut BaselineLayoutStore, grid_style: CompactStyle, count: usize, width: f32) -> (SlotId, Vec<SlotId>) {
+fn layout_baseline(
+    store: &mut BaselineLayoutStore,
+    grid_style: CompactStyle,
+    count: usize,
+    width: f32,
+) -> (SlotId, Vec<SlotId>) {
     store.begin_commit();
     let mark = store.begin_children();
     let mut kids = Vec::with_capacity(count);
@@ -49,7 +59,9 @@ fn layout_baseline(store: &mut BaselineLayoutStore, grid_style: CompactStyle, co
     store.compute_layout(
         root,
         Size { width: AvailableSpace::Definite(width), height: AvailableSpace::Definite(400.0) },
-        |inputs, _, style| LayoutOutput::from_outer_size(crate::compute_leaf_layout(inputs, style, |_, _| Size::ZERO).size),
+        |inputs, _, style| {
+            LayoutOutput::from_outer_size(crate::compute_leaf_layout(inputs, style, |_, _| Size::ZERO).size)
+        },
     );
     (root, kids)
 }

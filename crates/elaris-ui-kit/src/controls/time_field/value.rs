@@ -135,9 +135,8 @@ impl DateOrder {
         }
         let mut parts = trimmed.split(['-', '_']).filter(|p| !p.is_empty());
         let lang = parts.next().unwrap_or("").to_ascii_lowercase();
-        let region = parts
-            .find(|p| p.len() == 2 && p.bytes().all(|b| b.is_ascii_alphabetic()))
-            .map(|p| p.to_ascii_uppercase());
+        let region =
+            parts.find(|p| p.len() == 2 && p.bytes().all(|b| b.is_ascii_alphabetic())).map(|p| p.to_ascii_uppercase());
 
         if let Some(reg) = region.as_deref() {
             return match reg {
@@ -150,10 +149,8 @@ impl DateOrder {
         match lang.as_str() {
             "en" => DateOrder::Mdy,
             "ja" | "zh" | "ko" | "hu" | "lt" | "eu" | "mn" | "sv" | "iso" => DateOrder::Ymd,
-            "fr" | "de" | "es" | "it" | "pt" | "nl" | "pl" | "ru" | "uk" | "da" | "nb" | "no"
-            | "fi" | "tr" | "cs" | "sk" | "ro" | "el" | "he" | "ar" | "id" | "vi" | "th" => {
-                DateOrder::Dmy
-            }
+            "fr" | "de" | "es" | "it" | "pt" | "nl" | "pl" | "ru" | "uk" | "da" | "nb" | "no" | "fi" | "tr" | "cs"
+            | "sk" | "ro" | "el" | "he" | "ar" | "id" | "vi" | "th" => DateOrder::Dmy,
             _ => DateOrder::Ymd,
         }
     }
@@ -188,11 +185,7 @@ impl TimeValue {
     /// Creates a validated `TimeValue`, returning `None` if `hour > 23`, `minute > 59`, or
     /// `second > 59`.
     pub const fn new(hour: u8, minute: u8, second: u8) -> Option<TimeValue> {
-        if hour < 24 && minute < 60 && second < 60 {
-            Some(TimeValue { hour, minute, second })
-        } else {
-            None
-        }
+        if hour < 24 && minute < 60 && second < 60 { Some(TimeValue { hour, minute, second }) } else { None }
     }
 
     /// Creates a validated `TimeValue` at minute precision (`second = 0`).
@@ -214,11 +207,7 @@ impl TimeValue {
     /// Creates a `TimeValue` from seconds since midnight, wrapping modulo 24 hours.
     pub const fn from_seconds_wrapped(total_seconds: i64) -> TimeValue {
         let wrapped = total_seconds.rem_euclid(SECONDS_PER_DAY as i64) as u32;
-        TimeValue {
-            hour: (wrapped / 3600) as u8,
-            minute: ((wrapped % 3600) / 60) as u8,
-            second: (wrapped % 60) as u8,
-        }
+        TimeValue { hour: (wrapped / 3600) as u8, minute: ((wrapped % 3600) / 60) as u8, second: (wrapped % 60) as u8 }
     }
 
     /// Hour on the 24-hour clock (`0..=23`).
@@ -525,13 +514,7 @@ impl DateValue {
 
     /// Human-readable full date label for assistive technology (e.g. `"Wednesday, April 15, 2026"`).
     pub fn full_label(self) -> String {
-        format!(
-            "{}, {} {}, {:04}",
-            self.weekday().full_name(),
-            Self::month_name(self.month),
-            self.day,
-            self.year,
-        )
+        format!("{}, {} {}, {:04}", self.weekday().full_name(), Self::month_name(self.month), self.day, self.year,)
     }
 
     /// Adds signed `days` to this civil date, returning `None` if the result falls outside

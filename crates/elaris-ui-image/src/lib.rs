@@ -95,7 +95,9 @@ pub type ImageId = [u8; 32];
 pub struct ImageError(pub String);
 
 impl std::fmt::Display for ImageError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.write_str(&self.0) }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
 }
 impl std::error::Error for ImageError {}
 
@@ -130,7 +132,9 @@ impl DecodeFailure {
     }
 }
 impl From<ImageError> for DecodeFailure {
-    fn from(error: ImageError) -> Self { Self { error, not_found: false } }
+    fn from(error: ImageError) -> Self {
+        Self { error, not_found: false }
+    }
 }
 
 struct State {

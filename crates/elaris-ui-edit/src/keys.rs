@@ -30,8 +30,12 @@ impl KeyPlatform {
     /// The platform this build runs on.
     #[cfg(not(target_arch = "wasm32"))]
     pub const fn current() -> Self {
-        if cfg!(any(target_os = "macos", target_os = "ios")) { return Self::Mac; }
-        if cfg!(target_os = "windows") { return Self::Windows; }
+        if cfg!(any(target_os = "macos", target_os = "ios")) {
+            return Self::Mac;
+        }
+        if cfg!(target_os = "windows") {
+            return Self::Windows;
+        }
         Self::Linux
     }
 
@@ -72,7 +76,9 @@ impl KeyPlatform {
         }
     }
 
-    fn mac(self) -> bool { matches!(self, Self::Mac) }
+    fn mac(self) -> bool {
+        matches!(self, Self::Mac)
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -88,9 +94,7 @@ fn browser_platform_strings() -> (Option<String>, Option<String>) {
         .filter(|v| v.is_object())
         .and_then(|v| js_sys::Reflect::get(&v, &"platform".into()).ok())
         .and_then(|p| p.as_string());
-    let platform = js_sys::Reflect::get(&navigator, &"platform".into())
-        .ok()
-        .and_then(|p| p.as_string());
+    let platform = js_sys::Reflect::get(&navigator, &"platform".into()).ok().and_then(|p| p.as_string());
     (uad, platform)
 }
 
@@ -113,7 +117,9 @@ pub struct Mods {
 
 impl Mods {
     /// Whether the platform's primary shortcut modifier is held: `cmd`.
-    pub fn primary(self) -> bool { self.cmd }
+    pub fn primary(self) -> bool {
+        self.cmd
+    }
 }
 
 /// Extended modifier and lock key state queried through `Tx::key_modifier_state`.
@@ -140,58 +146,84 @@ impl KeyModifierState {
 
     /// Whether Caps Lock is currently active (toggled on).
     #[inline]
-    pub const fn caps_lock(self) -> bool { self.bits & Self::CAPS_LOCK != 0 }
+    pub const fn caps_lock(self) -> bool {
+        self.bits & Self::CAPS_LOCK != 0
+    }
 
     /// Whether Num Lock is currently active (toggled on).
     #[inline]
-    pub const fn num_lock(self) -> bool { self.bits & Self::NUM_LOCK != 0 }
+    pub const fn num_lock(self) -> bool {
+        self.bits & Self::NUM_LOCK != 0
+    }
 
     /// Whether Scroll Lock is currently active (toggled on).
     #[inline]
-    pub const fn scroll_lock(self) -> bool { self.bits & Self::SCROLL_LOCK != 0 }
+    pub const fn scroll_lock(self) -> bool {
+        self.bits & Self::SCROLL_LOCK != 0
+    }
 
     /// Whether AltGr (`ISO_Level3_Shift` / W3C `"AltGraph"`) is currently active.
     #[inline]
-    pub const fn alt_graph(self) -> bool { self.bits & Self::ALT_GRAPH != 0 }
+    pub const fn alt_graph(self) -> bool {
+        self.bits & Self::ALT_GRAPH != 0
+    }
 
     /// Whether the Hyper modifier is currently active (e.g., Linux XKB virtual `Hyper` on
     /// `Mod3` or `Mod4`, distinct from `Super` / [`Mods::logo`], or browser DOM `"Hyper"`).
     #[inline]
-    pub const fn hyper(self) -> bool { self.bits & Self::HYPER != 0 }
+    pub const fn hyper(self) -> bool {
+        self.bits & Self::HYPER != 0
+    }
 
     /// Whether Linux XKB's virtual `Meta` modifier is currently active on a modifier bit
     /// distinct from `Alt` and `Super` (e.g., `altwin:meta_win` mapping `Meta` to `Mod4`).
     /// Always `false` when XKB aliases `Meta` onto `Alt`'s `Mod1` bit or on non-XKB hosts.
     #[inline]
-    pub const fn xkb_meta(self) -> bool { self.bits & Self::XKB_META != 0 }
+    pub const fn xkb_meta(self) -> bool {
+        self.bits & Self::XKB_META != 0
+    }
 
     /// Returns a copy with [`Self::caps_lock`] set to `active`.
     #[inline]
-    pub const fn with_caps_lock(self, active: bool) -> Self { self.set_bit(Self::CAPS_LOCK, active) }
+    pub const fn with_caps_lock(self, active: bool) -> Self {
+        self.set_bit(Self::CAPS_LOCK, active)
+    }
 
     /// Returns a copy with [`Self::num_lock`] set to `active`.
     #[inline]
-    pub const fn with_num_lock(self, active: bool) -> Self { self.set_bit(Self::NUM_LOCK, active) }
+    pub const fn with_num_lock(self, active: bool) -> Self {
+        self.set_bit(Self::NUM_LOCK, active)
+    }
 
     /// Returns a copy with [`Self::scroll_lock`] set to `active`.
     #[inline]
-    pub const fn with_scroll_lock(self, active: bool) -> Self { self.set_bit(Self::SCROLL_LOCK, active) }
+    pub const fn with_scroll_lock(self, active: bool) -> Self {
+        self.set_bit(Self::SCROLL_LOCK, active)
+    }
 
     /// Returns a copy with [`Self::alt_graph`] set to `active`.
     #[inline]
-    pub const fn with_alt_graph(self, active: bool) -> Self { self.set_bit(Self::ALT_GRAPH, active) }
+    pub const fn with_alt_graph(self, active: bool) -> Self {
+        self.set_bit(Self::ALT_GRAPH, active)
+    }
 
     /// Returns a copy with [`Self::hyper`] set to `active`.
     #[inline]
-    pub const fn with_hyper(self, active: bool) -> Self { self.set_bit(Self::HYPER, active) }
+    pub const fn with_hyper(self, active: bool) -> Self {
+        self.set_bit(Self::HYPER, active)
+    }
 
     /// Returns a copy with [`Self::xkb_meta`] set to `active`.
     #[inline]
-    pub const fn with_xkb_meta(self, active: bool) -> Self { self.set_bit(Self::XKB_META, active) }
+    pub const fn with_xkb_meta(self, active: bool) -> Self {
+        self.set_bit(Self::XKB_META, active)
+    }
 
     /// Whether no extended modifier or lock flags are set.
     #[inline]
-    pub const fn is_empty(self) -> bool { self.bits == 0 }
+    pub const fn is_empty(self) -> bool {
+        self.bits == 0
+    }
 }
 
 impl std::fmt::Debug for KeyModifierState {
@@ -230,7 +262,9 @@ pub fn held(m: Mods, platform: KeyPlatform) -> u8 {
     };
     let (ctrl_bit, logo_bit) = if platform.mac() { (CTRL, PRIMARY) } else { (PRIMARY, SUPER) };
     [(bare, PRIMARY), (ctrl, ctrl_bit), (logo, logo_bit), (m.alt, ALT), (m.shift, SHIFT)]
-        .into_iter().filter(|(on, _)| *on).fold(0, |bits, (_, bit)| bits | bit)
+        .into_iter()
+        .filter(|(on, _)| *on)
+        .fold(0, |bits, (_, bit)| bits | bit)
 }
 
 /// Whether `m` holds `platform`'s primary modifier and no other but Shift, or none at all (a
@@ -309,7 +343,10 @@ pub enum Key {
     /// `Tx::key_inferred` is true when Rune inferred a release from a modifier-state change or
     /// focus loss rather than from a physical key-up. Text fields, selection, focus traversal
     /// and shortcuts ignore it.
-    Modifier { modifier: Modifier, pressed: bool },
+    Modifier {
+        modifier: Modifier,
+        pressed: bool,
+    },
     /// A hardware media transport key (`PlayPause`, `Next`, `Previous`, ...), sent only where
     /// the app opts in with `App::media_keys` (or `WindowSpec::media_keys`,
     /// `ConfiguredOverlay::media_keys`, `Runtime::set_media_keys`). Off by default so apps
@@ -440,8 +477,7 @@ impl KeyEvent {
 
     pub(crate) fn is_command_chord_on(&self, platform: KeyPlatform) -> bool {
         let m = self.mods;
-        matches!(self.key, Key::Text(_))
-            && if platform.mac() { m.cmd || m.ctrl } else { (m.cmd || m.ctrl) ^ m.alt }
+        matches!(self.key, Key::Text(_)) && if platform.mac() { m.cmd || m.ctrl } else { (m.cmd || m.ctrl) ^ m.alt }
     }
 
     /// The standard edit command this is (paste, copy, cut, select all, undo, redo, format):
@@ -467,7 +503,12 @@ impl KeyEvent {
     #[doc(hidden)]
     pub fn is_window_menu_chord(&self) -> bool {
         let m = self.mods;
-        !cfg!(target_os = "macos") && matches!(&self.key, Key::Text(t) if t == " ") && m.alt && !m.ctrl && !m.cmd && !m.logo
+        !cfg!(target_os = "macos")
+            && matches!(&self.key, Key::Text(t) if t == " ")
+            && m.alt
+            && !m.ctrl
+            && !m.cmd
+            && !m.logo
     }
 
     /// A macOS Control-letter text binding (Ctrl-A, Ctrl-E, Ctrl-K, …), as in every AppKit field.
@@ -489,7 +530,9 @@ impl From<Key> for KeyEvent {
 
 impl Drop for KeyEvent {
     fn drop(&mut self) {
-        if let Key::Text(text) = &mut self.key { text.zeroize(); }
+        if let Key::Text(text) = &mut self.key {
+            text.zeroize();
+        }
     }
 }
 

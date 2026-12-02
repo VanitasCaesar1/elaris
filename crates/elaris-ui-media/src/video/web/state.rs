@@ -64,10 +64,7 @@ pub(super) fn validate_source(
             let has_windows_drive = trimmed.as_bytes().get(1) == Some(&b':')
                 && trimmed.as_bytes().first().is_some_and(u8::is_ascii_alphabetic);
             if has_windows_drive || trimmed.contains('\\') {
-                return Err(
-                    "local filesystem paths aren't supported on web; pass an http(s) or relative URL"
-                        .into(),
-                );
+                return Err("local filesystem paths aren't supported on web; pass an http(s) or relative URL".into());
             }
             Ok(trimmed.to_owned())
         }
@@ -85,11 +82,7 @@ pub(super) fn map_media_error(code: u16, message: &str) -> String {
         _ => "media playback failed",
     };
     let detail = message.trim();
-    if detail.is_empty() {
-        base.into()
-    } else {
-        format!("{base}: {detail}")
-    }
+    if detail.is_empty() { base.into() } else { format!("{base}: {detail}") }
 }
 
 /// Parses `HTMLMediaElement` metadata into Rune's [`Meta`], returning `None` until required
@@ -197,14 +190,10 @@ impl FrameUploadTracker {
         let current = sanitize_time(sample.current_time);
         let rvfc_new = sample.rvfc_token > self.last_rvfc_token;
         let event_new = sample.event_token > self.last_event_token;
-        let time_moved = !self.rvfc_supported
-            && self.last_uploaded_time.is_none_or(|prev| (current - prev).abs() > 1e-6);
+        let time_moved =
+            !self.rvfc_supported && self.last_uploaded_time.is_none_or(|prev| (current - prev).abs() > 1e-6);
         if !self.uploaded_once || rvfc_new || event_new || time_moved {
-            let pts = if rvfc_new {
-                sample.rvfc_media_time.map(sanitize_time).unwrap_or(current)
-            } else {
-                current
-            };
+            let pts = if rvfc_new { sample.rvfc_media_time.map(sanitize_time).unwrap_or(current) } else { current };
             Some(pts)
         } else {
             None
@@ -256,7 +245,11 @@ pub(super) trait WebMediaHost {
 fn carry_effects(c: &mut Control, host: &mut impl WebMediaHost, effects: elaris_ui_core::machine::Effects<Effect>) {
     for effect in effects {
         match effect {
-            Effect::Placeholder | Effect::AskPoster(..) | Effect::ShowPoster | Effect::Orient | Effect::SetOutputDevice => {}
+            Effect::Placeholder
+            | Effect::AskPoster(..)
+            | Effect::ShowPoster
+            | Effect::Orient
+            | Effect::SetOutputDevice => {}
             Effect::MakePlayer => {}
             Effect::DropPlayer => host.drop_element(),
             Effect::ReadFacts => {
@@ -320,7 +313,10 @@ pub(super) fn run_web_turn(
     if !c.stage.has_player() || c.failed() {
         return false;
     }
-    if c.stage.ready() && let Some(meta) = host.meta(c.kind) && c.meta != Some(meta) {
+    if c.stage.ready()
+        && let Some(meta) = host.meta(c.kind)
+        && c.meta != Some(meta)
+    {
         c.open(Ok(meta));
     }
     if !c.playing() {

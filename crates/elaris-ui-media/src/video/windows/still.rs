@@ -29,9 +29,16 @@ pub(super) fn open(source: &MediaSource, kind: Kind) -> Result<(Option<Still>, M
     unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok().ok();
     let lib = mf::library()?;
     let opened = mf::open(lib, lib.resolve(&target)?, kind, Decode::Cpu, false)?;
-    let meta = Meta { duration: opened.duration, size: opened.picture.map(|p| p.natural), frame: opened.picture.and_then(|p| p.frame_duration), sound: opened.has_sound };
+    let meta = Meta {
+        duration: opened.duration,
+        size: opened.picture.map(|p| p.natural),
+        frame: opened.picture.and_then(|p| p.frame_duration),
+        sound: opened.has_sound,
+    };
     let still = match (opened.video, opened.picture) {
-        (Some(video), Some(picture)) => Some(Still { reader: opened.reader, video, picture, current: None, next: None }),
+        (Some(video), Some(picture)) => {
+            Some(Still { reader: opened.reader, video, picture, current: None, next: None })
+        }
         _ => None,
     };
     Ok((still, meta))
@@ -48,7 +55,11 @@ impl Still {
         }
         if let Some((t, _)) = &self.next {
             if !shows(*t) {
-                return self.current.as_ref().map(|(t, f)| (copy(f), *t)).ok_or_else(|| "no picture at that time".into());
+                return self
+                    .current
+                    .as_ref()
+                    .map(|(t, f)| (copy(f), *t))
+                    .ok_or_else(|| "no picture at that time".into());
             }
             self.current = self.next.take();
         }
@@ -91,7 +102,6 @@ impl Still {
 fn copy(f: &ByteFrame) -> ByteFrame {
     ByteFrame { width: f.width, height: f.height, format: f.format, color: f.color, planes: f.planes.clone() }
 }
-
 
 /// Balances `CoInitializeEx` on a thumbnail worker thread after COM objects drop.
 #[allow(unsafe_code)]
@@ -157,8 +167,8 @@ impl ThumbnailDecoder {
         let (uw, uh, rgba) = nv12::byte_frame_to_rgba(&frame, self.still.picture.orient)?;
         let (nw, nh) = self.still.picture.natural;
         let (tw, th) = elaris_ui_image::scaled_dimensions(nw.max(1), nh.max(1), max_size);
-        let (width, height, rgba) = elaris_ui_image::downsample_rgba(uw, uh, rgba, tw, th)
-            .map_err(|e| e.to_string())?;
+        let (width, height, rgba) =
+            elaris_ui_image::downsample_rgba(uw, uh, rgba, tw, th).map_err(|e| e.to_string())?;
         Ok(DecodedFrame { width, height, rgba, actual_time: pts.max(0.0) })
     }
 

@@ -76,11 +76,15 @@ impl Math {
                     found.opaque.push(r.clone());
                     true
                 }
-                Event::Start(Tag::Emphasis | Tag::Strong | Tag::Strikethrough | Tag::Link { .. } | Tag::Image { .. }) => {
+                Event::Start(
+                    Tag::Emphasis | Tag::Strong | Tag::Strikethrough | Tag::Link { .. } | Tag::Image { .. },
+                ) => {
                     found.elements.push(r.clone());
                     true
                 }
-                Event::End(TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough | TagEnd::Link | TagEnd::Image) => true,
+                Event::End(
+                    TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough | TagEnd::Link | TagEnd::Image,
+                ) => true,
                 Event::Text(_) | Event::SoftBreak | Event::HardBreak | Event::FootnoteReference(_) => true,
                 Event::Start(Tag::Paragraph) => {
                     found.para = Some(Vec::new());
@@ -237,16 +241,8 @@ struct Prefix {
 }
 
 enum ScanBlock {
-    Closed {
-        opener: Range<usize>,
-        blanks: Vec<Range<usize>>,
-        body: Vec<Range<usize>>,
-        end: usize,
-    },
-    Unclosed {
-        stop: usize,
-        at_eof: bool,
-    },
+    Closed { opener: Range<usize>, blanks: Vec<Range<usize>>, body: Vec<Range<usize>>, end: usize },
+    Unclosed { stop: usize, at_eof: bool },
     Empty,
 }
 
@@ -334,7 +330,9 @@ fn mask_display_blocks<'a>(src: &'a str, opts: Options) -> (Cow<'a, str>, Vec<Di
             let content_start = match cur_pos.take() {
                 Some(p) => p,
                 None => {
-                    let Some(after_q) = strip_quotes(src, cur_line_start, line_end, prefix.quote_depth, prefix.pre_quote_indent) else {
+                    let Some(after_q) =
+                        strip_quotes(src, cur_line_start, line_end, prefix.quote_depth, prefix.pre_quote_indent)
+                    else {
                         break;
                     };
                     let body_start = strip_indent(src, after_q, line_end, prefix.post_quote_indent);
@@ -405,11 +403,7 @@ fn line_prefix(src: &str, line_start: usize, pos: usize, quote_depth: usize, in_
         let post = if in_item { col_width(slice) } else { 0 };
         return Prefix { quote_depth: 0, pre_quote_indent: 0, post_quote_indent: post };
     }
-    let pre = if in_item {
-        slice.find('>').map_or(0, |i| col_width(&slice[..i]))
-    } else {
-        0
-    };
+    let pre = if in_item { slice.find('>').map_or(0, |i| col_width(&slice[..i])) } else { 0 };
     let post = if in_item {
         slice.rfind('>').map_or(0, |i| {
             let after = &slice[i + 1..];
@@ -720,7 +714,9 @@ fn paren_at(s: &[u8], i: usize, end: usize) -> Result<Option<usize>, usize> {
     while j < end {
         match s[j] {
             b'\n' => return Err(j),
-            b'\\' if s.get(j + 1) == Some(&b')') => return Ok(s[i + 2..j].iter().any(|c| !c.is_ascii_whitespace()).then_some(j + 2)),
+            b'\\' if s.get(j + 1) == Some(&b')') => {
+                return Ok(s[i + 2..j].iter().any(|c| !c.is_ascii_whitespace()).then_some(j + 2));
+            }
             b'\\' => j += 2,
             _ => j += 1,
         }

@@ -244,10 +244,7 @@ fn stationary_edges_never_move_and_width_leads() {
 fn max_path_deviation(points: &[(f32, f32)], start: (f32, f32), end: (f32, f32)) -> f32 {
     let (dx, dy) = (end.0 - start.0, end.1 - start.1);
     let len = (dx * dx + dy * dy).sqrt();
-    points
-        .iter()
-        .map(|&(x, y)| ((x - start.0) * dy - (y - start.1) * dx).abs() / len)
-        .fold(0.0, f32::max)
+    points.iter().map(|&(x, y)| ((x - start.0) * dy - (y - start.1) * dx).abs() / len).fold(0.0, f32::max)
 }
 
 #[test]
@@ -315,7 +312,11 @@ fn reduced_motion_swaps_travel_for_a_short_fade() {
     let id = NodeId(30);
     s.insert(NodeId(31), spec(0.0, 0.0, 10.0, 10.0), Mount::Initial);
     s.frame_at(0.0);
-    s.insert(id, spec(0.0, 0.0, 100.0, 40.0).transition(Transition::blur_replace().combined(Transition::push(Edge::Top))), Mount::Animated);
+    s.insert(
+        id,
+        spec(0.0, 0.0, 100.0, 40.0).transition(Transition::blur_replace().combined(Transition::push(Edge::Top))),
+        Mount::Animated,
+    );
     let first = find(s.frame_at(0.0).changed, id).unwrap();
     assert_eq!((first.blur, first.transform.scale.x, first.rect.y), (0.0, 1.0, 0.0), "no blur, scale or travel");
     assert!(first.opacity < 1e-3);
@@ -356,7 +357,9 @@ fn a_child_mounted_after_its_parent_visibly_arrives_enters_on_its_own() {
     loop {
         t += 1.0 / HZ;
         let out = s.frame_at(t);
-        if find(out.changed, p).is_some_and(|pp| pp.opacity >= 1.0 - 1.0 / 255.0) { break; }
+        if find(out.changed, p).is_some_and(|pp| pp.opacity >= 1.0 - 1.0 / 255.0) {
+            break;
+        }
         assert!(t < 2.0, "the parent arrives");
     }
     assert_eq!(s.phase(p), Some(Phase::Entering), "its presence is still settling");
@@ -392,7 +395,9 @@ fn a_child_mounted_late_in_its_parents_entrance_enters_on_its_own() {
     loop {
         t += 1.0 / HZ;
         let out = s.frame_at(t);
-        if find(out.changed, p).is_some_and(|pp| pp.opacity >= 0.9) { break; }
+        if find(out.changed, p).is_some_and(|pp| pp.opacity >= 0.9) {
+            break;
+        }
         assert!(t < 2.0, "the parent arrives");
     }
     s.set_time(t + 1.0 / HZ);
@@ -457,7 +462,11 @@ fn scale_stays_above_point_nine_unless_a_small_glyph_opts_in() {
     let (exit, exited_at) = run(&mut s, 0.0, 1.0, id);
     let exited_at = exited_at.expect("exit finishes");
     let last = exit.iter().rev().find(|(t, _)| *t <= exited_at).unwrap().1;
-    assert!(last.transform.scale.x < 0.65 && last.opacity < 1.0 / 255.0, "{:?}", (last.transform.scale.x, last.opacity));
+    assert!(
+        last.transform.scale.x < 0.65 && last.opacity < 1.0 / 255.0,
+        "{:?}",
+        (last.transform.scale.x, last.opacity)
+    );
 }
 
 #[test]
@@ -528,7 +537,12 @@ fn a_bottom_riding_child_stays_pinned_while_parent_grows_upward() {
         assert_eq!(field_r, Rect::new(0.0, 200.0, 400.0, 50.0), "step {step}: field slid: {field_r:?}");
         assert_eq!(s.rest(field), None, "step {step}: stationary bottom-riding child reports no rest delta");
         if let Some(ex) = s.presented(exiting) {
-            assert_eq!(ex.rect, Rect::new(0.0, 160.0, 400.0, 40.0), "step {step}: exiting row kept distance to field: {:?}", ex.rect);
+            assert_eq!(
+                ex.rect,
+                Rect::new(0.0, 160.0, 400.0, 40.0),
+                "step {step}: exiting row kept distance to field: {:?}",
+                ex.rect
+            );
         }
     }
 }
@@ -561,7 +575,9 @@ fn a_settled_track_set_to_its_value_stays_clean() {
     let o = find(half.changed, id).unwrap().opacity;
     assert!(o < 1.0 && o > 0.2, "the first animation starts from the base value: {o}");
     let mut t = 0.05;
-    while s.frame_at(t).animating { t += 1.0 / HZ; }
+    while s.frame_at(t).animating {
+        t += 1.0 / HZ;
+    }
     s.set(id, prop::OPACITY, 0.2);
     s.animate(id, prop::OPACITY, 0.2, Spring::new(0.2, 0.0));
     assert!(s.frame_at(t + 1.0 / HZ).changed.is_empty());
@@ -667,7 +683,10 @@ fn transition_motion_drives_enter_exit_revive_and_respects_reduced_motion() {
     s.insert(id, spec(0.0, 0.0, 80.0, 40.0).transition(tr), Mount::Animated);
     s.frame_at(0.81);
     let mid_revive = s.presented(id).unwrap().opacity;
-    assert!((mid_revive - 0.75).abs() < 0.08, "revive interpolates on custom 0.4s enter curve (~0.75 at +0.3s), got {mid_revive}");
+    assert!(
+        (mid_revive - 0.75).abs() < 0.08,
+        "revive interpolates on custom 0.4s enter curve (~0.75 at +0.3s), got {mid_revive}"
+    );
     s.frame_at(0.95);
     assert_eq!(s.phase(id), Some(Phase::Present));
 
@@ -815,7 +834,10 @@ fn screen_travel_preserves_own_offset_on_entry_and_exit() {
     s.set_frame(n, Rect::new(100.0, 50.0, 40.0, 40.0), LayoutAnim::new(motion::REFLOW));
     s.frame_at(0.101);
     let after = s.presented(n).unwrap().rect;
-    assert!((after.x - before.x).abs() < 2.0 && (after.y - before.y).abs() < 2.0, "exit jumped: {before:?} -> {after:?}");
+    assert!(
+        (after.x - before.x).abs() < 2.0 && (after.y - before.y).abs() < 2.0,
+        "exit jumped: {before:?} -> {after:?}"
+    );
     s.frame_at(3.0);
     assert_eq!(s.presented(n).unwrap().rect, Rect::new(130.0, 70.0, 40.0, 40.0));
 }
@@ -916,10 +938,7 @@ fn flight_rematched_between_ticks_in_scrolled_view_starts_at_drawn_rect() {
     s.match_geometry_from_flight(b, c, [0.0, scroll_y, 0.0, scroll_y], 1.0, Spring::new(0.095, 0.0));
     s.frame_at(t1 + 1.0 / 60.0);
     let after = drawn_y(&s, c);
-    assert!(
-        (after - before).abs() < 33.0,
-        "between-ticks rematch jumped: before={before}, after={after}"
-    );
+    assert!((after - before).abs() < 33.0, "between-ticks rematch jumped: before={before}, after={after}");
 }
 
 #[test]
@@ -960,10 +979,7 @@ fn chained_between_ticks_rematches_in_scrolled_view_do_not_compound_drift() {
             cur_drawn >= start_screen_y - 4.0 && cur_drawn <= target_screen_y + 4.0,
             "step {step}: drawn_y={cur_drawn} escaped [{start_screen_y}, {target_screen_y}] (prev={prev_drawn})"
         );
-        assert!(
-            (cur_drawn - prev_drawn).abs() < row_h * 2.0,
-            "step {step}: jumped from {prev_drawn} to {cur_drawn}"
-        );
+        assert!((cur_drawn - prev_drawn).abs() < row_h * 2.0, "step {step}: jumped from {prev_drawn} to {cur_drawn}");
         prev_drawn = cur_drawn;
         prev = next;
     }
