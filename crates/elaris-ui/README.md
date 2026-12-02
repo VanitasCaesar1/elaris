@@ -9,73 +9,17 @@ headless agent tooling. Apps depend on `rune` alone; it re-exports the public AP
 foundation crates beneath it (`elaris-ui-core`, `elaris-ui-motion`, `elaris-ui-gpu`, `elaris-ui-image`, `elaris-ui-text`,
 `elaris-ui-edit`, `elaris-ui-spell`, `elaris-ui-media`).
 
-- **How it works internally:** [`ARCHITECTURE.md`](../../ARCHITECTURE.md) (crate layering,
+- **How it works internally:** [`ARCHITECTURE.md`](../../third_party/rune/ARCHITECTURE.md) (crate layering,
   single-thread frame pipeline, `RuntimeCore` state ownership, hosts, and shader variants).
-- **Runnable apps and scenes:** [`examples/README.md`](../../examples/README.md) (`settings`,
-  `hello`, `kit-gallery`, `overlay`, `video-tiles`, `live-values`, `shapes`, `web-hello`).
-- **Companion docs:** [`elaris-ui-kit`](../elaris-ui-kit/README.md) (themable components),
-  [`rune-cli`](../rune-cli/README.md) (`rune new`, `rune dev`, `rune check`),
-  [`WEB.md`](../../WEB.md), and [`ANDROID.md`](../../ANDROID.md).
+- **Companion docs:** [`elaris-ui-kit`](../elaris-ui-kit/README.md) (themable components).
 
-![dark](../../demo/settings-dark.png)
+## Using Elaris UI
 
-## Depending on Rune
-
-Pin Rune to a `dev` revision. Cargo does not inherit `[patch.crates-io]` from a git dependency, so
-copy every patch listed in Rune's [root `Cargo.toml`](../../Cargo.toml) into your workspace root
-`Cargo.toml` at the exact same `rev`:
-
-```toml
-[dependencies]
-rune = { git = "https://github.com/anomalyco/rune", rev = "<rev>" }
-
-[patch.crates-io]
-winit = { git = "https://github.com/anomalyco/rune", rev = "<rev>" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "<rev>" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "<rev>" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "<rev>" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "<rev>" }
-accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "<rev>" }
-accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "<rev>" }
-accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "<rev>" }
-accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "<rev>" }
-```
-
-Patch `winit` and `sctk-adwaita` together (Rune's `winit` calls
-`AdwaitaFrame::content_corner_radius`), and patch `accesskit_atspi_common` and `accesskit_unix`
-together on Linux so AT-SPI advertises and serves `TableCell`.
-
-### From a mirror or without network
-
-Cargo treats every distinct `(git URL, rev)` pair as a separate source. Every Rune dependency and
-`[patch.crates-io]` entry must share one URL and one `rev`, or Cargo either builds two copies of
-Rune or skips patches with ``Patch \`...\` was not used in the crate graph``.
-
-1. **Git URL rewrite (recommended):** keep `https://github.com/anomalyco/rune` in `Cargo.toml`,
-   set `[net] git-fetch-with-cli = true` in `.cargo/config.toml`, and configure
-   `git config --global url."<mirror>".insteadOf "https://github.com/anomalyco/rune"` on
-   restricted runners. `Cargo.lock` stays identical across machines.
-2. **Mirror URL in manifests:** rewrite every Rune dependency and patch line together;
-   `Cargo.lock` records the mirror URL.
-3. **Vendoring:** run `cargo vendor` where the source is reachable and commit the generated
-   `[source]` config for offline builds.
-
-For offline CI without vendoring, warm a stable `CARGO_HOME` path once with `cargo fetch` and
-build with `--offline` or `--frozen`.
-
-### Bumping Rune
-
-1. Read `git show <rev>:Cargo.toml` and align `rev` and the `[patch.crates-io]` crate list across
-   your workspace.
-2. Run `cargo check` and verify zero `Patch ... was not used` warnings.
-3. On web targets, match `wasm-bindgen-cli` to the locked `wasm-bindgen` version (see
-   [`WEB.md`](../../WEB.md)).
-4. Verify in CI with [`scripts/check_rune_pins.py`](../../scripts/check_rune_pins.py):
-
-```sh
-git -C path/to/rune show <rev>:Cargo.toml > rune-Cargo.toml
-python3 check_rune_pins.py --rune-manifest rune-Cargo.toml
-```
+Elaris UI is an internal crate: Elaris depends on it by path and pins nothing. The vendored `[patch.crates-io]`
+forks it needs (`winit`, `sctk-adwaita`, `parley_engine`, `wgpu-hal`, `naga`, `accesskit_*`) are patched in the
+workspace root `Cargo.toml` and live in `vendor/`. Patch `winit` and `sctk-adwaita` together, and
+`accesskit_atspi_common` with `accesskit_unix`, as the root manifest does. To bring in an upstream Rune fix, see
+[`docs/ElarisUI.md`](../../docs/ElarisUI.md).
 
 ### Linux system packages
 
@@ -270,8 +214,7 @@ Run `scripts/app-audit <repo>` to scan an app for common startup and frame-budge
   images, and GPU targets after 10 s idle (and call `malloc_trim(0)` once off-thread on
   Linux/glibc; disable with `App::trim_heap_at_rest(false)`).
 - **Desktop iteration & Windows installers:** reuse hidden launcher windows (`AppHandle::hide` /
-  `show`), use `scripts/mac-app` with [`rune-mac`](../rune-mac/README.md) to swap rebuilt macOS
-  bundles in place, and strip `__COMPAT_LAYER` (`Command::env_remove("__COMPAT_LAYER")`) when
+  `show`), and strip `__COMPAT_LAYER` (`Command::env_remove("__COMPAT_LAYER")`) when
   launching a Windows app from a `*-setup.exe` installer so `apphelp.dll` shims don't slow `main`.
 
 ## Agent tooling
@@ -300,13 +243,11 @@ $S --window KEY --list-windows                 # select a secondary window or ov
 
 ## Live Rust editing
 
-Use [`rune-cli`](../rune-cli/README.md) (`rune dev`) for cross-platform hot-patching and
-watch-and-restart, or `scripts/rune-dev` / `scripts/rune-hot` with the opt-in `hot` feature
+Use `./elaris hot` (which runs `scripts/rune-dev`) for hot-patching, or `scripts/rune-dev` / `scripts/rune-hot` with the opt-in `hot` feature
 (`hot = ["rune/hot"]`, backed by Dioxus `dx` 0.7.10 and `subsecond::HotFn` in
 `crates/elaris-ui/src/hot.rs`):
 
 ```sh
-rune dev                                       # via rune-cli
 scripts/rune-dev --local settings              # workspace example on this machine
 scripts/rune-hot --manifest ../my-app/Cargo.toml --patch 'src/ui/**/*.rs'
 ```
