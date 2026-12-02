@@ -212,13 +212,17 @@ fn windows_icon(path: &std::path::Path, px: u32) -> Result<(u32, u32, Vec<u8>), 
     result
 }
 
+/// A decoded freedesktop icon: width, height, optional hotspot, and RGBA pixels.
+#[cfg(target_os = "linux")]
+type LinuxIcon = (u32, u32, Option<[f32; 2]>, Vec<u8>);
+
 #[cfg(target_os = "linux")]
 fn linux_icon(
     path: &std::path::Path,
     nominal_px: u32,
     scale: u32,
     raster_px: u32,
-) -> Result<(u32, u32, Option<[f32; 2]>, Vec<u8>), DecodeFailure> {
+) -> Result<LinuxIcon, DecodeFailure> {
     let file = if path.extension().is_some_and(|e| e == "desktop") {
         let dirs = super::freedesktop::data_dirs();
         let home = super::freedesktop::home_dir();
