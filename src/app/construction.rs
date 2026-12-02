@@ -92,7 +92,8 @@ impl AppState {
             .and_then(|load| load.as_ref().ok())
             .map_or_else(PermissionStore::default, |load| load.permissions.clone());
         #[cfg(not(test))]
-        let permission_store = shared_permission_store(permission_store);
+        let (permission_store, shared_permissions_revision) =
+            shared_permission_store(permission_store);
         let (settings, mut configuration_issue) = match config_load.as_ref() {
             Some(Ok(load)) => (
                 load.settings.clone(),
@@ -102,7 +103,7 @@ impl AppState {
             None => (Settings::default(), None),
         };
         #[cfg(not(test))]
-        let settings = shared_settings(settings);
+        let (settings, shared_settings_revision) = shared_settings(settings);
         let sidebar = SidebarState::remembered(&settings);
         let keybinding_issues = crate::shortcuts::apply_keybindings(&settings.keybindings);
         if !keybinding_issues.is_empty() {
@@ -151,6 +152,10 @@ impl AppState {
             find_tab: None,
             find_selection_request: 0,
             settings,
+            #[cfg(not(test))]
+            shared_settings_revision,
+            #[cfg(not(test))]
+            shared_permissions_revision,
             browsing_data_size_bytes: None,
             browsing_data_refresh_at: 0.0,
             address_error: None,
@@ -205,6 +210,7 @@ impl AppState {
             window_was_closed: false,
             pending_detach: false,
             merged_away: false,
+            saved_session_revision: 0,
             mini: false,
             mini_start: None,
             #[cfg(feature = "ladybird-bridge")]

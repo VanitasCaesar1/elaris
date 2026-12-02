@@ -55,6 +55,7 @@ impl Browser {
                 rgba,
             },
         )));
+        self.mark_session_changed();
     }
 
     /// The tab `offset` places from `id` in the list, wrapping around its ends.
@@ -129,6 +130,7 @@ impl Browser {
             .unwrap_or(self.tabs.len());
         self.tabs.insert(section_start + target_index, tab);
         self.bump_tabs_revision();
+        self.mark_session_changed();
         Ok(())
     }
 

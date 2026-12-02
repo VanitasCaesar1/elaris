@@ -79,6 +79,7 @@ impl super::AppState {
                     pane_count: (split.additional.len() + 2).min(crate::browser::split::MAX_PANES),
                     ratio: f32::from(split.ratio) / 10_000.0,
                 });
+                self.browser.mark_session_changed();
             }
             self.browser.activate_tab(active);
         }
@@ -113,9 +114,15 @@ impl super::AppState {
         {
             return;
         }
+        let revision = self.browser.session_revision();
+        if revision == self.saved_session_revision {
+            return;
+        }
         let session = self.session_snapshot();
         if self.last_saved_session.as_ref() != Some(&session) {
             self.queue_session(session);
+        } else {
+            self.saved_session_revision = revision;
         }
     }
 
@@ -192,6 +199,7 @@ impl super::AppState {
             super::store_window_session(self.window_id, session.clone(), storage);
             self.last_saved_session = Some(session);
         }
+        self.saved_session_revision = self.browser.session_revision();
     }
 
     /// The active tab's title, when it differs from what the window shows.

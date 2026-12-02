@@ -232,6 +232,7 @@ impl AppState {
                 }
                 Phase::Committed(session) if id == transfer.source => {
                     self.last_saved_session = Some(session);
+                    self.saved_session_revision = self.browser.session_revision();
                     self.tab_drag.cancel();
                     if self.browser.tabs().is_empty()
                         && WINDOW_REGISTRY.get().is_some_and(|registry| {
@@ -301,6 +302,7 @@ impl AppState {
         }
         *registry = updated;
         self.last_saved_session = Some(destination_session);
+        self.saved_session_revision = self.browser.session_revision();
         Ok(())
     }
 }
@@ -354,6 +356,7 @@ impl InTransit {
                 eprintln!("Elaris: could not put a tab back after a failed transfer: {error:?}");
             }
             destination.browser.split = split;
+            destination.browser.mark_session_changed();
             if let Some(id) = active {
                 destination.browser.activate_tab(id);
             } else {
@@ -382,6 +385,7 @@ impl InTransit {
                 .all(|id| source.browser.tab(id).is_some())
         {
             source.browser.split = Some(split);
+            source.browser.mark_session_changed();
         }
         if let Some(active) = self.active {
             source.browser.activate_tab(active);

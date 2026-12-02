@@ -650,6 +650,7 @@ impl super::AppState {
         }
         self.settings.split_view_limit = limit;
         self.browser.split_view_limit = limit;
+        self.browser.mark_session_changed();
         self.save_setting(SettingsChange::SplitViewLimit(limit));
     }
 
@@ -708,6 +709,8 @@ impl super::AppState {
 
     pub(super) fn apply_config_load(&mut self, load: ConfigLoad) {
         let previous_download_directory = self.engine_download_directory();
+        let split_view_limit_changed =
+            self.settings.split_view_limit != load.settings.split_view_limit;
         #[cfg(target_os = "macos")]
         let dock_tag_changed = self.settings.show_dock_tag != load.settings.show_dock_tag;
         self.prepare_chrome(&load.settings);
@@ -719,6 +722,9 @@ impl super::AppState {
         self.browser
             .set_zoom_preferences(self.settings.page_zoom, &self.settings.site_zoom);
         self.browser.split_view_limit = self.settings.split_view_limit;
+        if split_view_limit_changed {
+            self.browser.mark_session_changed();
+        }
         super::publish_settings(&self.settings);
         self.sync_engine_permissions(&load.permissions);
         self.permission_store = load.permissions;

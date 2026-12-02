@@ -136,8 +136,16 @@ impl Browser {
                             | crate::engine::TabUpdate::Navigation(_)
                             | crate::engine::TabUpdate::NavigationCommitted(_)
                     );
+                    let session_changed = matches!(
+                        &update,
+                        crate::engine::TabUpdate::Title(_)
+                            | crate::engine::TabUpdate::Navigation(_)
+                            | crate::engine::TabUpdate::NavigationCommitted(_)
+                            | crate::engine::TabUpdate::Favicon(_)
+                    );
                     let navigation_committed =
                         matches!(&update, crate::engine::TabUpdate::NavigationCommitted(_));
+                    let mut updated_session = false;
                     if let Some(tab) = self.tab_mut(id) {
                         if matches!(
                             update,
@@ -166,6 +174,10 @@ impl Browser {
                                 .titles
                                 .push((tab.committed_url.clone(), tab.title.clone()));
                         }
+                        updated_session = session_changed;
+                    }
+                    if updated_session {
+                        self.mark_session_changed();
                     }
                     if navigation_committed {
                         self.apply_committed_zoom(id);
