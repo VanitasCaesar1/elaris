@@ -4,7 +4,7 @@
 import argparse
 import sys
 
-from elaris_cli import clean, cpp, desktop, engine, linux, macos_sign, patches, project, rune, ui
+from elaris_cli import clean, cpp, desktop, engine, linux, macos_sign, patches, pin, project, ui
 
 
 if sys.version_info < (3, 9):
@@ -48,7 +48,7 @@ def parser() -> argparse.ArgumentParser:
     linux.register_commands(commands)
     macos_sign.register_commands(commands)
     desktop.register_commands(commands)
-    rune.register_commands(commands)
+    pin.register_commands(commands)
     clean.register_commands(commands)
     return cli
 

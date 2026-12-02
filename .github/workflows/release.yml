@@ -334,7 +334,7 @@ jobs:
           Elaris ${ELARIS_VERSION} (macOS arm64)
           Elaris commit: ${GITHUB_SHA}
           Ladybird commit: $(git rev-parse HEAD:vendor/ladybird)
-          Rune revision: $(grep -m1 'rev = ' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
+          Elaris UI: built from this commit (derived from Rune; see third_party/rune/PROVENANCE.md)
           Xcode: $(xcodebuild -version | tr '\n' ' ')
           EOF
           if [ -f build/release-engine-info.txt ]; then
@@ -561,7 +561,7 @@ jobs:
           gh release create "$TAG" "${assets[@]}" \
             --draft --prerelease \
             --title "Elaris ${TAG} (experimental alpha)" \
-            --notes "Experimental alpha builds of Elaris. Each archive ships Ladybird's engine; see the platform's BUILD-INFO.txt file for the exact Elaris, Ladybird and Rune revisions and verify the .sha256 checksum before running."
+            --notes "Experimental alpha builds of Elaris. Each archive ships Ladybird's engine; see the platform's BUILD-INFO.txt file for the exact Elaris and Ladybird revisions and verify the .sha256 checksum before running."
 
   publish-canary:
     name: Publish rolling canary pre-release
