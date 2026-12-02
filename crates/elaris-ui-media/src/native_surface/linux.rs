@@ -400,7 +400,7 @@ impl Importer {
                 .src_access_mask(vk_access(m.src_access))
                 .dst_access_mask(vk_access(m.dst_access))
         });
-        let memory_barriers: &[vk::MemoryBarrier<'_>] = memory_barrier.as_ref().map_or(&[], std::slice::from_ref);
+        let memory_barriers: &[vk::MemoryBarrier<'_>] = memory_barrier.as_slice();
         let label = match phase {
             TransferPhase::Acquire => "dmabuf acquire barrier",
             TransferPhase::Release => "dmabuf release barrier",

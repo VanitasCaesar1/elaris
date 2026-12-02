@@ -266,7 +266,7 @@ fn linux_backend_handles_missing_and_corrupt_dictionaries_gracefully() {
 #[cfg(all(target_os = "linux", feature = "hunspell"))]
 #[test]
 fn linux_platform_dispatches_off_thread() {
-    assert!(super::platform::OFF_THREAD);
+    const { assert!(super::platform::OFF_THREAD) };
     // Smoke check against the process environment without panicking when no dicts are installed.
     let _ = super::available_languages();
     let _ = super::languages();
