@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
-use rune::{TextEdit, Tx};
+use elaris_ui::{TextEdit, Tx};
 
 use super::AppState;
 use crate::browser::Polled;

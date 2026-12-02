@@ -1,6 +1,6 @@
-# Rune provenance
+# Elaris UI provenance
 
-The Rune UI crates under `crates/rune*`, `themes/opencode` and `vendor/` are source imported from the Elaris Rune fork. They are ordinary Elaris source, not a submodule or external dependency.
+Elaris UI (`crates/elaris-ui*` and `vendor/`) is Rune source imported from the Elaris Rune fork and renamed. It is ordinary Elaris source, not a submodule or external dependency. This file records where it came from; it keeps Rune's name in the places that refer to the original project.
 
 | | |
 |---|---|
@@ -15,8 +15,26 @@ The Rune UI crates under `crates/rune*`, `themes/opencode` and `vendor/` are sou
 
 ## Layout
 
-Paths mirror the fork so the crates' relative `include_*!` and `#[path]` references resolve unchanged: `crates/<crate>`, `themes/opencode`, `vendor/<crate>` with its `.patch`, and `scripts/` and `www/public/fonts/` for the few files tests include. The fork's root `LICENSE`, `THIRD_PARTY_NOTICES.md`, `ARCHITECTURE.md` and `CHANGELOG.md` are in `third_party/rune/`.
+The crates were imported with the fork's paths (`crates/rune`, `crates/rune-<x>`, `themes/opencode`) and then renamed. Old to new:
+
+| Rune | Elaris UI |
+|---|---|
+| `crates/rune` (`rune`) | `crates/elaris-ui` (`elaris-ui`) |
+| `crates/rune-<x>` (`rune-<x>`) for `core edit gpu highlights image kit media mermaid motion spell staging taffy text` | `crates/elaris-ui-<x>` (`elaris-ui-<x>`) |
+| `themes/opencode` (`rune-theme-opencode`) | `crates/elaris-ui-theme-opencode` |
+| `crates/procwatch` | unchanged |
+| `vendor/<crate>` and its `.patch` | unchanged; `rune-tiny-skia-path` keeps its package name |
+| `www/public/fonts/geist*.ttf` (test fixtures) | `crates/elaris-ui-text/tests/fonts/` |
+| WGSL files of `crates/rune-fx` and `crates/rune-light`, included by GPU shader tests | `crates/elaris-ui-fx/`, `crates/elaris-ui-light/` (shader sources only, not crates) |
+
+`scripts/` holds the vendor regeneration scripts, `rune-dev` and `web-build.sh`; `tools/rune-dev-guard` is the hot-reload guard. The fork's root `LICENSE`, `THIRD_PARTY_NOTICES.md`, `ARCHITECTURE.md` and `CHANGELOG.md` are in this directory.
+
+Left as `rune` on purpose: the `RUNE_*` environment variables, thread names, cache-key domain strings, bundle identifiers in tests, the `rune_compositor` settings key, the `scripts/rune-dev` launcher, comments, and the shader sources (their hash is checked against precompiled Metal and DX12 shaders). The `elaris_ui_*` crate names are not API-stable.
 
 ## History
 
-The history is a path-filtered rewrite of the fork at `final-rune-sync` (commit hashes differ; authors, dates and messages are preserved), merged with `--allow-unrelated-histories`. Excluded: `www`, `site`, `examples`, `research`, `spikes`, `demo`, and crates Elaris does not build. The complete original history stays recoverable from the fork at the `final-rune-sync` tag.
+The history is a path-filtered rewrite of the fork at `final-rune-sync` (commit hashes differ; authors, dates and messages are preserved), merged with `--allow-unrelated-histories`. Excluded: `www`, `site`, `examples`, `research`, `spikes`, `demo`, and crates Elaris does not build (`rune-fx` and `rune-light` contribute only the shader sources above, copied from the tag without history). The complete original history stays recoverable from the fork at the `final-rune-sync` tag.
+
+## Upstream patches adopted since the import
+
+None. See [docs/ElarisUI.md](../../docs/ElarisUI.md) for how to adopt one and where to record it.

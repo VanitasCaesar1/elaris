@@ -4,7 +4,7 @@
 
 use std::cell::RefCell;
 
-use rune::Tx;
+use elaris_ui::Tx;
 
 use super::{AppState, SESSION_REGISTRY, WINDOW_REGISTRY};
 use crate::browser::{Browser, split::Split};
@@ -74,9 +74,11 @@ impl AppState {
             let registry = registry
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            [self.window_id, destination]
-                .into_iter()
-                .all(|id| registry.get(&id).is_some_and(rune::WindowHandle::is_ready))
+            [self.window_id, destination].into_iter().all(|id| {
+                registry
+                    .get(&id)
+                    .is_some_and(elaris_ui::WindowHandle::is_ready)
+            })
         });
         if !registered {
             return false;
@@ -237,7 +239,7 @@ impl AppState {
                                 .lock()
                                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                                 .get(&transfer.destination)
-                                .is_some_and(rune::WindowHandle::is_ready)
+                                .is_some_and(elaris_ui::WindowHandle::is_ready)
                         })
                     {
                         self.merged_away = true;
@@ -626,9 +628,9 @@ mod tests {
             if escape {
                 assert!(crate::shortcuts::on_key(
                     &mut source,
-                    &rune::KeyEvent {
-                        key: rune::Key::Escape,
-                        mods: rune::Mods::default(),
+                    &elaris_ui::KeyEvent {
+                        key: elaris_ui::Key::Escape,
+                        mods: elaris_ui::Mods::default(),
                     },
                     tx
                 ));

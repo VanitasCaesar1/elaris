@@ -5,8 +5,8 @@
 use crate::ui::components::controls;
 use crate::ui::components::frosted::Frosted;
 use crate::ui::components::menu::{Menu, MenuItem};
-use rune::tok::type_;
-use rune::{
+use elaris_ui::tok::type_;
+use elaris_ui::{
     Cx, El, ScrollSpec, SelectionStyle, Transition, Tx, col, el, icon, row, text, text_input,
 };
 
@@ -102,7 +102,7 @@ pub(in crate::ui) fn surface(state: &AppState, theme: &Theme, key: &str, reduced
         )
         .clip_rounded(radius)
         .token_motion(if reduced {
-            rune::Spring::NONE
+            elaris_ui::Spring::NONE
         } else {
             theme::OMNIBOX_MOTION
         })
@@ -333,7 +333,7 @@ pub(in crate::ui) fn address_bar(
         .continuous_corners()
         .fill(theme.address_field)
         .token_motion(if reduced {
-            rune::Spring::NONE
+            elaris_ui::Spring::NONE
         } else {
             theme::OMNIBOX_MOTION
         });
@@ -675,7 +675,7 @@ fn glass(state: &AppState) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rune::{Env, Runtime};
+    use elaris_ui::{Env, Runtime};
     use std::sync::OnceLock;
 
     static RECENT_SUGGESTION: OnceLock<Suggestion> = OnceLock::new();
@@ -730,7 +730,7 @@ pub(crate) fn mirrored(state: &AppState, layer: El, menus: &mut [El]) -> El {
         let copy = std::iter::once(layer.clone()).chain(menus.iter().cloned());
         crate::platform::macos::glass_mirror::draw(
             state.window_id,
-            rune_kit::root(el(), copy).display_only().inert(),
+            elaris_ui_kit::root(el(), copy).display_only().inert(),
         );
         for menu in menus.iter_mut() {
             *menu = std::mem::replace(menu, el()).unpainted(true);

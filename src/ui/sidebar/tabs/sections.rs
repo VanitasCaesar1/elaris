@@ -2,8 +2,8 @@
 
 //! Section rendering for the sidebar: the favourites grid, the regular tab list, and their dividers and new-tab button.
 
-use rune::tok::type_;
-use rune::{El, GrowthSpec, Spring, col, el, icon, row, text};
+use elaris_ui::tok::type_;
+use elaris_ui::{El, GrowthSpec, Spring, col, el, icon, row, text};
 
 use super::placeholder::{drop_placeholder, source_placeholder};
 use super::row::{favourite_tile, tab_row};

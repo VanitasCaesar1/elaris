@@ -3,7 +3,7 @@
 use super::*;
 use crate::omnibox;
 use crate::storage::{Paths, SessionTab, Storage};
-use rune::Mods;
+use elaris_ui::Mods;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -208,7 +208,7 @@ fn split_session_keeps_its_group_when_a_nonmember_tab_is_active() {
 
 #[test]
 fn split_picker_can_cancel_and_select_an_existing_tab_by_keyboard() {
-    use rune::{Env, Runtime};
+    use elaris_ui::{Env, Runtime};
 
     let mut state = AppState::new(Some("one.example"));
     let first = state.browser.active_tab().unwrap().id();
@@ -259,7 +259,7 @@ fn split_picker_can_cancel_and_select_an_existing_tab_by_keyboard() {
 }
 #[test]
 fn dragging_the_current_tab_splits_it_with_the_last_used_tab_and_escape_cancels_a_preview() {
-    use rune::{Env, Runtime};
+    use elaris_ui::{Env, Runtime};
 
     let mut state = AppState::new(Some("one.example"));
     let tab = state.browser.active_tab().unwrap().id();
@@ -326,7 +326,7 @@ fn dragging_the_current_tab_splits_it_with_the_last_used_tab_and_escape_cancels_
 }
 #[test]
 fn sidebar_drag_retargets_the_preview_and_commits_without_reordering() {
-    use rune::{Env, Runtime};
+    use elaris_ui::{Env, Runtime};
 
     let mut state = AppState::new(Some("one.example"));
     let first = state.browser.active_tab().unwrap().id();

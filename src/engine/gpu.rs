@@ -20,12 +20,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use elaris::ladybird::GpuFrame;
-use rune::NativeSurface;
+use elaris_ui::NativeSurface;
 
 #[cfg(target_os = "macos")]
-use rune::native_surface::macos::PixelBuffer;
+use elaris_ui::native_surface::macos::PixelBuffer;
 #[cfg(target_os = "macos")]
-use rune::native_surface::{ColorInfo, FrameTiming};
+use elaris_ui::native_surface::{ColorInfo, FrameTiming};
 
 #[cfg(target_os = "macos")]
 const CPU_FRAMES_VARIABLE: &str = "ELARIS_CPU_FRAMES";
@@ -263,7 +263,7 @@ impl Drop for RuneFrame {
 type BufferKey = (i32, u64, u64, [u32; 2]);
 
 #[cfg(target_os = "linux")]
-use rune::native_surface::linux::{Dmabuf, DmabufBuffer, DmabufPlane};
+use elaris_ui::native_surface::linux::{Dmabuf, DmabufBuffer, DmabufPlane};
 
 /// A backing store is rarely more than a handful; this only bounds a resize's leftovers.
 #[cfg(target_os = "linux")]

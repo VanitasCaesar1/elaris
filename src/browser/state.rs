@@ -77,7 +77,7 @@ pub(crate) struct Browser {
     /// An assistive client reads this window, so pages report their accessibility trees.
     pub(super) accessibility: bool,
     /// The page trees last handed to Rune, to forget those of closed tabs.
-    pub(super) accessibility_trees: std::collections::HashSet<rune::accesskit::TreeId>,
+    pub(super) accessibility_trees: std::collections::HashSet<elaris_ui::accesskit::TreeId>,
     pub(crate) peek: Option<peek::PeekState>,
     pub(super) peek_origin: Option<(TabId, [f32; 2])>,
     pub(super) promoted_visit: Option<(TabId, String, String)>,

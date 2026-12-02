@@ -2,7 +2,7 @@
 
 //! Suspends page rendering while a browser window is out of view.
 
-use rune::Tx;
+use elaris_ui::Tx;
 
 use super::AppState;
 

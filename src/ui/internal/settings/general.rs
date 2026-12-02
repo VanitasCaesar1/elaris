@@ -4,9 +4,9 @@
 
 use std::path::{Path, PathBuf};
 
-use rune::tok::{space, type_};
-use rune::{El, col, row, text};
-use rune_kit::{Button, ButtonVariant};
+use elaris_ui::tok::{space, type_};
+use elaris_ui::{El, col, row, text};
+use elaris_ui_kit::{Button, ButtonVariant};
 
 use crate::app::AppState;
 use crate::ui::components::controls;
@@ -103,7 +103,7 @@ fn search(cx: &mut PageContext) -> El {
         "Used for searches from the address bar.",
         select,
     )];
-    let recent = rune_kit::Switch::new(cx.state.settings.hide_recent_searches)
+    let recent = elaris_ui_kit::Switch::new(cx.state.settings.hide_recent_searches)
         .standard()
         .label("Hide recent searches")
         .hide_label()
@@ -203,7 +203,7 @@ fn downloads(cx: &mut PageContext) -> El {
     let change = Button::new("Change…")
         .variant(ButtonVariant::Neutral)
         .on_press_tx(move |_: &mut AppState, tx| {
-            let options = rune::FileDialogOptions {
+            let options = elaris_ui::FileDialogOptions {
                 title: "Choose Download Folder".into(),
                 directory: Some(directory.clone()),
                 ..Default::default()

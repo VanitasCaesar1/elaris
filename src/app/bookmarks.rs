@@ -7,7 +7,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use rune::{TextEdit, Tx};
+use elaris_ui::{TextEdit, Tx};
 
 use super::AppState;
 use crate::browser::Polled;
@@ -34,14 +34,14 @@ pub(crate) struct BookmarksState {
     /// The bookmark whose More menu is open on the bookmarks page.
     pub(crate) row_menu: Option<BookmarkId>,
     /// A bookmark bar item's context menu and the point where it was opened.
-    pub(crate) bar_menu: Option<(Option<BookmarkId>, rune::PointerPress)>,
+    pub(crate) bar_menu: Option<(Option<BookmarkId>, elaris_ui::PointerPress)>,
     pub(crate) page: Page,
     /// Why the last change could not be made.
     pub(crate) error: Option<String>,
     /// Pages fetched this run for their title and icon, which are never fetched again.
     fetched: std::collections::HashSet<String>,
     /// Icons as the interface draws them, by bookmark, with the hash of the pixels they show.
-    icons: std::cell::RefCell<std::collections::HashMap<BookmarkId, (u64, rune::Pixels)>>,
+    icons: std::cell::RefCell<std::collections::HashMap<BookmarkId, (u64, elaris_ui::Pixels)>>,
 }
 
 /// The star's popover: the bookmark's name, address and folder.
@@ -301,7 +301,7 @@ impl AppState {
     }
 
     /// A bookmark's icon as the interface draws it, made once per icon.
-    pub(crate) fn bookmark_icon(&self, bookmark: &Bookmark) -> Option<rune::Pixels> {
+    pub(crate) fn bookmark_icon(&self, bookmark: &Bookmark) -> Option<elaris_ui::Pixels> {
         use std::hash::{Hash, Hasher};
         let favicon = bookmark.favicon.as_ref()?;
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -313,7 +313,7 @@ impl AppState {
         {
             return Some(pixels.clone());
         }
-        let pixels = rune::Pixels::new();
+        let pixels = elaris_ui::Pixels::new();
         pixels.set(favicon.width, favicon.height, favicon.rgba.clone());
         icons.insert(bookmark.id, (hash, pixels.clone()));
         Some(pixels)

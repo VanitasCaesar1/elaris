@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-use rune::tok::space;
-use rune::tok::type_;
-use rune::{Align, El, PointerPress, Side, el, icon, row, text};
+use elaris_ui::tok::space;
+use elaris_ui::tok::type_;
+use elaris_ui::{Align, El, PointerPress, Side, el, icon, row, text};
 
 use crate::app::AppState;
 use crate::shortcuts::Shortcut;
@@ -15,7 +15,7 @@ use elaris_core::bookmarks::{Bookmark, BookmarkId, Bookmarks};
 
 use super::{bar_shown, bar_toggle, editor::EDITOR_TITLE};
 
-fn glyph(glyph: &'static rune::Icon, theme: &Theme) -> El {
+fn glyph(glyph: &'static elaris_ui::Icon, theme: &Theme) -> El {
     icon(glyph, theme::ICON).color(theme.icon).a11y_hidden()
 }
 

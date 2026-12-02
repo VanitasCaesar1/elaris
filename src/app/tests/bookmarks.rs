@@ -4,7 +4,7 @@ use super::*;
 use crate::tab::TabSection;
 use elaris_core::bookmarks::BookmarkId;
 use elaris_core::internal::{InternalPage, InternalRoute};
-use rune::Tx;
+use elaris_ui::Tx;
 
 fn bookmark_on(state: &AppState) -> Option<BookmarkId> {
     let url = state.browser.active_tab()?.url.clone();

@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 
 use elaris_core::history::{Cursor, Page};
-use rune::{TextEdit, Tx};
+use elaris_ui::{TextEdit, Tx};
 
 use super::AppState;
 use crate::storage::{HistoryEvent, HistoryMutation};

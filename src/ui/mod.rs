@@ -49,8 +49,8 @@ pub(crate) use sidebar::{settle_copy_link, settle_peek as settle_sidebar_peek};
 pub(crate) use site_permissions::settle_site_action;
 pub(crate) use theme::{TAB_REORDER_MOTION, WINDOW_MIN_SIZE, traffic_lights_origin};
 
-use rune::SystemMaterial;
-use rune::{Cx, El, col, row};
+use elaris_ui::SystemMaterial;
+use elaris_ui::{Cx, El, col, row};
 
 use crate::app::AppState;
 use elaris_core::appearance::GlassStyle;
@@ -245,7 +245,7 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
             format!("{count} tabs")
         };
         let kit = theme.kit(theme.overlay_panel);
-        rune_kit::Dialog::new("quit-confirmation", "Quit Elaris?")
+        elaris_ui_kit::Dialog::new("quit-confirmation", "Quit Elaris?")
             .open(true)
             .fit()
             .width(theme::PAGE_DIALOG_WIDTH)
@@ -254,22 +254,22 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
             .child(
                 col()
                     .w_full()
-                    .gap(rune::tok::space::S3)
-                    .px(rune::tok::space::S3)
-                    .pb(rune::tok::space::S3)
+                    .gap(elaris_ui::tok::space::S3)
+                    .px(elaris_ui::tok::space::S3)
+                    .pb(elaris_ui::tok::space::S3)
                     .child(
-                        rune::text(format!("You have {label} open."))
-                            .font(rune::tok::type_::BODY)
+                        elaris_ui::text(format!("You have {label} open."))
+                            .font(elaris_ui::tok::type_::BODY)
                             .color(theme.text_muted)
                             .wrap(),
                     )
                     .child(
                         row()
-                            .gap(rune::tok::space::S2)
+                            .gap(elaris_ui::tok::space::S2)
                             .justify_end()
                             .child(
-                                rune_kit::Button::new("Cancel")
-                                    .variant(rune_kit::ButtonVariant::Neutral)
+                                elaris_ui_kit::Button::new("Cancel")
+                                    .variant(elaris_ui_kit::ButtonVariant::Neutral)
                                     .on_press(|state: &mut AppState| {
                                         state.quit_confirmation = false
                                     })
@@ -277,8 +277,8 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
                                     .press_on_return(),
                             )
                             .child(
-                                rune_kit::Button::new("Quit Elaris")
-                                    .variant(rune_kit::ButtonVariant::Danger)
+                                elaris_ui_kit::Button::new("Quit Elaris")
+                                    .variant(elaris_ui_kit::ButtonVariant::Danger)
                                     .on_press_tx(AppState::confirm_window_close)
                                     .build(&kit)
                                     .autofocus()
@@ -289,11 +289,11 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
             .build(&kit, &mut overlays);
     }
     let (hover_enter, hover_exit) = if reduced_motion {
-        (rune::Anim::INSTANT, rune::Anim::INSTANT)
+        (elaris_ui::Anim::INSTANT, elaris_ui::Anim::INSTANT)
     } else {
         (theme::HOVER_ENTER, theme::HOVER_EXIT)
     };
-    rune_kit::root(
+    elaris_ui_kit::root(
         window.hover_motion_within(hover_enter, hover_exit),
         overlays,
     )
@@ -318,7 +318,7 @@ fn window_surface(
             // Frost thickens the glass as its tint rises: clear Liquid Glass at none, nearly
             // opaque and heavily blurred at full.
             window = window.child(
-                rune::el()
+                elaris_ui::el()
                     .key("window-frost")
                     .absolute(0.0, 0.0)
                     .w_full()
@@ -328,7 +328,7 @@ fn window_surface(
             );
         }
         window = window.child(
-            rune::el()
+            elaris_ui::el()
                 .key("window-tint")
                 .absolute(0.0, 0.0)
                 .w_full()

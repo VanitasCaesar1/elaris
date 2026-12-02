@@ -2,8 +2,8 @@
 
 //! Floating drag visuals for tabs: the overlay layer that follows the pointer and settles into place.
 
-use rune::tok::type_;
-use rune::{El, Spring, el, icon, row, text};
+use elaris_ui::tok::type_;
+use elaris_ui::{El, Spring, el, icon, row, text};
 
 use super::icon::tab_icon;
 use crate::app::AppState;

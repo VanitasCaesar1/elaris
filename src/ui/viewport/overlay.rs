@@ -5,7 +5,7 @@
 use crate::app::AppState;
 use crate::browser::split;
 use crate::ui::theme::{self, Theme};
-use rune::{El, el};
+use elaris_ui::{El, el};
 
 pub(super) fn indicator(theme: &Theme, radius: f32) -> El {
     el().w_full()

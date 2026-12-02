@@ -2,7 +2,7 @@
 
 //! Frosted panels that float over the page and blur it.
 
-use rune::{Color, El, SystemMaterial};
+use elaris_ui::{Color, El, SystemMaterial};
 
 pub(crate) trait Frosted {
     /// With `on`, blurs what Rune draws behind the element by `sigma` and tints it with `tint`;
