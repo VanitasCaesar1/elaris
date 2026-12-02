@@ -2,7 +2,7 @@
 name = "rune-theme-opencode"
 version = "0.0.1"
 edition.workspace = true
-license.workspace = true
+license = "MIT"
 description = "OpenCode's design language (@opencode/ui tokens, fonts, icons) as a rune-kit theme."
 
 [dependencies]
@@ -14,5 +14,19 @@ serde_json = { workspace = true }
 rune = { workspace = true, default-features = true }
 rune-kit = { workspace = true, default-features = true }
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+unsafe_code = "deny" # pure-Rust crates use #![forbid(unsafe_code)]; FFI/SIMD leaf modules opt in locally
+
+[lints.clippy]
+await_holding_lock = "deny"
+await_holding_refcell_ref = "deny"
+dbg_macro = "deny"
+disallowed_methods = "deny"
+disallowed_types = "deny"
+expect_used = "allow" # Rune warns here; allowed until Elaris UI is clean under -D warnings
+let_underscore_must_use = "deny"
+todo = "allow"
+undocumented_unsafe_blocks = "deny"
+unwrap_used = "allow"

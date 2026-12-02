@@ -2,7 +2,7 @@
 name = "rune-motion"
 version = "0.1.0"
 edition.workspace = true
-license.workspace = true
+license = "MIT"
 description = "Rune's animation runtime: analytic springs, retargetable tracks, presence, layout and matched-geometry animation, driven by a render thread."
 publish = false
 autotests = false
@@ -20,5 +20,19 @@ name = "integration"
 [[test]]
 name = "alloc"
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+unsafe_code = "deny" # pure-Rust crates use #![forbid(unsafe_code)]; FFI/SIMD leaf modules opt in locally
+
+[lints.clippy]
+await_holding_lock = "deny"
+await_holding_refcell_ref = "deny"
+dbg_macro = "deny"
+disallowed_methods = "deny"
+disallowed_types = "deny"
+expect_used = "allow" # Rune warns here; allowed until Elaris UI is clean under -D warnings
+let_underscore_must_use = "deny"
+todo = "allow"
+undocumented_unsafe_blocks = "deny"
+unwrap_used = "allow"
