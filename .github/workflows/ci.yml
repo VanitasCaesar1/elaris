@@ -13,6 +13,24 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  CARGO_INCREMENTAL: "0"
+  # Elaris UI framework crates tested by the `check` job. Cargo tests only the default members (the browser)
+  # otherwise. `elaris-ui` and `elaris-ui-gpu` get `test-gpu-counters` for their GPU resource tests.
+  UI_PACKAGES: >-
+    -p elaris-ui -p elaris-ui-core -p elaris-ui-edit -p elaris-ui-gpu -p elaris-ui-highlights -p elaris-ui-image
+    -p elaris-ui-kit -p elaris-ui-media -p elaris-ui-mermaid -p elaris-ui-motion -p elaris-ui-spell
+    -p elaris-ui-staging -p elaris-ui-taffy -p elaris-ui-text -p procwatch
+  # Packages rustfmt checks. `cargo fmt --all` would also reformat the patched upstream forks in `vendor/`, and
+  # `elaris-ui` stays out because rustfmt cannot resolve its Windows-only `#[path]` test includes (see
+  # "Quality policy" in docs/ElarisUI.md).
+  FMT_PACKAGES: >-
+    -p elaris -p elaris-core -p elaris-memory-saver -p procwatch -p elaris-ui-core -p elaris-ui-edit
+    -p elaris-ui-gpu -p elaris-ui-highlights -p elaris-ui-image -p elaris-ui-kit -p elaris-ui-media
+    -p elaris-ui-mermaid -p elaris-ui-motion -p elaris-ui-spell -p elaris-ui-staging -p elaris-ui-taffy
+    -p elaris-ui-text
+  UI_FEATURES: elaris-ui/test-gpu-counters,elaris-ui-gpu/test-gpu-counters,elaris-ui-kit/markdown,elaris-ui-kit/mermaid
+
 jobs:
   ui-source:
     name: Verify UI source
@@ -22,7 +40,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      # Nothing may resolve from a standalone Rune repository; every framework crate carries the same clippy.toml.
       - run: python3 tools/check_ui_source.py
+      - run: python3 -m unittest discover -s tools/tests -t tools -p 'test_ui_*.py'
 
   check:
     name: Check (${{ matrix.os }})
@@ -44,15 +64,16 @@ jobs:
           brew install clang-format
       - name: Install C++ tooling (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang-format libwayland-dev libxkbcommon-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang-format libwayland-dev libxkbcommon-dev pkg-config \
+          mesa-vulkan-drivers libvulkan1
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - name: Refresh workspace lockfile version
         run: cargo update --workspace
-      - name: Check formatting
-        run: cargo fmt -- --check
+      - name: Check formatting (browser and framework)
+        run: cargo fmt $FMT_PACKAGES -- --check
       - name: Check C++ formatting
         run: ./elaris cpp-format
       - name: Check Ladybird patches apply
@@ -61,9 +82,63 @@ jobs:
         run: cargo check --locked
       - name: Set up and link the UI-only application
         run: ./elaris setup --ui --skip-system-deps --build
-      - name: Run Clippy
-        run: cargo clippy --all-targets --locked -- -D warnings
-      - name: Run tests
+      - name: Run Clippy (browser and framework)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Check the unwrap, expect and todo ratchet
+        if: runner.os == 'macOS'
+        run: python3 tools/check_ui_lints.py
+      - name: Run browser tests
         run: cargo test --locked
+      # macOS runs the GPU tests on Metal and the doctests. Linux runs the library tests on Mesa's software
+      # Vulkan driver (lavapipe); its doctests and the Windows-only tests are not run there.
+      - name: Run framework tests and doctests (macOS)
+        if: runner.os == 'macOS'
+        run: cargo test --locked $UI_PACKAGES --features $UI_FEATURES --no-fail-fast
+      - name: Run framework library tests (Linux)
+        if: runner.os == 'Linux'
+        run: cargo test --locked $UI_PACKAGES --lib --no-fail-fast
       - name: Test contributor commands
         run: python3 -m unittest discover -s tools/tests -t tools
+
+  # The framework must still compile for Windows, which Elaris does not ship; this keeps its Windows code paths
+  # honest. The browser has no Windows integration.
+  windows-check:
+    name: Check framework (Windows)
+    needs: ui-source
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --locked -p elaris-ui -p elaris-ui-kit
+
+  # Not Elaris release targets, so these never block a merge. They flag framework changes that break them.
+  optional-targets:
+    name: Check framework (${{ matrix.target }}, optional)
+    needs: ui-source
+    runs-on: ubuntu-26.04
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [wasm32-unknown-unknown, aarch64-linux-android]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Configure the Android NDK toolchain
+        if: contains(matrix.target, 'android')
+        run: |
+          ndk_bin="${ANDROID_NDK_LATEST_HOME:?}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          target_env="${{ matrix.target }}"; target_env="${target_env//-/_}"
+          echo "CC_${target_env}=$(ls -1 "${ndk_bin}/${{ matrix.target }}"*-clang | sort -V | tail -n 1)" >> "$GITHUB_ENV"
+          echo "AR_${target_env}=${ndk_bin}/llvm-ar" >> "$GITHUB_ENV"
+      - run: cargo check --locked --target ${{ matrix.target }} -p elaris-ui -p elaris-ui-kit
