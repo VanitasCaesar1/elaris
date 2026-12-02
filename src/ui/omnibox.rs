@@ -219,7 +219,7 @@ fn editor(state: &AppState, suggestions: &[Suggestion], theme: &Theme) -> El {
         .min_w(0.0)
         .color(theme.text)
         .caret(theme.text, theme.selection)
-        .selection_style(SelectionStyle::chromium())
+        .selection_style(SelectionStyle::new(theme.selection).ink(theme.text))
         .placeholder(placeholder, theme.text_muted)
         .label(placeholder)
         .autofocus()
