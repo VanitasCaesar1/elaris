@@ -3,8 +3,9 @@
 use super::*;
 
 on_each_backend!(rest_lets_go_of_frames_no_longer_drawn, rest_on_metal, rest_lets_go_of_frames_no_longer_drawn_on);
-/// A draw keeps the bind groups of frames it showed before, for a ring that may come round again;
-/// at rest it lets those frames' surfaces go and keeps only the one on show.
+/// A macOS pixel buffer is imported afresh each frame, so a draw keeps no bind group for one it
+/// showed before (see `Imported::reusable`) and a frame's planes go as the next is drawn. At rest
+/// a window keeps only the frame on show, and still draws it.
 fn rest_lets_go_of_frames_no_longer_drawn_on(gpu: Gpu) {
     let mut renderer = SurfaceRenderer::new(&gpu.device, OFFSCREEN_FORMAT);
     let surface = NativeSurface::new();
@@ -14,7 +15,8 @@ fn rest_lets_go_of_frames_no_longer_drawn_on(gpu: Gpu) {
     let one_frame = renderer.live_planes();
     surface.push(macos::PixelBuffer::from_bytes(&synthetic(16, 16, 1)).unwrap(), 2).unwrap();
     render(&gpu, &mut renderer, &shown, (16, 16));
-    assert!(renderer.live_planes() > one_frame, "the earlier frame's bind group is kept");
+    assert_eq!(renderer.live_planes(), one_frame, "the earlier frame's planes are not kept");
+    assert_eq!(renderer.kept_bind_counts(), vec![0], "no bind group is kept for a one-shot import");
 
     renderer.rest();
     gpu.queue.submit(std::iter::empty());
