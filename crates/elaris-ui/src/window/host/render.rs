@@ -64,6 +64,12 @@ pub(in crate::window) struct FrameProfile {
     pub(super) present_returned: Option<crate::frame::live_log::Stamp>,
     #[cfg(feature = "frame-profile")]
     pub(super) frame: Option<crate::frame::live_log::Frame>,
+    #[cfg(feature = "frame-profile")]
+    pub(super) invalidations: crate::frame::diagnostics::InvalidationBatch,
+    #[cfg(feature = "frame-profile")]
+    pub(super) request_to_processing: Option<std::time::Duration>,
+    #[cfg(feature = "frame-profile")]
+    pub(super) animations: crate::frame::diagnostics::AnimationMeasurements,
 }
 
 impl FrameProfile {
@@ -82,6 +88,18 @@ impl FrameProfile {
         }
         #[cfg(not(feature = "frame-profile"))]
         let _ = runtime_recording;
+    }
+
+    #[cfg(feature = "frame-profile")]
+    pub(in crate::window) fn begin_diagnostics(
+        &mut self,
+        invalidations: crate::frame::diagnostics::InvalidationBatch,
+        processing_started: Instant,
+    ) {
+        self.invalidations = invalidations;
+        self.request_to_processing = invalidations.requested_at
+            .map(|requested| processing_started.saturating_duration_since(requested));
+        self.animations = crate::frame::diagnostics::AnimationMeasurements::default();
     }
 
     #[inline]
@@ -173,8 +191,23 @@ impl FrameProfile {
         damage: Option<Vec<[i32; 4]>>,
         target: Option<Instant>,
     ) {
+        let changed_external_surfaces = if host.shared.performance.is_recording() {
+            host.win.as_ref().and_then(|window| window.presented.as_ref()).map_or(0, |previous| {
+                previous.changed_external_surfaces(&host.app.rt().surfaces)
+            })
+        } else {
+            0
+        };
         let damage_seen = host.win.as_ref().and_then(|l| l.damage.seen);
         self.build_frame_core(host.app.rt_mut(), damage_seen, animating, looped, damage);
+        if let Some(frame) = self.frame.as_mut() {
+            for _ in 0..changed_external_surfaces {
+                frame.invalidations.record(
+                    crate::frame::invalidation::RedrawReason::ExternalSurfaceUpdate,
+                    false,
+                );
+            }
+        }
         if host.shared.performance.is_recording()
             && let Some(frame) = self.frame.as_ref()
         {
@@ -188,6 +221,7 @@ impl FrameProfile {
                 target,
                 refresh_hz,
             );
+            if let Some(window) = host.win.as_ref() { window.finish_frame_invalidations(); }
         }
     }
 
@@ -200,6 +234,15 @@ impl FrameProfile {
         looped: Option<&Vec<u32>>,
         damage: Option<Vec<[i32; 4]>>,
     ) {
+        if self.start.is_some()
+            && self.acquired.is_some()
+            && self.built.is_some()
+            && self.uploaded.is_some()
+            && self.encoded.is_some()
+            && self.submitted.is_some()
+        {
+            self.animations = rt.take_performance_animation();
+        }
         self.frame = match (self.start, self.acquired, self.built, self.uploaded, self.encoded, self.submitted) {
             (Some(start), Some(acquired), Some(built), Some(uploaded), Some(encoded), Some(submitted)) => {
                 Some(crate::frame::live_log::Frame {
@@ -222,6 +265,9 @@ impl FrameProfile {
                     looped: looped.map(Vec::len),
                     loop_why: self.loop_why,
                     loop_check: self.loop_check.take(),
+                    request_to_processing: self.request_to_processing,
+                    invalidations: self.invalidations.summary,
+                    animations: self.animations,
                 })
             }
             _ => None,

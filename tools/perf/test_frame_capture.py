@@ -22,7 +22,7 @@ class FrameCaptureTests(unittest.TestCase):
             )
             capture = build_capture(source, "Metal", root)
 
-        self.assertEqual(capture["schema_version"], 1)
+        self.assertEqual(capture["schema_version"], 2)
         self.assertEqual(len(capture["frames"]), 1)
         self.assertNotIn("url", capture["frames"][0])
         self.assertNotIn("asked", capture["frames"][0])
@@ -42,6 +42,65 @@ class FrameCaptureTests(unittest.TestCase):
         self.assertEqual(capture["frames"], [])
         self.assertEqual(capture["aggregates"]["total_ms"]["sample_count"], 0)
         self.assertIsNone(capture["aggregates"]["total_ms"]["mean"])
+
+    def test_reads_legacy_capture_and_preserves_explicit_unavailable_values(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "legacy.json"
+            source.write_text(json.dumps({
+                "schema_version": 1,
+                "metadata": {"private": "ignored"},
+                "frames": [{"window_id": 2, "frame_id": 8, "cpu": None,
+                            "layout_cpu": None, "url": "https://private.invalid"}],
+            }), encoding="utf-8")
+            capture = build_capture(source, None, root)
+
+        self.assertEqual(capture["schema_version"], 2)
+        self.assertIsNone(capture["frames"][0]["cpu"])
+        self.assertIsNone(capture["frames"][0]["layout_cpu"])
+        self.assertNotIn("url", capture["frames"][0])
+        self.assertNotIn("private", json.dumps(capture))
+        self.assertIsNone(capture["window_invalidation_statistics"]["2"]["total_requests"])
+
+    def test_reads_schema_two_and_filters_nested_diagnostic_values(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "new.json"
+            source.write_text(json.dumps({
+                "schema_version": 2,
+                "frames": [{"window_id": 2, "frame_id": 9, "t": 1000, "request_to_processing": None,
+                            "animation_update": 1200,
+                            "invalidation_requests": 2, "coalesced_requests": 1,
+                            "layout_requests": 0, "paint_requests": 2,
+                            "external_surface_requests": 0, "active_animation_tracks": 1,
+                            "invalidation_causes": [
+                                {"reason": "pointer_input", "requests": 2},
+                                {"reason": "alice-private-tab-title", "requests": 1},
+                            ],
+                            "presentation_classification": "late_within_refresh",
+                            "title": "private tab"},
+                           {"window_id": 2, "frame_id": 10, "t": 1_000_001_000,
+                            "invalidation_requests": 1, "coalesced_requests": 0,
+                            "layout_requests": 0, "paint_requests": 1,
+                            "external_surface_requests": 0, "active_animation_tracks": 0,
+                            "invalidation_causes": [{"reason": "animation", "requests": 1}]}],
+            }), encoding="utf-8")
+            capture = build_capture(source, None, root)
+
+        frame = capture["frames"][0]
+        self.assertIsNone(frame["request_to_processing"])
+        self.assertEqual(frame["animation_update"], 1200)
+        self.assertEqual(frame["invalidation_causes"], [{"reason": "pointer_input", "requests": 2}])
+        self.assertEqual(frame["presentation_classification"], "late_within_refresh")
+        self.assertNotIn("private", json.dumps(capture))
+        stats = capture["window_invalidation_statistics"]["2"]
+        self.assertEqual(stats["total_requests"], 3)
+        self.assertEqual(stats["redraw_requests_per_second"], 3.0)
+        self.assertEqual(stats["frames_with_active_tracks"], 1)
+        self.assertEqual(stats["frames_without_active_tracks"], 1)
+        pointer = next(cause for cause in stats["causes"] if cause["reason"] == "pointer_input")
+        self.assertEqual(pointer["requests"], 2)
+        self.assertEqual(pointer["requests_per_second"], 2.0)
 
 
 if __name__ == "__main__":

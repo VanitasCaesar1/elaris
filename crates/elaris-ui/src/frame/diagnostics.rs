@@ -12,12 +12,121 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use super::live_log::{self, Frame};
+pub use super::invalidation::RedrawReason;
 
 /// Number of most recent drawn frames retained for each window.
 pub const FRAME_CAPACITY: usize = 600;
 /// Maximum windows whose histories are retained by one app recorder.
 pub const WINDOW_CAPACITY: usize = 16;
 const PERCENTILES: [f64; 2] = [0.95, 0.99];
+
+/// Per-frame redraw requests retained as fixed-size counters.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct InvalidationSummary {
+    /// Number of redraw requests accumulated since the previous recorded frame.
+    pub total_requests: u32,
+    /// Requests made while the redraw state was already painting and deferred to its end.
+    pub coalesced_requests: u32,
+    /// Requests classified as layout invalidations.
+    pub layout_requests: u32,
+    /// Requests classified as paint invalidations.
+    pub paint_requests: u32,
+    /// Requests caused by external native/webview surfaces.
+    pub external_surface_requests: u32,
+    /// Number of requests per [`RedrawReason`], in the order returned by `RedrawReason::name`'s
+    /// corresponding variants. Counts saturate at `u16::MAX` per frame.
+    pub requests_by_reason: [u16; 14],
+}
+
+impl InvalidationSummary {
+    pub(crate) fn record(&mut self, reason: RedrawReason, coalesced: bool) {
+        self.total_requests = self.total_requests.saturating_add(1);
+        let count = &mut self.requests_by_reason[reason.index()];
+        *count = count.saturating_add(1);
+        self.coalesced_requests = self.coalesced_requests.saturating_add(u32::from(coalesced));
+        match reason {
+            RedrawReason::InitialWindow | RedrawReason::WindowResize | RedrawReason::LayoutInvalidation => {
+                self.layout_requests = self.layout_requests.saturating_add(1);
+                self.paint_requests = self.paint_requests.saturating_add(1);
+            }
+            RedrawReason::PointerInput | RedrawReason::KeyboardInput | RedrawReason::ReactiveState
+            | RedrawReason::Animation | RedrawReason::PaintInvalidation | RedrawReason::ThemeChange
+            | RedrawReason::OverlayUpdate | RedrawReason::ExplicitRequest | RedrawReason::PlatformRequest => {
+                self.paint_requests = self.paint_requests.saturating_add(1);
+            }
+            RedrawReason::ExternalSurfaceUpdate => self.external_surface_requests = self.external_surface_requests.saturating_add(1),
+            RedrawReason::Unclassified => {}
+        }
+    }
+
+    pub(crate) fn merge(&mut self, other: Self) {
+        self.total_requests = self.total_requests.saturating_add(other.total_requests);
+        self.coalesced_requests = self.coalesced_requests.saturating_add(other.coalesced_requests);
+        self.layout_requests = self.layout_requests.saturating_add(other.layout_requests);
+        self.paint_requests = self.paint_requests.saturating_add(other.paint_requests);
+        self.external_surface_requests = self.external_surface_requests.saturating_add(other.external_surface_requests);
+        for (left, right) in self.requests_by_reason.iter_mut().zip(other.requests_by_reason) {
+            *left = left.saturating_add(right);
+        }
+    }
+
+    /// Whether at least one request had this cause.
+    pub fn contains(&self, reason: RedrawReason) -> bool { self.requests_by_reason[reason.index()] > 0 }
+
+    /// Number of requests attributed to this cause in the frame.
+    pub fn requests_for(&self, reason: RedrawReason) -> u16 { self.requests_by_reason[reason.index()] }
+
+    /// Number of distinct causes represented by this frame.
+    pub fn distinct_causes(&self) -> u32 { self.requests_by_reason.iter().filter(|count| **count > 0).count() as u32 }
+}
+
+/// Redraw causes moved from a window's pending requests into one frame attempt.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct InvalidationBatch {
+    pub(crate) summary: InvalidationSummary,
+    pub(crate) requested_at: Option<crate::time::Instant>,
+}
+
+impl InvalidationBatch {
+    pub(crate) fn merge(&mut self, other: Self) {
+        self.summary.merge(other.summary);
+        self.requested_at = match (self.requested_at, other.requested_at) {
+            (Some(left), Some(right)) => Some(left.min(right)),
+            (left, right) => left.or(right),
+        };
+    }
+}
+
+/// Animation work associated with one recorded frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct AnimationMeasurements {
+    /// Active animation tracks after the runtime update. Tracks, not visual interactions.
+    pub active_tracks: u32,
+    /// New tracks started during this frame.
+    pub tracks_started: u32,
+    /// Existing tracks retargeted during this frame.
+    pub tracks_retargeted: u32,
+    /// Tracks that settled during this frame.
+    pub tracks_completed: u32,
+    /// Active tracks ended by a direct set or node removal during this frame.
+    pub tracks_cancelled: u32,
+    /// Time spent sampling animation tracks, excluding layout and paint.
+    pub update: Option<StageTiming>,
+}
+
+/// How actual display feedback compares with the requested presentation target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum PresentationClassification {
+    /// Presented at or before the requested target.
+    OnTime,
+    /// Presented after the target but less than one refresh interval later.
+    LateWithinRefresh,
+    /// Presented at least one full refresh interval after the target.
+    LateOneOrMoreRefreshes,
+}
 
 /// Stable numeric identity for a window within one recorder's lifetime.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -82,7 +191,7 @@ pub struct PipelineTimings {
     pub paint: Option<StageTiming>,
     /// Apply committed layout, scroll, focus and motion state.
     pub apply: Option<StageTiming>,
-    /// Animation update has no independent timer yet.
+    /// Alias of `AnimationMeasurements::update`, excluded from other pipeline totals.
     pub animation_update: Option<StageTiming>,
 }
 
@@ -110,6 +219,8 @@ pub struct CpuFrameTimings {
     pub present_path: Option<Duration>,
     /// Interval between drawn frame starts. Intentional idle time is not a missed frame.
     pub frame_interval: Option<Duration>,
+    /// Time from the earliest recorded redraw request to CPU processing start.
+    pub request_to_processing: Option<Duration>,
 }
 
 /// Counters the UI runtime already exposes at the end of a frame.
@@ -136,6 +247,12 @@ pub struct PresentationInfo {
     pub cpu_completed: Option<FrameTimestamp>,
     /// Actual display presentation feedback, when the platform reports it.
     pub presented: Option<FrameTimestamp>,
+    /// Signed actual presentation offset from the target, in nanoseconds.
+    pub offset_from_target_ns: Option<i64>,
+    /// Interval from the previous available presentation on this window.
+    pub observed_interval: Option<Duration>,
+    /// Classification is absent when target, refresh interval, or feedback is unavailable.
+    pub classification: Option<PresentationClassification>,
     /// `Some(true)` only when actual presentation feedback is at least one refresh interval late.
     pub missed_deadline: Option<bool>,
 }
@@ -158,6 +275,10 @@ pub struct FrameRecord {
     pub stages: PipelineTimings,
     /// Available rendering counters.
     pub counters: RenderingCounters,
+    /// Redraw requests associated with this frame.
+    pub invalidations: InvalidationSummary,
+    /// Animation activity and independent track-sampling cost.
+    pub animations: AnimationMeasurements,
     /// Refresh interval for the window's display, when the platform reports its rate.
     pub refresh_interval: Option<Duration>,
     /// Requested and actual presentation data.
@@ -174,6 +295,14 @@ pub enum Metric {
     TotalWall,
     TotalCpu,
     FrameInterval,
+    RequestToProcessing,
+    PresentationInterval,
+    AnimationUpdate,
+    AnimationUpdateCpu,
+    TotalCpuAnimating,
+    TotalCpuIdle,
+    FrameIntervalAnimating,
+    FrameIntervalIdle,
     Update,
     Acquire,
     View,
@@ -200,6 +329,14 @@ impl Metric {
             Self::TotalWall => "total_ms",
             Self::TotalCpu => "cpu_ms",
             Self::FrameInterval => "frame_interval_ms",
+            Self::RequestToProcessing => "request_to_processing_ms",
+            Self::PresentationInterval => "presentation_interval_ms",
+            Self::AnimationUpdate => "animation_update_ms",
+            Self::AnimationUpdateCpu => "animation_update_cpu_ms",
+            Self::TotalCpuAnimating => "cpu_animating_ms",
+            Self::TotalCpuIdle => "cpu_idle_ms",
+            Self::FrameIntervalAnimating => "frame_interval_animating_ms",
+            Self::FrameIntervalIdle => "frame_interval_idle_ms",
             Self::Update => "update_ms",
             Self::Acquire => "acquire_ms",
             Self::View => "view_ms",
@@ -226,6 +363,14 @@ impl Metric {
             Self::TotalWall => frame.timings.total_wall,
             Self::TotalCpu => frame.timings.total_cpu,
             Self::FrameInterval => frame.timings.frame_interval,
+            Self::RequestToProcessing => frame.timings.request_to_processing,
+            Self::PresentationInterval => frame.presentation.observed_interval,
+            Self::AnimationUpdate => frame.animations.update.map(|stage| stage.wall),
+            Self::AnimationUpdateCpu => frame.animations.update.and_then(|stage| stage.cpu),
+            Self::TotalCpuAnimating => if frame.animations.active_tracks > 0 { frame.timings.total_cpu } else { None },
+            Self::TotalCpuIdle => if frame.animations.active_tracks == 0 { frame.timings.total_cpu } else { None },
+            Self::FrameIntervalAnimating => if frame.animations.active_tracks > 0 { frame.timings.frame_interval } else { None },
+            Self::FrameIntervalIdle => if frame.animations.active_tracks == 0 { frame.timings.frame_interval } else { None },
             Self::Update => frame.timings.update,
             Self::Acquire => frame.timings.acquire,
             Self::View => frame.stages.view.map(|stage| stage.wall),
@@ -272,8 +417,39 @@ pub struct WindowSnapshot {
     pub window_id: WindowId,
     pub frames: Vec<FrameRecord>,
     pub statistics: Vec<MetricStatistics>,
+    /// Bounded aggregates over the retained invalidation and animation frames.
+    pub invalidation_statistics: InvalidationStatistics,
     /// Reserved bytes for this window's fixed-capacity frame slots.
     pub retained_frame_bytes: usize,
+}
+
+/// Count and frequency summaries over the retained window history.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub struct InvalidationStatistics {
+    pub total_requests: u64,
+    pub coalesced_requests: u64,
+    pub layout_requests: u64,
+    pub paint_requests: u64,
+    pub external_surface_requests: u64,
+    pub redraw_requests_per_second: Option<f64>,
+    pub frames_with_active_tracks: u64,
+    pub frames_without_active_tracks: u64,
+    pub requests_on_frames_with_active_tracks: u64,
+    pub requests_on_frames_without_active_tracks: u64,
+    /// Drawn frames per second across samples marked as actively animating.
+    pub rendered_frames_per_second_during_animation: Option<f64>,
+    pub causes: Vec<RedrawCauseStatistics>,
+}
+
+/// Request frequency for one bounded redraw cause.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct RedrawCauseStatistics {
+    pub reason: RedrawReason,
+    pub requests: u64,
+    pub frames: u64,
+    pub requests_per_second: Option<f64>,
 }
 
 /// Consistent snapshot of every tracked window.
@@ -317,15 +493,38 @@ impl WindowHistory {
     }
 
     fn update_presentation(&mut self, id: FrameId, presented: Option<FrameTimestamp>) {
+        let previous = presented.and_then(|presented| self.slots.iter().flatten()
+            .filter(|frame| frame.frame_id != id)
+            .filter_map(|frame| frame.presentation.presented)
+            .filter(|at| *at < presented)
+            .max());
         if let Some(frame) = self.slots.iter_mut().flatten().find(|frame| frame.frame_id == id) {
             frame.presentation.presented = presented;
-            frame.presentation.missed_deadline = match (presented, frame.presentation.target, frame.refresh_interval) {
-                (Some(at), Some(target), Some(interval)) => {
-                    Some(at.0.saturating_sub(target.0) >= interval.as_nanos().min(u128::from(u64::MAX)) as u64)
+            frame.presentation.observed_interval = presented.zip(previous).map(|(at, before)| {
+                Duration::from_nanos(at.0.saturating_sub(before.0))
+            });
+            let offset = presented.zip(frame.presentation.target).map(|(at, target)| signed_offset_ns(at, target));
+            frame.presentation.offset_from_target_ns = offset;
+            frame.presentation.classification = match (offset, frame.refresh_interval) {
+                (Some(offset), Some(_interval)) if offset <= 0 => Some(PresentationClassification::OnTime),
+                (Some(offset), Some(interval)) if (offset as u64) < interval.as_nanos().min(u128::from(u64::MAX)) as u64 => {
+                    Some(PresentationClassification::LateWithinRefresh)
                 }
+                (Some(_), Some(_)) => Some(PresentationClassification::LateOneOrMoreRefreshes),
                 _ => None,
             };
+            frame.presentation.missed_deadline = frame.presentation.classification.map(|classification| {
+                classification == PresentationClassification::LateOneOrMoreRefreshes
+            });
         }
+    }
+}
+
+fn signed_offset_ns(actual: FrameTimestamp, target: FrameTimestamp) -> i64 {
+    if actual.0 >= target.0 {
+        actual.0.saturating_sub(target.0).min(i64::MAX as u64) as i64
+    } else {
+        -(target.0.saturating_sub(actual.0).min(i64::MAX as u64) as i64)
     }
 }
 
@@ -396,7 +595,10 @@ impl PerformanceRecorder {
         windows.sort_by_key(|(window_id, _)| *window_id);
         let windows: Vec<_> = windows.into_iter().map(|(window_id, frames)| {
             let statistics: Vec<_> = [
-                Metric::TotalWall, Metric::TotalCpu, Metric::FrameInterval, Metric::Update,
+                Metric::TotalWall, Metric::TotalCpu, Metric::FrameInterval, Metric::RequestToProcessing,
+                Metric::PresentationInterval, Metric::AnimationUpdate, Metric::AnimationUpdateCpu,
+                Metric::TotalCpuAnimating, Metric::TotalCpuIdle, Metric::FrameIntervalAnimating,
+                Metric::FrameIntervalIdle, Metric::Update,
                 Metric::Acquire, Metric::View, Metric::ViewCpu, Metric::Commit, Metric::CommitCpu,
                 Metric::Layout, Metric::LayoutCpu, Metric::Text, Metric::TextCpu,
                 Metric::Paint, Metric::PaintCpu, Metric::Apply, Metric::ApplyCpu, Metric::RenderPrepare,
@@ -404,6 +606,7 @@ impl PerformanceRecorder {
             ].into_iter().map(|metric| statistics_for(metric, &frames)).collect();
             WindowSnapshot {
                 window_id,
+                invalidation_statistics: invalidation_statistics_for(&frames),
                 retained_frame_bytes: std::mem::size_of::<Option<FrameRecord>>() * FRAME_CAPACITY,
                 frames,
                 statistics,
@@ -541,10 +744,11 @@ fn frame_record(
             gpu_submit: Some(delta(frame.encoded, frame.submitted)),
             present_path: present_returned.map(|returned| delta(frame.submitted, returned)),
             frame_interval: None,
+            request_to_processing: frame.request_to_processing,
         },
         stages: PipelineTimings {
             view: Some(phase(0)), commit: Some(phase(1)), layout: Some(phase(2)), text: Some(phase(3)),
-            paint: Some(phase(4)), apply: Some(phase(5)), animation_update: None,
+            paint: Some(phase(4)), apply: Some(phase(5)), animation_update: frame.animations.update,
         },
         counters: RenderingCounters {
             nodes: u32::try_from(frame.nodes).unwrap_or(u32::MAX),
@@ -552,11 +756,16 @@ fn frame_record(
             instances: u32::try_from(frame.instances).unwrap_or(u32::MAX),
             animating: frame.animating,
         },
+        invalidations: frame.invalidations,
+        animations: frame.animations,
         refresh_interval,
         presentation: PresentationInfo {
             target: target.map(FrameTimestamp::from_instant),
             cpu_completed: present_returned.map(|returned| FrameTimestamp(returned.wall)),
             presented: None,
+            offset_from_target_ns: None,
+            observed_interval: None,
+            classification: None,
             missed_deadline: None,
         },
         cpu_over_budget,
@@ -593,10 +802,81 @@ fn statistics_for(metric: Metric, frames: &[FrameRecord]) -> MetricStatistics {
     }
 }
 
+fn invalidation_statistics_for(frames: &[FrameRecord]) -> InvalidationStatistics {
+    let mut total_requests = 0_u64;
+    let mut coalesced_requests = 0_u64;
+    let mut layout_requests = 0_u64;
+    let mut paint_requests = 0_u64;
+    let mut external_surface_requests = 0_u64;
+    let mut frames_with_active_tracks = 0_u64;
+    let mut frames_without_active_tracks = 0_u64;
+    let mut requests_on_frames_with_active_tracks = 0_u64;
+    let mut requests_on_frames_without_active_tracks = 0_u64;
+    let mut cause_frames = [0_u64; 14];
+    for frame in frames {
+        let invalidations = frame.invalidations;
+        total_requests = total_requests.saturating_add(u64::from(invalidations.total_requests));
+        coalesced_requests = coalesced_requests.saturating_add(u64::from(invalidations.coalesced_requests));
+        layout_requests = layout_requests.saturating_add(u64::from(invalidations.layout_requests));
+        paint_requests = paint_requests.saturating_add(u64::from(invalidations.paint_requests));
+        external_surface_requests = external_surface_requests.saturating_add(u64::from(invalidations.external_surface_requests));
+        if frame.animations.active_tracks > 0 {
+            frames_with_active_tracks = frames_with_active_tracks.saturating_add(1);
+            requests_on_frames_with_active_tracks = requests_on_frames_with_active_tracks
+                .saturating_add(u64::from(invalidations.total_requests));
+        } else {
+            frames_without_active_tracks = frames_without_active_tracks.saturating_add(1);
+            requests_on_frames_without_active_tracks = requests_on_frames_without_active_tracks
+                .saturating_add(u64::from(invalidations.total_requests));
+        }
+        for (index, count) in frame.invalidations.requests_by_reason.iter().enumerate() {
+            if *count > 0 { cause_frames[index] = cause_frames[index].saturating_add(1); }
+        }
+    }
+    let elapsed_seconds = frames.first().zip(frames.last()).and_then(|(first, last)| {
+        let elapsed = last.started.0.saturating_sub(first.started.0);
+        (elapsed > 0).then(|| elapsed as f64 / 1_000_000_000.0)
+    });
+    let active_frames: Vec<_> = frames.iter().filter(|frame| frame.animations.active_tracks > 0).collect();
+    let active_ns = active_frames.windows(2).fold(0_u64, |elapsed, pair| {
+        elapsed.saturating_add(pair[1].started.0.saturating_sub(pair[0].started.0))
+    });
+    let rendered_frames_per_second_during_animation = if active_frames.len() > 1 && active_ns > 0 {
+        Some((active_frames.len() - 1) as f64 / (active_ns as f64 / 1_000_000_000.0))
+    } else {
+        None
+    };
+    let causes = RedrawReason::ALL.into_iter().enumerate().map(|(index, reason)| {
+        let requests = frames.iter().fold(0_u64, |total, frame| {
+            total.saturating_add(u64::from(frame.invalidations.requests_by_reason[index]))
+        });
+        RedrawCauseStatistics {
+            reason,
+            requests,
+            frames: cause_frames[index],
+            requests_per_second: elapsed_seconds.map(|seconds| requests as f64 / seconds),
+        }
+    }).collect();
+    InvalidationStatistics {
+        total_requests,
+        coalesced_requests,
+        layout_requests,
+        paint_requests,
+        external_surface_requests,
+        redraw_requests_per_second: elapsed_seconds.map(|seconds| total_requests as f64 / seconds),
+        frames_with_active_tracks,
+        frames_without_active_tracks,
+        requests_on_frames_with_active_tracks,
+        requests_on_frames_without_active_tracks,
+        rendered_frames_per_second_during_animation,
+        causes,
+    }
+}
+
 fn capture_json(snapshot: &PerformanceSnapshot) -> serde_json::Value {
     let mut frames: Vec<_> = snapshot.windows.iter().flat_map(|window| window.frames.iter().map(|frame| {
         let ns = |duration: Option<Duration>| duration.map(|duration| duration.as_nanos().min(u128::from(u64::MAX)) as u64);
-        serde_json::json!({
+        let mut row = serde_json::json!({
             "window_id": frame.window_id.value(), "frame_id": frame.frame_id.value(),
             "t": frame.started.as_nanos(), "total": ns(frame.timings.total_wall), "cpu": ns(frame.timings.total_cpu),
             "prebuild": ns(frame.timings.prebuild), "acquire": ns(frame.timings.acquire), "build": ns(frame.timings.update),
@@ -611,18 +891,48 @@ fn capture_json(snapshot: &PerformanceSnapshot) -> serde_json::Value {
             "apply_cpu": ns(frame.stages.apply.and_then(|stage| stage.cpu)),
             "render_prepare": ns(frame.timings.render_prepare), "encode": ns(frame.timings.encode),
             "submit": ns(frame.timings.gpu_submit), "present": ns(frame.timings.present_path),
-            "frame_interval": ns(frame.timings.frame_interval), "refresh_interval": ns(frame.refresh_interval),
+            "frame_interval": ns(frame.timings.frame_interval),
+            "refresh_interval": ns(frame.refresh_interval),
             "target": frame.presentation.target.map(FrameTimestamp::as_nanos),
             "cpu_present_completed": frame.presentation.cpu_completed.map(FrameTimestamp::as_nanos),
             "presented": frame.presentation.presented.map(FrameTimestamp::as_nanos),
             "cpu_over_budget": frame.cpu_over_budget, "missed_deadline": frame.presentation.missed_deadline,
             "nodes": frame.counters.nodes, "shaped": frame.counters.shaped,
             "instances": frame.counters.instances, "animating": frame.counters.animating,
-        })
+        });
+            row["request_to_processing"] = serde_json::json!(ns(frame.timings.request_to_processing));
+            row["presentation_offset_ns"] = serde_json::json!(frame.presentation.offset_from_target_ns);
+            row["observed_present_interval"] = serde_json::json!(ns(frame.presentation.observed_interval));
+            row["presentation_classification"] = serde_json::json!(frame.presentation.classification.map(|classification| match classification {
+                PresentationClassification::OnTime => "on_time",
+                PresentationClassification::LateWithinRefresh => "late_within_refresh",
+                PresentationClassification::LateOneOrMoreRefreshes => "late_by_refresh",
+            }));
+            row["invalidation_requests"] = serde_json::json!(frame.invalidations.total_requests);
+            row["coalesced_requests"] = serde_json::json!(frame.invalidations.coalesced_requests);
+            row["invalidation_distinct_causes"] = serde_json::json!(frame.invalidations.distinct_causes());
+            row["layout_requests"] = serde_json::json!(frame.invalidations.layout_requests);
+            row["paint_requests"] = serde_json::json!(frame.invalidations.paint_requests);
+            row["external_surface_requests"] = serde_json::json!(frame.invalidations.external_surface_requests);
+            row["invalidation_causes"] = serde_json::json!(RedrawReason::ALL.into_iter().filter_map(|reason| {
+                let count = frame.invalidations.requests_for(reason);
+                (count > 0).then(|| serde_json::json!({"reason": reason.name(), "requests": count}))
+            }).collect::<Vec<_>>());
+            row["active_animation_tracks"] = serde_json::json!(frame.animations.active_tracks);
+            row["animation_tracks_started"] = serde_json::json!(frame.animations.tracks_started);
+            row["animation_tracks_retargeted"] = serde_json::json!(frame.animations.tracks_retargeted);
+            row["animation_tracks_completed"] = serde_json::json!(frame.animations.tracks_completed);
+            row["animation_tracks_cancelled"] = serde_json::json!(frame.animations.tracks_cancelled);
+            row["animation_update"] = serde_json::json!(ns(frame.animations.update.map(|stage| stage.wall)));
+            row["animation_update_cpu"] = serde_json::json!(ns(frame.animations.update.and_then(|stage| stage.cpu)));
+            row
     })).collect();
     frames.sort_by_key(|frame| (frame["window_id"].as_u64().unwrap_or_default(), frame["frame_id"].as_u64().unwrap_or_default()));
     let metrics = [
-        Metric::TotalWall, Metric::TotalCpu, Metric::FrameInterval, Metric::Update, Metric::Acquire,
+        Metric::TotalWall, Metric::TotalCpu, Metric::FrameInterval, Metric::RequestToProcessing,
+        Metric::PresentationInterval, Metric::AnimationUpdate, Metric::AnimationUpdateCpu,
+        Metric::TotalCpuAnimating, Metric::TotalCpuIdle, Metric::FrameIntervalAnimating,
+        Metric::FrameIntervalIdle, Metric::Update, Metric::Acquire,
         Metric::View, Metric::ViewCpu, Metric::Commit, Metric::CommitCpu,
         Metric::Layout, Metric::LayoutCpu, Metric::Text, Metric::TextCpu,
         Metric::Paint, Metric::PaintCpu, Metric::Apply, Metric::ApplyCpu,
@@ -637,23 +947,46 @@ fn capture_json(snapshot: &PerformanceSnapshot) -> serde_json::Value {
             .map(|stat| (stat.metric.name().to_owned(), statistics_json(*stat))).collect();
         (window.window_id.value().to_string(), serde_json::Value::Object(stats))
     }).collect();
+    let window_invalidation_statistics: serde_json::Map<String, serde_json::Value> = snapshot.windows.iter().map(|window| {
+        let stats = &window.invalidation_statistics;
+        let causes: Vec<_> = stats.causes.iter().map(|cause| serde_json::json!({
+            "reason": cause.reason.name(), "requests": cause.requests, "frames": cause.frames,
+            "requests_per_second": cause.requests_per_second,
+        })).collect();
+        (window.window_id.value().to_string(), serde_json::json!({
+            "total_requests": stats.total_requests, "coalesced_requests": stats.coalesced_requests,
+            "layout_requests": stats.layout_requests, "paint_requests": stats.paint_requests,
+            "external_surface_requests": stats.external_surface_requests,
+            "redraw_requests_per_second": stats.redraw_requests_per_second,
+            "frames_with_active_tracks": stats.frames_with_active_tracks,
+            "frames_without_active_tracks": stats.frames_without_active_tracks,
+            "requests_on_frames_with_active_tracks": stats.requests_on_frames_with_active_tracks,
+            "requests_on_frames_without_active_tracks": stats.requests_on_frames_without_active_tracks,
+            "rendered_frames_per_second_during_animation": stats.rendered_frames_per_second_during_animation,
+            "causes": causes,
+        }))
+    }).collect();
     serde_json::json!({
-        "schema_version": 1,
+        "schema_version": 2,
         "metadata": {
             "captured_at": capture_time(),
             "build_revision": null,
             "os": std::env::consts::OS,
             "rendering_backend": null,
             "retained_frame_bytes": snapshot.retained_frame_bytes,
+            "frame_record_slot_bytes": std::mem::size_of::<Option<FrameRecord>>(),
         },
         "frames": frames,
         "aggregates": aggregates,
         "window_aggregates": window_aggregates,
+        "window_invalidation_statistics": window_invalidation_statistics,
         "limitations": [
             "GPU execution time is unavailable; submit is CPU queue-submission time.",
             "Actual display presentation timestamps are unavailable unless a platform feedback source is active.",
             "CPU budget overruns compare CPU frame time with the display refresh interval and are not missed presentation deadlines.",
-            "Animation updates have no independent timing scope yet.",
+            "A presentation target is a requested display time; late feedback does not prove a visibly dropped frame.",
+            "Animation update time measures animation track sampling and excludes subsequent layout and paint work.",
+            "Redraw request causes are classified at host request boundaries; unclassified internal callers remain explicit as unclassified.",
         ],
     })
 }

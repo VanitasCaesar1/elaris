@@ -28,6 +28,13 @@ pub(crate) struct Presented {
 }
 
 impl Presented {
+    /// Number of native surfaces whose picture advanced since this window's last presented frame.
+    #[cfg(feature = "frame-profile")]
+    pub(crate) fn changed_external_surfaces(&self, current: &[crate::native_surface::SurfaceDraw]) -> u32 {
+        if self.composed { return 0; }
+        changed_external_surface_count(&self.surfaces, current)
+    }
+
     /// After a frame: whether the window goes idle, and the frame it rests on until anything
     /// asks for another. `moving`: motion, a compositor or a window frame in flight; `next_tick`:
     /// the running display link's next tick; `rests`: the window may rest on this frame (shown,
@@ -116,6 +123,18 @@ impl Presented {
             && rt.images.pages.iter().all(|p| p.dirty.is_none())
             && bytemuck::cast_slice::<_, u8>(&self.instances) == bytemuck::cast_slice::<_, u8>(&rt.instances)
     }
+}
+
+#[cfg(any(feature = "frame-profile", test))]
+fn changed_external_surface_count(
+    previous: &[crate::native_surface::SurfaceStamp],
+    current: &[crate::native_surface::SurfaceDraw],
+) -> u32 {
+    previous.iter().enumerate().fold(0_u32, |count, (index, before)| {
+        if previous[..index].iter().any(|earlier| earlier.same_surface(*before)) { return count; }
+        let advanced = current.iter().any(|draw| before.content_changed(draw.stamp()));
+        count.saturating_add(u32::from(advanced))
+    })
 }
 
 #[cfg(test)]

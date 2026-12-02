@@ -2,6 +2,19 @@
 use super::*;
 
 impl RuntimeCore {
+    #[cfg(feature = "frame-profile")]
+    pub(crate) fn set_performance_recording(&mut self, enabled: bool) {
+        if self.performance_recording == enabled { return; }
+        self.performance_recording = enabled;
+        self.animation_measurements = crate::frame::diagnostics::AnimationMeasurements::default();
+        self.scene.store_mut().set_frame_diagnostics_enabled(enabled);
+    }
+
+    #[cfg(feature = "frame-profile")]
+    pub(crate) fn take_performance_animation(&mut self) -> crate::frame::diagnostics::AnimationMeasurements {
+        std::mem::take(&mut self.animation_measurements)
+    }
+
     /// frame-profile: the paths of drawn nodes whose loop is running, which wake the window.
     #[cfg(feature = "frame-profile")]
     pub(crate) fn fp_loops(&self) -> Vec<String> {
@@ -84,8 +97,30 @@ impl RuntimeCore {
         }
         self.motion.step_loops_into_scene(&self.tree.nodes, &self.tree.node_index, &mut self.scene, self.reduced_motion);
         self.end_unseen_exits();
-        let out = self.scene.frame();
-        let (mut animating, exited) = (out.animating, !out.exited.is_empty());
+        #[cfg(feature = "frame-profile")]
+        let animation_start = self.performance_recording.then(crate::frame::live_log::Stamp::now);
+        let (mut animating, exited) = {
+            let out = self.scene.frame();
+            (out.animating, !out.exited.is_empty())
+        };
+        #[cfg(feature = "frame-profile")]
+        if let Some(start) = animation_start {
+            let elapsed = crate::frame::live_log::elapsed(start, crate::frame::live_log::Stamp::now());
+            let lifecycle = self.scene.store_mut().take_frame_diagnostics();
+            let measurements = &mut self.animation_measurements;
+            measurements.active_tracks = lifecycle.active_tracks;
+            measurements.tracks_started = measurements.tracks_started.saturating_add(lifecycle.tracks_started);
+            measurements.tracks_retargeted = measurements.tracks_retargeted.saturating_add(lifecycle.tracks_retargeted);
+            measurements.tracks_completed = measurements.tracks_completed.saturating_add(lifecycle.tracks_completed);
+            measurements.tracks_cancelled = measurements.tracks_cancelled.saturating_add(lifecycle.tracks_cancelled);
+            measurements.update = Some(match measurements.update {
+                Some(previous) => crate::frame::diagnostics::StageTiming {
+                    wall: previous.wall.saturating_add(elapsed.wall),
+                    cpu: previous.cpu.zip(elapsed.cpu).map(|(a, b)| a.saturating_add(b)),
+                },
+                None => elapsed,
+            });
+        }
         self.paint.begin_frame();
         // Tracks that only wait for a delayed start (`El::enter_delay`, a delayed `Anim`)
         // draw nothing new until it: sleep, and wake for it after the build.

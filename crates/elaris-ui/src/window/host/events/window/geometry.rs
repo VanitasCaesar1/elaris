@@ -43,7 +43,7 @@ impl Host {
         let scale_changed = (scale - app.rt().window_scale()).abs() > f32::EPSILON;
         #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
         if !self.wayland && !scale_changed && chrome::sync_wm_state_core(app.rt_mut(), l) {
-            l.request_redraw();
+            l.request_redraw_for(crate::frame::invalidation::RedrawReason::WindowResize);
         }
         // winit queues `ScaleFactorChanged` in `kCFRunLoopDefaultMode`, which waits
         // until a window drag ends; resize the surface and draw synchronously inside the
@@ -68,7 +68,7 @@ impl Host {
                     self.shell(event_loop);
                 }
                 #[cfg(not(target_os = "macos"))]
-                l.request_redraw();
+                l.request_redraw_for(crate::frame::invalidation::RedrawReason::WindowResize);
             }
         }
     }
@@ -142,7 +142,7 @@ impl Host {
         let viewport = (l.config.width as f32 / scale, l.config.height as f32 / scale);
         if !resized && viewport == app.rt().window_viewport() && scale == app.rt().window_scale() {
             if restored || origin_moved || app.rt().stale() || self.frame_hold.is_holding() {
-                l.request_redraw();
+                l.request_redraw_for(crate::frame::invalidation::RedrawReason::WindowResize);
                 let _ = crate::window::frame_hold::step(&mut self.frame_hold, crate::window::FrameHoldEvent::Reset);
             }
             #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
@@ -171,7 +171,7 @@ impl Host {
             self.shell(event_loop);
             return;
         }
-        l.request_redraw();
+        l.request_redraw_for(crate::frame::invalidation::RedrawReason::WindowResize);
         let _ = crate::window::frame_hold::step(&mut self.frame_hold, crate::window::FrameHoldEvent::Reset);
         #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
         if self.wayland && self.options.transparent {
@@ -223,11 +223,11 @@ impl Host {
                 }
                 #[cfg(not(target_os = "macos"))]
                 {
-                    l.request_redraw();
+                    l.request_redraw_for(crate::frame::invalidation::RedrawReason::WindowResize);
                     let _ = crate::window::frame_hold::step(&mut self.frame_hold, crate::window::FrameHoldEvent::Reset);
                 }
             } else if self.frame_hold.is_holding() {
-                l.request_redraw();
+                l.request_redraw_for(crate::frame::invalidation::RedrawReason::WindowResize);
                 let _ = crate::window::frame_hold::step(&mut self.frame_hold, crate::window::FrameHoldEvent::Reset);
             }
             #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
