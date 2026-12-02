@@ -26,8 +26,7 @@ dependencies = [
 [[package]]
 name = "accesskit_atspi_common"
 version = "0.21.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "24f5baf62e34a4a6c30e3d697e4782f821a7337049c44c3b40576a27dfbb580d"
+source = "git+https://github.com/elarisbrowser/rune?rev=807a51f34bbe4c328b1230ea88fa75cc1b341732#807a51f34bbe4c328b1230ea88fa75cc1b341732"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -50,7 +49,7 @@ dependencies = [
 [[package]]
 name = "accesskit_macos"
 version = "0.27.2"
-source = "git+https://github.com/elarisbrowser/rune?rev=59daadaeb65cc21f59f2022701f46ec3f0fa93a3#59daadaeb65cc21f59f2022701f46ec3f0fa93a3"
+source = "git+https://github.com/elarisbrowser/rune?rev=807a51f34bbe4c328b1230ea88fa75cc1b341732#807a51f34bbe4c328b1230ea88fa75cc1b341732"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -63,8 +62,7 @@ dependencies = [
 [[package]]
 name = "accesskit_unix"
 version = "0.24.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "30d5192871228c54f1b0fb4a85cef000e11a3804f25d2165f14afa0daa67f3f6"
+source = "git+https://github.com/elarisbrowser/rune?rev=807a51f34bbe4c328b1230ea88fa75cc1b341732#807a51f34bbe4c328b1230ea88fa75cc1b341732"
 dependencies = [
  "accesskit",
  "accesskit_atspi_common",
@@ -81,7 +79,7 @@ dependencies = [
 [[package]]
 name = "accesskit_windows"
 version = "0.35.2"
-source = "git+https://github.com/elarisbrowser/rune?rev=59daadaeb65cc21f59f2022701f46ec3f0fa93a3#59daadaeb65cc21f59f2022701f46ec3f0fa93a3"
+source = "git+https://github.com/elarisbrowser/rune?rev=807a51f34bbe4c328b1230ea88fa75cc1b341732#807a51f34bbe4c328b1230ea88fa75cc1b341732"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -182,7 +180,6 @@ dependencies = [
  "parking_lot",
  "percent-encoding",
  "windows-sys 0.61.2",
- "wl-clipboard-rs",
  "x11rb",
 ]
 
@@ -197,12 +194,6 @@ name = "arrayvec"
 version = "0.7.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d3fb67a6e08acf24fdeccbac2cb6ac4305825bd1f117462e0e6f2f193345ad56"
-
-[[package]]
-name = "as-raw-xcb-connection"
-version = "1.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "175571dd1d178ced59193a6fc02dde1b972eb0bc56c892cde9beeceac5bf0f6b"
 
 [[package]]
 name = "ash"
@@ -2515,7 +2506,7 @@ checksum = "9c4482d912d7671a7cd2089794f90ef3bb5f5f8c738230fb0fcd50fa020f0ed3"
 [[package]]
 name = "parley_engine"
 version = "0.12.0"
-source = "git+https://github.com/elarisbrowser/rune?rev=59daadaeb65cc21f59f2022701f46ec3f0fa93a3#59daadaeb65cc21f59f2022701f46ec3f0fa93a3"
+source = "git+https://github.com/elarisbrowser/rune?rev=807a51f34bbe4c328b1230ea88fa75cc1b341732#807a51f34bbe4c328b1230ea88fa75cc1b341732"
 dependencies = [
  "fontique",
  "harfrust",
@@ -2979,7 +2970,7 @@ dependencies = [
 [[package]]
 name = "rune"
 version = "0.0.1"
-source = "git+https://github.com/elarisbrowser/rune?rev=59daadaeb65cc21f59f2022701f46ec3f0fa93a3#59daadaeb65cc21f59f2022701f46ec3f0fa93a3"
+source = "git+https://github.com/elarisbrowser/rune?rev=807a51f34bbe4c328b1230ea88fa75cc1b341732#807a51f34bbe4c328b1230ea88fa75cc1b341732"
 dependencies = [
  "accesskit",
  "accesskit_android",
@@ -3046,7 +3037,7 @@ dependencies = [
  "windows-registry",
  "windows-sys 0.61.2",
  "winit",
- "x11rb",
+ "wl-clipboard-rs",
  "xkbcommon",
  "zbus",
  "zeroize",
@@ -3055,7 +3046,7 @@ dependencies = [
 [[package]]
 name = "rune-core"
 version = "0.0.1"
-source = "git+https://github.com/elarisbrowser/rune?rev=59daadaeb65cc21f59f2022701f46ec3f0fa93a3#59daadaeb65cc21f59f2022701f46ec3f0fa93a3"
+source = "git+https://github.com/elarisbrowser/rune?rev=807a51f34bbe4c328b1230ea88fa75cc1b341732#807a51f34bbe4c328b1230ea88fa75cc1b341732"
 dependencies = [
  "js-sys",
  "libc",
@@ -3074,7 +3065,7 @@ dependencies = [
 [[package]]
 name = "rune-edit"
 version = "0.0.1"
-source = "git+https://github.com/elarisbrowser/rune?rev=59daadaeb65cc21f59f2022701f46ec3f0fa93a3#59daadaeb65cc21f59f2022701f46ec3f0fa93a3"
+source = "git+https://github.com/elarisbrowser/rune?rev=807a51f34bbe4c328b1230ea88fa75cc1b341732#807a51f34bbe4c328b1230ea88fa75cc1b341732"
 dependencies = [
  "js-sys",
  "parley",
@@ -3088,7 +3079,7 @@ dependencies = [
 [[package]]
 name = "rune-gpu"
 version = "0.0.1"
-source = "git+https://github.com/elarisbrowser/rune?rev=59daadaeb65cc21f59f2022701f46ec3f0fa93a3#59daadaeb65cc21f59f2022701f46ec3f0fa93a3"
+source = "git+https://github.com/elarisbrowser/rune?rev=807a51f34bbe4c328b1230ea88fa75cc1b341732#807a51f34bbe4c328b1230ea88fa75cc1b341732"
 dependencies = [
  "blake3",
  "bytemuck",
@@ -3116,7 +3107,7 @@ dependencies = [
 [[package]]
 name = "rune-highlights"
 version = "0.0.1"
-source = "git+https://github.com/elarisbrowser/rune?rev=59daadaeb65cc21f59f2022701f46ec3f0fa93a3#59daadaeb65cc21f59f2022701f46ec3f0fa93a3"
+source = "git+https://github.com/elarisbrowser/rune?rev=807a51f34bbe4c328b1230ea88fa75cc1b341732#807a51f34bbe4c328b1230ea88fa75cc1b341732"
 dependencies = [
  "unicode-ident",
  "wasmparser",
@@ -3125,7 +3116,7 @@ dependencies = [
 [[package]]
 name = "rune-image"
 version = "0.0.1"
-source = "git+https://github.com/elarisbrowser/rune?rev=59daadaeb65cc21f59f2022701f46ec3f0fa93a3#59daadaeb65cc21f59f2022701f46ec3f0fa93a3"
+source = "git+https://github.com/elarisbrowser/rune?rev=807a51f34bbe4c328b1230ea88fa75cc1b341732#807a51f34bbe4c328b1230ea88fa75cc1b341732"
 dependencies = [
  "blake3",
  "image",
@@ -3143,7 +3134,7 @@ dependencies = [
 [[package]]
 name = "rune-kit"
 version = "0.0.1"
-source = "git+https://github.com/elarisbrowser/rune?rev=59daadaeb65cc21f59f2022701f46ec3f0fa93a3#59daadaeb65cc21f59f2022701f46ec3f0fa93a3"
+source = "git+https://github.com/elarisbrowser/rune?rev=807a51f34bbe4c328b1230ea88fa75cc1b341732#807a51f34bbe4c328b1230ea88fa75cc1b341732"
 dependencies = [
  "icu_normalizer",
  "rune",
@@ -3155,7 +3146,7 @@ dependencies = [
 [[package]]
 name = "rune-media"
 version = "0.0.1"
-source = "git+https://github.com/elarisbrowser/rune?rev=59daadaeb65cc21f59f2022701f46ec3f0fa93a3#59daadaeb65cc21f59f2022701f46ec3f0fa93a3"
+source = "git+https://github.com/elarisbrowser/rune?rev=807a51f34bbe4c328b1230ea88fa75cc1b341732#807a51f34bbe4c328b1230ea88fa75cc1b341732"
 dependencies = [
  "ash",
  "blake3",
@@ -3184,12 +3175,12 @@ dependencies = [
 [[package]]
 name = "rune-motion"
 version = "0.1.0"
-source = "git+https://github.com/elarisbrowser/rune?rev=59daadaeb65cc21f59f2022701f46ec3f0fa93a3#59daadaeb65cc21f59f2022701f46ec3f0fa93a3"
+source = "git+https://github.com/elarisbrowser/rune?rev=807a51f34bbe4c328b1230ea88fa75cc1b341732#807a51f34bbe4c328b1230ea88fa75cc1b341732"
 
 [[package]]
 name = "rune-spell"
 version = "0.0.1"
-source = "git+https://github.com/elarisbrowser/rune?rev=59daadaeb65cc21f59f2022701f46ec3f0fa93a3#59daadaeb65cc21f59f2022701f46ec3f0fa93a3"
+source = "git+https://github.com/elarisbrowser/rune?rev=807a51f34bbe4c328b1230ea88fa75cc1b341732#807a51f34bbe4c328b1230ea88fa75cc1b341732"
 dependencies = [
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
@@ -3202,7 +3193,7 @@ dependencies = [
 [[package]]
 name = "rune-staging"
 version = "0.0.1"
-source = "git+https://github.com/elarisbrowser/rune?rev=59daadaeb65cc21f59f2022701f46ec3f0fa93a3#59daadaeb65cc21f59f2022701f46ec3f0fa93a3"
+source = "git+https://github.com/elarisbrowser/rune?rev=807a51f34bbe4c328b1230ea88fa75cc1b341732#807a51f34bbe4c328b1230ea88fa75cc1b341732"
 dependencies = [
  "wgpu",
  "windows",
@@ -3211,7 +3202,7 @@ dependencies = [
 [[package]]
 name = "rune-taffy"
 version = "0.0.1"
-source = "git+https://github.com/elarisbrowser/rune?rev=59daadaeb65cc21f59f2022701f46ec3f0fa93a3#59daadaeb65cc21f59f2022701f46ec3f0fa93a3"
+source = "git+https://github.com/elarisbrowser/rune?rev=807a51f34bbe4c328b1230ea88fa75cc1b341732#807a51f34bbe4c328b1230ea88fa75cc1b341732"
 dependencies = [
  "stacker",
  "taffy",
@@ -3220,7 +3211,7 @@ dependencies = [
 [[package]]
 name = "rune-text"
 version = "0.0.1"
-source = "git+https://github.com/elarisbrowser/rune?rev=59daadaeb65cc21f59f2022701f46ec3f0fa93a3#59daadaeb65cc21f59f2022701f46ec3f0fa93a3"
+source = "git+https://github.com/elarisbrowser/rune?rev=807a51f34bbe4c328b1230ea88fa75cc1b341732#807a51f34bbe4c328b1230ea88fa75cc1b341732"
 dependencies = [
  "bytemuck",
  "fontique",
@@ -3236,19 +3227,19 @@ dependencies = [
  "rune-tiny-skia-path",
  "rustc-hash 2.1.3",
  "skrifa",
- "swash",
  "unicode-segmentation",
  "wasm-bindgen",
  "windows",
  "windows-core",
  "windows-sys 0.61.2",
+ "zeno",
  "zeroize",
 ]
 
 [[package]]
 name = "rune-tiny-skia-path"
 version = "0.11.4"
-source = "git+https://github.com/elarisbrowser/rune?rev=59daadaeb65cc21f59f2022701f46ec3f0fa93a3#59daadaeb65cc21f59f2022701f46ec3f0fa93a3"
+source = "git+https://github.com/elarisbrowser/rune?rev=807a51f34bbe4c328b1230ea88fa75cc1b341732#807a51f34bbe4c328b1230ea88fa75cc1b341732"
 dependencies = [
  "arrayref",
  "bytemuck",
@@ -3353,7 +3344,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 [[package]]
 name = "sctk-adwaita"
 version = "0.10.1"
-source = "git+https://github.com/elarisbrowser/rune?rev=59daadaeb65cc21f59f2022701f46ec3f0fa93a3#59daadaeb65cc21f59f2022701f46ec3f0fa93a3"
+source = "git+https://github.com/elarisbrowser/rune?rev=807a51f34bbe4c328b1230ea88fa75cc1b341732#807a51f34bbe4c328b1230ea88fa75cc1b341732"
 dependencies = [
  "log",
  "smithay-client-toolkit",
@@ -3639,17 +3630,6 @@ checksum = "68c7541fff44b35860c1a7a47a7cadf3e4a304c457b58f9870d9706ece028afc"
 dependencies = [
  "kurbo",
  "siphasher",
-]
-
-[[package]]
-name = "swash"
-version = "0.2.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6c2499c2d826531388872b2268718aed907a39bd785ab0dcfe57fab26283f92e"
-dependencies = [
- "skrifa",
- "yazi",
- "zeno",
 ]
 
 [[package]]
@@ -4356,7 +4336,7 @@ dependencies = [
 [[package]]
 name = "wgpu-hal"
 version = "30.0.1"
-source = "git+https://github.com/elarisbrowser/rune?rev=59daadaeb65cc21f59f2022701f46ec3f0fa93a3#59daadaeb65cc21f59f2022701f46ec3f0fa93a3"
+source = "git+https://github.com/elarisbrowser/rune?rev=807a51f34bbe4c328b1230ea88fa75cc1b341732#807a51f34bbe4c328b1230ea88fa75cc1b341732"
 dependencies = [
  "android_system_properties",
  "arrayvec",
@@ -4724,14 +4704,13 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "winit"
 version = "0.30.13"
-source = "git+https://github.com/elarisbrowser/rune?rev=59daadaeb65cc21f59f2022701f46ec3f0fa93a3#59daadaeb65cc21f59f2022701f46ec3f0fa93a3"
+source = "git+https://github.com/elarisbrowser/rune?rev=807a51f34bbe4c328b1230ea88fa75cc1b341732#807a51f34bbe4c328b1230ea88fa75cc1b341732"
 dependencies = [
  "ahash",
  "android-activity",
  "atomic-waker",
  "bitflags 2.13.2",
  "block2 0.5.1",
- "bytemuck",
  "calloop",
  "cfg_aliases",
  "concurrent-queue",
@@ -4748,7 +4727,6 @@ dependencies = [
  "objc2-foundation 0.2.2",
  "objc2-ui-kit",
  "orbclient",
- "percent-encoding",
  "pin-project",
  "raw-window-handle",
  "redox_syscall 0.4.1",
@@ -4767,8 +4745,6 @@ dependencies = [
  "web-sys",
  "web-time",
  "windows-sys 0.52.0",
- "x11-dl",
- "x11rb",
  "xkbcommon-dl",
 ]
 
@@ -4812,27 +4788,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
-name = "x11-dl"
-version = "2.21.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "38735924fedd5314a6e548792904ed8c6de6636285cb9fec04d5b1db85c1516f"
-dependencies = [
- "libc",
- "once_cell",
- "pkg-config",
-]
-
-[[package]]
 name = "x11rb"
 version = "0.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9993aa5be5a26815fe2c3eacfc1fde061fc1a1f094bf1ad2a18bf9c495dd7414"
 dependencies = [
- "as-raw-xcb-connection",
  "gethostname",
- "libc",
- "libloading",
- "once_cell",
  "rustix 1.1.6",
  "x11rb-protocol",
 ]
@@ -4890,12 +4851,6 @@ name = "xmlwriter"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
-
-[[package]]
-name = "yazi"
-version = "0.2.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ac366ea532fa8ee6a992cec9dea525b1dc284e69702f36c2ab5fbebadc81ec86"
 
 [[package]]
 name = "yeslogic-fontconfig-sys"
@@ -5192,3 +5147,8 @@ dependencies = [
  "syn 3.0.10",
  "winnow",
 ]
+
+[[patch.unused]]
+name = "naga"
+version = "30.0.1"
+source = "git+https://github.com/elarisbrowser/rune?rev=807a51f34bbe4c328b1230ea88fa75cc1b341732#807a51f34bbe4c328b1230ea88fa75cc1b341732"
