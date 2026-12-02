@@ -584,9 +584,18 @@ impl Host {
         let track_presented = frame_presented.wanted();
         let frame_reports = crate::frame::encoded::FrameReports::with_presented_seq(
             on_frame_encoded,
-            track_presented || observability.wants_stages(),
+            track_presented || observability.wants_stages() || cfg!(feature = "frame-profile"),
             Some(native_handle.key()),
         );
+        #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+        if shared.performance.is_recording() {
+            let key = native_handle.key().to_owned();
+            let observer_key = key.clone();
+            let recorder = shared.performance.clone();
+            frame_presented.set_observer(&key, Box::new(move |frame| {
+                recorder.record_presentation(&observer_key, frame.seq(), frame.presented_at());
+            }));
+        }
         app.rt_mut().set_subtree_capture_hosted(true);
         app.rt_mut().host.set_resize_anchor(resize_anchor);
         app.rt_mut().host.keep_awake = keep_awake;

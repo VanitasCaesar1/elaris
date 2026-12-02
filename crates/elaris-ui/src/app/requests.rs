@@ -125,6 +125,9 @@ pub(crate) struct SharedCore {
     /// `AppHandle::quit` was called, or the web app is ending.
     pub(crate) quitting: AtomicBool,
     pub(crate) window_error: Mutex<Option<String>>,
+    /// Shared bounded runtime frame recorder, enabled explicitly or by `RUNE_PERF_CAPTURE`.
+    #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+    pub(crate) performance: Arc<crate::frame::diagnostics::PerformanceRecorder>,
     /// Shared terminal GPU-loss latch synced from `App::gpu_loss_policy` so any `AppHandle`
     /// cloned before or after `.gpu_loss_policy(...)` sees the app's latch.
     #[cfg(not(target_arch = "wasm32"))]

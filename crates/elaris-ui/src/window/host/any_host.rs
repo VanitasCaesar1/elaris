@@ -394,6 +394,10 @@ impl Host {
 
     fn quit_hook_in_turn(&mut self) {
         let redraw = quit_hook_core(&mut *self.app, &mut self.clipboard, self.life);
+        #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+        if let Err(error) = self.shared.performance.write_configured_capture() {
+            eprintln!("rune: RUNE_PERF_CAPTURE: {error}");
+        }
         #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
         self.flush_wayland_external_links(None);
         if redraw && let Some(w) = self.shown_win() {

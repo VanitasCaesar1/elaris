@@ -61,21 +61,34 @@ pub(in crate::window) struct FrameProfile {
     #[cfg(feature = "frame-profile")]
     pub(super) submitted: Option<crate::frame::live_log::Stamp>,
     #[cfg(feature = "frame-profile")]
+    pub(super) present_returned: Option<crate::frame::live_log::Stamp>,
+    #[cfg(feature = "frame-profile")]
     pub(super) frame: Option<crate::frame::live_log::Frame>,
 }
 
 impl FrameProfile {
     #[inline]
-    pub(in crate::window) fn mark_entry(&mut self) {
+    pub(in crate::window) fn mark_entry(&mut self, runtime_recording: bool) {
         #[cfg(feature = "frame-profile")]
-        { self.entry = crate::frame::live_log::on().then(crate::frame::live_log::Stamp::now); }
+        {
+            let live_log = crate::frame::live_log::on();
+            let active = runtime_recording || live_log;
+            if runtime_recording && !live_log {
+                // Runtime snapshots start at the frame boundary. The legacy file logger keeps
+                // its existing phase aggregation and reset behavior.
+                let _ = crate::frame::profile::take();
+            }
+            self.entry = active.then(crate::frame::live_log::Stamp::now);
+        }
+        #[cfg(not(feature = "frame-profile"))]
+        let _ = runtime_recording;
     }
 
     #[inline]
     pub(in crate::window) fn mark_start(&mut self) {
         #[cfg(feature = "frame-profile")]
         if self.start.is_none() {
-            self.start = crate::frame::live_log::on().then(crate::frame::live_log::Stamp::now);
+            self.start = self.entry.map(|_| crate::frame::live_log::Stamp::now());
         }
     }
 
@@ -109,6 +122,14 @@ impl FrameProfile {
     pub(in crate::window) fn mark_submitted(&mut self) {
         #[cfg(feature = "frame-profile")]
         { self.submitted = self.start.map(|_| crate::frame::live_log::Stamp::now()); }
+    }
+
+    #[inline]
+    pub(in crate::window) fn mark_present_returned(&mut self) {
+        #[cfg(feature = "frame-profile")]
+        {
+            self.present_returned = self.start.map(|_| crate::frame::live_log::Stamp::now());
+        }
     }
 
     #[inline]
@@ -150,9 +171,24 @@ impl FrameProfile {
         animating: bool,
         looped: Option<&Vec<u32>>,
         damage: Option<Vec<[i32; 4]>>,
+        target: Option<Instant>,
     ) {
         let damage_seen = host.win.as_ref().and_then(|l| l.damage.seen);
         self.build_frame_core(host.app.rt_mut(), damage_seen, animating, looped, damage);
+        if host.shared.performance.is_recording()
+            && let Some(frame) = self.frame.as_ref()
+        {
+            let frame_id = host.frame_reports.next_seq().unwrap_or_default();
+            let refresh_hz = host.win.as_ref().and_then(super::draw::display_hz);
+            host.shared.performance.record_frame(
+                host.native_handle.key(),
+                crate::frame::diagnostics::FrameId::from_value(frame_id),
+                frame,
+                self.present_returned,
+                target,
+                refresh_hz,
+            );
+        }
     }
 
     #[cfg(feature = "frame-profile")]
@@ -589,6 +625,7 @@ pub(super) fn submit_and_present_window(
     #[cfg(not(any(target_os = "macos", all(target_os = "windows", feature = "windows-system-material"))))]
     gpu.queue.present(frame);
     present_stage.end();
+    profile.mark_present_returned();
     // `frame` has been consumed by `queue.present`: mark released before any post-present polls.
     host.note_frame_texture_released();
     *present_returned = host.frame_reports.stamp();
@@ -686,6 +723,7 @@ pub(super) fn submit_and_present_window(
         info.animating,
         looped,
         present_rect,
+        info.presents_at,
     );
     #[cfg(not(feature = "frame-profile"))]
     let _ = (looped, info);

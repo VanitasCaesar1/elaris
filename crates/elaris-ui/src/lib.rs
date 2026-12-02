@@ -37,6 +37,17 @@ pub mod credentials;
 pub mod drag_out;
 pub mod el;
 pub mod file_dialog;
+#[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+pub mod performance {
+    //! Opt-in, bounded frame diagnostics. Recording is disabled unless enabled with
+    //! [`AppHandle::performance`](crate::AppHandle::performance) or `RUNE_PERF_CAPTURE`.
+    pub use crate::frame::diagnostics::{
+        CpuFrameTimings, FrameId, FrameRecord, FrameTimestamp, Metric, MetricStatistics,
+        PerformanceRecorder, PerformanceSnapshot, PipelineTimings, PresentationInfo,
+        RenderingCounters, StageTiming, WindowId, WindowSnapshot, FRAME_CAPACITY,
+        WINDOW_CAPACITY, frame_record_size_bytes,
+    };
+}
 #[cfg(feature = "hot")]
 pub mod hot;
 pub mod jump_list;
