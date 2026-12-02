@@ -98,5 +98,6 @@ disallowed_types = "deny"
 expect_used = "allow" # Rune warns here; allowed until Elaris UI is clean under -D warnings
 let_underscore_must_use = "deny"
 todo = "allow"
+default_constructed_unit_structs = "allow" # `backend::Native` is a unit struct only on some platforms
 undocumented_unsafe_blocks = "deny"
 unwrap_used = "allow"

@@ -186,10 +186,10 @@ pub(super) struct PlatformHandle {
 
 impl PlatformHandle {
     pub(super) fn stop(mut self) {
-        if let Some(worker) = self.worker.take() {
-            if worker.thread().id() != std::thread::current().id() {
-                worker.join().ok();
-            }
+        if let Some(worker) = self.worker.take()
+            && worker.thread().id() != std::thread::current().id()
+        {
+            worker.join().ok();
         }
     }
 }
