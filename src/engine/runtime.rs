@@ -433,6 +433,10 @@ impl Runtime {
         private: bool,
         display: elaris::ladybird::DisplayMetadata,
     ) -> Result<(), String> {
+        // A command sent before the browser noticed a restart can name a view this engine already opened.
+        if self.views.contains_key(&tab) {
+            return Ok(());
+        }
         let view = self.ladybird.create_view_in(tab.raw(), display, private)?;
         self.insert_view(tab, view, surface, private)
     }

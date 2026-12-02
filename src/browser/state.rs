@@ -56,6 +56,12 @@ pub(crate) struct Polled {
     pub(crate) processes: Option<(TabId, Result<Vec<elaris_core::processes::Process>, String>)>,
     /// Why a process the Task Manager in this tab asked to end could not be ended.
     pub(crate) processes_error: Option<(TabId, String)>,
+    /// Pages whose process crashed or ran out of memory in this poll.
+    pub(crate) crashed: Vec<(TabId, elaris::ladybird::Crash)>,
+    /// The engine failed and was started again, so this window's tabs open again.
+    pub(crate) engine_restarted: bool,
+    /// The engine failed and stays down, with the reason.
+    pub(crate) engine_failed: Option<String>,
 }
 
 pub(crate) struct Browser {
@@ -92,6 +98,8 @@ pub(crate) struct Browser {
     pub(super) engine: Option<Engine>,
     /// Why there is no engine, which every tab shows.
     pub(super) engine_error: Option<String>,
+    /// How many engine restarts this browser has reopened its tabs after.
+    pub(super) engine_restarts: u64,
     /// Downloads belong to the browser process, not to the tab that requested them.
     pub(super) downloads: Arc<Mutex<Vec<Download>>>,
     pub(super) last_download_snapshot: Vec<Download>,
@@ -144,6 +152,7 @@ impl Default for Browser {
             input: Default::default(),
             engine: None,
             engine_error: None,
+            engine_restarts: 0,
             downloads: Arc::new(Mutex::new(Vec::new())),
             last_download_snapshot: Vec::new(),
             window: Window {

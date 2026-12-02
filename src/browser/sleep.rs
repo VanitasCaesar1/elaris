@@ -117,20 +117,43 @@ impl Browser {
         }
         engine.discard_tab_updates(id);
         engine.send(Command::Close(id));
-        tab.asleep = true;
-        tab.thumbnail = None;
-        tab.clear_page_hover();
-        tab.ime_caret = None;
-        tab.find.invalidate();
-        tab.accessibility = Default::default();
-        tab.accessibility_events.clear();
-        tab.translation = Default::default();
-        tab.engine = Applied {
-            pending_load: Some(tab.url.clone()),
+        tab.close_view(true);
+        true
+    }
+
+    /// Opens every tab's view again after the engine restarted, which closed them all and lost
+    /// what Ladybird kept for sleeping tabs. Each tab loads its current address once shown.
+    pub(super) fn reopen_after_restart(&mut self) {
+        self.dismiss_peek();
+        let engine = self.engine.clone();
+        for tab in self.tabs.iter_mut().filter(|tab| !tab.is_internal()) {
+            if let Some(engine) = &engine {
+                engine.discard_tab_updates(tab.id());
+            }
+            tab.crash = None;
+            tab.close_view(false);
+        }
+    }
+}
+
+impl Tab {
+    /// Forgets the view the engine had for this tab, which is closed or gone, so the page loads
+    /// again when the tab is next shown, from Ladybird's kept history if `restore`.
+    fn close_view(&mut self, restore: bool) {
+        self.asleep = true;
+        self.thumbnail = None;
+        self.loading = false;
+        self.clear_page_hover();
+        self.ime_caret = None;
+        self.find.invalidate();
+        self.accessibility = Default::default();
+        self.accessibility_events.clear();
+        self.translation = Default::default();
+        self.engine = Applied {
+            pending_load: Some(self.url.clone()),
             deferred_load: true,
-            restore: true,
+            restore,
             ..Applied::default()
         };
-        true
     }
 }

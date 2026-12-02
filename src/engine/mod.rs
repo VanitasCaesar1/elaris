@@ -556,6 +556,9 @@ pub(crate) struct Engine {
 struct SharedUpdates {
     receiver: Mutex<Receiver<Update>>,
     pending: Mutex<VecDeque<Update>>,
+    /// How many times the engine has been restarted after failing. Every window compares it with
+    /// the count it last saw, since an update would reach only one of them.
+    restarts: AtomicU64,
 }
 
 #[cfg_attr(not(feature = "ladybird-bridge"), allow(dead_code))]
@@ -663,6 +666,12 @@ impl Engine {
         pending.retain(|update| update_tab(update) != Some(tab));
     }
 
+    /// How many times the engine has restarted after failing. A restart leaves every view closed,
+    /// so a browser that sees this change opens its tabs again.
+    pub(crate) fn restarts(&self) -> u64 {
+        self.updates.restarts.load(Ordering::Acquire)
+    }
+
     /// Asks the engine to close every view and stop, without waiting for it; the process waits
     /// for it as it exits.
     pub(crate) fn shut_down(&self) {
@@ -725,6 +734,11 @@ pub(crate) struct FakeEngine {
 
 #[cfg(test)]
 impl Engine {
+    /// Plays the engine thread restarting Ladybird.
+    pub(crate) fn fake_restart(&self) {
+        self.updates.restarts.fetch_add(1, Ordering::AcqRel);
+    }
+
     pub(crate) fn fake() -> (Self, FakeEngine) {
         let (commands, received) = std::sync::mpsc::channel();
         let (sender, updates) = std::sync::mpsc::channel();
@@ -733,6 +747,7 @@ impl Engine {
             updates: Arc::new(SharedUpdates {
                 receiver: Mutex::new(updates),
                 pending: Mutex::new(VecDeque::new()),
+                restarts: AtomicU64::new(0),
             }),
             wake: Wake::default(),
         };

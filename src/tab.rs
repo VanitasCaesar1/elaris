@@ -121,6 +121,9 @@ pub(crate) struct Tab {
     pub(crate) muted: bool,
     /// The page's process crashed or ran out of memory; a reload recovers it.
     pub(crate) crash: Option<elaris::ladybird::Crash>,
+    /// When a crash last reloaded this page by itself, so a page that keeps crashing isn't
+    /// reloaded in a loop.
+    pub(crate) crash_reloaded: Option<std::time::Instant>,
     /// What the page can be translated into.
     pub(crate) translation: elaris::ladybird::Translation,
     /// Memory Saver closed the page's view; it loads again when next shown.
@@ -200,6 +203,7 @@ impl Tab {
             playing_audio: false,
             muted: false,
             crash: None,
+            crash_reloaded: None,
             translation: Default::default(),
             asleep: false,
             kept_awake: Vec::new(),
@@ -252,6 +256,7 @@ impl Tab {
             playing_audio: false,
             muted: false,
             crash: None,
+            crash_reloaded: None,
             translation: Default::default(),
             asleep: false,
             kept_awake: Vec::new(),

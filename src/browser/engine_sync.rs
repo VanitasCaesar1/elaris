@@ -3,7 +3,7 @@
 use std::time::Instant;
 
 use super::{Browser, Polled, peek, split};
-use crate::engine::{Command, Update, ViewCommand};
+use crate::engine::{Command, Engine, Update, ViewCommand};
 use crate::input;
 use crate::tab::{Tab, TabId};
 use elaris_core::internal::InternalRoute;
@@ -21,6 +21,15 @@ impl Browser {
         }
         let mut polled = Polled::default();
         polled.committed.extend(self.promoted_visit.take());
+        // Before the sync, so the tabs on screen open their views again in this same poll.
+        if let Some(restarts) = self.engine.as_ref().map(Engine::restarts)
+            && restarts != self.engine_restarts
+        {
+            self.engine_restarts = restarts;
+            self.reopen_after_restart();
+            polled.engine_restarted = true;
+            polled.changed = true;
+        }
         self.sync_engine();
         // Collected first: taking them in needs the browser, which the engine is part of.
         // Empty, as most polls are, it allocates nothing.
@@ -142,6 +151,9 @@ impl Browser {
                             _ => None,
                         };
                         let title_changed = matches!(&update, crate::engine::TabUpdate::Title(_));
+                        if let crate::engine::TabUpdate::Crashed(Some(crash)) = &update {
+                            polled.crashed.push((id, crash.clone()));
+                        }
                         polled.changed |= tab.update(update);
                         if let Some(url) = committed {
                             polled.committed.push((id, url, tab.title.clone()));
@@ -258,6 +270,7 @@ impl Browser {
                 Update::ContextImage(..) => {}
                 Update::ContextMenu(..) | Update::Clipboard(..) => {}
                 Update::Failed(error) => {
+                    polled.engine_failed = Some(error.clone());
                     self.fail(error);
                     polled.changed = true;
                 }

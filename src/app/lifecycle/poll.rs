@@ -87,6 +87,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         state.downloads_open = true;
     }
     announce_downloads(state, &mut polled, tx);
+    recover_from_crashes(state, &mut polled, tx);
     let shelf_settled = crate::ui::settle_downloads_shelf(state, clock, tx);
     state.poll_tab_close(&polled, tx);
     crate::ui::form_picker::poll(state, &mut polled, tx);
@@ -209,6 +210,45 @@ fn update_browsing_data_size(state: &mut AppState, clock: f64, tx: &mut Tx) -> b
     }
     state.browsing_data_size_bytes = size;
     true
+}
+
+/// Tells the user when a page or the web engine crashed, and brings back what it can without
+/// being asked: a crashed page reloads in the background, unless it ran out of memory or already
+/// crashed again straight after such a reload, and a restarted engine reopens the tabs.
+fn recover_from_crashes(state: &mut AppState, polled: &mut crate::browser::Polled, tx: &mut Tx) {
+    use crate::toast::Toast;
+    use crate::ui::icons;
+    for (id, crash) in std::mem::take(&mut polled.crashed) {
+        let site = elaris_core::permissions::PermissionStore::origin(&crash.url).map_or_else(
+            || crash.url.clone(),
+            |origin| origin.split("://").nth(1).unwrap_or(&origin).to_owned(),
+        );
+        let toast = if crash.out_of_memory {
+            Toast::new("A page ran out of memory").icon(&icons::ACTIVITY)
+        } else if state.browser.allow_crash_reload(id) {
+            state.reload(id);
+            Toast::new("A page crashed, reloading it").icon(&icons::RELOAD)
+        } else {
+            Toast::new("A page keeps crashing").icon(&icons::INFO)
+        };
+        state.toasts.show(tx, toast.detail(site));
+    }
+    if polled.engine_restarted {
+        state.toasts.show(
+            tx,
+            Toast::new("The web engine stopped and was restarted")
+                .icon(&icons::RELOAD)
+                .detail("Your tabs are reopening"),
+        );
+    }
+    if let Some(error) = polled.engine_failed.take() {
+        state.toasts.show(
+            tx,
+            Toast::new("The web engine stopped")
+                .icon(&icons::INFO)
+                .detail(error),
+        );
+    }
 }
 
 /// Confirms a started download with a toast when the downloads button is out of sight.
