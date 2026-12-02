@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import shutil
 import subprocess
@@ -378,37 +377,10 @@ def launch(args: argparse.Namespace) -> None:
 
 
 def rune_dev_launcher() -> Path:
-    try:
-        metadata = subprocess.run(
-            ["cargo", "+stable", "metadata", "--locked", "--format-version", "1"],
-            cwd=ROOT,
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-    except FileNotFoundError as error:
-        raise SystemExit("elaris: cargo is required to locate Rune's hot-reload launcher") from error
-    except subprocess.CalledProcessError as error:
-        detail = error.stderr.strip() or str(error)
-        raise SystemExit(f"elaris: could not resolve Rune's hot-reload launcher: {detail}") from error
-
-    packages = json.loads(metadata.stdout)["packages"]
-    rune = next(
-        (
-            package
-            for package in packages
-            if package["name"] == "rune"
-            and (package.get("source") or "").startswith("git+https://github.com/elarisbrowser/rune?")
-        ),
-        None,
-    )
-    if rune is None:
-        raise SystemExit("elaris: the pinned elarisbrowser/rune dependency was not found")
-
-    rune_dir = Path(rune["manifest_path"]).parent
-    launcher = rune_dir.parent.parent / "scripts" / "rune-dev"
+    """The hot-reload launcher that ships with the in-repo UI framework."""
+    launcher = ROOT / "scripts" / "rune-dev"
     if not launcher.is_file():
-        raise SystemExit(f"elaris: Rune's hot-reload launcher is missing: {launcher}")
+        raise SystemExit(f"elaris: the hot-reload launcher is missing: {launcher}")
     return launcher
 
 

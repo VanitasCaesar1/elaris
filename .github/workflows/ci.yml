@@ -14,19 +14,19 @@ permissions:
   contents: read
 
 jobs:
-  rune-pin:
-    name: Verify Rune pin
+  ui-source:
+    name: Verify UI source
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: python3 tools/check_rune_pin.py
+      - run: python3 tools/check_ui_source.py
 
   check:
     name: Check (${{ matrix.os }})
-    needs: rune-pin
+    needs: ui-source
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
