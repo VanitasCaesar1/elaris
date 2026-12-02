@@ -751,9 +751,9 @@ impl TextEdit {
             {
                 *slot = frag.blocks[0];
             }
-            for k in 1..frag_lines {
+            for (k, &block) in frag.blocks.iter().enumerate().take(frag_lines).skip(1) {
                 if let Some(slot) = self.blocks.get_mut(line_idx + k) {
-                    *slot = frag.blocks[k];
+                    *slot = block;
                 }
             }
             for &sb in &frag.soft_breaks {

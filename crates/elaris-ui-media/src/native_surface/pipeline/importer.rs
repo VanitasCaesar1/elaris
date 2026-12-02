@@ -671,6 +671,8 @@ impl SurfaceImporter {
     }
 }
 
+// Windows and Linux add per-source guards below; macOS alone reduces to the lease check.
+#[cfg_attr(target_os = "macos", allow(clippy::needless_bool))]
 fn needs_submit_tracking(imported: &Imported) -> bool {
     if imported._lease.is_some() {
         return true;

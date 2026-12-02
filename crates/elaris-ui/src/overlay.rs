@@ -880,7 +880,7 @@ impl OverlayCore {
     }
 
     /// Whether the overlay currently holds a live surface (GPU or Windows CPU layered).
-    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code, clippy::needless_bool))]
     pub(super) fn is_live(&self) -> bool {
         if self.surface.live().is_some() {
             return true;
