@@ -34,7 +34,7 @@ use pool::Pool;
 /// its requests calls `cancel` from `App::on_close`.
 ///
 /// ```no_run
-/// # mod rune {
+/// # mod elaris_ui {
 /// #     pub use elaris_ui_core::{Latest, tok::TextStyle};
 /// #     pub struct Cx<S>(std::marker::PhantomData<S>);
 /// #     pub struct Tx;

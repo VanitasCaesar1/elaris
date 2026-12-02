@@ -38,7 +38,7 @@ pub enum Kind {
 /// every element showing it) stops and frees it. Video starts muted; audio starts unmuted.
 ///
 /// ```no_run
-/// # mod rune {
+/// # mod elaris_ui {
 /// #     pub use elaris_ui_media::Player;
 /// #     pub enum SurfaceFit { Fit }
 /// #     pub struct El;
