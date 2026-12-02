@@ -587,7 +587,9 @@ fn result_row(
                 .font(type_::BODY)
                 .color(theme.text)
                 .single_line()
-                .truncate(),
+                .truncate()
+                .grow(1.0)
+                .min_w(0.0),
         );
     let mut content = row().grow(1.0).min_w(0.0).gap(theme::ROW_GAP).center_y();
     if !suggestion.detail.is_empty() {
