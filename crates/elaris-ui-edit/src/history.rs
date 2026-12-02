@@ -6,6 +6,7 @@
 use std::collections::VecDeque;
 
 use super::*;
+use crate::display_map::{TransformShift, join_transform_shifts, normalize_transform_shifts, push_transform_shift};
 
 pub(super) const HISTORY_STEPS: usize = 128;
 pub(super) const HISTORY_BYTES: usize = 1024 * 1024;
@@ -27,8 +28,8 @@ pub(super) struct Snapshot {
 pub(super) enum Group {
     #[default]
     Closed,
-    /// Open on a field that records: the document as the group began.
-    Open(Snapshot),
+    /// Open on a field that records: the document as the group began and its raw text shifts.
+    Open(Snapshot, Vec<TransformShift>),
     /// Open on a secure field, which records nothing.
     Unrecorded,
 }
@@ -125,22 +126,29 @@ pub(super) struct Change {
     lens: [usize; 2],
     before: Meta,
     after: Meta,
+    /// Forward raw edits when they differ from the single diff span `(at, removed, inserted)`.
+    shifts: Vec<TransformShift>,
 }
 
 impl Change {
     fn bytes(&self) -> usize {
-        self.removed.len() + self.inserted.len() + self.before.bytes() + self.after.bytes()
+        self.removed.len()
+            + self.inserted.len()
+            + self.before.bytes()
+            + self.after.bytes()
+            + self.shifts.len() * std::mem::size_of::<TransformShift>()
     }
 
     /// The step from `before` to `after`.
     fn between(before: &Snapshot, after: &Snapshot) -> Change {
-        Change::to_text(before, &after.text, Meta::of(after))
+        Change::to_text(before, &after.text, Meta::of(after), &[])
     }
 
     /// The step from `before` to text `b` with `after` besides.
-    fn to_text(before: &Snapshot, b: &str, after: Meta) -> Change {
+    fn to_text(before: &Snapshot, b: &str, after: Meta, raw_shifts: &[TransformShift]) -> Change {
         let a = before.text.as_str();
         let (at, removed, inserted) = diff(a, b);
+        let shifts = normalize_transform_shifts(raw_shifts, at, removed, inserted);
         Change {
             at,
             removed: shared(&a[at..at + removed]),
@@ -148,6 +156,7 @@ impl Change {
             lens: [a.len(), b.len()],
             before: Meta::of(before),
             after,
+            shifts,
         }
     }
 
@@ -169,6 +178,12 @@ impl Change {
     /// `next`, from this step's document after, folded into this step: one step from this one's
     /// before to `next`'s after. `mid` is that document's bytes in `self.window(&next)`.
     fn join(&mut self, mid: &str, next: Change) {
+        join_transform_shifts(
+            &mut self.shifts,
+            TransformShift { at: self.at, del: self.removed.len(), ins: self.inserted.len() },
+            &next.shifts,
+            TransformShift { at: next.at, del: next.removed.len(), ins: next.inserted.len() },
+        );
         let (s, e) = self.window(&next);
         let at = |i: usize| i - s;
         let mut removed = String::with_capacity(e - s);
@@ -320,7 +335,13 @@ impl TextEdit {
 
     /// An undo group opened on the document as it is now.
     pub(super) fn group_from_here(&self) -> Group {
-        if self.secure { Group::Unrecorded } else { Group::Open(self.snapshot_now()) }
+        if self.secure { Group::Unrecorded } else { Group::Open(self.snapshot_now(), Vec::new()) }
+    }
+
+    pub(super) fn record_group_shift(&mut self, at: usize, del: usize, ins: usize) {
+        if let Group::Open(_, ops) = &mut self.group {
+            push_transform_shift(ops, TransformShift { at, del, ins });
+        }
     }
 
     /// Edits record undo steps: not on a secure field, and not inside an undo group, whose
@@ -353,8 +374,15 @@ impl TextEdit {
     }
 
     /// Text bytes `at..at + len` become `with`, and the rest of the document `meta`.
-    fn restore(&mut self, (at, len, with): (usize, usize, &str), meta: &Meta) {
+    fn restore(
+        &mut self,
+        (at, len, with): (usize, usize, &str),
+        meta: &Meta,
+        shifts: &[TransformShift],
+        reverse: bool,
+    ) {
         self.text.replace_range(at..at + len, with);
+        self.shift_display_transforms_for_restore((at, len, with.len()), shifts, reverse);
         self.anchor = meta.anchor;
         self.focus = meta.focus;
         self.secondary = meta.secondary.iter().map(|&(a, f)| SecondaryCaret::new(a, f)).collect();
@@ -367,6 +395,15 @@ impl TextEdit {
     }
 
     pub(super) fn record_change(&mut self, before: Option<Snapshot>, kind: EditKind) {
+        self.record_change_with_shifts(before, kind, &[]);
+    }
+
+    pub(super) fn record_change_with_shifts(
+        &mut self,
+        before: Option<Snapshot>,
+        kind: EditKind,
+        shifts: &[TransformShift],
+    ) {
         let Some(before) = before.filter(|_| self.recording()) else {
             return;
         };
@@ -380,7 +417,7 @@ impl TextEdit {
         {
             return;
         }
-        let change = Change::to_text(&before, &self.text, after);
+        let change = Change::to_text(&before, &self.text, after, shifts);
         let all_collapsed = before.anchor == before.focus && before.secondary.iter().all(|&(a, f)| a == f);
         let prior = self.prior(&before.text, all_collapsed);
         push_change(&mut self.history, self.rich, change, prior, kind, |s, e| before.text[s..e].to_owned());
@@ -421,6 +458,7 @@ impl TextEdit {
             lens: [r.len, self.text.len()],
             before: r.meta,
             after,
+            shifts: Vec::new(),
         };
         // The document before the edit, in the bytes a join reads: this text with the
         // replacement taken back.
@@ -499,14 +537,14 @@ impl TextEdit {
         }
         let g = Reset(self);
         let r = f(g.0);
-        let before = match std::mem::take(&mut g.0.group) {
-            Group::Open(baseline) => Some(baseline),
-            Group::Closed | Group::Unrecorded => None,
+        let (before, shifts) = match std::mem::take(&mut g.0.group) {
+            Group::Open(baseline, ops) => (Some(baseline), ops),
+            Group::Closed | Group::Unrecorded => (None, Vec::new()),
         };
         drop(g);
         self.sync_invariants();
         self.break_history_group();
-        self.record_change(before, EditKind::Other);
+        self.record_change_with_shifts(before, EditKind::Other, &shifts);
         r
     }
 
@@ -527,7 +565,7 @@ impl TextEdit {
             *h = History::default();
             return;
         }
-        self.restore((change.at, change.inserted.len(), &change.removed), &change.before);
+        self.restore((change.at, change.inserted.len(), &change.removed), &change.before, &change.shifts, true);
         Arc::make_mut(&mut self.history).redo.push(change);
     }
 
@@ -546,7 +584,7 @@ impl TextEdit {
             *h = History::default();
             return;
         }
-        self.restore((change.at, change.removed.len(), &change.inserted), &change.after);
+        self.restore((change.at, change.removed.len(), &change.inserted), &change.after, &change.shifts, false);
         Arc::make_mut(&mut self.history).undo.push_back(change);
     }
 }
@@ -723,6 +761,7 @@ fn change_from(v: &serde_json::Value) -> Option<Change> {
         lens: [n("bl")?, n("al")?],
         before: meta_from(&v["b"])?,
         after: meta_from(&v["a"])?,
+        shifts: Vec::new(),
     })
 }
 
