@@ -232,22 +232,10 @@ pub(crate) fn context_menu(
                 }),
         );
     }
-    menu = sidebar_side_item(
-        state,
-        layout_presets(state, menu.separator(), |state| {
-            state.dismiss_context_menu()
-        })
-        .separator(),
-    )
+    menu = layout_presets(state, menu.separator(), |state| {
+        state.dismiss_context_menu()
+    })
     .separator()
-    .item(
-        MenuItem::new("Open File…")
-            .animated(&animated_icon::FOLDER)
-            .on_select_tx(|state: &mut AppState, tx: &mut Tx| {
-                state.dismiss_context_menu();
-                crate::shortcuts::open_file(tx);
-            }),
-    )
     .item(
         MenuItem::new("Customize…")
             .icon(&icons::PALETTE)
@@ -257,14 +245,31 @@ pub(crate) fn context_menu(
                 tx.animated();
             }),
     )
+    .separator()
     .item(
-        MenuItem::new("Settings")
-            .animated(&animated_icon::SETTINGS)
-            .on_select_tx(|state: &mut AppState, tx: &mut Tx| {
-                state.dismiss_context_menu();
-                app::open_settings(state, tx);
-            }),
+        MenuItem::new("Task Manager").on_select_tx(|state: &mut AppState, tx: &mut Tx| {
+            state.dismiss_context_menu();
+            app::open_task_manager(state, tx);
+        }),
     );
+    menu = sidebar_side_item(state, menu.separator())
+        .item(
+            MenuItem::new("Open File…")
+                .animated(&animated_icon::FOLDER)
+                .on_select_tx(|state: &mut AppState, tx: &mut Tx| {
+                    state.dismiss_context_menu();
+                    crate::shortcuts::open_file(tx);
+                }),
+        )
+        .separator()
+        .item(
+            MenuItem::new("Settings")
+                .animated(&animated_icon::SETTINGS)
+                .on_select_tx(|state: &mut AppState, tx: &mut Tx| {
+                    state.dismiss_context_menu();
+                    app::open_settings(state, tx);
+                }),
+        );
     menu.build(state, theme, layer);
 }
 
