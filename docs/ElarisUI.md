@@ -58,7 +58,39 @@ before building; resolve conflicts by hand where Elaris has diverged. Then add a
 - Change the framework in its own commit, with tests, and keep it free of browser concepts.
 - `vendor/*.patch` files are the source of truth for patched crates. Regenerate with the matching script rather than
   editing `vendor/<crate>` by hand.
-- The imported crates carry their own lint tables and are excluded from `cargo fmt`. Format code you touch only if the
-  crate's `rustfmt.toml` is changed to allow it in the same commit.
+- Formatting, lints and the `unwrap`/`expect` ratchet follow the quality policy below.
 - `./elaris hot` runs the hot-reload launcher from `scripts/rune-dev` and `tools/rune-dev-guard`.
 - To recover the last standalone revision: `git clone https://github.com/elarisbrowser/rune && git checkout final-rune-sync`.
+
+## Dependency decisions
+
+| Crate | Locked | Decision |
+| --- | --- | --- |
+| `naga` | 30.0.2 with `vendor/naga.patch` | The patch fixes `Statement::Emit` ranges when constant folding (gfx-rs/wgpu#7793) and 30.0.2 does not include it: it only widens one `cfg` in `front/mod.rs`. `vendor/naga` was 30.0.1, so cargo ignored it (`patch not used`) and `naga_override_tests` failed. It is rebased onto 30.0.2 with `scripts/vendor-naga.sh 30.0.2`. Delete the patch only when a naga release contains the fix. |
+| `taffy` | 0.15.1 (`>= 0.15.1` required) | 0.15.1 clamps an auto-width flex row to fit-content as `elaris-ui-taffy`'s `LayoutStore` does, so the upstream baseline now measures as often. Layout parity is unchanged; the differential test expects equal counts. |
+| `wgpu-hal` | 30.0.1 patched, `wgpu` 30.0.2 | Unchanged; builds and passes with `wgpu`/`wgpu-core` 30.0.2. |
+
+## Quality policy
+
+Elaris UI is first-party code. It keeps Rune's lint strictness where the code already meets it, and ratchets the rest.
+
+- **Formatting.** `cargo fmt --check` covers every framework crate (`max_width = 120`, `use_small_heuristics = "Max"` in each
+  `rustfmt.toml`). The one-off formatting commit is listed in `.git-blame-ignore-revs`
+  (`git config blame.ignoreRevsFile .git-blame-ignore-revs`). Exception: `elaris-ui` stays unformatted
+  (`disable_all_formatting`) because rustfmt cannot resolve the Windows-only `#[path]` test includes under
+  `src/platform/win32/drop_target`. Restructure those includes, then enable formatting.
+  `vendor/` is never formatted: it mirrors upstream plus its `.patch`.
+- **Clippy config.** Rune's `clippy.toml` (no `dbg`/panic/unwrap in tests; `std::env::var`, `SystemTime::now` and
+  `Instant::now` disallowed in favour of `elaris_ui_core::env`/`time`) is copied into each framework crate, because clippy reads
+  the file beside a crate's manifest and Elaris's own crates must not be affected. `tools/check_ui_source.py` fails when a copy
+  differs from `crates/elaris-ui/clippy.toml`. `disallowed_methods`, `dbg_macro`, `await_holding_*` and
+  `undocumented_unsafe_blocks` are denied.
+- **`unwrap`/`expect`/`todo`.** The crates still `allow` `unwrap_used` (373 hits in non-test code), `expect_used` (162) and
+  `todo` (0). They are temporary allowances. `tools/check_ui_lints.py` counts them per crate and fails CI when a count rises above
+  `tools/ui_lint_baseline.json`; lower the baseline with `--update` after removing some. Tests may use them.
+- **`type_complexity`** is allowed in `elaris-ui` only; its signatures are inherited.
+- **`unsafe`.** `unsafe_code` is denied by default; FFI and SIMD modules opt in locally and every block needs a `SAFETY` comment
+  (`undocumented_unsafe_blocks = deny`). On macOS that holds. The Linux- and Windows-only blocks are not compiled in macOS
+  checks, so their comments are only verified when CI builds those targets. Counts of `unsafe` blocks today: `elaris-ui` 1,565,
+  `elaris-ui-media` 328, `elaris-ui-gpu` 104, `elaris-ui-text` 52, `elaris-ui-image` 38, `elaris-ui-spell` 16, `elaris-ui-core` 12,
+  others 1-2 or none. Invariants have not been audited line by line.
