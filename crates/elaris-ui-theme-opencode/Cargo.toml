@@ -1,3 +1,6 @@
+# TODO: REMOVE THE OPENCODE THEME, NOT USED IN ELARIS.
+
+
 [package]
 name = "elaris-ui-theme-opencode"
 version = "0.0.1"
