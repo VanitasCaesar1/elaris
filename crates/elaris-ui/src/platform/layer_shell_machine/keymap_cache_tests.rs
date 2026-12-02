@@ -13,15 +13,15 @@ struct FakeKeymap {
 fn reuses_cached_entry_for_same_payload_and_replaces_on_layout_change() {
     let mut cache: KeymapCache<Arc<FakeKeymap>> = KeymapCache::new();
     let compiles = Cell::new(0usize);
-    let mut compile = |text: String| -> Option<Arc<FakeKeymap>> {
+    let compile = |text: String| -> Option<Arc<FakeKeymap>> {
         let id = compiles.get() + 1;
         compiles.set(id);
         Some(Arc::new(FakeKeymap { text, compile_id: id }))
     };
 
     let us_payload = "xkb_keymap { layout = us; };";
-    let first = cache.get_or_compile(us_payload.to_owned(), &mut compile).expect("first compile");
-    let second = cache.get_or_compile(us_payload.to_owned(), &mut compile).expect("cache hit");
+    let first = cache.get_or_compile(us_payload.to_owned(), compile).expect("first compile");
+    let second = cache.get_or_compile(us_payload.to_owned(), compile).expect("cache hit");
     assert_eq!(compiles.get(), 1, "identical payload must reuse the cached keymap");
     assert!(Arc::ptr_eq(&first, &second), "cache hit must return a clone of the same handle");
 
@@ -33,23 +33,23 @@ fn reuses_cached_entry_for_same_payload_and_replaces_on_layout_change() {
     drop(second);
     assert!(first_weak.upgrade().is_some(), "cache retains the active keymap while idle");
 
-    let de_first = cache.get_or_compile(de_payload.to_owned(), &mut compile).expect("layout switch");
+    let de_first = cache.get_or_compile(de_payload.to_owned(), compile).expect("layout switch");
     assert_eq!(compiles.get(), 2, "new payload of same length must recompile");
     assert_eq!(de_first.text, de_payload);
     assert!(first_weak.upgrade().is_none(), "replacing the entry must release the old keymap");
 
-    let de_second = cache.get_or_compile(de_payload.to_owned(), &mut compile).expect("new cache hit");
+    let de_second = cache.get_or_compile(de_payload.to_owned(), compile).expect("new cache hit");
     assert_eq!(compiles.get(), 2, "repeated new layout must hit the updated entry");
     assert!(Arc::ptr_eq(&de_first, &de_second));
 
     // Different byte length also invalidates and replaces cleanly.
     let fr_payload = "xkb_keymap { layout = fr_azerty; };";
-    let fr = cache.get_or_compile(fr_payload.to_owned(), &mut compile).expect("different length");
+    let fr = cache.get_or_compile(fr_payload.to_owned(), compile).expect("different length");
     assert_eq!(compiles.get(), 3);
     assert_eq!(fr.text, fr_payload);
 
     // Bounded to one entry: switching back to an earlier payload recompiles.
-    let us_again = cache.get_or_compile(us_payload.to_owned(), &mut compile).expect("evicted payload");
+    let us_again = cache.get_or_compile(us_payload.to_owned(), compile).expect("evicted payload");
     assert_eq!(compiles.get(), 4);
     assert_eq!(us_again.text, us_payload);
 }
