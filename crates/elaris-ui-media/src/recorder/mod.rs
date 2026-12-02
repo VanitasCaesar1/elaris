@@ -100,7 +100,7 @@ pub struct Recording {
 /// recording stops it and keeps the file.
 ///
 /// ```no_run
-/// # mod rune {
+/// # mod elaris_ui {
 /// #     pub use elaris_ui_media::{Player, Recorder};
 /// #     pub struct El;
 /// #     impl El {
