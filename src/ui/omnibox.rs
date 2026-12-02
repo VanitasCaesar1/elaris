@@ -546,7 +546,7 @@ fn result_row(
         Action::VisitRecent(url) if suggestion.section == Section::Recent => Some(url.clone()),
         _ => None,
     };
-    let mut row = row()
+    let mut result = row()
         .key(key)
         .enter_delay(if reduced { 0.0 } else { delay })
         .transition(if reduced {
@@ -580,7 +580,7 @@ fn result_row(
         .on_press_tx(move |state: &mut AppState, tx| {
             state.choose_suggestion(choice.clone(), tx);
         });
-    row = row
+    result = result
         .child(el().size(theme::ICON, theme::ICON).center().child(glyph))
         .child(
             text(&suggestion.title)
@@ -589,15 +589,19 @@ fn result_row(
                 .single_line()
                 .truncate(),
         );
-    let mut content = row.child(if suggestion.detail.is_empty() {
-        el()
-    } else {
-        text(&suggestion.detail)
+    let mut content = row().grow(1.0).min_w(0.0).gap(theme::ROW_GAP).center_y();
+    if !suggestion.detail.is_empty() {
+        let detail = text(&suggestion.detail)
             .font(type_::LABEL)
             .color(theme.text_muted)
             .single_line()
-            .truncate()
-    });
+            .truncate();
+        content = content.child(if recent_url.is_some() {
+            detail.grow(1.0).min_w(0.0)
+        } else {
+            detail
+        });
+    }
     if let Some(url) = recent_url {
         let label = format!("Remove {} from recent searches", suggestion.title);
         let remove = controls::icon_button(
@@ -617,9 +621,12 @@ fn result_row(
         )
         .focusable(true)
         .on_press(move |state: &mut AppState| state.remove_history_address(url.clone()));
+        if suggestion.detail.is_empty() {
+            content = content.child(el().grow(1.0).min_w(0.0));
+        }
         content = content.child(remove);
     }
-    content
+    result.child(content)
 }
 
 fn glyph_for(state: &AppState, suggestion: &Suggestion, theme: &Theme) -> El {
@@ -657,6 +664,55 @@ fn glass(state: &AppState) -> bool {
             .flatten()
             .filter_map(|id| state.browser.tab(id))
             .any(|tab| !tab.is_internal())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rune::{Env, Runtime};
+    use std::sync::OnceLock;
+
+    static RECENT_SUGGESTION: OnceLock<Suggestion> = OnceLock::new();
+
+    fn recent_row(state: &AppState, _cx: &mut Cx<AppState>) -> El {
+        let theme = theme::for_settings(&state.settings, true);
+        result_row(
+            state,
+            RECENT_SUGGESTION.get().expect("recent suggestion is set"),
+            0,
+            theme::OMNIBOX_ROW_HEIGHT,
+            &theme,
+        )
+    }
+
+    #[test]
+    fn recent_search_removal_sits_at_the_row_trailing_inset() {
+        RECENT_SUGGESTION
+            .set(Suggestion {
+                section: Section::Recent,
+                title: "Elaris Browser".to_owned(),
+                detail: "www.elarisbrowser.com".to_owned(),
+                glyph: Glyph::History,
+                action: Action::VisitRecent("https://www.elarisbrowser.com/".to_owned()),
+            })
+            .unwrap();
+        let state = AppState::new(None);
+        let mut runtime = Runtime::new(state, recent_row, (960.0, 640.0), Env::new(false, 1.0));
+        runtime.frame(0.0);
+
+        let rect = |key: &str| {
+            runtime
+                .elements()
+                .into_iter()
+                .find(|element| element.key.as_deref() == Some(key))
+                .unwrap_or_else(|| panic!("missing {key}"))
+                .rect
+        };
+        let row = rect("omnibox-result-0");
+        let remove = rect("omnibox-remove:0");
+        let trailing_inset = row[0] + row[2] - remove[0] - remove[2];
+        assert_eq!(trailing_inset, theme::ROW_PADDING);
     }
 }
 
