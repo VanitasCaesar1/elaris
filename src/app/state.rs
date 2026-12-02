@@ -74,6 +74,12 @@ pub(crate) struct AppState {
     /// Identifies asynchronous selected-text reads so previous tabs cannot seed this query.
     pub(super) find_selection_request: u64,
     pub(crate) settings: Settings,
+    /// Last process-wide settings revision copied into this window.
+    #[cfg(not(test))]
+    pub(super) shared_settings_revision: u64,
+    /// Last process-wide permissions revision copied into this window.
+    #[cfg(not(test))]
+    pub(super) shared_permissions_revision: u64,
     /// The last measured size of the persistent web profile and browsing history.
     pub(crate) browsing_data_size_bytes: Option<u64>,
     /// When the active privacy settings page should request another size measurement.
@@ -160,6 +166,8 @@ pub(crate) struct AppState {
     pub(super) window_was_closed: bool,
     pub(super) pending_detach: bool,
     pub(super) merged_away: bool,
+    /// Browser revision represented by `last_saved_session`.
+    pub(super) saved_session_revision: u64,
     /// Whether this is a compact single-page window rather than a full browser window.
     pub(super) mini: bool,
     /// What a mini window opens as soon as it can.

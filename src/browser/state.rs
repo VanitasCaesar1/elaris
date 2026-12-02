@@ -106,6 +106,8 @@ pub(crate) struct Browser {
     pub(super) window: Window,
     /// Development timing: the last poll.
     pub(super) last_poll: Option<Instant>,
+    /// Changes to the fields saved in a browser session.
+    pub(super) session_revision: u64,
     /// Pages loading in hidden views for their title and icon.
     pub(super) fetches: Vec<super::fetch::Fetch>,
 }
@@ -166,12 +168,21 @@ impl Default for Browser {
                 suspended: false,
             },
             last_poll: None,
+            session_revision: 0,
             fetches: Vec::new(),
         }
     }
 }
 
 impl Browser {
+    pub(crate) fn mark_session_changed(&mut self) {
+        self.session_revision = self.session_revision.wrapping_add(1);
+    }
+
+    pub(crate) fn session_revision(&self) -> u64 {
+        self.session_revision
+    }
+
     pub(crate) fn transfer_buffer(&self) -> Self {
         Self {
             engine: self.engine.clone(),
