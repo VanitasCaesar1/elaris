@@ -1,0 +1,114 @@
+name: Framework
+
+# Elaris UI framework checks. They run only when framework code, its vendored forks or the lockfile change, so
+# browser-only changes skip them. macOS framework tests (Metal, doctests) are billed at a higher rate and run on
+# demand and weekly instead of on every change.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/elaris-ui*/**"
+      - "crates/procwatch/**"
+      - "vendor/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/framework.yml"
+  pull_request:
+    paths:
+      - "crates/elaris-ui*/**"
+      - "crates/procwatch/**"
+      - "vendor/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/framework.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "0 5 * * 1"
+
+concurrency:
+  group: framework-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: "0"
+  # `elaris-ui` and `elaris-ui-gpu` get `test-gpu-counters` for their GPU resource tests.
+  UI_PACKAGES: >-
+    -p elaris-ui -p elaris-ui-core -p elaris-ui-edit -p elaris-ui-gpu -p elaris-ui-highlights -p elaris-ui-image
+    -p elaris-ui-kit -p elaris-ui-media -p elaris-ui-mermaid -p elaris-ui-motion -p elaris-ui-spell
+    -p elaris-ui-staging -p elaris-ui-taffy -p elaris-ui-text -p procwatch
+  UI_FEATURES: elaris-ui/test-gpu-counters,elaris-ui-gpu/test-gpu-counters,elaris-ui-kit/markdown,elaris-ui-kit/mermaid
+
+jobs:
+  # Library tests on Mesa's software Vulkan driver (lavapipe). Doctests and the macOS and Windows-only tests are
+  # not run here.
+  test-linux:
+    name: Test framework (Linux)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config mesa-vulkan-drivers libvulkan1
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked $UI_PACKAGES --lib --no-fail-fast
+
+  # Runs the GPU tests on Metal, plus the doctests. Not on pull requests.
+  test-macos:
+    name: Test framework (macOS)
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked $UI_PACKAGES --features $UI_FEATURES --no-fail-fast
+
+  # The framework must still compile for Windows, which Elaris does not ship; this keeps its Windows code paths
+  # honest. The browser has no Windows integration.
+  windows-check:
+    name: Check framework (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --locked -p elaris-ui -p elaris-ui-kit
+
+  # Not Elaris release targets, so these never block a merge. They flag framework changes that break them.
+  optional-targets:
+    name: Check framework (${{ matrix.target }}, optional)
+    runs-on: ubuntu-26.04
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [wasm32-unknown-unknown, aarch64-linux-android]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Configure the Android NDK toolchain
+        if: contains(matrix.target, 'android')
+        run: |
+          ndk_bin="${ANDROID_NDK_LATEST_HOME:?}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          target_env="${{ matrix.target }}"; target_env="${target_env//-/_}"
+          echo "CC_${target_env}=$(ls -1 "${ndk_bin}/${{ matrix.target }}"*-clang | sort -V | tail -n 1)" >> "$GITHUB_ENV"
+          echo "AR_${target_env}=${ndk_bin}/llvm-ar" >> "$GITHUB_ENV"
+      - run: cargo check --locked --target ${{ matrix.target }} -p elaris-ui -p elaris-ui-kit
