@@ -22,7 +22,7 @@ fn tree(label: &str, whole: bool) -> TreeUpdate {
     button.set_label(label);
     TreeUpdate {
         nodes: vec![(NodeId(1), root), (NodeId(2), button)],
-        tree: whole.then(|| TreeInfo { root: NodeId(1), toolkit_name: None, toolkit_version: None }),
+        tree: whole.then_some(TreeInfo { root: NodeId(1), toolkit_name: None, toolkit_version: None }),
         tree_id: DOC,
         focus: NodeId(2),
     }

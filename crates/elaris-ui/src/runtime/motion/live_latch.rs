@@ -186,6 +186,8 @@ thread_local! {
 /// equality comparisons count lookups so regression tests prove `subscribe_live` is linear.
 #[derive(Clone, Copy, Debug, Eq, Hash)]
 #[cfg_attr(not(test), derive(PartialEq))]
+// The counting `PartialEq` below compares exactly what the derive would, so it agrees with `Hash`.
+#[cfg_attr(test, allow(clippy::derived_hash_with_manual_eq))]
 #[repr(transparent)]
 pub(super) struct SourceKey(pub(super) u64);
 
