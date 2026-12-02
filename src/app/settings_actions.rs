@@ -14,8 +14,8 @@ use elaris_core::permissions::{
 #[cfg(elaris_ui = "linux")]
 use elaris_core::settings::WindowDecorations;
 use elaris_core::settings::{
-    AddressBarPosition, ContentBlockList, DownloadDirectory, NewTabPosition, PageStyle, Settings,
-    SettingsChange, SidebarSide, StartupMode, TabLayout,
+    AddressBarPosition, ContentBlockList, DownloadDirectory, LAYOUT_PRESETS, LayoutPresetId,
+    NewTabPosition, PageStyle, Settings, SettingsChange, SidebarSide, StartupMode, TabLayout,
 };
 
 impl super::AppState {
@@ -29,6 +29,27 @@ impl super::AppState {
             self.settings.tab_layout = layout;
             self.save_setting(SettingsChange::TabLayout(layout));
         }
+    }
+
+    pub(crate) fn layout_preset(&self) -> Option<LayoutPresetId> {
+        LAYOUT_PRESETS
+            .iter()
+            .find(|preset| {
+                self.settings.tab_layout == preset.tab_layout
+                    && self.settings.address_bar == preset.address_bar
+                    && self.settings.compact_tabs == preset.compact_tabs
+                    && self.settings.horizontal_address_bar_full_width
+                        == preset.horizontal_address_bar_full_width
+            })
+            .map(|preset| preset.id)
+    }
+
+    pub(crate) fn set_layout_preset(&mut self, id: LayoutPresetId) {
+        let preset = id.preset();
+        self.set_tab_layout(preset.tab_layout);
+        self.set_address_bar(preset.address_bar);
+        self.set_compact_tabs(preset.compact_tabs);
+        self.set_horizontal_address_bar_full_width(preset.horizontal_address_bar_full_width);
     }
 
     /// Whether the address bar sits inline in a toolbar above the page, rather than opening as

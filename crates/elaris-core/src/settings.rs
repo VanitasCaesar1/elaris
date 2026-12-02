@@ -49,6 +49,71 @@ impl TabLayout {
     }
 }
 
+/// A named arrangement of the browser chrome, available from the browser's context menus.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LayoutPreset {
+    pub id: LayoutPresetId,
+    pub label: &'static str,
+    pub tab_layout: TabLayout,
+    pub address_bar: AddressBarPosition,
+    pub compact_tabs: bool,
+    pub horizontal_address_bar_full_width: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LayoutPresetId {
+    Classic,
+    Dynamic,
+    Compact,
+    Vertical,
+}
+
+/// The single registry for named browser layouts. Consumers should use this to display or apply
+/// presets rather than re-creating their settings in UI code.
+pub const LAYOUT_PRESETS: [LayoutPreset; 4] = [
+    LayoutPreset {
+        id: LayoutPresetId::Classic,
+        label: "Classic",
+        tab_layout: TabLayout::Vertical,
+        address_bar: AddressBarPosition::Sidebar,
+        compact_tabs: false,
+        horizontal_address_bar_full_width: true,
+    },
+    LayoutPreset {
+        id: LayoutPresetId::Dynamic,
+        label: "Dynamic",
+        tab_layout: TabLayout::Horizontal,
+        address_bar: AddressBarPosition::Toolbar,
+        compact_tabs: false,
+        horizontal_address_bar_full_width: true,
+    },
+    LayoutPreset {
+        id: LayoutPresetId::Compact,
+        label: "Compact",
+        tab_layout: TabLayout::Horizontal,
+        address_bar: AddressBarPosition::Toolbar,
+        compact_tabs: true,
+        horizontal_address_bar_full_width: false,
+    },
+    LayoutPreset {
+        id: LayoutPresetId::Vertical,
+        label: "Vertical",
+        tab_layout: TabLayout::Vertical,
+        address_bar: AddressBarPosition::Toolbar,
+        compact_tabs: false,
+        horizontal_address_bar_full_width: true,
+    },
+];
+
+impl LayoutPresetId {
+    pub fn preset(self) -> &'static LayoutPreset {
+        LAYOUT_PRESETS
+            .iter()
+            .find(|preset| preset.id == self)
+            .expect("every layout preset id is registered")
+    }
+}
+
 /// Where the vertical layout puts the address bar: atop the sidebar, or in a toolbar above the
 /// page. The horizontal layout always uses its toolbar.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

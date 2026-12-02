@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-use crate::ui::components::menu::{Menu, MenuItem, context_menu as menu_at};
+use crate::ui::components::menu::{Menu, MenuItem, context_menu as menu_at, layout_presets};
 use rune::{El, Tx, el};
 
 use crate::app::{self, AppState};
@@ -8,7 +8,6 @@ use crate::tab::{Tab, TabSection};
 use crate::ui::components::animated_icon;
 use crate::ui::icons;
 use crate::ui::theme::{self, Theme};
-use elaris_core::settings::TabLayout;
 
 pub(crate) fn context_menu(
     state: &AppState,
@@ -233,52 +232,44 @@ pub(crate) fn context_menu(
                 }),
         );
     }
-    menu = layout_items(state, menu.separator())
-        .separator()
-        .item(
-            MenuItem::new("Open File…")
-                .animated(&animated_icon::FOLDER)
-                .on_select_tx(|state: &mut AppState, tx: &mut Tx| {
-                    state.dismiss_context_menu();
-                    crate::shortcuts::open_file(tx);
-                }),
-        )
-        .item(
-            MenuItem::new("Customize…")
-                .icon(&icons::PALETTE)
-                .on_select_tx(move |state: &mut AppState, tx: &mut Tx| {
-                    state.dismiss_context_menu();
-                    state.open_customize([point.x, point.y]);
-                    tx.animated();
-                }),
-        )
-        .item(
-            MenuItem::new("Settings")
-                .animated(&animated_icon::SETTINGS)
-                .on_select_tx(|state: &mut AppState, tx: &mut Tx| {
-                    state.dismiss_context_menu();
-                    app::open_settings(state, tx);
-                }),
-        );
+    menu = sidebar_side_item(
+        state,
+        layout_presets(state, menu.separator(), |state| {
+            state.dismiss_context_menu()
+        })
+        .separator(),
+    )
+    .separator()
+    .item(
+        MenuItem::new("Open File…")
+            .animated(&animated_icon::FOLDER)
+            .on_select_tx(|state: &mut AppState, tx: &mut Tx| {
+                state.dismiss_context_menu();
+                crate::shortcuts::open_file(tx);
+            }),
+    )
+    .item(
+        MenuItem::new("Customize…")
+            .icon(&icons::PALETTE)
+            .on_select_tx(move |state: &mut AppState, tx: &mut Tx| {
+                state.dismiss_context_menu();
+                state.open_customize([point.x, point.y]);
+                tx.animated();
+            }),
+    )
+    .item(
+        MenuItem::new("Settings")
+            .animated(&animated_icon::SETTINGS)
+            .on_select_tx(|state: &mut AppState, tx: &mut Tx| {
+                state.dismiss_context_menu();
+                app::open_settings(state, tx);
+            }),
+    );
     menu.build(state, theme, layer);
 }
 
-/// Switches between the sidebar and the tab strip, and moves the sidebar between the window's
-/// edges, without a trip to Settings.
-fn layout_items(state: &AppState, menu: Menu) -> Menu {
-    let (label, layout) = if state.horizontal_tabs() {
-        ("Show Tabs Vertically", TabLayout::Vertical)
-    } else {
-        ("Show Tabs Horizontally", TabLayout::Horizontal)
-    };
-    let menu = menu.item(MenuItem::new(label).on_select_tx(
-        move |state: &mut AppState, tx: &mut Tx| {
-            state.dismiss_context_menu();
-            state.set_tab_layout(layout);
-            tx.animated();
-            tx.motion(theme::SIDEBAR_TOGGLE);
-        },
-    ));
+/// Moves the sidebar between the window's edges without a trip to Settings.
+fn sidebar_side_item(state: &AppState, menu: Menu) -> Menu {
     if state.horizontal_tabs() {
         return menu;
     }
