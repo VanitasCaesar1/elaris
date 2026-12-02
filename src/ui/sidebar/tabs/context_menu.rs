@@ -232,26 +232,6 @@ pub(crate) fn context_menu(
                 }),
         );
     }
-    menu = layout_presets(state, menu.separator(), |state| {
-        state.dismiss_context_menu()
-    })
-    .separator()
-    .item(
-        MenuItem::new("Customize…")
-            .icon(&icons::PALETTE)
-            .on_select_tx(move |state: &mut AppState, tx: &mut Tx| {
-                state.dismiss_context_menu();
-                state.open_customize([point.x, point.y]);
-                tx.animated();
-            }),
-    )
-    .separator()
-    .item(
-        MenuItem::new("Task Manager").on_select_tx(|state: &mut AppState, tx: &mut Tx| {
-            state.dismiss_context_menu();
-            app::open_task_manager(state, tx);
-        }),
-    );
     menu = sidebar_side_item(state, menu.separator())
         .item(
             MenuItem::new("Open File…")
@@ -261,7 +241,25 @@ pub(crate) fn context_menu(
                     crate::shortcuts::open_file(tx);
                 }),
         )
+        .separator();
+    menu = layout_presets(state, menu, |state| state.dismiss_context_menu())
         .separator()
+        .item(
+            MenuItem::new("Customize…")
+                .icon(&icons::PALETTE)
+                .on_select_tx(move |state: &mut AppState, tx: &mut Tx| {
+                    state.dismiss_context_menu();
+                    state.open_customize([point.x, point.y]);
+                    tx.animated();
+                }),
+        )
+        .separator()
+        .item(
+            MenuItem::new("Task Manager").on_select_tx(|state: &mut AppState, tx: &mut Tx| {
+                state.dismiss_context_menu();
+                app::open_task_manager(state, tx);
+            }),
+        )
         .item(
             MenuItem::new("Settings")
                 .animated(&animated_icon::SETTINGS)
