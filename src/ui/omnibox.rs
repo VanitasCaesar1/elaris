@@ -63,7 +63,7 @@ pub(crate) fn view(
     let native_glass = cfg!(elaris_ui = "macos")
         && theme::glass(&state.settings)
         && !cx.system_reduced_transparency();
-    let mut panel = surface_with_glass(state, theme, "omnibox-panel", reduced_motion, native_glass)
+    let panel = surface_with_glass(state, theme, "omnibox-panel", reduced_motion, native_glass)
         .preserve_focus_on_press(true)
         .modal_tx(true, |state: &mut AppState, tx| {
             state.omnibox.close();
@@ -80,13 +80,15 @@ pub(crate) fn view(
         .children(status);
 
     #[cfg(target_os = "macos")]
-    if native_glass {
-        panel = cx.native_glass(
+    let panel = if native_glass {
+        cx.native_glass(
             "omnibox-panel",
             (state.chrome_radius() + theme::OMNIBOX_PADDING).round() as u32,
             panel,
-        );
-    }
+        )
+    } else {
+        panel
+    };
     Some(if native_glass {
         anchored_native_glass_scrim("omnibox-scrim", theme, panel)
     } else {

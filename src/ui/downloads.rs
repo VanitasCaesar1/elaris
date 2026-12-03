@@ -103,7 +103,7 @@ pub(crate) fn view(
         .min(theme::DOWNLOADS_MAX_HEIGHT);
     let native_glass =
         crate::ui::theme::glass(&state.settings) && !cx.system_reduced_transparency();
-    let mut panel =
+    let panel =
         super::omnibox::surface_with_glass(state, theme, "downloads-panel", reduced, native_glass)
             .modal_tx(true, |state: &mut AppState, tx| close(state, tx))
             .focusable(true)
@@ -119,13 +119,15 @@ pub(crate) fn view(
                 list(state, &downloads, theme, list_limit, reduced)
             });
     #[cfg(target_os = "macos")]
-    if native_glass {
-        panel = cx.native_glass(
+    let panel = if native_glass {
+        cx.native_glass(
             "downloads-panel",
             (state.chrome_radius() + theme::OMNIBOX_PADDING).round() as u32,
             panel,
-        );
-    }
+        )
+    } else {
+        panel
+    };
     let scrim = if native_glass {
         super::omnibox::centered_native_glass_scrim("downloads-scrim", theme, panel)
     } else {
