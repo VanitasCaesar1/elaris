@@ -20,12 +20,12 @@ pub(crate) struct Hosts {
 struct Embedded {
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
-    renderer: Renderer,
     container: Retained<AnyObject>,
     layer: Retained<AnyObject>,
     device: crate::compose::DeviceKey,
     srgb: bool,
     geometry: Option<(NSRect, f64, u32, usize)>,
+    pending: Option<(wgpu::SurfaceTexture, crate::runtime::SubtreeCapture)>,
 }
 
 impl Drop for Embedded {
@@ -77,15 +77,11 @@ impl Embedded {
         let (mut config, alpha) = crate::window::surface_config(&surface, &gpu.adapter, size, srgb, false)?;
         config.alpha_mode = alpha?;
         crate::window::configure(&surface, gpu, &config).ok()?;
-        let target_format = crate::window::blend_target(config.format, srgb);
-        let mut renderer = Renderer::try_new_classified(&gpu.device, target_format).ok()?;
-        renderer.attach_gpu(gpu);
-        renderer.set_srgb_blend(srgb);
         // SAFETY: addSubview:positioned:relativeTo: accepts NSWindowAbove and nil.
         unsafe {
             let _: () = msg_send![&*parent, addSubview: &*container, positioned: 1isize, relativeTo: std::ptr::null::<AnyObject>()];
         }
-        Some(Self { surface, config, renderer, container, layer, device, srgb, geometry: None })
+        Some(Self { surface, config, container, layer, device, srgb, geometry: None, pending: None })
     }
 }
 
@@ -98,7 +94,7 @@ impl Hosts {
         self.by_key.clear();
     }
 
-    pub(crate) fn present(
+    pub(crate) fn prepare(
         &mut self,
         window: &winit::window::Window,
         gpu: &Gpu,
@@ -116,7 +112,7 @@ impl Hosts {
         for (order, (key, radius)) in declarations.into_iter().enumerate() {
             if !seen.insert(key) { continue; }
             let Some(node) = rt.native_glass_node(key) else { continue };
-            if self.draw(key, radius, order, window, gpu, renderer, rt) {
+            if self.prepare_draw(key, radius, order, window, gpu, renderer, rt) {
                 ready.push((key, node));
             }
         }
@@ -128,7 +124,7 @@ impl Hosts {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn draw(
+    fn prepare_draw(
         &mut self,
         key: &'static str,
         radius: u32,
@@ -187,20 +183,27 @@ impl Hosts {
             wgpu::CurrentSurfaceTexture::Success(frame) | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
             _ => return false,
         };
-        let format = crate::window::blend_target(host.config.format, capture.srgb_blend);
-        let target = drawable.texture.create_view(&wgpu::TextureViewDescriptor {
-            format: (format != host.config.format).then_some(format),
-            ..Default::default()
-        });
-        let mut encoder = gpu.device.create_command_encoder(&Default::default());
-        host.renderer.set_srgb_blend(capture.srgb_blend);
-        host.renderer.draw_subtree(&gpu.device, &gpu.queue, &mut rt.images, &mut rt.text.atlas, &capture, format, &target, &mut encoder);
-        host.renderer.submit(&gpu.queue, encoder);
-        if gpu.is_lost() {
-            return false;
-        }
-        gpu.queue.present(drawable);
+        host.pending = Some((drawable, capture));
         true
+    }
+
+    /// Draws after the parent frame has been submitted. The shared renderer's instance buffer,
+    /// glyph atlas and image textures can then be reused without racing the parent's queued work.
+    pub(crate) fn draw_pending(&mut self, gpu: &Gpu, renderer: &mut Renderer, rt: &mut RuntimeCore) {
+        if gpu.is_lost() { self.clear(); return; }
+        for host in self.by_key.values_mut() {
+            let Some((drawable, capture)) = host.pending.take() else { continue };
+            let format = crate::window::blend_target(host.config.format, capture.srgb_blend);
+            let target = drawable.texture.create_view(&wgpu::TextureViewDescriptor {
+                format: (format != host.config.format).then_some(format),
+                ..Default::default()
+            });
+            let mut encoder = gpu.device.create_command_encoder(&Default::default());
+            renderer.draw_subtree(&gpu.device, &gpu.queue, &mut rt.images, &mut rt.text.atlas, &capture, format, &target, &mut encoder);
+            renderer.submit(&gpu.queue, encoder);
+            if gpu.is_lost() { return; }
+            gpu.queue.present(drawable);
+        }
     }
 }
 
