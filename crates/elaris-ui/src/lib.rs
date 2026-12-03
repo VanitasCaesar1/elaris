@@ -515,6 +515,7 @@ pub use elaris_ui_motion::LayoutAnim;
 pub use elaris_ui_motion::LoopKind;
 pub use elaris_ui_motion::LoopSpec;
 pub use elaris_ui_motion::ManualClock;
+pub use elaris_ui_motion::MotionSource;
 pub use elaris_ui_motion::NodeId;
 pub use elaris_ui_motion::Phase as PresencePhase;
 pub use elaris_ui_motion::PlaybackClock;

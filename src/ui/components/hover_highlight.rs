@@ -2,7 +2,7 @@
 
 //! Shared hover highlights for tabs and sidebar items.
 
-use elaris_ui::{Color, Cx, El, Spring, Tx, el};
+use elaris_ui::{Color, Cx, El, MotionSource, Spring, Tx, el};
 
 use crate::app::AppState;
 use crate::ui::theme::{self, Theme};
@@ -39,12 +39,14 @@ pub(crate) fn attach_with(
     } else {
         element.press(Color::TRANSPARENT)
     };
-    element.on_hover_change(move |state: &mut AppState, inside, tx| {
-        if group != Group::Controls {
-            update(state, &key, group, inside, tx);
-        }
-        also(state, inside, tx);
-    })
+    element
+        .on_hover_change(move |state: &mut AppState, inside, tx| {
+            if group != Group::Controls {
+                update(state, &key, group, inside, tx);
+            }
+            also(state, inside, tx);
+        })
+        .diagnostic_animation_source(MotionSource::Hover)
 }
 
 pub(crate) fn update(
@@ -135,7 +137,8 @@ pub(crate) fn view(
             .continuous_corners()
             .fill(theme.hover)
             .inert()
-            .a11y_hidden(),
+            .a11y_hidden()
+            .diagnostic_animation_source(MotionSource::Hover),
     )
 }
 
@@ -160,4 +163,5 @@ pub(crate) fn selection(
         .fill(theme.overlay_selected)
         .inert()
         .a11y_hidden()
+        .diagnostic_animation_source(MotionSource::Tabs)
 }

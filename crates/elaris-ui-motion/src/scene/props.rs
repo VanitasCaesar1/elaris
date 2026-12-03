@@ -29,7 +29,11 @@ impl Scene {
         let Some(i) = self.slot(id) else { return };
         let anim = anim.into();
         self.ensure_prop(i, prop);
-        let t = self.store.animate_with_velocity(self.nodes[i].id, prop, target, velocity, anim);
+        #[cfg(feature = "frame-profile")]
+        let source = self.nodes[i].motion_source;
+        #[cfg(not(feature = "frame-profile"))]
+        let source = MotionSource::Unclassified;
+        let t = self.store.animate_with_velocity_source(self.nodes[i].id, prop, target, velocity, anim, source);
         self.record_track(i, prop.id, t, true);
         self.intent(id, Intent::for_prop(prop.id), anim.curve.logical_duration());
     }
@@ -123,12 +127,20 @@ impl Scene {
     }
 
     pub(super) fn track_set<T: Animatable>(&mut self, i: usize, p: Prop<T>, value: T) {
-        let (id, changed) = self.store.set_changed(self.nodes[i].id, p, value);
+        #[cfg(feature = "frame-profile")]
+        let source = self.nodes[i].motion_source;
+        #[cfg(not(feature = "frame-profile"))]
+        let source = MotionSource::Unclassified;
+        let (id, changed) = self.store.set_changed_with_source(self.nodes[i].id, p, value, source);
         self.record_track(i, p.id, id, changed);
     }
 
     pub(super) fn track_animate<T: Animatable>(&mut self, i: usize, p: Prop<T>, target: T, anim: Anim) {
-        let (id, changed) = self.store.animate_changed(self.nodes[i].id, p, target, anim);
+        #[cfg(feature = "frame-profile")]
+        let source = self.nodes[i].motion_source;
+        #[cfg(not(feature = "frame-profile"))]
+        let source = MotionSource::Unclassified;
+        let (id, changed) = self.store.animate_changed_with_source(self.nodes[i].id, p, target, anim, source);
         self.record_track(i, p.id, id, changed);
     }
 

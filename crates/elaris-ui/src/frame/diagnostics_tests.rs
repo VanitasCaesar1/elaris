@@ -324,6 +324,29 @@ fn capture_serialization_is_versioned_and_privacy_filtered() {
 }
 
 #[test]
+fn capture_serializes_only_static_animation_source_identifiers() {
+    let recorder = recorder();
+    recorder.enable();
+    let mut record = frame(100);
+    record.invalidations.record(RedrawReason::Animation, false);
+    let source = &mut record.animations.sources[elaris_ui_motion::MotionSource::Tabs as usize];
+    source.tracks_started = 1;
+    source.active_tracks = 1;
+    source.hidden_active_tracks = 1;
+    recorder.record_frame("private-title", FrameId(3), &record, None, None, None);
+
+    let capture = capture_json(&recorder.snapshot());
+    let source = &capture["frames"][0]["animation_sources"][0];
+    assert_eq!(source["id"], 2);
+    assert_eq!(source["name"], "tabs");
+    assert_eq!(source["tracks_started"], 1);
+    assert_eq!(source["hidden_active_tracks"], 1);
+    assert_eq!(source["animation_redraw_requests_associated"], 1);
+    assert_eq!(capture["frames"][0]["animation_source_association"], "single_active_source");
+    assert!(!serde_json::to_string(&capture).unwrap().contains("private-title"));
+}
+
+#[test]
 fn write_capture_emits_parseable_local_json() {
     let recorder = recorder();
     recorder.enable();

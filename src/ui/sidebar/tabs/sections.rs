@@ -3,7 +3,7 @@
 //! Section rendering for the sidebar: the favourites grid, the regular tab list, and their dividers and new-tab button.
 
 use elaris_ui::tok::type_;
-use elaris_ui::{El, GrowthSpec, Spring, col, el, icon, row, text};
+use elaris_ui::{El, GrowthSpec, MotionSource, Spring, col, el, icon, row, text};
 
 use super::placeholder::{drop_placeholder, source_placeholder};
 use super::row::{favourite_tile, tab_row};
@@ -108,6 +108,7 @@ pub(super) fn favourites(
             }
         })
         .child(grid)
+        .diagnostic_animation_source(MotionSource::Favourites)
 }
 
 /// The spring a tab stack's rows open and close their space on.

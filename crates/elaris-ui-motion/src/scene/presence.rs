@@ -21,6 +21,8 @@ impl Scene {
     pub fn insert_delayed(&mut self, id: NodeId, spec: NodeSpec, mount: Mount, delay: f32) {
         if let Some(i) = self.slot(id) {
             self.nodes[i].transition = spec.transition;
+            #[cfg(feature = "frame-profile")]
+            self.set_motion_source(id, spec.motion_source);
             let exiting = self.nodes[i].presence.exiting();
             if exiting && mount == Mount::Initial {
                 self.present_now(i);
@@ -95,6 +97,8 @@ impl Scene {
             radius: spec.radius,
             fill: spec.fill,
             transition: spec.transition,
+            #[cfg(feature = "frame-profile")]
+            motion_source: spec.motion_source,
             presence,
             generation,
             anchor: ins.anchor,
@@ -143,6 +147,17 @@ impl Scene {
         self.order_dirty = true;
         self.mark_dirty(i as usize);
         self.apply(i as usize, acts);
+    }
+
+    /// Updates the static diagnostic source associated with a scene node.
+    #[cfg(feature = "frame-profile")]
+    pub fn set_motion_source(&mut self, id: NodeId, source: MotionSource) {
+        let Some(i) = self.slot(id) else { return };
+        if self.nodes[i].motion_source == source {
+            return;
+        }
+        self.nodes[i].motion_source = source;
+        self.store.set_node_source(id, source);
     }
 
     /// A present node's transition from its latest render: the removal effect and exit spring it
