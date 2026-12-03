@@ -1,4 +1,4 @@
-use crate::{Cx, El, NativeButton, Runtime, el, text};
+use crate::{Cx, El, NativeButton, Runtime, SwiftButton, el, text};
 
 #[derive(Default)]
 struct State {
@@ -31,7 +31,7 @@ fn native_view_keeps_keyed_node_and_dispatches_press_to_runtime_state() {
     assert!(rt.core_mut().queue_native_press("native"));
     rt.frame(0.01);
     assert_eq!(rt.state.presses, 1);
-    assert_eq!(rt.core().native_views()[0].title, "Again", "native properties follow the state rebuild");
+    assert_eq!(rt.core().native_views()[0].label, "Again", "native properties follow the state rebuild");
     let after = rt.tree.nodes.iter().find(|node| node.key.as_deref() == Some("native")).unwrap().id;
     assert_eq!(first, after, "a state rerender reuses the keyed element identity");
 }
@@ -116,4 +116,66 @@ fn invisible_native_button_keeps_fallback_and_cannot_dispatch() {
     assert!(!rt.core().native_view_visible("native"));
     assert!(!rt.core_mut().queue_native_press("native"));
     assert!(rt.accessibility_tree().nodes.iter().all(|(_, node)| node.author_id() != Some("native")));
+}
+
+#[test]
+fn swiftui_declaration_keeps_keyed_identity_updates_properties_and_dispatches_once() {
+    let view = |state: &State, cx: &mut Cx<State>| {
+        crate::row().w_full().h_full().child(
+            cx.native_view(
+                "swift",
+                SwiftButton::new(if state.presses == 0 { "Increment" } else { "Counted" })
+                    .fallback(text("Accessible fallback")),
+            )
+            .grow(1.0)
+            .on_press(|state: &mut State| state.presses += 1),
+        )
+    };
+    let mut rt = Runtime::new(State::default(), view, (260.0, 100.0), crate::Env::default());
+    rt.frame(0.0);
+    let original = rt.tree.nodes.iter().find(|node| node.key.as_deref() == Some("swift")).unwrap().id;
+    assert_eq!(rt.core().native_views()[0].label, "Increment");
+    let intrinsic = rt.core().native_view_rect("swift").unwrap();
+    assert!(intrinsic[2] > 0.0 && intrinsic[3] > 0.0, "the Elaris fallback supplies intrinsic layout dimensions");
+    rt.set_viewport((360.0, 140.0), 1.0);
+    rt.frame(0.005);
+    let resized = rt.core().native_view_rect("swift").unwrap();
+    assert_ne!(intrinsic, resized, "native geometry follows responsive Elaris layout commits");
+    assert!(rt.core_mut().queue_native_press("swift"));
+    rt.frame(0.01);
+    let reused = rt.tree.nodes.iter().find(|node| node.key.as_deref() == Some("swift")).unwrap().id;
+    assert_eq!(original, reused);
+    assert_eq!(rt.state.presses, 1);
+    assert_eq!(rt.core().native_views()[0].label, "Counted");
+}
+
+#[test]
+fn swiftui_fallback_remains_in_the_accessibility_tree_without_a_native_host() {
+    let view = |_: &State, cx: &mut Cx<State>| {
+        cx.native_view("swift-accessible", SwiftButton::symbol("arrow.clockwise").fallback(text("Reload")))
+    };
+    let mut rt = Runtime::new(State::default(), view, (240.0, 100.0), crate::Env::default());
+    rt.frame(0.0);
+    assert!(rt.accessibility_tree().nodes.iter().any(|(_, node)| node.author_id() == Some("swift-accessible")));
+}
+
+#[test]
+fn disabled_swiftui_control_and_removed_key_reject_queued_actions() {
+    let view = |state: &State, cx: &mut Cx<State>| {
+        crate::row().w_full().h_full().children(state.mounted.then(|| cx.native_view("swift", SwiftButton::symbol("arrow.clockwise"))
+            .disabled(state.disabled)
+            .on_press(|state: &mut State| state.presses += 1)))
+    };
+    let mut rt = Runtime::new(State { mounted: true, presses: 0, disabled: true }, view, (260.0, 100.0), crate::Env::default());
+    rt.frame(0.0);
+    assert!(!rt.core_mut().queue_native_press("swift"));
+    rt.update(|state, _| state.disabled = false);
+    rt.frame(0.01);
+    assert!(rt.core_mut().queue_native_press("swift"));
+    rt.frame(0.02);
+    assert_eq!(rt.state.presses, 1, "an active SwiftUI action dispatches once");
+    rt.update(|state, _| state.mounted = false);
+    rt.frame(0.03);
+    assert!(!rt.core_mut().queue_native_press("swift"));
+    assert_eq!(rt.state.presses, 1, "removal invalidates future activations");
 }
