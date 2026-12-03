@@ -952,3 +952,35 @@ fn downloads_can_reenter_during_exit_with_either_motion_preference() {
         assert!(element_rect(&runtime, "downloads-panel").is_none());
     }
 }
+
+#[test]
+fn sidebar_reverses_toward_its_remembered_width() {
+    for reduced in [false, true] {
+        let mut state = AppState::new(Some("one.example"));
+        state.set_reduce_motion(reduced);
+        let mut runtime = elaris_ui::Runtime::new(
+            state,
+            crate::ui::view,
+            (960.0, 640.0),
+            elaris_ui::Env::new(false, 1.0),
+        );
+        runtime.frame(0.0);
+        let expanded = element_rect(&runtime, "sidebar").unwrap()[2];
+        runtime.update(crate::ui::toggle_sidebar);
+        runtime.frame(0.025);
+        let closing = element_rect(&runtime, "sidebar").unwrap()[2];
+        assert!(closing < expanded);
+        if !reduced {
+            assert!(closing > 0.0);
+        }
+        runtime.update(crate::ui::toggle_sidebar);
+        runtime.frame(0.0);
+        let reversed = element_rect(&runtime, "sidebar").unwrap()[2];
+        if !reduced {
+            assert!((reversed - closing).abs() < 0.5);
+        }
+        runtime.frame(1.0);
+        assert!(!runtime.state.sidebar.collapsed);
+        assert!((element_rect(&runtime, "sidebar").unwrap()[2] - expanded).abs() < 0.5);
+    }
+}
