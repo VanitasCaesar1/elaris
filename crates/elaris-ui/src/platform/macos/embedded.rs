@@ -2,19 +2,119 @@
 
 #![allow(unsafe_code)]
 
-use std::collections::{HashMap, HashSet};
+use std::{collections::{HashMap, HashSet}, sync::{Arc, Mutex}};
 
-use objc2::msg_send;
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject};
-use objc2_foundation::{NSPoint, NSRect, NSSize};
+use objc2_app_kit::NSBezelStyle;
+use objc2_foundation::{NSObject, NSPoint, NSRect, NSSize, NSString};
 
 use crate::render::{Gpu, Renderer};
-use crate::runtime::RuntimeCore;
+use crate::runtime::{RuntimeCore, Waker};
 
 #[derive(Default)]
 pub(crate) struct Hosts {
     by_key: HashMap<&'static str, Embedded>,
+    native_by_key: HashMap<String, NativeButtonHost>,
+    native_actions: Arc<Mutex<Vec<String>>>,
+}
+
+struct NativeButtonHost {
+    button: Retained<AnyObject>,
+    _target: Retained<NativeButtonTarget>,
+    title: String,
+    enabled: bool,
+    visible: bool,
+    frame: Option<NSRect>,
+}
+
+impl Drop for NativeButtonHost {
+    fn drop(&mut self) {
+        // SAFETY: this host owns the live AppKit button and target on the main thread.
+        unsafe {
+            let _: () = msg_send![&*self.button, setTarget: std::ptr::null::<AnyObject>()];
+            let _: () = msg_send![&*self.button, setAction: None::<objc2::runtime::Sel>];
+            let _: () = msg_send![&*self.button, removeFromSuperview];
+        }
+    }
+}
+
+impl NativeButtonHost {
+    fn new(
+        parent: &objc2_app_kit::NSView,
+        key: &str,
+        title: &str,
+        actions: Arc<Mutex<Vec<String>>>,
+        wake: Waker,
+    ) -> Option<Self> {
+        let mtm = MainThreadMarker::new()?;
+        // SAFETY: the target class uses a valid `NativeButtonIvars` payload and is initialized on
+        // AppKit's main thread.
+        let target: Retained<NativeButtonTarget> = unsafe {
+            msg_send![super(mtm.alloc().set_ivars(NativeButtonIvars { key: key.to_owned(), actions, wake })), init]
+        };
+        let button_class = AnyClass::get(c"NSButton")?;
+        // SAFETY: NSButton's `new` initializer returns an owned AppKit object.
+        let button: Retained<AnyObject> = unsafe { msg_send![button_class, new] };
+        let title_obj = NSString::from_str(title);
+        let bezel_style = native_button_bezel_style(AnyClass::get(c"NSGlassEffectView").is_some());
+        // SAFETY: AppKit objects are created and attached on the window's main thread. The host
+        // retains the target for as long as the button can send its action.
+        unsafe {
+            let _: () = msg_send![&*button, setTitle: &*title_obj];
+            let _: () = msg_send![&*button, setBezelStyle: bezel_style];
+            let _: () = msg_send![&*button, setWantsLayer: true];
+            let button_layer: Retained<AnyObject> = msg_send![&*button, layer];
+            let _: () = msg_send![&*button_layer, setZPosition: 3.0f64];
+            let _: () = msg_send![&*button, setTarget: &*target];
+            let _: () = msg_send![&*button, setAction: sel!(elarisNativeButtonPressed:)];
+            let _: () = msg_send![parent, addSubview: &*button, positioned: 1isize, relativeTo: std::ptr::null::<AnyObject>()];
+        }
+        Some(Self { button, _target: target, title: title.to_owned(), enabled: true, visible: true, frame: None })
+    }
+}
+
+fn native_button_bezel_style(glass_available: bool) -> NSBezelStyle {
+    if glass_available { NSBezelStyle::Glass } else { NSBezelStyle::Push }
+}
+
+struct NativeButtonIvars {
+    key: String,
+    actions: Arc<Mutex<Vec<String>>>,
+    wake: Waker,
+}
+
+define_class!(
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "ElarisNativeButtonTarget"]
+    #[ivars = NativeButtonIvars]
+    struct NativeButtonTarget;
+
+    impl NativeButtonTarget {
+        #[unsafe(method(elarisNativeButtonPressed:))]
+        fn pressed(&self, _sender: Option<&AnyObject>) {
+            let ivars = self.ivars();
+            ivars.actions.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(ivars.key.clone());
+            (ivars.wake)();
+        }
+    }
+);
+
+#[cfg(test)]
+mod native_button_tests {
+    use super::*;
+
+    #[test]
+    fn native_button_uses_liquid_glass_when_appkit_supports_it() {
+        assert_eq!(native_button_bezel_style(true), NSBezelStyle::Glass);
+    }
+
+    #[test]
+    fn native_button_keeps_standard_bezel_on_older_macos() {
+        assert_eq!(native_button_bezel_style(false), NSBezelStyle::Push);
+    }
 }
 
 struct Embedded {
@@ -87,11 +187,17 @@ impl Embedded {
 
 impl Hosts {
     pub(crate) fn is_empty(&self) -> bool {
-        self.by_key.is_empty()
+        self.by_key.is_empty() && self.native_by_key.is_empty()
     }
 
     pub(crate) fn clear(&mut self) {
         self.by_key.clear();
+        self.native_by_key.clear();
+        self.native_actions.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clear();
+    }
+
+    pub(crate) fn take_native_actions(&self) -> Vec<String> {
+        std::mem::take(&mut *self.native_actions.lock().unwrap_or_else(|poisoned| poisoned.into_inner()))
     }
 
     pub(crate) fn prepare(
@@ -100,9 +206,11 @@ impl Hosts {
         gpu: &Gpu,
         renderer: &mut Renderer,
         rt: &mut RuntimeCore,
+        wake: Waker,
     ) {
+        self.prepare_native_views(window, rt, wake);
         if rt.native_glass().is_empty() || gpu.is_lost() {
-            self.clear();
+            self.by_key.clear();
             rt.repaint_hosted_glass(Vec::new());
             return;
         }
@@ -121,6 +229,64 @@ impl Hosts {
         // the parent drawable is encoded. Its normal paint pass covers all of those subtrees.
         self.by_key.retain(|key, _| ready.iter().any(|(active, _)| active == key));
         rt.repaint_hosted_glass(ready.into_iter().map(|(_, node)| node).collect());
+    }
+
+    fn prepare_native_views(&mut self, window: &winit::window::Window, rt: &mut RuntimeCore, wake: Waker) {
+        let declarations = rt.native_views().to_vec();
+        let mut seen = HashSet::with_capacity(declarations.len());
+        let mut declared = HashSet::with_capacity(declarations.len());
+        let mut hosted = Vec::new();
+        let Some(parent) = super::content_view(window) else {
+            self.native_by_key.clear();
+            rt.repaint_hosted_native_views(Vec::new());
+            return;
+        };
+        let bounds = parent.bounds();
+        let flipped = parent.isFlipped();
+        for declaration in declarations {
+            if !declared.insert(declaration.key.clone()) { continue; }
+            if rt.native_view_node(&declaration.key).is_none() { continue; }
+            seen.insert(declaration.key.clone());
+            let visible = rt.native_view_visible(&declaration.key);
+            let mut rect = rt.native_view_rect(&declaration.key).unwrap_or([0.0; 4]);
+            if let Some(width) = declaration.width { rect[2] = width; }
+            if let Some(height) = declaration.height { rect[3] = height; }
+            if !self.native_by_key.contains_key(&declaration.key) {
+                if !visible || rect[2] <= 0.0 || rect[3] <= 0.0 { continue; }
+                let Some(host) = NativeButtonHost::new(&parent, &declaration.key, &declaration.title, Arc::clone(&self.native_actions), wake.clone()) else { continue };
+                self.native_by_key.insert(declaration.key.clone(), host);
+            }
+            let Some(host) = self.native_by_key.get_mut(&declaration.key) else { continue };
+            if host.visible != visible {
+                // SAFETY: the retained button is live and AppKit is on its main thread.
+                unsafe { let _: () = msg_send![&*host.button, setHidden: !visible]; }
+                host.visible = visible;
+            }
+            if !visible || rect[2] <= 0.0 || rect[3] <= 0.0 { continue; }
+            if host.title != declaration.title {
+                let title = NSString::from_str(&declaration.title);
+                // SAFETY: the retained button is live and AppKit is being used on its main thread.
+                unsafe { let _: () = msg_send![&*host.button, setTitle: &*title]; }
+                host.title.clone_from(&declaration.title);
+            }
+            let enabled = rt.native_view_enabled(&declaration.key);
+            if host.enabled != enabled {
+                // SAFETY: the retained button is live and AppKit is on its main thread.
+                unsafe { let _: () = msg_send![&*host.button, setEnabled: enabled]; }
+                host.enabled = enabled;
+            }
+            let frame = frame_for_rect(bounds, flipped, rect);
+            if host.frame != Some(frame) {
+                // SAFETY: the retained button is a live child of this content view.
+                unsafe { let _: () = msg_send![&*host.button, setFrame: frame]; }
+                host.frame = Some(frame);
+            }
+            hosted.extend(rt.native_view_subtree(&declaration.key));
+        }
+        self.native_by_key.retain(|key, _| seen.contains(key));
+        self.native_actions.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+            .retain(|key| self.native_by_key.contains_key(key));
+        rt.repaint_hosted_native_views(hosted);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -218,9 +384,17 @@ fn frame_in_parent(bounds: NSRect, flipped: bool, origin: [f32; 2], size: (u32, 
     )
 }
 
+fn frame_for_rect(bounds: NSRect, flipped: bool, rect: [f32; 4]) -> NSRect {
+    let (x, y, width, height) = (f64::from(rect[0]), f64::from(rect[1]), f64::from(rect[2]), f64::from(rect[3]));
+    NSRect::new(
+        NSPoint::new(bounds.origin.x + x, bounds.origin.y + if flipped { y } else { bounds.size.height - y - height }),
+        NSSize::new(width, height),
+    )
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{NSPoint, NSRect, NSSize, frame_in_parent};
+    use super::{NSPoint, NSRect, NSSize, frame_for_rect, frame_in_parent};
 
     #[test]
     fn frame_converts_pixels_to_parent_points() {
@@ -229,5 +403,13 @@ mod tests {
         let standard = frame_in_parent(bounds, false, [20.0, 60.0], (100, 40), 2.0);
         assert_eq!(flipped, NSRect::new(NSPoint::new(15.0, 40.0), NSSize::new(50.0, 20.0)));
         assert_eq!(standard.origin, NSPoint::new(15.0, 260.0));
+    }
+
+    #[test]
+    fn native_control_frame_uses_committed_layout_points_in_both_view_coordinates() {
+        let bounds = NSRect::new(NSPoint::new(5.0, 10.0), NSSize::new(400.0, 300.0));
+        let rect = [20.0, 60.0, 100.0, 30.0];
+        assert_eq!(frame_for_rect(bounds, true, rect), NSRect::new(NSPoint::new(25.0, 70.0), NSSize::new(100.0, 30.0)));
+        assert_eq!(frame_for_rect(bounds, false, rect), NSRect::new(NSPoint::new(25.0, 220.0), NSSize::new(100.0, 30.0)));
     }
 }
