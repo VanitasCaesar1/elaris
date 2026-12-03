@@ -93,3 +93,55 @@ runtime wakes and release retained visuals. Shared geometry currently works with
 runtime's root space. Cross-runtime handoff needs an explicit coordinate and visual ownership
 contract. Native container motion and the hosted content should consume the same target
 timestamp when possible.
+
+## Phase 4.1 integration
+
+Sidebar resize samples the displayed width after edge resistance using each input event's
+monotonic timestamp. On release, `Animated::release` seeds one scalar spring from that width
+and the estimated velocity. The window's frame poll advances the spring on its own monotonic
+clock and commits the sampled width directly. Shared layout uses that one width for the handle,
+sidebar, and viewport. A release within the limits does not start a track. Re-grabbing cancels
+the settle, and enabling reduced motion lands the legal destination on the next poll.
+The browser is responsible for persisting the legal width.
+
+The tab overlay has a stable path within each tab identity. The committed destination's
+layout report provides the destination geometry and updates it on resize. Menu reversals
+read the previous overlay's presented geometry before recommitting. The browser owns the
+lightweight drag card and its appearance so the favicon and title can reflow with the card.
+The card has no engine view and is excluded from hit-testing and accessibility.
+
+`El::on_motion_settled_tx(revision, handler)` extends the drawn-layout observer.
+It reports once the observed subtree's scene tracks and the element's composed
+layout motion rest, including a resting mount or a re-armed observer with unchanged
+geometry. A new revision re-arms observation in place. The browser uses this signal
+to reveal the destination and remove the card. If the laid-out destination never
+reports, the source's resting observer discards the pending handoff. Closing the
+tab clears the handoff through the browser's model lifecycle. The existing
+`El::matched` supports transfers between mounted element trees. The tab drop card
+composes ordinary keyed layout, appearance and presence tracks.
+
+### Remaining native validation
+
+Use the same release flags, pinned Ladybird artifacts, empty profiles, window geometry,
+appearance and display for both revisions. Open the local static fixture and run each
+sequence in a separate inspector capture. The baseline automation timed out during the
+repeated input sequence, so those samples do not provide a matched comparison.
+
+| Scenario | Verify |
+| --- | --- |
+| Sidebar toggle | Reverse several times before the edge lands. At rest, check the edge, header, page viewport, and active tracks. |
+| Sidebar resize | On both sidebar sides, drag within bounds, release past each limit immediately and after a pause, grab during settling, and cancel a second drag with Escape. Confirm pointer alignment, position continuity, and the final persisted width. |
+| Tab reorder | Drag a background tab past adjacent rows in both directions, then cancel with Escape. Confirm the visual follows the pointer, surrounding rows settle, and the active tab stays active. |
+| Favourites | Move a regular tab into Favourites and back. Repeat through the context menu mid-transition. Resize the window mid-flight, then repeat and close the moving tab. Check the favicon and title, one destination visual, and no stranded overlay. |
+| Downloads | Open, dismiss, and reopen before the exit finishes. Confirm one dialog and focus restoration on final dismissal. |
+
+Repeat in light and dark and with reduced motion enabled. Compare CPU frame, layout,
+animation update, GPU render spans and redraw counts from equal sequences with the same
+inspector settings. Include a separate untouched idle interval following the last settle.
+Physical refresh and display reassociation still need direct measurement.
+
+For Phase 5, keep each embedded runtime's scene and observer lifecycle scoped to its
+surface. A host should sample native container geometry and the child surface against
+one monotonic target timestamp and convert parent-relative geometry through the
+host's backing scale and clip. Detaching a surface must discard its queued observers,
+settling values and display wakes along with its retained UI.
