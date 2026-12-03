@@ -52,7 +52,7 @@ pub(crate) use pacing::{
     timer_deadline_core, timer_deadline_core_with_floor, timer_wants_frame_core,
 };
 pub(crate) use pacing::{Missed, TIMER_FRAME};
-#[cfg(any(target_os = "macos", target_os = "windows", test))]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 pub(crate) use pacing::period_for_refresh_millihertz;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use pacing::{motion_wake_wall_core, poll_wake_wall_core};
