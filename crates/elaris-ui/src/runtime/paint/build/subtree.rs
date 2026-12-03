@@ -13,7 +13,6 @@ pub(crate) const MAX_CAPTURE_BYTES: u64 = 256 * 1024 * 1024;
 pub(crate) struct SubtreeCapture {
     pub(crate) instances: Vec<Instance>,
     pub(crate) size: (u32, u32),
-    #[cfg(target_os = "macos")]
     pub(crate) origin_px: [f32; 2],
     pub(crate) srgb_blend: bool,
     pub(crate) fade_stops: [f32; 2],
@@ -219,7 +218,6 @@ impl RuntimeCore {
         Ok(SubtreeCapture {
             instances,
             size,
-            #[cfg(target_os = "macos")]
             origin_px,
             srgb_blend: self.paint.srgb_blend(),
             fade_stops: self.fade_stops(),
