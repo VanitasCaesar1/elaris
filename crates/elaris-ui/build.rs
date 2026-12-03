@@ -27,6 +27,7 @@ const OUTLINE_BRANCH: &str = "        if i.radii.w > 0.0 {\n            cov = ou
 const FS_ENTRY: &str = "@fragment\nfn fs(i: Out) -> @location(0) vec4<f32> {";
 
 fn main() {
+    compile_swiftui_bridge();
     println!("cargo::rerun-if-changed=build.rs");
     println!("cargo::rerun-if-changed=build/consts.rs");
     x11_cfg();
@@ -169,6 +170,53 @@ fn main() {
          pub(crate) const PINNED_VS_BLAKE3: &str = \"{pinned_vs}\";\n",
         pinned_wgsl[0], pinned_wgsl[1], pinned_wgsl[2], pinned_fs[0], pinned_fs[1], pinned_fs[2]));
     write("shader_consts.rs", &consts.generated);
+}
+
+fn compile_swiftui_bridge() {
+    println!("cargo::rerun-if-changed=src/platform/macos/swiftui_bridge.swift");
+    println!("cargo::rerun-if-env-changed=MACOSX_DEPLOYMENT_TARGET");
+    if std::env::var_os("CARGO_CFG_TARGET_OS").as_deref() != Some(std::ffi::OsStr::new("macos"))
+        || std::env::var_os("CARGO_FEATURE_NATIVE_SWIFTUI").is_none()
+    {
+        return;
+    }
+    let out = Path::new(&std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR")).to_owned();
+    let arch = std::env::var_os("CARGO_CFG_TARGET_ARCH").expect("cargo sets target arch").to_string_lossy().into_owned();
+    let deployment = std::env::var_os("MACOSX_DEPLOYMENT_TARGET").map_or_else(|| "14.4".to_owned(), |value| value.to_string_lossy().into_owned());
+    let target = format!("{arch}-apple-macosx{deployment}");
+    let sdk = std::process::Command::new("xcrun").args(["--sdk", "macosx", "--show-sdk-path"]).output()
+        .expect("xcrun is required to build the macOS SwiftUI bridge");
+    assert!(sdk.status.success(), "xcrun could not locate the macOS SDK");
+    let sdk = String::from_utf8(sdk.stdout).expect("SDK path is UTF-8");
+    let sdk = sdk.trim();
+    let compiler = std::process::Command::new("swiftc").arg("--version").output()
+        .expect("swiftc is required to build the macOS SwiftUI bridge");
+    assert!(compiler.status.success(), "swiftc could not report its version");
+    let compiler = String::from_utf8(compiler.stdout).expect("swiftc version is UTF-8");
+    let source = std::fs::read("src/platform/macos/swiftui_bridge.swift")
+        .expect("SwiftUI bridge source should be readable");
+    let mut fingerprint = std::collections::hash_map::DefaultHasher::new();
+    use std::hash::{Hash, Hasher};
+    source.hash(&mut fingerprint);
+    target.hash(&mut fingerprint);
+    sdk.hash(&mut fingerprint);
+    compiler.hash(&mut fingerprint);
+    let fingerprint = format!("{:016x}", fingerprint.finish());
+    let library = out.join("libElarisSwiftUI.a");
+    let fingerprint_path = out.join("swiftui_bridge.fingerprint");
+    let cached = std::fs::read_to_string(&fingerprint_path).is_ok_and(|cached| cached == fingerprint);
+    if !cached || !library.exists() {
+        let status = std::process::Command::new("swiftc")
+            .args(["-emit-library", "-static", "-module-name", "ElarisSwiftUI", "-target", &target, "-sdk", sdk, "-o"])
+            .arg(&library).arg("src/platform/macos/swiftui_bridge.swift")
+            .status().expect("swiftc is required to build the macOS SwiftUI bridge");
+        assert!(status.success(), "swiftc failed to build the Elaris SwiftUI bridge");
+        std::fs::write(fingerprint_path, fingerprint).expect("SwiftUI bridge fingerprint should be writable");
+    }
+    println!("cargo::rustc-link-search=native={}", out.display());
+    println!("cargo::rustc-link-lib=static=ElarisSwiftUI");
+    println!("cargo::rustc-link-lib=framework=SwiftUI");
+    println!("cargo::rustc-link-lib=framework=AppKit");
 }
 
 
