@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert an opt-in Elaris UI RUNE_FRAME_LOG JSONL file to a privacy-filtered capture."""
+"""Normalize a versioned Elaris UI capture or legacy frame-log JSONL file."""
 from __future__ import annotations
 
 import argparse
@@ -9,22 +9,22 @@ import platform
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
-from statistics import median
+from statistics import median, variance
 from typing import Any
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 # Explicit allow-list: live frame logs can include source paths and wake call sites.
 FRAME_FIELDS = {
     "window_id", "frame_id", "t", "inputs", "input", "wakes", "wake", "prebuild", "acquire", "build",
     "view", "commit", "layout", "text", "paint", "apply", "upload", "encode",
-    "submit", "present", "total", "cpu", "build_cpu", "acquire_cpu", "encode_cpu",
+    "submit", "present", "gpu_render_pass", "total", "cpu", "build_cpu", "acquire_cpu", "encode_cpu",
     "submit_cpu", "present_cpu", "nodes", "shaped", "instances", "animating", "why",
     "next", "poll_due", "loop_due", "damage", "whole", "change", "looped", "loop_why",
     "missed", "loop_check", "render_prepare", "frame_interval", "refresh_interval", "target",
     "cpu_present_completed", "presented", "cpu_over_budget", "missed_deadline",
     "view_cpu", "commit_cpu", "layout_cpu", "text_cpu", "paint_cpu", "apply_cpu",
     "request_to_processing", "presentation_offset_ns", "observed_present_interval",
-    "presentation_classification", "invalidation_requests", "coalesced_requests",
+    "presentation_classification", "layer_targets", "invalidation_requests", "coalesced_requests",
     "invalidation_distinct_causes", "layout_requests", "paint_requests", "external_surface_requests",
     "invalidation_causes",
     "active_animation_tracks", "animation_tracks_started", "animation_tracks_retargeted",
@@ -35,7 +35,7 @@ DURATION_FIELDS = (
     "total", "cpu", "frame_interval", "refresh_interval", "request_to_processing",
     "observed_present_interval", "prebuild", "acquire", "build",
     "view", "commit", "layout", "text", "paint", "apply", "render_prepare", "encode",
-    "submit", "present", "view_cpu", "commit_cpu", "layout_cpu", "text_cpu", "paint_cpu", "apply_cpu",
+    "submit", "present", "gpu_render_pass", "view_cpu", "commit_cpu", "layout_cpu", "text_cpu", "paint_cpu", "apply_cpu",
     "animation_update", "animation_update_cpu",
 )
 REDRAW_REASONS = {
@@ -48,6 +48,24 @@ MOTION_SOURCES = {
     0: "unclassified", 1: "sidebar", 2: "tabs", 3: "hover", 4: "panels", 5: "split_view",
     6: "favourites", 7: "downloads", 8: "loading", 9: "animated_icons", 10: "viewport",
     11: "browser_chrome",
+}
+SCENARIOS = {
+    "cold_start", "warm_start", "static_idle", "tab_open_close", "large_tab_collection",
+    "tab_drag_reorder", "sidebar_resize", "sidebar_expand_collapse", "favourite_add_remove",
+    "favourite_morph_reorder", "split_view_resize", "downloads_panel_transitions", "window_resize",
+    "multiple_windows", "repeated_window_create_destroy", "diagnostics_disabled", "basic_recording",
+    "gpu_resources_recording", "inspector_visible_active", "inspector_visible_paused",
+    "inspector_closed_recording",
+    "inspector_interaction",
+}
+GPU_RESOURCE_COUNT_FIELDS = {
+    "textures", "buffers", "render_pipelines", "compute_pipelines", "memory_allocations",
+    "estimated_tracked_bytes",
+}
+LAYER_TARGET_FIELDS = {
+    "live_targets", "estimated_tracked_bytes", "peak_live_targets", "peak_estimated_tracked_bytes",
+    "allocations", "releases", "reuses",
+    "allocations_since_previous_frame", "releases_since_previous_frame", "reuses_since_previous_frame",
 }
 
 
@@ -149,11 +167,98 @@ def invalidation_statistics(frames: list[dict[str, Any]]) -> dict[str, Any]:
     return result
 
 
+def presentation_statistics(frames: list[dict[str, Any]]) -> dict[str, Any]:
+    windows: dict[str, list[dict[str, Any]]] = {}
+    for frame in frames:
+        windows.setdefault(str(frame.get("window_id", 0)), []).append(frame)
+
+    result = {}
+    classes = ("on_time", "late_within_refresh", "late_by_refresh")
+    for window_id, rows in windows.items():
+        counts = {name: 0 for name in classes}
+        counts["unavailable"] = 0
+        offsets = []
+        for row in rows:
+            classification = row.get("presentation_classification")
+            if isinstance(classification, str) and classification in counts:
+                counts[classification] += 1
+            else:
+                counts["unavailable"] += 1
+            offset = row.get("presentation_offset_ns")
+            if isinstance(offset, int) and not isinstance(offset, bool):
+                offsets.append(offset / 1_000_000)
+        offsets.sort()
+
+        def percentile_value(q: float) -> float | None:
+            if not offsets:
+                return None
+            return offsets[min(max(math.ceil(len(offsets) * q), 1), len(offsets)) - 1]
+
+        result[window_id] = {
+            "sample_count": len(rows),
+            "classifications": counts,
+            "target_lateness_ms": {
+                "sample_count": len(offsets),
+                "mean": sum(offsets) / len(offsets) if offsets else None,
+                "median": median(offsets) if offsets else None,
+                "p95": percentile_value(0.95),
+                "p99": percentile_value(0.99),
+                "min": min(offsets) if offsets else None,
+                "max": max(offsets) if offsets else None,
+                "sample_variance_ms2": variance(offsets) if len(offsets) > 1 else None,
+            },
+            "cpu_budget_overruns": sum(row.get("cpu_over_budget") is True for row in rows),
+            "deadline_misses": sum(row.get("missed_deadline") is True for row in rows),
+        }
+    return result
+
+
+def source_capture_metadata(path: Path) -> dict[str, Any]:
+    try:
+        capture = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    if not isinstance(capture, dict) or not isinstance(capture.get("metadata"), dict):
+        return {}
+    metadata = capture["metadata"]
+    result: dict[str, Any] = {}
+    captured_at = metadata.get("captured_at")
+    if isinstance(captured_at, str):
+        try:
+            parsed = datetime.fromisoformat(captured_at.replace("Z", "+00:00"))
+        except ValueError:
+            pass
+        else:
+            if parsed.tzinfo is not None:
+                result["captured_at"] = captured_at
+    revision = metadata.get("build_revision")
+    if isinstance(revision, str) and 7 <= len(revision) <= 40 and all(
+        character in "0123456789abcdefABCDEF" for character in revision
+    ):
+        result["build_revision"] = revision
+    os_name = metadata.get("os")
+    if isinstance(os_name, str) and os_name in {"macos", "linux", "windows", "ios", "android", "wasm", "unknown"}:
+        result["os"] = os_name
+    backend = metadata.get("rendering_backend")
+    if isinstance(backend, str) and backend in {"noop", "vulkan", "metal", "dx12", "gl", "webgpu"}:
+        result["rendering_backend"] = backend
+    return result
+
+
 def git_revision(cwd: Path) -> str | None:
     try:
         return subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=cwd, text=True, stderr=subprocess.DEVNULL
         ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def git_dirty(cwd: Path) -> bool | None:
+    try:
+        return bool(subprocess.check_output(
+            ["git", "status", "--porcelain"], cwd=cwd, text=True, stderr=subprocess.DEVNULL
+        ).strip())
     except (OSError, subprocess.CalledProcessError):
         return None
 
@@ -166,7 +271,7 @@ def load_frames(path: Path) -> list[dict[str, Any]]:
         capture = None
     if isinstance(capture, dict) and isinstance(capture.get("frames"), list):
         version = capture.get("schema_version")
-        if version not in (1, 2):
+        if version not in (1, 2, 3):
             raise ValueError(f"unsupported capture schema version: {version!r}")
         rows = capture["frames"]
     else:
@@ -194,6 +299,18 @@ def load_frames(path: Path) -> list[dict[str, Any]]:
             "no_active_source", "single_active_source", "multiple_active_sources",
         }:
             safe.pop("animation_source_association", None)
+        if "layer_targets" in safe and safe["layer_targets"] is not None:
+            raw_layer_targets = safe["layer_targets"]
+            if not isinstance(raw_layer_targets, dict):
+                safe.pop("layer_targets")
+            else:
+                safe["layer_targets"] = {
+                    field: value
+                    for field in LAYER_TARGET_FIELDS
+                    if field in raw_layer_targets
+                    and ((value := raw_layer_targets[field]) is None
+                         or (isinstance(value, int) and not isinstance(value, bool) and value >= 0))
+                }
         if "animation_sources" in safe and safe["animation_sources"] is not None and not isinstance(safe["animation_sources"], list):
             safe.pop("animation_sources")
         if isinstance(safe.get("animation_sources"), list):
@@ -218,7 +335,66 @@ def load_frames(path: Path) -> list[dict[str, Any]]:
     return frames
 
 
-def build_capture(path: Path, backend: str | None, cwd: Path) -> dict[str, Any]:
+def load_gpu_resources(path: Path) -> dict[str, Any] | None:
+    try:
+        capture = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(capture, dict) or capture.get("schema_version") not in (1, 2, 3):
+        return None
+    raw = capture.get("gpu_resources")
+    if not isinstance(raw, dict):
+        return None
+
+    def counts(value: Any) -> dict[str, int] | None:
+        if not isinstance(value, dict):
+            return None
+        return {
+            field: count
+            for field in GPU_RESOURCE_COUNT_FIELDS
+            if not (field == "estimated_tracked_bytes" and raw.get("estimated_bytes_supported") is False)
+            and not (field == "memory_allocations" and raw.get("memory_allocation_count_supported") is False)
+            if isinstance((count := value.get(field)), int) and not isinstance(count, bool) and count >= 0
+        }
+
+    supported = raw.get("supported")
+    sample_count = raw.get("sample_count")
+    return {
+        "scope": "shared_wgpu_device" if raw.get("scope") == "shared_wgpu_device" else None,
+        "gpu_diagnostics_enabled": raw.get("gpu_diagnostics_enabled") if isinstance(raw.get("gpu_diagnostics_enabled"), bool) else None,
+        "gpu_timing_supported": raw.get("gpu_timing_supported") if isinstance(raw.get("gpu_timing_supported"), bool) else None,
+        "supported": supported if isinstance(supported, bool) else None,
+        "estimated_bytes_supported": raw.get("estimated_bytes_supported") if isinstance(raw.get("estimated_bytes_supported"), bool) else None,
+        "memory_allocation_count_supported": raw.get("memory_allocation_count_supported") if isinstance(raw.get("memory_allocation_count_supported"), bool) else None,
+        "current": counts(raw.get("current")),
+        "peak": counts(raw.get("peak")),
+        "sampled_allocations": counts(raw.get("sampled_allocations")),
+        "sampled_releases": counts(raw.get("sampled_releases")),
+        "sample_count": sample_count if isinstance(sample_count, int) and not isinstance(sample_count, bool) and sample_count >= 0 else None,
+    }
+
+
+def build_capture(
+    path: Path,
+    backend: str | None,
+    cwd: Path,
+    scenario: str | None = None,
+    build_configuration: str | None = None,
+    ladybird_revision: str | None = None,
+    display_refresh_hz: float | None = None,
+) -> dict[str, Any]:
+    if scenario is not None and scenario not in SCENARIOS:
+        raise ValueError(f"unknown benchmark scenario: {scenario!r}")
+    if build_configuration not in (None, "debug", "release"):
+        raise ValueError(f"unknown build configuration: {build_configuration!r}")
+    if ladybird_revision is not None and (
+        len(ladybird_revision) < 7 or len(ladybird_revision) > 40
+        or any(character not in "0123456789abcdefABCDEF" for character in ladybird_revision)
+    ):
+        raise ValueError("Ladybird revision must be a Git commit hash")
+    if display_refresh_hz is not None and (not math.isfinite(display_refresh_hz) or display_refresh_hz <= 0):
+        raise ValueError("display refresh rate must be finite and positive")
+
     frames = load_frames(path)
     metrics = {}
     for field in DURATION_FIELDS:
@@ -229,25 +405,35 @@ def build_capture(path: Path, backend: str | None, cwd: Path) -> dict[str, Any]:
             "median": median(values) if values else None,
             "p95": percentile(values, 0.95),
             "p99": percentile(values, 0.99),
+            "sample_variance_ms2": variance(values) if len(values) > 1 else None,
             "min": min(values) if values else None,
             "max": max(values) if values else None,
         }
     return {
         "schema_version": SCHEMA_VERSION,
         "metadata": {
-            "captured_at": datetime.now(timezone.utc).isoformat(),
+            "converted_at": datetime.now(timezone.utc).isoformat(),
             "build_revision": git_revision(cwd),
+            "working_tree_dirty": git_dirty(cwd),
             "os": platform.platform(),
             "rendering_backend": backend,
+            "scenario": scenario,
+            "build_configuration": build_configuration,
+            "ladybird_revision": ladybird_revision,
+            "display_refresh_hz": display_refresh_hz,
+            "source_capture": source_capture_metadata(path),
         },
         "frames": frames,
+        "gpu_resources": load_gpu_resources(path),
         "aggregates": metrics,
         "window_invalidation_statistics": invalidation_statistics(frames),
+        "window_presentation_statistics": presentation_statistics(frames),
         "limitations": [
             "CPU phase durations come from Elaris UI frame instrumentation.",
-            "GPU execution time is unavailable unless reported by a backend query; it is not inferred from submit duration.",
+            "GPU render-pass time is reported only when a backend timestamp query completed; it is never inferred from CPU submit duration or presented as total command-buffer time.",
+            "GPU resource values are shared-device backend counters. Sampled allocation/release counts are net differences between frames and may miss shorter churn; tracked bytes are not physical residency.",
             "Presentation classifications require matching target, refresh interval, and platform feedback; late feedback alone does not prove a visible dropped frame.",
-            "Schema v1 captures and current frame logs are accepted; output uses schema v2 and retains unavailable values as null.",
+            "Schema v1, v2 and v3 captures and current frame logs are accepted; output uses schema v3 and retains unavailable values as null.",
             "The capture omits source paths, wake call sites, component paths, URLs, page content, and input text.",
         ],
     }
@@ -255,12 +441,19 @@ def build_capture(path: Path, backend: str | None, cwd: Path) -> dict[str, Any]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("frame_log", type=Path)
+    parser.add_argument("capture", type=Path, help="versioned JSON capture or legacy JSONL frame log")
     parser.add_argument("output", type=Path)
     parser.add_argument("--backend", help="Rendering backend label, for example Metal or wgpu")
+    parser.add_argument("--scenario", choices=sorted(SCENARIOS), help="Benchmark scenario for this capture")
+    parser.add_argument("--build-configuration", choices=("debug", "release"))
+    parser.add_argument("--ladybird-revision", help="Pinned Ladybird Git commit hash")
+    parser.add_argument("--display-refresh-hz", type=float, help="Physical display refresh rate used for the run")
     parser.add_argument("--repo", type=Path, default=Path.cwd(), help="Repository root used for build revision")
     args = parser.parse_args()
-    capture = build_capture(args.frame_log, args.backend, args.repo)
+    capture = build_capture(
+        args.capture, args.backend, args.repo, args.scenario, args.build_configuration,
+        args.ladybird_revision, args.display_refresh_hz,
+    )
     args.output.write_text(json.dumps(capture, indent=2) + "\n", encoding="utf-8")
     print(f"wrote {len(capture['frames'])} frames to {args.output}")
 

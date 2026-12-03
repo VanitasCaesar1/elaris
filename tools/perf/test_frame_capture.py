@@ -20,15 +20,32 @@ class FrameCaptureTests(unittest.TestCase):
                 + "\n",
                 encoding="utf-8",
             )
-            capture = build_capture(source, "Metal", root)
+            capture = build_capture(source, "Metal", root, scenario="static_idle", build_configuration="release")
 
-        self.assertEqual(capture["schema_version"], 2)
+        self.assertEqual(capture["schema_version"], 3)
         self.assertEqual(len(capture["frames"]), 1)
         self.assertNotIn("url", capture["frames"][0])
         self.assertNotIn("asked", capture["frames"][0])
         self.assertEqual(capture["aggregates"]["total_ms"]["mean"], 8.0)
         self.assertEqual(capture["aggregates"]["layout_cpu_ms"]["mean"], 0.75)
         self.assertIsNone(capture["aggregates"]["paint_ms"]["p95"])
+        self.assertEqual(capture["metadata"]["scenario"], "static_idle")
+        self.assertEqual(capture["metadata"]["build_configuration"], "release")
+        self.assertIn("working_tree_dirty", capture["metadata"])
+
+    def test_aggregates_sample_variance_in_squared_milliseconds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "frames.jsonl"
+            source.write_text(
+                json.dumps({"total": 1_000_000}) + "\n" + json.dumps({"total": 3_000_000}) + "\n",
+                encoding="utf-8",
+            )
+            capture = build_capture(source, None, Path(tmp))
+
+        aggregate = capture["aggregates"]["total_ms"]
+        self.assertEqual(aggregate["sample_count"], 2)
+        self.assertEqual(aggregate["mean"], 2.0)
+        self.assertEqual(aggregate["sample_variance_ms2"], 2.0)
 
     def test_percentile_uses_nearest_rank(self):
         self.assertEqual(percentile([float(n) for n in range(1, 101)], 0.95), 95.0)
@@ -55,7 +72,7 @@ class FrameCaptureTests(unittest.TestCase):
             }), encoding="utf-8")
             capture = build_capture(source, None, root)
 
-        self.assertEqual(capture["schema_version"], 2)
+        self.assertEqual(capture["schema_version"], 3)
         self.assertIsNone(capture["frames"][0]["cpu"])
         self.assertIsNone(capture["frames"][0]["layout_cpu"])
         self.assertNotIn("url", capture["frames"][0])
@@ -111,6 +128,113 @@ class FrameCaptureTests(unittest.TestCase):
         pointer = next(cause for cause in stats["causes"] if cause["reason"] == "pointer_input")
         self.assertEqual(pointer["requests"], 2)
         self.assertEqual(pointer["requests_per_second"], 2.0)
+
+    def test_reads_gpu_render_pass_timing_from_schema_three_and_keeps_missing_samples_unavailable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "gpu.json"
+            source.write_text(json.dumps({
+                "schema_version": 3,
+                "frames": [
+                    {"window_id": 1, "frame_id": 4, "gpu_render_pass": 250_000, "url": "private"},
+                    {"window_id": 1, "frame_id": 5, "gpu_render_pass": None},
+                ],
+            }), encoding="utf-8")
+            capture = build_capture(source, "Metal", root)
+
+        self.assertEqual(capture["frames"][0]["gpu_render_pass"], 250_000)
+        self.assertIsNone(capture["frames"][1]["gpu_render_pass"])
+        self.assertEqual(capture["aggregates"]["gpu_render_pass_ms"]["sample_count"], 1)
+        self.assertEqual(capture["aggregates"]["gpu_render_pass_ms"]["mean"], 0.25)
+        self.assertNotIn("url", json.dumps(capture))
+
+    def test_resource_counters_keep_the_allow_list_and_explicit_unavailable_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "resources.json"
+            source.write_text(json.dumps({
+                "schema_version": 3,
+                "gpu_resources": {
+                    "scope": "shared_wgpu_device", "supported": True,
+                    "gpu_diagnostics_enabled": True,
+                    "gpu_timing_supported": True,
+                    "estimated_bytes_supported": False,
+                    "memory_allocation_count_supported": False,
+                    "current": {"textures": 10, "buffers": 4, "estimated_tracked_bytes": 4096, "device_name": "private"},
+                    "peak": {"textures": 11}, "sampled_allocations": {"textures": 2},
+                    "sampled_releases": None, "sample_count": 3, "private": "https://private.invalid",
+                },
+                "frames": [],
+            }), encoding="utf-8")
+            capture = build_capture(source, None, root)
+
+        self.assertEqual(capture["gpu_resources"]["scope"], "shared_wgpu_device")
+        self.assertIs(capture["gpu_resources"]["gpu_diagnostics_enabled"], True)
+        self.assertIs(capture["gpu_resources"]["gpu_timing_supported"], True)
+        self.assertIs(capture["gpu_resources"]["estimated_bytes_supported"], False)
+        self.assertIs(capture["gpu_resources"]["memory_allocation_count_supported"], False)
+        self.assertEqual(capture["gpu_resources"]["current"], {
+            "textures": 10, "buffers": 4,
+        })
+        self.assertIsNone(capture["gpu_resources"]["sampled_releases"])
+        self.assertNotIn("private", json.dumps(capture))
+
+    def test_presentation_summary_keeps_unavailable_and_deadline_values_separate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "presentation.json"
+            source.write_text(json.dumps({
+                "schema_version": 3,
+                "metadata": {
+                    "captured_at": "2026-12-03T10:00:00Z", "url": "private",
+                    "rendering_backend": "https://private.invalid",
+                },
+                "frames": [
+                    {"window_id": 1, "presentation_classification": "on_time",
+                     "presentation_offset_ns": 0, "cpu_over_budget": False, "missed_deadline": False},
+                    {"window_id": 1, "presentation_classification": "late_by_refresh",
+                     "presentation_offset_ns": 20_000_000, "cpu_over_budget": True, "missed_deadline": True},
+                    {"window_id": 1, "presentation_classification": ["private"],
+                     "presentation_offset_ns": None, "cpu_over_budget": None, "missed_deadline": None},
+                ],
+            }), encoding="utf-8")
+            capture = build_capture(source, "Metal", root, scenario="inspector_interaction")
+
+        summary = capture["window_presentation_statistics"]["1"]
+        self.assertEqual(summary["classifications"], {
+            "on_time": 1, "late_within_refresh": 0, "late_by_refresh": 1, "unavailable": 1,
+        })
+        self.assertEqual(summary["target_lateness_ms"]["mean"], 10.0)
+        self.assertEqual(summary["cpu_budget_overruns"], 1)
+        self.assertEqual(summary["deadline_misses"], 1)
+        self.assertEqual(capture["metadata"]["source_capture"]["captured_at"], "2026-12-03T10:00:00Z")
+        self.assertNotIn("rendering_backend", capture["metadata"]["source_capture"])
+        self.assertNotIn("private", json.dumps(capture))
+
+    def test_per_window_layer_target_samples_are_allowlisted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "layers.json"
+            source.write_text(json.dumps({
+                "schema_version": 3,
+                "frames": [{"window_id": 1, "frame_id": 4, "layer_targets": {
+                    "live_targets": 3, "estimated_tracked_bytes": 8192,
+                    "peak_live_targets": 5, "peak_estimated_tracked_bytes": 16384,
+                    "allocations": 9, "releases": 4, "reuses": 7,
+                    "allocations_since_previous_frame": None,
+                    "releases_since_previous_frame": False,
+                    "surface_title": "private",
+                }}],
+            }), encoding="utf-8")
+            capture = build_capture(source, None, root)
+
+        self.assertEqual(capture["frames"][0]["layer_targets"], {
+            "live_targets": 3, "estimated_tracked_bytes": 8192,
+            "peak_live_targets": 5, "peak_estimated_tracked_bytes": 16384,
+            "allocations": 9, "releases": 4, "reuses": 7,
+            "allocations_since_previous_frame": None,
+        })
+        self.assertNotIn("private", json.dumps(capture))
 
     def test_malformed_animation_sources_are_dropped_without_leaking_values(self):
         with tempfile.TemporaryDirectory() as tmp:
