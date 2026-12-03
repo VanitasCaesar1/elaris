@@ -19,6 +19,7 @@ mod omnibox;
 mod page_dialog;
 pub(crate) mod passport;
 pub(crate) mod peek;
+pub(crate) mod performance_inspector;
 pub(crate) mod permission_prompt;
 mod shortcuts_panel;
 mod sidebar;
