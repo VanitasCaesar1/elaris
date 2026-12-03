@@ -385,9 +385,6 @@ pub(crate) const WINDOW_MIN_SIZE: (f32, f32) = (SIDEBAR_MAX_WIDTH + 320.0, 360.0
 pub(crate) const RESIZE_HANDLE: f32 = 8.0;
 /// How far past its limits the edge can be pulled, however hard.
 pub(crate) const RUBBER_BAND_REACH: f32 = 44.0;
-/// The shortest gap between the haptic buzzes while the edge is pulled past its limits.
-pub(crate) const RUBBER_BAND_HAPTIC_INTERVAL: std::time::Duration =
-    std::time::Duration::from_millis(70);
 /// How the edge springs back once released: quick, with a lively overshoot.
 pub(crate) const SIDEBAR_SETTLE: Spring = Spring::new(0.32, 0.42);
 pub(crate) const SIDEBAR_PADDING: f32 = space::S2 + space::S1 / 2.0;
