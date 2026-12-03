@@ -24,6 +24,7 @@ pub(crate) struct ViewDefaults {
     pub(crate) foreground: Option<Color>,
     #[cfg(target_os = "macos")]
     pub(crate) native_glass: Vec<(&'static str, u32)>,
+    pub(crate) native_views: Vec<crate::native_view::Declaration>,
     /// [`Cx::focus_ring`].
     pub(crate) focus_ring: Option<crate::el::Outline>,
     /// [`Cx::help_look`].
@@ -649,5 +650,18 @@ impl<S: 'static> Cx<S> {
         self.core.defaults.native_glass.push((key, radius));
         content.vis.cold_mut().native_glass_root = true;
         content.key(key)
+    }
+}
+
+impl<S: 'static> Cx<S> {
+    /// Reserves an ordinary layout element for a native control. On macOS, the window host mounts
+    /// an AppKit control in that element's committed rectangle. Other platforms render the
+    /// supplied Elaris fallback. Attach handlers to the returned element as usual.
+    pub fn native_view(&mut self, key: impl Into<String>, control: crate::NativeButton) -> El {
+        let key = key.into();
+        let title = control.title;
+        let fallback = control.fallback.unwrap_or_else(|| crate::text(title.clone()).size(120.0, 30.0));
+        self.core.defaults.native_views.push(crate::native_view::Declaration { key: key.clone(), title });
+        fallback.key(key)
     }
 }

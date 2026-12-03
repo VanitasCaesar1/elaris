@@ -325,6 +325,17 @@ pub(in crate::runtime) fn order_drag_ends(queue: ActionQueue, ended: Vec<(String
 }
 
 impl RuntimeCore {
+    /// Queues the Elaris press handler belonging to a keyed native control. The event still runs
+    /// through the regular action queue, so state updates share the next normal runtime turn.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub(crate) fn queue_native_press(&mut self, key: &str) -> bool {
+        let Some(index) = self.live_named(None, key).filter(|&index| {
+            self.tree.nodes[index].handlers.get().is_some_and(|handlers| handlers.on_press.is_some())
+        }) else { return false };
+        self.frame.queue.push(Action::Press(self.tree.nodes[index].path.clone(), crate::PointerButton::Primary, false, None));
+        true
+    }
+
     /// Runs `action`'s handlers; debug builds warn when they block the main thread.
     pub(in crate::runtime) fn run_action(&mut self, app: &mut dyn AppDriver, action: Action, tx: &mut Tx) -> bool {
         #[cfg(debug_assertions)]

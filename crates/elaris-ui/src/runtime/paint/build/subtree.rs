@@ -110,6 +110,35 @@ impl RuntimeCore {
         self.live_named(None, key).map(|index| self.tree.nodes[index].id)
     }
 
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub(crate) fn native_views(&self) -> &[crate::native_view::Declaration] {
+        &self.commit.defaults.native_views
+    }
+
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub(crate) fn native_view_node(&self, key: &str) -> Option<NodeId> {
+        self.live_named(None, key).map(|index| self.tree.nodes[index].id)
+    }
+
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub(crate) fn native_view_subtree(&self, key: &str) -> Vec<NodeId> {
+        let Some(root) = self.live_named(None, key) else { return Vec::new() };
+        self.tree.nodes.iter().enumerate().filter_map(|(index, node)| {
+            let mut ancestor = Some(index);
+            while let Some(current) = ancestor {
+                if current == root { return Some(node.id); }
+                ancestor = self.tree.nodes[current].parent;
+            }
+            None
+        }).collect()
+    }
+
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub(crate) fn native_view_rect(&self, key: &str) -> Option<[f32; 4]> {
+        self.native_view_node(key)?;
+        self.window_layout_now(key)
+    }
+
     #[cfg(target_os = "macos")]
     pub(crate) fn set_hosted_glass(&mut self, ready: Vec<NodeId>) -> bool {
         if self.paint.hosted_glass == ready {
@@ -125,6 +154,13 @@ impl RuntimeCore {
         if self.set_hosted_glass(ready) {
             self.build();
         }
+    }
+
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub(crate) fn repaint_hosted_native_views(&mut self, ready: Vec<NodeId>) {
+        if self.paint.hosted_native_views == ready { return; }
+        self.paint.hosted_native_views = ready;
+        self.commit.dirty = true;
     }
 
     /// Extracts an isolated, origin-translated `SubtreeCapture` for the live mounted element

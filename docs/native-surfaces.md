@@ -129,38 +129,22 @@ for this browser integration.
 
 ## Native controls and layout boundary
 
-`Cx::native_glass` is a subtree capture API, not a native-control API. Its wrapper is deliberately
-noninteractive and the child controls remain Elaris controls. It must not be used to imply that an
-`NSButton`, `NSControl`, or `NSHostingView` can currently be inserted into an ordinary `row()` or
-`col()`.
+The first control API is `Cx::native_view(key, NativeButton::new(title).fallback(elaris_content))`.
+The returned element participates in ordinary Elaris layout and uses the usual `.on_press(...)`
+handler. On macOS, the per-window `platform::macos::embedded::Hosts` registry reuses an AppKit
+`NSButton`, updates its frame from committed layout points, and queues its action back through the
+owning runtime. Other platforms render the supplied fallback (or a text fallback sized 120×30).
+Native button sizing is currently explicit through that fallback; intrinsic measurement is not
+implemented.
 
-The native-layout host should extend the per-window `platform::macos::embedded::Hosts` ownership
-seam rather than create another runtime or window. A native element declaration needs to be
-collected during the normal Elaris build and keyed within its owning window. After the
-layout/motion commit, the host can consume the element's committed window rectangle and update an
-AppKit child view. The parent Elaris layout remains authoritative; intrinsic measurements, when
-requested, must enter the ordinary measurement/relayout pass and must be cached by native property
-revision. AppKit calls and view attachment belong in the macOS host, not in browser components.
+Native children sit above the window's single GPU surface. Adjacent native controls and Elaris
+siblings work, while arbitrary interleaving, GPU content above a native view, and ancestor or rounded
+clipping of native descendants are not supported. The native button owns AppKit hit testing and
+control behavior; Elaris owns its action handler and layout. The host detaches targets and removes
+views when their keyed element leaves the committed tree.
 
-Native controls need an explicit input contract separate from glass wrappers. An interactive native
-view owns hit testing, responder behavior, and its native accessibility element. Its action must be
-queued back to the owning Elaris window and invoke the keyed Elaris action on the UI thread; it must
-not retain application state or a callback that outlives the element. The host must detach native
-targets before removing views. A noninteractive native container can continue to pass input through
-to Elaris as the glass wrapper does.
-
-The current compositor contract remains: native child views sit above the window's single GPU
-surface. Adjacent native controls and Elaris siblings are supported when their rectangles do not
-overlap. The API cannot promise arbitrary front-to-back interleaving, GPU content above a native
-view, or ancestor/rounded clipping of native descendants. Scroll clipping, overlays, and overlapping
-content need an explicit supported policy before they are exposed; a native element must not silently
-claim those behaviors. Hiding or removing an element must hide or detach its native view in the same
-host reconciliation that updates its committed geometry.
-
-Phase 5F's minimum seam is a platform-owned view value that the host can attach, size, detach, and
-optionally measure without knowing whether it contains an AppKit control or an `NSHostingView`.
-The Swift bridge should supply property updates, action delivery, and intrinsic-size invalidation at
-that seam. Elaris layout must not depend on Swift types or introduce a second animation clock.
+Phase 5F can reuse this per-window attachment, geometry, and keyed action boundary for an
+`NSHostingView`; SwiftUI property updates and intrinsic-size invalidation remain future work.
 
 ## Validation checklist
 
