@@ -30,6 +30,88 @@ use self::tracks::Mode;
 
 const NONE: u32 = u32::MAX;
 
+/// A static diagnostic category for an animation track.
+///
+/// The identifier is stored as a compact enum value, never as a per-track string. Applications
+/// should use the narrowest category they own; untagged tracks remain `Unclassified`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum MotionSource {
+    /// No source was attached to the animated element.
+    #[default]
+    Unclassified,
+    /// Sidebar expansion, collapse, resizing, and content transitions.
+    Sidebar,
+    /// Tab selection, insertion, removal, and reordering.
+    Tabs,
+    /// Hover and focus feedback.
+    Hover,
+    /// Transient panels and popovers.
+    Panels,
+    /// Split-view layout and divider feedback.
+    SplitView,
+    /// Favourite and bookmark changes.
+    Favourites,
+    /// Downloads UI.
+    Downloads,
+    /// Loading indicators and progress.
+    Loading,
+    /// Animated icons.
+    AnimatedIcons,
+    /// Viewport and page transitions.
+    Viewport,
+    /// Other browser chrome.
+    BrowserChrome,
+}
+
+impl MotionSource {
+    /// Number of stable source identifiers, including [`Self::Unclassified`].
+    pub const COUNT: usize = 12;
+    /// Stable source table in numeric identifier order.
+    pub const ALL: [Self; Self::COUNT] = [
+        Self::Unclassified,
+        Self::Sidebar,
+        Self::Tabs,
+        Self::Hover,
+        Self::Panels,
+        Self::SplitView,
+        Self::Favourites,
+        Self::Downloads,
+        Self::Loading,
+        Self::AnimatedIcons,
+        Self::Viewport,
+        Self::BrowserChrome,
+    ];
+
+    /// Stable numeric identifier used in captures.
+    pub const fn id(self) -> u8 {
+        self as u8
+    }
+
+    /// Static label for a source identifier.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Unclassified => "unclassified",
+            Self::Sidebar => "sidebar",
+            Self::Tabs => "tabs",
+            Self::Hover => "hover",
+            Self::Panels => "panels",
+            Self::SplitView => "split_view",
+            Self::Favourites => "favourites",
+            Self::Downloads => "downloads",
+            Self::Loading => "loading",
+            Self::AnimatedIcons => "animated_icons",
+            Self::Viewport => "viewport",
+            Self::BrowserChrome => "browser_chrome",
+        }
+    }
+
+    #[cfg(feature = "frame-profile")]
+    const fn index(self) -> usize {
+        self as usize
+    }
+}
+
 /// A generational handle to one track.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TrackId {
@@ -98,6 +180,8 @@ struct Meta {
     token: u64,
     logical_at: f64,
     node_next: u32,
+    #[cfg(feature = "frame-profile")]
+    source: MotionSource,
 }
 
 /// A fast, unkeyed hasher for small fixed-size keys (ids, glyph keys) that no input chooses.
@@ -202,6 +286,41 @@ pub struct AnimationStore {
 
     events: Carry<MotionEvent>,
     retarget_audit: Option<RetargetAudit>,
+    #[cfg(feature = "frame-profile")]
+    frame_diagnostics_enabled: bool,
+    #[cfg(feature = "frame-profile")]
+    frame_diagnostics_pending: FrameAnimationDiagnostics,
+    #[cfg(feature = "frame-profile")]
+    frame_diagnostics_last: FrameAnimationDiagnostics,
+}
+
+/// Animation lifecycle counts associated with the most recent animation tick.
+#[cfg(feature = "frame-profile")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FrameAnimationDiagnostics {
+    pub tracks_started: u32,
+    pub tracks_retargeted: u32,
+    pub tracks_completed: u32,
+    pub tracks_cancelled: u32,
+    pub active_tracks: u32,
+    /// Per-source track lifecycle counts and active track counts.
+    pub sources: [MotionSourceDiagnostics; MotionSource::COUNT],
+}
+
+/// Fixed-size lifecycle counters for one [`MotionSource`].
+#[cfg(feature = "frame-profile")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MotionSourceDiagnostics {
+    /// Tracks first scheduled this frame.
+    pub tracks_started: u16,
+    /// Existing tracks retargeted this frame.
+    pub tracks_retargeted: u16,
+    /// Tracks that settled this frame.
+    pub tracks_completed: u16,
+    /// Tracks cancelled or removed this frame.
+    pub tracks_cancelled: u16,
+    /// Active tracks after the most recent animation update.
+    pub active_tracks: u16,
 }
 
 impl Default for AnimationStore {
@@ -249,6 +368,12 @@ impl AnimationStore {
             node_head: FxMap::default(),
             events: Carry::new(),
             retarget_audit: None,
+            #[cfg(feature = "frame-profile")]
+            frame_diagnostics_enabled: false,
+            #[cfg(feature = "frame-profile")]
+            frame_diagnostics_pending: FrameAnimationDiagnostics::default(),
+            #[cfg(feature = "frame-profile")]
+            frame_diagnostics_last: FrameAnimationDiagnostics::default(),
         }
     }
 
@@ -298,6 +423,91 @@ impl AnimationStore {
         self.retarget_audit.as_mut().map(std::mem::take).unwrap_or_default()
     }
 
+    /// Enables fixed-size lifecycle counters for opt-in frame diagnostics.
+    #[cfg(feature = "frame-profile")]
+    pub fn set_frame_diagnostics_enabled(&mut self, enabled: bool) {
+        self.frame_diagnostics_enabled = enabled;
+        self.frame_diagnostics_pending = FrameAnimationDiagnostics::default();
+        self.frame_diagnostics_last = self.active_diagnostics();
+    }
+
+    /// Takes lifecycle counts from the most recent animation tick.
+    #[cfg(feature = "frame-profile")]
+    pub fn take_frame_diagnostics(&mut self) -> FrameAnimationDiagnostics {
+        let mut last = std::mem::take(&mut self.frame_diagnostics_last);
+        let pending = std::mem::take(&mut self.frame_diagnostics_pending);
+        last.tracks_started = last.tracks_started.saturating_add(pending.tracks_started);
+        last.tracks_retargeted = last.tracks_retargeted.saturating_add(pending.tracks_retargeted);
+        last.tracks_completed = last.tracks_completed.saturating_add(pending.tracks_completed);
+        last.tracks_cancelled = last.tracks_cancelled.saturating_add(pending.tracks_cancelled);
+        for (last_source, pending_source) in last.sources.iter_mut().zip(pending.sources) {
+            last_source.tracks_started = last_source.tracks_started.saturating_add(pending_source.tracks_started);
+            last_source.tracks_retargeted =
+                last_source.tracks_retargeted.saturating_add(pending_source.tracks_retargeted);
+            last_source.tracks_completed = last_source.tracks_completed.saturating_add(pending_source.tracks_completed);
+            last_source.tracks_cancelled = last_source.tracks_cancelled.saturating_add(pending_source.tracks_cancelled);
+        }
+        let active = self.active_diagnostics();
+        last.active_tracks = active.active_tracks;
+        for (last_source, active_source) in last.sources.iter_mut().zip(active.sources) {
+            last_source.active_tracks = active_source.active_tracks;
+        }
+        last
+    }
+
+    #[cfg(feature = "frame-profile")]
+    fn active_diagnostics(&self) -> FrameAnimationDiagnostics {
+        let mut diagnostics = FrameAnimationDiagnostics {
+            active_tracks: u32::try_from(self.active.len()).unwrap_or(u32::MAX),
+            ..FrameAnimationDiagnostics::default()
+        };
+        for &track in &self.active {
+            let source = self.t_meta[track as usize].source.index();
+            diagnostics.sources[source].active_tracks = diagnostics.sources[source].active_tracks.saturating_add(1);
+        }
+        diagnostics
+    }
+
+    #[cfg(feature = "frame-profile")]
+    pub(super) fn record_track_started(&mut self, t: usize, retargeted: bool) {
+        if !self.frame_diagnostics_enabled {
+            return;
+        }
+        let diagnostics = &mut self.frame_diagnostics_pending;
+        let (total, source_total) = if retargeted {
+            (
+                &mut diagnostics.tracks_retargeted,
+                &mut diagnostics.sources[self.t_meta[t].source.index()].tracks_retargeted,
+            )
+        } else {
+            (&mut diagnostics.tracks_started, &mut diagnostics.sources[self.t_meta[t].source.index()].tracks_started)
+        };
+        *total = total.saturating_add(1);
+        *source_total = source_total.saturating_add(1);
+    }
+
+    #[cfg(feature = "frame-profile")]
+    pub(super) fn record_track_completed(&mut self, t: usize) {
+        if !self.frame_diagnostics_enabled {
+            return;
+        }
+        self.frame_diagnostics_pending.tracks_completed =
+            self.frame_diagnostics_pending.tracks_completed.saturating_add(1);
+        let source = &mut self.frame_diagnostics_pending.sources[self.t_meta[t].source.index()];
+        source.tracks_completed = source.tracks_completed.saturating_add(1);
+    }
+
+    #[cfg(feature = "frame-profile")]
+    pub(super) fn record_track_cancelled(&mut self, t: usize) {
+        if !self.frame_diagnostics_enabled {
+            return;
+        }
+        self.frame_diagnostics_pending.tracks_cancelled =
+            self.frame_diagnostics_pending.tracks_cancelled.saturating_add(1);
+        let source = &mut self.frame_diagnostics_pending.sources[self.t_meta[t].source.index()];
+        source.tracks_cancelled = source.tracks_cancelled.saturating_add(1);
+    }
+
     /// Sets the frame's target presentation time. Apply this frame's commits after this, then `tick`.
     pub fn set_time(&mut self, t: f64) {
         let dt = t - self.now;
@@ -337,6 +547,10 @@ impl AnimationStore {
     /// Samples every active track at `now()`, applies due delayed animations, settles finished
     /// tracks. Allocation-free once buffers have grown to the working-set size.
     pub fn tick(&mut self) {
+        #[cfg(feature = "frame-profile")]
+        if self.frame_diagnostics_enabled {
+            self.frame_diagnostics_last = std::mem::take(&mut self.frame_diagnostics_pending);
+        }
         self.events.begin();
         self.touched.clear();
         let meta = &self.t_meta;
@@ -397,6 +611,10 @@ impl AnimationStore {
             i += 1;
         }
         self.events.end();
+        #[cfg(feature = "frame-profile")]
+        if self.frame_diagnostics_enabled {
+            self.frame_diagnostics_last.active_tracks = u32::try_from(self.active.len()).unwrap_or(u32::MAX);
+        }
     }
 
     /// Events since the previous tick (settles, completions).
@@ -448,6 +666,20 @@ impl AnimationStore {
         self.active.len()
     }
 
+    #[cfg(feature = "frame-profile")]
+    pub(crate) fn node_active_tracks(&self, node: NodeId) -> u32 {
+        let mut count = 0_u32;
+        let mut track = self.node_head.get(&node.0).copied().unwrap_or(NONE);
+        while track != NONE {
+            let t = track as usize;
+            if self.t_slot[t] != NONE {
+                count = count.saturating_add(1);
+            }
+            track = self.t_meta[t].node_next;
+        }
+        count
+    }
+
     /// Some track is animating on a clock that moves. Tracks held by a stopped clock don't count.
     pub fn running(&self) -> bool {
         if self.node_clock.is_empty() {
@@ -464,9 +696,27 @@ impl AnimationStore {
     // Untyped core (used by the scene, keyframes and choreography)
 
     pub(crate) fn ensure(&mut self, node: NodeId, prop: PropId, class: PropClass, init: &[f32]) -> u32 {
+        self.ensure_with_source(node, prop, class, init, MotionSource::Unclassified)
+    }
+
+    pub(crate) fn ensure_with_source(
+        &mut self,
+        node: NodeId,
+        prop: PropId,
+        class: PropClass,
+        init: &[f32],
+        source: MotionSource,
+    ) -> u32 {
         if let Some(&t) = self.index.get(&(node.0, prop.0)) {
-            self.check_lanes(t as usize, init.len());
-            return t;
+            let t = t as usize;
+            self.check_lanes(t, init.len());
+            #[cfg(feature = "frame-profile")]
+            {
+                self.t_meta[t].source = source;
+            }
+            #[cfg(not(feature = "frame-profile"))]
+            let _ = source;
+            return t as u32;
         }
         let n = init.len();
         assert!(n > 0 && n <= MAX_LANES);
@@ -498,7 +748,7 @@ impl AnimationStore {
             Some(t) => {
                 let t = t as usize;
                 let generation = self.t_meta[t].generation.wrapping_add(1);
-                self.t_meta[t] = Meta::new(node, prop, class, generation, head);
+                self.t_meta[t] = Meta::new(node, prop, class, generation, head, source);
                 self.t_lane0[t] = l0;
                 self.t_n[t] = n as u8;
                 self.t_settle_at[t] = f64::NEG_INFINITY;
@@ -509,7 +759,7 @@ impl AnimationStore {
                 t as u32
             }
             None => {
-                self.t_meta.push(Meta::new(node, prop, class, 0, head));
+                self.t_meta.push(Meta::new(node, prop, class, 0, head, source));
                 self.t_lane0.push(l0);
                 self.t_n.push(n as u8);
                 self.t_settle_at.push(f64::NEG_INFINITY);
@@ -523,6 +773,16 @@ impl AnimationStore {
         self.index.insert((node.0, prop.0), t);
         self.node_head.insert(node.0, t);
         t
+    }
+
+    #[cfg(feature = "frame-profile")]
+    pub(crate) fn set_node_source(&mut self, node: NodeId, source: MotionSource) {
+        let mut track = self.node_head.get(&node.0).copied().unwrap_or(NONE);
+        while track != NONE {
+            let t = track as usize;
+            self.t_meta[t].source = source;
+            track = self.t_meta[t].node_next;
+        }
     }
 
     pub(crate) fn id_of(&self, t: usize) -> TrackId {
@@ -549,6 +809,10 @@ impl AnimationStore {
 
     pub(crate) fn set_raw(&mut self, t: u32, values: &[f32]) {
         let t = t as usize;
+        #[cfg(feature = "frame-profile")]
+        if self.t_slot[t] != NONE {
+            self.record_track_cancelled(t);
+        }
         let l0 = self.t_lane0[t] as usize;
         for (i, &x) in values.iter().enumerate() {
             let l = l0 + i;
@@ -691,8 +955,86 @@ impl AnimationStore {
     }
 }
 
+#[cfg(all(test, feature = "frame-profile"))]
+mod frame_diagnostics_tests {
+    use super::*;
+
+    #[test]
+    fn frame_diagnostics_count_start_retarget_completion_and_cancellation() {
+        let node = NodeId(1);
+        let mut store = AnimationStore::new();
+        store.set(node, crate::props::prop::OPACITY, 0.0);
+        store.set_frame_diagnostics_enabled(true);
+
+        store.animate_changed_with_source(
+            node,
+            crate::props::prop::OPACITY,
+            1.0,
+            crate::tokens::SETTLE.into(),
+            MotionSource::Tabs,
+        );
+        store.tick_at(0.1);
+        let started = store.take_frame_diagnostics();
+        assert_eq!(started.tracks_started, 1);
+        assert_eq!(started.active_tracks, 1);
+        assert_eq!(started.sources[MotionSource::Tabs.index()].tracks_started, 1);
+        assert_eq!(started.sources[MotionSource::Tabs.index()].active_tracks, 1);
+
+        store.animate_changed_with_source(
+            node,
+            crate::props::prop::OPACITY,
+            0.0,
+            crate::tokens::SETTLE.into(),
+            MotionSource::Hover,
+        );
+        store.tick_at(0.2);
+        let retargeted = store.take_frame_diagnostics();
+        assert_eq!(retargeted.tracks_retargeted, 1);
+        assert_eq!(retargeted.active_tracks, 1);
+        assert_eq!(retargeted.sources[MotionSource::Hover.index()].tracks_retargeted, 1);
+        assert_eq!(retargeted.sources[MotionSource::Hover.index()].active_tracks, 1);
+
+        store.set_changed_with_source(node, crate::props::prop::OPACITY, 0.5, MotionSource::Hover);
+        store.tick_at(0.3);
+        let cancelled = store.take_frame_diagnostics();
+        assert_eq!(cancelled.tracks_cancelled, 1);
+        assert_eq!(cancelled.active_tracks, 0);
+        assert_eq!(cancelled.sources[MotionSource::Hover.index()].tracks_cancelled, 1);
+
+        store.animate(node, crate::props::prop::OPACITY, 1.0, crate::tokens::SETTLE);
+        store.tick_at(10.0);
+        let completed = store.take_frame_diagnostics();
+        assert_eq!(completed.tracks_started, 1);
+        assert_eq!(completed.tracks_completed, 1);
+        assert_eq!(completed.active_tracks, 0);
+    }
+
+    #[test]
+    fn disabled_frame_diagnostics_do_not_accumulate_counters() {
+        let node = NodeId(1);
+        let mut store = AnimationStore::new();
+        store.set(node, crate::props::prop::OPACITY, 0.0);
+        store.animate(node, crate::props::prop::OPACITY, 1.0, crate::tokens::SETTLE);
+        store.tick_at(0.1);
+        store.set_frame_diagnostics_enabled(true);
+        store.tick_at(0.2);
+        let diagnostics = store.take_frame_diagnostics();
+        assert_eq!(diagnostics.tracks_started, 0);
+        assert_eq!(diagnostics.active_tracks, 1);
+    }
+}
+
 impl Meta {
-    fn new(node: NodeId, prop: PropId, class: PropClass, generation: u32, node_next: u32) -> Meta {
+    fn new(
+        node: NodeId,
+        prop: PropId,
+        class: PropClass,
+        generation: u32,
+        node_next: u32,
+        source: MotionSource,
+    ) -> Meta {
+        #[cfg(not(feature = "frame-profile"))]
+        let _ = source;
         Meta {
             node,
             prop,
@@ -703,6 +1045,8 @@ impl Meta {
             token: 0,
             logical_at: f64::NEG_INFINITY,
             node_next,
+            #[cfg(feature = "frame-profile")]
+            source,
         }
     }
 }

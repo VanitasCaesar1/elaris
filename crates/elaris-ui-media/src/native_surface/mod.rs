@@ -583,6 +583,7 @@ pub struct SurfaceDraw {
 #[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SurfaceStamp {
+    key: usize,
     revision: u64,
     place: place::SurfacePlace,
     filter: ImageFilter,
@@ -593,6 +594,20 @@ pub struct SurfaceStamp {
     clip: [u32; 4],
     fade: [u32; 4],
     opacity: u32,
+}
+
+impl SurfaceStamp {
+    /// Whether both stamps describe the same native surface.
+    #[doc(hidden)]
+    pub fn same_surface(self, current: Self) -> bool {
+        self.key == current.key
+    }
+
+    /// Whether the same native surface advanced to a newer visible frame.
+    #[doc(hidden)]
+    pub fn content_changed(self, current: Self) -> bool {
+        self.same_surface(current) && self.revision != current.revision
+    }
 }
 
 impl SurfaceDraw {
@@ -610,6 +625,7 @@ impl SurfaceDraw {
     #[doc(hidden)]
     pub fn stamp(&self) -> SurfaceStamp {
         SurfaceStamp {
+            key: self.surface.key(),
             revision: self.surface.revision(),
             place: self.surface.place(),
             filter: self.surface.filter(),
@@ -808,5 +824,8 @@ mod tests {
 
         a.push_bytes(synthetic(16, 16, 1), 2).unwrap();
         assert_ne!(s0, base.stamp(), "push_bytes changes stamp");
+        assert!(s0.content_changed(base.stamp()), "a newer frame on the same surface is distinguished");
+        let other = SurfaceDraw { surface: b, ..base.clone() };
+        assert!(!s0.content_changed(other.stamp()), "a different surface is not a content update");
     }
 }

@@ -9,6 +9,7 @@ use std::io::Write;
 
 use super::host_clock::now_ns;
 use super::profile::{PHASES, ThreadCpuMark, thread_cpu_mark};
+use super::diagnostics::{AnimationMeasurements, InvalidationSummary, RedrawReason};
 
 thread_local! {
     static OUT: RefCell<Option<Option<std::io::BufWriter<std::fs::File>>>> = const { RefCell::new(None) };
@@ -119,6 +120,13 @@ fn cpu_delta(a: Stamp, b: Stamp) -> Option<u64> {
     a.cpu.zip(b.cpu).and_then(|(a, b)| a.delta_ns(b)).map(|ns| ns as u64)
 }
 
+pub(crate) fn elapsed(start: Stamp, end: Stamp) -> crate::frame::diagnostics::StageTiming {
+    crate::frame::diagnostics::StageTiming {
+        wall: std::time::Duration::from_nanos(end.wall.saturating_sub(start.wall)),
+        cpu: cpu_delta(start, end).map(std::time::Duration::from_nanos),
+    }
+}
+
 /// One drawn frame's stage boundaries and counts.
 pub(crate) struct Frame {
     /// The draw began: a timer's frame builds before it takes a drawable (prebuild).
@@ -158,6 +166,9 @@ pub(crate) struct Frame {
     /// `RUNE_LOOP_CHECK=1`: the instances that differ from what the loop-only step would have
     /// drawn, and the largest difference.
     pub(crate) loop_check: Option<(usize, f32)>,
+    pub(crate) request_to_processing: Option<std::time::Duration>,
+    pub(crate) invalidations: InvalidationSummary,
+    pub(crate) animations: AnimationMeasurements,
 }
 
 pub(crate) fn frame(f: Frame) {
@@ -183,6 +194,24 @@ pub(crate) fn frame(f: Frame) {
     });
     // Apart from the rest: one more key there passes `json!`'s recursion limit.
     let mut line = line;
+    line["request_to_processing"] = serde_json::json!(f.request_to_processing.map(|duration| duration.as_nanos() as u64));
+    line["invalidation_requests"] = serde_json::json!(f.invalidations.total_requests);
+    line["coalesced_requests"] = serde_json::json!(f.invalidations.coalesced_requests);
+    line["invalidation_distinct_causes"] = serde_json::json!(f.invalidations.distinct_causes());
+    line["layout_requests"] = serde_json::json!(f.invalidations.layout_requests);
+    line["paint_requests"] = serde_json::json!(f.invalidations.paint_requests);
+    line["external_surface_requests"] = serde_json::json!(f.invalidations.external_surface_requests);
+    line["invalidation_causes"] = serde_json::json!(RedrawReason::ALL.into_iter().filter_map(|reason| {
+        let count = f.invalidations.requests_for(reason);
+        (count > 0).then(|| serde_json::json!({"reason": reason.name(), "requests": count}))
+    }).collect::<Vec<_>>());
+    line["active_animation_tracks"] = serde_json::json!(f.animations.active_tracks);
+    line["animation_tracks_started"] = serde_json::json!(f.animations.tracks_started);
+    line["animation_tracks_retargeted"] = serde_json::json!(f.animations.tracks_retargeted);
+    line["animation_tracks_completed"] = serde_json::json!(f.animations.tracks_completed);
+    line["animation_tracks_cancelled"] = serde_json::json!(f.animations.tracks_cancelled);
+    line["animation_update"] = serde_json::json!(f.animations.update.map(|stage| stage.wall.as_nanos() as u64));
+    line["animation_update_cpu"] = serde_json::json!(f.animations.update.and_then(|stage| stage.cpu).map(|duration| duration.as_nanos() as u64));
     line["looped"] = serde_json::json!(f.looped);
     line["loop_why"] = serde_json::json!(f.loop_why);
     let (missed, reconfigured) = MISSED.replace(([0; 4], 0));

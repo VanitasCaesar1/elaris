@@ -51,7 +51,7 @@ pub(crate) use site_permissions::settle_site_action;
 pub(crate) use theme::{TAB_REORDER_MOTION, WINDOW_MIN_SIZE, traffic_lights_origin};
 
 use elaris_ui::SystemMaterial;
-use elaris_ui::{Cx, El, col, row};
+use elaris_ui::{Cx, El, MotionSource, col, row};
 
 use crate::app::AppState;
 use elaris_core::appearance::GlassStyle;
@@ -295,7 +295,9 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         (theme::HOVER_ENTER, theme::HOVER_EXIT)
     };
     elaris_ui_kit::root(
-        window.hover_motion_within(hover_enter, hover_exit),
+        window
+            .diagnostic_animation_source(MotionSource::BrowserChrome)
+            .hover_motion_within(hover_enter, hover_exit),
         overlays,
     )
 }
