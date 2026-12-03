@@ -7,7 +7,7 @@ use elaris_ui::{PointerPress, Tx};
 use super::{RECENTLY_CLOSED_LIMIT, RecentlyClosedTab};
 use crate::omnibox;
 use crate::tab::{Tab, TabId, TabSection};
-use crate::ui::{TabDropTarget, viewport::focus_key};
+use crate::ui::viewport::focus_key;
 
 /// How long a page may take to answer an unload check before it is closed anyway, so a hung or
 /// crash-looping page can never keep its tab or window open.
@@ -490,19 +490,10 @@ impl super::AppState {
             .section_tabs(section)
             .count()
             .saturating_sub(usize::from(source_section == section));
-        let target = TabDropTarget {
-            section,
-            index: target_index,
-        };
-        if let (Some(from), Some(to)) = (
-            self.tab_drag.tab_rect(tab),
-            Some(
-                self.tab_drag
-                    .target_rect(self.browser.tabs(), target, source_section),
-            ),
-        ) {
-            self.tab_drag
-                .transition(tab, source_section, section, target_index, from, to);
+        if source_section != section
+            && let Some(from) = self.tab_drag.tab_rect(tab)
+        {
+            self.tab_drag.transition(tab, source_section, section, from);
         }
         if let Err(error) = self.browser.move_tab_to(tab, section, target_index) {
             self.tab_drag.cancel();

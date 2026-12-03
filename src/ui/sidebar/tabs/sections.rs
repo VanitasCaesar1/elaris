@@ -95,17 +95,8 @@ pub(super) fn favourites(
         .key("favourites-section")
         .w_full()
         .on_layout_tx(|state: &mut AppState, rect, tx| {
-            let target_ready =
-                state
-                    .tab_drag
-                    .set_section_rect(TabSection::Favourite, rect, state.browser.tabs());
-            if target_ready {
-                tx.animated();
-                tx.motion(theme::TAB_REORDER_MOTION);
-                tx.wake_after(std::time::Duration::ZERO);
-            } else {
-                tx.live_only();
-            }
+            state.tab_drag.set_section_rect(TabSection::Favourite, rect);
+            tx.live_only();
         })
         .child(grid)
         .diagnostic_animation_source(MotionSource::Favourites)
@@ -243,16 +234,8 @@ pub(super) fn regular_rows(
         .key("regular-section")
         .w_full()
         .on_layout_tx(move |state: &mut AppState, rect, tx| {
-            let target_ready = state
-                .tab_drag
-                .set_section_rect(section, rect, state.browser.tabs());
-            if target_ready {
-                tx.animated();
-                tx.motion(theme::TAB_REORDER_MOTION);
-                tx.wake_after(std::time::Duration::ZERO);
-            } else {
-                tx.live_only();
-            }
+            state.tab_drag.set_section_rect(section, rect);
+            tx.live_only();
         })
         .child(rows)
 }

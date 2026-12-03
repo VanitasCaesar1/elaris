@@ -349,14 +349,6 @@ fn update_tab_drag(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
             tx.wake_after(std::time::Duration::ZERO);
         }
     }
-    if state.tab_drag.settle_tick(clock) {
-        tx.animated();
-        tx.motion(crate::ui::TAB_REORDER_MOTION);
-        changed = true;
-    }
-    if let Some(wait) = state.tab_drag.settle_wake(clock) {
-        tx.wake_after(wait);
-    }
     changed
 }
 

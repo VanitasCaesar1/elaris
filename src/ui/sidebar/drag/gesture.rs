@@ -170,16 +170,12 @@ impl TabDragState {
                 tab: dragging.pressed.tab,
                 source_section: dragging.pressed.source.section,
                 target_section: target.section,
-                target_index: target.index,
                 from: current,
                 to,
                 from_size: dragging.pressed.size,
                 to_size: [rect[2], rect[3]],
                 start_pending: cross_section,
-                target_pending: cross_section,
-                target_wait_started: None,
                 incoming: false,
-                deadline: None,
             });
             return (
                 true,
@@ -194,16 +190,12 @@ impl TabDragState {
             tab: dragging.pressed.tab,
             source_section: dragging.pressed.source.section,
             target_section: dragging.pressed.source.section,
-            target_index: dragging.pressed.source.index,
             from: current,
             to: dragging.pressed.origin,
             from_size: dragging.pressed.size,
             to_size: dragging.pressed.size,
             start_pending: false,
-            target_pending: false,
-            target_wait_started: None,
             incoming: false,
-            deadline: None,
         });
         (true, None)
     }
@@ -222,7 +214,6 @@ impl TabDragState {
                     tab: dragging.pressed.tab,
                     source_section: dragging.pressed.source.section,
                     target_section: dragging.pressed.source.section,
-                    target_index: dragging.pressed.source.index,
                     from: [
                         dragging.pressed.pointer[0] - dragging.pressed.grab[0],
                         dragging.pressed.pointer[1] - dragging.pressed.grab[1],
@@ -231,10 +222,7 @@ impl TabDragState {
                     from_size: dragging.pressed.size,
                     to_size: dragging.pressed.size,
                     start_pending: false,
-                    target_pending: false,
-                    target_wait_started: None,
                     incoming: false,
-                    deadline: None,
                 });
                 true
             }
