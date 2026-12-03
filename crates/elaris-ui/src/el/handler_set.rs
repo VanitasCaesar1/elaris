@@ -51,6 +51,10 @@ pub(crate) struct Handlers {
     pub on_focus_within_change: Option<WindowFocusFn>,
     /// Seconds the pointer must stay inside, then outside, before `on_hover_change` hears it.
     pub hover_delay: [f32; 2],
+    /// `El::hover_delay_restarts_on_move`.
+    pub hover_delay_restarts_on_move: bool,
+    /// Popup key defining the safe corridor for a delayed hover leave.
+    pub hover_safe_corridor: Option<String>,
     /// `El::hover_tracks_bounds`.
     pub hover_tracks_bounds: bool,
     pub on_pointer_move: Option<PointerFn>,
@@ -195,6 +199,8 @@ impl Empty for Handlers {
         on_focus_change: None,
         on_focus_within_change: None,
         hover_delay: [0.0; 2],
+        hover_delay_restarts_on_move: false,
+        hover_safe_corridor: None,
         hover_tracks_bounds: false,
         on_pointer_move: None,
         pointer_lock: None,

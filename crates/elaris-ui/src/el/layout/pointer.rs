@@ -211,6 +211,26 @@ impl El {
         self
     }
 
+    /// Restart a pending enter delay whenever the pointer moves while it remains inside this
+    /// element. Pair with [`Self::hover_delays`] when an action should wait until the pointer
+    /// rests, as a menu does while deciding whether a submenu row is its destination.
+    pub fn hover_delay_restarts_on_move(mut self) -> Self {
+        self.handlers.hover_delay_restarts_on_move = true;
+        self
+    }
+
+    /// Keep a hover leave pending while the pointer moves through the polygon from its previous
+    /// point to the four corners of `target_key`. Moving outside that polygon reports the leave
+    /// immediately; stopping inside it reports after 50 ms. Movement restarts that wait.
+    pub fn hover_safe_corridor(mut self, target_key: impl Into<String>) -> Self {
+        let key = target_key.into();
+        if !key.trim().is_empty() {
+            self.handlers.hover_safe_corridor = Some(key);
+            self.handlers.hover_delay_restarts_on_move = true;
+        }
+        self
+    }
+
     /// Track whether the pointer is still inside this element's hit bounds and inside the window
     /// during a held press, rather than holding [`Self::on_hover_change`] active until release.
     /// Moving a held press outside this element's clipped (and `press_scale`- /

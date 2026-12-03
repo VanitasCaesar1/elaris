@@ -344,7 +344,8 @@ pub(super) unsafe fn to_jstring(env: *mut JNIEnv, s: &str) -> Option<jstring> {
     let len = jsize::try_from(utf16.len()).ok()?;
     // SAFETY: `env` is valid; `NewString` reads `len` UTF-16 code units without dereferencing when 0.
     unsafe {
-        let new_str = (**env).NewString?;
+        let table = env.as_ref()?.as_ref()?;
+        let new_str = table.NewString?;
         let jstr = new_str(env, utf16.as_ptr(), len);
         if jni_clear_exception(env) || jstr.is_null() {
             return None;
@@ -405,12 +406,13 @@ unsafe fn to_jbyte_array(env: *mut JNIEnv, bytes: &[u8]) -> Option<jbyteArray> {
     let len = jsize::try_from(bytes.len()).ok()?;
     // SAFETY: `env` is valid; `SetByteArrayRegion` copies `len` bytes when non-empty.
     unsafe {
-        let arr = (**env).NewByteArray?(env, len);
+        let table = env.as_ref()?.as_ref()?;
+        let arr = table.NewByteArray?(env, len);
         if jni_clear_exception(env) || arr.is_null() {
             return None;
         }
         if !bytes.is_empty() {
-            let Some(set_region) = (**env).SetByteArrayRegion else {
+            let Some(set_region) = table.SetByteArrayRegion else {
                 jni_delete_local_ref(env, arr);
                 return None;
             };
@@ -599,12 +601,13 @@ pub(crate) fn open_url(url: &str) -> Result<(), String> {
         // SAFETY: `env` is attached to the current thread. Promote the cached view global ref to a
         // local ref under the lock so we never hold `LINK_VIEW` across the Java `startActivity` call.
         unsafe {
+            let table = env.as_ref().and_then(|table| table.as_ref()).ok_or("Android JNI unavailable")?;
             let (view_local, method) = {
                 let guard = LINK_VIEW.lock().unwrap_or_else(|e| e.into_inner());
                 let Some(target) = guard.as_ref() else {
                     return Err("no active Android view".into());
                 };
-                let Some(new_local) = (**env).NewLocalRef else {
+                let Some(new_local) = table.NewLocalRef else {
                     return Err("JNI NewLocalRef unavailable".into());
                 };
                 let local = new_local(env, target.obj);
@@ -618,7 +621,7 @@ pub(crate) fn open_url(url: &str) -> Result<(), String> {
                 return Err("failed to encode link for Android".into());
             };
             let arg = jvalue { l: url_jstr };
-            let ret = (**env)
+            let ret = table
                 .CallObjectMethodA
                 .map(|call| call(env, view_local, method, &arg))
                 .unwrap_or(ptr::null_mut());
@@ -655,7 +658,8 @@ unsafe fn call_string_result(
 ) -> Result<(), String> {
     // SAFETY: caller provides a valid attached `env`, live `obj`, matching `method`, and `args`.
     unsafe {
-        let Some(call) = (**env).CallObjectMethodA else {
+        let table = env.as_ref().and_then(|table| table.as_ref()).ok_or("Android JNI unavailable")?;
+        let Some(call) = table.CallObjectMethodA else {
             return Err("JNI CallObjectMethodA unavailable".into());
         };
         let ret = call(env, obj, method, args);
@@ -735,7 +739,8 @@ pub(crate) fn clipboard_read_text() -> Option<String> {
     with_jni_env(|env| {
         // SAFETY: `env` is attached on this thread and `cb` holds process-wide global handles.
         unsafe {
-            let call = (**env).CallObjectMethodA?;
+            let table = env.as_ref()?.as_ref()?;
+            let call = table.CallObjectMethodA?;
             let ret = call(env, cb.obj, cb.read_text, ptr::null());
             if jni_clear_exception(env) || ret.is_null() {
                 return None;
@@ -755,9 +760,10 @@ pub(crate) fn clipboard_read_content(
     with_jni_env(|env| {
         // SAFETY: `env` is attached on this thread and `cb` holds process-wide global handles.
         unsafe {
-            let call = (**env).CallObjectMethodA?;
-            let get_len = (**env).GetArrayLength?;
-            let get_elem = (**env).GetObjectArrayElement?;
+            let table = env.as_ref()?.as_ref()?;
+            let call = table.CallObjectMethodA?;
+            let get_len = table.GetArrayLength?;
+            let get_elem = table.GetObjectArrayElement?;
             let arg = jvalue { z: if include_image { JNI_TRUE } else { JNI_FALSE } };
             let arr: jobjectArray = call(env, cb.obj, cb.read_content, &arg);
             if jni_clear_exception(env) || arr.is_null() {
