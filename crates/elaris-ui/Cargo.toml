@@ -8,7 +8,11 @@ description = "GPU-rendered Rust UI framework (wgpu, winit) with keyed element t
 autotests = false
 
 [features]
-default = ["accessibility", "dbus", "embedded-fonts", "hunspell", "metal-backend", "ogg-audio", "png", "svg", "wayland-csd-title", "web-video", "x11", "elaris-ui-gpu/default", "elaris-ui-image/default", "elaris-ui-media/default", "elaris-ui-text/default"]
+default = ["default-ui", "native-swiftui"]
+# Common non-SwiftUI features, also used to build an otherwise identical performance baseline.
+default-ui = ["accessibility", "dbus", "embedded-fonts", "hunspell", "metal-backend", "ogg-audio", "png", "svg", "wayland-csd-title", "web-video", "x11", "elaris-ui-gpu/default", "elaris-ui-image/default", "elaris-ui-media/default", "elaris-ui-text/default"]
+# Compile and link the macOS SwiftUI bridge. Off, SwiftButton uses its normal Elaris fallback.
+native-swiftui = []
 # Bundle Inter (Regular, Medium, SemiBold; on web also IBM Plex Mono) as the fonts text falls back
 # to when the app registers none. Disable when AppSpec::fonts supplies the app's own fonts to omit
 # the bytes (about 1.25 MB native).
