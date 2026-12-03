@@ -3,7 +3,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use crate::el::{LayoutReadFn, PickRead, PresentedReadFn};
+use crate::el::{LayoutReadFn, LayoutReadIfFn, PickRead, PresentedReadFn};
 use crate::Tx;
 
 impl Tx {
@@ -47,6 +47,18 @@ impl Tx {
             if let Some(s) = s.cast::<S>() { f(s, rect, tx); }
         });
         self.cold_mut().pick_reads.push(PickRead::Layout { key: key.into(), f: Rc::new(Cell::new(Some(f))) });
+    }
+
+    /// Read a laid-out rect like [`Self::read_layout`], marking the view dirty only when `f`
+    /// returns `true`. Use this when the read only decides whether to update state, so pointer
+    /// tracking can inspect live geometry without rebuilding the view on every move.
+    pub fn read_layout_if<S: 'static>(
+        &mut self,
+        key: impl Into<String>,
+        f: impl FnOnce(&mut S, Option<[f32; 4]>, &mut Tx) -> bool + 'static,
+    ) {
+        let f: LayoutReadIfFn = Box::new(move |s, rect, tx| s.cast::<S>().is_some_and(|s| f(s, rect, tx)));
+        self.cold_mut().pick_reads.push(PickRead::LayoutIf { key: key.into(), f: Rc::new(Cell::new(Some(f))) });
     }
 
     /// Read the rect `[x, y, w, h]` in window points and the effective opacity (ancestors

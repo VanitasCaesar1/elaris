@@ -174,7 +174,10 @@ impl HoverCard {
     /// Open on hover: the trigger reports entering (the app closes it on leaving or elsewhere).
     pub fn build(self, k: &Kit, layer: &mut Vec<El>) -> El {
         let anchor_key = trigger_key(&self.key);
-        let trigger = anchor_trigger(anchor_key.clone(), self.trigger).w_full();
+        let trigger = self
+            .trigger
+            .map(|trigger| if self.open { trigger.hover_safe_corridor(format!("{}-card", self.key)) } else { trigger });
+        let trigger = anchor_trigger(anchor_key.clone(), trigger).w_full();
         if !self.open {
             return trigger;
         }

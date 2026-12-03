@@ -2,6 +2,56 @@
 //! delays, and the hover and press tracks hover styles and press scales animate.
 use super::*;
 
+pub(super) const SAFE_CORRIDOR_REST: f32 = 0.05;
+
+type Point = [f32; 2];
+type Rect = [f32; 4];
+
+fn in_pointer_corridor(target: Rect, from: Point, point: Point) -> bool {
+    if !target.into_iter().all(f32::is_finite)
+        || target[2] < 0.0
+        || target[3] < 0.0
+        || !from.into_iter().all(f32::is_finite)
+        || !point.into_iter().all(f32::is_finite)
+    {
+        return false;
+    }
+    let [x, y, width, height] = target;
+    let polygon = convex_hull(vec![from, [x, y], [x + width, y], [x + width, y + height], [x, y + height]]);
+    if polygon.len() < 3 {
+        return false;
+    }
+    polygon.iter().zip(polygon.iter().cycle().skip(1)).take(polygon.len()).all(|(&a, &b)| cross(a, b, point) >= -0.1)
+}
+
+fn cross(a: Point, b: Point, c: Point) -> f32 {
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+}
+
+fn convex_hull(mut points: Vec<Point>) -> Vec<Point> {
+    points.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
+    points.dedup();
+
+    let mut lower = Vec::new();
+    for &point in &points {
+        while lower.len() >= 2 && cross(lower[lower.len() - 2], lower[lower.len() - 1], point) <= 0.0 {
+            lower.pop();
+        }
+        lower.push(point);
+    }
+    let mut upper = Vec::new();
+    for &point in points.iter().rev() {
+        while upper.len() >= 2 && cross(upper[upper.len() - 2], upper[upper.len() - 1], point) <= 0.0 {
+            upper.pop();
+        }
+        upper.push(point);
+    }
+    lower.pop();
+    upper.pop();
+    lower.extend(upper);
+    lower
+}
+
 /// Hover under a pointer that hasn't moved while layout carries content under it: a row
 /// expanding and the rows below sliding, a growth stack, a flight, a glide the app asked for.
 /// As on macOS, where tracking areas enter and exit as the mouse moves and re-sync once layout
@@ -126,7 +176,7 @@ impl capture::PointerState {
         let inside = self.hover_within.iter().position(|p| *p == n.path).map(|at| self.hover_within.remove(at)).is_some();
         if inside { self.hover_dirty = true; }
         let shown = self.hover_delays.forget(&n.path);
-        let heard = if n.handlers.hover_delay == [0.0; 2] { inside } else { shown };
+        let heard = if n.handlers.hover_delay == [0.0; 2] && n.handlers.hover_safe_corridor.is_none() { inside } else { shown };
         let Some(f) = n.handlers.on_hover_change.clone().filter(|_| heard) else { return false };
         self.push_hover_gone(n.path.clone(), f);
         true
@@ -205,6 +255,15 @@ impl RuntimeCore {
         self.pointer.hover_dirty = true;
     }
 
+    pub(super) fn pointer_in_hover_corridor(&self, target_key: &str) -> bool {
+        let (Some((from_x, from_y)), Some((x, y)), Some(target)) =
+            (self.pointer.previous_pos, self.pointer.pos, self.window_layout_now(target_key))
+        else {
+            return false;
+        };
+        in_pointer_corridor(target, [from_x, from_y], [x, y])
+    }
+
     /// The topmost hover hit under the pointer, while it's in the window.
     fn pos_top(&self) -> Option<usize> {
         (!self.pointer.left()).then_some(self.pointer.pos).flatten().and_then(|(x, y)| self.top_hover_hit(x, y))
@@ -281,12 +340,19 @@ impl RuntimeCore {
         let inside: Vec<String> = if held { self.pointer.hover_within.iter().filter(|p| self.hover_live(p).is_some()).cloned().collect() }
             else { inside.iter().map(|&i| self.tree.nodes[i].path.clone()).collect() };
         // An element on its way out keeps its delays: only a shown hover hears its leave.
-        let delayed = |this: &Self, path: &str| this.tree.find_path(path, |_| true).map(|i| this.tree.nodes[i].handlers.hover_delay).filter(|d| *d != [0.0; 2]);
+        let delayed = |this: &Self, path: &str| {
+            this.tree
+                .find_path(path, |_| true)
+                .is_some_and(|i| {
+                    let handlers = &this.tree.nodes[i].handlers;
+                    handlers.hover_delay != [0.0; 2] || handlers.hover_safe_corridor.is_some()
+                })
+        };
         for path in &self.pointer.hover_within {
-            if !inside.contains(path) && delayed(self, path).is_none() { self.frame.queue.push(Action::HoverChange(path.clone(), false)); }
+            if !inside.contains(path) && !delayed(self, path) { self.frame.queue.push(Action::HoverChange(path.clone(), false)); }
         }
         for path in &inside {
-            if !self.pointer.hover_within.contains(path) && delayed(self, path).is_none() { self.frame.queue.push(Action::HoverChange(path.clone(), true)); }
+            if !self.pointer.hover_within.contains(path) && !delayed(self, path) { self.frame.queue.push(Action::HoverChange(path.clone(), true)); }
         }
         self.pointer.hover_within = inside;
         self.pointer.hover_dirty = true;

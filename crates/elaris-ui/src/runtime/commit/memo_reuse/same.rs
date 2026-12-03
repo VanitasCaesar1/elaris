@@ -296,6 +296,8 @@ fn same_handlers(
         on_focus_change,
         on_focus_within_change,
         hover_delay,
+        hover_delay_restarts_on_move,
+        hover_safe_corridor,
         hover_tracks_bounds,
         on_pointer_move,
         pointer_lock,
@@ -367,6 +369,8 @@ fn same_handlers(
         && opt_rc_eq(&a.on_focus_change, on_focus_change)
         && opt_rc_eq(&a.on_focus_within_change, on_focus_within_change)
         && a.hover_delay == *hover_delay
+        && a.hover_delay_restarts_on_move == *hover_delay_restarts_on_move
+        && a.hover_safe_corridor == *hover_safe_corridor
         && a.hover_tracks_bounds == *hover_tracks_bounds
         && opt_rc_eq(&a.on_pointer_move, on_pointer_move)
         && opt_rc_eq(&a.pointer_lock, pointer_lock)

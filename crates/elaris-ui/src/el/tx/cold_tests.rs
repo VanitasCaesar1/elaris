@@ -47,7 +47,16 @@ fn hot_requests_and_reads_box_nothing() {
 #[test]
 fn drag_context_stays_inline() {
     let tx = Tx {
-        drop_point: Some(PointerEvent { x: 1.0, y: 2.0, w: 3.0, h: 4.0, window_x: 1.0, window_y: 2.0, pressing: false }),
+        drop_point: Some(PointerEvent {
+            x: 1.0,
+            y: 2.0,
+            w: 3.0,
+            h: 4.0,
+            window_x: 1.0,
+            window_y: 2.0,
+            previous_window_position: None,
+            pressing: false,
+        }),
         drag_mods: crate::Mods { shift: true, ..crate::Mods::default() },
         drop_operation: Some(crate::DragOperation::Copy),
         ..Tx::default()

@@ -37,7 +37,13 @@ struct S {
 fn view(s: &S, _: &mut Cx<S>) -> El {
     let k = Kit::neutral(true);
     let mut layer = Vec::new();
-    let sub = vec![MenuEntry::item(MenuItem::new("PDF").key("pdf")), MenuEntry::item(MenuItem::new("PNG").key("png"))];
+    let sub = vec![
+        MenuEntry::item(MenuItem::new("PDF").key("pdf")),
+        MenuEntry::item(MenuItem::new("PNG").key("png")),
+        MenuEntry::item(MenuItem::new("SVG").key("svg")),
+        MenuEntry::item(MenuItem::new("JPEG").key("jpeg")),
+        MenuEntry::item(MenuItem::new("WebP").key("webp").on_select(|s: &mut S| s.picked.push("webp"))),
+    ];
     let export = MenuItem::new("Export")
         .key("export")
         .submenu(sub, s.export_open)
@@ -150,27 +156,110 @@ fn modal_menu_escape_in_a_submenu_closes_only_the_submenu() {
 }
 
 #[test]
-fn resting_pointer_opens_and_a_sibling_closes_after_a_delay() {
+fn resting_pointer_waits_50_ms_to_open_and_outside_corridor_closes_immediately() {
     let mut rt = Runtime::new(S { menu_open: true, ..S::default() }, view, (800.0, 480.0), Env::new(true, 1.0));
     rt.frame(0.0);
     rt.frame(1.0 / 60.0);
     let (x, y) = center(&rt, "export");
     rt.pointer_move(x, y);
-    rt.frame(0.05);
-    assert!(!rt.state.export_open, "a passing pointer opens nothing");
-    for _ in 0..20 {
-        rt.frame(1.0 / 60.0);
-    }
+    rt.frame(0.049);
+    assert!(!rt.state.export_open, "the submenu waits for 50 ms of stillness");
+    rt.frame(0.002);
     assert!(rt.state.export_open, "resting on the row opens its submenu");
 
     let (x, y) = center(&rt, "close");
     rt.pointer_move(x, y);
-    rt.frame(0.05);
-    assert!(rt.state.export_open, "the submenu survives a brief pass over a sibling");
-    for _ in 0..20 {
-        rt.frame(1.0 / 60.0);
+    rt.frame(0.0);
+    assert!(!rt.state.export_open, "a move away from the submenu corridor responds immediately");
+}
+
+#[test]
+fn a_diagonal_path_crosses_sibling_rows_and_reaches_the_submenu() {
+    let mut rt = Runtime::new(S { menu_open: true, ..S::default() }, view, (800.0, 480.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    rt.frame(1.0 / 60.0);
+    open_export_by_hover(&mut rt);
+
+    let start = center(&rt, "export");
+    let target = center(&rt, "webp");
+    let locked = find(&rt, "locked").expect("sibling row").target;
+    let crossed_locked = (1..100).any(|step| {
+        let t = step as f32 / 100.0;
+        point_in_rect(line(start, target, t), locked)
+    });
+    assert!(crossed_locked, "the straight route passes over the next menu row");
+
+    for step in 1..=24 {
+        let point = line(start, target, step as f32 / 24.0);
+        rt.pointer_move(point.0, point.1);
+        rt.frame(0.005);
+        assert!(rt.state.export_open, "the submenu stays open during the diagonal at step {step}");
     }
-    assert!(!rt.state.export_open, "resting on a sibling closes the submenu");
+    rt.pointer_down(target.0, target.1);
+    rt.pointer_up(target.0, target.1);
+    rt.frame(0.0);
+    assert_eq!(rt.state.picked, ["webp"], "the destination item remains clickable");
+}
+
+#[test]
+fn a_diagonal_path_reaches_a_submenu_flipped_to_the_left() {
+    let mut rt = Runtime::new(
+        S { right_edge: true, menu_open: true, ..S::default() },
+        view,
+        (800.0, 480.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    rt.frame(1.0 / 60.0);
+    open_export_by_hover(&mut rt);
+
+    let row = find(&rt, "export").expect("export row").target;
+    let submenu = find(&rt, "export-sub-menu").expect("submenu").target;
+    assert!(submenu[0] + submenu[2] <= row[0] + 0.5, "the submenu flipped left: {submenu:?} vs {row:?}");
+
+    let start = center(&rt, "export");
+    let target = center(&rt, "webp");
+    for step in 1..=24 {
+        let point = line(start, target, step as f32 / 24.0);
+        rt.pointer_move(point.0, point.1);
+        rt.frame(0.005);
+        assert!(rt.state.export_open, "the flipped submenu stays open at step {step}");
+    }
+}
+
+#[test]
+fn a_sibling_inside_the_corridor_responds_after_50_ms_of_stillness() {
+    let mut rt = Runtime::new(S { menu_open: true, ..S::default() }, view, (800.0, 480.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    rt.frame(1.0 / 60.0);
+    open_export_by_hover(&mut rt);
+
+    let start = center(&rt, "export");
+    let target = center(&rt, "webp");
+    let locked = find(&rt, "locked").expect("sibling row").target;
+    let t = (1..1000)
+        .map(|step| step as f32 / 1000.0)
+        .find(|&t| point_in_rect(line(start, target, t), locked))
+        .expect("the diagonal crosses the next row");
+    let stop = line(start, target, t);
+    for step in 1..=20 {
+        let point = line(start, stop, step as f32 / 20.0);
+        rt.pointer_move(point.0, point.1);
+        rt.frame(0.002);
+        assert!(rt.state.export_open, "moving through the corridor does not close the submenu");
+    }
+    rt.frame(0.047);
+    assert!(rt.state.export_open, "the row waits until the pointer has rested for 50 ms");
+    rt.frame(0.002);
+    assert!(!rt.state.export_open, "the item under the rested pointer responds");
+}
+
+fn line(from: (f32, f32), to: (f32, f32), t: f32) -> (f32, f32) {
+    (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t)
+}
+
+fn point_in_rect(point: (f32, f32), rect: [f32; 4]) -> bool {
+    point.0 >= rect[0] && point.0 <= rect[0] + rect[2] && point.1 >= rect[1] && point.1 <= rect[1] + rect[3]
 }
 
 #[test]
@@ -212,7 +301,7 @@ fn right_to_left_swaps_the_arrows_as_the_chevron_does() {
 fn open_export_by_hover(rt: &mut Runtime<S>) {
     let (x, y) = center(rt, "export");
     rt.pointer_move(x, y);
-    for _ in 0..24 {
+    for _ in 0..5 {
         rt.frame(1.0 / 60.0);
     }
     assert!(rt.state.export_open, "hover opened the submenu");

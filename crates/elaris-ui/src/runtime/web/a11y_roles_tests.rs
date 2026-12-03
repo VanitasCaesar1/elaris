@@ -194,9 +194,9 @@ fn web_a11y_mirror_omits_secure_fields_labels_and_containers() {
         let a11y_json = rt.a11y_json();
         let focus_json = rt.core().web_a11y_focus(&mut mirror).map(str::to_owned).unwrap_or_default();
         for out in [&a11y_json, &focus_json] {
-            assert!(!out.contains('•'), "web mirror leaked mask: {out}");
+            assert!(!out.contains('•'), "web mirror leaked mask");
             for secret in ["hunter2secret", "mirror-label-secret", "mirror-boxed-secret", "mirror-btn-secret"] {
-                assert!(!out.contains(secret), "web mirror leaked {secret}: {out}");
+                assert!(!out.contains(secret), "web mirror leaked a secret");
             }
         }
         let items = rt.web_a11y_items();

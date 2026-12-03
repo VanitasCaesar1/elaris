@@ -7,14 +7,17 @@
 //! without a ring when the pointer opened it.
 
 use std::any::Any;
+use std::cell::Cell;
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
+mod hover;
 mod item;
 
 pub use item::MenuItem;
 
-use elaris_ui::{Color, El, Key, KeyEvent, PointerPress, Tx, col, el, row, text};
+use elaris_ui::{Color, El, Key, KeyEvent, PointerEvent, PointerPress, Tx, col, el, row, text};
 
 use super::overlay::{Modal, Placement, anchor_trigger, dismissal_tx, push_anchored_modal, scrim_key, trigger_key};
 use super::popover::fit_scroll_bar;
@@ -31,15 +34,24 @@ pub fn context_menu(key: impl Into<String>, trigger: El, point: Option<PointerPr
     }
 }
 
-/// How long the pointer rests on a row before its submenu opens, or before a sibling row closes
-/// an open submenu (so a diagonal move into the submenu crosses other rows without closing it).
-const SUBMENU_HOVER_DELAY: Duration = Duration::from_millis(200);
+/// How long the pointer rests on a row before its submenu opens, or before a sibling row inside
+/// the safe corridor gets to respond.
+const SUBMENU_HOVER_DELAY: Duration = Duration::from_millis(50);
 
 type AnyState = dyn Any + 'static;
 type SetOpen = Rc<dyn Fn(&mut AnyState, bool)>;
 type HoverFn = Rc<dyn Fn(&mut AnyState, bool, &mut Tx)>;
+type MoveFn = Rc<dyn Fn(&mut AnyState, PointerEvent, bool, &mut Tx) -> bool>;
 type KeyFn = Rc<dyn Fn(&mut AnyState, &KeyEvent, &mut Tx) -> bool>;
 type Bind<F> = Rc<dyn Fn(El, F) -> El>;
+type PointerBind = Rc<dyn Fn(El, Vec<Corridor>, MoveFn) -> El>;
+
+#[derive(Clone)]
+struct Corridor {
+    source: String,
+    target: String,
+}
+
 /// Closers of every controlled submenu open in a menu, its nested submenus' included.
 type Closers = Rc<[SetOpen]>;
 /// An item's select handler, attached once the menu knows which submenus to close with it.
@@ -51,6 +63,17 @@ type Dismiss = Box<dyn FnOnce(Closers) -> (El, Modal)>;
 fn close_submenus(closers: &[SetOpen], s: &mut AnyState) {
     for close in closers {
         close(&mut *s, false);
+    }
+}
+
+fn apply_row_hover(s: &mut AnyState, index: usize, closers: &[(usize, SetOpen)], own: Option<&SetOpen>) {
+    for (i, close) in closers {
+        if *i != index {
+            close(&mut *s, false);
+        }
+    }
+    if let Some(open) = own {
+        open(&mut *s, true);
     }
 }
 
@@ -75,6 +98,7 @@ fn open_submenus(entries: &[MenuEntry], out: &mut Vec<SetOpen>) {
 struct SubToggle {
     set: SetOpen,
     hover: Bind<HoverFn>,
+    pointer: PointerBind,
     key: Bind<KeyFn>,
 }
 
@@ -88,6 +112,47 @@ impl SubToggle {
             }),
             hover: Rc::new(|e: El, h: HoverFn| {
                 e.on_hover_change(move |s: &mut S, inside: bool, tx: &mut Tx| h(s as &mut AnyState, inside, tx))
+            }),
+            pointer: Rc::new(|e: El, corridors: Vec<Corridor>, f: MoveFn| {
+                e.on_pointer_move_local(move |s: &mut S, p, tx: &mut Tx| {
+                    if corridors.is_empty() {
+                        f(s as &mut AnyState, p, false, tx);
+                        return;
+                    }
+
+                    let from = p.previous_window_position;
+                    let point = [p.window_x, p.window_y];
+                    let rects = Rc::new(RefCell::new(vec![(None, None); corridors.len()]));
+                    let reads_per_corridor = if from.is_some() { 1 } else { 2 };
+                    let remaining = Rc::new(Cell::new(corridors.len() * reads_per_corridor));
+                    for (index, corridor) in corridors.iter().enumerate() {
+                        if from.is_none() {
+                            let rects = Rc::clone(&rects);
+                            let remaining = Rc::clone(&remaining);
+                            tx.read_layout_if::<S>(corridor.source.clone(), move |_, rect, _| {
+                                rects.borrow_mut()[index].0 = rect;
+                                remaining.set(remaining.get() - 1);
+                                false
+                            });
+                        }
+                        let rects = Rc::clone(&rects);
+                        let remaining = Rc::clone(&remaining);
+                        let f = Rc::clone(&f);
+                        tx.read_layout_if::<S>(corridor.target.clone(), move |s, rect, tx| {
+                            rects.borrow_mut()[index].1 = rect;
+                            let left = remaining.get() - 1;
+                            remaining.set(left);
+                            if left != 0 {
+                                return false;
+                            }
+                            let rects = rects.borrow();
+                            let safe = rects.iter().any(|(source, target)| {
+                                target.is_some_and(|target| hover::in_corridor(*source, target, from, point))
+                            });
+                            f(s as &mut AnyState, p, safe, tx)
+                        });
+                    }
+                })
             }),
             key: Rc::new(|e: El, h: KeyFn| {
                 e.on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| h(s as &mut AnyState, ev, tx))
@@ -124,10 +189,13 @@ impl MenuEntry {
 /// What a row of a menu with controlled submenus does when the pointer rests on it.
 struct RowHover {
     bind: Bind<HoverFn>,
+    pointer: PointerBind,
     /// This row's entry index, so it doesn't close its own submenu.
     index: usize,
     /// The menu's open submenus: entry index and closer, shared by every row.
     close: Rc<[(usize, SetOpen)]>,
+    /// Source row and laid-out popup keys for this menu's open submenus.
+    corridors: Vec<Corridor>,
 }
 
 /// A dropdown menu: `Menu::new("file").trigger(button).item(..).open(s.open).build(&kit, &mut layer)`.
@@ -441,25 +509,39 @@ impl Menu {
         let mut list = col().key("rows").items_stretch().padding(pad);
         // Rows hear a resting pointer only when some row here has a submenu the menu controls:
         // that row opens on it, and every other row closes the open one.
-        let toggles: Vec<(usize, SubToggle, bool)> = self
+        let toggles: Vec<(usize, SubToggle, bool, String)> = self
             .entries
             .iter()
             .enumerate()
             .filter_map(|(i, e)| match e {
                 MenuEntry::Item(item) => {
                     let open = item.sub.as_ref()?.1;
-                    item.sub_toggle.clone().map(|t| (i, t, open))
+                    let row_key = item.key.as_deref().unwrap_or("");
+                    let row_key = if row_key.is_empty() { format!("{}-item{i}", self.key) } else { row_key.to_owned() };
+                    item.sub_toggle.clone().map(|t| (i, t, open, row_key))
                 }
                 _ => None,
             })
             .collect();
-        let bind = toggles.first().map(|(_, t, _)| t.hover.clone());
+        let bind = toggles.first().map(|(_, t, _, _)| t.hover.clone());
+        let pointer = toggles.first().map(|(_, t, _, _)| t.pointer.clone());
         let open_closers: Rc<[(usize, SetOpen)]> =
-            toggles.iter().filter(|(_, _, open)| *open).map(|(i, t, _)| (*i, t.set.clone())).collect();
+            toggles.iter().filter(|(_, _, open, _)| *open).map(|(i, t, _, _)| (*i, t.set.clone())).collect();
+        let corridors: Vec<Corridor> = toggles
+            .iter()
+            .filter(|(_, _, open, _)| *open)
+            .map(|(_, _, _, row_key)| Corridor { source: row_key.clone(), target: format!("{row_key}-sub-menu") })
+            .collect();
         for (i, entry) in self.entries.into_iter().enumerate() {
             list = list.child(match entry {
                 MenuEntry::Item(item) => {
-                    let hover = bind.clone().map(|bind| RowHover { bind, index: i, close: open_closers.clone() });
+                    let hover = bind.clone().zip(pointer.clone()).map(|(bind, pointer)| RowHover {
+                        bind,
+                        pointer,
+                        index: i,
+                        close: open_closers.clone(),
+                        corridors: corridors.clone(),
+                    });
                     item.build(k, MenuStyle { standard, look }, format!("{}-item{i}", self.key), hover, tree, layer)
                 }
                 MenuEntry::Separator => {
