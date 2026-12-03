@@ -2,11 +2,31 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from frame_capture import build_capture, percentile
 
 
 class FrameCaptureTests(unittest.TestCase):
+    def test_source_capture_revision_is_not_replaced_by_converter_checkout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "capture.json"
+            captured_revision = "a" * 40
+            source.write_text(json.dumps({
+                "schema_version": 4,
+                "metadata": {"build_revision": captured_revision, "os": "macos"},
+                "frames": [],
+            }), encoding="utf-8")
+            with patch("frame_capture.git_revision", return_value="b" * 40), patch(
+                "frame_capture.git_dirty", return_value=False,
+            ):
+                capture = build_capture(source, "Metal", root)
+
+        self.assertEqual(capture["metadata"]["build_revision"], captured_revision)
+        self.assertIsNone(capture["metadata"]["working_tree_dirty"])
+        self.assertEqual(capture["metadata"]["source_capture"]["build_revision"], captured_revision)
+
     def test_capture_filters_sensitive_fields_and_aggregates_durations(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

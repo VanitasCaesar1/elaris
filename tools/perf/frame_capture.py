@@ -242,6 +242,9 @@ def source_capture_metadata(path: Path) -> dict[str, Any]:
     backend = metadata.get("rendering_backend")
     if isinstance(backend, str) and backend in {"noop", "vulkan", "metal", "dx12", "gl", "webgpu"}:
         result["rendering_backend"] = backend
+    working_tree_dirty = metadata.get("working_tree_dirty")
+    if isinstance(working_tree_dirty, bool):
+        result["working_tree_dirty"] = working_tree_dirty
     return result
 
 
@@ -411,19 +414,27 @@ def build_capture(
             "min": min(values) if values else None,
             "max": max(values) if values else None,
         }
+    source_metadata = source_capture_metadata(path)
+    source_revision = source_metadata.get("build_revision")
+    if source_revision is not None:
+        build_revision = source_revision
+        working_tree_dirty = source_metadata.get("working_tree_dirty")
+    else:
+        build_revision = git_revision(cwd)
+        working_tree_dirty = git_dirty(cwd)
     return {
         "schema_version": SCHEMA_VERSION,
         "metadata": {
             "converted_at": datetime.now(timezone.utc).isoformat(),
-            "build_revision": git_revision(cwd),
-            "working_tree_dirty": git_dirty(cwd),
+            "build_revision": build_revision,
+            "working_tree_dirty": working_tree_dirty,
             "os": platform.platform(),
             "rendering_backend": backend,
             "scenario": scenario,
             "build_configuration": build_configuration,
             "ladybird_revision": ladybird_revision,
             "display_refresh_hz": display_refresh_hz,
-            "source_capture": source_capture_metadata(path),
+            "source_capture": source_metadata,
         },
         "frames": frames,
         "gpu_resources": load_gpu_resources(path),

@@ -29,7 +29,7 @@ python3 tools/perf/frame_capture.py \
   "$run_dir/raw-capture.json" "$run_dir/static-idle.json"
 ```
 
-The converter records the Elaris Git revision, whether its worktree was dirty, OS, backend, scenario, build configuration, Ladybird revision, display rate, and sample count, mean, median, p95, p99, min, max, and sample variance for available durations. Treat captures from different revisions, hardware, OS versions, display modes, profiles, or workloads as separate baselines.
+The converter preserves the Elaris revision embedded in a versioned capture. It keeps worktree state unknown unless the source recorded it; for legacy frame logs it falls back to the selected checkout's revision and dirty state. It also records OS, backend, scenario, build configuration, Ladybird revision, display rate, and sample count, mean, median, p95, p99, min, max, and sample variance for available durations. Treat captures from different revisions, hardware, OS versions, display modes, profiles, or workloads as separate baselines.
 
 ## Required scenarios
 
