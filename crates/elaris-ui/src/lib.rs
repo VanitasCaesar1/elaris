@@ -535,6 +535,7 @@ pub use elaris_ui_motion::Transition;
 pub use elaris_ui_motion::Travel;
 pub use elaris_ui_motion::Vec2;
 pub use elaris_ui_motion::Velocity;
+pub use elaris_ui_motion::rubber_band_clamp;
 pub use elaris_ui_spell as spell;
 pub use runtime::Cx;
 pub use runtime::ElementInfo;

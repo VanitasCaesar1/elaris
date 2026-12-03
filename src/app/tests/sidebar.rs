@@ -918,3 +918,37 @@ fn the_downloads_shelf_waits_for_the_pointer_to_reach_it() {
     runtime.frame(5.0);
     assert!(element_rect(&runtime, "downloads-strip").is_none());
 }
+
+#[test]
+fn downloads_can_reenter_during_exit_with_either_motion_preference() {
+    for reduced in [false, true] {
+        let mut state = AppState::new(Some("one.example"));
+        state.set_reduce_motion(reduced);
+        let mut runtime = elaris_ui::Runtime::new(
+            state,
+            crate::ui::view,
+            (960.0, 640.0),
+            elaris_ui::Env::new(false, 1.0),
+        );
+        runtime.frame(0.0);
+        runtime.update(crate::ui::toggle_downloads);
+        runtime.frame(0.011);
+        runtime.update(crate::ui::toggle_downloads);
+        runtime.frame(0.007);
+        runtime.update(crate::ui::toggle_downloads);
+        runtime.frame(0.023);
+        runtime.frame(1.0);
+        assert!(runtime.state.downloads_open);
+        assert_eq!(
+            runtime
+                .elements()
+                .iter()
+                .filter(|element| { element.key.as_deref() == Some("downloads-panel") })
+                .count(),
+            1,
+        );
+        runtime.update(crate::ui::toggle_downloads);
+        runtime.frame(1.0);
+        assert!(element_rect(&runtime, "downloads-panel").is_none());
+    }
+}

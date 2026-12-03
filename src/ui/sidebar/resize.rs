@@ -31,7 +31,10 @@ pub(crate) fn handle(state: &AppState, window_width: f32) -> El {
         .label("Resize sidebar")
         .on_drag(move |state: &mut AppState, drag, tx| match drag.phase {
             // The width at the press, kept for the gesture.
-            elaris_ui::Phase::Down => drag.data = state.sidebar.width,
+            elaris_ui::Phase::Down => {
+                state.sidebar.settling = false;
+                drag.data = state.sidebar.width;
+            }
             elaris_ui::Phase::Move => {
                 state.sidebar.width = stretched(drag.data + grow * drag.dx);
                 // Buzz, at a steady pace, while the edge is stretched past either limit.
@@ -42,6 +45,10 @@ pub(crate) fn handle(state: &AppState, window_width: f32) -> El {
             // The spring back waits for the next frame: a drag's commits land at once, and a
             // move in the same frame as the release would land the settle too.
             elaris_ui::Phase::Up => {
+                if drag.cancelled() {
+                    state.sidebar.width = settled(drag.data);
+                    return;
+                }
                 state.sidebar.width = stretched(drag.data + grow * drag.dx);
                 state.sidebar.settling = settled(state.sidebar.width) != state.sidebar.width;
                 state.remember_sidebar_width(settled(state.sidebar.width));
@@ -83,26 +90,12 @@ pub(crate) fn settle(state: &mut AppState, tx: &mut Tx) -> bool {
 /// them only part of the way, less the further it is pulled.
 pub(crate) fn stretched(wanted: f32) -> f32 {
     let (min, max) = (theme::SIDEBAR_MIN_WIDTH, theme::SIDEBAR_MAX_WIDTH);
-    if wanted < min {
-        min - rubber_band(min - wanted)
-    } else if wanted > max {
-        max + rubber_band(wanted - max)
-    } else {
-        wanted
-    }
+    elaris_ui::rubber_band_clamp(wanted, min, max, theme::RUBBER_BAND_REACH)
 }
 
 /// The width the sidebar keeps once released at `wanted`.
 pub(crate) fn settled(wanted: f32) -> f32 {
     wanted.clamp(theme::SIDEBAR_MIN_WIDTH, theme::SIDEBAR_MAX_WIDTH)
-}
-
-/// How far an edge pulled `excess` points past its limit moves: UIKit's scroll-edge curve,
-/// which follows the pointer at first and never passes `RUBBER_BAND_REACH`.
-fn rubber_band(excess: f32) -> f32 {
-    const RESISTANCE: f32 = 0.55;
-    let reach = theme::RUBBER_BAND_REACH;
-    (1.0 - 1.0 / (excess * RESISTANCE / reach + 1.0)) * reach
 }
 
 #[cfg(test)]

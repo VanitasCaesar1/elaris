@@ -4,12 +4,14 @@
 
 use std::time::Duration;
 
-use crate::tab::{TabId, TabSection};
+use crate::tab::{Tab, TabId, TabSection};
 use crate::ui::theme;
 
 use super::geometry::valid_rect;
 use super::state::{Settling, TabDragState};
 use super::types::{DragVisual, TabDropTarget};
+
+const TARGET_WAIT_SECONDS: f64 = 0.032;
 
 impl TabDragState {
     pub(crate) fn is_incoming_settle(&self, tab: TabId) -> bool {
@@ -72,7 +74,7 @@ impl TabDragState {
         });
     }
 
-    /// Keeps the shared transition above the sidebar until Rune's drop spring has landed.
+    /// Keeps the shared transition above the sidebar until the drop spring has landed.
     pub(crate) fn settle_tick(&mut self, now: f64) -> bool {
         if self.outside {
             return false;
@@ -83,7 +85,7 @@ impl TabDragState {
         if settling.start_pending {
             if settling.target_pending {
                 let since = settling.target_wait_started.get_or_insert(now);
-                if now - *since < 0.032 {
+                if now < *since + TARGET_WAIT_SECONDS {
                     return false;
                 }
                 settling.target_pending = false;
@@ -103,13 +105,28 @@ impl TabDragState {
         true
     }
 
-    pub(crate) fn settle_wake(&self) -> Option<Duration> {
+    pub(crate) fn cancel_missing_settle(&mut self, tabs: &[Tab]) -> bool {
+        if self
+            .settling
+            .as_ref()
+            .is_some_and(|settling| !tabs.iter().any(|tab| tab.id() == settling.tab))
+        {
+            self.settling = None;
+            return true;
+        }
+        false
+    }
+
+    pub(crate) fn settle_wake(&self, now: f64) -> Option<Duration> {
         if self.outside {
             return None;
         }
-        self.settling.as_ref().and_then(|settling| {
-            (settling.target_pending || settling.deadline.is_some())
-                .then_some(Duration::from_millis(16))
-        })
+        let settling = self.settling.as_ref()?;
+        let at = settling.deadline.or_else(|| {
+            settling
+                .target_wait_started
+                .map(|start| start + TARGET_WAIT_SECONDS)
+        })?;
+        Some(Duration::from_secs_f64((at - now).max(0.0)))
     }
 }
