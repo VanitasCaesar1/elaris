@@ -7,6 +7,7 @@ use std::{collections::{HashMap, HashSet}, sync::{Arc, Mutex}};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject};
+use objc2_app_kit::NSBezelStyle;
 use objc2_foundation::{NSObject, NSPoint, NSRect, NSSize, NSString};
 
 use crate::render::{Gpu, Renderer};
@@ -55,16 +56,22 @@ impl NativeButtonHost {
         // SAFETY: NSButton's `new` initializer returns an owned AppKit object.
         let button: Retained<AnyObject> = unsafe { msg_send![button_class, new] };
         let title_obj = NSString::from_str(title);
+        let bezel_style = native_button_bezel_style(AnyClass::get(c"NSGlassEffectView").is_some());
         // SAFETY: AppKit objects are created and attached on the window's main thread. The host
         // retains the target for as long as the button can send its action.
         unsafe {
             let _: () = msg_send![&*button, setTitle: &*title_obj];
+            let _: () = msg_send![&*button, setBezelStyle: bezel_style];
             let _: () = msg_send![&*button, setTarget: &*target];
             let _: () = msg_send![&*button, setAction: sel!(elarisNativeButtonPressed:)];
             let _: () = msg_send![parent, addSubview: &*button, positioned: 1isize, relativeTo: std::ptr::null::<AnyObject>()];
         }
         Some(Self { button, _target: target, title: title.to_owned(), frame: None })
     }
+}
+
+fn native_button_bezel_style(glass_available: bool) -> NSBezelStyle {
+    if glass_available { NSBezelStyle::Glass } else { NSBezelStyle::Push }
 }
 
 struct NativeButtonIvars {
@@ -89,6 +96,21 @@ define_class!(
         }
     }
 );
+
+#[cfg(test)]
+mod native_button_tests {
+    use super::*;
+
+    #[test]
+    fn native_button_uses_liquid_glass_when_appkit_supports_it() {
+        assert_eq!(native_button_bezel_style(true), NSBezelStyle::Glass);
+    }
+
+    #[test]
+    fn native_button_keeps_standard_bezel_on_older_macos() {
+        assert_eq!(native_button_bezel_style(false), NSBezelStyle::Push);
+    }
+}
 
 struct Embedded {
     surface: wgpu::Surface<'static>,
