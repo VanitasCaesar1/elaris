@@ -164,8 +164,10 @@ impl FrameHost for WindowFrame<'_> {
             };
             let invalidations = l.begin_frame_invalidations(fallback_reason);
             self.state.profile.begin_diagnostics(invalidations, processing_started);
-            self.host.app.rt_mut().set_performance_recording(self.host.shared.performance.is_recording());
-            self.state.profile.mark_entry(self.host.shared.performance.is_recording());
+            let recording = self.host.shared.performance.is_recording();
+            l.external_surface_history.set_recording_generation(self.host.shared.performance.recording_generation());
+            self.host.app.rt_mut().set_performance_recording(recording);
+            self.state.profile.mark_entry(recording);
         }
         #[cfg(not(feature = "frame-profile"))]
         self.state.profile.mark_entry(false);

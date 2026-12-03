@@ -32,6 +32,8 @@ The window keeps a fixed-size pending request batch. At frame entry, the earlies
 | `explicit_request`, `platform_request` | Application or platform request; counted as paint requests. |
 | `unclassified` | Existing request call sites where the cause cannot be distinguished safely. |
 
+External-surface attribution compares content revisions only with the previous presented frame in the same continuous recording interval. The first compared frame after capture start, resume, or clear establishes a baseline and contributes no external-surface update count; changes before that baseline are intentionally omitted. Frames drawn by the compositor remain excluded.
+
 The derived layout/paint counters describe request categories, not proof that the next frame performed that much work. Existing stage timings show the work that actually ran. `total_requests`, `distinct_causes`, and `coalesced_requests` describe the requests merged into one frame. Counts use fixed-size integers; there are no per-request strings or allocations.
 
 The 600-frame per-window history reports request rate, per-cause request rates and affected frames, layout/paint/external-surface counts, coalescing, and rendered frame rate for frames with active animation tracks. It also separates request counts on frames with and without active store tracks. CPU frame durations and frame intervals can be compared across those groups. A page may keep changing its native surface while browser chrome has no active animation tracks; those updates appear as external surface changes. This is correlation, not evidence that an animation caused the cost.

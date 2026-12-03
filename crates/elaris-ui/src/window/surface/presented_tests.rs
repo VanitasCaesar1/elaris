@@ -62,6 +62,50 @@ fn external_surface_history_keeps_the_last_presented_revision_across_motion_fram
     assert_eq!(history.changed(&[third]), 1);
 }
 
+#[test]
+fn external_surface_history_uses_a_fresh_baseline_for_each_capture_interval() {
+    let surface = NativeSurface::new();
+    surface.push_bytes(synthetic(4, 4, 1), 1).unwrap();
+    let mut history = ExternalSurfaceHistory::default();
+    history.set_recording_generation(1);
+
+    let first = surface_draw(surface.clone());
+    assert_eq!(history.changed(std::slice::from_ref(&first)), 0);
+    history.record(&[first], false);
+
+    surface.push_bytes(synthetic(4, 4, 2), 2).unwrap();
+    let second = surface_draw(surface.clone());
+    assert_eq!(history.changed(std::slice::from_ref(&second)), 1);
+    history.record(&[second], false);
+
+    // A capture can stop and resume without the window presenting during the gap.
+    history.set_recording_generation(3);
+    surface.push_bytes(synthetic(4, 4, 3), 3).unwrap();
+    let resumed = surface_draw(surface.clone());
+    assert_eq!(history.changed(std::slice::from_ref(&resumed)), 0);
+    history.record(&[resumed], false);
+
+    surface.push_bytes(synthetic(4, 4, 4), 4).unwrap();
+    assert_eq!(history.changed(&[surface_draw(surface)]), 1);
+}
+
+#[test]
+fn compositor_owned_surfaces_remain_excluded_from_external_updates() {
+    let surface = NativeSurface::new();
+    surface.push_bytes(synthetic(4, 4, 1), 1).unwrap();
+    let mut history = ExternalSurfaceHistory::default();
+    history.set_recording_generation(1);
+    history.record(&[surface_draw(surface.clone())], true);
+
+    surface.push_bytes(synthetic(4, 4, 2), 2).unwrap();
+    assert_eq!(history.changed(&[surface_draw(surface.clone())]), 0);
+    history.record(&[surface_draw(surface.clone())], true);
+
+    history.record(&[surface_draw(surface.clone())], false);
+    surface.push_bytes(synthetic(4, 4, 3), 3).unwrap();
+    assert_eq!(history.changed(&[surface_draw(surface)]), 1);
+}
+
 struct SurfaceState {
     primary: NativeSurface,
     secondary: NativeSurface,

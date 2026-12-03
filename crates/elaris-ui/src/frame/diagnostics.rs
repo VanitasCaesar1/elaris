@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -563,6 +563,7 @@ struct RecorderState {
 pub struct PerformanceRecorder {
     enabled: AtomicBool,
     paused: AtomicBool,
+    recording_generation: AtomicU64,
     capture_written: AtomicBool,
     state: Mutex<RecorderState>,
     capture_path: Option<PathBuf>,
@@ -574,6 +575,7 @@ impl Default for PerformanceRecorder {
         Self {
             enabled: AtomicBool::new(capture_path.is_some()),
             paused: AtomicBool::new(false),
+            recording_generation: AtomicU64::new(0),
             capture_written: AtomicBool::new(false),
             state: Mutex::default(),
             capture_path,
@@ -583,16 +585,41 @@ impl Default for PerformanceRecorder {
 
 impl PerformanceRecorder {
     /// Enable capture. Existing retained records remain available.
-    pub fn enable(&self) { self.enabled.store(true, Ordering::Release); }
+    pub fn enable(&self) {
+        if !self.enabled.load(Ordering::Acquire) {
+            self.recording_generation.fetch_add(1, Ordering::AcqRel);
+            self.enabled.store(true, Ordering::Release);
+        }
+    }
 
     /// Disable capture. Existing retained records remain available.
-    pub fn disable(&self) { self.enabled.store(false, Ordering::Release); }
+    pub fn disable(&self) {
+        if self.enabled.load(Ordering::Acquire) {
+            self.recording_generation.fetch_add(1, Ordering::AcqRel);
+            self.enabled.store(false, Ordering::Release);
+        }
+    }
 
     /// Pause capture without clearing existing records.
-    pub fn pause(&self) { self.paused.store(true, Ordering::Release); }
+    pub fn pause(&self) {
+        if !self.paused.load(Ordering::Acquire) {
+            self.recording_generation.fetch_add(1, Ordering::AcqRel);
+            self.paused.store(true, Ordering::Release);
+        }
+    }
 
     /// Resume capture if it is enabled.
-    pub fn resume(&self) { self.paused.store(false, Ordering::Release); }
+    pub fn resume(&self) {
+        if self.paused.load(Ordering::Acquire) {
+            self.recording_generation.fetch_add(1, Ordering::AcqRel);
+            self.paused.store(false, Ordering::Release);
+        }
+    }
+
+    /// Identifies a continuous recording interval for per-window diagnostic baselines.
+    pub(crate) fn recording_generation(&self) -> u64 {
+        self.recording_generation.load(Ordering::Acquire)
+    }
 
     /// Whether new frames are currently recorded.
     pub fn is_recording(&self) -> bool {
@@ -601,6 +628,7 @@ impl PerformanceRecorder {
 
     /// Clear all retained window histories.
     pub fn clear(&self) {
+        self.recording_generation.fetch_add(1, Ordering::AcqRel);
         let mut state = self.state.lock().expect("performance recorder lock poisoned");
         state.active_windows.clear();
         state.histories.clear();

@@ -123,14 +123,25 @@ impl Presented {
 #[derive(Default)]
 pub(crate) struct ExternalSurfaceHistory {
     surfaces: Vec<crate::native_surface::SurfaceStamp>,
+    recording_generation: Option<u64>,
+    has_baseline: bool,
     composed: bool,
 }
 
 #[cfg(any(feature = "frame-profile", test))]
 impl ExternalSurfaceHistory {
+    /// Starts a clean comparison interval when runtime capture starts, resumes, or clears.
+    pub(crate) fn set_recording_generation(&mut self, generation: u64) {
+        if self.recording_generation == Some(generation) { return; }
+        self.recording_generation = Some(generation);
+        self.surfaces.clear();
+        self.has_baseline = false;
+        self.composed = false;
+    }
+
     /// Number of native surfaces whose picture advanced since the previous presented frame.
     pub(crate) fn changed(&self, current: &[crate::native_surface::SurfaceDraw]) -> u32 {
-        if self.composed { return 0; }
+        if !self.has_baseline || self.composed { return 0; }
         changed_external_surface_count(&self.surfaces, current)
     }
 
@@ -140,6 +151,7 @@ impl ExternalSurfaceHistory {
         if !composed {
             self.surfaces.extend(current.iter().map(crate::native_surface::SurfaceDraw::stamp));
         }
+        self.has_baseline = !composed;
         self.composed = composed;
     }
 }
