@@ -646,29 +646,31 @@ fn result_row(
         .on_press_tx(move |state: &mut AppState, tx| {
             state.choose_suggestion(choice.clone(), tx);
         });
-    result = result
-        .child(el().size(theme::ICON, theme::ICON).center().child(glyph))
-        .child(
-            text(&suggestion.title)
-                .font(type_::BODY)
-                .color(theme.text)
-                .single_line()
-                .truncate()
-                .grow(1.0)
-                .min_w(0.0),
-        );
+    result = result.child(el().size(theme::ICON, theme::ICON).center().child(glyph));
     let mut content = row().grow(1.0).min_w(0.0).gap(theme::ROW_GAP).center_y();
+    content = content.child(
+        text(&suggestion.title)
+            .font(type_::BODY)
+            .color(theme.text)
+            .single_line()
+            .truncate()
+            .shrink(),
+    );
     if !suggestion.detail.is_empty() {
+        content = content.child(
+            text("—")
+                .font(type_::LABEL)
+                .color(theme.text_muted)
+                .single_line(),
+        );
         let detail = text(&suggestion.detail)
             .font(type_::LABEL)
             .color(theme.text_muted)
             .single_line()
-            .truncate();
-        content = content.child(if recent_url.is_some() {
-            detail.grow(1.0).min_w(0.0)
-        } else {
-            detail
-        });
+            .truncate()
+            .grow(1.0)
+            .min_w(0.0);
+        content = content.child(detail);
     }
     if let Some(url) = recent_url {
         let label = format!("Remove {} from recent searches", suggestion.title);
