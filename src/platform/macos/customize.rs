@@ -237,14 +237,12 @@ impl Host {
 }
 
 fn native(side: Side, anchor: [f32; 4], scheme: ColorScheme) -> NativePopover {
-    NativePopover {
-        anchor,
-        edge: match side {
+    NativePopover::new(anchor)
+        .edge(match side {
             Side::Top => PopoverEdge::Top,
             Side::Bottom => PopoverEdge::Bottom,
             Side::Left => PopoverEdge::Left,
             Side::Right => PopoverEdge::Right,
-        },
-        scheme,
-    }
+        })
+        .scheme(scheme)
 }

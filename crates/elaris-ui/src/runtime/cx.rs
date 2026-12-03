@@ -22,6 +22,8 @@ impl Default for Env {
 pub(crate) struct ViewDefaults {
     /// [`Cx::foreground`].
     pub(crate) foreground: Option<Color>,
+    #[cfg(target_os = "macos")]
+    pub(crate) native_glass: Vec<(&'static str, u32)>,
     /// [`Cx::focus_ring`].
     pub(crate) focus_ring: Option<crate::el::Outline>,
     /// [`Cx::help_look`].
@@ -631,4 +633,17 @@ impl<S> Cx<S> {
 pub(crate) fn caret_of(caret: &Option<(String, [f32; 4])>, key: &str) -> Option<[f32; 4]> {
     let (path, rect) = caret.as_ref()?;
     path.split('/').any(|seg| element_path::segment_matches_key(seg, key)).then_some(*rect)
+}
+
+#[cfg(target_os = "macos")]
+impl<S: 'static> Cx<S> {
+    /// Places the keyed element in a native glass view, with a radius in logical points.
+    ///
+    /// Give each unnested surface a unique window-wide key. Declare surfaces in back-to-front
+    /// paint order. Their rectangles must stay clear of GPU siblings that need to paint above them.
+    /// The subtree paints in the window until its native drawable is ready.
+    pub fn native_glass(&mut self, key: &'static str, radius: u32, content: El) -> El {
+        self.core.defaults.native_glass.push((key, radius));
+        content.key(key)
+    }
 }

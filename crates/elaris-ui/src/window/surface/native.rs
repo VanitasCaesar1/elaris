@@ -9,6 +9,7 @@ use std::sync::Arc;
 /// still exist.
 #[cfg(target_os = "macos")]
 pub(in crate::window) struct Native {
+    pub(in crate::window) embedded: crate::platform::macos::embedded::Hosts,
     pub(in crate::window) pacing: Option<crate::platform::display_link::DisplayLink>,
     /// Reports when each drawable reached the screen, while tracing or for `shadow`.
     pub(in crate::window) present: Option<crate::frame::present_time::metal::LayerHook>,
