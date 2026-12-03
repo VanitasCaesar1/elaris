@@ -154,6 +154,60 @@ fn video_interleaves_with_renderer_springs_and_external_timing_on(gpu: Gpu) {
     }
 }
 
+#[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+#[test]
+fn an_ordinary_renderer_frame_gets_bounded_async_gpu_timing() {
+    let Some(gpu) = Gpu::test_headless() else { return };
+    if !gpu.device.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
+        return;
+    }
+
+    let timer = crate::native_surface::GpuTimestampTimer::new(&gpu.device).expect("timestamp feature checked");
+    let mut slots: Vec<_> = (0..8).map(|_| timer.begin_frame().expect("bounded timestamp slot")).collect();
+    assert!(timer.begin_frame().is_none(), "pending measurements use a bounded slot pool");
+    drop(slots.pop());
+    assert!(timer.begin_frame().is_some(), "completed or abandoned slots can be reused");
+
+    let mut renderer = Renderer::new(&gpu.device, OFFSCREEN_FORMAT);
+    let target = Offscreen::new(&gpu.device, 16, 16);
+    renderer.request_gpu_timing(&gpu.device, true);
+    let mut encoder = gpu.device.create_command_encoder(&Default::default());
+    renderer.write_gpu_command_buffer_start(&mut encoder);
+    renderer.draw(&mut encoder, &target.view, [0.0; 4]);
+    let (sent, received) = std::sync::mpsc::channel();
+    let capabilities = timer.capabilities();
+    renderer.submit_profiled(&gpu.queue, encoder, move |timing| {
+        sent.send(timing).ok();
+    });
+    let measured = received.recv_timeout(std::time::Duration::from_secs(10)).expect("async timestamp completion");
+    assert!(measured.render_pass.is_some(), "the regular UI render pass is timed without native media surfaces");
+    assert_eq!(measured.command_buffer.is_some(), capabilities.command_buffer);
+    if let (Some(command_buffer), Some(render_pass)) = (measured.command_buffer, measured.render_pass) {
+        assert!(command_buffer >= render_pass, "the enclosing command-buffer span must include the render pass");
+    }
+}
+
+#[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+#[test]
+fn command_buffer_timing_stays_available_without_a_render_pass() {
+    let Some(gpu) = Gpu::test_headless() else { return };
+    let Some(timer) = crate::native_surface::GpuTimestampTimer::new(&gpu.device) else { return };
+    if !timer.capabilities().command_buffer {
+        return;
+    }
+
+    let frame = timer.begin_frame().expect("available timestamp slot");
+    let mut encoder = gpu.device.create_command_encoder(&Default::default());
+    timer.write_command_buffer_start(&mut encoder, &frame);
+    let (sent, received) = std::sync::mpsc::channel();
+    timer.submit_profiled(&gpu.queue, encoder, frame, move |timing| {
+        sent.send(timing).ok();
+    });
+    let measured = received.recv_timeout(std::time::Duration::from_secs(10)).expect("asynchronous command-buffer timestamps");
+    assert!(measured.command_buffer.is_some());
+    assert_eq!(measured.render_pass, None);
+}
+
 #[test]
 fn video_continuous_corners_match_uber_shader() {
     use crate::render::{Instance, KIND_RECT, NO_CLIP, pack_clip_radii};

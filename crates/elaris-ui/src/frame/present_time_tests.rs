@@ -132,7 +132,7 @@ fn summary_counts_bunched_and_missed_intervals_and_lag() {
     assert_eq!((i.p50, i.p95, i.max), (8.3, 23.7, 23.7));
     let lag = s.lag.unwrap();
     assert!((lag.p50 - 9.1).abs() < 1e-9 && (lag.max - 17.0).abs() < 1e-9, "{lag:?}");
-    assert!(s.to_string().contains("2 bunched (<2 ms), 1 missed (>12.50 ms)"), "{s}");
+    assert!(s.to_string().contains("2 bunched (<2 ms), 1 missed (>1.5 refresh intervals)"), "{s}");
 }
 
 #[test]
@@ -158,8 +158,33 @@ fn summary_uses_settled_frame_refresh_rate_over_initial_header() {
         r#"{"t":66.6,"n":1,"present_ms":74.83,"present_dt_ms":25.5}"#,
     ].join("\n");
     let s = Summary::of_trace(&trace).unwrap();
-    assert_eq!((s.hz, s.frames, s.presented, s.skipped, s.missed), (120.0, 6, 5, 1, 2));
-    assert!(s.to_string().contains("at 120 Hz") && s.to_string().contains("2 missed (>12.50 ms)"), "{s}");
+    assert_eq!((s.hz, s.frames, s.presented, s.skipped, s.missed), (Some(120.0), 6, 5, 1, 2));
+    assert!(s.to_string().contains("at 120 Hz") && s.to_string().contains("2 missed (>1.5 refresh intervals)"), "{s}");
+}
+
+#[test]
+fn unknown_refresh_is_not_assumed_to_be_sixty_hz() {
+    let trace = [
+        r#"{"type":"header","clock":"wall"}"#,
+        r#"{"t":0,"present_ms":1.0}"#,
+        r#"{"t":16.0,"present_ms":17.0,"present_dt_ms":16.0}"#,
+    ].join("\n");
+    let summary = Summary::of_trace(&trace).unwrap();
+    assert_eq!(summary.hz, None);
+    assert_eq!((summary.missed, summary.unclassified_intervals), (0, 1));
+    assert!(summary.to_string().contains("unknown refresh") && summary.to_string().contains("1 unclassified"));
+}
+
+#[test]
+fn each_presentation_interval_uses_its_current_refresh_rate() {
+    let trace = [
+        r#"{"type":"header","clock":"wall","hz":120.0}"#,
+        r#"{"t":0,"present_ms":1.0}"#,
+        r#"{"t":16.0,"present_ms":17.0,"present_dt_ms":16.0}"#,
+        r#"{"t":32.0,"hz":60.0,"present_ms":33.0,"present_dt_ms":16.0}"#,
+    ].join("\n");
+    let summary = Summary::of_trace(&trace).unwrap();
+    assert_eq!((summary.hz, summary.missed, summary.unclassified_intervals), (Some(60.0), 1, 0));
 }
 
 #[test]

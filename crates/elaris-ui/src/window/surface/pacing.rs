@@ -14,6 +14,36 @@ use crate::runtime::RuntimeCore;
 use crate::machine::Effects;
 use crate::time::Instant;
 
+/// Converts a monitor's millihertz report into its frame interval. Unknown and invalid rates
+/// stay unknown so callers can use the bounded fallback without inventing a display rate.
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+pub(crate) fn period_for_refresh_millihertz(refresh_millihertz: Option<u32>) -> Option<Duration> {
+    let refresh_millihertz = refresh_millihertz.filter(|rate| *rate > 0)?;
+    Some(Duration::from_nanos(1_000_000_000_000 / u64::from(refresh_millihertz)))
+}
+
+#[cfg(test)]
+#[test]
+fn refresh_period_keeps_arbitrary_rates_and_unknown_explicit() {
+    for (rate, expected_ns) in [
+        (60_000, 16_666_666),
+        (75_000, 13_333_333),
+        (90_000, 11_111_111),
+        (120_000, 8_333_333),
+        (144_000, 6_944_444),
+        (165_000, 6_060_606),
+        (240_000, 4_166_666),
+        (360_000, 2_777_777),
+    ] {
+        assert_eq!(
+            period_for_refresh_millihertz(Some(rate)),
+            Some(Duration::from_nanos(expected_ns))
+        );
+    }
+    assert_eq!(period_for_refresh_millihertz(None), None);
+    assert_eq!(period_for_refresh_millihertz(Some(0)), None);
+}
+
 /// The runtime's next timer, on the wall clock that started with the host.
 #[cfg(test)]
 #[inline(always)]
@@ -26,9 +56,8 @@ fn wall_wake_deadline_core(rt: &RuntimeCore) -> Option<Instant> {
 }
 
 /// The runtime's next timer as a host with no display link to take it waits for it: hidden,
-/// covered, faded out or unpaced. A timer due within a frame interval of the last poll
-/// (`Tx::wake_after(Duration::ZERO)` asks for the next frame) waits for that interval, so a
-/// poll that keeps asking steps at most once per `TIMER_FRAME` and never spins the loop.
+/// covered, faded out or unpaced. A zero-delay poll waits one timer frame so hidden or unpaced
+/// hosts do not spin; visible display-paced hosts use their per-window display grid.
 /// Motion's own frames (a loop's step, a video's next picture) come when due: held a frame
 /// after each poll, they'd drift later every frame and drop one every half second.
 #[cfg(test)]
@@ -52,18 +81,32 @@ pub(crate) fn motion_wake_wall_core(rt: &RuntimeCore) -> Option<Instant> {
     rt.motion_wake_deadline().and_then(wall)
 }
 
-/// Like [`timer_deadline_core`], omitting `motion_wake_deadline` so ambient visual loops pause
-/// while a Wayland layer surface awaits its `wl_surface.frame` callback, while app timers
-/// (`Tx::wake_after`) still fire on schedule.
+/// Like [`timer_deadline_core_with_floor`], omitting `motion_wake_deadline` so ambient visual
+/// loops pause while a Wayland layer surface awaits its `wl_surface.frame` callback, while app
+/// timers (`Tx::wake_after`) still fire on schedule.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn poll_timer_deadline_core(rt: &RuntimeCore) -> Option<Instant> {
+pub(crate) fn poll_timer_deadline_core_with_floor(
+    rt: &RuntimeCore,
+    minimum_interval: Duration,
+) -> Option<Instant> {
     let (polled, due) = poll_wake_wall_core(rt)?;
-    Some(polled.map_or(due, |polled| due.max(polled + TIMER_FRAME)))
+    Some(polled.map_or(due, |polled| due.max(polled + minimum_interval)))
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn timer_deadline_core(rt: &RuntimeCore) -> Option<Instant> {
-    poll_timer_deadline_core(rt).into_iter().chain(motion_wake_wall_core(rt)).min()
+    timer_deadline_core_with_floor(rt, TIMER_FRAME)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn timer_deadline_core_with_floor(
+    rt: &RuntimeCore,
+    minimum_interval: Duration,
+) -> Option<Instant> {
+    poll_timer_deadline_core_with_floor(rt, minimum_interval)
+        .into_iter()
+        .chain(motion_wake_wall_core(rt))
+        .min()
 }
 
 /// Paces the frame a hidden host keeps ready to show (a launcher's cached pixels, a retained

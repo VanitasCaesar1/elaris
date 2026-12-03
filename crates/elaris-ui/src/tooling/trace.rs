@@ -27,7 +27,7 @@ pub(crate) struct Trace {
     #[allow(clippy::type_complexity)]
     surface: Option<(std::sync::Arc<std::sync::Mutex<crate::SurfaceStats>>, Option<fn() -> String>)>,
     /// Last refresh rate written to the header or a frame line, rounded to 0.01 Hz.
-    hz: f64,
+    hz: Option<f64>,
 }
 
 /// A native frame's timing beyond its submission time.
@@ -141,23 +141,25 @@ fn r2_f64(v: f64) -> f64 {
 
 impl Trace {
     pub(crate) fn open(path: &PathBuf, size: (f32, f32), fps: f64, scale: f32) -> Trace {
-        Self::open_clock(path, size, fps, scale, "virtual")
+        Self::open_clock(path, size, Some(fps), scale, "virtual")
     }
 
-    pub(crate) fn open_clock(path: &PathBuf, size: (f32, f32), fps: f64, scale: f32, clock: &str) -> Trace {
+    pub(crate) fn open_clock(path: &PathBuf, size: (f32, f32), hz: Option<f64>, scale: f32, clock: &str) -> Trace {
         if let Some(d) = path.parent() {
             std::fs::create_dir_all(d).ok();
         }
         let file = std::fs::File::create(path).unwrap_or_else(|e| die(&format!("{}: {e}", path.display())));
         let mut out = Out::new(file);
+        let hz = hz.filter(|hz| hz.is_finite() && *hz > 0.0).map(r2_f64).filter(|hz| *hz > 0.0);
         let mut header = json!({
             "type": "header", "launch": "rune", "width": size.0, "height": size.1,
-            "hz": fps, "scale": scale, "platform": "rune", "units": "pt", "clock": clock,
+            "scale": scale, "platform": "rune", "units": "pt", "clock": clock,
         });
+        if let Some(hz) = hz { header["hz"] = hz.into(); }
         if clock == "wall" { header["timestamp"] = "cpu-submit".into(); }
         writeln!(out, "{header}").ok();
         Trace { out, next_id: 1, ids: HashMap::new(), described: HashMap::new(), states: HashMap::new(), scrolled: HashMap::new(), effects: HashMap::new(),
-            goals: HashMap::new(), channels: Default::default(), path: path.clone(), all: false, presents: None, surface: None, hz: r2_f64(fps) }
+            goals: HashMap::new(), channels: Default::default(), path: path.clone(), all: false, presents: None, surface: None, hz }
     }
 
     /// Holds each frame's line until its present time arrives from `source`, then writes
@@ -407,9 +409,14 @@ impl Trace {
         if let Some(target) = timing.target_ms {
             line.push_str(&format!(r#","target_ms":{target}"#));
         }
-        if let Some(hz) = timing.hz.filter(|hz| hz.is_finite() && *hz > 0.0).map(r2_f64).filter(|&hz| hz > 0.0 && hz != self.hz) {
+        let hz = timing.hz.filter(|hz| hz.is_finite() && *hz > 0.0).map(r2_f64).filter(|hz| *hz > 0.0);
+        if hz != self.hz {
             self.hz = hz;
-            line.push_str(&format!(r#","hz":{hz}"#));
+            if let Some(hz) = hz {
+                line.push_str(&format!(r#","hz":{hz}"#));
+            } else {
+                line.push_str(r#","hz":null"#);
+            }
         }
         if let Some(presents) = self.presents.as_mut() {
             presents.push(line, timing.drawable, timing.continuous, &mut self.out);

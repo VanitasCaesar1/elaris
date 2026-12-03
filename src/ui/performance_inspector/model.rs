@@ -31,7 +31,9 @@ pub(super) struct FrameGraph {
 pub(super) struct PresentationStats {
     pub(super) samples: usize,
     pub(super) mean_ms: f64,
+    pub(super) median_ms: f64,
     pub(super) p95_ms: f64,
+    pub(super) p99_ms: f64,
 }
 
 pub(super) fn statistics(state: &State, metric: Metric) -> Option<&MetricStatistics> {
@@ -125,8 +127,9 @@ fn metric_ms(frame: &FrameRecord, metric: GraphMetric) -> Option<f64> {
     let duration = match metric {
         GraphMetric::Cpu => frame.timings.total_cpu,
         GraphMetric::Wall => frame.timings.total_wall,
-        // The CPU submission interval is not GPU execution time.
-        GraphMetric::Gpu => None,
+        // Keep GPU execution separate from CPU submission and render-pass duration.
+        GraphMetric::GpuExecution => frame.gpu_execution,
+        GraphMetric::GpuRenderPass => frame.gpu_render_pass,
     }?;
     Some(duration.as_secs_f64() * 1000.0)
 }
@@ -172,13 +175,18 @@ pub(super) fn presentation_stats(state: &State) -> Option<PresentationStats> {
     }
     lateness_ms.sort_by(f64::total_cmp);
     let mean_ms = lateness_ms.iter().sum::<f64>() / lateness_ms.len() as f64;
-    let p95_index = ((lateness_ms.len() as f64 * 0.95).ceil() as usize)
-        .saturating_sub(1)
-        .min(lateness_ms.len() - 1);
+    let percentile = |q: f64| {
+        let index = ((lateness_ms.len() as f64 * q).ceil() as usize)
+            .saturating_sub(1)
+            .min(lateness_ms.len() - 1);
+        lateness_ms[index]
+    };
     Some(PresentationStats {
         samples: lateness_ms.len(),
         mean_ms,
-        p95_ms: lateness_ms[p95_index],
+        median_ms: percentile(0.5),
+        p95_ms: percentile(0.95),
+        p99_ms: percentile(0.99),
     })
 }
 

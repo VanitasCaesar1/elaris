@@ -306,11 +306,15 @@ pub(super) fn polls_only_when_drawing(shown: bool, occluded: bool, awaiting_fram
 
 /// The runtime timer deadline for an overlay: while awaiting a Wayland layer frame callback,
 /// ambient visual loops pause until the compositor paints again while app timers still fire.
-pub(super) fn timer_deadline(rt: &RuntimeCore, awaiting_frame: bool) -> Option<Instant> {
+pub(super) fn timer_deadline(
+    rt: &RuntimeCore,
+    awaiting_frame: bool,
+    minimum_interval: std::time::Duration,
+) -> Option<Instant> {
     if awaiting_frame {
-        crate::window::poll_timer_deadline_core(rt)
+        crate::window::poll_timer_deadline_core_with_floor(rt, minimum_interval)
     } else {
-        crate::window::timer_deadline_core(rt)
+        crate::window::timer_deadline_core_with_floor(rt, minimum_interval)
     }
 }
 

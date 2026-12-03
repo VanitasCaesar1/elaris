@@ -35,6 +35,34 @@ const MAX_VIEWS: u32 = 65_536;
 static GPU_INIT: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 impl Gpu {
+    /// Current wgpu backend counters for the shared native device. Native `frame-profile` builds
+    /// compile wgpu's counter support, so a reported zero remains a real zero instead of being
+    /// confused with an unsupported backend.
+    #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+    pub(crate) fn resource_snapshot(&self) -> Option<crate::frame::diagnostics::GpuResourceSample> {
+        let hal = self.device.get_internal_counters().hal;
+        let textures = hal.textures.read();
+        let buffers = hal.buffers.read();
+        let render_pipelines = hal.render_pipelines.read();
+        let compute_pipelines = hal.compute_pipelines.read();
+        let memory_allocations = hal.memory_allocations.read();
+        let texture_bytes = hal.texture_memory.read().max(0) as u64;
+        let buffer_bytes = hal.buffer_memory.read().max(0) as u64;
+        let backend = self.backend();
+        Some(crate::frame::diagnostics::GpuResourceSample {
+            counts: crate::frame::diagnostics::GpuResourceCounts {
+                textures: textures.max(0) as u64,
+                buffers: buffers.max(0) as u64,
+                render_pipelines: render_pipelines.max(0) as u64,
+                compute_pipelines: compute_pipelines.max(0) as u64,
+                memory_allocations: memory_allocations.max(0) as u64,
+                estimated_tracked_bytes: texture_bytes.saturating_add(buffer_bytes),
+            },
+            estimated_bytes_supported: matches!(backend, wgpu::Backend::Vulkan | wgpu::Backend::Dx12),
+            memory_allocation_count_supported: backend == wgpu::Backend::Vulkan,
+        })
+    }
+
     /// Adopts an app-owned wgpu `instance`, `adapter`, `device`, and `queue` after validating
     /// adapter/device consistency and Rune's minimum renderer limits. Installs Rune's device-lost
     /// callback and surface uncaptured-error logger on `device`; pass to [`crate::App::with_gpu`]
@@ -304,7 +332,11 @@ impl Gpu {
     #[cfg(not(target_arch = "wasm32"))]
     fn device_on(adapter: &wgpu::Adapter, wanted: wgpu::Features) -> Result<(wgpu::Device, wgpu::Queue), String> {
         // Dual-source blending is for subpixel text (`FontSmoothing::WindfoilRgb`, `ClearType`).
-        let optional_features = wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::DUAL_SOURCE_BLENDING | wanted | crate::gpu::backend::free_features(adapter);
+        let optional_features = wgpu::Features::TIMESTAMP_QUERY
+            | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS
+            | wgpu::Features::DUAL_SOURCE_BLENDING
+            | wanted
+            | crate::gpu::backend::free_features(adapter);
         // Precompiled uber shaders: a metallib on macOS, DXBC on Windows.
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         let optional_features = optional_features | wgpu::Features::PASSTHROUGH_SHADERS;

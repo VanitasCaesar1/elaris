@@ -70,6 +70,10 @@ pub(in crate::window) struct FrameProfile {
     pub(super) request_to_processing: Option<std::time::Duration>,
     #[cfg(feature = "frame-profile")]
     pub(super) animations: crate::frame::diagnostics::AnimationMeasurements,
+    #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+    pub(super) gpu_frame_key: Option<crate::frame::diagnostics::GpuFrameKey>,
+    #[cfg(feature = "frame-profile")]
+    pub(super) layer_targets: Option<crate::frame::diagnostics::LayerTargetStatistics>,
 }
 
 impl FrameProfile {
@@ -100,6 +104,7 @@ impl FrameProfile {
         self.request_to_processing = invalidations.requested_at
             .map(|requested| processing_started.saturating_duration_since(requested));
         self.animations = crate::frame::diagnostics::AnimationMeasurements::default();
+        self.layer_targets = None;
     }
 
     #[inline]
@@ -211,13 +216,17 @@ impl FrameProfile {
         {
             let frame_id = host.frame_reports.next_seq().unwrap_or_default();
             let refresh_hz = host.win.as_ref().and_then(super::draw::display_hz);
-            host.shared.performance.record_frame(
+            self.gpu_frame_key = host.shared.performance.record_frame_with_reserved_key(
                 host.native_handle.key(),
                 crate::frame::diagnostics::FrameId::from_value(frame_id),
                 frame,
-                self.present_returned,
-                target,
-                refresh_hz,
+                crate::frame::diagnostics::FrameCaptureMetadata {
+                    present_returned: self.present_returned,
+                    target,
+                    refresh_hz,
+                    layer_targets: self.layer_targets,
+                },
+                self.gpu_frame_key,
             );
             if let Some(window) = host.win.as_ref() { window.finish_frame_invalidations(); }
         }
@@ -323,9 +332,27 @@ pub(super) fn prepare_window_render(
     info: &mut StepInfo,
 ) -> RenderPrep<PreparedWindowFrame> {
     let _upload = StageGuard::enter(FrameStage::Upload);
+    #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+    let performance = host.shared.performance.clone();
+    #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+    {
+        profile.gpu_frame_key = performance.reserve_gpu_frame_key(
+            host.native_handle.key(),
+            crate::frame::diagnostics::FrameId::from_value(host.frame_reports.next_seq().unwrap_or_default()),
+        );
+    }
     let (Some(l), Some((gpu, renderer))) = (host.win.as_mut(), host.gpu.as_mut()) else {
         unreachable!("window and gpu live across frame");
     };
+    #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+    let gpu_timing_supported = renderer.request_gpu_timing(
+        &gpu.device,
+        profile.gpu_frame_key.is_some(),
+    );
+    #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+    if let Some(capabilities) = gpu_timing_supported {
+        performance.record_gpu_timing_supported(capabilities, gpu.backend().to_str());
+    }
     let target_format = crate::window::blend_target(l.config.format, host.app.rt().srgb_blend());
     let view = drawable.texture.create_view(&wgpu::TextureViewDescriptor {
         format: (target_format != l.config.format).then_some(target_format),
@@ -383,11 +410,32 @@ pub(super) fn prepare_window_render(
         { info.animating |= layers_again; }
         #[cfg(not(any(target_os = "windows", target_os = "linux")))]
         let _ = info;
+    #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+    if performance.is_recording() && performance.gpu_diagnostics_enabled() {
+        performance.record_gpu_resources(gpu.resource_snapshot());
+        let stats = renderer.layer_stats();
+        profile.layer_targets = Some(crate::frame::diagnostics::LayerTargetStatistics {
+            live_targets: stats.live_targets as u64,
+            estimated_tracked_bytes: stats.live_bytes,
+            peak_live_targets: 0,
+            peak_estimated_tracked_bytes: 0,
+            allocations: stats.allocations,
+            releases: stats.releases,
+            reuses: stats.reuses,
+            allocations_since_previous_frame: None,
+            releases_since_previous_frame: None,
+            reuses_since_previous_frame: None,
+        });
+    }
         // The paint the instances come from, and on a loop-only frame the only ones it changed.
         renderer.next_instances(rt.paint_count(), looped.cloned());
     }
     profile.mark_uploaded();
     let encoder = create_frame_encoder(gpu);
+    #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+    let mut encoder = encoder;
+    #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+    renderer.write_gpu_command_buffer_start(&mut encoder);
     // Only what changed is redrawn (and on Windows, presented) (`damage`): the renderer's `draw`
     // takes the armed rectangles when nothing but the instances draws there, a compositor's
     // `Frame::draw_ui` included. A loop-only frame knows what changed.
@@ -581,6 +629,16 @@ pub(super) fn submit_and_present_window(
     };
     {
         let _submit = StageGuard::enter(FrameStage::Submit);
+        #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+        if let Some(key) = profile.gpu_frame_key {
+            let recorder = host.shared.performance.clone();
+            renderer.submit_profiled(&gpu.queue, encoder, move |timing| {
+                recorder.record_gpu_timing(key, timing);
+            });
+        } else {
+            renderer.submit(&gpu.queue, encoder);
+        }
+        #[cfg(not(all(feature = "frame-profile", not(target_arch = "wasm32"))))]
         renderer.submit(&gpu.queue, encoder);
     }
     // Drop the view before checking/presenting; never call `pre_present_notify()` (which arms an
@@ -834,7 +892,7 @@ pub(in crate::window) fn open_trace_if_needed(host: &mut Host, now: Instant) {
     let Some(path) = &host.args.trace else { return };
     if host.trace.is_some() { return; }
     let Some(l) = host.win.as_ref() else { return };
-    let hz = super::draw::display_hz(l).unwrap_or(60.0);
+    let hz = super::draw::display_hz(l);
     let rt = host.app.rt_mut();
     let mut trace = crate::tooling::Trace::open_clock(path, rt.viewport, hz, rt.env.scale, "wall");
     trace.all = host.args.trace_all;

@@ -578,6 +578,7 @@ impl DisplayLinkCore {
         period
     }
 
+    #[cfg(test)]
     pub(crate) fn refresh_hz(&self) -> f64 { 1.0 / self.frame_period().as_secs_f64() }
 
     pub(crate) fn set_period(&mut self, period: Duration) {

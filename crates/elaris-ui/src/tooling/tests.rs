@@ -98,7 +98,7 @@ fn native_traces_add_target_and_present_times_without_changing_other_fields() {
         let start = crate::time::now();
         let source = std::sync::Arc::new(Presents(Default::default()));
         {
-            let mut trace = Trace::open_clock(&path, rt.viewport, 120.0, 1.0, "wall");
+            let mut trace = Trace::open_clock(&path, rt.viewport, Some(120.0), 1.0, "wall");
             if timed { trace.record_presents(source.clone(), start); }
             for k in 0..3u64 {
                 rt.frame(1.0 / 120.0);

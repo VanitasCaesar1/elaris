@@ -341,6 +341,48 @@ fn repeated_timed_frames_produce_valid_gpu_timestamps() {
     timing_pool_reuses_resolve_and_readback_buffers_on(gpu);
 }
 
+#[test]
+fn recorder_requested_pass_timing_works_without_observed_surfaces() {
+    let Some(gpu) = Gpu::headless_wgpu() else { return };
+    if !gpu.device.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
+        return;
+    }
+    let mut renderer = SurfaceRenderer::new(&gpu.device, OFFSCREEN_FORMAT);
+    renderer.request_gpu_timing(true);
+    renderer.prepare(&gpu.device, &gpu.queue, &[], (8, 8));
+    let target = Offscreen::new(&gpu.device, 8, 8);
+    let mut encoder = gpu.device.create_command_encoder(&Default::default());
+    renderer.write_gpu_command_buffer_start(&mut encoder);
+    {
+        let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &target.view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            timestamp_writes: renderer.timestamp_writes(),
+            ..Default::default()
+        });
+    }
+    let capabilities = renderer.gpu_timing_capabilities();
+    let (sender, receiver) = std::sync::mpsc::channel();
+    renderer.submit_profiled(&gpu.queue, encoder, move |timing| {
+        let _send_result = sender.send(timing);
+    });
+    assert!(
+        gpu.wait(&receiver, std::time::Duration::from_secs(10)).is_some_and(|timing| {
+            timing.render_pass.is_some()
+                && timing.command_buffer.is_some() == capabilities.command_buffer
+                && timing.command_buffer.zip(timing.render_pass).is_none_or(|(total, pass)| total >= pass)
+        }),
+        "requested render-pass timestamp must complete asynchronously without a video observer"
+    );
+}
+
 #[cfg(all(target_vendor = "apple", feature = "metal-backend"))]
 #[test]
 fn repeated_timed_frames_reuse_timing_buffers_on_metal() {
