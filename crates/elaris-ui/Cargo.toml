@@ -8,10 +8,10 @@ description = "GPU-rendered Rust UI framework (wgpu, winit) with keyed element t
 autotests = false
 
 [features]
-default = ["default-ui", "native-swiftui"]
+default = ["default-ui"]
 # Common non-SwiftUI features, also used to build an otherwise identical performance baseline.
 default-ui = ["accessibility", "dbus", "embedded-fonts", "hunspell", "metal-backend", "ogg-audio", "png", "svg", "wayland-csd-title", "web-video", "x11", "elaris-ui-gpu/default", "elaris-ui-image/default", "elaris-ui-media/default", "elaris-ui-text/default"]
-# Compile and link the macOS SwiftUI bridge. Off, SwiftButton uses its normal Elaris fallback.
+# Experimental macOS SwiftUI hosting; requires the Swift compiler when explicitly enabled.
 native-swiftui = []
 # Bundle Inter (Regular, Medium, SemiBold; on web also IBM Plex Mono) as the fonts text falls back
 # to when the app registers none. Disable when AppSpec::fonts supplies the app's own fonts to omit
@@ -302,6 +302,10 @@ windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_Com"
 [[example]]
 name = "upload_bench"
 required-features = ["test-gpu-counters"]
+
+[[example]]
+name = "native_swiftui"
+required-features = ["native-swiftui"]
 
 [[example]]
 name = "metal_dispatch"
