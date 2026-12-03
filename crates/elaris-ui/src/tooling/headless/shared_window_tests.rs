@@ -167,11 +167,22 @@ fn shared_window_state_syncs_wakes_peers_and_drops_secondary_cleanly() {
     host_a.with_driver(&mut |core, app| { core.frame(app, 1.0 / 60.0); });
     assert_eq!(host_a.with_state_ref(|s| s.note.text.clone()), "init!");
 
+    // Android rebinds a shared window's wake callback when the host is recreated.
+    let replacement_wakes = Arc::new(AtomicUsize::new(0));
+    let replacement_counter = Arc::clone(&replacement_wakes);
+    let old_wakes = wakes_b.load(Ordering::Relaxed);
+    host_b.update_peer_waker(Arc::new(move || {
+        replacement_counter.fetch_add(1, Ordering::Relaxed);
+    }));
+    host_a.update(|s, _| s.count += 1);
+    assert_eq!(wakes_b.load(Ordering::Relaxed), old_wakes);
+    assert_eq!(replacement_wakes.load(Ordering::Relaxed), 1);
+
     // Closing/dropping Window B drops only Window B — S stays alive and Window A stops waking old B.
     let wakes_b_before_drop = wakes_b.load(Ordering::Relaxed);
     drop(host_b);
     assert_eq!(drops.get(), 0, "dropping secondary window must NOT drop shared S");
-    host_a.update(|s, _| s.count += 100);
+    host_a.update(|s, _| s.count += 99);
     host_a.with_driver(&mut |core, app| { core.frame(app, 1.0 / 60.0); });
     assert!(host_a.core().find("a-count-111").is_some());
     assert_eq!(
@@ -179,6 +190,8 @@ fn shared_window_state_syncs_wakes_peers_and_drops_secondary_cleanly() {
         wakes_b_before_drop,
         "dropped peer is unsubscribed and never woken again"
     );
+
+    assert_eq!(replacement_wakes.load(Ordering::Relaxed), 1, "replacement callback was also removed");
 
     // Re-opening a new Window B over the same SharedState immediately sees count == 111.
     let wakes_b2 = Arc::new(AtomicUsize::new(0));
