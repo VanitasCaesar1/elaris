@@ -4,6 +4,7 @@ fn recorder() -> PerformanceRecorder {
     PerformanceRecorder {
         enabled: AtomicBool::new(false),
         paused: AtomicBool::new(false),
+        recording_generation: AtomicU64::new(0),
         capture_written: AtomicBool::new(false),
         state: Mutex::default(),
         capture_path: None,
@@ -79,16 +80,23 @@ fn frame_record_uses_monotonic_boundaries_and_keeps_cpu_missing() {
 #[test]
 fn recorder_enable_disable_pause_resume_and_reset_work() {
     let recorder = recorder();
+    let mut generation = recorder.recording_generation();
     assert!(!recorder.is_recording());
     recorder.record_frame("main", FrameId(0), &frame(100), None, None, None);
     assert!(recorder.snapshot().windows.is_empty());
 
     recorder.enable();
+    assert!(recorder.recording_generation() > generation);
+    generation = recorder.recording_generation();
     recorder.record_frame("main", FrameId(1), &frame(200), None, None, None);
     recorder.pause();
+    assert!(recorder.recording_generation() > generation);
+    generation = recorder.recording_generation();
     assert!(!recorder.is_recording());
     recorder.record_frame("main", FrameId(2), &frame(300), None, None, None);
     recorder.resume();
+    assert!(recorder.recording_generation() > generation);
+    generation = recorder.recording_generation();
     assert!(recorder.is_recording());
     recorder.record_frame("main", FrameId(3), &frame(400), None, None, None);
     let snapshot = recorder.snapshot();
@@ -97,9 +105,12 @@ fn recorder_enable_disable_pause_resume_and_reset_work() {
     assert_eq!(snapshot.windows[0].frames[1].frame_id.value(), 3);
 
     recorder.disable();
+    assert!(recorder.recording_generation() > generation);
+    generation = recorder.recording_generation();
     recorder.record_frame("main", FrameId(4), &frame(500), None, None, None);
     assert_eq!(recorder.snapshot().windows[0].frames.len(), 2);
     recorder.clear();
+    assert!(recorder.recording_generation() > generation);
     assert!(recorder.snapshot().windows.is_empty());
 }
 
@@ -394,6 +405,7 @@ fn configured_capture_is_written_once_on_shutdown() {
     let recorder = PerformanceRecorder {
         enabled: AtomicBool::new(true),
         paused: AtomicBool::new(false),
+        recording_generation: AtomicU64::new(0),
         capture_written: AtomicBool::new(false),
         state: Mutex::default(),
         capture_path: Some(path.clone()),
