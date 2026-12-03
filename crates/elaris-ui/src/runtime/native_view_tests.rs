@@ -106,6 +106,117 @@ fn native_button_width_and_height_overrides_set_layout_geometry() {
 }
 
 #[test]
+fn native_button_declares_symbol_style_tooltip_accessibility_and_selected_state() {
+    let view = |_: &State, cx: &mut Cx<State>| {
+        cx.native_view("reload", NativeButton::symbol("arrow.clockwise")
+            .style(crate::NativeStyle::Glass)
+            .tooltip("Reload")
+            .accessibility_label("Reload page")
+            .selected(true)
+            .control_size(crate::NativeControlSize::Small))
+    };
+    let mut rt = Runtime::new(State::default(), view, (240.0, 100.0), crate::Env::default());
+    rt.frame(0.0);
+    let declaration = &rt.core().native_views()[0];
+    assert_eq!(declaration.symbol.as_deref(), Some("arrow.clockwise"));
+    assert_eq!(declaration.tooltip.as_deref(), Some("Reload"));
+    assert_eq!(declaration.accessibility_label.as_deref(), Some("Reload page"));
+    assert_eq!(declaration.style, crate::NativeStyle::Glass);
+    assert_eq!(declaration.size, crate::NativeControlSize::Small);
+    assert!(declaration.selected);
+}
+
+#[derive(Default)]
+struct ValueState { switch: bool, slider: f64, selected: usize, disabled: bool, mounted: bool, events: u32 }
+
+fn value_view(state: &ValueState, cx: &mut Cx<ValueState>) -> El {
+    if !state.mounted { return crate::row(); }
+    crate::row().children([
+        cx.native_view("value-switch", crate::NativeSwitch::new(state.switch).enabled(!state.disabled)).disabled(state.disabled)
+            .on_native_value_change(|s: &mut ValueState, value| { if let crate::NativeValue::Boolean(v) = value { s.switch = v; } s.events += 1; }),
+        cx.native_view("value-slider", crate::NativeSlider::new(state.slider).range(0.0..=10.0)).disabled(state.disabled)
+            .on_native_value_change(|s: &mut ValueState, value| { if let crate::NativeValue::Number(v) = value { s.slider = v; } s.events += 1; }),
+        cx.native_view("value-segments", crate::NativeSegmentedControl::new(["One", "Two", "Three"], state.selected)).disabled(state.disabled)
+            .on_native_value_change(|s: &mut ValueState, value| { if let crate::NativeValue::Selection(v) = value { s.selected = v; } s.events += 1; }),
+    ])
+}
+
+#[test]
+fn native_boolean_numeric_and_segment_events_update_shared_rust_state() {
+    let mut rt = Runtime::new(ValueState { mounted: true, ..ValueState::default() }, value_view, (360.0, 80.0), crate::Env::default());
+    rt.frame(0.0);
+    assert!(rt.core_mut().queue_native_value("value-switch", crate::NativeValue::Boolean(true)));
+    assert!(rt.core_mut().queue_native_value("value-slider", crate::NativeValue::Number(4.5)));
+    assert!(rt.core_mut().queue_native_value("value-segments", crate::NativeValue::Selection(2)));
+    rt.frame(0.02);
+    assert!(rt.state.switch);
+    assert_eq!(rt.state.slider, 4.5);
+    assert_eq!(rt.state.selected, 2);
+    assert_eq!(rt.state.events, 3);
+}
+
+#[test]
+fn hidden_native_value_control_rejects_events() {
+    let view = |_: &ValueState, cx: &mut Cx<ValueState>| {
+        cx.native_view("hidden-switch", crate::NativeSwitch::new(false))
+            .opacity(0.0)
+            .on_native_value_change(|_: &mut ValueState, _: crate::NativeValue| {})
+    };
+    let mut rt = Runtime::new(ValueState::default(), view, (180.0, 48.0), crate::Env::default());
+    rt.frame(0.0);
+    assert!(!rt.core_mut().queue_native_value("hidden-switch", crate::NativeValue::Boolean(true)));
+}
+
+#[test]
+fn native_value_dispatch_coalesces_slider_steps_and_enforces_range_and_type() {
+    let mut rt = Runtime::new(ValueState { mounted: true, ..ValueState::default() }, value_view, (360.0, 80.0), crate::Env::default());
+    rt.frame(0.0);
+    assert!(rt.core_mut().queue_native_value("value-slider", crate::NativeValue::Number(2.0)));
+    assert!(rt.core_mut().queue_native_value("value-slider", crate::NativeValue::Number(14.0)));
+    assert!(!rt.core_mut().queue_native_value("value-slider", crate::NativeValue::Boolean(true)));
+    assert!(!rt.core_mut().queue_native_value("value-segments", crate::NativeValue::Selection(5)));
+    rt.frame(0.01);
+    assert_eq!(rt.state.slider, 10.0, "the latest continuous value is clamped to the configured range");
+    assert_eq!(rt.state.events, 1, "coalesced slider steps dispatch once");
+}
+
+#[test]
+fn native_values_rebuild_properties_without_replacing_keyed_elements() {
+    let mut rt = Runtime::new(ValueState { mounted: true, ..ValueState::default() }, value_view, (360.0, 80.0), crate::Env::default());
+    rt.frame(0.0);
+    let id = rt.tree.nodes.iter().find(|n| n.key.as_deref() == Some("value-slider")).unwrap().id;
+    rt.update(|s, _| { s.slider = 7.0; s.selected = 1; s.switch = true; });
+    rt.frame(0.01);
+    let next = rt.tree.nodes.iter().find(|n| n.key.as_deref() == Some("value-slider")).unwrap().id;
+    assert_eq!(id, next);
+    let declarations = rt.core().native_views();
+    assert_eq!(declarations[0].value, Some(crate::NativeValue::Boolean(true)));
+    assert_eq!(declarations[1].value, Some(crate::NativeValue::Number(7.0)));
+    assert_eq!(declarations[2].value, Some(crate::NativeValue::Selection(1)));
+}
+
+#[test]
+fn disabled_and_removed_native_value_controls_reject_events() {
+    let mut rt = Runtime::new(ValueState { mounted: true, disabled: true, ..ValueState::default() }, value_view, (360.0, 80.0), crate::Env::default());
+    rt.frame(0.0);
+    assert!(!rt.core_mut().queue_native_value("value-switch", crate::NativeValue::Boolean(true)));
+    rt.update(|s, _| s.disabled = false);
+    rt.frame(0.01);
+    assert!(rt.core_mut().queue_native_value("value-switch", crate::NativeValue::Boolean(true)));
+    rt.update(|s, _| s.mounted = false);
+    rt.frame(0.02);
+    assert!(!rt.core_mut().queue_native_value("value-switch", crate::NativeValue::Boolean(false)));
+}
+
+#[test]
+fn native_slider_configuration_clamps_and_normalizes_values() {
+    let slider = crate::NativeSlider::new(15.0).range(0.0..=10.0);
+    let control: crate::native_view::NativeControl = slider.into();
+    let crate::native_view::Control::Slider { value, min, max, .. } = control.control else { panic!("expected slider") };
+    assert_eq!((value, min, max), (10.0, 0.0, 10.0));
+}
+
+#[test]
 fn invisible_native_button_keeps_fallback_and_cannot_dispatch() {
     let view = |_: &State, cx: &mut Cx<State>| {
         crate::row().w_full().h_full()
