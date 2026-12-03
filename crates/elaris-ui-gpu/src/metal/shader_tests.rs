@@ -15,11 +15,11 @@ use wgpu::naga::{
 };
 
 const CLIP: &str = include_str!("../../../elaris-ui/src/shaders/clip.wgsl");
-const FX_COMMON: &str = include_str!("../../../elaris-ui-fx/src/shaders/common.wgsl");
-const LIGHT_COMMON: &str = include_str!("../../../elaris-ui-light/src/shaders/common.wgsl");
-const GI: &str = include_str!("../../../elaris-ui-light/src/shaders/gi.wgsl");
-const GLASS: &str = include_str!("../../../elaris-ui-light/src/shaders/glass.wgsl");
-const REEL: &str = include_str!("../../../elaris-ui-light/examples/reel/reel.wgsl");
+const FX_COMMON: &str = include_str!("../../tests/fixtures/rune-fx/src/shaders/common.wgsl");
+const LIGHT_COMMON: &str = include_str!("../../tests/fixtures/rune-light/src/shaders/common.wgsl");
+const GI: &str = include_str!("../../tests/fixtures/rune-light/src/shaders/gi.wgsl");
+const GLASS: &str = include_str!("../../tests/fixtures/rune-light/src/shaders/glass.wgsl");
+const REEL: &str = include_str!("../../tests/fixtures/rune-light/examples/reel/reel.wgsl");
 
 /// One shader module as its crate builds it: the files it is made of, its source, and the
 /// pipeline constants it is built with (one module per set).
@@ -106,18 +106,34 @@ fn cases() -> Vec<Case> {
         .collect();
     cases.push(blur);
     let fx_effects: [(&str, &'static str, &str); 8] = [
-        ("glow", "rune-fx/src/shaders/glow.wgsl", include_str!("../../../elaris-ui-fx/src/shaders/glow.wgsl")),
-        ("pulse", "rune-fx/src/shaders/pulse.wgsl", include_str!("../../../elaris-ui-fx/src/shaders/pulse.wgsl")),
+        ("glow", "rune-fx/src/shaders/glow.wgsl", include_str!("../../tests/fixtures/rune-fx/src/shaders/glow.wgsl")),
+        (
+            "pulse",
+            "rune-fx/src/shaders/pulse.wgsl",
+            include_str!("../../tests/fixtures/rune-fx/src/shaders/pulse.wgsl"),
+        ),
         (
             "electric",
             "rune-fx/src/shaders/electric.wgsl",
-            include_str!("../../../elaris-ui-fx/src/shaders/electric.wgsl"),
+            include_str!("../../tests/fixtures/rune-fx/src/shaders/electric.wgsl"),
         ),
-        ("fire", "rune-fx/src/shaders/fire.wgsl", include_str!("../../../elaris-ui-fx/src/shaders/fire.wgsl")),
-        ("distort", "rune-fx/src/shaders/distort.wgsl", include_str!("../../../elaris-ui-fx/src/shaders/distort.wgsl")),
-        ("motion", "rune-fx/src/shaders/motion.wgsl", include_str!("../../../elaris-ui-fx/src/shaders/motion.wgsl")),
-        ("extras", "rune-fx/src/shaders/extras.wgsl", include_str!("../../../elaris-ui-fx/src/shaders/extras.wgsl")),
-        ("fill", "rune-fx/src/shaders/fill.wgsl", include_str!("../../../elaris-ui-fx/src/shaders/fill.wgsl")),
+        ("fire", "rune-fx/src/shaders/fire.wgsl", include_str!("../../tests/fixtures/rune-fx/src/shaders/fire.wgsl")),
+        (
+            "distort",
+            "rune-fx/src/shaders/distort.wgsl",
+            include_str!("../../tests/fixtures/rune-fx/src/shaders/distort.wgsl"),
+        ),
+        (
+            "motion",
+            "rune-fx/src/shaders/motion.wgsl",
+            include_str!("../../tests/fixtures/rune-fx/src/shaders/motion.wgsl"),
+        ),
+        (
+            "extras",
+            "rune-fx/src/shaders/extras.wgsl",
+            include_str!("../../tests/fixtures/rune-fx/src/shaders/extras.wgsl"),
+        ),
+        ("fill", "rune-fx/src/shaders/fill.wgsl", include_str!("../../tests/fixtures/rune-fx/src/shaders/fill.wgsl")),
     ];
     for (name, file, src) in fx_effects {
         cases.push(case(
@@ -130,45 +146,49 @@ fn cases() -> Vec<Case> {
         case(
             "fx mip",
             &["rune-fx/src/shaders/mip.wgsl"],
-            include_str!("../../../elaris-ui-fx/src/shaders/mip.wgsl").into(),
+            include_str!("../../tests/fixtures/rune-fx/src/shaders/mip.wgsl").into(),
         ),
         case(
             "fx blur",
             &["rune-fx/src/shaders/blur.wgsl"],
-            include_str!("../../../elaris-ui-fx/src/shaders/blur.wgsl").into(),
+            include_str!("../../tests/fixtures/rune-fx/src/shaders/blur.wgsl").into(),
         ),
         case(
             "fx firesim",
             &["rune-fx/src/shaders/firesim.wgsl"],
-            include_str!("../../../elaris-ui-fx/src/shaders/firesim.wgsl").into(),
+            include_str!("../../tests/fixtures/rune-fx/src/shaders/firesim.wgsl").into(),
         ),
         case(
             "fx gallery ui",
             &["rune-fx/examples/gallery/ui.wgsl"],
-            include_str!("../../../elaris-ui-fx/examples/gallery/ui.wgsl").into(),
+            include_str!("../../tests/fixtures/rune-fx/examples/gallery/ui.wgsl").into(),
         ),
         case(
             "fx gallery resolve",
             &["rune-fx/examples/gallery/resolve.wgsl"],
-            include_str!("../../../elaris-ui-fx/examples/gallery/resolve.wgsl").into(),
+            include_str!("../../tests/fixtures/rune-fx/examples/gallery/resolve.wgsl").into(),
         ),
     ]);
     let light: [(&str, &'static str, &str); 4] = [
         (
             "gbuffer",
             "rune-light/src/shaders/gbuffer.wgsl",
-            include_str!("../../../elaris-ui-light/src/shaders/gbuffer.wgsl"),
+            include_str!("../../tests/fixtures/rune-light/src/shaders/gbuffer.wgsl"),
         ),
-        ("field", "rune-light/src/shaders/field.wgsl", include_str!("../../../elaris-ui-light/src/shaders/field.wgsl")),
+        (
+            "field",
+            "rune-light/src/shaders/field.wgsl",
+            include_str!("../../tests/fixtures/rune-light/src/shaders/field.wgsl"),
+        ),
         (
             "shadow",
             "rune-light/src/shaders/shadow.wgsl",
-            include_str!("../../../elaris-ui-light/src/shaders/shadow.wgsl"),
+            include_str!("../../tests/fixtures/rune-light/src/shaders/shadow.wgsl"),
         ),
         (
             "composite",
             "rune-light/src/shaders/composite.wgsl",
-            include_str!("../../../elaris-ui-light/src/shaders/composite.wgsl"),
+            include_str!("../../tests/fixtures/rune-light/src/shaders/composite.wgsl"),
         ),
     ];
     for (name, file, src) in light {

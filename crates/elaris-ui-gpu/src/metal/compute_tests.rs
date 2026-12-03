@@ -552,8 +552,8 @@ fn run_field(device: &wgpu::Device, queue: &wgpu::Queue) -> Vec<u8> {
     const PADDED_ROW: u32 = 512;
     let src = format!(
         "{}\n{}",
-        include_str!("../../../elaris-ui-light/src/shaders/common.wgsl"),
-        include_str!("../../../elaris-ui-light/src/shaders/field.wgsl"),
+        include_str!("../../tests/fixtures/rune-light/src/shaders/common.wgsl"),
+        include_str!("../../tests/fixtures/rune-light/src/shaders/field.wgsl"),
     );
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("light field"),
