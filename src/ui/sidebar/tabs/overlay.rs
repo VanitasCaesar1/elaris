@@ -145,7 +145,7 @@ fn tab_drag_visual(
             );
         }
         return el()
-            .key("tab-drag-layer")
+            .key(format!("tab-drag-layer-{}", visual.tab.raw()))
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()
@@ -154,6 +154,7 @@ fn tab_drag_visual(
             .child(observe_landing(
                 group.absolute(visual.to[0], visual.to[1]),
                 visual,
+                state.tab_drag.has_settle(),
             ));
     }
     let active = active_tab == Some(tab.id());
@@ -279,7 +280,7 @@ fn single_drag_visual(
         row = row.instant_changes();
     }
     row = row.absolute(visual.to[0], visual.to[1]);
-    el().key("tab-drag-layer")
+    el().key(format!("tab-drag-layer-{}", visual.tab.raw()))
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
