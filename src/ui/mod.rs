@@ -186,12 +186,13 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
             window = window.child(omnibox::mirrored(state, overlay, &mut []));
         } else if let Some(overlay) = downloads::view(
             state,
+            cx,
             &theme,
             cx.layout_size("window")
                 .map_or(WINDOW_MIN_SIZE.1, |size| size[1]),
             reduced_motion,
         ) {
-            window = window.child(omnibox::mirrored(state, overlay, &mut []));
+            window = window.child(overlay);
         }
     }
     overlays.extend(tab_preview::view(state, cx, &theme, reduced_motion));
