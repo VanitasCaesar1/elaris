@@ -384,6 +384,32 @@ fn native_glass_groups_resolve_independently() {
     assert_eq!(rt.core().native_glass_group_for_node(right), Some(("group-right", 20.0)));
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn native_glass_and_group_lifecycle_returns_to_baseline_after_one_thousand_cycles() {
+    fn view(mounted: &bool, cx: &mut Cx<bool>) -> El {
+        if !mounted {
+            return el();
+        }
+        let surface = cx.native_glass("stress-surface", 16, el().size(30.0, 30.0));
+        cx.native_glass_group("stress-group", crate::GlassGroup::new().spacing(12.0).children([surface]))
+    }
+
+    let mut rt = Runtime::new(false, view, (100.0, 50.0), Env::default());
+    for iteration in 0..1_000 {
+        rt.update(|mounted, _| *mounted = true);
+        rt.frame(iteration as f64 * 0.02);
+        assert_eq!(rt.core().native_glass(), &[("stress-surface", 16)]);
+        assert_eq!(rt.core().native_glass_groups().len(), 1);
+
+        rt.update(|mounted, _| *mounted = false);
+        rt.frame(iteration as f64 * 0.02 + 0.01);
+        assert!(rt.core().native_glass().is_empty());
+        assert!(rt.core().native_glass_groups().is_empty());
+        assert!(rt.core().native_glass_node("stress-surface").is_none());
+    }
+}
+
 #[test]
 fn glass_group_fallback_keeps_ordinary_layout_children_available() {
     fn view(_: &(), cx: &mut Cx<()>) -> El {

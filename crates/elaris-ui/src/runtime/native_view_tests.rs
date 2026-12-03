@@ -51,6 +51,24 @@ fn removing_native_view_releases_its_declaration_and_callback_target() {
 }
 
 #[test]
+fn native_view_lifecycle_returns_to_baseline_after_one_thousand_cycles() {
+    let mut rt = Runtime::new(State::default(), view, (240.0, 120.0), crate::Env::default());
+
+    for iteration in 0..1_000 {
+        rt.update(|state, _| state.mounted = true);
+        rt.frame(iteration as f64 * 0.02);
+        assert_eq!(rt.core().native_views().len(), 1);
+        assert!(rt.core_mut().queue_native_press("native"));
+
+        rt.update(|state, _| state.mounted = false);
+        rt.frame(iteration as f64 * 0.02 + 0.01);
+        assert!(rt.core().native_views().is_empty());
+        assert!(rt.core().native_view_node("native").is_none());
+        assert!(!rt.core_mut().queue_native_press("native"));
+    }
+}
+
+#[test]
 fn native_view_geometry_tracks_responsive_layout_commits() {
     let mut rt = Runtime::new(State { mounted: true, presses: 0, disabled: false }, view, (240.0, 120.0), crate::Env::default());
     rt.frame(0.0);
