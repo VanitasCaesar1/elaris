@@ -2,7 +2,9 @@
 
 use crate::El;
 
-/// An AppKit push button. Its Elaris fallback is used when native controls are unavailable.
+/// An AppKit push button with Liquid Glass styling on macOS 26 and later.
+///
+/// Earlier macOS releases use the standard push style; unsupported platforms render its Elaris fallback.
 pub struct NativeButton {
     pub(crate) title: String,
     pub(crate) fallback: Option<El>,
