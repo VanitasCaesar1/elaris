@@ -30,7 +30,7 @@ pub(crate) struct SidebarState {
     /// Its width in points, which dragging its edge changes.
     pub(crate) width: f32,
     /// Released past its width's limits, and yet to spring back.
-    pub(crate) settling: bool,
+    resize_motion: resize::ResizeMotion,
     /// Hidden, leaving the page the window's width.
     pub(crate) collapsed: bool,
     /// Collapsed, but floating over the page while the pointer is on it.
@@ -62,7 +62,7 @@ impl Default for SidebarState {
     fn default() -> Self {
         Self {
             width: theme::SIDEBAR_WIDTH,
-            settling: false,
+            resize_motion: resize::ResizeMotion::default(),
             collapsed: false,
             peeking: false,
             promoting_peek: false,

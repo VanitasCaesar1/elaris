@@ -666,7 +666,6 @@ impl AnimationStore {
         self.active.len()
     }
 
-    #[cfg(feature = "frame-profile")]
     pub(crate) fn node_active_tracks(&self, node: NodeId) -> u32 {
         let mut count = 0_u32;
         let mut track = self.node_head.get(&node.0).copied().unwrap_or(NONE);

@@ -86,13 +86,13 @@ pub(crate) struct CommitState {
     /// (Rect, display scale bits) last sent to each element's `El::on_screen_layout`.
     screen_fired: HashMap<NodeId, ([f32; 4], u32)>,
     /// (Drawn rect, laid-out rect, display scale bits) last sent to each element's `El::on_drawn_layout`.
-    drawn_fired: HashMap<NodeId, ([f32; 4], [f32; 4], u32)>,
+    drawn_fired: HashMap<NodeId, ([f32; 4], [f32; 4], u32, Option<u64>)>,
     /// Whether each element with `El::on_visible` was last on screen.
     visible_fired: HashMap<NodeId, bool>,
     /// The maps the reports filled the frame before last, emptied for the next frame's: a frame
     /// otherwise allocates three maps and drops three.
     layout_spare: HashMap<NodeId, ([f32; 4], u32)>,
-    drawn_spare: HashMap<NodeId, ([f32; 4], [f32; 4], u32)>,
+    drawn_spare: HashMap<NodeId, ([f32; 4], [f32; 4], u32, Option<u64>)>,
     visible_spare: HashMap<NodeId, bool>,
     /// Live (non-exiting, non-unmounted) elements whose `El::on_mount` has already fired.
     mounted_seen: HashSet<NodeId>,
@@ -361,7 +361,7 @@ impl CommitState {
     /// What `on_drawn_layout` was last sent, and an empty map to fill with what it's sent now.
     #[inline]
     #[allow(clippy::type_complexity)]
-    pub(in crate::runtime) fn take_drawn_fired(&mut self) -> (HashMap<NodeId, ([f32; 4], [f32; 4], u32)>, HashMap<NodeId, ([f32; 4], [f32; 4], u32)>) {
+    pub(in crate::runtime) fn take_drawn_fired(&mut self) -> (HashMap<NodeId, ([f32; 4], [f32; 4], u32, Option<u64>)>, HashMap<NodeId, ([f32; 4], [f32; 4], u32, Option<u64>)>) {
         let last = std::mem::take(&mut self.drawn_fired);
         let mut next = std::mem::take(&mut self.drawn_spare);
         next.reserve(last.len());
@@ -370,7 +370,7 @@ impl CommitState {
 
     /// Keeps `fired` as what was sent, and `last`, emptied, for the next frame to fill.
     #[inline]
-    pub(in crate::runtime) fn set_drawn_fired(&mut self, fired: HashMap<NodeId, ([f32; 4], [f32; 4], u32)>, mut last: HashMap<NodeId, ([f32; 4], [f32; 4], u32)>) {
+    pub(in crate::runtime) fn set_drawn_fired(&mut self, fired: HashMap<NodeId, ([f32; 4], [f32; 4], u32, Option<u64>)>, mut last: HashMap<NodeId, ([f32; 4], [f32; 4], u32, Option<u64>)>) {
         self.drawn_fired = fired;
         last.clear();
         self.drawn_spare = last;

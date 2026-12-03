@@ -257,6 +257,12 @@ fn favourite_morph_keeps_the_dragged_favicon_moving_inside_the_tile() {
         icon[0] + icon[2] / 2.0 > visual[0] + visual[2] / 3.0,
         "the favicon moves toward the tile center during the morph: icon {icon:?}, visual {visual:?}"
     );
+
+    for step in [0.007, 0.014, 0.005, 0.022].into_iter().cycle().take(80) {
+        runtime.frame(step);
+    }
+    assert!(runtime.state.tab_drag.visual().is_none());
+    assert!(element_rect(&runtime, &format!("favourite-{}", tab.raw())).is_some());
 }
 #[test]
 fn dragging_a_background_tab_reorders_live_without_activating_it() {
@@ -983,4 +989,43 @@ fn sidebar_reverses_toward_its_remembered_width() {
         assert!(!runtime.state.sidebar.collapsed);
         assert!((element_rect(&runtime, "sidebar").unwrap()[2] - expanded).abs() < 0.5);
     }
+}
+
+#[test]
+fn resize_release_starts_at_the_dragged_width_and_a_new_drag_can_cancel_it() {
+    use crate::ui::theme::SIDEBAR_MAX_WIDTH;
+    use elaris_ui::{Env, Runtime};
+
+    let mut state = AppState::new(Some("one.example"));
+    state.sidebar.width = SIDEBAR_MAX_WIDTH - 10.0;
+    let mut runtime = Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::new(false, 1.0));
+    runtime.frame(0.0);
+    let x = runtime.state.sidebar.width;
+    let y = 120.0;
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.frame(0.0);
+    runtime.pointer_move(x + 40.0, y);
+    runtime.frame(0.024);
+    let released = runtime.state.sidebar.width;
+    assert!(released > SIDEBAR_MAX_WIDTH);
+    runtime.pointer_up(x + 40.0, y);
+    runtime.frame(0.0);
+    assert_eq!(runtime.state.sidebar.width, released);
+
+    runtime.frame(0.070);
+    runtime.update_if(crate::ui::settle_sidebar);
+    let current = runtime.state.sidebar.width;
+    assert_ne!(current, released);
+    runtime.pointer_move(current, y);
+    runtime.pointer_down(current, y);
+    runtime.frame(0.0);
+    runtime.pointer_move(current - 50.0, y);
+    runtime.frame(0.019);
+    assert!(runtime.state.sidebar.width < SIDEBAR_MAX_WIDTH);
+    runtime.cancel_pointer();
+    runtime.frame(0.0);
+    assert_eq!(runtime.state.sidebar.width, current.min(SIDEBAR_MAX_WIDTH));
+    runtime.frame(1.0);
+    assert!(!runtime.update_if(crate::ui::settle_sidebar));
 }

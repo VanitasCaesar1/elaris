@@ -186,6 +186,17 @@ impl El {
         { self.handlers.sites.drawn_layout = Some(std::panic::Location::caller()); }
         self
     }
+    /// Reports a mounted element's drawn rect once its scene tracks and layout motion settle.
+    /// Register while a transient visual is needed and remove it in the callback. A resting
+    /// mount reports too. Unlike layout feedback, a landing also reports when its final rect
+    /// equals its preceding rest pose. Change `revision` to observe a new resting mount or
+    /// transaction on the same node. Unmounting discards the observer.
+    #[track_caller]
+    pub fn on_motion_settled_tx<S: 'static>(self, revision: u64, f: impl Fn(&mut S, [f32; 4], &mut Tx) + 'static) -> Self {
+        let mut el = self.on_drawn_layout_tx(f);
+        el.handlers.drawn_motion_settle = Some(revision);
+        el
+    }
     /// Called with `true` when this element comes on screen and `false` when it leaves, as a
     /// web page's `IntersectionObserver` reports: on screen is half of it showing in the window
     /// (or, for an element taller or wider than the window, half of what the window could show

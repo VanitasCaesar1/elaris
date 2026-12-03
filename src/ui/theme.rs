@@ -867,7 +867,6 @@ pub(crate) const TAB_REORDER_MOTION: Spring = Spring::new(0.2, 0.12);
 pub(crate) const TAB_PRESENCE_MOTION: Spring = Spring::new(0.22, 0.0);
 /// The feathered edge a tab row reveals through as it opens: shallow and quick to clear.
 pub(crate) const TAB_PRESENCE_EDGE: elaris_ui::StreamEdge = elaris_ui::edge::FAST_FEATHER;
-pub(crate) const TAB_DROP_SETTLE_SECONDS: f32 = 0.2;
 pub(crate) const TAB_DRAG_SCROLL_EDGE: f32 = 34.0;
 pub(crate) const TAB_DRAG_SCROLL_MAX: f32 = 520.0;
 pub(crate) const TAB_DRAG_SHADOW_Y: f32 = 3.0;

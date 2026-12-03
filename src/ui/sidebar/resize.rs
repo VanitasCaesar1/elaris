@@ -7,10 +7,57 @@ use crate::platform::haptics::{self, Haptic};
 use std::cell::Cell;
 use std::time::Instant;
 
-use elaris_ui::{Cursor, El, Tx, el};
+use elaris_ui::{Animated, Cursor, El, Tx, VelocityTracker, el};
 
 use crate::app::AppState;
 use crate::ui::theme;
+
+#[derive(Default)]
+pub(super) struct ResizeMotion {
+    samples: VelocityTracker<f32>,
+    input_origin: Option<elaris_ui::time::Instant>,
+    clock_origin: f64,
+    spring: Option<Animated<f32>>,
+}
+
+impl ResizeMotion {
+    fn begin(&mut self, width: f32, now: f64) {
+        self.spring = None;
+        self.samples.reset();
+        self.samples.add(now, width);
+    }
+
+    fn release(&mut self, width: f32, input_at: f64, now: f64, reduced: bool) -> f32 {
+        let target = settled(width);
+        if reduced || width == target {
+            return target;
+        }
+        let mut spring = Animated::new(width);
+        spring.release(
+            self.samples.velocity_at(input_at),
+            target,
+            theme::SIDEBAR_SETTLE,
+            now,
+        );
+        self.spring = Some(spring);
+        width
+    }
+
+    fn input_seconds(&self, tx: &Tx) -> f64 {
+        match (self.input_origin, tx.input_time()) {
+            (Some(origin), Some(at)) => at.saturating_duration_since(origin).as_secs_f64(),
+            _ => tx.clock() - self.clock_origin,
+        }
+    }
+
+    fn advance(&mut self, now: f64, reduced: bool) -> Option<f32> {
+        let spring = self.spring.as_ref()?;
+        if reduced || spring.is_settled(now) {
+            return self.spring.take().map(|spring| spring.target());
+        }
+        Some(spring.sample(now))
+    }
+}
 
 /// The handle over the sidebar's inner edge, the one facing the page. The window draws it last,
 /// so it sits over both the sidebar and the page.
@@ -32,27 +79,39 @@ pub(crate) fn handle(state: &AppState, window_width: f32) -> El {
         .on_drag(move |state: &mut AppState, drag, tx| match drag.phase {
             // The width at the press, kept for the gesture.
             elaris_ui::Phase::Down => {
-                state.sidebar.settling = false;
+                let motion = &mut state.sidebar.resize_motion;
+                motion.input_origin = tx.input_time();
+                motion.clock_origin = tx.clock();
+                motion.begin(state.sidebar.width, 0.0);
                 drag.data = state.sidebar.width;
             }
             elaris_ui::Phase::Move => {
                 state.sidebar.width = stretched(drag.data + grow * drag.dx);
+                let motion = &mut state.sidebar.resize_motion;
+                motion
+                    .samples
+                    .add(motion.input_seconds(tx), state.sidebar.width);
                 // Buzz, at a steady pace, while the edge is stretched past either limit.
                 if settled(state.sidebar.width) != state.sidebar.width {
                     buzz();
                 }
             }
-            // The spring back waits for the next frame: a drag's commits land at once, and a
-            // move in the same frame as the release would land the settle too.
             elaris_ui::Phase::Up => {
                 if drag.cancelled() {
                     state.sidebar.width = settled(drag.data);
                     return;
                 }
-                state.sidebar.width = stretched(drag.data + grow * drag.dx);
-                state.sidebar.settling = settled(state.sidebar.width) != state.sidebar.width;
-                state.remember_sidebar_width(settled(state.sidebar.width));
-                if state.sidebar.settling {
+                let width = stretched(drag.data + grow * drag.dx);
+                let now = tx.clock();
+                let motion = &mut state.sidebar.resize_motion;
+                let input_at = motion.input_seconds(tx);
+                if width != state.sidebar.width {
+                    motion.samples.add(input_at, width);
+                }
+                let reduced = state.settings.reduce_motion || state.sidebar.hover.reduced.get();
+                state.sidebar.width = motion.release(width, input_at, now, reduced);
+                state.remember_sidebar_width(settled(width));
+                if state.sidebar.resize_motion.spring.is_some() {
                     tx.wake_after(std::time::Duration::ZERO);
                 }
             }
@@ -77,12 +136,18 @@ fn buzz() {
 /// Springs a released sidebar back within its limits. The poll calls it every frame; true when
 /// the view needs building for it.
 pub(crate) fn settle(state: &mut AppState, tx: &mut Tx) -> bool {
-    if !std::mem::take(&mut state.sidebar.settling) {
+    let reduced = state.settings.reduce_motion || state.sidebar.hover.reduced.get();
+    let Some(width) = state.sidebar.resize_motion.advance(tx.clock(), reduced) else {
+        return false;
+    };
+    if state.sidebar.resize_motion.spring.is_some() {
+        tx.wake_after(std::time::Duration::ZERO);
+    }
+    if state.sidebar.width == width {
         return false;
     }
-    state.sidebar.width = settled(state.sidebar.width);
-    tx.animated();
-    tx.motion(theme::SIDEBAR_SETTLE);
+    state.sidebar.width = width;
+    tx.instant();
     true
 }
 
@@ -102,6 +167,51 @@ pub(crate) fn settled(wanted: f32) -> f32 {
 mod tests {
     use super::*;
     use crate::ui::theme::{RUBBER_BAND_REACH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH};
+
+    #[test]
+    fn release_uses_visual_width_and_recent_velocity_across_display_intervals() {
+        let start = SIDEBAR_MAX_WIDTH;
+        let released = stretched(start + 40.0);
+        for hz in [60.0, 90.0, 120.0, 144.0, 165.0, 240.0, 360.0] {
+            let mut motion = ResizeMotion::default();
+            motion.begin(start, 0.0);
+            motion.samples.add(0.020, released);
+            assert_eq!(motion.release(released, 0.024, 0.024, false), released);
+            let spring = motion.spring.unwrap();
+            assert_eq!(spring.sample(0.024), released);
+            assert!((spring.velocity(0.024) - (released - start) / 0.020).abs() < 0.1);
+            for (frame, delta) in [1.0 / hz, 0.006, 1.0 / 120.0, 0.021]
+                .into_iter()
+                .enumerate()
+            {
+                assert!(
+                    motion
+                        .advance(0.024 + frame as f64 * 0.030 + delta, false)
+                        .unwrap()
+                        .is_finite()
+                );
+            }
+            assert_eq!(motion.advance(2.0, false), Some(start));
+            assert_eq!(motion.advance(2.1, false), None);
+        }
+    }
+
+    #[test]
+    fn paused_release_reduced_motion_and_regrab_clean_up_the_spring() {
+        let start = SIDEBAR_MAX_WIDTH;
+        let released = stretched(start + 40.0);
+        let mut motion = ResizeMotion::default();
+        motion.begin(start, 0.0);
+        motion.samples.add(0.020, released);
+        motion.release(released, 0.100, 0.100, false);
+        assert!(motion.spring.unwrap().velocity(0.100).abs() < 1e-4);
+        let current = motion.advance(0.120, false).unwrap();
+        motion.begin(current, 0.120);
+        assert_eq!(motion.advance(0.130, false), None);
+        assert_eq!(motion.release(released, 0.150, 0.150, true), start);
+        assert_eq!(motion.release(start, 0.160, 0.160, false), start);
+        assert_eq!(motion.advance(0.180, false), None);
+    }
 
     #[test]
     fn follows_the_pointer_within_its_limits() {

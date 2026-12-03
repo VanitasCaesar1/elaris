@@ -68,7 +68,7 @@ pub(in crate::ui) fn drag_overlay(
                 visual,
                 theme,
                 reduced_motion,
-                true,
+                DragPresentation::Incoming,
             ));
         } else {
             overlays.push(tab_drag_visual(
@@ -151,7 +151,10 @@ fn tab_drag_visual(
             .h_full()
             .inert()
             .a11y_hidden()
-            .child(group.absolute(visual.to[0], visual.to[1]));
+            .child(observe_landing(
+                group.absolute(visual.to[0], visual.to[1]),
+                visual,
+            ));
     }
     let active = active_tab == Some(tab.id());
     single_drag_visual(
@@ -161,7 +164,9 @@ fn tab_drag_visual(
         visual,
         theme,
         reduced_motion,
-        false,
+        DragPresentation::Local {
+            settling: state.tab_drag.has_settle(),
+        },
     )
 }
 
@@ -187,8 +192,14 @@ pub(crate) fn floating_drag_preview(
         visual,
         theme,
         reduced_motion,
-        false,
+        DragPresentation::External,
     )
+}
+
+enum DragPresentation {
+    Local { settling: bool },
+    Incoming,
+    External,
 }
 
 fn single_drag_visual(
@@ -198,8 +209,13 @@ fn single_drag_visual(
     visual: DragVisual,
     theme: &Theme,
     reduced_motion: bool,
-    incoming: bool,
+    presentation: DragPresentation,
 ) -> El {
+    let incoming = matches!(presentation, DragPresentation::Incoming);
+    let observe = matches!(
+        presentation,
+        DragPresentation::Incoming | DragPresentation::Local { settling: true }
+    );
     let favourite = visual.section == TabSection::Favourite;
     let title_visible = !favourite;
     let title_width = if favourite { 0.0 } else { 1.0 };
@@ -269,5 +285,19 @@ fn single_drag_visual(
         .h_full()
         .inert()
         .a11y_hidden()
-        .child(row)
+        .child(observe_landing(row, visual, observe))
+}
+
+fn observe_landing(row: El, visual: DragVisual, observe: bool) -> El {
+    if !observe {
+        return row;
+    }
+    row.on_motion_settled_tx(
+        u64::from(visual.settling),
+        move |state: &mut AppState, _, tx| {
+            if !state.tab_drag.finish_settle(visual) {
+                tx.live_only();
+            }
+        },
+    )
 }

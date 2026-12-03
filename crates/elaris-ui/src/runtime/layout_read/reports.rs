@@ -39,27 +39,31 @@ impl RuntimeCore {
             if self.subtree_exiting(i) { continue; }
             let Some(&drawn) = self.paint.drawn.get(i) else { continue };
             let id = n.id;
-            if self.rect_springing(i) {
-                if let Some(old) = last.get(&id) { fired.insert(id, *old); }
+            let revision = n.handlers.get().and_then(|h| h.drawn_motion_settle);
+            let settle = revision.is_some();
+            let subtree_active = settle && self.tree.nodes[i..self.tree.subtree_end(i)].iter()
+                .any(|child| self.scene.active_tracks_for_node(child.id) > 0);
+            if subtree_active || self.rect_springing(i) {
+                if !settle && let Some(old) = last.get(&id) { fired.insert(id, *old); }
                 continue;
             }
             let laid = self.tree.static_layout(i);
-            let old = last.get(&id).copied();
+            let old = last.get(&id).copied().filter(|old| old.3 == revision);
             let rect_moved = moved(old.map(|o| o.0), Some(drawn));
             let scale_changed = old.is_some_and(|o| o.2 != scale);
             if !rect_moved && !scale_changed {
-                fired.insert(id, old.unwrap_or((drawn, laid, scale)));
+                fired.insert(id, old.unwrap_or((drawn, laid, scale, revision)));
                 continue;
             }
-            let external = rect_moved && old.is_some_and(|(_, l, _)| !moved(Some(l), Some(laid)));
-            if quiet && !external {
-                fired.insert(id, (drawn, laid, scale));
+            let external = rect_moved && old.is_some_and(|(_, l, _, _)| !moved(Some(l), Some(laid)));
+            if quiet && !external && !settle {
+                fired.insert(id, (drawn, laid, scale, revision));
                 continue;
             }
             let path = n.path.clone();
             self.frame.queue.retain(|a| !matches!(a, Action::DrawnLayout(p, ..) if *p == path));
-            self.frame.queue.push(Action::DrawnLayout(path, drawn, external));
-            fired.insert(id, (drawn, laid, scale));
+            self.frame.queue.push(Action::DrawnLayout(path, drawn, external || settle));
+            fired.insert(id, (drawn, laid, scale, revision));
             queued = true;
         }
         self.commit.set_drawn_fired(fired, last);

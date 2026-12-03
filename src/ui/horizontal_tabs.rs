@@ -565,9 +565,7 @@ fn section_view(
         })
         .gap(theme::TAB_GAP)
         .on_layout_tx(move |state: &mut AppState, rect, tx| {
-            state
-                .tab_drag
-                .set_section_rect(section, rect, state.browser.tabs());
+            state.tab_drag.set_section_rect(section, rect);
             tx.live_only();
         });
 
