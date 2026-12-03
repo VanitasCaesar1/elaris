@@ -287,6 +287,7 @@ fn same_handlers(
         key_layer,
         key_layer_up,
         on_press,
+        on_native_value,
         on_double_press,
         on_secondary_press,
         on_middle_press,
@@ -361,6 +362,7 @@ fn same_handlers(
         }
         && opt_rc_eq(&a.on_spellcheck_languages, on_spellcheck_languages)
         && opt_rc_eq(&a.on_press, on_press)
+        && opt_rc_eq(&a.on_native_value, on_native_value)
         && opt_rc_eq(&a.on_double_press, on_double_press)
         && opt_rc_eq(&a.on_secondary_press, on_secondary_press)
         && opt_rc_eq(&a.on_middle_press, on_middle_press)
