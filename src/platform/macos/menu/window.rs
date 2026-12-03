@@ -149,9 +149,9 @@ fn menu_command(action: Action) -> Option<MenuCommand> {
         Action::Shortcut(Shortcut::OpenHistory | Shortcut::OpenDownloads) => MenuCommand::History,
         Action::Shortcut(Shortcut::NextTab) => MenuCommand::NextTab,
         Action::Shortcut(Shortcut::PreviousTab) => MenuCommand::PreviousTab,
-        Action::Shortcut(Shortcut::OpenSettings | Shortcut::OpenTaskManager) => {
-            MenuCommand::Settings
-        }
+        Action::Shortcut(
+            Shortcut::OpenSettings | Shortcut::OpenTaskManager | Shortcut::OpenPerformanceInspector,
+        ) => MenuCommand::Settings,
         _ => return None,
     })
 }

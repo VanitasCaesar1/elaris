@@ -131,3 +131,46 @@ impl<T: Animatable> Animated<T> {
         now >= self.settle_time()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Curve, Spring};
+
+    #[test]
+    fn tween_duration_tracks_monotonic_time_at_multiple_refresh_rates() {
+        for hz in [60.0, 144.0, 240.0] {
+            let mut animation = Animated::new(0.0_f32);
+            animation.animate_to(1.0, Curve::linear(0.3), 0.0);
+            let samples = (1..=(hz * 0.3) as usize).map(|tick| animation.sample(tick as f64 / hz)).collect::<Vec<_>>();
+            assert!(samples.last().is_some_and(|value| value.is_finite()));
+            assert!((animation.sample(0.3) - 1.0).abs() < 1e-6);
+            assert!((animation.settle_time() - 0.3).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn changing_sample_frequency_during_a_spring_keeps_time_and_retarget_velocity() {
+        let mut animation = Animated::new(0.0_f32);
+        animation.animate_to(1.0, Spring::new(0.32, 0.25), 0.0);
+
+        for tick in 1..=12 {
+            let _ = animation.sample(tick as f64 / 60.0);
+        }
+        let at_switch = 0.2;
+        let retarget_at = at_switch + 0.1;
+        let value_before = animation.sample(retarget_at);
+        let velocity_before = animation.velocity(retarget_at);
+        for tick in 1..=24 {
+            let _ = animation.sample(at_switch + tick as f64 / 240.0);
+        }
+
+        animation.retarget(0.25, retarget_at);
+        let value_after = animation.sample(retarget_at);
+        let velocity_after = animation.velocity(retarget_at);
+        assert!((value_after - value_before).abs() < 1e-5);
+        assert!(value_before.is_finite() && velocity_before.is_finite());
+        assert!(velocity_after.is_finite());
+        assert!((velocity_after - velocity_before).abs() < 1e-2);
+    }
+}

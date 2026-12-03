@@ -82,10 +82,13 @@ fn recorder_enable_disable_pause_resume_and_reset_work() {
     let recorder = recorder();
     let mut generation = recorder.recording_generation();
     assert!(!recorder.is_recording());
+    assert!(!recorder.is_enabled());
+    assert!(!recorder.is_paused());
     recorder.record_frame("main", FrameId(0), &frame(100), None, None, None);
     assert!(recorder.snapshot().windows.is_empty());
 
     recorder.enable();
+    assert!(recorder.is_enabled());
     assert!(recorder.recording_generation() > generation);
     generation = recorder.recording_generation();
     recorder.record_frame("main", FrameId(1), &frame(200), None, None, None);
@@ -93,11 +96,14 @@ fn recorder_enable_disable_pause_resume_and_reset_work() {
     assert!(recorder.recording_generation() > generation);
     generation = recorder.recording_generation();
     assert!(!recorder.is_recording());
+    assert!(recorder.is_enabled());
+    assert!(recorder.is_paused());
     recorder.record_frame("main", FrameId(2), &frame(300), None, None, None);
     recorder.resume();
     assert!(recorder.recording_generation() > generation);
     generation = recorder.recording_generation();
     assert!(recorder.is_recording());
+    assert!(!recorder.is_paused());
     recorder.record_frame("main", FrameId(3), &frame(400), None, None, None);
     let snapshot = recorder.snapshot();
     assert_eq!(snapshot.windows[0].frames.len(), 2);
@@ -105,6 +111,7 @@ fn recorder_enable_disable_pause_resume_and_reset_work() {
     assert_eq!(snapshot.windows[0].frames[1].frame_id.value(), 3);
 
     recorder.disable();
+    assert!(!recorder.is_enabled());
     assert!(recorder.recording_generation() > generation);
     generation = recorder.recording_generation();
     recorder.record_frame("main", FrameId(4), &frame(500), None, None, None);

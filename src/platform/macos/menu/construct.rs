@@ -322,6 +322,16 @@ pub(crate) fn install(app: elaris_ui::AppHandle<AppState>) {
         &target,
         &mut items,
     );
+    let developer = menu(
+        "Developer",
+        &[shortcut_item(
+            "Performance Inspector",
+            Shortcut::OpenPerformanceInspector,
+        )],
+        mtm,
+        &target,
+        &mut items,
+    );
     let root_menu =
         unsafe { NSMenu::initWithTitle(mtm.alloc::<NSMenu>(), &NSString::from_str("")) };
     for (name, submenu) in [
@@ -333,6 +343,7 @@ pub(crate) fn install(app: elaris_ui::AppHandle<AppState>) {
         ("Bookmarks", bookmarks),
         ("Tabs", tabs),
         ("Window", window),
+        ("Developer", developer),
     ] {
         let root = unsafe {
             NSMenuItem::initWithTitle_action_keyEquivalent(
