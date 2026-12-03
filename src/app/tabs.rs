@@ -490,10 +490,28 @@ impl super::AppState {
             .section_tabs(section)
             .count()
             .saturating_sub(usize::from(source_section == section));
-        if source_section != section
-            && let Some(from) = self.tab_drag.tab_rect(tab)
-        {
-            self.tab_drag.transition(tab, source_section, section, from);
+        if source_section != section {
+            let from = self.tab_drag.tab_rect(tab);
+            if self
+                .tab_drag
+                .visual()
+                .is_some_and(|visual| visual.tab == tab)
+            {
+                tx.read_presented("tab-drag-visual", move |state: &mut Self, drawn, _| {
+                    if state
+                        .browser
+                        .tab(tab)
+                        .is_some_and(|item| item.section() == section)
+                        && let Some(from) = drawn.map(|(rect, _)| rect).or(from)
+                    {
+                        state
+                            .tab_drag
+                            .transition(tab, source_section, section, from);
+                    }
+                });
+            } else if let Some(from) = from {
+                self.tab_drag.transition(tab, source_section, section, from);
+            }
         }
         if let Err(error) = self.browser.move_tab_to(tab, section, target_index) {
             self.tab_drag.cancel();

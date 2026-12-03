@@ -32,6 +32,7 @@ impl TabDragState {
         size: [f32; 2],
     ) {
         self.gesture = None;
+        self.settling = None;
         self.outside = false;
         self.last_scroll_tick = None;
         let Some(tab_index) = tabs.iter().position(|candidate| candidate.id() == tab) else {

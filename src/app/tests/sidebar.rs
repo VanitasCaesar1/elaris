@@ -1029,3 +1029,33 @@ fn resize_release_starts_at_the_dragged_width_and_a_new_drag_can_cancel_it() {
     runtime.frame(1.0);
     assert!(!runtime.update_if(crate::ui::settle_sidebar));
 }
+
+#[test]
+fn favourite_morph_reverses_and_removes_the_overlay_under_both_motion_preferences() {
+    use elaris_ui::{Env, Runtime};
+
+    for reduced in [false, true] {
+        let mut state = AppState::new(Some("one.example"));
+        state.set_reduce_motion(reduced);
+        let tab = state.browser.active_tab().unwrap().id();
+        let mut runtime =
+            Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::new(false, 1.0));
+        runtime.frame(0.0);
+        runtime
+            .update(|state, tx| state.move_tab_to_section_animated(tab, TabSection::Favourite, tx));
+        runtime.frame(0.011);
+        runtime.frame(0.007);
+        runtime
+            .update(|state, tx| state.move_tab_to_section_animated(tab, TabSection::Regular, tx));
+        for dt in [0.004, 0.019, 0.006, 0.012].into_iter().cycle().take(90) {
+            runtime.frame(dt);
+        }
+        assert_eq!(
+            runtime.state.browser.tab(tab).unwrap().section(),
+            TabSection::Regular
+        );
+        assert!(runtime.state.tab_drag.visual().is_none());
+        assert!(element_rect(&runtime, &format!("tab-{}", tab.raw())).is_some());
+        assert!(element_rect(&runtime, "tab-drag-visual").is_none());
+    }
+}
