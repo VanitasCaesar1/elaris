@@ -42,6 +42,9 @@ impl<T: Animatable> Animated<T> {
     }
 
     /// Animates to `target` from the exact state at `now`. An unchanged target is a no-op.
+    /// With inherited velocity, unchanged lanes keep their existing tracks. Springs carry
+    /// the sampled velocity; tweens add a carry term to the easing slope, so the slope may
+    /// change at the handoff.
     /// Always merges; `anim.delay` and additive blending need the store.
     pub fn animate_to(&mut self, target: T, anim: impl Into<Anim>, now: f64) {
         let anim = anim.into();
@@ -57,7 +60,10 @@ impl<T: Animatable> Animated<T> {
         }
         self.curve = anim.curve;
         for (i, &t) in tg.iter().enumerate().take(T::LANES) {
-            let (o, v) = self.layers[i].sample(now);
+            if velocity.is_none() && t == self.target[i] && !matches!(anim.curve, Curve::Decay(_)) {
+                continue;
+            }
+            let (o, v) = self.sample_lane(i, now);
             self.restart_lane(i, self.target[i] + o, velocity.unwrap_or(v), t, anim.curve, now);
         }
     }
@@ -95,16 +101,22 @@ impl<T: Animatable> Animated<T> {
         let curve = curve.into();
         self.curve = curve;
         for i in 0..T::LANES {
-            let x = self.target[i] + self.layers[i].sample(now).0;
+            let x = self.target[i] + self.sample_lane(i, now).0;
             self.restart_lane(i, x, v[i], tg[i], curve, now);
         }
+    }
+
+    // Standalone values stop at completion. Sequenced layers can still use endpoint slopes.
+    fn sample_lane(&self, i: usize, now: f64) -> (f32, f32) {
+        let layer = &self.layers[i];
+        if now >= layer.end { (0.0, 0.0) } else { layer.sample(now) }
     }
 
     /// Value at `now`.
     pub fn sample(&self, now: f64) -> T {
         let mut out = [0.0; MAX_LANES];
         for (i, slot) in out.iter_mut().enumerate().take(T::LANES) {
-            *slot = self.target[i] + self.layers[i].sample(now).0;
+            *slot = self.target[i] + self.sample_lane(i, now).0;
         }
         T::read_lanes(&out[..T::LANES])
     }
@@ -113,7 +125,7 @@ impl<T: Animatable> Animated<T> {
     pub fn velocity(&self, now: f64) -> T {
         let mut out = [0.0; MAX_LANES];
         for (i, slot) in out.iter_mut().enumerate().take(T::LANES) {
-            *slot = self.layers[i].sample(now).1;
+            *slot = self.sample_lane(i, now).1;
         }
         T::read_lanes(&out[..T::LANES])
     }
@@ -136,6 +148,55 @@ impl<T: Animatable> Animated<T> {
 mod tests {
     use super::*;
     use crate::{Curve, Spring};
+
+    #[test]
+    fn gesture_release_survives_reversals_and_settles_in_all_damping_regimes() {
+        for bounce in [-0.999, -0.25, 0.0, 0.35] {
+            let spring = Spring::new(0.32, bounce);
+            let mut value = Animated::new(4.0_f32);
+            value.set(8.0);
+            value.release(60.0, 20.0, spring, 1.0);
+            assert!((value.sample(1.0) - 8.0).abs() < 1e-5);
+            assert!((value.velocity(1.0) - 60.0).abs() < 0.1);
+            for (at, target) in [(1.004, 10.0), (1.020, 30.0), (1.021, 5.0)] {
+                let position = value.sample(at);
+                let velocity = value.velocity(at);
+                value.retarget(target, at);
+                assert!((value.sample(at) - position).abs() < 1e-4);
+                assert!((value.velocity(at) - velocity).abs() < 0.1);
+            }
+            assert!(value.is_settled(130.0));
+            assert_eq!(value.sample(130.0), 5.0);
+            assert_eq!(value.velocity(130.0), 0.0);
+
+            value.retarget(3.0, 131.0);
+            let held = value.sample(131.02);
+            value.set(held);
+            assert!(value.is_settled(131.02));
+            assert_eq!(value.sample(132.0), held);
+        }
+    }
+
+    #[test]
+    fn completed_tween_is_at_rest_before_the_next_animation() {
+        let mut value = Animated::new(0.0_f32);
+        value.animate_to(1.0, Curve::linear(0.25), 0.0);
+        assert!(value.is_settled(0.25));
+        assert_eq!(value.sample(0.25), 1.0);
+        assert_eq!(value.velocity(0.25), 0.0);
+        value.animate_to(2.0, Spring::SMOOTH, 1.0);
+        assert!(value.velocity(1.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn retargeting_one_lane_does_not_restart_a_sibling_tween() {
+        use crate::Vec2;
+
+        let mut value = Animated::new(Vec2::new(0.0, 0.0));
+        value.animate_to(Vec2::new(1.0, 1.0), Curve::linear(0.25), 0.0);
+        value.retarget(Vec2::new(-1.0, 1.0), 0.125);
+        assert_eq!(value.sample(0.25).y, 1.0);
+    }
 
     #[test]
     fn tween_duration_tracks_monotonic_time_at_multiple_refresh_rates() {
