@@ -202,6 +202,41 @@ impl Renderer {
         target_format: wgpu::TextureFormat,
     ) -> elaris_ui_staging::Readback {
         let (w, h) = capture.size;
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("subtree capture"),
+            size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: target_format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&Default::default());
+        let readback = elaris_ui_staging::Readback::new(device, "subtree capture readback", w, h, 4);
+
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("subtree capture"),
+        });
+        self.draw_subtree(device, queue, images, atlas, capture, target_format, &view, &mut encoder);
+        readback.copy_from(&mut encoder, &texture);
+        self.submit(queue, encoder);
+        readback
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn draw_subtree(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        images: &mut crate::pixels::ImageAtlas,
+        atlas: &mut crate::text::Atlas,
+        capture: &SubtreeCapture,
+        target_format: wgpu::TextureFormat,
+        view: &wgpu::TextureView,
+        encoder: &mut wgpu::CommandEncoder,
+    ) {
+        let (w, h) = capture.size;
         self.add_format(device, target_format);
 
         let prev_srgb = self.srgb_blend;
@@ -226,42 +261,21 @@ impl Renderer {
             self.add_format(device, target_format);
         }
 
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("subtree capture"),
-            size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: target_format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
-        let view = texture.create_view(&Default::default());
-        let readback = elaris_ui_staging::Readback::new(device, "subtree capture readback", w, h, 4);
-
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("subtree capture"),
-        });
-        self.encode_layers(&mut encoder);
+        self.encode_layers(encoder);
         self.draw_target_range_with(
-            &mut encoder,
-            &view,
+            encoder,
+            view,
             target_format,
             wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
             0..self.count,
             &mut |_, _| {},
         );
-        readback.copy_from(&mut encoder, &texture);
-        self.submit(queue, encoder);
-
         self.set_srgb_blend(prev_srgb);
         self.set_fade_stops(prev_fade_stops);
         self.springs = prev_springs;
         self.spring_instances = prev_spring_instances;
         self.lcd_frame = prev_lcd;
         self.uploads.forget_instances();
-
-        readback
     }
 
     /// Synchronously captures the isolated element subtree named `key` from `rt` on the GPU into

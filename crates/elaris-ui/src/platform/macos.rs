@@ -15,6 +15,7 @@ pub(crate) mod cursor;
 pub(crate) mod document;
 pub(crate) mod drop;
 mod geometry;
+pub(crate) mod embedded;
 pub(crate) mod haptics;
 mod hold;
 pub(crate) mod help;

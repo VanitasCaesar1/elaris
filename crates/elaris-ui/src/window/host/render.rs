@@ -731,6 +731,12 @@ pub(super) fn submit_and_present_window(
     // `frame` has been consumed by `queue.present`: mark released before any post-present polls.
     host.note_frame_texture_released();
     *present_returned = host.frame_reports.stamp();
+    #[cfg(target_os = "macos")]
+    if host.life.shown() && let (Some(win), Some((gpu, renderer))) = (&mut host.win, &mut host.gpu) {
+        crate::platform::macos::embedded::present(
+            &mut win.native.embedded, &win.window, gpu, renderer, host.app.rt_mut(),
+        );
+    }
     let (Some(l), Some((gpu, renderer))) = (host.win.as_mut(), host.gpu.as_mut()) else {
         return crate::time::now();
     };

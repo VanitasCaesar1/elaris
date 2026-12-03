@@ -25,7 +25,7 @@ const CLIP_OVERLAP_PX: f32 = 1.0;
 /// The host view: flipped, so frames come straight from Rune's top-left points, never hit by
 /// pointer events, and hidden from AppKit accessibility so backdrop effect views neither appear
 /// in VoiceOver nor capture accessibility hit tests.
-pub(super) fn host_class() -> Option<&'static AnyClass> {
+pub(crate) fn host_class() -> Option<&'static AnyClass> {
     const NAME: &std::ffi::CStr = c"RuneMaterialHost";
     if let Some(class) = AnyClass::get(NAME) { return Some(class); }
     let mut builder = ClassBuilder::new(NAME, AnyClass::get(c"NSView")?)?;
