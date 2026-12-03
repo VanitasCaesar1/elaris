@@ -18,6 +18,7 @@ use elaris_core::address::SearchEngine;
 
 pub(crate) fn view(
     state: &AppState,
+    cx: &mut Cx<AppState>,
     theme: &Theme,
     height: f32,
     reduced_motion: bool,
@@ -59,7 +60,10 @@ pub(crate) fn view(
     let results_limit = available - theme::OMNIBOX_INPUT_HEIGHT - 2.0 * theme::OMNIBOX_PADDING;
     let results = results(state, &suggestions, theme, results_limit);
 
-    let panel = surface(state, theme, "omnibox-panel", reduced_motion)
+    let native_glass = cfg!(elaris_ui = "macos")
+        && theme::glass(&state.settings)
+        && !cx.system_reduced_transparency();
+    let mut panel = surface_with_glass(state, theme, "omnibox-panel", reduced_motion, native_glass)
         .preserve_focus_on_press(true)
         .modal_tx(true, |state: &mut AppState, tx| {
             state.omnibox.close();
@@ -75,7 +79,19 @@ pub(crate) fn view(
         .child(results)
         .children(status);
 
-    Some(scrim("omnibox-scrim", theme, panel))
+    #[cfg(target_os = "macos")]
+    if native_glass {
+        panel = cx.native_glass(
+            "omnibox-panel",
+            (state.chrome_radius() + theme::OMNIBOX_PADDING).round() as u32,
+            panel,
+        );
+    }
+    Some(if native_glass {
+        anchored_native_glass_scrim("omnibox-scrim", theme, panel)
+    } else {
+        scrim("omnibox-scrim", theme, panel)
+    })
 }
 
 /// The floating glass panel the omnibox draws, shared by other window-wide panels such as
@@ -137,6 +153,18 @@ pub(in crate::ui) fn centered_native_glass_scrim(key: &str, theme: &Theme, panel
         theme,
         panel,
         true,
+        crate::ui::theme::NATIVE_GLASS_SCRIM_FACTOR,
+    )
+}
+
+/// The Omnibox keeps its established top anchor while using the same subtle dismissal cue as
+/// centered native-glass panels.
+pub(in crate::ui) fn anchored_native_glass_scrim(key: &str, theme: &Theme, panel: El) -> El {
+    scrim_with_vertical_alignment(
+        key,
+        theme,
+        panel,
+        false,
         crate::ui::theme::NATIVE_GLASS_SCRIM_FACTOR,
     )
 }
@@ -705,32 +733,6 @@ fn glass(state: &AppState) -> bool {
             .filter_map(|id| state.browser.tab(id))
             .any(|tab| !tab.is_internal())
     }
-}
-
-/// The omnibox's layer for the window. With Liquid Glass, an overlay over the window draws it and
-/// its `menus` so the glass blurs the window beneath, and the window keeps them laid out but
-/// unpainted, so they still take typing, focus and the clicks that pass through the overlay.
-pub(crate) fn mirrored(state: &AppState, layer: El, menus: &mut [El]) -> El {
-    #[cfg(elaris_ui = "macos")]
-    if theme::glass(&state.settings) {
-        let copy = std::iter::once(layer.clone()).chain(menus.iter().cloned());
-        crate::platform::macos::glass_mirror::draw(
-            state.window_id,
-            elaris_ui_kit::root(el(), copy).display_only().inert(),
-        );
-        for menu in menus.iter_mut() {
-            *menu = std::mem::replace(menu, el()).unpainted(true);
-        }
-        return layer
-            .unpainted(true)
-            .on_screen_layout(|state: &mut AppState, frame| {
-                if state.glass_mirror_frame != Some(frame) {
-                    state.glass_mirror_frame = Some(frame);
-                }
-            });
-    }
-    let _ = (state, menus);
-    layer
 }
 
 #[cfg(test)]

@@ -166,8 +166,6 @@ impl AppState {
             downloads_shelf: Default::default(),
             site_permissions_open: false,
             site_controls_anchor: None,
-            #[cfg(elaris_ui = "macos")]
-            glass_mirror_frame: None,
             customize: None,
             customize_color_input: TextEdit::default(),
             site_controls_page: crate::site_controls::SiteControlsPage::Main,

@@ -10,7 +10,7 @@ pub(crate) trait Frosted {
     fn frosted(self, on: bool, tint: Color, sigma: f32) -> Self;
 
     /// With `on`, backs the element with Liquid Glass on macOS, drawn in the glass overlay over
-    /// the window (`glass_mirror`), so it blurs everything beneath. Elsewhere it frosts: blurs
+    /// the window itself, so it blurs everything beneath. Elsewhere it frosts: blurs
     /// what Rune draws behind it by `sigma` under `tint`. Otherwise the element keeps its own
     /// fill, which also shows wherever the glass can't be drawn.
     fn liquid_glass(self, on: bool, tint: Color, sigma: f32) -> Self;

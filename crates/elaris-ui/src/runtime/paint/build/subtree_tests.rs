@@ -327,7 +327,8 @@ fn native_glass_capture_uses_native_material_and_parent_pass_keeps_fallback_deco
                 .fill(Color::WHITE)
                 .system_material(crate::SystemMaterial::Glass)
                 .border(1.0, Color::BLACK)
-                .shadow(0.0, 8.0, Color::BLACK),
+                .shadow(0.0, 8.0, Color::BLACK)
+                .child(el().size(20.0, 10.0).fill(Color::WHITE)),
         );
         el().w_full().h_full().child(panel)
     }
@@ -343,7 +344,8 @@ fn native_glass_capture_uses_native_material_and_parent_pass_keeps_fallback_deco
         .core_mut()
         .prepare_subtree_capture("panel")
         .expect("glass content capture");
-    assert!(capture.instances.is_empty(), "fill, border, and shadow are not painted over native glass");
+    assert_eq!(capture.instances.len(), 1, "the intentional child highlight remains painted");
+    assert_eq!(capture.instances[0].rect[2..], [20.0, 10.0], "child geometry is preserved");
 
     rt.core_mut().repaint_hosted_glass(vec![node]);
     assert!(rt.core().instances.is_empty(), "a ready host owns the panel pixels");
