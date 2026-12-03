@@ -158,6 +158,7 @@ impl El {
     /// [`Tx::live_only`] (see [`El::on_drawn_layout_tx`]).
     #[track_caller]
     pub fn on_drawn_layout<S: 'static>(mut self, f: impl Fn(&mut S, [f32; 4]) + 'static) -> Self {
+        self.handlers.drawn_motion_settle = None;
         self.handlers.on_drawn_layout = Some(Rc::new(move |s, r, _| f(downcast::<S>(s), r)));
         #[cfg(debug_assertions)]
         { self.handlers.sites.drawn_layout = Some(std::panic::Location::caller()); }
@@ -181,6 +182,7 @@ impl El {
     /// ```
     #[track_caller]
     pub fn on_drawn_layout_tx<S: 'static>(mut self, f: impl Fn(&mut S, [f32; 4], &mut Tx) + 'static) -> Self {
+        self.handlers.drawn_motion_settle = None;
         self.handlers.on_drawn_layout = Some(Rc::new(move |s, r, tx| f(downcast::<S>(s), r, tx)));
         #[cfg(debug_assertions)]
         { self.handlers.sites.drawn_layout = Some(std::panic::Location::caller()); }

@@ -296,7 +296,9 @@ fn observe_landing(row: El, visual: DragVisual, observe: bool) -> El {
     row.on_motion_settled_tx(
         u64::from(visual.settling),
         move |state: &mut AppState, _, tx| {
-            if !state.tab_drag.finish_settle(visual) {
+            if state.tab_drag.finish_settle(visual) {
+                tx.instant();
+            } else {
                 tx.live_only();
             }
         },

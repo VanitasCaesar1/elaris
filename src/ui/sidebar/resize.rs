@@ -33,12 +33,17 @@ impl ResizeMotion {
             return target;
         }
         let mut spring = Animated::new(width);
-        spring.release(
-            self.samples.velocity_at(input_at),
-            target,
-            theme::SIDEBAR_SETTLE,
-            now,
-        );
+        // The undamped energy bound keeps the release inside the rubber-band reach, even
+        // if a very short input interval reports a large outward velocity.
+        let reach = theme::RUBBER_BAND_REACH;
+        let offset = width - target;
+        let velocity_limit =
+            theme::SIDEBAR_SETTLE.omega() * (reach * reach - offset * offset).max(0.0).sqrt();
+        let velocity = self
+            .samples
+            .velocity_at(input_at)
+            .clamp(-velocity_limit, velocity_limit);
+        spring.release(velocity, target, theme::SIDEBAR_SETTLE, now);
         self.spring = Some(spring);
         width
     }
