@@ -899,6 +899,25 @@ fn redraw_requests_during_a_frame_are_carried_to_the_next_attempt() {
 
 #[cfg(feature = "frame-profile")]
 #[test]
+fn unchanged_frame_consumes_only_its_in_flight_requests() {
+    use crate::frame::invalidation::RedrawReason;
+
+    let mut invalidations = RedrawInvalidations::default();
+    let requested_at = crate::time::now();
+    invalidations.request(RedrawReason::PointerInput, requested_at);
+    let unchanged = invalidations.begin(RedrawReason::PlatformRequest);
+    invalidations.request(RedrawReason::KeyboardInput, requested_at);
+    invalidations.finish();
+
+    let next = invalidations.begin(RedrawReason::PlatformRequest);
+    assert_eq!(unchanged.summary.requests_for(RedrawReason::PointerInput), 1);
+    assert_eq!(next.summary.total_requests, 1);
+    assert_eq!(next.summary.requests_for(RedrawReason::KeyboardInput), 1);
+    assert_eq!(next.summary.requests_for(RedrawReason::PointerInput), 0);
+}
+
+#[cfg(feature = "frame-profile")]
+#[test]
 fn failed_frame_restores_its_requests_and_platform_frames_are_explicit() {
     use crate::frame::invalidation::RedrawReason;
 
