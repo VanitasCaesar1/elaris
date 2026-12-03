@@ -260,6 +260,12 @@ pub(crate) fn context_menu(
                 app::open_task_manager(state, tx);
             }),
         )
+        .item(MenuItem::new("Performance Inspector").on_select_tx(
+            |state: &mut AppState, tx: &mut Tx| {
+                state.dismiss_context_menu();
+                app::open_performance_inspector(state, tx);
+            },
+        ))
         .item(
             MenuItem::new("Settings")
                 .animated(&animated_icon::SETTINGS)

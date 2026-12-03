@@ -178,6 +178,7 @@ pub(super) fn action_from_id(id: isize) -> Option<Action> {
         124 => Action::Shortcut(Shortcut::SearchBookmarks),
         125 => Action::Shortcut(Shortcut::ViewSource),
         126 => Action::Shortcut(Shortcut::OpenDownloads),
+        127 => Action::Shortcut(Shortcut::OpenPerformanceInspector),
         _ => return None,
     })
 }
@@ -211,6 +212,7 @@ fn shortcut_id(shortcut: Shortcut) -> isize {
         Shortcut::SearchBookmarks => 24,
         Shortcut::ViewSource => 25,
         Shortcut::OpenDownloads => 26,
+        Shortcut::OpenPerformanceInspector => 27,
         _ => -1,
     }
 }
