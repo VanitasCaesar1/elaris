@@ -59,3 +59,12 @@ fn native_view_geometry_tracks_responsive_layout_commits() {
     assert_eq!(resized[2..], [120.0, 30.0]);
     assert_ne!(initial, resized, "committed position follows the resized Elaris layout");
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn native_view_fallback_does_not_duplicate_the_appkit_accessibility_element() {
+    let mut rt = Runtime::new(State { mounted: true, presses: 0 }, view, (240.0, 120.0), crate::Env::default());
+    rt.frame(0.0);
+
+    assert!(rt.accessibility_tree().nodes.iter().all(|(_, node)| node.author_id() != Some("native")));
+}
