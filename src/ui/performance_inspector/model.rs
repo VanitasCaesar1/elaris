@@ -132,10 +132,12 @@ fn metric_ms(frame: &FrameRecord, metric: GraphMetric) -> Option<f64> {
 }
 
 pub(super) fn active_render_rate_fps(state: &State) -> Option<f64> {
-    active_rate_fps(state.frames().iter().filter_map(|frame| {
+    active_rate_fps(state.frames().windows(2).filter_map(|pair| {
+        let previous = &pair[0];
+        let current = &pair[1];
         Some((
-            frame.timings.frame_interval?,
-            frame.animations.active_tracks > 0,
+            current.timings.frame_interval?,
+            previous.animations.active_tracks > 0 && current.animations.active_tracks > 0,
         ))
     }))
 }
@@ -278,5 +280,12 @@ mod tests {
         let slow_active = active_rate_fps([(std::time::Duration::from_millis(50), true)])
             .expect("slow active frames contribute to observed render rate");
         assert!((slow_active - 20.0).abs() < 0.01);
+
+        let transition = active_rate_fps([
+            (std::time::Duration::from_secs(1), false),
+            (std::time::Duration::from_millis(50), true),
+        ])
+        .expect("continuous slow animation frames establish an observed rate");
+        assert!((transition - 20.0).abs() < 0.01);
     }
 }
