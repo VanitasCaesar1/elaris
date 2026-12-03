@@ -326,7 +326,9 @@ fn native_glass_group_tracks_descendants_and_reuses_surviving_surface_identity()
     }
 
     fn view(state: &State, cx: &mut Cx<State>) -> El {
-        let first = cx.native_glass("group-first", 12, el().size(24.0, 24.0));
+        let surface_action = cx.native_view("surface-action", crate::NativeButton::new("Inside glass"))
+            .on_press(|state: &mut State| state.activations += 1);
+        let first = cx.native_glass("group-first", 12, el().size(140.0, 32.0).child(surface_action));
         let second = state.show_second.then(|| cx.native_glass("group-second", 12, el().absolute(40.0, 0.0).size(24.0, 24.0)));
         let control = cx.native_view("group-action", crate::NativeButton::new("Action"))
             .on_press(|state: &mut State| state.activations += 1);
@@ -340,10 +342,13 @@ fn native_glass_group_tracks_descendants_and_reuses_surviving_surface_identity()
     let first = rt.core().native_glass_node("group-first").expect("first glass node");
     let second = rt.core().native_glass_node("group-second").expect("second glass node");
     let control = rt.core().native_view_node("group-action").expect("group control");
+    let surface_action = rt.core().native_view_node("surface-action").expect("surface control");
     assert_eq!(rt.core().native_glass_groups(), &[("shared".to_owned(), 32.0)]);
     assert_eq!(rt.core().native_glass_group_for_node(first), Some(("shared", 32.0)));
     assert_eq!(rt.core().native_glass_group_for_node(second), Some(("shared", 32.0)));
     assert_eq!(rt.core().native_glass_group_for_node(control), Some(("shared", 32.0)));
+    assert_eq!(rt.core().native_glass_ancestor_for_node(surface_action), Some("group-first"));
+    assert_eq!(rt.core().native_glass_ancestor_for_node(control), None);
     assert!(rt.core_mut().queue_native_press("group-action"));
     rt.frame(0.01);
     assert_eq!(rt.state.activations, 1, "grouped native controls dispatch through shared Rust state");
@@ -357,6 +362,7 @@ fn native_glass_group_tracks_descendants_and_reuses_surviving_surface_identity()
     assert!(rt.core().native_glass_node("group-second").is_none());
     assert_eq!(rt.core().native_glass_groups(), &[("shared".to_owned(), 56.0)]);
     assert_eq!(rt.core().native_glass_group_for_node(first), Some(("shared", 56.0)));
+    assert_eq!(rt.core().native_glass_ancestor_for_node(surface_action), Some("group-first"));
 }
 
 #[cfg(target_os = "macos")]

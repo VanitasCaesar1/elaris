@@ -117,6 +117,20 @@ impl RuntimeCore {
     }
 
     #[cfg(target_os = "macos")]
+    pub(crate) fn native_glass_ancestor_for_node(&self, id: NodeId) -> Option<&'static str> {
+        let mut index = self.tree.nodes.iter().position(|node| node.id == id)?;
+        loop {
+            if self.tree.nodes[index].vis.cold.native_glass_root {
+                let root_key = self.tree.nodes[index].key.as_deref()?;
+                return self.commit.defaults.native_glass.iter().find_map(|(key, _)| {
+                    (*key == root_key).then_some(*key)
+                });
+            }
+            index = self.tree.nodes[index].parent?;
+        }
+    }
+
+    #[cfg(target_os = "macos")]
     pub(crate) fn native_glass_group_for_node(&self, id: NodeId) -> Option<(&str, f32)> {
         let mut index = self.tree.nodes.iter().position(|node| node.id == id)?;
         loop {

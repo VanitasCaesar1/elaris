@@ -52,22 +52,22 @@ mod demo {
             if let NativeValue::Number(value) = value { s.distance = value; }
         });
 
-        let nav_back = cx.native_view("nav-back", NativeButton::symbol("chevron.left").style(NativeStyle::Glass)
+        let nav_back = cx.native_view("nav-back", NativeButton::symbol("chevron.left").style(NativeStyle::Glass).width(36.0).height(36.0)
             .fallback(text("Back").padding(10.0)).accessibility_label("Back"))
             .on_press(|s: &mut State| s.clicks += 1);
-        let nav_forward = cx.native_view("nav-forward", NativeButton::symbol("chevron.right").style(NativeStyle::Glass)
+        let nav_forward = cx.native_view("nav-forward", NativeButton::symbol("chevron.right").style(NativeStyle::Glass).width(36.0).height(36.0)
             .fallback(text("Forward").padding(10.0)).accessibility_label("Forward"))
             .on_press(|s: &mut State| s.clicks += 1);
-        let nav_reload = cx.native_view("nav-reload", NativeButton::symbol("arrow.clockwise").style(NativeStyle::Glass)
+        let nav_reload = cx.native_view("nav-reload", NativeButton::symbol("arrow.clockwise").style(NativeStyle::Glass).width(36.0).height(36.0)
             .fallback(text("Reload").padding(10.0)).accessibility_label("Reload"))
             .on_press(|s: &mut State| s.clicks += 1);
         let nav_row = row().gap(4.0).children([nav_back, nav_forward, nav_reload]);
         let navigation = cx.native_glass_group("navigation-group",
             GlassGroup::new().spacing(8.0).children([nav_row]));
         let independent_navigation = row().gap(8.0).children([
-            cx.native_view("independent-back", NativeButton::symbol("chevron.left").style(NativeStyle::Glass)
+            cx.native_view("independent-back", NativeButton::symbol("chevron.left").style(NativeStyle::Glass).width(36.0).height(36.0)
                 .accessibility_label("Independent back")),
-            cx.native_view("independent-forward", NativeButton::symbol("chevron.right").style(NativeStyle::Glass)
+            cx.native_view("independent-forward", NativeButton::symbol("chevron.right").style(NativeStyle::Glass).width(36.0).height(36.0)
                 .accessibility_label("Independent forward")),
         ]);
 
@@ -80,7 +80,7 @@ mod demo {
             .child(text("Quick actions").font(TextStyle::new(15.0, 600.0)).color(ink))
             .child(expand_main).children(expand_extra));
         let expansion = cx.native_glass_group("expansion-group", GlassGroup::new().spacing(20.0)
-            .children([compact.absolute(0.0, 0.0)]));
+            .children([compact]));
 
         let dynamic_members = (0..(2 + usize::from(state.extra))).map(|index| {
                     cx.native_glass(
@@ -98,7 +98,7 @@ mod demo {
             .on_press(|s: &mut State| s.clicks += 1);
         let mixed_surface = cx.native_glass("mixed-panel", 22, col().gap(8.0).padding(16.0)
             .child(text("Elaris text and AppKit control").font(TextStyle::new(16.0, 600.0)).color(ink))
-            .child(text("The colourful GPU backdrop remains visible through the native material.").color(ink))
+            .child(text("The colourful GPU backdrop remains visible through the native material.").w_full().wrap().color(ink))
             .child(mixed_button));
         let mixed = cx.native_glass_group("mixed-group", GlassGroup::new().spacing(12.0)
             .children([mixed_surface.w(360.0)]));
