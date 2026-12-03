@@ -30,7 +30,13 @@ pub(crate) fn view(
     let top_padding = if fullscreen { 0.0 } else { top_padding };
     let horizontal = state.horizontal_tabs();
     let right = state.sidebar_on_right();
-    let inset = if fullscreen { 0.0 } else { state.page_inset() };
+    let inset = if fullscreen {
+        0.0
+    } else if horizontal {
+        theme::HORIZONTAL_VIEWPORT_INSET
+    } else {
+        state.page_inset()
+    };
     let radius = if fullscreen { 0.0 } else { state.page_radius() };
     let viewport = elaris_ui::row()
         .key("viewport-container")
