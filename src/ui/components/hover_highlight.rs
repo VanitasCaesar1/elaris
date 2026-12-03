@@ -149,6 +149,7 @@ pub(crate) fn selection(
     radius: f32,
     theme: &Theme,
     reduced: bool,
+    source: MotionSource,
 ) -> El {
     el().key(key)
         .pin(Some(0.0), Some(0.0), Some(0.0), None)
@@ -163,5 +164,5 @@ pub(crate) fn selection(
         .fill(theme.overlay_selected)
         .inert()
         .a11y_hidden()
-        .diagnostic_animation_source(MotionSource::Tabs)
+        .diagnostic_animation_source(source)
 }

@@ -2,7 +2,8 @@
 
 use elaris_ui::tok::{radius, space, type_};
 use elaris_ui::{
-    El, Key, KeyEvent, PhysicalInput, ScrollSpec, Spring, Transition, Tx, col, el, icon, row, text,
+    El, Key, KeyEvent, MotionSource, PhysicalInput, ScrollSpec, Spring, Transition, Tx, col, el,
+    icon, row, text,
 };
 
 use crate::app::AppState;
@@ -181,6 +182,7 @@ pub(crate) fn view(state: &AppState, theme: &Theme, height: f32, _reduced: bool)
             radius::MD,
             theme,
             true,
+            MotionSource::Tabs,
         ),
     );
     for &id in &switcher.candidates {

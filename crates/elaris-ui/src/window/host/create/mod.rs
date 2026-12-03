@@ -458,6 +458,8 @@ impl Host {
             loop_frame: LoopFrame::default(),
             damage: Default::default(),
             presented: None,
+            #[cfg(feature = "frame-profile")]
+            external_surface_history: Default::default(),
             #[cfg(target_os = "windows")]
             covered_draw: CoveredDraw::Current,
             redraw: std::cell::Cell::new(Redraw::Idle),

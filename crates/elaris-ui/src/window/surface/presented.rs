@@ -28,13 +28,6 @@ pub(crate) struct Presented {
 }
 
 impl Presented {
-    /// Number of native surfaces whose picture advanced since this window's last presented frame.
-    #[cfg(feature = "frame-profile")]
-    pub(crate) fn changed_external_surfaces(&self, current: &[crate::native_surface::SurfaceDraw]) -> u32 {
-        if self.composed { return 0; }
-        changed_external_surface_count(&self.surfaces, current)
-    }
-
     /// After a frame: whether the window goes idle, and the frame it rests on until anything
     /// asks for another. `moving`: motion, a compositor or a window frame in flight; `next_tick`:
     /// the running display link's next tick; `rests`: the window may rest on this frame (shown,
@@ -122,6 +115,32 @@ impl Presented {
             && atlas.dirty.is_none() && atlas.pages.iter().all(|p| p.dirty.is_none()) && !atlas.has_pending_fills()
             && rt.images.pages.iter().all(|p| p.dirty.is_none())
             && bytemuck::cast_slice::<_, u8>(&self.instances) == bytemuck::cast_slice::<_, u8>(&rt.instances)
+    }
+}
+
+/// Last presented native-surface stamps retained independently from the idle-frame cache.
+#[cfg(any(feature = "frame-profile", test))]
+#[derive(Default)]
+pub(crate) struct ExternalSurfaceHistory {
+    surfaces: Vec<crate::native_surface::SurfaceStamp>,
+    composed: bool,
+}
+
+#[cfg(any(feature = "frame-profile", test))]
+impl ExternalSurfaceHistory {
+    /// Number of native surfaces whose picture advanced since the previous presented frame.
+    pub(crate) fn changed(&self, current: &[crate::native_surface::SurfaceDraw]) -> u32 {
+        if self.composed { return 0; }
+        changed_external_surface_count(&self.surfaces, current)
+    }
+
+    /// Updates the baseline after a presented frame, retaining vector capacity between frames.
+    pub(crate) fn record(&mut self, current: &[crate::native_surface::SurfaceDraw], composed: bool) {
+        self.surfaces.clear();
+        if !composed {
+            self.surfaces.extend(current.iter().map(crate::native_surface::SurfaceDraw::stamp));
+        }
+        self.composed = composed;
     }
 }
 

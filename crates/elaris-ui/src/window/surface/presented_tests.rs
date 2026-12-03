@@ -45,6 +45,23 @@ fn external_surface_updates_match_identity_and_count_each_surface_once() {
     assert_eq!(changed_external_surface_count(&previous, &[second_draw, first_draw]), 1);
 }
 
+#[test]
+fn external_surface_history_keeps_the_last_presented_revision_across_motion_frames() {
+    let surface = NativeSurface::new();
+    surface.push_bytes(synthetic(4, 4, 1), 1).unwrap();
+    let mut history = ExternalSurfaceHistory::default();
+    history.record(&[surface_draw(surface.clone())], false);
+
+    surface.push_bytes(synthetic(4, 4, 2), 2).unwrap();
+    let second = surface_draw(surface.clone());
+    assert_eq!(history.changed(&[second.clone()]), 1);
+    history.record(&[second], false);
+
+    surface.push_bytes(synthetic(4, 4, 3), 3).unwrap();
+    let third = surface_draw(surface);
+    assert_eq!(history.changed(&[third]), 1);
+}
+
 struct SurfaceState {
     primary: NativeSurface,
     secondary: NativeSurface,

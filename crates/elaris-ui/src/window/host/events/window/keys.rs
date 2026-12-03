@@ -105,6 +105,9 @@ impl Host {
             if !self.dispatch_immediate_keyboard(event_loop) {
                 self.reset_frame_hold();
                 if let Some(l) = &self.win { l.request_redraw_for(crate::frame::invalidation::RedrawReason::KeyboardInput); }
+            } else {
+                #[cfg(feature = "frame-profile")]
+                if let Some(l) = &self.win { l.record_redraw_reason(crate::frame::invalidation::RedrawReason::KeyboardInput); }
             }
             return;
         }
@@ -137,11 +140,14 @@ impl Host {
                 logical.as_ref().filter(|ev| ev.is_window_menu_chord() && chrome::has_window_menu(&l.window))
                     .map(|_| crate::runtime::Unhandled::WindowMenu)
             });
-        if app.keyboard(&event, self.mods, unhandled, suppress)
-            && !self.dispatch_immediate_keyboard(event_loop)
-        {
-            self.reset_frame_hold();
-            if let Some(l) = &self.win { l.request_redraw_for(crate::frame::invalidation::RedrawReason::KeyboardInput); }
+        if app.keyboard(&event, self.mods, unhandled, suppress) {
+            if self.dispatch_immediate_keyboard(event_loop) {
+                #[cfg(feature = "frame-profile")]
+                if let Some(l) = &self.win { l.record_redraw_reason(crate::frame::invalidation::RedrawReason::KeyboardInput); }
+            } else {
+                self.reset_frame_hold();
+                if let Some(l) = &self.win { l.request_redraw_for(crate::frame::invalidation::RedrawReason::KeyboardInput); }
+            }
         }
     }
 
@@ -150,7 +156,10 @@ impl Host {
         let app = &mut *self.app;
         let is_commit = matches!(ime, winit::event::Ime::Commit(_));
         host_events::ime(app.rt_mut(), &l.window, &mut self.ime, ime);
-        if !(is_commit && self.dispatch_immediate_keyboard(event_loop)) {
+        if is_commit && self.dispatch_immediate_keyboard(event_loop) {
+            #[cfg(feature = "frame-profile")]
+            if let Some(l) = &self.win { l.record_redraw_reason(crate::frame::invalidation::RedrawReason::KeyboardInput); }
+        } else {
             self.reset_frame_hold();
             if let Some(l) = &self.win { l.request_redraw_for(crate::frame::invalidation::RedrawReason::KeyboardInput); }
         }

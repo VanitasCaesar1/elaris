@@ -857,12 +857,18 @@ fn invalidation_statistics_for(frames: &[FrameRecord]) -> InvalidationStatistics
         let elapsed = last.started.0.saturating_sub(first.started.0);
         (elapsed > 0).then(|| elapsed as f64 / 1_000_000_000.0)
     });
-    let active_frames: Vec<_> = frames.iter().filter(|frame| frame.animations.active_tracks > 0).collect();
-    let active_ns = active_frames.windows(2).fold(0_u64, |elapsed, pair| {
-        elapsed.saturating_add(pair[1].started.0.saturating_sub(pair[0].started.0))
+    let (active_intervals, active_ns) = frames.windows(2).fold((0_u64, 0_u64), |(count, elapsed), pair| {
+        if pair[0].animations.active_tracks > 0 && pair[1].animations.active_tracks > 0 {
+            (
+                count.saturating_add(1),
+                elapsed.saturating_add(pair[1].started.0.saturating_sub(pair[0].started.0)),
+            )
+        } else {
+            (count, elapsed)
+        }
     });
-    let rendered_frames_per_second_during_animation = if active_frames.len() > 1 && active_ns > 0 {
-        Some((active_frames.len() - 1) as f64 / (active_ns as f64 / 1_000_000_000.0))
+    let rendered_frames_per_second_during_animation = if active_intervals > 0 && active_ns > 0 {
+        Some(active_intervals as f64 / (active_ns as f64 / 1_000_000_000.0))
     } else {
         None
     };

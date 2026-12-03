@@ -192,9 +192,7 @@ impl FrameProfile {
         target: Option<Instant>,
     ) {
         let changed_external_surfaces = if host.shared.performance.is_recording() {
-            host.win.as_ref().and_then(|window| window.presented.as_ref()).map_or(0, |previous| {
-                previous.changed_external_surfaces(&host.app.rt().surfaces)
-            })
+            host.win.as_ref().map_or(0, |window| window.external_surface_history.changed(&host.app.rt().surfaces))
         } else {
             0
         };

@@ -262,11 +262,31 @@ fn window_snapshot_aggregates_invalidation_rates_and_active_track_frames() {
     assert_eq!(pointer.requests, 3);
     assert_eq!(pointer.frames, 3);
     assert_eq!(pointer.requests_per_second, Some(1.5));
-    assert_eq!(window.invalidation_statistics.rendered_frames_per_second_during_animation, Some(0.5));
+    assert_eq!(window.invalidation_statistics.rendered_frames_per_second_during_animation, None);
     let mut frames = window.frames.clone();
     for frame in &mut frames { frame.timings.total_cpu = Some(Duration::from_millis(2)); }
     assert_eq!(statistics_for(Metric::TotalCpuAnimating, &frames).sample_count, 2);
     assert_eq!(statistics_for(Metric::TotalCpuIdle, &frames).sample_count, 1);
+}
+
+#[test]
+fn animation_fps_excludes_idle_gaps_between_bursts() {
+    let recorder = recorder();
+    recorder.enable();
+    for (id, started, active) in [
+        (0, 0_u64, true),
+        (1, 100_000_000, true),
+        (2, 60_000_000_000, false),
+        (3, 60_100_000_000, true),
+        (4, 60_200_000_000, true),
+    ] {
+        let mut sample = frame(started);
+        sample.animations.active_tracks = u32::from(active);
+        recorder.record_frame("main", FrameId(id), &sample, None, None, None);
+    }
+
+    let snapshot = recorder.snapshot();
+    assert_eq!(snapshot.windows[0].invalidation_statistics.rendered_frames_per_second_during_animation, Some(10.0));
 }
 
 #[test]
