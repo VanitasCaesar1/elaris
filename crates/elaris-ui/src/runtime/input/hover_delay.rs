@@ -25,6 +25,9 @@ pub(in crate::runtime) enum Event {
     Settle { inside: bool, may_enter: bool, delay: [f32; 2], now: f64 },
     /// A frame at `now`: a wait due by then reports.
     Due { now: f64 },
+    /// Pointer movement while an opted-in element contains it or an opted-in safe corridor
+    /// still contains it: restart its enter or leave wait.
+    Restart { delay: f32, now: f64 },
     /// A press: a wait to report an enter stops; the pointer's next move starts it again.
     Pressed,
     /// It left the tree, or the window lost focus: a shown hover hears its leave now and a
@@ -72,6 +75,23 @@ pub(in crate::runtime) fn step(state: &mut Option<Delayed>, event: Event) -> Eff
             }
             _ => Effects::none(),
         },
+        Event::Restart { delay, now } => match *state {
+            Some(EnterDue { .. }) if delay > 0.0 => {
+                let due = now + f64::from(delay);
+                *state = Some(EnterDue { due });
+                Effects::one(Effect::WakeAt(due))
+            }
+            Some(LeaveDue { .. }) if delay > 0.0 => {
+                let due = now + f64::from(delay);
+                *state = Some(LeaveDue { due });
+                Effects::one(Effect::WakeAt(due))
+            }
+            Some(LeaveDue { .. }) => {
+                *state = None;
+                Effects::one(Effect::Report(false))
+            }
+            _ => Effects::none(),
+        },
         Event::Pressed => {
             if matches!(state, Some(EnterDue { .. })) { *state = None; }
             Effects::none()
@@ -97,6 +117,10 @@ impl HoverDelays {
     /// Some wait is running.
     pub(in crate::runtime) fn waiting(&self) -> bool {
         self.0.iter().any(|(_, d)| matches!(d, Delayed::EnterDue { .. } | Delayed::LeaveDue { .. }))
+    }
+
+    pub(in crate::runtime) fn leaving(&self, path: &str) -> bool {
+        self.0.iter().any(|(p, d)| p == path && matches!(d, Delayed::LeaveDue { .. }))
     }
 
     pub(in crate::runtime) fn clear(&mut self) { self.0.clear(); }
@@ -166,10 +190,50 @@ impl capture::PointerState {
 }
 
 impl RuntimeCore {
+    /// Restarts pending waits for opted-in elements, so their callbacks hear only a resting
+    /// pointer. Safe corridors also restart a pending leave while the pointer moves inside them.
+    pub(super) fn restart_hover_delays_on_move(&mut self) {
+        let paths: Vec<String> = self.pointer.hover_delays.paths().map(str::to_owned).collect();
+        let now = self.now_clock();
+        for path in paths {
+            let Some(node) = self.node(&path) else { continue };
+            if !node.handlers.hover_delay_restarts_on_move {
+                continue;
+            }
+            let inside = self.pointer.hover_within.contains(&path);
+            let delayed_leave = !inside
+                && node.handlers.hover_safe_corridor.is_some()
+                && self.pointer.hover_delays.leaving(&path);
+            if !inside && !delayed_leave {
+                continue;
+            }
+            let delay = if inside {
+                node.handlers.hover_delay[0]
+            } else if node.handlers.hover_safe_corridor.as_ref().is_some_and(|key| self.pointer_in_hover_corridor(key)) {
+                super::hover::SAFE_CORRIDOR_REST
+            } else {
+                0.0
+            };
+            if let Some(due) = self.pointer.step_hover_delay(
+                &path,
+                Event::Restart { delay, now },
+                &mut self.frame.queue,
+            ) {
+                self.schedule_wakes_from(due, [std::time::Duration::ZERO]);
+            }
+        }
+    }
+
     /// Starts or drops the waits of `hover_delays` elements whose inside changed.
     pub(in crate::runtime) fn settle_hover_delays(&mut self) {
         let mut paths: Vec<String> = self.pointer.hover_delays.paths().map(str::to_owned).collect();
-        paths.extend(self.pointer.hover_within.iter().filter(|p| self.node(p).is_some_and(|n| n.handlers.hover_delay != [0.0; 2])).cloned());
+        paths.extend(
+            self.pointer
+                .hover_within
+                .iter()
+                .filter(|p| self.node(p).is_some_and(|n| n.handlers.hover_delay != [0.0; 2] || n.handlers.hover_safe_corridor.is_some()))
+                .cloned(),
+        );
         paths.sort();
         paths.dedup();
         let now = self.now_clock();
@@ -179,8 +243,15 @@ impl RuntimeCore {
         for path in paths {
             // Gone or on its way out: a shown hover hears its leave now, a pending enter just
             // stops waiting.
-            let event = match self.node(&path).map(|n| n.handlers.hover_delay) {
-                Some(delay) => Event::Settle { inside: self.pointer.hover_within.contains(&path), may_enter, delay, now },
+            let inside = self.pointer.hover_within.contains(&path);
+            let event = match self.node(&path) {
+                Some(node) => {
+                    let mut delay = node.handlers.hover_delay;
+                    if !inside && let Some(target) = &node.handlers.hover_safe_corridor {
+                        delay[1] = if self.pointer_in_hover_corridor(target) { super::hover::SAFE_CORRIDOR_REST } else { 0.0 };
+                    }
+                    Event::Settle { inside, may_enter, delay, now }
+                }
                 None => Event::Ended,
             };
             if let Some(due) = self.pointer.step_hover_delay(&path, event, &mut self.frame.queue) {

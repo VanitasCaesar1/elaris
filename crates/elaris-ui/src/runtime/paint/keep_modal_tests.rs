@@ -169,8 +169,7 @@ fn modal_open_keeps_unchanged_background_and_modal_subtrees_and_invalidates_hits
             assert!(rt_copy.core().paint.keep.on, "{tag} edit-{k}: paint keep must stay on while modal is open");
             assert!(
                 rt_copy.core().paint.keep.last_kept >= card_nodes + 3,
-                "{tag} edit-{k}: expected background cards ({card_nodes}) + modal header (3) copied, got {}",
-                rt_copy.core().paint.keep.last_kept,
+                "{tag} edit-{k}: expected background cards and modal header to be copied",
             );
             assert!(rt_copy.core().paint.keep.clean[idx_of(&rt_copy, "card-0")], "{tag} edit-{k}: background card-0 must be clean");
             assert!(rt_copy.core().paint.keep.clean[idx_of(&rt_copy, "header")], "{tag} edit-{k}: unchanged modal header must be clean");
