@@ -655,15 +655,20 @@ impl<S: 'static> Cx<S> {
 
 impl<S: 'static> Cx<S> {
     /// Reserves an ordinary layout element for a native control. On macOS, the window host mounts
-    /// an AppKit control in that element's committed rectangle. Other platforms render the
-    /// supplied Elaris fallback. Attach handlers to the returned element as usual.
-    pub fn native_view(&mut self, key: impl Into<String>, control: crate::NativeButton) -> El {
+    /// an AppKit or SwiftUI control in that element's committed rectangle. Other platforms render
+    /// the supplied Elaris fallback. Attach handlers to the returned element as usual.
+    pub fn native_view(&mut self, key: impl Into<String>, control: impl Into<crate::native_view::NativeControl>) -> El {
         let key = key.into();
-        let crate::NativeButton { title, fallback, width, height } = control;
-        let mut fallback = fallback.unwrap_or_else(|| crate::text(title.clone()).padding(12.0).py(6.0));
+        let prepared = control.into();
+        let (kind, label, symbol) = match prepared.control {
+            crate::native_view::Control::AppKit { title } => (crate::native_view::ControlKind::AppKit, title, None),
+            crate::native_view::Control::SwiftUi { label, symbol } => (crate::native_view::ControlKind::SwiftUi, label, symbol),
+        };
+        let mut fallback = prepared.fallback;
+        let (width, height) = (prepared.width, prepared.height);
         if let Some(width) = width { fallback = fallback.w(width); }
         if let Some(height) = height { fallback = fallback.h(height); }
-        self.core.defaults.native_views.push(crate::native_view::Declaration { key: key.clone(), title, width, height });
+        self.core.defaults.native_views.push(crate::native_view::Declaration { key: key.clone(), control: kind, label, symbol, width, height });
         fallback.key(key)
     }
 }
