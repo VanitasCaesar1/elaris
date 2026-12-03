@@ -272,7 +272,7 @@ mod tests {
     fn active_rate_tracks_variable_refresh_and_ignores_idle_gaps() {
         let hz = active_rate_fps([
             (std::time::Duration::from_secs_f64(1.0 / 120.0), true),
-            (std::time::Duration::from_secs(1), false),
+            (std::time::Duration::from_secs_f64(1.0), false),
         ])
         .expect("active frames establish an observed rate");
         assert!((hz - 120.0).abs() < 0.01);
@@ -288,11 +288,11 @@ mod tests {
             .expect("slow active frames contribute to observed render rate");
         assert!((slow_active - 20.0).abs() < 0.01);
 
-        let resumed = active_rate_fps([
+        let transition = active_rate_fps([
             (std::time::Duration::from_secs(1), false),
             (std::time::Duration::from_millis(50), true),
         ])
-        .expect("continuously active frames establish a rate after an idle gap");
-        assert!((resumed - 20.0).abs() < 0.01);
+        .expect("continuous slow animation frames establish an observed rate");
+        assert!((transition - 20.0).abs() < 0.01);
     }
 }
