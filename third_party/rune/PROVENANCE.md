@@ -25,7 +25,7 @@ The crates were imported with the fork's paths (`crates/rune`, `crates/rune-<x>`
 | `crates/procwatch` | unchanged |
 | `vendor/<crate>` and its `.patch` | unchanged; `rune-tiny-skia-path` keeps its package name |
 | `www/public/fonts/geist*.ttf` (test fixtures) | `crates/elaris-ui-text/tests/fonts/` |
-| WGSL files of `crates/rune-fx` and `crates/rune-light`, included by GPU shader tests | `crates/elaris-ui-fx/`, `crates/elaris-ui-light/` (shader sources only, not crates) |
+| WGSL files of `crates/rune-fx` and `crates/rune-light`, included by GPU shader tests | `crates/elaris-ui-gpu/tests/fixtures/rune-{fx,light}/` (shader sources only) |
 
 `scripts/` holds the vendor regeneration scripts, `rune-dev` and `web-build.sh`; `tools/rune-dev-guard` is the hot-reload guard. The fork's root `LICENSE`, `THIRD_PARTY_NOTICES.md`, `ARCHITECTURE.md` and `CHANGELOG.md` are in this directory.
 
