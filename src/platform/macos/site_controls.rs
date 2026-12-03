@@ -12,7 +12,7 @@ use std::cell::{Cell, RefCell};
 
 use elaris_ui::{
     App, ColorScheme, Cx, El, NativePopover, OverlayHandle, OverlayInput, OverlayOptions,
-    OverlaySpec, PopoverEdge, Tx,
+    OverlaySpec, Tx,
 };
 
 use crate::app::AppState;
@@ -218,9 +218,5 @@ impl Host {
 
 /// A popover below `anchor`, the site controls button.
 fn native(anchor: [f32; 4], scheme: ColorScheme) -> NativePopover {
-    NativePopover {
-        anchor,
-        edge: PopoverEdge::Bottom,
-        scheme,
-    }
+    NativePopover::new(anchor).scheme(scheme)
 }

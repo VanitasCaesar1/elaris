@@ -227,14 +227,11 @@ fn make_popover(delegate: &Delegate) -> Option<Retained<AnyObject>> {
 fn anchor_window(
     mtm: MainThreadMarker,
     source: &NSWindow,
-    [x, y, w, h]: [f32; 4],
+    anchor: [f32; 4],
 ) -> Option<(Retained<NSWindow>, NSRect)> {
     let primary = NSScreen::screens(mtm).firstObject()?.frame();
     let top = primary.origin.y + primary.size.height;
-    let rect = NSRect::new(
-        NSPoint::new(f64::from(x), top - f64::from(y + h)),
-        NSSize::new(f64::from(w), f64::from(h)),
-    );
+    let rect = anchor_rect(anchor, top);
     let centre = NSPoint::new(
         rect.origin.x + rect.size.width / 2.0,
         rect.origin.y + rect.size.height / 2.0,
@@ -255,6 +252,14 @@ fn anchor_window(
     Some((window, rect))
 }
 
+/// Converts Elaris's primary-display, top-left point coordinates into AppKit screen coordinates.
+fn anchor_rect([x, y, width, height]: [f32; 4], primary_top: f64) -> NSRect {
+    NSRect::new(
+        NSPoint::new(f64::from(x), primary_top - f64::from(y + height)),
+        NSSize::new(f64::from(width), f64::from(height)),
+    )
+}
+
 /// `NSRectEdge` in the anchor view's own coordinates.
 fn native_edge(edge: PopoverEdge, flipped: bool) -> usize {
     const MIN_X: usize = 0;
@@ -266,5 +271,31 @@ fn native_edge(edge: PopoverEdge, flipped: bool) -> usize {
         (PopoverEdge::Right, _) => MAX_X,
         (PopoverEdge::Top, false) | (PopoverEdge::Bottom, true) => MAX_Y,
         (PopoverEdge::Top, true) | (PopoverEdge::Bottom, false) => MIN_Y,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{anchor_rect, native_edge};
+    use crate::PopoverEdge;
+
+    #[test]
+    fn anchor_conversion_preserves_global_origin_and_flips_y() {
+        let rect = anchor_rect([120.0, 340.0, 24.0, 18.0], 900.0);
+
+        assert_eq!(rect.origin.x, 120.0);
+        assert_eq!(rect.origin.y, 542.0);
+        assert_eq!(rect.size.width, 24.0);
+        assert_eq!(rect.size.height, 18.0);
+    }
+
+    #[test]
+    fn popover_edge_tracks_flipped_anchor_views() {
+        assert_eq!(native_edge(PopoverEdge::Top, false), 3);
+        assert_eq!(native_edge(PopoverEdge::Top, true), 1);
+        assert_eq!(native_edge(PopoverEdge::Bottom, false), 1);
+        assert_eq!(native_edge(PopoverEdge::Bottom, true), 3);
+        assert_eq!(native_edge(PopoverEdge::Left, true), 0);
+        assert_eq!(native_edge(PopoverEdge::Right, false), 2);
     }
 }
