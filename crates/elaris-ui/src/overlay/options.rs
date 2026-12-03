@@ -223,6 +223,32 @@ pub struct NativePopover {
     pub scheme: crate::ColorScheme,
 }
 
+impl NativePopover {
+    /// Creates a popover anchored to a rectangle in Elaris's global point coordinates.
+    ///
+    /// The default placement opens below the anchor and follows the application appearance.
+    /// AppKit may flip the placement when the requested side lacks room.
+    pub const fn new(anchor: [f32; 4]) -> Self {
+        Self {
+            anchor,
+            edge: PopoverEdge::Bottom,
+            scheme: crate::ColorScheme::System,
+        }
+    }
+
+    /// Sets the side of the anchor where the popover opens.
+    pub const fn edge(mut self, edge: PopoverEdge) -> Self {
+        self.edge = edge;
+        self
+    }
+
+    /// Sets the popover's appearance; `System` follows the application.
+    pub const fn scheme(mut self, scheme: crate::ColorScheme) -> Self {
+        self.scheme = scheme;
+        self
+    }
+}
+
 /// The side of its anchor a [`NativePopover`] opens on. AppKit flips it when there's no room.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PopoverEdge {
@@ -951,6 +977,21 @@ pub(crate) fn scale_under(frame: [f64; 4], displays: &[([f64; 4], f64)]) -> Opti
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_popover_builder_uses_native_defaults() {
+        let popover = NativePopover::new([10.0, 20.0, 30.0, 40.0])
+            .edge(PopoverEdge::Right)
+            .scheme(crate::ColorScheme::Dark);
+
+        assert_eq!(popover.anchor, [10.0, 20.0, 30.0, 40.0]);
+        assert_eq!(popover.edge, PopoverEdge::Right);
+        assert_eq!(popover.scheme, crate::ColorScheme::Dark);
+
+        let defaults = NativePopover::new([0.0; 4]);
+        assert_eq!(defaults.edge, PopoverEdge::Bottom);
+        assert_eq!(defaults.scheme, crate::ColorScheme::System);
+    }
 
     #[test]
     fn a_frame_takes_the_scale_of_the_display_holding_most_of_it() {

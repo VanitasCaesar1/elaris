@@ -13,6 +13,8 @@ pub(crate) const MAX_CAPTURE_BYTES: u64 = 256 * 1024 * 1024;
 pub(crate) struct SubtreeCapture {
     pub(crate) instances: Vec<Instance>,
     pub(crate) size: (u32, u32),
+    #[cfg(target_os = "macos")]
+    pub(crate) origin_px: [f32; 2],
     pub(crate) srgb_blend: bool,
     pub(crate) fade_stops: [f32; 2],
     pub(crate) font_smoothing: crate::text::FontSmoothing,
@@ -99,6 +101,33 @@ fn isolated_root_inh(core: &RuntimeCore, root_idx: usize) -> (Inh, InhCold) {
 }
 
 impl RuntimeCore {
+    #[cfg(target_os = "macos")]
+    pub(crate) fn native_glass(&self) -> &[(&'static str, u32)] {
+        &self.commit.defaults.native_glass
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn native_glass_node(&self, key: &str) -> Option<NodeId> {
+        self.live_named(None, key).map(|index| self.tree.nodes[index].id)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn set_hosted_glass(&mut self, ready: Vec<NodeId>) -> bool {
+        if self.paint.hosted_glass == ready {
+            return false;
+        }
+        self.paint.hosted_glass = ready;
+        self.paint.keep.off_once = true;
+        true
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn repaint_hosted_glass(&mut self, ready: Vec<NodeId>) {
+        if self.set_hosted_glass(ready) {
+            self.build();
+        }
+    }
+
     /// Extracts an isolated, origin-translated `SubtreeCapture` for the live mounted element
     /// matching `key` without disturbing the live frame's instances, hit regions, caches, or
     /// paint-reuse state.
@@ -186,6 +215,8 @@ impl RuntimeCore {
         Ok(SubtreeCapture {
             instances,
             size,
+            #[cfg(target_os = "macos")]
+            origin_px,
             srgb_blend: self.paint.srgb_blend(),
             fade_stops: self.fade_stops(),
             font_smoothing: self.text.font_smoothing(),

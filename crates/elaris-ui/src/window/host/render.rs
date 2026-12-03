@@ -344,6 +344,10 @@ pub(super) fn prepare_window_render(
     let (Some(l), Some((gpu, renderer))) = (host.win.as_mut(), host.gpu.as_mut()) else {
         unreachable!("window and gpu live across frame");
     };
+    #[cfg(target_os = "macos")]
+    if host.life.shown() {
+        l.native.embedded.present(&l.window, gpu, renderer, host.app.rt_mut());
+    }
     #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
     let gpu_timing_supported = renderer.request_gpu_timing(
         &gpu.device,
