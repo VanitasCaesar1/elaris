@@ -41,7 +41,7 @@ impl RuntimeCore {
             let id = n.id;
             let revision = n.handlers.get().and_then(|h| h.drawn_motion_settle);
             let settle = revision.is_some();
-            let subtree_active = settle && self.tree.nodes[i..self.tree.subtree_end(i)].iter()
+            let subtree_active = settle && self.tree.nodes[i..=self.tree.subtree_end(i)].iter()
                 .any(|child| self.scene.active_tracks_for_node(child.id) > 0);
             if subtree_active || self.rect_springing(i) {
                 if !settle && let Some(old) = last.get(&id) { fired.insert(id, *old); }

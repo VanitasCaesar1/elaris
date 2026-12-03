@@ -303,13 +303,12 @@ fn dragging_the_current_tab_splits_it_with_the_last_used_tab_and_escape_cancels_
     assert_eq!(runtime.state.split_preview, None);
     assert!(runtime.state.browser.split.is_none());
 
-    runtime.update(|state, tx| {
-        poll(state, 2.0 / 60.0, tx);
-    });
-    runtime.update(|state, tx| {
-        poll(state, 1.0, tx);
-    });
-    runtime.frame(1.0);
+    for dt in [0.006, 0.013, 0.019, 0.008].into_iter().cycle().take(100) {
+        runtime.frame(dt);
+    }
+    assert!(runtime.state.tab_drag.visual().is_none());
+    let [sx, sy, _, sh] = runtime.presented(&tab_key).unwrap().0;
+    let start = [sx + 24.0, sy + sh / 2.0];
     runtime.pointer_move(start[0], start[1]);
     runtime.pointer_down(start[0], start[1]);
     runtime.frame(1.0);
