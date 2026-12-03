@@ -107,16 +107,32 @@ fn cases() -> Vec<Case> {
     cases.push(blur);
     let fx_effects: [(&str, &'static str, &str); 8] = [
         ("glow", "rune-fx/src/shaders/glow.wgsl", include_str!("../../tests/fixtures/rune-fx/src/shaders/glow.wgsl")),
-        ("pulse", "rune-fx/src/shaders/pulse.wgsl", include_str!("../../tests/fixtures/rune-fx/src/shaders/pulse.wgsl")),
+        (
+            "pulse",
+            "rune-fx/src/shaders/pulse.wgsl",
+            include_str!("../../tests/fixtures/rune-fx/src/shaders/pulse.wgsl"),
+        ),
         (
             "electric",
             "rune-fx/src/shaders/electric.wgsl",
             include_str!("../../tests/fixtures/rune-fx/src/shaders/electric.wgsl"),
         ),
         ("fire", "rune-fx/src/shaders/fire.wgsl", include_str!("../../tests/fixtures/rune-fx/src/shaders/fire.wgsl")),
-        ("distort", "rune-fx/src/shaders/distort.wgsl", include_str!("../../tests/fixtures/rune-fx/src/shaders/distort.wgsl")),
-        ("motion", "rune-fx/src/shaders/motion.wgsl", include_str!("../../tests/fixtures/rune-fx/src/shaders/motion.wgsl")),
-        ("extras", "rune-fx/src/shaders/extras.wgsl", include_str!("../../tests/fixtures/rune-fx/src/shaders/extras.wgsl")),
+        (
+            "distort",
+            "rune-fx/src/shaders/distort.wgsl",
+            include_str!("../../tests/fixtures/rune-fx/src/shaders/distort.wgsl"),
+        ),
+        (
+            "motion",
+            "rune-fx/src/shaders/motion.wgsl",
+            include_str!("../../tests/fixtures/rune-fx/src/shaders/motion.wgsl"),
+        ),
+        (
+            "extras",
+            "rune-fx/src/shaders/extras.wgsl",
+            include_str!("../../tests/fixtures/rune-fx/src/shaders/extras.wgsl"),
+        ),
         ("fill", "rune-fx/src/shaders/fill.wgsl", include_str!("../../tests/fixtures/rune-fx/src/shaders/fill.wgsl")),
     ];
     for (name, file, src) in fx_effects {
@@ -159,7 +175,11 @@ fn cases() -> Vec<Case> {
             "rune-light/src/shaders/gbuffer.wgsl",
             include_str!("../../tests/fixtures/rune-light/src/shaders/gbuffer.wgsl"),
         ),
-        ("field", "rune-light/src/shaders/field.wgsl", include_str!("../../tests/fixtures/rune-light/src/shaders/field.wgsl")),
+        (
+            "field",
+            "rune-light/src/shaders/field.wgsl",
+            include_str!("../../tests/fixtures/rune-light/src/shaders/field.wgsl"),
+        ),
         (
             "shadow",
             "rune-light/src/shaders/shadow.wgsl",
