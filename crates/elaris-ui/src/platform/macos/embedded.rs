@@ -27,8 +27,10 @@ struct NativeButtonHost {
     _target: Option<Retained<NativeButtonTarget>>,
     #[cfg(feature = "native-swiftui")]
     callback: Option<Box<NativeActionContext>>,
+    #[cfg(feature = "native-swiftui")]
     kind: crate::native_view::ControlKind,
     label: String,
+    #[cfg(feature = "native-swiftui")]
     symbol: Option<String>,
     enabled: bool,
     visible: bool,
@@ -37,8 +39,8 @@ struct NativeButtonHost {
 
 impl Drop for NativeButtonHost {
     fn drop(&mut self) {
+        #[cfg(feature = "native-swiftui")]
         if self.kind == crate::native_view::ControlKind::SwiftUi {
-            #[cfg(feature = "native-swiftui")]
             // SAFETY: clear Swift's closure before releasing the callback context; teardown runs
             // synchronously on AppKit's main thread.
             unsafe {
@@ -65,9 +67,8 @@ impl NativeButtonHost {
         wake: Waker,
     ) -> Option<Self> {
         let mtm = MainThreadMarker::new()?;
+        #[cfg(feature = "native-swiftui")]
         if declaration.control == crate::native_view::ControlKind::SwiftUi {
-            #[cfg(feature = "native-swiftui")]
-            {
             let callback = Box::new(NativeActionContext { key: declaration.key.clone(), actions, wake });
             let title = CString::new(declaration.label.as_str()).ok()?;
             let symbol = declaration.symbol.as_deref().map(CString::new).transpose().ok()?;
@@ -79,12 +80,6 @@ impl NativeButtonHost {
             // SAFETY: the view and parent are live AppKit objects on the window's main thread.
             unsafe { let _: () = msg_send![parent, addSubview: &*view, positioned: 1isize, relativeTo: std::ptr::null::<AnyObject>()]; }
             return Some(Self { button: view, _target: None, callback: Some(callback), kind: declaration.control, label: declaration.label.clone(), symbol: declaration.symbol.clone(), enabled: true, visible: true, frame: None });
-            }
-            #[cfg(not(feature = "native-swiftui"))]
-            {
-                let _ = (parent, key, actions, wake);
-                return None;
-            }
         }
         // SAFETY: the target class uses a valid `NativeButtonIvars` payload and is initialized on
         // AppKit's main thread.
@@ -108,7 +103,7 @@ impl NativeButtonHost {
             let _: () = msg_send![&*button, setAction: sel!(elarisNativeButtonPressed:)];
             let _: () = msg_send![parent, addSubview: &*button, positioned: 1isize, relativeTo: std::ptr::null::<AnyObject>()];
         }
-        Some(Self { button, _target: Some(target), #[cfg(feature = "native-swiftui")] callback: None, kind: declaration.control, label: declaration.label.clone(), symbol: None, enabled: true, visible: true, frame: None })
+        Some(Self { button, _target: Some(target), #[cfg(feature = "native-swiftui")] callback: None, #[cfg(feature = "native-swiftui")] kind: declaration.control, label: declaration.label.clone(), #[cfg(feature = "native-swiftui")] symbol: None, enabled: true, visible: true, frame: None })
     }
 }
 
@@ -310,6 +305,7 @@ impl Hosts {
             let mut rect = rt.native_view_rect(&declaration.key).unwrap_or([0.0; 4]);
             if let Some(width) = declaration.width { rect[2] = width; }
             if let Some(height) = declaration.height { rect[3] = height; }
+            #[cfg(feature = "native-swiftui")]
             if self.native_by_key.get(&declaration.key).is_some_and(|host| host.kind != declaration.control) {
                 self.native_by_key.remove(&declaration.key);
             }
@@ -326,25 +322,24 @@ impl Hosts {
             }
             if !visible || rect[2] <= 0.0 || rect[3] <= 0.0 { continue; }
             let enabled = rt.native_view_enabled(&declaration.key);
-            if host.label != declaration.label || host.symbol != declaration.symbol || host.enabled != enabled {
+            let changed = host.label != declaration.label || host.enabled != enabled;
+            #[cfg(feature = "native-swiftui")]
+            let changed = changed || host.symbol != declaration.symbol;
+            if changed {
+                #[cfg(feature = "native-swiftui")]
                 if declaration.control == crate::native_view::ControlKind::SwiftUi {
-                    #[cfg(feature = "native-swiftui")]
-                    {
                     if let (Ok(title), Ok(symbol)) = (CString::new(declaration.label.as_str()), declaration.symbol.as_deref().map(CString::new).transpose()) {
                         let context = host.callback.as_deref_mut().map_or(std::ptr::null_mut(), |value| (value as *mut NativeActionContext).cast());
                         // SAFETY: the view and callback context are owned by this main-thread host.
                         unsafe { elaris_swiftui_button_update(Retained::as_ptr(&host.button).cast_mut().cast(), title.as_ptr(), symbol.as_ref().map_or(std::ptr::null(), |value| value.as_ptr()), enabled, Some(native_swiftui_pressed), context); }
                     }
-                    }
                 } else {
-                    let title = NSString::from_str(&declaration.label);
-                    // SAFETY: the retained NSButton is live and AppKit is on its main thread.
-                    unsafe {
-                        let _: () = msg_send![&*host.button, setTitle: &*title];
-                        let _: () = msg_send![&*host.button, setEnabled: enabled];
-                    }
+                    update_appkit_button(&host.button, &declaration.label, enabled);
                 }
+                #[cfg(not(feature = "native-swiftui"))]
+                update_appkit_button(&host.button, &declaration.label, enabled);
                 host.label.clone_from(&declaration.label);
+                #[cfg(feature = "native-swiftui")]
                 host.symbol.clone_from(&declaration.symbol);
                 host.enabled = enabled;
             }
@@ -443,6 +438,15 @@ impl Hosts {
             if gpu.is_lost() { return; }
             gpu.queue.present(drawable);
         }
+    }
+}
+
+fn update_appkit_button(button: &AnyObject, label: &str, enabled: bool) {
+    let title = NSString::from_str(label);
+    // SAFETY: the retained NSButton is live and AppKit is on its main thread.
+    unsafe {
+        let _: () = msg_send![button, setTitle: &*title];
+        let _: () = msg_send![button, setEnabled: enabled];
     }
 }
 
