@@ -38,6 +38,11 @@ mod demo {
                 .radius(size * 0.5)
                 .fill(Color::WHITE.alpha(0.08))
                 .shadow(8.0, 24.0, Color::BLACK.alpha(0.28))
+                .on_drawn_layout(|state: &mut State, rect| {
+                    if state.centre == [0.0, 0.0] {
+                        state.centre = [rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5];
+                    }
+                })
                 .on_drag(|state: &mut State, drag: &mut Drag, tx: &mut Tx| {
                     match drag.phase {
                         Phase::Down => {
