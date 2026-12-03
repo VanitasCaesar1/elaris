@@ -837,12 +837,54 @@ fn downloads_open_in_the_omnibox_panel_and_give_way_to_it() {
     let panel = element_rect(&runtime, "downloads-panel").expect("downloads panel");
     assert!((panel[1] + panel[3] / 2.0 - 320.0).abs() < 0.5);
     assert!(element_rect(&runtime, "downloads-empty").is_some());
+    assert_eq!(
+        runtime
+            .elements()
+            .iter()
+            .filter(|element| element.key.as_deref() == Some("downloads-panel"))
+            .count(),
+        1,
+        "the panel content is mounted once"
+    );
 
     runtime.update(|state, _| state.open_omnibox(crate::omnibox::Mode::New));
     runtime.frame(2.0);
     assert!(!runtime.state.downloads_open);
     assert!(element_rect(&runtime, "downloads-panel").is_none());
     assert!(element_rect(&runtime, "omnibox-panel").is_some());
+}
+
+#[test]
+fn downloads_panel_escape_dismisses_and_preserves_history() {
+    use elaris_ui::{Key, KeyEvent, Mods};
+
+    let state = AppState::new(Some("one.example"));
+    let tab = state.browser.active_tab().unwrap().id();
+    state
+        .browser
+        .add_saved_file(tab, Ok(std::path::PathBuf::from("/tmp/one.png")));
+    let mut runtime = elaris_ui::Runtime::new(
+        state,
+        crate::ui::view,
+        (960.0, 640.0),
+        elaris_ui::Env::new(false, 1.0),
+    );
+    runtime.frame(0.0);
+    runtime.update(crate::ui::toggle_downloads);
+    runtime.frame(1.0);
+    let row = format!(
+        "download-row-{}",
+        runtime.state.browser.downloads()[0].id.get()
+    );
+    assert!(element_rect(&runtime, &row).is_some());
+
+    runtime.key(KeyEvent {
+        key: Key::Escape,
+        mods: Mods::default(),
+    });
+    runtime.frame(2.0);
+    assert!(!runtime.state.downloads_open);
+    assert_eq!(runtime.state.browser.downloads().len(), 1);
 }
 
 #[test]
