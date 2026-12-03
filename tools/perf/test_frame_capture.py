@@ -73,6 +73,12 @@ class FrameCaptureTests(unittest.TestCase):
                             "invalidation_requests": 2, "coalesced_requests": 1,
                             "layout_requests": 0, "paint_requests": 2,
                             "external_surface_requests": 0, "active_animation_tracks": 1,
+                            "animation_source_association": "single_active_source",
+                            "animation_sources": [
+                                {"id": 2, "name": "tabs", "tracks_started": 1, "active_tracks": 1,
+                                 "animation_redraw_requests_associated": 1, "tab_title": "private"},
+                                {"id": 99, "name": "https://private.invalid", "active_tracks": 4},
+                            ],
                             "invalidation_causes": [
                                 {"reason": "pointer_input", "requests": 2},
                                 {"reason": "alice-private-tab-title", "requests": 1},
@@ -90,6 +96,10 @@ class FrameCaptureTests(unittest.TestCase):
         frame = capture["frames"][0]
         self.assertIsNone(frame["request_to_processing"])
         self.assertEqual(frame["animation_update"], 1200)
+        self.assertEqual(frame["animation_sources"], [{
+            "id": 2, "name": "tabs", "tracks_started": 1, "active_tracks": 1,
+            "animation_redraw_requests_associated": 1,
+        }])
         self.assertEqual(frame["invalidation_causes"], [{"reason": "pointer_input", "requests": 2}])
         self.assertEqual(frame["presentation_classification"], "late_within_refresh")
         self.assertNotIn("private", json.dumps(capture))

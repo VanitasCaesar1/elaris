@@ -29,7 +29,7 @@ FRAME_FIELDS = {
     "invalidation_causes",
     "active_animation_tracks", "animation_tracks_started", "animation_tracks_retargeted",
     "animation_tracks_completed", "animation_tracks_cancelled", "animation_update",
-    "animation_update_cpu",
+    "animation_update_cpu", "animation_sources", "animation_source_association",
 }
 DURATION_FIELDS = (
     "total", "cpu", "frame_interval", "refresh_interval", "request_to_processing",
@@ -43,6 +43,11 @@ REDRAW_REASONS = {
     "window_resize", "layout_invalidation", "paint_invalidation", "theme_change",
     "external_surface_update", "overlay_update", "explicit_request", "platform_request",
     "unclassified",
+}
+MOTION_SOURCES = {
+    0: "unclassified", 1: "sidebar", 2: "tabs", 3: "hover", 4: "panels", 5: "split_view",
+    6: "favourites", 7: "downloads", 8: "loading", 9: "animated_icons", 10: "viewport",
+    11: "browser_chrome",
 }
 
 
@@ -185,6 +190,25 @@ def load_frames(path: Path) -> list[dict[str, Any]]:
             or safe["presentation_classification"] not in {"on_time", "late_within_refresh", "late_by_refresh"}
         ):
             safe["presentation_classification"] = None
+        if safe.get("animation_source_association") not in {
+            "no_active_source", "single_active_source", "multiple_active_sources",
+        }:
+            safe.pop("animation_source_association", None)
+        if isinstance(safe.get("animation_sources"), list):
+            sources = []
+            for source in safe["animation_sources"]:
+                if not isinstance(source, dict) or source.get("id") not in MOTION_SOURCES:
+                    continue
+                item = {"id": source["id"], "name": MOTION_SOURCES[source["id"]]}
+                for field in (
+                    "tracks_started", "tracks_retargeted", "tracks_completed", "tracks_cancelled",
+                    "active_tracks", "hidden_active_tracks", "animation_redraw_requests_associated",
+                ):
+                    value = source.get(field)
+                    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+                        item[field] = value
+                sources.append(item)
+            safe["animation_sources"] = sources
         frames.append(safe)
     return frames
 
