@@ -132,22 +132,20 @@ fn metric_ms(frame: &FrameRecord, metric: GraphMetric) -> Option<f64> {
 }
 
 pub(super) fn active_render_rate_fps(state: &State) -> Option<f64> {
-    active_rate_fps(
-        state
-            .frames()
-            .iter()
-            .filter_map(|frame| Some((frame.timings.frame_interval?, frame.refresh_interval?))),
-    )
+    active_rate_fps(state.frames().iter().filter_map(|frame| {
+        Some((
+            frame.timings.frame_interval?,
+            frame.animations.active_tracks > 0,
+        ))
+    }))
 }
 
 fn active_rate_fps(
-    intervals: impl IntoIterator<Item = (std::time::Duration, std::time::Duration)>,
+    intervals: impl IntoIterator<Item = (std::time::Duration, bool)>,
 ) -> Option<f64> {
     let active_intervals = intervals
         .into_iter()
-        .filter_map(|(interval, target)| {
-            (interval <= target.saturating_mul(2)).then_some(interval.as_secs_f64())
-        })
+        .filter_map(|(interval, active)| active.then_some(interval.as_secs_f64()))
         .filter(|seconds| *seconds > 0.0)
         .collect::<Vec<_>>();
     if active_intervals.is_empty() {
@@ -264,29 +262,21 @@ mod tests {
     #[test]
     fn active_rate_tracks_variable_refresh_and_ignores_idle_gaps() {
         let hz = active_rate_fps([
-            (
-                std::time::Duration::from_secs_f64(1.0 / 120.0),
-                std::time::Duration::from_secs_f64(1.0 / 120.0),
-            ),
-            (
-                std::time::Duration::from_secs_f64(1.0),
-                std::time::Duration::from_secs_f64(1.0 / 120.0),
-            ),
+            (std::time::Duration::from_secs_f64(1.0 / 120.0), true),
+            (std::time::Duration::from_secs_f64(1.0), false),
         ])
         .expect("active frames establish an observed rate");
         assert!((hz - 120.0).abs() < 0.01);
 
         let mixed = active_rate_fps([
-            (
-                std::time::Duration::from_secs_f64(1.0 / 60.0),
-                std::time::Duration::from_secs_f64(1.0 / 60.0),
-            ),
-            (
-                std::time::Duration::from_secs_f64(1.0 / 120.0),
-                std::time::Duration::from_secs_f64(1.0 / 120.0),
-            ),
+            (std::time::Duration::from_secs_f64(1.0 / 60.0), true),
+            (std::time::Duration::from_secs_f64(1.0 / 120.0), true),
         ])
         .expect("variable refresh intervals remain measurable");
         assert!((mixed - 80.0).abs() < 0.01);
+
+        let slow_active = active_rate_fps([(std::time::Duration::from_millis(50), true)])
+            .expect("slow active frames contribute to observed render rate");
+        assert!((slow_active - 20.0).abs() < 0.01);
     }
 }

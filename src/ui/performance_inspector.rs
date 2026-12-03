@@ -196,7 +196,8 @@ pub(crate) fn view(state: &State, cx: &mut elaris_ui::Cx<State>) -> elaris_ui::E
     view::view(state, cx)
 }
 
-pub(crate) fn export(_: &mut State, tx: &mut Tx) {
+pub(crate) fn export(state: &mut State, tx: &mut Tx) {
+    let selected_browser_window_id = state.selected_browser_window_id;
     let options = elaris_ui::FileDialogOptions {
         title: "Export Performance Capture".to_owned(),
         file_name: Some("elaris-performance.json".to_owned()),
@@ -205,9 +206,9 @@ pub(crate) fn export(_: &mut State, tx: &mut Tx) {
     .filter("JSON Capture", &["json"]);
     tx.save_file(
         options,
-        |state: &mut State, result: FileDialogResult, _| match result {
+        move |state: &mut State, result: FileDialogResult, _| match result {
             Ok(Some(path)) => {
-                let exported = state.selected_browser_window_id.and_then(|id| {
+                let exported = selected_browser_window_id.and_then(|id| {
                     app::with_performance_recorder(id, |recorder| recorder.write_capture(&path))
                 });
                 state.status = Some(match exported {

@@ -409,7 +409,8 @@ fn graph_metric_button(state: &State, kit: &Kit, metric: GraphMetric, label: &'s
 }
 
 fn graph_view(state: &State, points: &[GraphPoint], scale_ms: Option<f64>, theme: &Theme) -> El {
-    let Some(scale_ms) = scale_ms else {
+    let Some(scale_ms) = scale_ms.filter(|_| points.iter().any(|point| point.value_ms.is_some()))
+    else {
         let message = if state.frames().is_empty() {
             "No frame measurements captured"
         } else {
@@ -484,7 +485,6 @@ fn graph_column(point: &GraphPoint, scale_ms: f32, theme: &Theme) -> El {
     col()
         .key(format!("frame-graph-{}", point.frame_id.value()))
         .grow(1.0)
-        .min_w(1.0)
         .h(GRAPH_HEIGHT)
         .fill(if selected {
             theme.selection.alpha(0.45)
