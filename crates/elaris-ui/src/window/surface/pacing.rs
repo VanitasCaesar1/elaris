@@ -16,6 +16,7 @@ use crate::time::Instant;
 
 /// Converts a monitor's millihertz report into its frame interval. Unknown and invalid rates
 /// stay unknown so callers can use the bounded fallback without inventing a display rate.
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
 pub(crate) fn period_for_refresh_millihertz(refresh_millihertz: Option<u32>) -> Option<Duration> {
     let refresh_millihertz = refresh_millihertz.filter(|rate| *rate > 0)?;
     Some(Duration::from_nanos(1_000_000_000_000 / u64::from(refresh_millihertz)))

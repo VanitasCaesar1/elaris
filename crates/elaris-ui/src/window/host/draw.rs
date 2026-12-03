@@ -301,6 +301,7 @@ pub(in crate::window) fn display_hz(l: &Win) -> Option<f64> {
 }
 
 /// The associated display's frame interval, when the platform reports one.
+#[cfg(target_os = "macos")]
 pub(in crate::window) fn display_period(l: &Win) -> Option<std::time::Duration> {
     display_hz(l)
         .filter(|hz| hz.is_finite() && *hz > 0.0)
