@@ -173,6 +173,9 @@ pub(in crate::window) struct Win {
     pub(in crate::window) damage: damage::Damage,
     /// The last frame presented, while the window rests.
     pub(in crate::window) presented: Option<Presented>,
+    /// Last-presented native surface revisions, retained across motion frames for diagnostics.
+    #[cfg(feature = "frame-profile")]
+    pub(in crate::window) external_surface_history: super::presented::ExternalSurfaceHistory,
     /// A frame asked for while other windows covered it, still to draw (`CoveredDraw`).
     #[cfg(target_os = "windows")]
     pub(in crate::window) covered_draw: CoveredDraw,
@@ -194,7 +197,7 @@ pub(in crate::window) struct RedrawInvalidations {
 #[cfg(feature = "frame-profile")]
 impl RedrawInvalidations {
     fn request(&mut self, reason: crate::frame::invalidation::RedrawReason, now: crate::time::Instant) {
-        let coalesced = self.pending.summary.total_requests > 0;
+        let coalesced = self.in_flight.is_some() || self.pending.summary.total_requests > 0;
         if self.pending.requested_at.is_none() { self.pending.requested_at = Some(now); }
         self.pending.summary.record(reason, coalesced);
     }
@@ -262,6 +265,15 @@ impl Win {
         }
         crate::frame::live_log::asked(std::panic::Location::caller());
         if effect == RedrawEffect::Request { self.window.request_redraw(); }
+    }
+
+    /// Records the cause of an already-scheduled frame without changing redraw pacing.
+    #[cfg(feature = "frame-profile")]
+    pub(in crate::window) fn record_redraw_reason(&self, reason: crate::frame::invalidation::RedrawReason) {
+        if !self.performance.is_recording() { return; }
+        let mut invalidations = self.invalidations.get();
+        invalidations.request(reason, crate::time::now());
+        self.invalidations.set(invalidations);
     }
 
     #[cfg(not(feature = "frame-profile"))]
@@ -880,7 +892,7 @@ fn redraw_requests_during_a_frame_are_carried_to_the_next_attempt() {
     invalidations.finish();
     let second = invalidations.begin(RedrawReason::PlatformRequest);
     assert_eq!(second.summary.total_requests, 2);
-    assert_eq!(second.summary.coalesced_requests, 1);
+    assert_eq!(second.summary.coalesced_requests, 2);
     assert!(second.summary.contains(RedrawReason::KeyboardInput));
     assert_eq!(second.summary.requests_for(RedrawReason::PointerInput), 1);
 }
@@ -899,6 +911,7 @@ fn failed_frame_restores_its_requests_and_platform_frames_are_explicit() {
     let retry = invalidations.begin(RedrawReason::PlatformRequest);
     assert_eq!(retry.summary.requests_for(RedrawReason::ThemeChange), 1);
     assert_eq!(retry.summary.requests_for(RedrawReason::Animation), 1);
+    assert_eq!(retry.summary.coalesced_requests, 1);
     assert_eq!(retry.requested_at, first.requested_at);
 
     invalidations.finish();

@@ -305,6 +305,7 @@ fn list(state: &AppState, downloads: &[Download], theme: &Theme, limit: f32, red
             state.chrome_radius(),
             theme,
             reduced,
+            MotionSource::Downloads,
         ));
     }
     let rows = content.children(rows);

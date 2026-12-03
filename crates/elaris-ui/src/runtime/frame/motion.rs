@@ -112,30 +112,8 @@ impl RuntimeCore {
             (out.animating, !out.exited.is_empty())
         };
         #[cfg(feature = "frame-profile")]
-        if let Some(start) = animation_start {
-            let elapsed = crate::frame::live_log::elapsed(start, crate::frame::live_log::Stamp::now());
-            let lifecycle = self.scene.store_mut().take_frame_diagnostics();
-            let measurements = &mut self.animation_measurements;
-            measurements.active_tracks = lifecycle.active_tracks;
-            measurements.tracks_started = measurements.tracks_started.saturating_add(lifecycle.tracks_started);
-            measurements.tracks_retargeted = measurements.tracks_retargeted.saturating_add(lifecycle.tracks_retargeted);
-            measurements.tracks_completed = measurements.tracks_completed.saturating_add(lifecycle.tracks_completed);
-            measurements.tracks_cancelled = measurements.tracks_cancelled.saturating_add(lifecycle.tracks_cancelled);
-            for (destination, source) in measurements.sources.iter_mut().zip(lifecycle.sources) {
-                destination.tracks_started = destination.tracks_started.saturating_add(source.tracks_started);
-                destination.tracks_retargeted = destination.tracks_retargeted.saturating_add(source.tracks_retargeted);
-                destination.tracks_completed = destination.tracks_completed.saturating_add(source.tracks_completed);
-                destination.tracks_cancelled = destination.tracks_cancelled.saturating_add(source.tracks_cancelled);
-                destination.active_tracks = source.active_tracks;
-            }
-            measurements.update = Some(match measurements.update {
-                Some(previous) => crate::frame::diagnostics::StageTiming {
-                    wall: previous.wall.saturating_add(elapsed.wall),
-                    cpu: previous.cpu.zip(elapsed.cpu).map(|(a, b)| a.saturating_add(b)),
-                },
-                None => elapsed,
-            });
-        }
+        let animation_elapsed = animation_start
+            .map(|start| crate::frame::live_log::elapsed(start, crate::frame::live_log::Stamp::now()));
         self.paint.begin_frame();
         // Tracks that only wait for a delayed start (`El::enter_delay`, a delayed `Anim`)
         // draw nothing new until it: sleep, and wake for it after the build.
@@ -241,6 +219,30 @@ impl RuntimeCore {
         // An instant scroll's hold draws nothing until it ends: wake for the one frame that
         // resolves hover then, taken from the state each frame so a re-arm moves it on.
         if let Some(due) = hold_wake { self.wake_for_clock(due); }
+        #[cfg(feature = "frame-profile")]
+        if let Some(elapsed) = animation_elapsed {
+            let lifecycle = self.scene.store_mut().take_frame_diagnostics();
+            let measurements = &mut self.animation_measurements;
+            measurements.active_tracks = lifecycle.active_tracks;
+            measurements.tracks_started = measurements.tracks_started.saturating_add(lifecycle.tracks_started);
+            measurements.tracks_retargeted = measurements.tracks_retargeted.saturating_add(lifecycle.tracks_retargeted);
+            measurements.tracks_completed = measurements.tracks_completed.saturating_add(lifecycle.tracks_completed);
+            measurements.tracks_cancelled = measurements.tracks_cancelled.saturating_add(lifecycle.tracks_cancelled);
+            for (destination, source) in measurements.sources.iter_mut().zip(lifecycle.sources) {
+                destination.tracks_started = destination.tracks_started.saturating_add(source.tracks_started);
+                destination.tracks_retargeted = destination.tracks_retargeted.saturating_add(source.tracks_retargeted);
+                destination.tracks_completed = destination.tracks_completed.saturating_add(source.tracks_completed);
+                destination.tracks_cancelled = destination.tracks_cancelled.saturating_add(source.tracks_cancelled);
+                destination.active_tracks = source.active_tracks;
+            }
+            measurements.update = Some(match measurements.update {
+                Some(previous) => crate::frame::diagnostics::StageTiming {
+                    wall: previous.wall.saturating_add(elapsed.wall),
+                    cpu: previous.cpu.zip(elapsed.cpu).map(|(a, b)| a.saturating_add(b)),
+                },
+                None => elapsed,
+            });
+        }
         self.images.end_frame();
         if self.track_marks {
             self.marks.resize(self.instances.len(), 0);

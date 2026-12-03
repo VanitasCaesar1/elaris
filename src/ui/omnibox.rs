@@ -302,6 +302,7 @@ fn results(state: &AppState, suggestions: &[Suggestion], theme: &Theme, results_
             state.chrome_radius(),
             theme,
             state.sidebar.hover.reduced.get(),
+            MotionSource::Panels,
         ));
     }
     results.child(content.children(rows))

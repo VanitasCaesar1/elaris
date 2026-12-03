@@ -665,6 +665,10 @@ impl FrameHost for WindowFrame<'_> {
             return;
         }
         let Some(l) = self.host.win.as_mut() else { return };
+        #[cfg(feature = "frame-profile")]
+        if l.performance.is_recording() {
+            l.external_surface_history.record(&self.host.app.rt().surfaces, self.host.app.compositor_draws_own());
+        }
         // A poll asking for the next frame (`wake_after(Duration::ZERO)`) keeps a running display
         // link going; without one its timer waits a frame in `wake_deadline`.
         let next_tick = l.next_tick(now).filter(|_| !self.state.hidden);
