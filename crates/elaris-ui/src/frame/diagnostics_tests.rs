@@ -455,7 +455,7 @@ fn recorder_overhead_sample() {
     };
     let disabled = recorder();
     let before = crate::tooling::test_alloc::allocs();
-    let start = std::time::Instant::now();
+    let start = crate::time::now();
     for id in 0..FRAMES {
         disabled.record_frame("main", FrameId(id), &sample, None, None, None);
     }
@@ -466,7 +466,7 @@ fn recorder_overhead_sample() {
     basic.enable();
     basic.record_frame("main", FrameId(0), &sample, None, None, None);
     let before = crate::tooling::test_alloc::allocs();
-    let start = std::time::Instant::now();
+    let start = crate::time::now();
     for id in 1..=FRAMES {
         basic.record_frame("main", FrameId(id), &sample, None, None, None);
     }
@@ -477,7 +477,7 @@ fn recorder_overhead_sample() {
     detailed.enable();
     detailed.record_frame("main", FrameId(0), &detailed_sample, None, None, None);
     let before = crate::tooling::test_alloc::allocs();
-    let start = std::time::Instant::now();
+    let start = crate::time::now();
     for id in 1..=FRAMES {
         detailed.record_frame("main", FrameId(id), &detailed_sample, None, None, None);
     }
@@ -488,7 +488,7 @@ fn recorder_overhead_sample() {
     sampled.enable();
     sampled.record_frame("main", FrameId(0), &detailed_sample, None, None, None);
     let before = crate::tooling::test_alloc::allocs();
-    let start = std::time::Instant::now();
+    let start = crate::time::now();
     for id in 1..=FRAMES {
         sampled.record_frame("main", FrameId(id), &detailed_sample, None, None, None);
         if id % 60 == 0 { let _ = sampled.snapshot(); }
