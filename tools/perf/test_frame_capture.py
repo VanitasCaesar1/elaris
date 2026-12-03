@@ -122,13 +122,23 @@ class FrameCaptureTests(unittest.TestCase):
                     {"window_id": 1, "frame_id": 1,
                      "animation_sources": {"url": "https://private.invalid"}},
                     {"window_id": 1, "frame_id": 2, "animation_sources": None},
+                    {"window_id": 1, "frame_id": 3,
+                     "animation_sources": [
+                         {"id": [2], "name": "private-list"},
+                         {"id": {"private.invalid": 2}, "name": "private-dict"},
+                         {"id": True, "name": "private-bool"},
+                     ]},
                 ],
             }), encoding="utf-8")
             capture = build_capture(source, None, root)
 
         self.assertNotIn("animation_sources", capture["frames"][0])
         self.assertIsNone(capture["frames"][1]["animation_sources"])
+        self.assertEqual(capture["frames"][2]["animation_sources"], [])
         self.assertNotIn("private.invalid", json.dumps(capture))
+        self.assertNotIn("private-list", json.dumps(capture))
+        self.assertNotIn("private-dict", json.dumps(capture))
+        self.assertNotIn("private-bool", json.dumps(capture))
 
 
 if __name__ == "__main__":
