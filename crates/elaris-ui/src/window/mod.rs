@@ -144,9 +144,8 @@ pub(crate) use state::{Life, Minimize, MinimizeEvent, Sight};
 #[cfg_attr(target_os = "macos", allow(unused_imports))]
 pub(crate) use surface::{
     Backoff, BackoffEffect, BackoffEvent, ConfigureError, HiddenPace, acquire_checked, blend_target, configure,
-    frame_latency, is_wide_color_config, reblend_core, poll_timer_deadline_core,
-    poll_timer_deadline_core_with_floor, surface_generation, timer_deadline_core,
-    timer_deadline_core_with_floor, timer_wants_frame_core,
+    frame_latency, is_wide_color_config, reblend_core, poll_timer_deadline_core_with_floor,
+    surface_generation, timer_deadline_core_with_floor, timer_wants_frame_core,
 };
 #[cfg(not(target_arch = "wasm32"))]
 #[cfg_attr(any(target_os = "macos", target_os = "ios", target_os = "android"), allow(unused_imports))]

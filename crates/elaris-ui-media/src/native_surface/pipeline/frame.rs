@@ -107,10 +107,20 @@ impl SurfaceRenderer {
         self.timing_pool.is_some()
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn gpu_timing_capabilities(&self) -> super::GpuTimingCapabilities {
+        self.timing_pool.as_ref().map_or(super::GpuTimingCapabilities::default(), |pool| super::GpuTimingCapabilities {
+            render_pass: true,
+            command_buffer: pool.command_buffer_timestamps,
+        })
+    }
+
     pub fn prepare(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, draws: &[SurfaceDraw], viewport: (u32, u32)) {
         #[cfg(not(target_arch = "wasm32"))]
         {
             *self.queries_used.get_mut() = false;
+            *self.render_pass_written.get_mut() = false;
+            *self.command_buffer_started.get_mut() = false;
             // Release an unsubmitted preparation before acquiring its replacement. Submitted
             // slots stay leased by their completion callbacks, including the deferred resolve.
             self.queries = None;
@@ -305,6 +315,19 @@ impl SurfaceRenderer {
         self.timing_requested = requested;
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn write_gpu_command_buffer_start(&self, encoder: &mut wgpu::CommandEncoder) {
+        if !self.timing_requested {
+            return;
+        }
+        let Some(slot) = self.queries.as_ref().filter(|slot| slot.pool.command_buffer_timestamps) else {
+            return;
+        };
+        encoder.write_timestamp(&slot.pool.queries, slot.start + 2);
+        self.command_buffer_started.store(true, std::sync::atomic::Ordering::Release);
+        self.queries_used.store(true, std::sync::atomic::Ordering::Release);
+    }
+
     /// Include this in the containing render pass for hardware GPU timing.
     /// Submit that encoder through [`Self::submit`] before the next [`Self::prepare`].
     /// Plain `Queue::submit` does not retain the timing slot and may let it be reused
@@ -321,6 +344,7 @@ impl SurfaceRenderer {
             }
             self.queries.as_ref().map(|slot| {
                 self.queries_used.store(true, std::sync::atomic::Ordering::Relaxed);
+                self.render_pass_written.store(true, std::sync::atomic::Ordering::Release);
                 wgpu::RenderPassTimestampWrites {
                     query_set: &slot.pool.queries,
                     beginning_of_pass_write_index: Some(slot.start),
@@ -465,7 +489,7 @@ impl SurfaceRenderer {
         &self,
         queue: &wgpu::Queue,
         encoder: wgpu::CommandEncoder,
-        complete: impl FnOnce(Option<std::time::Duration>) + Send + 'static,
+        complete: impl FnOnce(super::GpuTimingResult) + Send + 'static,
     ) -> wgpu::SubmissionIndex {
         self.submit_with_timing(queue, encoder, Some(Box::new(complete)))
     }
@@ -474,8 +498,8 @@ impl SurfaceRenderer {
     fn submit_with_timing(
         &self,
         queue: &wgpu::Queue,
-        encoder: wgpu::CommandEncoder,
-        on_gpu_timing: Option<Box<dyn FnOnce(Option<std::time::Duration>) + Send + 'static>>,
+        mut encoder: wgpu::CommandEncoder,
+        on_gpu_timing: Option<Box<dyn FnOnce(super::GpuTimingResult) + Send + 'static>>,
     ) -> wgpu::SubmissionIndex {
         let submitted_at = elaris_ui_core::time::now();
         let direct = self.importer.take_pending_submit();
@@ -497,6 +521,8 @@ impl SurfaceRenderer {
                 )
             })
             .collect();
+        let render_pass_written = self.render_pass_written.swap(false, std::sync::atomic::Ordering::AcqRel);
+        let command_buffer_started = self.command_buffer_started.swap(false, std::sync::atomic::Ordering::AcqRel);
         let queries = self
             .queries
             .as_ref()
@@ -504,7 +530,7 @@ impl SurfaceRenderer {
             .cloned();
         if frames.is_empty() && queries.is_none() {
             if let Some(complete) = on_gpu_timing {
-                complete(None);
+                complete(super::GpuTimingResult::default());
             }
             return self.importer.submit_in_flight(queue, encoder, direct, Some(&self.completion));
         }
@@ -524,6 +550,16 @@ impl SurfaceRenderer {
         // A caller may use Renderer::draw_timed with its own query set. Never resolve our
         // unwritten counters in that case; CPU submission/completion notifications still work.
         if let Some(queries) = queries {
+            if command_buffer_started {
+                if !render_pass_written {
+                    // Resolve a fully initialized query range even without a draw pass.
+                    encoder.write_timestamp(&queries.pool.queries, queries.start);
+                    encoder.write_timestamp(&queries.pool.queries, queries.start + 1);
+                }
+                encoder.write_timestamp(&queries.pool.queries, queries.start + 3);
+            }
+            let query_count = if command_buffer_started { queries.pool.query_stride } else { 2 };
+            let copied_bytes = u64::from(query_count) * 8;
             let seconds_per_tick = queue.get_timestamp_period() as f64 * 1e-9;
             let queries = queries.clone();
             let device = self.device.clone();
@@ -546,31 +582,40 @@ impl SurfaceRenderer {
                         s.report(t);
                     }
                     if let Some(complete) = on_gpu_timing {
-                        complete(None);
+                        complete(super::GpuTimingResult::default());
                     }
                     return;
                 }
-                let buffers = queries.pool.acquire_buffers(&device, super::TIMESTAMP_BYTES);
+                let buffers = queries.pool.acquire_buffers(&device, copied_bytes);
                 let mut timestamps = device.create_command_encoder(&Default::default());
                 timestamps.resolve_query_set(
                     &queries.pool.queries,
-                    queries.start..queries.start + 2,
+                    queries.start..queries.start + query_count,
                     &buffers.resolve,
                     0,
                 );
-                timestamps.copy_buffer_to_buffer(&buffers.resolve, 0, &buffers.readback, 0, super::TIMESTAMP_BYTES);
+                timestamps.copy_buffer_to_buffer(&buffers.resolve, 0, &buffers.readback, 0, copied_bytes);
                 let readback = buffers.readback.clone();
                 timestamps.map_buffer_on_submit(&readback, wgpu::MapMode::Read, .., move |status| {
                     // Nothing in a wgpu callback may panic: a map aborted while a thread unwinds
                     // runs it then, and a second panic aborts the process.
-                    let times =
-                        status.as_ref().ok().and_then(|_| buffers.readback.slice(..).get_mapped_range().ok()).and_then(
-                            |bytes| {
-                                let a = u64::from_le_bytes(bytes.get(0..8)?.try_into().ok()?);
-                                let b = u64::from_le_bytes(bytes.get(8..16)?.try_into().ok()?);
-                                (b >= a && b != 0).then_some((a as f64 * seconds_per_tick, b as f64 * seconds_per_tick))
-                            },
-                        );
+                    let times = status.as_ref().ok().and_then(|_| buffers.readback.slice(..).get_mapped_range().ok());
+                    let pass_times = render_pass_written
+                        .then(|| times.as_deref().and_then(|bytes| super::timestamp_pair(bytes, 0, 1)))
+                        .flatten();
+                    let result = super::GpuTimingResult {
+                        command_buffer: command_buffer_started
+                            .then(|| {
+                                times
+                                    .as_deref()
+                                    .and_then(|bytes| super::duration_from_timestamps(bytes, 2, 3, seconds_per_tick))
+                            })
+                            .flatten(),
+                        render_pass: pass_times.and_then(|(start, end)| {
+                            std::time::Duration::try_from_secs_f64((end - start) as f64 * seconds_per_tick).ok()
+                        }),
+                    };
+                    drop(times);
                     if status.is_ok() {
                         buffers.readback.unmap();
                         queries.pool.recycle_buffers(buffers);
@@ -578,18 +623,16 @@ impl SurfaceRenderer {
                         drop(buffers);
                     }
                     if let Some(complete) = on_gpu_timing {
-                        let duration =
-                            times.and_then(|(start, end)| std::time::Duration::try_from_secs_f64(end - start).ok());
-                        complete(duration);
+                        complete(result);
                     }
                     // The sample pair must survive both GPU submissions and CPU mapping.
                     drop(queries);
                     drop(direct);
                     for (s, _, mut t) in frames {
                         t.completed_at = Some(completed_at);
-                        if let Some((a, b)) = times {
-                            t.gpu_start_seconds = Some(a);
-                            t.gpu_end_seconds = Some(b);
+                        if let Some((a, b)) = pass_times {
+                            t.gpu_start_seconds = Some(a as f64 * seconds_per_tick);
+                            t.gpu_end_seconds = Some(b as f64 * seconds_per_tick);
                         }
                         s.report(t);
                     }
@@ -607,7 +650,7 @@ impl SurfaceRenderer {
         } else {
             encoder.on_submitted_work_done(move || {
                 if let Some(complete) = on_gpu_timing {
-                    complete(None);
+                    complete(super::GpuTimingResult::default());
                 }
                 drop(direct);
                 for (s, _, mut t) in frames {

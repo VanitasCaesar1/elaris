@@ -350,8 +350,8 @@ pub(super) fn prepare_window_render(
         profile.gpu_frame_key.is_some(),
     );
     #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
-    if let Some(supported) = gpu_timing_supported {
-        performance.record_gpu_timing_supported(supported, gpu.backend().to_str());
+    if let Some(capabilities) = gpu_timing_supported {
+        performance.record_gpu_timing_supported(capabilities, gpu.backend().to_str());
     }
     let target_format = crate::window::blend_target(l.config.format, host.app.rt().srgb_blend());
     let view = drawable.texture.create_view(&wgpu::TextureViewDescriptor {
@@ -431,7 +431,9 @@ pub(super) fn prepare_window_render(
         renderer.next_instances(rt.paint_count(), looped.cloned());
     }
     profile.mark_uploaded();
-    let encoder = create_frame_encoder(gpu);
+    let mut encoder = create_frame_encoder(gpu);
+    #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+    renderer.write_gpu_command_buffer_start(&mut encoder);
     // Only what changed is redrawn (and on Windows, presented) (`damage`): the renderer's `draw`
     // takes the armed rectangles when nothing but the instances draws there, a compositor's
     // `Frame::draw_ui` included. A loop-only frame knows what changed.
@@ -628,10 +630,8 @@ pub(super) fn submit_and_present_window(
         #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
         if let Some(key) = profile.gpu_frame_key {
             let recorder = host.shared.performance.clone();
-            renderer.submit_profiled(&gpu.queue, encoder, move |duration| {
-                if let Some(duration) = duration {
-                    recorder.record_gpu_render_pass(key, duration);
-                }
+            renderer.submit_profiled(&gpu.queue, encoder, move |timing| {
+                recorder.record_gpu_timing(key, timing);
             });
         } else {
             renderer.submit(&gpu.queue, encoder);

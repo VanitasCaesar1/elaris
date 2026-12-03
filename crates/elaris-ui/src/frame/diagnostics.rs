@@ -304,6 +304,8 @@ pub struct FrameRecord {
     pub timings: CpuFrameTimings,
     /// Asynchronous main render pass duration, unavailable when the backend cannot measure it.
     pub gpu_render_pass: Option<Duration>,
+    /// Asynchronous GPU command-buffer span, unavailable when encoder timestamps are unsupported.
+    pub gpu_execution: Option<Duration>,
     /// Per-window isolated layer-target pool state, captured while recording.
     pub layer_targets: Option<LayerTargetStatistics>,
     /// Existing runtime pipeline phases.
@@ -357,6 +359,7 @@ pub enum Metric {
     GpuSubmit,
     PresentPath,
     GpuRenderPass,
+    GpuExecution,
 }
 
 impl Metric {
@@ -392,6 +395,7 @@ impl Metric {
             Self::GpuSubmit => "submit_ms",
             Self::PresentPath => "present_ms",
             Self::GpuRenderPass => "gpu_render_pass_ms",
+            Self::GpuExecution => "gpu_execution_ms",
         }
     }
 
@@ -427,6 +431,7 @@ impl Metric {
             Self::GpuSubmit => frame.timings.gpu_submit,
             Self::PresentPath => frame.timings.present_path,
             Self::GpuRenderPass => frame.gpu_render_pass,
+            Self::GpuExecution => frame.gpu_execution,
         }?;
         Some(duration.as_secs_f64() * 1000.0)
     }
@@ -578,6 +583,8 @@ pub struct PerformanceSnapshot {
     pub rendering_backend: Option<&'static str>,
     /// Whether this renderer's wgpu device advertises asynchronous timestamp queries.
     pub gpu_timing_supported: Option<bool>,
+    /// Whether this renderer's wgpu device supports timestamps around command-buffer work.
+    pub gpu_execution_timing_supported: Option<bool>,
     pub windows: Vec<WindowSnapshot>,
     /// Reserved bytes occupied by the frame slots across all tracked windows.
     pub retained_frame_bytes: usize,
@@ -677,9 +684,10 @@ impl WindowHistory {
         }
     }
 
-    fn update_gpu_render_pass(&mut self, id: FrameId, duration: Duration) -> bool {
+    fn update_gpu_timing(&mut self, id: FrameId, timing: elaris_ui_media::native_surface::GpuTimingResult) -> bool {
         if let Some(frame) = self.slots.iter_mut().flatten().find(|frame| frame.frame_id == id) {
-            frame.gpu_render_pass = Some(duration);
+            frame.gpu_render_pass = timing.render_pass.or(frame.gpu_render_pass);
+            frame.gpu_execution = timing.command_buffer.or(frame.gpu_execution);
             true
         } else {
             false
@@ -737,8 +745,9 @@ struct RecorderState {
     gpu_resources: GpuResourceStatistics,
     gpu_resource_previous: Option<GpuResourceCounts>,
     gpu_resource_generation: Option<u64>,
-    gpu_pending_results: HashMap<GpuFrameKey, Duration>,
+    gpu_pending_results: HashMap<GpuFrameKey, elaris_ui_media::native_surface::GpuTimingResult>,
     gpu_timing_supported: Option<bool>,
+    gpu_execution_timing_supported: Option<bool>,
     snapshot_revision: u64,
 }
 
@@ -867,7 +876,11 @@ impl PerformanceRecorder {
     }
 
     /// Record whether the active renderer can provide GPU timestamp queries.
-    pub(crate) fn record_gpu_timing_supported(&self, supported: bool, backend: &'static str) {
+    pub(crate) fn record_gpu_timing_supported(
+        &self,
+        capabilities: elaris_ui_media::native_surface::GpuTimingCapabilities,
+        backend: &'static str,
+    ) {
         if !self.is_recording() || !self.gpu_diagnostics_enabled() {
             return;
         }
@@ -877,8 +890,12 @@ impl PerformanceRecorder {
         if !self.is_recording() || !self.gpu_diagnostics_enabled() {
             return;
         }
-        if state.gpu_timing_supported != Some(supported) || state.rendering_backend != Some(backend) {
-            state.gpu_timing_supported = Some(supported);
+        if state.gpu_timing_supported != Some(capabilities.render_pass)
+            || state.gpu_execution_timing_supported != Some(capabilities.command_buffer)
+            || state.rendering_backend != Some(backend)
+        {
+            state.gpu_timing_supported = Some(capabilities.render_pass);
+            state.gpu_execution_timing_supported = Some(capabilities.command_buffer);
             state.rendering_backend = Some(backend);
             state.mark_changed();
         }
@@ -897,6 +914,7 @@ impl PerformanceRecorder {
         state.gpu_resource_previous = None;
         state.gpu_resource_generation = None;
         state.gpu_timing_supported = None;
+        state.gpu_execution_timing_supported = None;
         state.mark_changed();
     }
 
@@ -911,6 +929,7 @@ impl PerformanceRecorder {
         state.gpu_resource_previous = None;
         state.gpu_resource_generation = None;
         state.gpu_timing_supported = None;
+        state.gpu_execution_timing_supported = None;
         state.mark_changed();
     }
 
@@ -926,7 +945,7 @@ impl PerformanceRecorder {
     }
 
     fn snapshot_at_revision(&self, known_revision: Option<u64>) -> Option<PerformanceSnapshot> {
-        let (snapshot_revision, build_revision, rendering_backend, gpu_timing_supported, mut windows, gpu_resources) = {
+        let (snapshot_revision, build_revision, rendering_backend, gpu_timing_supported, gpu_execution_timing_supported, mut windows, gpu_resources) = {
             let state = self.state.lock().expect("performance recorder lock poisoned");
             if known_revision == Some(state.snapshot_revision) {
                 return None;
@@ -936,6 +955,7 @@ impl PerformanceRecorder {
                 state.build_revision,
                 state.rendering_backend,
                 state.gpu_timing_supported,
+                state.gpu_execution_timing_supported,
                 state.histories.iter().map(|(&window_id, history)| (window_id, history.frames())).collect::<Vec<_>>(),
                 state.gpu_resources,
             )
@@ -950,7 +970,7 @@ impl PerformanceRecorder {
                 Metric::Acquire, Metric::View, Metric::ViewCpu, Metric::Commit, Metric::CommitCpu,
                 Metric::Layout, Metric::LayoutCpu, Metric::Text, Metric::TextCpu,
                 Metric::Paint, Metric::PaintCpu, Metric::Apply, Metric::ApplyCpu, Metric::RenderPrepare,
-                Metric::Encode, Metric::GpuSubmit, Metric::PresentPath, Metric::GpuRenderPass,
+                Metric::Encode, Metric::GpuSubmit, Metric::PresentPath, Metric::GpuRenderPass, Metric::GpuExecution,
             ].into_iter().map(|metric| statistics_for(metric, &frames)).collect();
             WindowSnapshot {
                 window_id,
@@ -966,6 +986,7 @@ impl PerformanceRecorder {
             build_revision,
             rendering_backend,
             gpu_timing_supported,
+            gpu_execution_timing_supported,
             windows,
             retained_frame_bytes,
             gpu_resources,
@@ -983,7 +1004,7 @@ impl PerformanceRecorder {
         })
     }
 
-    /// Write one privacy-filtered schema version 3 capture to disk.
+    /// Write one privacy-filtered schema version 4 capture to disk.
     pub fn write_capture(&self, path: impl AsRef<Path>) -> std::io::Result<()> {
         let capture = capture_json(&self.snapshot());
         let mut bytes = serde_json::to_vec_pretty(&capture).map_err(std::io::Error::other)?;
@@ -1065,14 +1086,14 @@ impl PerformanceRecorder {
             state.window_id(window_key)?
         };
         let key = GpuFrameKey { window_id, frame_id, generation };
-        let pending_duration = state.gpu_pending_results.remove(&key);
+        let pending_timing = state.gpu_pending_results.remove(&key);
         state.tick = state.tick.saturating_add(1);
         let tick = state.tick;
         if let Some(history) = state.histories.get_mut(&window_id) {
             history.last_used = tick;
             history.push(FrameRecord { window_id, ..record });
-            if let Some(duration) = pending_duration {
-                history.update_gpu_render_pass(frame_id, duration);
+            if let Some(timing) = pending_timing {
+                history.update_gpu_timing(frame_id, timing);
             }
         }
         state.gpu_pending_results.retain(|pending, _| pending.window_id != window_id || pending.frame_id >= frame_id);
@@ -1092,7 +1113,10 @@ impl PerformanceRecorder {
     }
 
     /// Attach an asynchronous GPU result only to its original retained frame and capture epoch.
-    pub(crate) fn record_gpu_render_pass(&self, key: GpuFrameKey, duration: Duration) {
+    pub(crate) fn record_gpu_timing(&self, key: GpuFrameKey, timing: elaris_ui_media::native_surface::GpuTimingResult) {
+        if timing.command_buffer.is_none() && timing.render_pass.is_none() {
+            return;
+        }
         if !self.is_recording()
             || !self.gpu_diagnostics_enabled()
             || self.recording_generation() != key.generation
@@ -1108,12 +1132,12 @@ impl PerformanceRecorder {
             return;
         }
         let (updated, future_frame) = state.histories.get_mut(&key.window_id).map_or((false, false), |history| {
-            let updated = history.update_gpu_render_pass(key.frame_id, duration);
+            let updated = history.update_gpu_timing(key.frame_id, timing);
             let future_frame = !updated && history.latest_frame_id().is_none_or(|latest| key.frame_id > latest);
             (updated, future_frame)
         });
         let updated = if future_frame && state.gpu_pending_results.len() < MAX_PENDING_GPU_RESULTS {
-            state.gpu_pending_results.insert(key, duration);
+            state.gpu_pending_results.insert(key, timing);
             true
         } else {
             updated
@@ -1236,6 +1260,7 @@ fn frame_record(
             request_to_processing: frame.request_to_processing,
         },
         gpu_render_pass: None,
+        gpu_execution: None,
         layer_targets: None,
         stages: PipelineTimings {
             view: Some(phase(0)), commit: Some(phase(1)), layout: Some(phase(2)), text: Some(phase(3)),
@@ -1413,6 +1438,7 @@ fn capture_json(snapshot: &PerformanceSnapshot) -> serde_json::Value {
             "render_prepare": ns(frame.timings.render_prepare), "encode": ns(frame.timings.encode),
             "submit": ns(frame.timings.gpu_submit), "present": ns(frame.timings.present_path),
             "gpu_render_pass": ns(frame.gpu_render_pass),
+            "gpu_execution": ns(frame.gpu_execution),
             "layer_targets": frame.layer_targets.map(|stats| serde_json::json!({
                 "live_targets": stats.live_targets,
                 "estimated_tracked_bytes": stats.estimated_tracked_bytes,
@@ -1497,7 +1523,7 @@ fn capture_json(snapshot: &PerformanceSnapshot) -> serde_json::Value {
         Metric::View, Metric::ViewCpu, Metric::Commit, Metric::CommitCpu,
         Metric::Layout, Metric::LayoutCpu, Metric::Text, Metric::TextCpu,
         Metric::Paint, Metric::PaintCpu, Metric::Apply, Metric::ApplyCpu,
-        Metric::RenderPrepare, Metric::Encode, Metric::GpuSubmit, Metric::PresentPath, Metric::GpuRenderPass,
+        Metric::RenderPrepare, Metric::Encode, Metric::GpuSubmit, Metric::PresentPath, Metric::GpuRenderPass, Metric::GpuExecution,
     ];
     let all_frames: Vec<_> = snapshot.windows.iter().flat_map(|window| window.frames.iter().copied()).collect();
     let aggregates: serde_json::Map<String, serde_json::Value> = metrics.into_iter()
@@ -1528,7 +1554,7 @@ fn capture_json(snapshot: &PerformanceSnapshot) -> serde_json::Value {
         }))
     }).collect();
     serde_json::json!({
-        "schema_version": 3,
+        "schema_version": 4,
         "metadata": {
             "captured_at": capture_time(),
             "build_revision": snapshot.build_revision,
@@ -1544,6 +1570,7 @@ fn capture_json(snapshot: &PerformanceSnapshot) -> serde_json::Value {
         "gpu_resources": {
             "scope": "shared_wgpu_device",
             "gpu_timing_supported": snapshot.gpu_timing_supported,
+            "gpu_execution_timing_supported": snapshot.gpu_execution_timing_supported,
             "supported": snapshot.gpu_resources.supported,
             "estimated_bytes_supported": snapshot.gpu_resources.estimated_bytes_supported,
             "memory_allocation_count_supported": snapshot.gpu_resources.memory_allocation_count_supported,
@@ -1555,7 +1582,7 @@ fn capture_json(snapshot: &PerformanceSnapshot) -> serde_json::Value {
             "sample_count": snapshot.gpu_resources.sample_count,
         },
         "limitations": [
-            "GPU render-span timing is available only when native timestamp queries are supported and a bounded slot completes; it includes Elaris passes and imported surfaces drawn through them, and cannot separate those workloads.",
+            "GPU command-buffer timing is available only when encoder timestamp writes are supported and a bounded slot completes; it spans the Elaris frame command buffer, not queue work submitted separately. GPU render-pass timing includes Elaris passes and imported surfaces drawn through them, and cannot separate those workloads.",
             "GPU resource counts and estimated bytes are shared-device backend counters. Sampled allocation/release totals are net changes between frame samples and can miss churn within a sample interval.",
             "Backend tracked bytes are not physical GPU memory residency and exclude externally owned Ladybird surface allocations.",
             "Actual display presentation timestamps are unavailable unless a platform feedback source is active.",

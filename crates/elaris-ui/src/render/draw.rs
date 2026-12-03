@@ -6,12 +6,12 @@ impl Renderer {
         &mut self,
         device: &wgpu::Device,
         requested: bool,
-    ) -> Option<bool> {
+    ) -> Option<crate::native_surface::GpuTimingCapabilities> {
         self.gpu_timing_requested = requested;
         if let Some(surfaces) = &mut self.surfaces {
             surfaces.request_gpu_timing(requested);
             self.gpu_timestamp_frame = None;
-            return requested.then(|| surfaces.supports_gpu_timing());
+            return requested.then(|| surfaces.gpu_timing_capabilities());
         }
         self.gpu_timestamp_frame = None;
         if !requested {
@@ -22,7 +22,19 @@ impl Renderer {
             self.gpu_timestamp_attempted = true;
         }
         self.gpu_timestamp_frame = self.gpu_timestamp_timer.as_ref().and_then(crate::native_surface::GpuTimestampTimer::begin_frame);
-        Some(self.gpu_timestamp_timer.is_some())
+        Some(self.gpu_timestamp_timer.as_ref().map_or(
+            crate::native_surface::GpuTimingCapabilities::default(),
+            crate::native_surface::GpuTimestampTimer::capabilities,
+        ))
+    }
+
+    #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+    pub(crate) fn write_gpu_command_buffer_start(&self, encoder: &mut wgpu::CommandEncoder) {
+        if let Some(surfaces) = &self.surfaces {
+            surfaces.write_gpu_command_buffer_start(encoder);
+        } else if let (Some(timer), Some(frame)) = (&self.gpu_timestamp_timer, self.gpu_timestamp_frame.as_ref()) {
+            timer.write_command_buffer_start(encoder, frame);
+        }
     }
 
     /// Draws uploaded instances `range` into a pass whose target has `format` (the renderer's
@@ -247,7 +259,7 @@ impl Renderer {
         &mut self,
         queue: &wgpu::Queue,
         mut encoder: wgpu::CommandEncoder,
-        complete: impl FnOnce(Option<std::time::Duration>) + Send + 'static,
+        complete: impl FnOnce(crate::native_surface::GpuTimingResult) + Send + 'static,
     ) -> wgpu::SubmissionIndex {
         self.before_submit(&mut encoder);
         let index = if let Some(surfaces) = &self.surfaces {
@@ -257,7 +269,7 @@ impl Renderer {
             timer.submit_profiled(queue, encoder, frame, complete)
         } else {
             let index = self.submit_encoded(queue, encoder);
-            complete(None);
+            complete(crate::native_surface::GpuTimingResult::default());
             index
         };
         self.gpu_timestamp_frame = None;

@@ -58,6 +58,13 @@ fn gpu_sample(counts: GpuResourceCounts) -> GpuResourceSample {
     }
 }
 
+fn gpu_timing(
+    render_pass: Option<Duration>,
+    command_buffer: Option<Duration>,
+) -> elaris_ui_media::native_surface::GpuTimingResult {
+    elaris_ui_media::native_surface::GpuTimingResult { render_pass, command_buffer }
+}
+
 #[test]
 fn frame_record_uses_monotonic_boundaries_and_keeps_cpu_missing() {
     let frame = frame(1_000);
@@ -222,7 +229,7 @@ fn disabling_gpu_diagnostics_keeps_basic_recording_and_drops_old_gpu_results() {
     assert!(recorder.is_recording(), "CPU recording continues independently");
     assert!(!recorder.snapshot().gpu_diagnostics_enabled);
     assert_eq!(recorder.snapshot().gpu_resources, GpuResourceStatistics::default());
-    recorder.record_gpu_render_pass(key, Duration::from_millis(1));
+    recorder.record_gpu_timing(key, gpu_timing(Some(Duration::from_millis(1)), Some(Duration::from_millis(2))));
     recorder.record_gpu_resources(Some(gpu_sample(GpuResourceCounts { textures: 5, ..Default::default() })));
     assert_eq!(recorder.snapshot().windows[0].frames[0].gpu_render_pass, None);
     assert_eq!(recorder.snapshot().gpu_resources, GpuResourceStatistics::default());
@@ -561,12 +568,14 @@ fn delayed_gpu_results_match_their_frame_when_completions_arrive_out_of_order() 
         },
     ).unwrap();
 
-    recorder.record_gpu_render_pass(second, Duration::from_micros(700));
-    recorder.record_gpu_render_pass(first, Duration::from_micros(300));
+    recorder.record_gpu_timing(second, gpu_timing(Some(Duration::from_micros(700)), Some(Duration::from_micros(900))));
+    recorder.record_gpu_timing(first, gpu_timing(Some(Duration::from_micros(300)), Some(Duration::from_micros(500))));
 
     let frames = &recorder.snapshot().windows[0].frames;
     assert_eq!(frames[0].gpu_render_pass, Some(Duration::from_micros(300)));
     assert_eq!(frames[1].gpu_render_pass, Some(Duration::from_micros(700)));
+    assert_eq!(frames[0].gpu_execution, Some(Duration::from_micros(500)));
+    assert_eq!(frames[1].gpu_execution, Some(Duration::from_micros(900)));
     assert_eq!(frames[0].layer_targets.unwrap().live_targets, 2);
     assert_eq!(frames[0].layer_targets.unwrap().estimated_tracked_bytes, 2048);
     assert_eq!(frames[0].layer_targets.unwrap().allocations_since_previous_frame, None);
@@ -583,14 +592,16 @@ fn gpu_results_that_complete_before_frame_insertion_are_correlated_in_order() {
     let second = recorder.reserve_gpu_frame_key("main", FrameId(11)).unwrap();
 
     // A later submission can complete first while both CPU records are still being finalized.
-    recorder.record_gpu_render_pass(second, Duration::from_micros(700));
-    recorder.record_gpu_render_pass(first, Duration::from_micros(300));
+    recorder.record_gpu_timing(second, gpu_timing(Some(Duration::from_micros(700)), Some(Duration::from_micros(900))));
+    recorder.record_gpu_timing(first, gpu_timing(Some(Duration::from_micros(300)), Some(Duration::from_micros(500))));
     recorder.record_frame_with_reserved_key("main", FrameId(10), &frame(100), FrameCaptureMetadata::default(), Some(first));
     recorder.record_frame_with_reserved_key("main", FrameId(11), &frame(200), FrameCaptureMetadata::default(), Some(second));
 
     let frames = &recorder.snapshot().windows[0].frames;
     assert_eq!(frames[0].gpu_render_pass, Some(Duration::from_micros(300)));
     assert_eq!(frames[1].gpu_render_pass, Some(Duration::from_micros(700)));
+    assert_eq!(frames[0].gpu_execution, Some(Duration::from_micros(500)));
+    assert_eq!(frames[1].gpu_execution, Some(Duration::from_micros(900)));
 }
 
 #[test]
@@ -600,7 +611,7 @@ fn reserved_gpu_frame_keys_do_not_cross_a_capture_reset() {
     let old = recorder.reserve_gpu_frame_key("main", FrameId(1)).unwrap();
     recorder.clear();
     recorder.enable();
-    recorder.record_gpu_render_pass(old, Duration::from_millis(1));
+    recorder.record_gpu_timing(old, gpu_timing(Some(Duration::from_millis(1)), Some(Duration::from_millis(2))));
     assert!(recorder.record_frame_with_reserved_key(
         "main", FrameId(1), &frame(200), FrameCaptureMetadata::default(), Some(old),
     ).is_none());
@@ -615,11 +626,11 @@ fn delayed_gpu_results_are_discarded_after_capture_reset_window_close_or_evictio
     reset_recorder.clear();
     reset_recorder.enable();
     let live_key = reset_recorder.record_frame_with_key("main", FrameId(2), &frame(200), FrameCaptureMetadata::default()).unwrap();
-    reset_recorder.record_gpu_render_pass(reset_key, Duration::from_millis(1));
+    reset_recorder.record_gpu_timing(reset_key, gpu_timing(Some(Duration::from_millis(1)), Some(Duration::from_millis(2))));
     assert_eq!(reset_recorder.snapshot().windows[0].frames[0].gpu_render_pass, None);
 
     reset_recorder.close_window("main");
-    reset_recorder.record_gpu_render_pass(live_key, Duration::from_millis(2));
+    reset_recorder.record_gpu_timing(live_key, gpu_timing(Some(Duration::from_millis(2)), Some(Duration::from_millis(3))));
     assert_eq!(reset_recorder.snapshot().windows[0].frames[0].gpu_render_pass, None);
 
     let evicted_recorder = recorder();
@@ -630,10 +641,10 @@ fn delayed_gpu_results_are_discarded_after_capture_reset_window_close_or_evictio
     for id in 1..=FRAME_CAPACITY as u64 {
         evicted_recorder.record_frame("main", FrameId(id), &frame(100 + id), None, None, None);
     }
-    evicted_recorder.record_gpu_render_pass(evicted_key, Duration::from_millis(3));
+    evicted_recorder.record_gpu_timing(evicted_key, gpu_timing(Some(Duration::from_millis(3)), Some(Duration::from_millis(4))));
     let frames = &evicted_recorder.snapshot().windows[0].frames;
     assert_eq!(frames.len(), FRAME_CAPACITY);
-    assert!(frames.iter().all(|record| record.gpu_render_pass.is_none()));
+    assert!(frames.iter().all(|record| record.gpu_render_pass.is_none() && record.gpu_execution.is_none()));
 }
 
 #[test]
@@ -665,7 +676,7 @@ fn capture_serialization_is_versioned_and_privacy_filtered() {
     let snapshot = recorder.snapshot();
     let capture = capture_json(&snapshot);
     let encoded = serde_json::to_string(&capture).unwrap();
-    assert_eq!(capture["schema_version"], 3);
+    assert_eq!(capture["schema_version"], 4);
     assert_eq!(capture["frames"][0]["window_id"], snapshot.windows[0].window_id.value());
     assert_eq!(capture["frames"][0]["frame_id"], 8);
     assert_eq!(capture["window_invalidation_statistics"]["1"]["total_requests"], 0);
@@ -710,7 +721,10 @@ fn write_capture_emits_parseable_local_json() {
     recorder.enable();
     let revision = "0123456789abcdef0123456789abcdef01234567";
     recorder.set_build_revision(revision);
-    recorder.record_gpu_timing_supported(true, "Metal");
+    recorder.record_gpu_timing_supported(
+        elaris_ui_media::native_surface::GpuTimingCapabilities { render_pass: true, command_buffer: false },
+        "Metal",
+    );
     recorder.record_frame("main", FrameId(0), &frame(100), None, None, None);
     static NEXT_FILE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let path = std::env::temp_dir().join(format!(
@@ -721,7 +735,7 @@ fn write_capture_emits_parseable_local_json() {
     recorder.write_capture(&path).unwrap();
     let bytes = std::fs::read(&path).unwrap();
     let capture: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(capture["schema_version"], 3);
+    assert_eq!(capture["schema_version"], 4);
     assert_eq!(capture["frames"].as_array().unwrap().len(), 1);
     assert_eq!(capture["metadata"]["build_revision"], revision);
     assert_eq!(capture["metadata"]["rendering_backend"], "Metal");
