@@ -224,10 +224,10 @@ fn html_export_omits_secure_fields_labels_and_containers() {
         rt.frame(0.0);
         let nodes = rt.export_nodes();
         let (body, css) = page(&[(400.0, nodes)]);
-        assert!(body.contains("Visible heading"), "{body}");
-        assert!(!body.contains('•'), "html export leaked mask: {body}");
+        assert!(body.contains("Visible heading"), "visible heading missing from export");
+        assert!(!body.contains('•'), "html export leaked mask");
         for secret in ["export-field-secret", "export-label-secret", "export-boxed-secret"] {
-            assert!(!body.contains(secret) && !css.contains(secret), "html export leaked {secret}: {body}");
+            assert!(!body.contains(secret) && !css.contains(secret), "html export leaked a secret");
         }
     }
 }

@@ -2,6 +2,7 @@
 //! replaces it whole or not at all.
 #![allow(unsafe_code)]
 
+use std::ptr::NonNull;
 use windows_sys::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_NOT_FOUND, GetLastError};
 use windows_sys::Win32::Security::Credentials::{
     CRED_MAX_CREDENTIAL_BLOB_SIZE, CRED_MAX_GENERIC_TARGET_NAME_LENGTH, CRED_MAX_USERNAME_LENGTH,
@@ -33,36 +34,36 @@ pub(super) fn error_from_code(call: &str, code: u32) -> CredentialError {
 /// Owns a `CREDENTIALW` buffer returned by `CredReadW`: wipes its secret blob with a volatile
 /// zeroing write and frees the block on every exit path, including panics and allocation failures.
 pub(super) struct CredGuard {
-    ptr: *mut CREDENTIALW,
+    ptr: NonNull<CREDENTIALW>,
     free: unsafe fn(*mut CREDENTIALW),
 }
 
 impl CredGuard {
-    pub(super) fn new(ptr: *mut CREDENTIALW, free: unsafe fn(*mut CREDENTIALW)) -> Self {
+    /// # Safety
+    /// `ptr` must point to a valid, exclusively owned credential and its buffers until
+    /// `free` releases it. The caller must not release it separately.
+    pub(super) unsafe fn new(ptr: NonNull<CREDENTIALW>, free: unsafe fn(*mut CREDENTIALW)) -> Self {
         Self { ptr, free }
     }
 
     fn as_ref(&self) -> &CREDENTIALW {
         // SAFETY: `CredGuard` is only constructed with a valid, non-null `CREDENTIALW` pointer
         // owned until `Drop`.
-        unsafe { &*self.ptr }
+        unsafe { self.ptr.as_ref() }
     }
 }
 
 impl Drop for CredGuard {
     fn drop(&mut self) {
-        if self.ptr.is_null() {
-            return;
-        }
         // SAFETY: `self.ptr` is a valid, exclusively owned `CREDENTIALW` block until `free` runs.
         // `Zeroize::zeroize` performs volatile writes with a compiler fence so the wipe cannot be
         // eliminated as dead before `CredFree`.
         unsafe {
-            let c = &*self.ptr;
+            let c = self.ptr.as_ref();
             if !c.CredentialBlob.is_null() && c.CredentialBlobSize > 0 {
                 std::slice::from_raw_parts_mut(c.CredentialBlob, c.CredentialBlobSize as usize).zeroize();
             }
-            (self.free)(self.ptr);
+            (self.free)(self.ptr.as_ptr());
         }
     }
 }
@@ -111,10 +112,9 @@ pub(super) fn read(service: &str) -> Result<Option<Credential>, CredentialError>
         }
         return Err(error_from_code("CredReadW", code));
     }
-    if found.is_null() {
-        return Ok(None);
-    }
-    let guard = CredGuard::new(found, cred_free);
+    let Some(found) = NonNull::new(found) else { return Ok(None) };
+    // SAFETY: CredReadW succeeded and transfers the credential allocation to this guard.
+    let guard = unsafe { CredGuard::new(found, cred_free) };
     let c = guard.as_ref();
     // SAFETY: `c` points into the single allocated block owned by `guard`, which outlives both
     // slices and wipes + frees the block on drop.
