@@ -194,6 +194,8 @@ def load_frames(path: Path) -> list[dict[str, Any]]:
             "no_active_source", "single_active_source", "multiple_active_sources",
         }:
             safe.pop("animation_source_association", None)
+        if "animation_sources" in safe and safe["animation_sources"] is not None and not isinstance(safe["animation_sources"], list):
+            safe.pop("animation_sources")
         if isinstance(safe.get("animation_sources"), list):
             sources = []
             for source in safe["animation_sources"]:
