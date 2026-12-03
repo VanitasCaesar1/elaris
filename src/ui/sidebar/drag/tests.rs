@@ -558,6 +558,10 @@ fn favourite_settle_wakes_at_its_deadline_and_cancels_when_the_tab_closes() {
     assert!(
         (wait.as_secs_f64() - (f64::from(theme::TAB_DROP_SETTLE_SECONDS) - 0.020)).abs() < 1e-8
     );
+    assert!(state.record_tab_rect(TabSection::Favourite, id, [20.0, 80.0, 120.0, 58.0]));
+    assert_eq!(state.visual().unwrap().to_size, [120.0, 58.0]);
+    assert!(!state.settle_tick(1.040));
+    assert!(!state.record_tab_rect(TabSection::Favourite, id, [20.0, 80.0, 120.0, 58.0]));
     assert!(!state.cancel_missing_settle(&tabs));
     assert!(state.cancel_missing_settle(&[]));
     assert!(state.visual().is_none());
