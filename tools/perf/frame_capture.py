@@ -435,7 +435,7 @@ def build_capture(
             "GPU render-pass time is reported only when a backend timestamp query completed; it is never inferred from CPU submit duration or presented as total command-buffer time.",
             "GPU resource values are shared-device backend counters. Sampled allocation/release counts are net differences between frames and may miss shorter churn; tracked bytes are not physical residency.",
             "Presentation classifications require matching target, refresh interval, and platform feedback; late feedback alone does not prove a visible dropped frame.",
-            "Schema v1, v2 and v3 captures and current frame logs are accepted; output uses schema v3 and retains unavailable values as null.",
+            "Schema v1, v2, v3, and v4 captures and current frame logs are accepted; output uses schema v4 and retains unavailable values as null.",
             "The capture omits source paths, wake call sites, component paths, URLs, page content, and input text.",
         ],
     }
