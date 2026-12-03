@@ -253,13 +253,26 @@ diff --git a/src/platform/x11.rs b/src/platform/x11.rs
 diff --git a/src/platform_impl/linux/common/xkb/keymap.rs b/src/platform_impl/linux/common/xkb/keymap.rs
 --- a/src/platform_impl/linux/common/xkb/keymap.rs
 +++ b/src/platform_impl/linux/common/xkb/keymap.rs
-@@ -600,4 +600,4 @@ pub fn keysym_to_key(keysym: u32) -> Key {
- 
+@@ -598,8 +598,8 @@
+         keysyms::Caps_Lock => NamedKey::CapsLock,
+         // keysyms::Shift_Lock => NamedKey::ShiftLock,
+
 -        // keysyms::Meta_L => NamedKey::Meta,
 -        // keysyms::Meta_R => NamedKey::Meta,
 +        keysyms::Meta_L => NamedKey::Meta,
 +        keysyms::Meta_R => NamedKey::Meta,
          keysyms::Alt_L => NamedKey::Alt,
+         keysyms::Alt_R => NamedKey::Alt,
+         keysyms::Super_L => NamedKey::Super,
+@@ -987,7 +987,7 @@
+                 &mut keysyms,
+             );
+
+-            if count == 1 {
++            if count == 1 && !keysyms.is_null() {
+                 *keysyms
+             } else {
+                 0
 diff --git a/src/platform_impl/linux/common/xkb/state.rs b/src/platform_impl/linux/common/xkb/state.rs
 --- a/src/platform_impl/linux/common/xkb/state.rs
 +++ b/src/platform_impl/linux/common/xkb/state.rs
@@ -4933,3 +4946,32 @@ diff --git a/src/platform_impl/windows/window_state.rs b/src/platform_impl/windo
 +        assert!(!can_restore_rect_directly(SW_RESTORE as u32, empty, true));
 +    }
 +}
+diff --git a/src/platform_impl/linux/x11/ime/input_method.rs b/src/platform_impl/linux/x11/ime/input_method.rs
+--- a/src/platform_impl/linux/x11/ime/input_method.rs
++++ b/src/platform_impl/linux/x11/ime/input_method.rs
+@@ -60,8 +60,14 @@
+         let mut none_style = None;
+
+         unsafe {
+-            std::slice::from_raw_parts((*styles).supported_styles, (*styles).count_styles as _)
+-                .iter()
++            let styles_ptr = styles;
++            let styles = styles_ptr.as_ref()?;
++            let supported = if styles.count_styles == 0 || styles.supported_styles.is_null() {
++                &[]
++            } else {
++                std::slice::from_raw_parts(styles.supported_styles, usize::from(styles.count_styles))
++            };
++            supported.iter()
+                 .for_each(|style| match *style {
+                     XIM_PREEDIT_STYLE => {
+                         preedit_style = Some(Style::Preedit(*style));
+@@ -73,7 +79,7 @@
+                     _ => (),
+                 });
+
+-            (xconn.xlib.XFree)(styles.cast());
++            (xconn.xlib.XFree)(styles_ptr.cast());
+         };
+
+         if preedit_style.is_none() && none_style.is_none() {

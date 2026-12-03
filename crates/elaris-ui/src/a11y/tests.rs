@@ -783,9 +783,9 @@ fn assert_secure_tree_clean(update: &accesskit::TreeUpdate, secrets: &[&str]) {
         }
         for field in [node.value(), node.label(), node.description(), node.placeholder()] {
             let Some(text) = field else { continue };
-            assert!(!text.contains('•'), "mask dots leaked in accessibility field: {text:?}");
+            assert!(!text.contains('•'), "mask dots leaked in accessibility field");
             for secret in secrets {
-                assert!(!text.contains(secret), "secret {secret:?} leaked in accessibility field: {text:?}");
+                assert!(!text.contains(secret), "secret leaked in accessibility field");
             }
         }
     }
@@ -846,11 +846,11 @@ line-two-secret"; // 31 chars
         }
         for include_runs in [false, true] {
             let dumped = super::dump::json(&tree, include_runs).to_string();
-            assert!(!dumped.contains('•'), "dump(runs={include_runs}) leaked mask: {dumped}");
-            assert!(!dumped.contains("\"selection\""), "dump(runs={include_runs}) leaked selection: {dumped}");
-            assert!(!dumped.contains("\"chars\""), "dump(runs={include_runs}) leaked char count: {dumped}");
+            assert!(!dumped.contains('•'), "dump(runs={include_runs}) leaked mask");
+            assert!(!dumped.contains("\"selection\""), "dump(runs={include_runs}) leaked selection");
+            assert!(!dumped.contains("\"chars\""), "dump(runs={include_runs}) leaked char count");
             for secret in secrets {
-                assert!(!dumped.contains(secret), "dump(runs={include_runs}) leaked {secret}: {dumped}");
+                assert!(!dumped.contains(secret), "dump(runs={include_runs}) leaked secret");
             }
         }
     }
