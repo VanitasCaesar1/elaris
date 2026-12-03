@@ -59,7 +59,7 @@ mod demo {
                             state.held = false;
                         }
                     }
-                    tx.instant();
+                    tx.animated();
                 }),
         );
 
