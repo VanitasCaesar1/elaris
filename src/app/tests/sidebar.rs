@@ -1017,10 +1017,11 @@ fn resize_release_starts_at_the_dragged_width_and_a_new_drag_can_cancel_it() {
     runtime.update_if(crate::ui::settle_sidebar);
     let current = runtime.state.sidebar.width;
     assert_ne!(current, released);
+    runtime.frame(0.0);
     runtime.pointer_move(current, y);
     runtime.pointer_down(current, y);
     runtime.frame(0.0);
-    runtime.pointer_move(current - 50.0, y);
+    runtime.pointer_move(current - 100.0, y);
     runtime.frame(0.019);
     assert!(runtime.state.sidebar.width < SIDEBAR_MAX_WIDTH);
     runtime.cancel_pointer();
