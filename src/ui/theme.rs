@@ -879,6 +879,8 @@ pub(crate) const FAVOURITE_ICON: f32 = 20.0;
 
 /// The web page's container: how far it sits in from the window's edges, and its corners.
 pub(crate) const VIEWPORT_INSET: f32 = space::S1 + space::S1 / 2.0;
+/// The horizontal layout keeps a small breathing room around the webview.
+pub(crate) const HORIZONTAL_VIEWPORT_INSET: f32 = 4.0;
 // Keep the page's corners concentric with the window's rounded edge: an inset surface
 // needs the outer radius minus its inset, or its curve will look oversized at the edge.
 pub(crate) const WINDOW_RADIUS: f32 = 20.0;
