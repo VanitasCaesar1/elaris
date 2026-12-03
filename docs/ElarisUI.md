@@ -117,3 +117,5 @@ Elaris UI is first-party code. It keeps Rune's lint strictness where the code al
 
 [`elaris-ui-review.md`](elaris-ui-review.md) records the migration-time review: dependencies, duplicated code, resource-lifetime and
 performance leads, existing motion and instrumentation, and candidate browser-specific primitives. It lists findings only.
+
+[Phase 3 architecture](ui-architecture-phase-3.md) describes the implemented API and ownership changes and the motion follow-ups.
