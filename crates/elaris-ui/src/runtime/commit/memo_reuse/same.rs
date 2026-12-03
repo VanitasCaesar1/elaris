@@ -321,6 +321,7 @@ fn same_handlers(
         on_layout,
         on_screen_layout,
         on_drawn_layout,
+        drawn_motion_settle,
         on_visible,
         on_mount,
         drawn_rect,
@@ -402,6 +403,7 @@ fn same_handlers(
         && opt_rc_eq(&a.on_layout, on_layout)
         && opt_rc_eq(&a.on_screen_layout, on_screen_layout)
         && opt_rc_eq(&a.on_drawn_layout, on_drawn_layout)
+        && a.drawn_motion_settle == *drawn_motion_settle
         && opt_rc_eq(&a.on_visible, on_visible)
         && opt_rc_eq(&a.on_mount, on_mount)
         && match (&a.drawn_rect, drawn_rect) {

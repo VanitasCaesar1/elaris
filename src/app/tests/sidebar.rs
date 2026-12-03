@@ -257,6 +257,12 @@ fn favourite_morph_keeps_the_dragged_favicon_moving_inside_the_tile() {
         icon[0] + icon[2] / 2.0 > visual[0] + visual[2] / 3.0,
         "the favicon moves toward the tile center during the morph: icon {icon:?}, visual {visual:?}"
     );
+
+    for step in [0.007, 0.014, 0.005, 0.022].into_iter().cycle().take(80) {
+        runtime.frame(step);
+    }
+    assert!(runtime.state.tab_drag.visual().is_none());
+    assert!(element_rect(&runtime, &format!("favourite-{}", tab.raw())).is_some());
 }
 #[test]
 fn dragging_a_background_tab_reorders_live_without_activating_it() {
@@ -917,4 +923,140 @@ fn the_downloads_shelf_waits_for_the_pointer_to_reach_it() {
     runtime.frame(4.0);
     runtime.frame(5.0);
     assert!(element_rect(&runtime, "downloads-strip").is_none());
+}
+
+#[test]
+fn downloads_can_reenter_during_exit_with_either_motion_preference() {
+    for reduced in [false, true] {
+        let mut state = AppState::new(Some("one.example"));
+        state.set_reduce_motion(reduced);
+        let mut runtime = elaris_ui::Runtime::new(
+            state,
+            crate::ui::view,
+            (960.0, 640.0),
+            elaris_ui::Env::new(false, 1.0),
+        );
+        runtime.frame(0.0);
+        runtime.update(crate::ui::toggle_downloads);
+        runtime.frame(0.011);
+        runtime.update(crate::ui::toggle_downloads);
+        runtime.frame(0.007);
+        runtime.update(crate::ui::toggle_downloads);
+        runtime.frame(0.023);
+        runtime.frame(1.0);
+        assert!(runtime.state.downloads_open);
+        assert_eq!(
+            runtime
+                .elements()
+                .iter()
+                .filter(|element| { element.key.as_deref() == Some("downloads-panel") })
+                .count(),
+            1,
+        );
+        runtime.update(crate::ui::toggle_downloads);
+        runtime.frame(1.0);
+        assert!(element_rect(&runtime, "downloads-panel").is_none());
+    }
+}
+
+#[test]
+fn sidebar_reverses_toward_its_remembered_width() {
+    for reduced in [false, true] {
+        let mut state = AppState::new(Some("one.example"));
+        state.set_reduce_motion(reduced);
+        let mut runtime = elaris_ui::Runtime::new(
+            state,
+            crate::ui::view,
+            (960.0, 640.0),
+            elaris_ui::Env::new(false, 1.0),
+        );
+        runtime.frame(0.0);
+        let expanded = element_rect(&runtime, "sidebar").unwrap()[2];
+        runtime.update(crate::ui::toggle_sidebar);
+        runtime.frame(0.025);
+        let closing = element_rect(&runtime, "sidebar").unwrap()[2];
+        assert!(closing < expanded);
+        if !reduced {
+            assert!(closing > 0.0);
+        }
+        runtime.update(crate::ui::toggle_sidebar);
+        runtime.frame(0.0);
+        let reversed = element_rect(&runtime, "sidebar").unwrap()[2];
+        if !reduced {
+            assert!((reversed - closing).abs() < 0.5);
+        }
+        runtime.frame(1.0);
+        assert!(!runtime.state.sidebar.collapsed);
+        assert!((element_rect(&runtime, "sidebar").unwrap()[2] - expanded).abs() < 0.5);
+    }
+}
+
+#[test]
+fn resize_release_starts_at_the_dragged_width_and_a_new_drag_can_cancel_it() {
+    use crate::ui::theme::SIDEBAR_MAX_WIDTH;
+    use elaris_ui::{Env, Runtime};
+
+    let mut state = AppState::new(Some("one.example"));
+    state.sidebar.width = SIDEBAR_MAX_WIDTH - 10.0;
+    let mut runtime = Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::new(false, 1.0));
+    runtime.frame(0.0);
+    let x = runtime.state.sidebar.width;
+    let y = 120.0;
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.frame(0.0);
+    runtime.pointer_move(x + 40.0, y);
+    runtime.frame(0.024);
+    let released = runtime.state.sidebar.width;
+    assert!(released > SIDEBAR_MAX_WIDTH);
+    runtime.pointer_up(x + 40.0, y);
+    runtime.frame(0.0);
+    assert_eq!(runtime.state.sidebar.width, released);
+
+    runtime.frame(0.070);
+    runtime.update_if(crate::ui::settle_sidebar);
+    let current = runtime.state.sidebar.width;
+    assert_ne!(current, released);
+    runtime.frame(0.0);
+    runtime.pointer_move(current, y);
+    runtime.pointer_down(current, y);
+    runtime.frame(0.0);
+    runtime.pointer_move(current - 100.0, y);
+    runtime.frame(0.019);
+    assert!(runtime.state.sidebar.width < SIDEBAR_MAX_WIDTH);
+    runtime.cancel_pointer();
+    runtime.frame(0.0);
+    assert_eq!(runtime.state.sidebar.width, current.min(SIDEBAR_MAX_WIDTH));
+    runtime.frame(1.0);
+    assert!(!runtime.update_if(crate::ui::settle_sidebar));
+}
+
+#[test]
+fn favourite_morph_reverses_and_removes_the_overlay_under_both_motion_preferences() {
+    use elaris_ui::{Env, Runtime};
+
+    for reduced in [false, true] {
+        let mut state = AppState::new(Some("one.example"));
+        state.set_reduce_motion(reduced);
+        let tab = state.browser.active_tab().unwrap().id();
+        let mut runtime =
+            Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::new(false, 1.0));
+        runtime.frame(0.0);
+        runtime
+            .update(|state, tx| state.move_tab_to_section_animated(tab, TabSection::Favourite, tx));
+        runtime.frame(0.011);
+        runtime.frame(0.007);
+        runtime
+            .update(|state, tx| state.move_tab_to_section_animated(tab, TabSection::Regular, tx));
+        for dt in [0.004, 0.019, 0.006, 0.012].into_iter().cycle().take(90) {
+            runtime.frame(dt);
+        }
+        assert_eq!(
+            runtime.state.browser.tab(tab).unwrap().section(),
+            TabSection::Regular
+        );
+        assert!(runtime.state.tab_drag.visual().is_none());
+        assert!(element_rect(&runtime, &format!("tab-{}", tab.raw())).is_some());
+        assert!(element_rect(&runtime, "tab-drag-visual").is_none());
+    }
 }
