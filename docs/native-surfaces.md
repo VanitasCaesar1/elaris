@@ -116,13 +116,16 @@ performance diagnostics. The project owner confirmed refraction, text and button
 the original prototype. Repeat those checks on this revision to validate the new frame order.
 
 Downloads uses `cx.native_glass("downloads-panel", radius, panel)` only when macOS Liquid Glass is
-enabled. Its keyed host supplies `NSGlassEffectView` on supported systems and `NSVisualEffectView`
-on older systems. The panel keeps a low-opacity theme tint to leave native material visible while
-retaining readable parent-pass fallback content. Native backdrop and lifecycle validation on this
-browser build remains pending. Before migrating Omnibox, validate editing, marked text, VoiceOver,
-and menus. Move associated suggestions into the hosted subtree where they must appear above glass,
-then remove the mirror only after behavior matches the shipping path. No visual or resource
-measurements have been collected for this browser integration.
+enabled and system reduced transparency is off. Its keyed host supplies `NSGlassEffectView` on
+supported systems and `NSVisualEffectView` on older systems. During hosted capture, the framework
+omits the root fill, material, border, and shadows so the AppKit glass provides the panel surface;
+the regular parent pass keeps the authored themed fallback if host creation fails. The parent-pass
+dismissal scrim remains interactive at reduced opacity so it does not needlessly darken the native
+glass backdrop. Native appearance and lifecycle validation on this browser build remains pending.
+Before migrating Omnibox, validate editing, marked text, VoiceOver, and menus. Move associated
+suggestions into the hosted subtree where they must appear above glass, then remove the mirror only
+after behavior matches the shipping path. No visual or resource measurements have been collected
+for this browser integration.
 
 ## Validation checklist
 

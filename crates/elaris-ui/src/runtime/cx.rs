@@ -641,9 +641,13 @@ impl<S: 'static> Cx<S> {
     ///
     /// Give each unnested surface a unique window-wide key. Declare surfaces in back-to-front
     /// paint order. Their rectangles must stay clear of GPU siblings that need to paint above them.
-    /// The subtree paints in the window until its native drawable is ready.
-    pub fn native_glass(&mut self, key: &'static str, radius: u32, content: El) -> El {
+    /// The subtree paints in the window until its native drawable is ready. While capturing the
+    /// hosted content, the root's fill, system material, border and shadows are omitted so the
+    /// AppKit glass supplies the panel appearance. If hosting fails, the regular parent pass keeps
+    /// those authored fallback styles.
+    pub fn native_glass(&mut self, key: &'static str, radius: u32, mut content: El) -> El {
         self.core.defaults.native_glass.push((key, radius));
+        content.vis.cold_mut().native_glass_root = true;
         content.key(key)
     }
 }
