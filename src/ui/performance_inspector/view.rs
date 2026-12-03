@@ -261,7 +261,7 @@ fn overview(state: &State, theme: &Theme) -> El {
                 theme,
             ),
             metric_row(
-                "Frame interval",
+                "Latest frame-start interval",
                 frames
                     .last()
                     .and_then(|frame| model::duration_ms(frame.timings.frame_interval))
