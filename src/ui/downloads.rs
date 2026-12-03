@@ -101,39 +101,37 @@ pub(crate) fn view(
     let available = (height - 2.0 * theme::FIELD_PADDING).min(theme::OMNIBOX_MAX_HEIGHT);
     let list_limit = (available - theme::DOWNLOADS_HEADER_HEIGHT - 2.0 * theme::OMNIBOX_PADDING)
         .min(theme::DOWNLOADS_MAX_HEIGHT);
-    let mut panel = super::omnibox::surface(state, theme, "downloads-panel", reduced)
-        .fill(if crate::ui::theme::glass(&state.settings) {
-            theme.overlay_glass
-        } else {
-            theme.overlay_panel
-        })
-        // The AppKit host supplies the material behind this content. Keep the tint translucent
-        // so it does not cover the native refraction; it also remains a readable fallback.
-        .modal_tx(true, |state: &mut AppState, tx| close(state, tx))
-        .focusable(true)
-        .autofocus()
-        .on_key(on_key)
-        .role("dialog")
-        .label("Downloads")
-        .diagnostic_animation_source(MotionSource::Downloads)
-        .child(header(state, &downloads, theme))
-        .child(if downloads.is_empty() {
-            empty(state, theme)
-        } else {
-            list(state, &downloads, theme, list_limit, reduced)
-        });
+    let native_glass =
+        crate::ui::theme::glass(&state.settings) && !cx.system_reduced_transparency();
+    let mut panel =
+        super::omnibox::surface_with_glass(state, theme, "downloads-panel", reduced, native_glass)
+            .modal_tx(true, |state: &mut AppState, tx| close(state, tx))
+            .focusable(true)
+            .autofocus()
+            .on_key(on_key)
+            .role("dialog")
+            .label("Downloads")
+            .diagnostic_animation_source(MotionSource::Downloads)
+            .child(header(state, &downloads, theme))
+            .child(if downloads.is_empty() {
+                empty(state, theme)
+            } else {
+                list(state, &downloads, theme, list_limit, reduced)
+            });
     #[cfg(target_os = "macos")]
-    if crate::ui::theme::glass(&state.settings) {
+    if native_glass {
         panel = cx.native_glass(
             "downloads-panel",
             (state.chrome_radius() + theme::OMNIBOX_PADDING).round() as u32,
             panel,
         );
     }
-    Some(
+    let scrim = if native_glass {
+        super::omnibox::centered_native_glass_scrim("downloads-scrim", theme, panel)
+    } else {
         super::omnibox::centered_scrim("downloads-scrim", theme, panel)
-            .diagnostic_animation_source(MotionSource::Downloads),
-    )
+    };
+    Some(scrim.diagnostic_animation_source(MotionSource::Downloads))
 }
 
 fn header(state: &AppState, downloads: &[Download], theme: &Theme) -> El {

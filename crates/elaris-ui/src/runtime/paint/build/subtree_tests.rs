@@ -314,3 +314,44 @@ fn native_glass_readiness_controls_each_subtree_independently() {
     assert_eq!(rt.core().native_glass(), &[("first", 12)]);
     assert!(rt.core().native_glass_node("second").is_none());
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn native_glass_capture_uses_native_material_and_parent_pass_keeps_fallback_decoration() {
+    fn view(_: &(), cx: &mut Cx<()>) -> El {
+        let panel = cx.native_glass(
+            "panel",
+            12,
+            el().size(40.0, 30.0)
+                .radius(12.0)
+                .fill(Color::WHITE)
+                .system_material(crate::SystemMaterial::Glass)
+                .border(1.0, Color::BLACK)
+                .shadow(0.0, 8.0, Color::BLACK),
+        );
+        el().w_full().h_full().child(panel)
+    }
+
+    let mut rt = Runtime::new((), view, (80.0, 60.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    let node = rt.core().native_glass_node("panel").expect("panel node");
+    let fallback = rt.core().instances.clone();
+    assert!(!fallback.is_empty(), "the parent pass paints the complete fallback");
+    assert_eq!(rt.system_materials().len(), 1, "the parent fallback retains its material");
+
+    let capture = rt
+        .core_mut()
+        .prepare_subtree_capture("panel")
+        .expect("glass content capture");
+    assert!(capture.instances.is_empty(), "fill, border, and shadow are not painted over native glass");
+
+    rt.core_mut().repaint_hosted_glass(vec![node]);
+    assert!(rt.core().instances.is_empty(), "a ready host owns the panel pixels");
+    assert!(rt.system_materials().is_empty(), "the hosted pass does not stack a second material view");
+    rt.core_mut().repaint_hosted_glass(Vec::new());
+    assert_eq!(
+        bytemuck::cast_slice::<_, u8>(&rt.core().instances),
+        bytemuck::cast_slice::<_, u8>(&fallback),
+        "a failed host restores the themed fallback",
+    );
+}

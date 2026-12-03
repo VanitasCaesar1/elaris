@@ -887,6 +887,55 @@ fn downloads_panel_escape_dismisses_and_preserves_history() {
     assert_eq!(runtime.state.browser.downloads().len(), 1);
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn downloads_reduced_scrim_still_dismisses_and_respects_reduced_transparency() {
+    fn runtime(reduced_transparency: bool) -> elaris_ui::Runtime<AppState> {
+        let mut state = AppState::new(Some("one.example"));
+        state.settings.glass_enabled = true;
+        state.downloads_open = true;
+        let mut runtime = elaris_ui::Runtime::new(
+            state,
+            crate::ui::view,
+            (960.0, 640.0),
+            elaris_ui::Env::new(false, 1.0),
+        );
+        runtime.set_system_reduced_transparency(reduced_transparency);
+        runtime.frame(0.0);
+        runtime
+    }
+
+    let hosted_path = runtime(false);
+    let panel = element_rect(&hosted_path, "downloads-panel").expect("panel");
+    assert!(
+        hosted_path.system_materials().iter().any(|material| {
+            material.material == elaris_ui::SystemMaterial::Glass
+                && (material.rect[2] - panel[2]).abs() < 0.5
+        }),
+        "native glass mode keeps the panel's themed material as its parent-pass fallback"
+    );
+    assert!(element_rect(&hosted_path, "downloads-scrim").is_some());
+
+    let fallback_path = runtime(true);
+    let panel = element_rect(&fallback_path, "downloads-panel").expect("panel");
+    assert!(
+        !fallback_path.system_materials().iter().any(|material| {
+            material.material == elaris_ui::SystemMaterial::Glass
+                && (material.rect[2] - panel[2]).abs() < 0.5
+        }),
+        "reduced transparency uses the opaque themed panel without a native material"
+    );
+
+    let mut dismiss = hosted_path;
+    dismiss.pointer_down(480.0, 620.0);
+    dismiss.pointer_up(480.0, 620.0);
+    dismiss.frame(1.0);
+    assert!(
+        !dismiss.state.downloads_open,
+        "outside dismissal does not depend on scrim opacity"
+    );
+}
+
 #[test]
 fn arrow_keys_move_the_downloads_selection() {
     use elaris_ui::{Key, KeyEvent, Mods};
