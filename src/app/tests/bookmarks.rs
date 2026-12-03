@@ -232,39 +232,44 @@ fn reload_bookmarks_replaces_the_shared_list_and_invalidates_open_editors() {
     use elaris_core::paths::Platform;
     use std::sync::Arc;
 
-    let data = std::env::temp_dir().join(format!("elaris-reload-bookmarks-{}", std::process::id()));
-    let paths =
-        Paths::resolve_with(Platform::MacOs, Some(&data), None, None, None, None, false).unwrap();
-    {
-        let mut state = AppState::new(Some("https://example.com/"));
-        let mut other = AppState::new(Some("elaris://bookmarks"));
-        state.storage = Some(Arc::new(Storage::open(paths.clone()).unwrap()));
-        other.bookmarks =
-            crate::app::bookmarks::BookmarksState::with_list(state.bookmarks.shared_list());
-        state.bookmark_active_tab();
-        let id = bookmark_on(&state).unwrap();
-        other.edit_bookmark(id, true);
+    let data = tempfile::tempdir().unwrap();
+    let paths = Paths::resolve_with(
+        Platform::MacOs,
+        Some(data.path()),
+        None,
+        None,
+        None,
+        None,
+        false,
+    )
+    .unwrap();
+    let mut state = AppState::new(Some("https://example.com/"));
+    let mut other = AppState::new(Some("elaris://bookmarks"));
+    state.storage = Some(Arc::new(Storage::open(paths.clone()).unwrap()));
+    other.bookmarks =
+        crate::app::bookmarks::BookmarksState::with_list(state.bookmarks.shared_list());
+    state.bookmark_active_tab();
+    let id = bookmark_on(&state).unwrap();
+    other.edit_bookmark(id, true);
 
-        std::fs::write(&paths.bookmarks_file, "[[bar]]\ntitle = [").unwrap();
-        state.reload_bookmark_file(&mut Tx::default());
-        assert!(state.bookmarks.error.is_some());
-        assert_eq!(bookmark_on(&state), Some(id));
+    std::fs::write(&paths.bookmarks_file, "[[bar]]\ntitle = [").unwrap();
+    state.reload_bookmark_file(&mut Tx::default());
+    assert!(state.bookmarks.error.is_some());
+    assert_eq!(bookmark_on(&state), Some(id));
 
-        let tab = state.browser.open_tab("https://unsaved.example/").unwrap();
-        state.bookmark_tab(tab, false);
-        assert_eq!(state.bookmarks().bar().len(), 1);
+    let tab = state.browser.open_tab("https://unsaved.example/").unwrap();
+    state.bookmark_tab(tab, false);
+    assert_eq!(state.bookmarks().bar().len(), 1);
 
-        std::fs::write(
-            &paths.bookmarks_file,
-            "[[bar]]\ntitle = 'From my editor'\nurl = 'https://example.org/'\n",
-        )
-        .unwrap();
-        state.reload_bookmark_file(&mut Tx::default());
+    std::fs::write(
+        &paths.bookmarks_file,
+        "[[bar]]\ntitle = 'From my editor'\nurl = 'https://example.org/'\n",
+    )
+    .unwrap();
+    state.reload_bookmark_file(&mut Tx::default());
 
-        assert!(other.poll_bookmarks());
-        assert!(other.bookmarks.editor.is_none());
-        assert!(other.bookmarks().get(id).is_none());
-        assert_eq!(other.bookmarks().bar()[0].label(), "From my editor");
-    }
-    std::fs::remove_dir_all(&data).unwrap();
+    assert!(other.poll_bookmarks());
+    assert!(other.bookmarks.editor.is_none());
+    assert!(other.bookmarks().get(id).is_none());
+    assert_eq!(other.bookmarks().bar()[0].label(), "From my editor");
 }
