@@ -107,8 +107,38 @@ impl RuntimeCore {
     }
 
     #[cfg(target_os = "macos")]
+    pub(crate) fn native_glass_groups(&self) -> &[(String, f32)] {
+        &self.commit.defaults.native_glass_groups
+    }
+
+    #[cfg(target_os = "macos")]
     pub(crate) fn native_glass_node(&self, key: &str) -> Option<NodeId> {
         self.live_named(None, key).map(|index| self.tree.nodes[index].id)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn native_glass_ancestor_for_node(&self, id: NodeId) -> Option<&'static str> {
+        let mut index = self.tree.nodes.iter().position(|node| node.id == id)?;
+        loop {
+            if self.tree.nodes[index].vis.cold.native_glass_root {
+                let root_key = self.tree.nodes[index].key.as_deref()?;
+                return self.commit.defaults.native_glass.iter().find_map(|(key, _)| {
+                    (*key == root_key).then_some(*key)
+                });
+            }
+            index = self.tree.nodes[index].parent?;
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn native_glass_group_for_node(&self, id: NodeId) -> Option<(&str, f32)> {
+        let mut index = self.tree.nodes.iter().position(|node| node.id == id)?;
+        loop {
+            if let Some((key, spacing)) = self.tree.nodes[index].vis.cold.native_glass_group.as_ref() {
+                return Some((key, *spacing));
+            }
+            index = self.tree.nodes[index].parent?;
+        }
     }
 
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
