@@ -130,13 +130,25 @@ for this browser integration.
 ## Native controls and layout boundary
 
 The control API is `cx.native_view(key, NativeButton::new(title).fallback(elaris_content))`.
-The returned element participates in ordinary Elaris layout and uses the usual `.on_press(...)`
-handler. On macOS, the per-window `platform::macos::embedded::Hosts` registry reuses an AppKit
-`NSButton`, updates its frame and enabled state from the live runtime, and queues its action through
-the owning runtime. Without a custom fallback, title text and padding provide intrinsic layout
-sizing. `NativeButton::width` and `NativeButton::height` override either dimension. Unsupported
-platforms and unmounted native hosts keep the Elaris fallback visible and accessible; a mounted
-native button replaces it in both paint and accessibility trees.
+The returned element participates in ordinary Elaris layout and uses `.on_press(...)` or
+`.on_native_value_change(...)`. On macOS, the per-window `platform::macos::embedded::Hosts`
+registry reuses AppKit controls, updates changed properties and committed geometry, and queues
+actions through the owning runtime. Explicit width and height override fallback intrinsic sizing.
+Unsupported platforms and unmounted native hosts keep the Elaris fallback visible and accessible;
+a mounted native view replaces its fallback in paint and accessibility trees.
+
+Reusable controls are `NativeButton`, `NativeSwitch`, `NativeSlider`, and
+`NativeSegmentedControl`. Buttons support text, SF Symbols, `with_symbol`, tooltips, accessibility
+labels, control sizes, explicit dimensions, tint, and the standard, glass, and toggle styles. The
+public AppKit SDK exposes one glass button bezel, not a distinct prominent glass style. The glass
+bezel is selected when macOS 26 AppKit support is available. An unavailable SF Symbol leaves the
+Elaris fallback visible.
+
+Switches, sliders, and segmented controls report `NativeValue::Boolean`, `NativeValue::Number`,
+and `NativeValue::Selection` through `.on_native_value_change(...)`. Events use the existing
+runtime action queue. Pending continuous values coalesce by host, programmatic updates do not send
+AppKit actions, and callbacks from replaced native hosts are discarded. Supply `.fallback(...)`
+content to preserve interaction when native hosting is unavailable.
 
 Native children sit above the window's single GPU surface. Adjacent native controls and Elaris
 siblings work, while arbitrary interleaving and GPU content above a native view are not supported.
@@ -147,8 +159,10 @@ handler and layout. The host detaches targets and removes views when their keyed
 committed tree. Geometry is synchronized during normal runtime preparation, including animated
 layout commits, without a separate polling timer.
 
-Phase 5F can reuse this per-window attachment, geometry, and keyed action boundary for an
-`NSHostingView`; the Swift bridge is not implemented here.
+Run the controls showcase with `cargo run --locked -p elaris-ui --example native_controls`. It
+demonstrates native controls over GPU-rendered colour, mixed Elaris controls, shared state,
+animated movement, and conditional insertion/removal. Native visual validation requires macOS and
+should use a separate or offscreen test desktop.
 
 ## Validation checklist
 

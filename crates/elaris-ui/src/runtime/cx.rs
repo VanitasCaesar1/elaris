@@ -660,10 +660,13 @@ impl<S: 'static> Cx<S> {
     pub fn native_view(&mut self, key: impl Into<String>, control: impl Into<crate::native_view::NativeControl>) -> El {
         let key = key.into();
         let prepared = control.into();
-        let (kind, label, symbol, tooltip, accessibility_label, style, size, enabled, selected) = match prepared.control {
-            crate::native_view::Control::AppKit { title, symbol, tooltip, accessibility_label, style, size, enabled, selected } => (crate::native_view::ControlKind::AppKit, title, symbol, tooltip, accessibility_label, style, size, enabled, selected),
+        let (kind, label, symbol, tooltip, accessibility_label, style, size, enabled, selected, tint, value, range, segments, disabled_segments, segment_symbols, symbol_size, symbol_weight, symbol_scale) = match prepared.control {
+            crate::native_view::Control::AppKitButton { title, symbol, tooltip, accessibility_label, style, size, enabled, selected, tint, symbol_size, symbol_weight, symbol_scale } => (crate::native_view::ControlKind::AppKitButton, title, symbol, tooltip, accessibility_label, style, size, enabled, selected, tint, None, None, Vec::new(), Vec::new(), Vec::new(), symbol_size, symbol_weight, symbol_scale),
+            crate::native_view::Control::Switch { value, enabled, accessibility_label } => (crate::native_view::ControlKind::Switch, String::new(), None, None, accessibility_label, crate::native_view::NativeStyle::Standard, crate::native_view::NativeControlSize::Regular, enabled, false, None, Some(crate::native_view::NativeValue::Boolean(value)), None, Vec::new(), Vec::new(), Vec::new(), None, None, None),
+            crate::native_view::Control::Slider { value, min, max, enabled, accessibility_label } => (crate::native_view::ControlKind::Slider, String::new(), None, None, accessibility_label, crate::native_view::NativeStyle::Standard, crate::native_view::NativeControlSize::Regular, enabled, false, None, Some(crate::native_view::NativeValue::Number(value)), Some((min, max)), Vec::new(), Vec::new(), Vec::new(), None, None, None),
+            crate::native_view::Control::Segmented { labels, symbols, disabled, accessibility_label, selected, enabled } => (crate::native_view::ControlKind::Segmented, String::new(), None, None, accessibility_label, crate::native_view::NativeStyle::Standard, crate::native_view::NativeControlSize::Regular, enabled, false, None, Some(crate::native_view::NativeValue::Selection(selected)), None, labels, disabled, symbols, None, None, None),
             #[cfg(feature = "native-swiftui")]
-            crate::native_view::Control::SwiftUi { label, symbol } => (crate::native_view::ControlKind::SwiftUi, label, symbol, None, None, crate::native_view::NativeStyle::Standard, crate::native_view::NativeControlSize::Regular, true, false),
+            crate::native_view::Control::SwiftUi { label, symbol } => (crate::native_view::ControlKind::SwiftUi, label, symbol, None, None, crate::native_view::NativeStyle::Standard, crate::native_view::NativeControlSize::Regular, true, false, None, None, None, Vec::new(), Vec::new(), Vec::new(), None, None, None),
         };
         let mut fallback = prepared.fallback;
         let (width, height) = (prepared.width, prepared.height);
@@ -673,6 +676,14 @@ impl<S: 'static> Cx<S> {
             key: key.clone(),
             control: kind,
             label,
+            value,
+            range,
+            segments,
+            disabled_segments,
+            segment_symbols,
+            symbol_size,
+            symbol_weight,
+            symbol_scale,
             symbol,
             tooltip,
             accessibility_label,
@@ -680,6 +691,7 @@ impl<S: 'static> Cx<S> {
             size,
             enabled,
             selected,
+            tint,
             width,
             height,
         });

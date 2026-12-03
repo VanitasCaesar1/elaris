@@ -407,7 +407,12 @@ impl Host {
         #[cfg(target_os = "macos")]
         if !native_actions.is_empty() {
             self.app.driver(|rt, _| {
-                for key in &native_actions { native_action_queued |= rt.queue_native_press(key); }
+                for event in &native_actions {
+                    native_action_queued |= match event {
+                        crate::platform::macos::embedded::NativeEvent::Press(key, _) => rt.queue_native_press(key),
+                        crate::platform::macos::embedded::NativeEvent::Value(key, _, value) => rt.queue_native_value(key, *value),
+                    };
+                }
             });
         }
         let shown = self.shown_win().is_some();
