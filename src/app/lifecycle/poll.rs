@@ -326,7 +326,7 @@ fn update_find_selection(state: &mut AppState, polled: &crate::browser::Polled) 
 }
 
 fn update_tab_drag(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
-    let mut changed = false;
+    let mut changed = state.tab_drag.cancel_missing_settle(state.browser.tabs());
     if state.tab_drag.is_dragging() {
         match state.tab_drag.refresh_target(state.browser.tabs()) {
             crate::ui::TabDragMoveResult::PreviewChanged => {
@@ -353,7 +353,7 @@ fn update_tab_drag(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         tx.animated();
         tx.motion(crate::ui::TAB_REORDER_MOTION);
         changed = true;
-    } else if let Some(wait) = state.tab_drag.settle_wake() {
+    } else if let Some(wait) = state.tab_drag.settle_wake(clock) {
         tx.wake_after(wait);
     }
     changed

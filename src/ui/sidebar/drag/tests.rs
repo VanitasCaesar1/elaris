@@ -536,3 +536,30 @@ fn blank_space_below_new_tab_accepts_a_tab_in_an_empty_window() {
     );
     assert!(state.incoming_target(&[], [245.0, 210.0]).is_none());
 }
+
+#[test]
+fn favourite_settle_wakes_at_its_deadline_and_cancels_when_the_tab_closes() {
+    let tabs = tabs(1);
+    let id = tabs[0].id();
+    let mut state = TabDragState::default();
+    state.transition(
+        id,
+        TabSection::Regular,
+        TabSection::Favourite,
+        0,
+        [10.0, 140.0, 200.0, 34.0],
+        [10.0, 80.0, 100.0, 58.0],
+    );
+    assert!(!state.settle_tick(1.0));
+    assert!((state.settle_wake(1.012).unwrap().as_secs_f64() - 0.020).abs() < 1e-8);
+    assert!(state.record_tab_rect(TabSection::Favourite, id, [10.0, 80.0, 100.0, 58.0]));
+    assert!(!state.settle_tick(1.018));
+    let wait = state.settle_wake(1.038).unwrap();
+    assert!(
+        (wait.as_secs_f64() - (f64::from(theme::TAB_DROP_SETTLE_SECONDS) - 0.020)).abs() < 1e-8
+    );
+    assert!(!state.cancel_missing_settle(&tabs));
+    assert!(state.cancel_missing_settle(&[]));
+    assert!(state.visual().is_none());
+    assert!(state.settle_wake(1.038).is_none());
+}
