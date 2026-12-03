@@ -54,7 +54,7 @@ fn external_surface_history_keeps_the_last_presented_revision_across_motion_fram
 
     surface.push_bytes(synthetic(4, 4, 2), 2).unwrap();
     let second = surface_draw(surface.clone());
-    assert_eq!(history.changed(&[second.clone()]), 1);
+    assert_eq!(history.changed(std::slice::from_ref(&second)), 1);
     history.record(&[second], false);
 
     surface.push_bytes(synthetic(4, 4, 3), 3).unwrap();
