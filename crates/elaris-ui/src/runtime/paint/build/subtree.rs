@@ -13,6 +13,8 @@ pub(crate) const MAX_CAPTURE_BYTES: u64 = 256 * 1024 * 1024;
 pub(crate) struct SubtreeCapture {
     pub(crate) instances: Vec<Instance>,
     pub(crate) size: (u32, u32),
+    #[cfg(target_os = "macos")]
+    pub(crate) origin_px: [f32; 2],
     pub(crate) srgb_blend: bool,
     pub(crate) fade_stops: [f32; 2],
     pub(crate) font_smoothing: crate::text::FontSmoothing,
@@ -99,6 +101,20 @@ fn isolated_root_inh(core: &RuntimeCore, root_idx: usize) -> (Inh, InhCold) {
 }
 
 impl RuntimeCore {
+    #[cfg(target_os = "macos")]
+    pub(crate) fn native_glass(&self) -> Option<(&'static str, u32)> {
+        self.commit.defaults.native_glass
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn prepare_native_glass(&mut self, key: &str) -> Result<SubtreeCapture, String> {
+        let root = self.live_named(None, key).ok_or_else(|| format!("no mounted element with key {key:?}"))?;
+        let unpainted = std::mem::replace(&mut self.tree.nodes[root].vis.cold_mut().unpainted, false);
+        let capture = self.prepare_subtree_capture(key);
+        self.tree.nodes[root].vis.cold_mut().unpainted = unpainted;
+        capture
+    }
+
     /// Extracts an isolated, origin-translated `SubtreeCapture` for the live mounted element
     /// matching `key` without disturbing the live frame's instances, hit regions, caches, or
     /// paint-reuse state.
@@ -186,6 +202,8 @@ impl RuntimeCore {
         Ok(SubtreeCapture {
             instances,
             size,
+            #[cfg(target_os = "macos")]
+            origin_px,
             srgb_blend: self.paint.srgb_blend(),
             fade_stops: self.fade_stops(),
             font_smoothing: self.text.font_smoothing(),

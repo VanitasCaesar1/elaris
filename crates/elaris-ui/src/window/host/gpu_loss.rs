@@ -147,7 +147,7 @@ impl Host {
             w.damage.reset();
             w.surface_ok = false;
             #[cfg(target_os = "macos")]
-            { w.native.prime.stop(); }
+            { w.native.embedded = None; w.native.prime.stop(); }
             #[cfg(target_os = "windows")]
             {
                 #[cfg(feature = "windows-system-material")]

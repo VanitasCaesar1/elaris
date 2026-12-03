@@ -36,8 +36,11 @@ The popover is transient. AppKit dismisses it on Escape and outside clicks; dism
 back through the overlay's existing hidden lifecycle. Resizing reuses the presented host. Each
 presentation gets a fresh AppKit popover because a closed AppKit popover retains controller and
 frame state. Dropping the overlay detaches the delegate before closing and returns the Elaris view
-to its source panel. `NativePopover::new` defaults to below the anchor and follows system
-appearance; AppKit can flip the requested side when screen space is limited.
+to its source panel. `NativePopover::new` defaults to below the anchor and uses
+`ColorScheme::System`, which inherits an app-level appearance override when set and otherwise
+follows macOS. AppKit can flip the requested side when screen space is limited. If windows overlap,
+the host resolves the first visible, non-panel window in AppKit's front-to-back `orderedWindows`
+list whose frame contains the anchor center.
 
 ## Glass and embedded content
 
@@ -61,10 +64,48 @@ window would therefore duplicate browser state and GPU resources. The public mac
 `NSGlassEffectView` and `NSGlassEffectContainerView`; the app's documented minimum remains macOS
 14.4, so any future use needs runtime availability checks and an older-system material fallback.
 
-Before replacing the Omnibox mirror with an embedded surface, the host needs a supported way to
-share the browser window's runtime, renderer, GPU device, frame scheduling, state updates, input,
-focus and accessibility tree. A second `LayerHost` is not sufficient. No embedded-glass screenshot
-or browser integration is claimed by this change.
+## Embedded glass prototype
+
+On macOS a view can register one keyed subtree in the parent window.
+
+```rust
+let hosted = cx.native_glass("inspector", 24, inspector_content);
+```
+
+The element keeps its normal layout, handlers, focus, and accessibility in the parent
+runtime. The main paint pass skips its pixels. After the main drawable is submitted,
+the window captures the subtree's current paint commands and draws them directly into
+a transparent Metal drawable. This uses the parent device, queue, renderer, glyph and
+image atlases, and animation sample. The pass adds one swapchain and its draw commands.
+It uses the parent's redraw cadence and does not install a timer or input callbacks.
+
+The window owns the swapchain and removes its wrapper when the key disappears, the
+window hides or closes, or the device is torn down. A pass-through wrapper sits above
+the browser's Metal layer. Its glass view uses AppKit's `contentView` for the Metal
+child, and older macOS uses an in-window `NSVisualEffectView`. The wrapper leaves
+input and IME with the window's existing responder. The prototype explicitly returns
+focus to its toggle when closed.
+
+This API is experimental. It assumes one topmost, axis-aligned subtree with no native
+video or web surfaces inside it. The hosted region clips to its own rectangle, and
+arbitrary interleaving with GPU siblings is outside this implementation. If the
+secondary surface cannot be configured, the prototype has no painted GPU fallback.
+
+Run `cargo run --locked -p elaris-ui --example native_glass` on an isolated macOS
+desktop. Show the glass over the colored stripes and confirm visible refraction and
+transparent edges. Increment the counter, type into the field, and check that both
+updates appear in the main view. Tab through the controls, hide and reopen the glass,
+resize or move the window between displays, and inspect the view hierarchy for one
+window, one pass-through wrapper, and one glass content view. Repeat on macOS 14.4–25
+for the visual-effect fallback. Run `cargo test --locked -p elaris-ui --example
+native_glass` for the headless input check.
+
+Before migrating Downloads, validate the backdrop and lifecycle, then register its
+existing panel subtree while leaving the dismissal scrim in the parent render pass.
+Before migrating Omnibox, validate editing, marked text, VoiceOver, and menus. Move
+associated suggestions into the hosted subtree where they must appear above glass,
+then remove the mirror only after behavior matches the shipping path. No visual or
+resource measurements have been collected for this prototype.
 
 ## Validation checklist
 
