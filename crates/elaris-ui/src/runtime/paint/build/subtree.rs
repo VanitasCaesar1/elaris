@@ -121,6 +121,11 @@ impl RuntimeCore {
     }
 
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub(crate) fn native_view_enabled(&self, key: &str) -> bool {
+        self.live_named(None, key).is_some_and(|index| !self.node_disabled(index))
+    }
+
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub(crate) fn native_view_subtree(&self, key: &str) -> Vec<NodeId> {
         let Some(root) = self.live_named(None, key) else { return Vec::new() };
         self.tree.nodes.iter().enumerate().filter_map(|(index, node)| {
@@ -137,6 +142,22 @@ impl RuntimeCore {
     pub(crate) fn native_view_rect(&self, key: &str) -> Option<[f32; 4]> {
         self.native_view_node(key)?;
         self.window_layout_now(key)
+    }
+
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub(crate) fn native_view_visible(&self, key: &str) -> bool {
+        let Some(index) = self.live_named(None, key) else { return false };
+        let Some(rect) = self.window_layout_now(key) else { return false };
+        let Some(inherited) = self.paint.inh_scratch.get(index) else { return false };
+        let clip = inherited.clip;
+        inherited.opacity > 0.001 && rect[2] > 0.0 && rect[3] > 0.0
+            && rect[0] >= clip[0] && rect[1] >= clip[1]
+            && rect[0] + rect[2] <= clip[2]
+            && rect[1] + rect[3] <= clip[3]
+    }
+
+    pub(crate) fn native_view_is_hosted(&self, id: NodeId) -> bool {
+        self.paint.hosted_native_views.contains(&id)
     }
 
     #[cfg(target_os = "macos")]

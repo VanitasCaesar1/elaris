@@ -24,6 +24,8 @@ struct NativeButtonHost {
     button: Retained<AnyObject>,
     _target: Retained<NativeButtonTarget>,
     title: String,
+    enabled: bool,
+    visible: bool,
     frame: Option<NSRect>,
 }
 
@@ -62,11 +64,14 @@ impl NativeButtonHost {
         unsafe {
             let _: () = msg_send![&*button, setTitle: &*title_obj];
             let _: () = msg_send![&*button, setBezelStyle: bezel_style];
+            let _: () = msg_send![&*button, setWantsLayer: true];
+            let button_layer: Retained<AnyObject> = msg_send![&*button, layer];
+            let _: () = msg_send![&*button_layer, setZPosition: 3.0f64];
             let _: () = msg_send![&*button, setTarget: &*target];
             let _: () = msg_send![&*button, setAction: sel!(elarisNativeButtonPressed:)];
             let _: () = msg_send![parent, addSubview: &*button, positioned: 1isize, relativeTo: std::ptr::null::<AnyObject>()];
         }
-        Some(Self { button, _target: target, title: title.to_owned(), frame: None })
+        Some(Self { button, _target: target, title: title.to_owned(), enabled: true, visible: true, frame: None })
     }
 }
 
@@ -240,19 +245,35 @@ impl Hosts {
         let flipped = parent.isFlipped();
         for declaration in declarations {
             if !declared.insert(declaration.key.clone()) { continue; }
-            let Some(rect) = rt.native_view_rect(&declaration.key).filter(|r| r[2] > 0.0 && r[3] > 0.0) else { continue };
             if rt.native_view_node(&declaration.key).is_none() { continue; }
+            seen.insert(declaration.key.clone());
+            let visible = rt.native_view_visible(&declaration.key);
+            let mut rect = rt.native_view_rect(&declaration.key).unwrap_or([0.0; 4]);
+            if let Some(width) = declaration.width { rect[2] = width; }
+            if let Some(height) = declaration.height { rect[3] = height; }
             if !self.native_by_key.contains_key(&declaration.key) {
+                if !visible || rect[2] <= 0.0 || rect[3] <= 0.0 { continue; }
                 let Some(host) = NativeButtonHost::new(&parent, &declaration.key, &declaration.title, Arc::clone(&self.native_actions), wake.clone()) else { continue };
                 self.native_by_key.insert(declaration.key.clone(), host);
             }
-            seen.insert(declaration.key.clone());
             let host = self.native_by_key.get_mut(&declaration.key).expect("native button was inserted");
+            if host.visible != visible {
+                // SAFETY: the retained button is live and AppKit is on its main thread.
+                unsafe { let _: () = msg_send![&*host.button, setHidden: !visible]; }
+                host.visible = visible;
+            }
+            if !visible || rect[2] <= 0.0 || rect[3] <= 0.0 { continue; }
             if host.title != declaration.title {
                 let title = NSString::from_str(&declaration.title);
                 // SAFETY: the retained button is live and AppKit is being used on its main thread.
                 unsafe { let _: () = msg_send![&*host.button, setTitle: &*title]; }
                 host.title.clone_from(&declaration.title);
+            }
+            let enabled = rt.native_view_enabled(&declaration.key);
+            if host.enabled != enabled {
+                // SAFETY: the retained button is live and AppKit is on its main thread.
+                unsafe { let _: () = msg_send![&*host.button, setEnabled: enabled]; }
+                host.enabled = enabled;
             }
             let frame = frame_for_rect(bounds, flipped, rect);
             if host.frame != Some(frame) {

@@ -330,7 +330,9 @@ impl RuntimeCore {
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub(crate) fn queue_native_press(&mut self, key: &str) -> bool {
         let Some(index) = self.live_named(None, key).filter(|&index| {
-            self.tree.nodes[index].handlers.get().is_some_and(|handlers| handlers.on_press.is_some())
+            !self.node_disabled(index)
+                && self.native_view_visible(key)
+                && self.tree.nodes[index].handlers.get().is_some_and(|handlers| handlers.on_press.is_some())
         }) else { return false };
         self.frame.queue.push(Action::Press(self.tree.nodes[index].path.clone(), crate::PointerButton::Primary, false, None));
         true

@@ -129,22 +129,26 @@ for this browser integration.
 
 ## Native controls and layout boundary
 
-The first control API is `Cx::native_view(key, NativeButton::new(title).fallback(elaris_content))`.
+The control API is `cx.native_view(key, NativeButton::new(title).fallback(elaris_content))`.
 The returned element participates in ordinary Elaris layout and uses the usual `.on_press(...)`
 handler. On macOS, the per-window `platform::macos::embedded::Hosts` registry reuses an AppKit
-`NSButton`, updates its frame from committed layout points, and queues its action back through the
-owning runtime. Other platforms render the supplied fallback (or a text fallback sized 120×30).
-Native button sizing is currently explicit through that fallback; intrinsic measurement is not
-implemented.
+`NSButton`, updates its frame and enabled state from the live runtime, and queues its action through
+the owning runtime. Without a custom fallback, title text and padding provide intrinsic layout
+sizing. `NativeButton::width` and `NativeButton::height` override either dimension. Unsupported
+platforms and unmounted native hosts keep the Elaris fallback visible and accessible; a mounted
+native button replaces it in both paint and accessibility trees.
 
 Native children sit above the window's single GPU surface. Adjacent native controls and Elaris
-siblings work, while arbitrary interleaving, GPU content above a native view, and ancestor or rounded
-clipping of native descendants are not supported. The native button owns AppKit hit testing and
-control behavior; Elaris owns its action handler and layout. The host detaches targets and removes
-views when their keyed element leaves the committed tree.
+siblings work, while arbitrary interleaving and GPU content above a native view are not supported.
+Native controls hide when transparent, fully clipped, or only partly within an inherited rectangular
+clip; the Elaris fallback retains normal clipping. Rounded clipping of native descendants is not
+supported. The native button owns AppKit hit testing and control behavior; Elaris owns its action
+handler and layout. The host detaches targets and removes views when their keyed element leaves the
+committed tree. Geometry is synchronized during normal runtime preparation, including animated
+layout commits, without a separate polling timer.
 
 Phase 5F can reuse this per-window attachment, geometry, and keyed action boundary for an
-`NSHostingView`; SwiftUI property updates and intrinsic-size invalidation remain future work.
+`NSHostingView`; the Swift bridge is not implemented here.
 
 ## Validation checklist
 

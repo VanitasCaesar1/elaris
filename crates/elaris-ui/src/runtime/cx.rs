@@ -659,11 +659,11 @@ impl<S: 'static> Cx<S> {
     /// supplied Elaris fallback. Attach handlers to the returned element as usual.
     pub fn native_view(&mut self, key: impl Into<String>, control: crate::NativeButton) -> El {
         let key = key.into();
-        let title = control.title;
-        let fallback = control.fallback.unwrap_or_else(|| crate::text(title.clone()).size(120.0, 30.0));
-        self.core.defaults.native_views.push(crate::native_view::Declaration { key: key.clone(), title });
-        #[cfg(target_os = "macos")]
-        let fallback = fallback.a11y_hidden();
+        let crate::NativeButton { title, fallback, width, height } = control;
+        let mut fallback = fallback.unwrap_or_else(|| crate::text(title.clone()).padding(12.0).py(6.0));
+        if let Some(width) = width { fallback = fallback.w(width); }
+        if let Some(height) = height { fallback = fallback.h(height); }
+        self.core.defaults.native_views.push(crate::native_view::Declaration { key: key.clone(), title, width, height });
         fallback.key(key)
     }
 }
