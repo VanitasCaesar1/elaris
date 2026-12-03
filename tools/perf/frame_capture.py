@@ -199,9 +199,12 @@ def load_frames(path: Path) -> list[dict[str, Any]]:
         if isinstance(safe.get("animation_sources"), list):
             sources = []
             for source in safe["animation_sources"]:
-                if not isinstance(source, dict) or source.get("id") not in MOTION_SOURCES:
+                if not isinstance(source, dict):
                     continue
-                item = {"id": source["id"], "name": MOTION_SOURCES[source["id"]]}
+                source_id = source.get("id")
+                if not isinstance(source_id, int) or isinstance(source_id, bool) or source_id not in MOTION_SOURCES:
+                    continue
+                item = {"id": source_id, "name": MOTION_SOURCES[source_id]}
                 for field in (
                     "tracks_started", "tracks_retargeted", "tracks_completed", "tracks_cancelled",
                     "active_tracks", "hidden_active_tracks", "animation_redraw_requests_associated",
