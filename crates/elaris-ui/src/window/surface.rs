@@ -49,9 +49,10 @@ pub(in crate::window) use native::Native;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use pacing::{
     HiddenPace, TimerFrame, acquire, acquire_checked, poll_timer_deadline_core,
-    timer_deadline_core, timer_wants_frame_core,
+    poll_timer_deadline_core_with_floor, timer_deadline_core, timer_deadline_core_with_floor,
+    timer_wants_frame_core,
 };
-pub(crate) use pacing::{Missed, TIMER_FRAME};
+pub(crate) use pacing::{Missed, TIMER_FRAME, period_for_refresh_millihertz};
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use pacing::{motion_wake_wall_core, poll_wake_wall_core};
 #[cfg(test)]

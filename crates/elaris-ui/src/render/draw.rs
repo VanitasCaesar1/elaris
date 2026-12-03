@@ -1,6 +1,30 @@
 use super::*;
 
 impl Renderer {
+    #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+    pub(crate) fn request_gpu_timing(
+        &mut self,
+        device: &wgpu::Device,
+        requested: bool,
+    ) -> Option<bool> {
+        self.gpu_timing_requested = requested;
+        if let Some(surfaces) = &mut self.surfaces {
+            surfaces.request_gpu_timing(requested);
+            self.gpu_timestamp_frame = None;
+            return requested.then(|| surfaces.supports_gpu_timing());
+        }
+        self.gpu_timestamp_frame = None;
+        if !requested {
+            return None;
+        }
+        if !self.gpu_timestamp_attempted {
+            self.gpu_timestamp_timer = crate::native_surface::GpuTimestampTimer::new(device);
+            self.gpu_timestamp_attempted = true;
+        }
+        self.gpu_timestamp_frame = self.gpu_timestamp_timer.as_ref().and_then(crate::native_surface::GpuTimestampTimer::begin_frame);
+        Some(self.gpu_timestamp_timer.is_some())
+    }
+
     /// Draws uploaded instances `range` into a pass whose target has `format` (the renderer's
     /// own, or one added with `add_format`). Call `encode_layers` before opening the pass.
     /// Scopes are atomic: list/range boundaries must not bisect a layer.
@@ -215,6 +239,33 @@ impl Renderer {
 
     pub fn submit(&self, queue: &wgpu::Queue, mut encoder: wgpu::CommandEncoder) -> wgpu::SubmissionIndex {
         self.before_submit(&mut encoder);
+        self.submit_encoded(queue, encoder)
+    }
+
+    #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+    pub(crate) fn submit_profiled(
+        &mut self,
+        queue: &wgpu::Queue,
+        mut encoder: wgpu::CommandEncoder,
+        complete: impl FnOnce(Option<std::time::Duration>) + Send + 'static,
+    ) -> wgpu::SubmissionIndex {
+        self.before_submit(&mut encoder);
+        let index = if let Some(surfaces) = &self.surfaces {
+            self.gpu_timestamp_frame = None;
+            surfaces.submit_profiled(queue, encoder, complete)
+        } else if let (Some(timer), Some(frame)) = (&self.gpu_timestamp_timer, self.gpu_timestamp_frame.take()) {
+            timer.submit_profiled(queue, encoder, frame, complete)
+        } else {
+            let index = self.submit_encoded(queue, encoder);
+            complete(None);
+            index
+        };
+        self.gpu_timestamp_frame = None;
+        self.first_frame_submitted.store(true, std::sync::atomic::Ordering::Release);
+        index
+    }
+
+    fn submit_encoded(&self, queue: &wgpu::Queue, encoder: wgpu::CommandEncoder) -> wgpu::SubmissionIndex {
         let index = if let Some(s) = &self.surfaces {
             s.submit(queue, encoder)
         } else if let Some(importer) = &self.surface_importer {
@@ -268,6 +319,13 @@ impl Renderer {
 
     fn draw_load(&self, encoder: &mut wgpu::CommandEncoder, view: &wgpu::TextureView, load: wgpu::LoadOp<wgpu::Color>, timestamps: Option<wgpu::RenderPassTimestampWrites<'_>>) {
         let timestamps = timestamps.or_else(|| self.surfaces.as_ref().and_then(|s| s.timestamp_writes()));
+        #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+        let timestamps = timestamps.or_else(|| {
+            self.gpu_timestamp_timer
+                .as_ref()
+                .zip(self.gpu_timestamp_frame.as_ref())
+                .map(|(timer, frame)| timer.timestamp_writes(frame))
+        });
         self.encode_layers_timed(encoder, timestamps.as_ref(), &mut |_, _| {});
         let timestamps = timestamps.map(|mut t| {
             if self.layer_stats().extra_passes > 0 { t.beginning_of_pass_write_index = None; }

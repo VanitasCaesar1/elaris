@@ -464,7 +464,9 @@ pub(in crate::overlay) fn settle(overlay: &mut OverlayFrame<'_>, submitted: Inst
         overlay.core.subtree_readbacks.fail_all(overlay.app.rt_mut(), "GPU device lost");
     }
     #[cfg(target_os = "macos")]
-    let next_tick = live.pacing.as_ref().filter(|p| !overlay.prewarm && p.paced()).map(|p| submitted + Duration::from_secs_f64(1.0 / p.refresh_hz()));
+    let next_tick = live.pacing.as_ref().filter(|p| !overlay.prewarm && p.paced()).and_then(|p| {
+        p.refresh_hz().map(|hz| submitted + Duration::from_secs_f64(1.0 / hz))
+    });
     #[cfg(not(target_os = "macos"))]
     let next_tick = None;
     overlay.core.idle = idle_after(overlay.app.rt(), info.animating, next_tick);
@@ -481,6 +483,23 @@ pub(in crate::overlay) fn settle(overlay: &mut OverlayFrame<'_>, submitted: Inst
     {
         let now = overlay.now.unwrap_or(submitted);
         let idle = overlay.core.idle;
+        let retry_period = live
+            .pacing
+            .as_ref()
+            .and_then(|pacing| pacing.refresh_hz())
+            .filter(|hz| hz.is_finite() && *hz > 0.0)
+            .and_then(|hz| Duration::try_from_secs_f64(1.0 / hz).ok())
+            .or_else(|| {
+                live.backing
+                    .window()
+                    .and_then(|window| window.current_monitor())
+                    .and_then(|monitor| {
+                        crate::window::period_for_refresh_millihertz(
+                            monitor.refresh_rate_millihertz(),
+                        )
+                    })
+            })
+            .unwrap_or(crate::window::TIMER_FRAME);
         let paced = live.pacing.as_mut().is_some_and(|pacing| {
             pacing.presented(submitted);
             if overlay.prewarm {
@@ -490,7 +509,12 @@ pub(in crate::overlay) fn settle(overlay: &mut OverlayFrame<'_>, submitted: Inst
             }
             pacing.paced()
         });
-        if !paced && !overlay.prewarm && !idle { overlay.core.backoff.step(crate::window::BackoffEvent::At(now + crate::window::TIMER_FRAME)); }
+        if !paced && !overlay.prewarm && !idle {
+            overlay
+                .core
+                .backoff
+                .step(crate::window::BackoffEvent::At(now + retry_period));
+        }
         // A display link that couldn't be made while the displays slept: they're back.
         if !overlay.prewarm && live.pacing.is_none() && let Some(wake) = &overlay.core.frame_wake {
             let Backing::Window(window) = &live.backing;

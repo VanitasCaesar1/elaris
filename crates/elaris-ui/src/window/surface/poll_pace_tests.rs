@@ -204,7 +204,7 @@ fn mixed_rate_multi_monitor_follows_windows_monitor_and_preserves_phase() {
     let mon_144 = resolve_grid(None, Some(144_000), None, t0).unwrap();
     assert_eq!(mon_144.interval, Duration::from_nanos(1_000_000_000_000 / 144_000));
 
-    // Both unavailable: returns None (host falls back to TIMER_FRAME).
+    // Both unavailable: returns None so the host can use its documented anti-spin fallback.
     assert_eq!(resolve_grid(None, None, None, t0), None);
 }
 
@@ -231,7 +231,7 @@ fn dwm_validation_rejects_bogus_driver_values() {
 }
 
 #[test]
-fn hidden_covered_and_fallback_use_timer_frame_and_long_timers_keep_their_time() {
+fn hidden_covered_and_unknown_timing_use_bounded_fallback_and_long_timers_keep_their_time() {
     let mut host = SteppedHost::new(keep_asking);
     let period_165 = Duration::from_nanos(1_000_000_000 / 165);
     let grid = VSyncGrid { timebase: host.wall_start, interval: period_165 };
@@ -243,7 +243,7 @@ fn hidden_covered_and_fallback_use_timer_frame_and_long_timers_keep_their_time()
     assert_eq!(host.samples, 0);
     assert_eq!(host.wake_deadline(), Some(host.wall_start + TIMER_FRAME));
 
-    // Active, but OS returns no grid: enters Fallback and does not spam DWM before REFRESH_TTL.
+    // Active, but OS returns no grid: uses a bounded fallback and does not spam DWM before REFRESH_TTL.
     host.active = true;
     host.sync(None);
     assert!(matches!(host.pace, PollPace::Fallback { .. }));
@@ -315,16 +315,19 @@ fn armed_deadline_stays_fixed_across_turns_and_wake_after_idle_fires_immediately
 }
 
 #[test]
-fn linux_monitor_grid_paces_high_refresh_without_build_time_drift() {
+fn linux_monitor_grid_paces_arbitrary_refresh_without_build_time_drift() {
     // Reproduces #2762: on Linux (Wayland/X11) with no DWM hardware grid, a 2.5 ms CPU build
     // time must NOT accumulate onto the display period (which capped a naive 6.944 ms floor at
     // ~100 fps on a 144 Hz display). Every high-refresh rate must hold full display cadence.
     for (mhz, expected_min, expected_max) in [
         (120_000u32, 119usize, 121usize),
+        (75_000, 74, 76),
+        (90_000, 89, 91),
         (144_000, 143, 145),
         (160_000, 159, 161),
         (165_000, 164, 166),
         (240_000, 239, 241),
+        (360_000, 359, 361),
     ] {
         let mut host = SteppedHost::new(keep_asking);
         let period = Duration::from_nanos(1_000_000_000_000 / u64::from(mhz));
@@ -372,15 +375,16 @@ fn linux_monitor_grid_paces_high_refresh_without_build_time_drift() {
 }
 
 #[test]
-fn linux_monitor_grid_falls_back_to_60hz_when_unknown_or_invalid_and_upgrades_on_change() {
+fn linux_monitor_grid_keeps_unknown_rates_unavailable_and_accepts_arbitrary_known_rates() {
     let t0 = crate::time::now();
-    // Unknown, zero, sub-10 Hz, and >1000 Hz refresh rates return None -> 60 Hz TIMER_FRAME.
+    // Only an unknown or zero monitor rate is unavailable; no refresh-rate range is imposed.
     assert_eq!(monitor_grid(None, None, t0), None);
     assert_eq!(monitor_grid(Some(0), None, t0), None);
-    assert_eq!(monitor_grid(Some(5_000), None, t0), None);
-    assert_eq!(monitor_grid(Some(2_000_000), None, t0), None);
+    assert_eq!(monitor_grid(Some(5_000), None, t0).unwrap().interval, Duration::from_millis(200));
+    assert_eq!(monitor_grid(Some(2_000_000), None, t0).unwrap().interval, Duration::from_micros(500));
 
-    // Unknown monitor falls back to 60 Hz TIMER_FRAME until DisplayChanged reports 144 Hz.
+    // Unknown timing stays explicitly unknown and uses the bounded fallback until DisplayChanged
+    // reports the window's actual 144 Hz display.
     let mut host = SteppedHost::new(keep_asking);
     host.sync_monitor_mhz(None);
     assert!(matches!(host.pace, PollPace::Fallback { .. }));
@@ -407,7 +411,7 @@ fn linux_monitor_grid_falls_back_to_60hz_when_unknown_or_invalid_and_upgrades_on
 fn linux_pick_refresh_mhz_handles_wayland_pre_enter_and_multi_monitor() {
     // Current monitor known with refresh rate -> uses it directly.
     assert_eq!(pick_refresh_mhz(Some(Some(144_000)), [Some(60_000)]), Some(144_000));
-    // Current monitor known without refresh rate (e.g. headless Xvfb) -> None (60 Hz fallback).
+    // Current monitor known without refresh rate (e.g. headless Xvfb) -> unknown, never guessed.
     assert_eq!(pick_refresh_mhz(Some(None), [Some(144_000)]), None);
     // Wayland before wl_surface.enter with a single output -> unambiguous sole monitor.
     assert_eq!(pick_refresh_mhz(None, [Some(144_000)]), Some(144_000));

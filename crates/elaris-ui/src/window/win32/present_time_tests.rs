@@ -75,9 +75,12 @@ fn qpc_to_instant_maps_past_and_future_ticks_and_rejects_garbage() {
 #[test]
 fn poll_interval_scales_with_refresh_and_clamps() {
     assert_eq!(poll_interval(None), MAX_POLL_INTERVAL);
-    assert_eq!(poll_interval(Some(60.0)), MAX_POLL_INTERVAL);
+    for hz in [60.0, 75.0, 90.0, 120.0, 144.0, 165.0, 240.0, 360.0] {
+        assert!(poll_interval(Some(hz)) <= Duration::from_secs_f64(0.5 / hz), "{hz} Hz polling must keep up with feedback");
+    }
+    assert_eq!(poll_interval(Some(60.0)), Duration::from_millis(8));
     assert_eq!(poll_interval(Some(120.0)), Duration::from_nanos(4_166_667));
-    assert_eq!(poll_interval(Some(240.0)), MIN_POLL_INTERVAL);
+    assert_eq!(poll_interval(Some(360.0)), Duration::from_millis(1));
     assert_eq!(poll_interval(Some(f64::NAN)), MAX_POLL_INTERVAL);
 }
 

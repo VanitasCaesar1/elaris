@@ -707,7 +707,10 @@ impl FrameHost for WindowFrame<'_> {
             // Without a running display link, macOS hands out drawables faster than the
             // display shows them, so a timer paces the next frame instead of the loop.
             #[cfg(target_os = "macos")]
-            if !l.native.pacing.as_mut().is_some_and(|p| p.start()) { l.backoff_step(BackoffEvent::At(now + TIMER_FRAME)); }
+            if !l.native.pacing.as_mut().is_some_and(|p| p.start()) {
+                let retry_period = super::display_period(l).unwrap_or(crate::window::TIMER_FRAME);
+                l.backoff_step(BackoffEvent::At(now + retry_period));
+            }
             #[cfg(not(target_os = "macos"))]
             l.request_redraw_for(if info.animating {
                 crate::frame::invalidation::RedrawReason::Animation

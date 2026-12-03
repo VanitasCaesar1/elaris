@@ -1,4 +1,4 @@
-use super::{NextCpuFrame, clear_corners, next_cpu_frame};
+use super::{NextCpuFrame, clear_corners, cpu_frame_interval, next_cpu_frame};
 
 const W: u32 = 64;
 const H: u32 = 48;
@@ -88,4 +88,17 @@ fn next_cpu_frame_requests_redraw_when_paced_and_not_idle() {
         "Wayland CPU-first frame must request_redraw when not idle so frame callback delivers the follow-up redraw"
     );
     assert_eq!(next_cpu_frame(false, false), NextCpuFrame::Backoff);
+}
+
+#[test]
+fn cpu_fallback_uses_monitor_period_without_a_refresh_cap() {
+    for mhz in [60_000, 75_000, 90_000, 120_000, 144_000, 165_000, 240_000, 360_000, 2_000_000] {
+        assert_eq!(
+            cpu_frame_interval(Some(mhz)),
+            std::time::Duration::from_nanos(1_000_000_000_000 / u64::from(mhz)),
+            "{mhz} mHz",
+        );
+    }
+    assert_eq!(cpu_frame_interval(None), super::TIMER_FRAME);
+    assert_eq!(cpu_frame_interval(Some(0)), super::TIMER_FRAME);
 }

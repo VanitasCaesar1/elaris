@@ -273,6 +273,131 @@ impl Drop for TimingSlot {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+fn create_timing_pool(device: &wgpu::Device) -> Option<Arc<TimingPool>> {
+    device.features().contains(wgpu::Features::TIMESTAMP_QUERY).then(|| {
+        Arc::new(TimingPool {
+            queries: device.create_query_set(&wgpu::QuerySetDescriptor {
+                label: Some("native frame timestamps"),
+                ty: wgpu::QueryType::Timestamp,
+                count: TIMING_SLOTS * 2,
+            }),
+            free: std::sync::Mutex::new((0..TIMING_SLOTS).map(|i| i * 2).collect()),
+            buffers: std::sync::Mutex::new(Vec::new()),
+            #[cfg(test)]
+            allocated_buffers: std::sync::atomic::AtomicUsize::new(0),
+        })
+    })
+}
+
+/// Bounded asynchronous GPU timestamps for a renderer pass without constructing video pipelines.
+#[cfg(not(target_arch = "wasm32"))]
+#[doc(hidden)]
+pub struct GpuTimestampTimer {
+    device: wgpu::Device,
+    pool: Arc<TimingPool>,
+    completion: completion::CompletionWorker,
+    resolves: Arc<completion::Parked<completion::Resolve>>,
+    timing_queue: std::sync::OnceLock<Arc<wgpu::Queue>>,
+}
+
+/// One leased timestamp pair. It releases its pool slot when the asynchronous readback completes.
+#[cfg(not(target_arch = "wasm32"))]
+#[doc(hidden)]
+pub struct GpuTimestampFrame {
+    slot: Arc<TimingSlot>,
+    written: std::sync::atomic::AtomicBool,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl GpuTimestampTimer {
+    /// Creates a query pool only on devices that support native timestamp queries.
+    pub fn new(device: &wgpu::Device) -> Option<Self> {
+        let pool = create_timing_pool(device)?;
+        let resolves = Arc::new(completion::Parked::default());
+        Some(Self {
+            device: device.clone(),
+            pool,
+            completion: completion::CompletionWorker::spawn(device.clone(), resolves.clone()),
+            resolves,
+            timing_queue: std::sync::OnceLock::new(),
+        })
+    }
+
+    /// Leases one of the bounded query pairs. A saturated pool omits this frame's measurement.
+    pub fn begin_frame(&self) -> Option<GpuTimestampFrame> {
+        self.pool.take().map(|slot| GpuTimestampFrame { slot, written: std::sync::atomic::AtomicBool::new(false) })
+    }
+
+    /// Timestamp writes to attach to the measured render pass.
+    pub fn timestamp_writes<'a>(&self, frame: &'a GpuTimestampFrame) -> wgpu::RenderPassTimestampWrites<'a> {
+        frame.written.store(true, std::sync::atomic::Ordering::Relaxed);
+        wgpu::RenderPassTimestampWrites {
+            query_set: &frame.slot.pool.queries,
+            beginning_of_pass_write_index: Some(frame.slot.start),
+            end_of_pass_write_index: Some(frame.slot.start + 1),
+        }
+    }
+
+    /// Submits a command buffer and resolves its timestamp pair asynchronously without waiting.
+    pub fn submit_profiled(
+        &self,
+        queue: &wgpu::Queue,
+        encoder: wgpu::CommandEncoder,
+        frame: GpuTimestampFrame,
+        complete: impl FnOnce(Option<std::time::Duration>) + Send + 'static,
+    ) -> wgpu::SubmissionIndex {
+        if !frame.written.load(std::sync::atomic::Ordering::Relaxed) {
+            complete(None);
+            return queue.submit([encoder.finish()]);
+        }
+
+        let seconds_per_tick = queue.get_timestamp_period() as f64 * 1e-9;
+        let slot = frame.slot;
+        let device = self.device.clone();
+        let queue_weak = Arc::downgrade(self.timing_queue.get_or_init(|| Arc::new(queue.clone())));
+        let completion = self.completion.waker();
+        let resolves = self.resolves.clone();
+        encoder.on_submitted_work_done(move || {
+            if queue_weak.strong_count() == 0 {
+                complete(None);
+                return;
+            }
+            let buffers = slot.pool.acquire_buffers(&device, TIMESTAMP_BYTES);
+            let mut resolve = device.create_command_encoder(&Default::default());
+            resolve.resolve_query_set(&slot.pool.queries, slot.start..slot.start + 2, &buffers.resolve, 0);
+            resolve.copy_buffer_to_buffer(&buffers.resolve, 0, &buffers.readback, 0, TIMESTAMP_BYTES);
+            let readback = buffers.readback.clone();
+            resolve.map_buffer_on_submit(&readback, wgpu::MapMode::Read, .., move |status| {
+                let times =
+                    status.as_ref().ok().and_then(|_| buffers.readback.slice(..).get_mapped_range().ok()).and_then(
+                        |bytes| {
+                            let start = u64::from_le_bytes(bytes.get(0..8)?.try_into().ok()?);
+                            let end = u64::from_le_bytes(bytes.get(8..16)?.try_into().ok()?);
+                            (end >= start && end != 0)
+                                .then_some((start as f64 * seconds_per_tick, end as f64 * seconds_per_tick))
+                        },
+                    );
+                if status.is_ok() {
+                    buffers.readback.unmap();
+                    slot.pool.recycle_buffers(buffers);
+                } else {
+                    drop(buffers);
+                }
+                let duration = times.and_then(|(start, end)| std::time::Duration::try_from_secs_f64(end - start).ok());
+                complete(duration);
+                drop(slot);
+            });
+            resolves.park((queue_weak, resolve.finish()));
+            resolves.submit();
+            completion.wake();
+        });
+        let submission = queue.submit([encoder.finish()]);
+        self.completion.wake();
+        submission
+    }
+}
+
 /// Standalone pipeline, also used by Rune's renderer. A frame must be submitted through `submit`
 /// for timing notifications; texture lifetimes are safe even with ordinary wgpu submission.
 #[cfg(any(not(target_arch = "wasm32"), feature = "web-video"))]
@@ -293,6 +418,8 @@ pub struct SurfaceRenderer {
     queries: Option<Arc<TimingSlot>>,
     #[cfg(not(target_arch = "wasm32"))]
     queries_used: std::sync::atomic::AtomicBool,
+    #[cfg(not(target_arch = "wasm32"))]
+    timing_requested: bool,
     pipeline: wgpu::RenderPipeline,
     format: wgpu::TextureFormat,
     extra: Vec<(wgpu::TextureFormat, wgpu::RenderPipeline)>,
@@ -409,19 +536,7 @@ impl SurfaceRenderer {
         pipeline: wgpu::RenderPipeline,
     ) -> Self {
         #[cfg(not(target_arch = "wasm32"))]
-        let timing_pool = device.features().contains(wgpu::Features::TIMESTAMP_QUERY).then(|| {
-            Arc::new(TimingPool {
-                queries: device.create_query_set(&wgpu::QuerySetDescriptor {
-                    label: Some("video frame timestamps"),
-                    ty: wgpu::QueryType::Timestamp,
-                    count: TIMING_SLOTS * 2,
-                }),
-                free: std::sync::Mutex::new((0..TIMING_SLOTS).map(|i| i * 2).collect()),
-                buffers: std::sync::Mutex::new(Vec::new()),
-                #[cfg(test)]
-                allocated_buffers: std::sync::atomic::AtomicUsize::new(0),
-            })
-        });
+        let timing_pool = create_timing_pool(device);
         #[cfg(not(target_arch = "wasm32"))]
         let resolves = Arc::new(completion::Parked::default());
         #[cfg(not(target_arch = "wasm32"))]
@@ -457,6 +572,8 @@ impl SurfaceRenderer {
             queries: None,
             #[cfg(not(target_arch = "wasm32"))]
             queries_used: std::sync::atomic::AtomicBool::new(false),
+            #[cfg(not(target_arch = "wasm32"))]
+            timing_requested: false,
             pipeline,
             format,
             extra: Vec::new(),

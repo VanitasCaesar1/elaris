@@ -360,6 +360,12 @@ impl Host {
         if let Some(w) = &self.win {
             return w.native.poll_pace.deadline_for(self.app.rt(), self.poll_pace_active());
         }
+        #[cfg(target_os = "macos")]
+        if let Some(w) = &self.win {
+            let minimum_interval = super::draw::display_period(w)
+                .unwrap_or(crate::window::TIMER_FRAME);
+            return crate::window::timer_deadline_core_with_floor(self.app.rt(), minimum_interval);
+        }
         timer_deadline_core(self.app.rt())
     }
 

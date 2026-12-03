@@ -1,12 +1,12 @@
 //! Desktop (Windows, Linux/BSD): paces a shown, uncovered window's or overlay's poll-driven
 //! frames (`Tx::wake_after(Duration::ZERO)`) onto the display's refresh grid instead of holding
-//! them to the 60 Hz `TIMER_FRAME` floor.
+//! them to the window's display cadence.
 //!
 //! Follows Chromium's `VSyncProviderWin` (`ui/gl/vsync_provider_win.cc`) and
 //! `DelayBasedTimeSource` (`components/viz/common/frame_sinks/delay_based_time_source.cc`):
 //! - While no poll timer is armed (idle), stays `Idle` / `Cached` with no deadline and asks for
 //!   zero frames.
-//! - When a poll asks sooner than `TIMER_FRAME`, aligns sub-refresh asks onto the display's
+//! - When a poll asks sooner than the known display interval (or the bounded fallback interval when unknown), aligns sub-refresh asks onto the display's
 //!   refresh grid (`next_tick`, with Chromium's 500 us judder guard so early timer wakes or
 //!   vblank-timestamp jitter never double-tick, and per-frame build time never accumulates).
 //! - Once armed for a poll, keeps its deadline fixed until that poll fires, the runtime's wake
@@ -17,7 +17,8 @@
 //!   period on mixed-rate displays.
 //! - On Linux/BSD (Wayland and X11), `monitor_grid` builds a phase-locked grid from the monitor's
 //!   reported refresh rate (`wl_output.mode` or XRandR via winit / layer-shell), preserving phase
-//!   across `REFRESH_TTL` re-samples and falling back to `TIMER_FRAME` (60 Hz) when unknown.
+//!   across `REFRESH_TTL` re-samples. With unknown timing, zero-delay polls use the bounded
+//!   fallback interval; no refresh rate is inferred or reported.
 
 #![cfg_attr(
     not(any(
@@ -33,21 +34,15 @@ use std::time::Duration;
 use crate::machine::Effects;
 use crate::runtime::RuntimeCore;
 use crate::time::Instant;
-use crate::window::surface::{
-    TIMER_FRAME, motion_wake_wall_core, poll_wake_wall_core, timer_deadline_core,
-};
+use crate::window::surface::{TIMER_FRAME, motion_wake_wall_core, poll_wake_wall_core, timer_deadline_core};
 
 /// How often an active pacer re-samples DWM timing and the window's monitor refresh rate.
 pub(crate) const REFRESH_TTL: Duration = Duration::from_secs(1);
 
-/// Chromium's `DelayBasedTimeSource::kMaxJudderAllowed` (500 us): if a wake lands within this
-/// window before the next grid tick, advance one more interval instead of firing a double tick.
-pub(crate) const JUDDER_GUARD: Duration = Duration::from_micros(500);
-
-/// Valid refresh-period bounds (10 Hz ..= 1000 Hz), rejecting driver bugs such as a 29 us
-/// `qpcRefreshPeriod` (Chromium `TryGetVSyncParamsFromDwmCompInfo`).
-pub(crate) const MIN_REFRESH: Duration = Duration::from_millis(1);
-pub(crate) const MAX_REFRESH: Duration = Duration::from_millis(100);
+/// If a wake lands within this small window before the next grid tick, advance one more interval
+/// instead of firing a double tick. Keep it below 0.3 ms so 360 Hz displays can use their next
+/// vblank after a 2.5 ms frame build.
+pub(crate) const JUDDER_GUARD: Duration = Duration::from_micros(100);
 
 /// Display refresh timing for snapping poll ticks onto the vblank grid.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,8 +73,8 @@ pub(crate) enum PollPace {
         grid: VSyncGrid,
         sampled_at: Instant,
     },
-    /// Neither DWM nor the monitor yielded a valid refresh rate; falls back to `TIMER_FRAME`
-    /// until `REFRESH_TTL` or a display change.
+    /// Neither DWM nor the monitor yielded a refresh rate; uses the anti-spin floor for
+    /// zero-delay polls until `REFRESH_TTL` or a display change.
     Fallback {
         sampled_at: Instant,
     },
@@ -144,9 +139,11 @@ impl PollPace {
                 Effects::none()
             }
             PollPaceEvent::Sync { now, active: true, poll: Some((polled, due)) } => {
-                // Timers at or beyond TIMER_FRAME (including wakes after idle) keep their own
-                // time without querying DWM or snapping to vblank.
-                if due >= polled + TIMER_FRAME {
+                // Timers at or beyond a refresh interval keep their own time without snapping
+                // to vblank. With unknown display timing, use the bounded fallback cadence but
+                // keep the reported refresh rate unavailable.
+                let interval = self.previous_grid().map_or(TIMER_FRAME, |grid| grid.interval);
+                if due >= polled + interval {
                     *self = match *self {
                         PollPace::Armed { grid, sampled_at, .. }
                         | PollPace::Cached { grid, sampled_at }
@@ -267,7 +264,7 @@ fn pace_deadline(polled: Instant, due: Instant, grid: VSyncGrid) -> Instant {
 }
 
 fn valid_period(period: Duration) -> bool {
-    period >= MIN_REFRESH && period <= MAX_REFRESH
+    !period.is_zero()
 }
 
 fn periods_match(a: Duration, b: Duration) -> bool {
@@ -296,8 +293,7 @@ pub(crate) fn dwm_grid_from_raw(
         Duration::from_nanos((u128::from(rate_den) * 1_000_000_000 / u128::from(rate_num)) as u64)
     });
     let qpc_interval = Duration::from_nanos((u128::from(qpc_refresh_period) * 1_000_000_000 / freq) as u64);
-    let interval = if qpc_interval < MIN_REFRESH
-        || rate_interval.is_some_and(|r| !r.is_zero() && qpc_interval < r / 2)
+    let interval = if qpc_interval.is_zero() || rate_interval.is_some_and(|r| !r.is_zero() && qpc_interval < r / 2)
     {
         rate_interval?
     } else {
@@ -327,7 +323,7 @@ pub(crate) fn resolve_grid(
 ) -> Option<VSyncGrid> {
     let dwm = dwm.filter(|g| valid_period(g.interval));
     let monitor = monitor_mhz
-        .filter(|&mhz| mhz >= 1_000)
+        .filter(|&mhz| mhz > 0)
         .map(|mhz| Duration::from_nanos(1_000_000_000_000u64 / u64::from(mhz)))
         .filter(|&d| valid_period(d));
     match (dwm, monitor) {
@@ -345,8 +341,7 @@ pub(crate) fn resolve_grid(
 
 /// Resolves a phase-locked display refresh grid from the monitor's refresh rate in millihertz
 /// (Linux/BSD Wayland `wl_output.mode` or X11 XRandR), preserving the previous grid's phase
-/// across re-samples on the same monitor and returning `None` (60 Hz `TIMER_FRAME` fallback) when
-/// unknown or invalid.
+/// across re-samples on the same monitor and returning `None` when unknown or invalid.
 #[cfg_attr(
     not(any(
         test,

@@ -117,17 +117,11 @@ pub(crate) fn dwm_composed_frame() -> Option<u64> {
     }
 }
 
-/// When the display shows its next refresh after `now`, from DWM's timing (`now` plus a 60 Hz
-/// frame when DWM won't say).
+/// When the display shows its next refresh after `now`, from DWM's timing.
 #[allow(unsafe_code)]
-pub(crate) fn next_vblank(now: std::time::Instant) -> std::time::Instant {
+pub(crate) fn next_vblank(now: std::time::Instant, refresh_hz: Option<f64>) -> std::time::Instant {
     use windows_sys::Win32::Graphics::Dwm::{DWM_TIMING_INFO, DwmGetCompositionTimingInfo};
-    // The first ask comes from the window's first frame, as DWM shows the window: the query then
-    // waits on DWM for 2-2.5 ms, in front of the first input. A refresh from now does for that one.
-    static ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if !ASKED.swap(true, std::sync::atomic::Ordering::Relaxed) {
-        return now + std::time::Duration::from_micros(16_667);
-    }
+    let fallback = fallback_vblank_period(refresh_hz);
     use windows_sys::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
     // SAFETY: plain out-parameters.
     unsafe {
@@ -136,11 +130,44 @@ pub(crate) fn next_vblank(now: std::time::Instant) -> std::time::Instant {
         let (mut qpc, mut freq) = (0i64, 0i64);
         if DwmGetCompositionTimingInfo(std::ptr::null_mut(), &mut t) < 0 || t.qpcRefreshPeriod == 0
             || QueryPerformanceCounter(&mut qpc) == 0 || QueryPerformanceFrequency(&mut freq) == 0 || freq <= 0 {
-            return now + std::time::Duration::from_micros(16_667);
+            return now + fallback;
         }
         let (period, last) = (t.qpcRefreshPeriod as i64, t.qpcVBlank as i64);
         let next = last + ((qpc - last) / period + 1) * period;
         now + std::time::Duration::from_nanos(((next - qpc).max(0) as i128 * 1_000_000_000 / freq as i128) as u64)
+    }
+}
+
+fn fallback_vblank_period(refresh_hz: Option<f64>) -> std::time::Duration {
+    refresh_hz
+        .filter(|hz| hz.is_finite() && *hz > 0.0)
+        .map(|hz| {
+            let period_ns = (1_000_000_000.0 / hz).clamp(1.0, u64::MAX as f64) as u64;
+            std::time::Duration::from_nanos(period_ns)
+        })
+        // A bounded retry when neither monitor metadata nor DWM can provide timing. This is not
+        // recorded as a refresh rate and does not cap a display with known timing.
+        .unwrap_or(crate::window::TIMER_FRAME)
+}
+
+#[cfg(test)]
+mod display_timing_tests {
+    use super::fallback_vblank_period;
+    use std::time::Duration;
+
+    #[test]
+    fn vblank_fallback_tracks_any_reported_refresh_rate() {
+        for hz in [60.0, 75.0, 90.0, 120.0, 144.0, 165.0, 240.0, 360.0] {
+            let expected = Duration::from_secs_f64(1.0 / hz);
+            assert!(fallback_vblank_period(Some(hz)).abs_diff(expected) <= Duration::from_nanos(1));
+        }
+    }
+
+    #[test]
+    fn unknown_or_invalid_refresh_uses_an_unreported_retry_period() {
+        for hz in [None, Some(0.0), Some(f64::NAN), Some(f64::INFINITY)] {
+            assert_eq!(fallback_vblank_period(hz), crate::window::TIMER_FRAME);
+        }
     }
 }
 

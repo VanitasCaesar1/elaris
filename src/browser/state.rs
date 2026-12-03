@@ -88,7 +88,7 @@ pub(crate) struct Browser {
     pub(super) default_zoom: u16,
     /// Saved overrides in a normal window; temporary overrides in a private window.
     pub(super) site_zoom: BTreeMap<String, u16>,
-    /// The display the window is on, whose refresh rate paces its pages' frames.
+    /// The current Ladybird page/video pacing hint, updated from known per-frame display rates.
     pub(super) display: elaris::ladybird::DisplayMetadata,
     /// The tab whose zoom changed since the window last polled.
     pub(super) zoom_changed: Option<TabId>,

@@ -70,13 +70,25 @@ fn a_warm_menu_opens_and_closes_without_allocating() {
     for instances in [&menu[..], &[], &menu[..]] {
         renderer.prepare(&gpu.device, &gpu.queue, &mut atlas, instances, (64, 64));
     }
-    let (warm, allocations) = (renderer.layers.planner.capacities(), renderer.layer_stats().allocations);
+    let initial = renderer.layer_stats();
+    let warm = renderer.layers.planner.capacities();
+    assert_eq!(initial.live_targets, 1);
+    assert_eq!(initial.allocations, 1);
+    assert_eq!(initial.releases, 0);
+    assert_eq!(initial.reuses, 1, "the second opening reused its spare target");
     for toggle in 0..4 {
         renderer.prepare(&gpu.device, &gpu.queue, &mut atlas, &[], (64, 64));
         assert_eq!(renderer.layers.planner.capacities(), warm, "closing {toggle}");
+        let closed = renderer.layer_stats();
+        assert_eq!(closed.targets, 0);
+        assert_eq!(closed.live_targets, 1, "closed target remains in the spare pool");
+        assert!(closed.live_bytes > 0);
         renderer.prepare(&gpu.device, &gpu.queue, &mut atlas, &menu, (64, 64));
         assert_eq!(renderer.layers.planner.capacities(), warm, "opening {toggle}");
-        assert_eq!(renderer.layer_stats().allocations, allocations, "opening {toggle} made a target");
+        let opened = renderer.layer_stats();
+        assert_eq!(opened.allocations, initial.allocations, "opening {toggle} made a target");
+        assert_eq!(opened.reuses, initial.reuses + toggle + 1);
+        assert_eq!(opened.releases, 0);
     }
 }
 
@@ -164,6 +176,9 @@ fn a_frame_never_holds_more_layer_textures_than_dev() {
     let (one, two) = ([4.0, 4.0, 2000.0, 2000.0], [8.0, 8.0, 2000.0, 2000.0]);
     renderer.prepare(&gpu.device, &gpu.queue, &mut atlas, &group(one, 1.0), (2048, 2048));
     assert_eq!(renderer.layers.peak_bytes(), 64 << 20, "the layer's texture and its blur scratch");
+    let blurred = renderer.layer_stats();
+    assert_eq!(blurred.allocations, 1, "target allocations exclude auxiliary blur textures");
+    assert_eq!(blurred.releases, 0, "an active target is not reported as released");
 
     // It stops blurring while a sibling appears: its scratch is released before the sibling's
     // texture is made, as dev released it in the same layer's own step.
@@ -171,6 +186,9 @@ fn a_frame_never_holds_more_layer_textures_than_dev() {
     instances.extend(group(two, 0.0));
     renderer.prepare(&gpu.device, &gpu.queue, &mut atlas, &instances, (2048, 2048));
     assert_eq!(renderer.layers.peak_bytes(), 64 << 20, "two textures, with the scratch already gone");
+    let settled = renderer.layer_stats();
+    assert_eq!(settled.allocations, 2, "only the two pooled targets are counted");
+    assert_eq!(settled.releases, 0, "dropping a scratch texture is not a target release");
 }
 
 /// A growing isolated layer drops every intermediate target it outgrows instead of parking them as

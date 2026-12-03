@@ -139,7 +139,7 @@ mod tests {
 
     #[test]
     fn tween_duration_tracks_monotonic_time_at_multiple_refresh_rates() {
-        for hz in [60.0, 144.0, 240.0] {
+        for hz in [60.0, 75.0, 90.0, 120.0, 144.0, 165.0, 240.0, 360.0] {
             let mut animation = Animated::new(0.0_f32);
             animation.animate_to(1.0, Curve::linear(0.3), 0.0);
             let samples = (1..=(hz * 0.3) as usize).map(|tick| animation.sample(tick as f64 / hz)).collect::<Vec<_>>();
@@ -147,6 +147,20 @@ mod tests {
             assert!((animation.sample(0.3) - 1.0).abs() < 1e-6);
             assert!((animation.settle_time() - 0.3).abs() < 1e-6);
         }
+    }
+
+    #[test]
+    fn tween_duration_is_stable_with_variable_frame_intervals_and_large_gaps() {
+        let mut animation = Animated::new(0.0_f32);
+        animation.animate_to(1.0, Curve::linear(0.3), 0.0);
+
+        for time in [0.004, 0.011, 0.027, 0.041, 0.083, 0.121, 0.122, 0.18, 0.251] {
+            assert!(animation.sample(time).is_finite());
+        }
+        assert!((animation.sample(0.3) - 1.0).abs() < 1e-6);
+        assert!((animation.settle_time() - 0.3).abs() < 1e-6);
+        assert!(animation.is_settled(animation.settle_time()));
+        assert_eq!(animation.sample(0.8), 1.0, "large elapsed gaps settle from monotonic time");
     }
 
     #[test]

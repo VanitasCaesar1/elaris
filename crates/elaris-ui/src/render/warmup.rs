@@ -123,6 +123,12 @@ impl Renderer {
             effect_warm,
             first_frame_submitted,
             surfaces: None,
+            #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+            gpu_timestamp_timer: None,
+            #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+            gpu_timestamp_attempted: false,
+            #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+            gpu_timestamp_frame: None,
             surface_importer: None,
             fade_stops: [0.0; 2],
             surfaces_building,
@@ -170,6 +176,8 @@ impl Renderer {
             max_texture_dim,
             clear_quad,
             damage,
+            #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+            gpu_timing_requested: false,
         }
     }
 
@@ -177,6 +185,12 @@ impl Renderer {
     /// future surface (`warm::park`), keeping compiled pipelines and the glyph atlas.
     #[cfg(not(any(target_os = "macos", target_arch = "wasm32")))]
     pub(super) fn clear_for_park(&mut self) {
+        #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+        {
+            self.gpu_timestamp_frame = None;
+            self.gpu_timestamp_timer = None;
+            self.gpu_timestamp_attempted = false;
+        }
         self.clear_images();
         self.layers.clear_all();
         self.backdrops.clear();
@@ -202,6 +216,12 @@ impl Renderer {
             effect_warm,
             first_frame_submitted,
             surfaces: _,
+            #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+            gpu_timestamp_timer: _,
+            #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+            gpu_timestamp_attempted: _,
+            #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+            gpu_timestamp_frame: _,
             surface_importer: _,
             fade_stops: _,
             surfaces_building,
@@ -249,6 +269,8 @@ impl Renderer {
             max_texture_dim,
             clear_quad,
             damage,
+            #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+            gpu_timing_requested: _,
         } = self;
         Some(WarmRenderer {
             effect_warm,

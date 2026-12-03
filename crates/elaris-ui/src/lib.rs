@@ -43,7 +43,8 @@ pub mod performance {
     //! [`AppHandle::performance`](crate::AppHandle::performance) or `RUNE_PERF_CAPTURE`.
     pub use crate::frame::diagnostics::{
         AnimationMeasurements, CpuFrameTimings, FrameId, FrameRecord, FrameTimestamp,
-        InvalidationStatistics, InvalidationSummary, Metric, MetricStatistics,
+        GpuResourceCounts, GpuResourceStatistics, InvalidationStatistics, InvalidationSummary,
+        LayerTargetStatistics, Metric, MetricStatistics,
         PerformanceRecorder, PerformanceSnapshot, PipelineTimings, PresentationClassification,
         PresentationInfo, RedrawCauseStatistics, RedrawReason, RenderingCounters, StageTiming,
         WindowId, WindowSnapshot, FRAME_CAPACITY, WINDOW_CAPACITY, frame_record_size_bytes,
