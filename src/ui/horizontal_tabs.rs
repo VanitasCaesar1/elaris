@@ -646,7 +646,6 @@ fn tab_view(state: &AppState, tab: &Tab, theme: &Theme) -> El {
             if active { theme.text } else { theme.text_muted },
             theme,
         )
-        .hover_group()
         .child(if active {
             close
         } else {
