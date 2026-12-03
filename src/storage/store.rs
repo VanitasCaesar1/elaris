@@ -7,12 +7,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 
+use elaris_core::bookmarks::Bookmarks;
 use elaris_core::config::{self, ConfigLoad};
 use elaris_core::passport::{Passport, PassportId};
 use elaris_core::paths::{Paths, display_path};
 use elaris_core::permissions::{PermissionKind, PermissionState};
 use elaris_core::settings::SettingsChange;
 
+use super::bookmarks::{BookmarkFile, SaveError};
 use super::history::HistoryHandle;
 use super::history_cache::{Notify, SharedHistory};
 use super::queue::QueueMetrics;
@@ -21,7 +23,7 @@ use super::queue::QueueMetricsSnapshot;
 use super::session::{self, Session};
 #[cfg(test)]
 use super::worker::WORKERS;
-use super::worker::{Command, register_worker, run_worker};
+use super::worker::{Command, ProfileFiles, register_worker, run_worker};
 
 const STORAGE_FLUSH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 static PROCESS_STORAGE: OnceLock<Result<Arc<Storage>, String>> = OnceLock::new();
@@ -29,7 +31,9 @@ static PROCESS_STORAGE: OnceLock<Result<Arc<Storage>, String>> = OnceLock::new()
 pub(crate) struct Storage {
     session: Mutex<Option<Vec<Session>>>,
     download_history: Mutex<Option<Vec<elaris_core::downloads::Download>>>,
-    bookmarks: Mutex<Option<elaris_core::bookmarks::Bookmarks>>,
+    bookmarks: Mutex<Option<Bookmarks>>,
+    bookmarks_path: std::path::PathBuf,
+    bookmarks_save_error: SaveError,
     passport: Mutex<Option<LoadedPassport>>,
     config_load: Mutex<Option<Result<ConfigLoad, String>>>,
     commands: Sender<Command>,
@@ -107,7 +111,7 @@ impl Storage {
                 );
                 Vec::new()
             });
-        let bookmarks = load_bookmarks(&paths.bookmarks_file);
+        let (bookmark_file, bookmarks, bookmarks_save_error) = BookmarkFile::open(&paths);
         let passport = load_passport(&paths.passport_file);
         let worker = std::thread::Builder::new()
             .name("elaris-storage".to_owned())
@@ -115,7 +119,10 @@ impl Storage {
                 run_worker(
                     receiver,
                     worker_shared,
-                    worker_paths,
+                    ProfileFiles {
+                        paths: worker_paths,
+                        bookmarks: bookmark_file,
+                    },
                     worker_config_events,
                     worker_metrics,
                     worker_browsing_data_size,
@@ -127,6 +134,8 @@ impl Storage {
             session: Mutex::new(session),
             download_history: Mutex::new(Some(download_history)),
             bookmarks: Mutex::new(Some(bookmarks)),
+            bookmarks_path: paths.bookmarks_file,
+            bookmarks_save_error,
             passport: Mutex::new(Some(passport)),
             config_load: Mutex::new(config_load),
             commands: commands.clone(),
@@ -160,7 +169,7 @@ impl Storage {
     }
 
     /// The bookmarks read at launch, once.
-    pub(crate) fn take_bookmarks(&self) -> Option<elaris_core::bookmarks::Bookmarks> {
+    pub(crate) fn take_bookmarks(&self) -> Option<Bookmarks> {
         self.bookmarks
             .lock()
             .expect("bookmarks lock poisoned")
@@ -168,9 +177,50 @@ impl Storage {
     }
 
     pub(crate) fn save_bookmarks(&self, encoded: String) -> Result<(), String> {
+        let (finished, pending) = mpsc::channel();
+        self.enqueue_bookmarks(encoded, Some(finished))?;
+        pending
+            .recv()
+            .map_err(|_| "Bookmarks storage worker has stopped".to_owned())?
+    }
+
+    pub(crate) fn save_bookmark_details(&self, encoded: String) -> Result<(), String> {
+        self.enqueue_bookmarks(encoded, None)
+    }
+
+    fn enqueue_bookmarks(
+        &self,
+        encoded: String,
+        finished: Option<Sender<Result<(), String>>>,
+    ) -> Result<(), String> {
         self.metrics
-            .enqueue(&self.commands, Command::SaveBookmarks(encoded))
-            .map_err(|_| "bookmarks storage worker has stopped".to_owned())
+            .enqueue(&self.commands, Command::SaveBookmarks(encoded, finished))
+            .map_err(|_| "Bookmarks storage worker has stopped".to_owned())
+    }
+
+    pub(crate) fn bookmarks_path(&self) -> &std::path::Path {
+        &self.bookmarks_path
+    }
+
+    pub(crate) fn bookmarks_save_error(&self) -> Option<String> {
+        self.bookmarks_save_error
+            .lock()
+            .expect("bookmark storage status lock")
+            .clone()
+    }
+
+    /// The explicit reload runs after any preceding save requests.
+    pub(crate) fn reload_bookmarks(&self, previous: Bookmarks) -> Result<Bookmarks, String> {
+        let (finished, pending) = mpsc::channel();
+        self.metrics
+            .enqueue(
+                &self.commands,
+                Command::ReloadBookmarks(Box::new(previous), finished),
+            )
+            .map_err(|_| "Bookmarks storage worker has stopped".to_owned())?;
+        pending
+            .recv()
+            .map_err(|_| "Bookmarks storage worker has stopped".to_owned())?
     }
 
     /// The Passport read or created at launch, once.
@@ -380,26 +430,6 @@ impl Drop for Storage {
             }
         }
     }
-}
-
-/// Reads the bookmarks file. One that can't be read is moved aside rather than overwritten, so
-/// nothing the user saved is lost to an empty list.
-fn load_bookmarks(path: &std::path::Path) -> elaris_core::bookmarks::Bookmarks {
-    elaris_core::bookmarks::Bookmarks::load(path).unwrap_or_else(|error| {
-        let aside = path.with_file_name("bookmarks.unreadable.json");
-        match std::fs::rename(path, &aside) {
-            Ok(()) => eprintln!(
-                "Elaris: bookmarks {} could not be read ({error}); kept as {}",
-                display_path(path),
-                display_path(&aside)
-            ),
-            Err(rename) => eprintln!(
-                "Elaris: bookmarks {} could not be read ({error}) or kept aside ({rename})",
-                display_path(path)
-            ),
-        }
-        elaris_core::bookmarks::Bookmarks::default()
-    })
 }
 
 /// Reads the Passport, or creates and saves one on first launch. Nothing here stops the browser

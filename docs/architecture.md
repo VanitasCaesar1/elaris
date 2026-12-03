@@ -71,6 +71,8 @@ Elaris stores:
   saves its pane indices and divider ratio. The active tab index also identifies the focused
   pane. Older sessions restore without a split. The file is written to a temporary file and
   atomically renamed into place.
+- `bookmarks.toml` ([editing guide](configuration.md#editing-bookmarks)): saved links and folders
+  beside `config.toml`. Existing `bookmarks.json` is kept as a migration backup.
 - `profile/`: Ladybird's engine-owned profile data, separate from Elaris history and session
   metadata.
 - `config.toml` ([reference](configuration.md)): appearance, split view limit, search provider and custom
