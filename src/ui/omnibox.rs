@@ -18,6 +18,7 @@ use elaris_core::address::SearchEngine;
 
 pub(crate) fn view(
     state: &AppState,
+    cx: &mut Cx<AppState>,
     theme: &Theme,
     height: f32,
     reduced_motion: bool,
@@ -59,7 +60,10 @@ pub(crate) fn view(
     let results_limit = available - theme::OMNIBOX_INPUT_HEIGHT - 2.0 * theme::OMNIBOX_PADDING;
     let results = results(state, &suggestions, theme, results_limit);
 
-    let panel = surface(state, theme, "omnibox-panel", reduced_motion)
+    let native_glass = cfg!(elaris_ui = "macos")
+        && theme::glass(&state.settings)
+        && !cx.system_reduced_transparency();
+    let mut panel = surface_with_glass(state, theme, "omnibox-panel", reduced_motion, native_glass)
         .preserve_focus_on_press(true)
         .modal_tx(true, |state: &mut AppState, tx| {
             state.omnibox.close();
@@ -75,12 +79,36 @@ pub(crate) fn view(
         .child(results)
         .children(status);
 
-    Some(scrim("omnibox-scrim", theme, panel))
+    #[cfg(target_os = "macos")]
+    if native_glass {
+        panel = cx.native_glass(
+            "omnibox-panel",
+            (state.chrome_radius() + theme::OMNIBOX_PADDING).round() as u32,
+            panel,
+        );
+    }
+    Some(if native_glass {
+        anchored_native_glass_scrim("omnibox-scrim", theme, panel)
+    } else {
+        scrim("omnibox-scrim", theme, panel)
+    })
 }
 
 /// The floating glass panel the omnibox draws, shared by other window-wide panels such as
 /// Downloads so they look and move alike.
 pub(in crate::ui) fn surface(state: &AppState, theme: &Theme, key: &str, reduced: bool) -> El {
+    surface_with_glass(state, theme, key, reduced, glass(state))
+}
+
+/// The shared panel surface with a caller-selected material path, used when system transparency
+/// preferences require an opaque fallback even though the app's glass setting is enabled.
+pub(in crate::ui) fn surface_with_glass(
+    state: &AppState,
+    theme: &Theme,
+    key: &str,
+    reduced: bool,
+    glass: bool,
+) -> El {
     let radius = state.chrome_radius() + theme::OMNIBOX_PADDING;
     col()
         .key(key)
@@ -90,11 +118,7 @@ pub(in crate::ui) fn surface(state: &AppState, theme: &Theme, key: &str, reduced
         .continuous_corners()
         .padding(theme::OMNIBOX_PADDING)
         .fill(theme.overlay_panel)
-        .liquid_glass(
-            glass(state),
-            theme.overlay_glass,
-            theme::OMNIBOX_BACKDROP_BLUR,
-        )
+        .liquid_glass(glass, theme.overlay_glass, theme::OMNIBOX_BACKDROP_BLUR)
         .border(theme::OMNIBOX_BORDER_WIDTH, theme.overlay_border)
         .shadow(
             theme::OMNIBOX_SHADOW_Y,
@@ -113,15 +137,45 @@ pub(in crate::ui) fn surface(state: &AppState, theme: &Theme, key: &str, reduced
 
 /// The dimmed layer that anchors a [`surface`] near the top of the window.
 pub(in crate::ui) fn scrim(key: &str, theme: &Theme, panel: El) -> El {
-    scrim_with_vertical_alignment(key, theme, panel, false)
+    scrim_with_vertical_alignment(key, theme, panel, false, 1.0)
 }
 
 /// The dimmed layer that centres a [`surface`] in the window.
 pub(in crate::ui) fn centered_scrim(key: &str, theme: &Theme, panel: El) -> El {
-    scrim_with_vertical_alignment(key, theme, panel, true)
+    scrim_with_vertical_alignment(key, theme, panel, true, 1.0)
 }
 
-fn scrim_with_vertical_alignment(key: &str, theme: &Theme, panel: El, centered: bool) -> El {
+/// A less intrusive parent-pass scrim lets a native material sample the undimmed browser more
+/// faithfully. Its full-window hit region is unchanged, so outside-click dismissal still works.
+pub(in crate::ui) fn centered_native_glass_scrim(key: &str, theme: &Theme, panel: El) -> El {
+    scrim_with_vertical_alignment(
+        key,
+        theme,
+        panel,
+        true,
+        crate::ui::theme::NATIVE_GLASS_SCRIM_FACTOR,
+    )
+}
+
+/// The Omnibox keeps its established top anchor while using the same subtle dismissal cue as
+/// centered native-glass panels.
+pub(in crate::ui) fn anchored_native_glass_scrim(key: &str, theme: &Theme, panel: El) -> El {
+    scrim_with_vertical_alignment(
+        key,
+        theme,
+        panel,
+        false,
+        crate::ui::theme::NATIVE_GLASS_SCRIM_FACTOR,
+    )
+}
+
+fn scrim_with_vertical_alignment(
+    key: &str,
+    theme: &Theme,
+    panel: El,
+    centered: bool,
+    dim_factor: f32,
+) -> El {
     let mut scrim = col()
         .key(key)
         .absolute(0.0, 0.0)
@@ -134,7 +188,7 @@ fn scrim_with_vertical_alignment(key: &str, theme: &Theme, panel: El, centered: 
         .clip_rounded(theme::WINDOW_RADIUS)
         .px(theme::FIELD_PADDING + 4.0)
         .items_center()
-        .fill(theme.overlay_scrim);
+        .fill(scrim_color(theme, dim_factor));
     if centered {
         scrim = scrim.py(theme::FIELD_PADDING).justify_center();
     } else {
@@ -149,6 +203,12 @@ fn scrim_with_vertical_alignment(key: &str, theme: &Theme, panel: El, centered: 
         // only that empty layer, showing the page unblurred until the fade ends.
         .transition(Transition::none())
         .child(panel)
+}
+
+fn scrim_color(theme: &Theme, dim_factor: f32) -> elaris_ui::Color {
+    theme
+        .overlay_scrim
+        .alpha(theme.overlay_scrim.a * dim_factor.clamp(0.0, 1.0))
 }
 
 /// What leads the input: the search engine picker, or in the bookmarks scope a chip naming it,
@@ -586,29 +646,31 @@ fn result_row(
         .on_press_tx(move |state: &mut AppState, tx| {
             state.choose_suggestion(choice.clone(), tx);
         });
-    result = result
-        .child(el().size(theme::ICON, theme::ICON).center().child(glyph))
-        .child(
-            text(&suggestion.title)
-                .font(type_::BODY)
-                .color(theme.text)
-                .single_line()
-                .truncate()
-                .grow(1.0)
-                .min_w(0.0),
-        );
+    result = result.child(el().size(theme::ICON, theme::ICON).center().child(glyph));
     let mut content = row().grow(1.0).min_w(0.0).gap(theme::ROW_GAP).center_y();
+    content = content.child(
+        text(&suggestion.title)
+            .font(type_::BODY)
+            .color(theme.text)
+            .single_line()
+            .truncate()
+            .shrink(),
+    );
     if !suggestion.detail.is_empty() {
+        content = content.child(
+            text("—")
+                .font(type_::LABEL)
+                .color(theme.text_muted)
+                .single_line(),
+        );
         let detail = text(&suggestion.detail)
             .font(type_::LABEL)
             .color(theme.text_muted)
             .single_line()
-            .truncate();
-        content = content.child(if recent_url.is_some() {
-            detail.grow(1.0).min_w(0.0)
-        } else {
-            detail
-        });
+            .truncate()
+            .grow(1.0)
+            .min_w(0.0);
+        content = content.child(detail);
     }
     if let Some(url) = recent_url {
         let label = format!("Remove {} from recent searches", suggestion.title);
@@ -675,32 +737,6 @@ fn glass(state: &AppState) -> bool {
     }
 }
 
-/// The omnibox's layer for the window. With Liquid Glass, an overlay over the window draws it and
-/// its `menus` so the glass blurs the window beneath, and the window keeps them laid out but
-/// unpainted, so they still take typing, focus and the clicks that pass through the overlay.
-pub(crate) fn mirrored(state: &AppState, layer: El, menus: &mut [El]) -> El {
-    #[cfg(elaris_ui = "macos")]
-    if theme::glass(&state.settings) {
-        let copy = std::iter::once(layer.clone()).chain(menus.iter().cloned());
-        crate::platform::macos::glass_mirror::draw(
-            state.window_id,
-            elaris_ui_kit::root(el(), copy).display_only().inert(),
-        );
-        for menu in menus.iter_mut() {
-            *menu = std::mem::replace(menu, el()).unpainted(true);
-        }
-        return layer
-            .unpainted(true)
-            .on_screen_layout(|state: &mut AppState, frame| {
-                if state.glass_mirror_frame != Some(frame) {
-                    state.glass_mirror_frame = Some(frame);
-                }
-            });
-    }
-    let _ = (state, menus);
-    layer
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -708,6 +744,20 @@ mod tests {
     use std::sync::OnceLock;
 
     static RECENT_SUGGESTION: OnceLock<Suggestion> = OnceLock::new();
+
+    #[test]
+    fn native_glass_scrim_keeps_a_small_dismissal_cue_without_full_dimming() {
+        let theme = theme::for_settings(&elaris_core::settings::Settings::default(), false);
+        let none = scrim_color(&theme, 0.0);
+        let reduced = scrim_color(&theme, theme::NATIVE_GLASS_SCRIM_FACTOR);
+        let existing = scrim_color(&theme, 1.0);
+        assert_eq!(none.a, 0.0);
+        assert_eq!(
+            reduced.a,
+            theme.overlay_scrim.a * theme::NATIVE_GLASS_SCRIM_FACTOR
+        );
+        assert_eq!(existing, theme.overlay_scrim);
+    }
 
     fn recent_row(state: &AppState, _cx: &mut Cx<AppState>) -> El {
         let theme = theme::for_settings(&state.settings, true);

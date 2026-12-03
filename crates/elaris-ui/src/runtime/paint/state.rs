@@ -10,6 +10,9 @@ use super::*;
 pub(crate) struct PaintState {
     #[cfg(target_os = "macos")]
     pub(super) hosted_glass: Vec<NodeId>,
+    /// Root currently being rendered into its transparent native-glass drawable.
+    #[cfg(target_os = "macos")]
+    pub(super) native_glass_capture: Option<NodeId>,
     pub(in crate::runtime) inh_scratch: Vec<Inh>,
     /// Cold inherited paint fields indexed by `Inh::cold` (1-based; 0 = `InhCold::DEFAULT`).
     pub(in crate::runtime) inh_cold: Vec<InhCold>,
@@ -195,6 +198,8 @@ impl PaintState {
             keep: Default::default(),
             #[cfg(target_os = "macos")]
             hosted_glass: Vec::new(),
+            #[cfg(target_os = "macos")]
+            native_glass_capture: None,
             turn_scratch: Vec::new(),
             unturned_drawn: Vec::new(),
             self_origin_delta: Vec::new(),

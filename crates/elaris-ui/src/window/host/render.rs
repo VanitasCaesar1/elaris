@@ -346,7 +346,7 @@ pub(super) fn prepare_window_render(
     };
     #[cfg(target_os = "macos")]
     if host.life.shown() {
-        l.native.embedded.present(&l.window, gpu, renderer, host.app.rt_mut());
+        l.native.embedded.prepare(&l.window, gpu, renderer, host.app.rt_mut());
     }
     #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
     let gpu_timing_supported = renderer.request_gpu_timing(
@@ -644,6 +644,10 @@ pub(super) fn submit_and_present_window(
         }
         #[cfg(not(all(feature = "frame-profile", not(target_arch = "wasm32"))))]
         renderer.submit(&gpu.queue, encoder);
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(l) = host.win.as_mut() {
+        l.native.embedded.draw_pending(gpu, renderer, host.app.rt_mut());
     }
     // Drop the view before checking/presenting; never call `pre_present_notify()` (which arms an
     // unfulfillable Wayland frame callback) or `queue.present()` on a lost/latched device under

@@ -100,9 +100,6 @@ pub(crate) struct AppState {
     /// Bounds of the site controls button: in window points for the Rune popover, in global
     /// screen points for the native one.
     pub(crate) site_controls_anchor: Option<[f32; 4]>,
-    /// Where the layer the glass overlay mirrors sits, in global screen points.
-    #[cfg(elaris_ui = "macos")]
-    pub(crate) glass_mirror_frame: Option<[f32; 4]>,
     /// The Customize popover, while open.
     pub(crate) customize: Option<crate::ui::customize::Customize>,
     /// RGB or hex value being entered in the Customize popover.

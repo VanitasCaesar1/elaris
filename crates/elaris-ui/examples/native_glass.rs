@@ -2,7 +2,8 @@
 
 #[cfg(target_os = "macos")]
 mod demo {
-    use elaris_ui::{App, AppSpec, Color, Cx, El, TextEdit, TextStyle, Transition, col, el, oklch, row, text, text_input};
+    use elaris_ui::{App, AppSpec, Color, Cx, El, Pixels, TextEdit, TextStyle, Transition, col, el, oklch, row, text, text_input};
+    use std::sync::OnceLock;
 
     #[derive(Default)]
     struct State {
@@ -12,6 +13,12 @@ mod demo {
     }
 
     fn view(state: &State, cx: &mut Cx<State>) -> El {
+        static FAVICON: OnceLock<Pixels> = OnceLock::new();
+        let favicon = FAVICON.get_or_init(|| Pixels::from_rgba(16, 16, (0..16 * 16)
+            .flat_map(|i| {
+                let (x, y) = ((i % 16) as i32, (i / 16) as i32);
+                if (x - 8).pow(2) + (y - 8).pow(2) < 45 { [76, 132, 220, 255] } else { [0, 0, 0, 0] }
+            }).collect()));
         let ink = if cx.system_dark() { Color::WHITE } else { Color::BLACK };
         let toggle = text(if state.open { "Hide glass" } else { "Show glass" })
             .key("toggle").padding(12.0).color(ink).role("button").focusable(true)
@@ -23,8 +30,14 @@ mod demo {
             el().grow(1.0).h_full().fill(oklch(0.58, 0.15, i as f32 * 45.0))
         }));
         let card = state.open.then(|| cx.native_glass("glass", 24,
-            col().absolute(80.0, 105.0).w(300.0).padding(20.0).gap(12.0)
+            col().absolute(80.0, 105.0).w(330.0 + (state.count % 2) as f32 * 60.0).padding(20.0).gap(12.0)
                 .child(text("Native glass").color(ink))
+                .child(row().w_full().padding(8.0).gap(10.0).radius(10.0)
+                    .fill(oklch(0.58, 0.08, 250.0).alpha(0.24))
+                    .child(el().size(18.0, 18.0).pixels(favicon))
+                    .child(col().grow(1.0).min_w(0.0).gap(2.0)
+                        .child(text("Elaris — a browser for the open web").color(ink))
+                        .child(text("elarisbrowser.com / downloads").font(TextStyle::new(12.0, 400.0)).color(ink))))
                 .child(text_input(&state.note, TextStyle::new(16.0, 400.0))
                     .key("note").single_line().color(ink).label("Note")
                     .on_edit(|state: &mut State| &mut state.note))

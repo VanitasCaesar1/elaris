@@ -166,12 +166,10 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         {
             overlays.push(find);
         }
-        #[cfg(elaris_ui = "macos")]
-        crate::platform::macos::glass_mirror::clear(state.window_id);
-        let menus = overlays.len();
         if !state.toolbar_address_bar()
             && let Some(overlay) = omnibox::view(
                 state,
+                cx,
                 &theme,
                 cx.layout_size("window")
                     .map_or(WINDOW_MIN_SIZE.1, |size| size[1]),
@@ -179,19 +177,20 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
                 &mut overlays,
             )
         {
-            window = window.child(omnibox::mirrored(state, overlay, &mut overlays[menus..]));
+            window = window.child(overlay);
         } else if let Some(overlay) =
             shortcuts_panel::view(state, &theme, window_size[1], reduced_motion)
         {
-            window = window.child(omnibox::mirrored(state, overlay, &mut []));
+            window = window.child(overlay);
         } else if let Some(overlay) = downloads::view(
             state,
+            cx,
             &theme,
             cx.layout_size("window")
                 .map_or(WINDOW_MIN_SIZE.1, |size| size[1]),
             reduced_motion,
         ) {
-            window = window.child(omnibox::mirrored(state, overlay, &mut []));
+            window = window.child(overlay);
         }
     }
     overlays.extend(tab_preview::view(state, cx, &theme, reduced_motion));
