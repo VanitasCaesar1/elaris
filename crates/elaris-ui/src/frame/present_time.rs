@@ -219,7 +219,8 @@ impl Spread {
 /// Present cadence over a trace.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Summary {
-    pub hz: f64,
+    /// Last known refresh rate. `None` means the trace did not report one.
+    pub hz: Option<f64>,
     pub frames: usize,
     /// Frames with a present time.
     pub presented: usize,
@@ -231,6 +232,8 @@ pub(crate) struct Summary {
     pub bunched: usize,
     /// Intervals over 1.5 refresh periods: a refresh showed nothing new.
     pub missed: usize,
+    /// Intervals with no refresh rate available for deadline classification.
+    pub unclassified_intervals: usize,
     /// Present time minus the display link's target.
     pub lag: Option<Spread>,
 }
@@ -243,27 +246,36 @@ impl Summary {
     pub(crate) fn of_trace(text: &str) -> Option<Summary> {
         let mut lines = text.lines().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok());
         let header = lines.next()?;
-        let mut hz = header["hz"].as_f64().filter(|hz| hz.is_finite() && *hz > 0.0).unwrap_or(60.0);
+        let mut hz = header["hz"].as_f64().filter(|hz| hz.is_finite() && *hz > 0.0);
         let (mut frames, mut presented, mut skipped, mut timed) = (0, 0, 0, false);
-        let (mut intervals, mut lags) = (Vec::new(), Vec::new());
+        let (mut intervals, mut lags, mut missed, mut unclassified_intervals) = (Vec::new(), Vec::new(), 0, 0);
         for frame in lines.filter(|l| l.get("t").is_some()) {
             frames += 1;
-            if let Some(rate) = frame["hz"].as_f64().filter(|hz| hz.is_finite() && *hz > 0.0) {
-                hz = rate;
+            if let Some(rate) = frame.get("hz") {
+                if rate.is_null() {
+                    hz = None;
+                } else if let Some(rate) = rate.as_f64().filter(|hz| hz.is_finite() && *hz > 0.0) {
+                    hz = Some(rate);
+                }
             }
             let Some(present) = frame.get("present_ms") else { continue };
             timed = true;
             let Some(present) = present.as_f64() else { skipped += 1; continue };
             presented += 1;
-            if let Some(dt) = frame["present_dt_ms"].as_f64() { intervals.push(dt); }
+            if let Some(dt) = frame["present_dt_ms"].as_f64() {
+                intervals.push(dt);
+                if let Some(hz) = hz {
+                    if dt > 1.5 * 1000.0 / hz { missed += 1; }
+                } else {
+                    unclassified_intervals += 1;
+                }
+            }
             if let Some(target) = frame["target_ms"].as_f64() { lags.push(present - target); }
         }
         if !timed { return None; }
-        let missed_ms = 1.5 * 1000.0 / hz;
         Some(Summary {
-            hz, frames, presented, skipped,
+            hz, frames, presented, skipped, missed, unclassified_intervals,
             bunched: intervals.iter().filter(|dt| **dt < BUNCHED_MS).count(),
-            missed: intervals.iter().filter(|dt| **dt > missed_ms).count(),
             interval: Spread::of(intervals),
             lag: Spread::of(lags),
         })
@@ -273,9 +285,10 @@ impl Summary {
 impl std::fmt::Display for Summary {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let spread = |s: Option<Spread>| s.map_or("none".into(), |s| format!("p50 {:.2} p95 {:.2} max {:.2} ms", s.p50, s.p95, s.max));
-        write!(f, "present: {} frames, {} presented, {} skipped at {:.0} Hz; interval {}; {} bunched (<{} ms), {} missed (>{:.2} ms); lag {}",
-            self.frames, self.presented, self.skipped, self.hz, spread(self.interval), self.bunched, BUNCHED_MS,
-            self.missed, 1.5 * 1000.0 / self.hz, spread(self.lag))
+        let refresh = self.hz.map_or_else(|| "unknown refresh".to_owned(), |hz| format!("{hz:.0} Hz"));
+        write!(f, "present: {} frames, {} presented, {} skipped at {refresh}; interval {}; {} bunched (<{} ms), {} missed (>1.5 refresh intervals), {} unclassified; lag {}",
+            self.frames, self.presented, self.skipped, spread(self.interval), self.bunched, BUNCHED_MS,
+            self.missed, self.unclassified_intervals, spread(self.lag))
     }
 }
 

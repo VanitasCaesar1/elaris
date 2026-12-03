@@ -42,7 +42,7 @@ const MAX_CLOCK_SKEW: Duration = Duration::from_secs(60);
 const MAX_COUNT_WINDOW: u32 = 1024;
 
 /// Bounds on the idle-settle poll cadence while waiting for an in-flight DXGI present to scan out.
-const MIN_POLL_INTERVAL: Duration = Duration::from_millis(4);
+const MIN_POLL_INTERVAL: Duration = Duration::from_millis(1);
 const MAX_POLL_INTERVAL: Duration = Duration::from_millis(8);
 
 /// Maximum wait after the most recent tracked present before giving up (for example when the
@@ -164,7 +164,7 @@ pub(crate) fn qpc_to_instant(
 }
 
 /// Poll cadence for waiting on an in-flight DXGI frame: half a display refresh clamped to
-/// `4..=8 ms` so 60 Hz and 120 Hz+ panels settle within 1–2 wakes without spinning.
+/// `1..=8 ms`. This observes presentation feedback; it does not pace or cap rendering.
 pub(crate) fn poll_interval(refresh_hz: Option<f64>) -> Duration {
     let Some(hz) = refresh_hz.filter(|hz| hz.is_finite() && *hz > 0.0) else {
         return MAX_POLL_INTERVAL;

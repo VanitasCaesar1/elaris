@@ -612,7 +612,10 @@ impl FrameHost for CpuWindowFrame<'_> {
         // Motion's next frame comes at the display's next refresh: a CPU frame presents at once,
         // so nothing else paces it.
         if !self.hidden && !self.host.idle {
-            l.backoff_step(BackoffEvent::At(crate::platform::win32::next_vblank(crate::time::now())));
+            l.backoff_step(BackoffEvent::At(crate::platform::win32::next_vblank(
+                crate::time::now(),
+                crate::window::host::draw::display_hz(l),
+            )));
             self.host.meter.set_pacing(l.pacing_state(true));
         } else {
             l.stop_pacing();

@@ -73,7 +73,31 @@ impl OverlayCore {
         {
             return live.poll_pace.deadline_for(rt, true);
         }
-        frame::timer_deadline(rt, self.awaiting_layer_frame())
+        #[cfg(target_os = "macos")]
+        let minimum_interval = self
+            .surface
+            .live()
+            .and_then(|live| live.pacing.as_ref())
+            .and_then(|pacing| pacing.refresh_hz())
+            .filter(|hz| hz.is_finite() && *hz > 0.0)
+            .and_then(|hz| Duration::try_from_secs_f64(1.0 / hz).ok())
+            .or_else(|| {
+                self.surface
+                    .live()
+                    .and_then(|live| live.backing.window())
+                    .and_then(|window| window.current_monitor())
+                    .and_then(|monitor| {
+                        crate::window::period_for_refresh_millihertz(
+                            monitor.refresh_rate_millihertz(),
+                        )
+                    })
+            })
+            // With no usable display association, keep zero-delay polls bounded by the legacy
+            // timer cadence. This is an anti-spin fallback only; refresh remains unknown.
+            .unwrap_or(crate::window::TIMER_FRAME);
+        #[cfg(not(target_os = "macos"))]
+        let minimum_interval = crate::window::TIMER_FRAME;
+        frame::timer_deadline(rt, self.awaiting_layer_frame(), minimum_interval)
     }
 
     pub(super) fn wake_deadline(&self, rt: &RuntimeCore) -> Option<Instant> {
@@ -89,9 +113,22 @@ impl OverlayCore {
         let deadline = deadline.filter(|_| !self.surface.live().and_then(|l| l.pacing.as_ref()).is_some_and(|p| p.paced()));
         #[cfg(target_os = "macos")]
         let deadline = deadline.into_iter().chain(self.panel.as_ref().and_then(|p| p.pointer_deadline(self.presence.occluded()))).min();
-        // A Windows fade-out steps its alpha once a frame.
+        // A Windows fade-out follows the overlay window's display cadence when known.
         #[cfg(target_os = "windows")]
-        let deadline = deadline.into_iter().chain(self.presence.fading().then(|| crate::time::now() + crate::window::TIMER_FRAME)).min();
+        let fade_deadline = self.presence.fading().then(|| {
+            let refresh_millihertz = self
+                .surface
+                .live()
+                .and_then(|live| live.backing.window())
+                .or_else(|| self.cpu.as_ref().map(|cpu| &cpu.window))
+                .and_then(|window| window.current_monitor())
+                .and_then(|monitor| monitor.refresh_rate_millihertz());
+            let period = crate::window::period_for_refresh_millihertz(refresh_millihertz)
+                .unwrap_or(crate::window::TIMER_FRAME);
+            crate::time::now() + period
+        });
+        #[cfg(target_os = "windows")]
+        let deadline = deadline.into_iter().chain(fade_deadline).min();
         // Wayland layer-shell overlays schedule held-key repeats on the overlay wake timer.
         #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
         let deadline = deadline.into_iter().chain(self.presence.drawing().then(|| {

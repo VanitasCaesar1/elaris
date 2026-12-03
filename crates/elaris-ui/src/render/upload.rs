@@ -533,6 +533,8 @@ impl Renderer {
     }
 
     pub fn prepare_surfaces(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, draws: &[crate::native_surface::SurfaceDraw], viewport: (u32,u32)) {
+        #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+        let timing_requested = self.gpu_timing_requested;
         let built = match &self.surfaces_building {
             Some(building) => crate::native_surface::SurfaceRenderer::finish(device, building),
             None => None,
@@ -551,6 +553,8 @@ impl Renderer {
         }
         if let Some(s) = &mut self.surfaces {
             s.set_srgb_blend(self.srgb_blend);
+            #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+            s.request_gpu_timing(timing_requested);
             if self.layers.additive.is_some() { s.add_plus_lighter(device, layers::FORMAT); }
             s.prepare(device,queue,draws,viewport);
         } else if let Some(importer) = &mut self.surface_importer {

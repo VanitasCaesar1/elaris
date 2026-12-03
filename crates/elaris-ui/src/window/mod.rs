@@ -141,10 +141,12 @@ pub(crate) use state::hold as frame_hold;
 pub(crate) use state::{FrameHoldEffect, FrameHoldEvent, FrameHoldState, HoldFacts, Rest, RestEffect, RestEvent};
 pub(crate) use state::{Life, Minimize, MinimizeEvent, Sight};
 #[cfg(not(target_arch = "wasm32"))]
+#[cfg_attr(target_os = "macos", allow(unused_imports))]
 pub(crate) use surface::{
     Backoff, BackoffEffect, BackoffEvent, ConfigureError, HiddenPace, acquire_checked, blend_target, configure,
-    frame_latency, is_wide_color_config, reblend_core, poll_timer_deadline_core, surface_generation,
-    timer_deadline_core, timer_wants_frame_core,
+    frame_latency, is_wide_color_config, reblend_core, poll_timer_deadline_core,
+    poll_timer_deadline_core_with_floor, surface_generation, timer_deadline_core,
+    timer_deadline_core_with_floor, timer_wants_frame_core,
 };
 #[cfg(not(target_arch = "wasm32"))]
 #[cfg_attr(any(target_os = "macos", target_os = "ios", target_os = "android"), allow(unused_imports))]
@@ -154,6 +156,8 @@ pub(crate) use surface::surface_config;
 #[cfg(all(test, target_os = "macos"))]
 pub(crate) use surface::surface_config_with;
 pub(crate) use surface::{Missed, Presented, TIMER_FRAME, rebuild_renderer_core};
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(unused_imports))]
+pub(crate) use surface::period_for_refresh_millihertz;
 #[cfg_attr(not(any(test, target_os = "windows", target_os = "linux", target_arch = "wasm32")), allow(unused_imports))]
 pub(crate) use surface::cpu_takes_atlases_back;
 #[cfg(target_arch = "wasm32")]

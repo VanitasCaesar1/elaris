@@ -150,13 +150,34 @@ pub(crate) fn display_metadata(
                 let number: *mut AnyObject = msg_send![description, objectForKey: &*key];
                 msg_send![number, unsignedIntValue]
             };
-            Some(elaris::ladybird::DisplayMetadata {
-                id: (id != 0).then_some(id),
-                refresh_rate: if hz > 0 { hz as f64 } else { 60.0 },
-            })
+            metadata_for_refresh_hz(id, hz)
         })
         .ok()
         .flatten()
+}
+
+fn metadata_for_refresh_hz(id: u32, hz: isize) -> Option<elaris::ladybird::DisplayMetadata> {
+    (hz > 0).then_some(elaris::ladybird::DisplayMetadata {
+        id: (id != 0).then_some(id),
+        refresh_rate: hz as f64,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::metadata_for_refresh_hz;
+
+    #[test]
+    fn unknown_refresh_remains_unavailable() {
+        assert!(metadata_for_refresh_hz(1, 0).is_none());
+    }
+
+    #[test]
+    fn display_metadata_preserves_the_reported_rate() {
+        let display = metadata_for_refresh_hz(2, 144).expect("known display rate");
+        assert_eq!(display.id, Some(2));
+        assert_eq!(display.refresh_rate, 144.0);
+    }
 }
 
 fn hover_button_class(base: &'static AnyClass) -> Option<&'static AnyClass> {

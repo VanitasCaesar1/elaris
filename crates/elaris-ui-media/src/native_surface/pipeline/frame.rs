@@ -102,6 +102,11 @@ fn write_uniform(
 }
 
 impl SurfaceRenderer {
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn supports_gpu_timing(&self) -> bool {
+        self.timing_pool.is_some()
+    }
+
     pub fn prepare(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, draws: &[SurfaceDraw], viewport: (u32, u32)) {
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -109,8 +114,8 @@ impl SurfaceRenderer {
             // Release an unsubmitted preparation before acquiring its replacement. Submitted
             // slots stay leased by their completion callbacks, including the deferred resolve.
             self.queries = None;
-            // GPU times only for a surface someone watches: resolving them costs a submission a frame.
-            if draws.iter().any(|d| d.surface.observed()) {
+            // Timestamp only observed surfaces or a frame explicitly requested by the recorder.
+            if self.timing_requested || draws.iter().any(|d| d.surface.observed()) {
                 self.queries = self.timing_pool.as_ref().and_then(TimingPool::take);
             }
         }
@@ -295,6 +300,11 @@ impl SurfaceRenderer {
         self.draws.is_empty() && !self.importer.has_pending_submit()
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn request_gpu_timing(&mut self, requested: bool) {
+        self.timing_requested = requested;
+    }
+
     /// Include this in the containing render pass for hardware GPU timing.
     /// Submit that encoder through [`Self::submit`] before the next [`Self::prepare`].
     /// Plain `Queue::submit` does not retain the timing slot and may let it be reused
@@ -306,7 +316,7 @@ impl SurfaceRenderer {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            if self.draws.is_empty() {
+            if self.draws.is_empty() && !self.timing_requested {
                 return None;
             }
             self.queries.as_ref().map(|slot| {
@@ -447,6 +457,26 @@ impl SurfaceRenderer {
 
     #[cfg(not(target_arch = "wasm32"))]
     pub fn submit(&self, queue: &wgpu::Queue, encoder: wgpu::CommandEncoder) -> wgpu::SubmissionIndex {
+        self.submit_with_timing(queue, encoder, None)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn submit_profiled(
+        &self,
+        queue: &wgpu::Queue,
+        encoder: wgpu::CommandEncoder,
+        complete: impl FnOnce(Option<std::time::Duration>) + Send + 'static,
+    ) -> wgpu::SubmissionIndex {
+        self.submit_with_timing(queue, encoder, Some(Box::new(complete)))
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn submit_with_timing(
+        &self,
+        queue: &wgpu::Queue,
+        encoder: wgpu::CommandEncoder,
+        on_gpu_timing: Option<Box<dyn FnOnce(Option<std::time::Duration>) + Send + 'static>>,
+    ) -> wgpu::SubmissionIndex {
         let submitted_at = elaris_ui_core::time::now();
         let direct = self.importer.take_pending_submit();
         let frames: Vec<_> = self
@@ -467,7 +497,15 @@ impl SurfaceRenderer {
                 )
             })
             .collect();
-        if frames.is_empty() {
+        let queries = self
+            .queries
+            .as_ref()
+            .filter(|_| self.queries_used.swap(false, std::sync::atomic::Ordering::AcqRel))
+            .cloned();
+        if frames.is_empty() && queries.is_none() {
+            if let Some(complete) = on_gpu_timing {
+                complete(None);
+            }
             return self.importer.submit_in_flight(queue, encoder, direct, Some(&self.completion));
         }
         #[cfg(target_os = "windows")]
@@ -485,9 +523,7 @@ impl SurfaceRenderer {
         }
         // A caller may use Renderer::draw_timed with its own query set. Never resolve our
         // unwritten counters in that case; CPU submission/completion notifications still work.
-        if let Some(queries) =
-            self.queries.as_ref().filter(|_| self.queries_used.swap(false, std::sync::atomic::Ordering::AcqRel))
-        {
+        if let Some(queries) = queries {
             let seconds_per_tick = queue.get_timestamp_period() as f64 * 1e-9;
             let queries = queries.clone();
             let device = self.device.clone();
@@ -508,6 +544,9 @@ impl SurfaceRenderer {
                     for (s, _, mut t) in frames {
                         t.completed_at = Some(completed_at);
                         s.report(t);
+                    }
+                    if let Some(complete) = on_gpu_timing {
+                        complete(None);
                     }
                     return;
                 }
@@ -538,6 +577,11 @@ impl SurfaceRenderer {
                     } else {
                         drop(buffers);
                     }
+                    if let Some(complete) = on_gpu_timing {
+                        let duration =
+                            times.and_then(|(start, end)| std::time::Duration::try_from_secs_f64(end - start).ok());
+                        complete(duration);
+                    }
                     // The sample pair must survive both GPU submissions and CPU mapping.
                     drop(queries);
                     drop(direct);
@@ -562,6 +606,9 @@ impl SurfaceRenderer {
             });
         } else {
             encoder.on_submitted_work_done(move || {
+                if let Some(complete) = on_gpu_timing {
+                    complete(None);
+                }
                 drop(direct);
                 for (s, _, mut t) in frames {
                     t.completed_at = Some(elaris_ui_core::time::now());

@@ -107,9 +107,11 @@ fn configure_app(app: App<app::AppState>) -> App<app::AppState> {
             });
         })
     };
-    // Rune reports the refresh rate of the monitor the window is on with each frame, so pages
-    // follow the window to a faster or slower monitor.
-    #[cfg(all(elaris_ui = "linux", feature = "ladybird-bridge"))]
+    // Forward per-frame display changes so each window's pages follow its current monitor cadence.
+    #[cfg(all(
+        any(elaris_ui = "linux", elaris_ui = "macos"),
+        feature = "ladybird-bridge"
+    ))]
     let app = {
         let app_handle = app.handle();
         let mut last_hz = None;

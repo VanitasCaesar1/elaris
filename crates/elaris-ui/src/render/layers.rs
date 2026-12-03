@@ -64,6 +64,7 @@ pub(super) struct Layers {
     viewport: (u32, u32),
     image_generation: u64,
     allocations: u64,
+    reuses: u64,
     /// The atlas and outline texture generation: every target's base bind group names the
     /// generation it was made against, and a parked target is bound again only when a layer takes
     /// it in a later one.
@@ -177,6 +178,7 @@ impl Default for Layers {
             viewport: (0, 0),
             image_generation: 0,
             allocations: 0,
+            reuses: 0,
             bindings: 0,
             cache_budget: DEFAULT_CACHE_BUDGET,
             frame_stamp: 0,
@@ -242,10 +244,21 @@ fn rebind_target(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, globals:
 /// Resource/pass counters for diagnostics. The ordinary path creates no layer resources.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LayerStats {
+    /// Targets assigned to layers or retained by the cache. Spare reusable targets are excluded.
     pub targets: usize,
+    /// Target bytes assigned to layers or retained by the cache. Spare reusable targets are excluded.
     pub bytes: u64,
     pub extra_passes: usize,
+    /// Cumulative layer-target allocations over this renderer's lifetime.
     pub allocations: u64,
+    /// Targets reused from the retained and spare pools over this renderer's lifetime.
+    pub reuses: u64,
+    /// Targets released since renderer creation, derived from allocations minus all live pools.
+    pub releases: u64,
+    /// All live layer targets, including spare reusable targets.
+    pub live_targets: usize,
+    /// Estimated bytes for all live layer targets, including spare reusable targets.
+    pub live_bytes: u64,
 }
 
 fn union(a: &mut [f32; 4], b: [f32; 4]) {
@@ -413,7 +426,11 @@ impl Renderer {
     }
 
     pub fn layer_stats(&self) -> LayerStats {
-        let mut stats = LayerStats { allocations: self.layers.allocations, ..Default::default() };
+        let mut stats = LayerStats {
+            allocations: self.layers.allocations,
+            reuses: self.layers.reuses,
+            ..Default::default()
+        };
         for (index, t) in self.layers.targets.iter().enumerate() {
             let Some(t) = t else { continue };
             stats.targets += 1;
@@ -428,6 +445,9 @@ impl Renderer {
             stats.targets += 1;
             stats.bytes += Self::target_bytes(t);
         }
+        stats.live_targets = stats.targets + self.layers.spare.len();
+        stats.live_bytes = stats.bytes + self.layers.spare.iter().map(Self::target_bytes).sum::<u64>();
+        stats.releases = stats.allocations.saturating_sub(stats.live_targets as u64);
         stats
     }
 
@@ -626,6 +646,7 @@ impl Renderer {
                     // A target parked before the atlas or outline texture changed binds it now,
                     // once; a spare no layer takes again never makes a bind group at all.
                     self.rebind_if_stale(device, &mut t);
+                    self.layers.reuses = self.layers.reuses.saturating_add(1);
                     self.layers.targets[slot] = Some(t);
                 }
                 Move::Create { slot, size } => self.layers.targets[slot] = Some(self.make_target(device, size)),
@@ -702,7 +723,6 @@ impl Renderer {
                         let cache = self.layers.element_shaders.as_ref().expect("prepared element shader cache");
                         if t.shader.is_none() {
                             t.shader = Some(cache.scratch(device, t.texture.size()));
-                            self.layers.allocations += 1;
                         }
                         let draw = &self.layers.pending_shaders[shader_idx];
                         t.shader.as_mut().unwrap().prepare(staging, draw, draw.spec.content_hash(), rect, self.srgb_blend);
@@ -711,12 +731,9 @@ impl Renderer {
                         let pipeline = self.layers.blur.as_ref().expect("prepared layer blur");
                         if t.blur.is_none() {
                             t.blur = Some(pipeline.scratch(device, &t.texture));
-                            self.layers.allocations += 1;
                         }
-                        if t.blur.as_mut().unwrap().prepare(device, pipeline, staging,
-                            [rect[2], rect[3]], l.blur, l.blend == Blend::PlusLighter) {
-                            self.layers.allocations += 1;
-                        }
+                        t.blur.as_mut().unwrap().prepare(device, pipeline, staging,
+                            [rect[2], rect[3]], l.blur, l.blend == Blend::PlusLighter);
                     }
                     staging.write_buffer(&t.projection, 0, bytemuck::cast_slice(&rect));
                     let mut quad = Instance::begin_layer(rect, l.clip, LayerSpec {

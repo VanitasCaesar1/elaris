@@ -7,7 +7,6 @@ use std::ptr;
 use std::sync::{Arc, Mutex};
 
 use block2::RcBlock;
-use objc2::encode::{Encode, Encoding};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, NSObject};
 use objc2::{AnyThread, DefinedClass, define_class, msg_send, sel};
@@ -18,21 +17,6 @@ use super::view::step_view;
 
 #[link(name = "QuartzCore", kind = "framework")]
 unsafe extern "C" {}
-
-/// ABI-compatible layout for QuartzCore's `CAFrameRateRange` (iOS 15+).
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-struct CaFrameRateRange {
-    minimum: f32,
-    maximum: f32,
-    preferred: f32,
-}
-
-// SAFETY: matches QuartzCore's `CAFrameRateRange` struct encoding (`{CAFrameRateRange=fff}`).
-unsafe impl Encode for CaFrameRateRange {
-    const ENCODING: Encoding =
-        Encoding::Struct("CAFrameRateRange", &[f32::ENCODING, f32::ENCODING, f32::ENCODING]);
-}
 
 /// Thread-safe handle allowing background wakers and timed main-queue callbacks to reach a live
 /// `RuneView` without ever dereferencing a freed pointer. Both clearing (`dealloc`/`Destroy`) and
@@ -87,6 +71,44 @@ impl DisplayLinkTarget {
     }
 }
 
+unsafe fn scene_display_link(
+    slot: &Arc<WakeSlot>,
+    target: &DisplayLinkTarget,
+) -> Option<Retained<AnyObject>> {
+    let view = slot.live_ptr();
+    if view.is_null() {
+        return None;
+    }
+    // SAFETY: `WakeSlot` is read on UIKit's main thread and contains a live RuneView pointer.
+    let window: *mut AnyObject = unsafe { msg_send![&*view, window] };
+    if window.is_null() {
+        return None;
+    }
+    // SAFETY: `UIWindow.windowScene` is available on modern UIKit; selector checks guard older OSes.
+    let has_scene_selector = unsafe {
+        msg_send![&*window, respondsToSelector: sel!(windowScene)]
+    };
+    if !has_scene_selector {
+        return None;
+    }
+    // SAFETY: selector presence was checked above, and `window` remains live on the main thread.
+    let scene: *mut AnyObject = unsafe { msg_send![&*window, windowScene] };
+    if scene.is_null() {
+        return None;
+    }
+    // SAFETY: runtime-check the scene-scoped display-link selector before invoking it.
+    let supports_scene_link = unsafe {
+        msg_send![&*scene, respondsToSelector: sel!(displayLinkWithTarget:selector:)]
+    };
+    if !supports_scene_link {
+        return None;
+    }
+    // SAFETY: UIWindowScene returns an autoreleased CADisplayLink that targets this live object.
+    unsafe {
+        msg_send![&*scene, displayLinkWithTarget: target, selector: sel!(onDisplayLink:)]
+    }
+}
+
 /// Owns a lazy `CADisplayLink` attached to `NSRunLoop.mainRunLoop` in common modes.
 #[derive(Default)]
 pub(super) struct DisplayLink {
@@ -103,26 +125,17 @@ impl DisplayLink {
             return;
         };
         let target = DisplayLinkTarget::new(Arc::clone(slot));
+        // Prefer the scene's display link: UIKit retargets it when its window moves to another
+        // display. Older systems fall back to CADisplayLink's native default cadence.
+        let scene_link = unsafe { scene_display_link(slot, &target) };
         // SAFETY: `CADisplayLink.displayLinkWithTarget:selector:` returns an autoreleased link.
-        let link: Option<Retained<AnyObject>> = unsafe {
+        let link: Option<Retained<AnyObject>> = scene_link.or_else(|| unsafe {
             msg_send![link_cls, displayLinkWithTarget: &*target, selector: sel!(onDisplayLink:)]
-        };
+        });
         let Some(link) = link else { return };
-        // Ask ProMotion panels for 120 Hz while staying compatible with pre-iOS 15 APIs.
-        // SAFETY: selector presence is checked before sending `setPreferredFrameRateRange:`.
+        // Leave the native default frame-rate range intact. UIKit follows the scene display's
+        // available cadence and applies system policy such as Low Power Mode and thermal limits.
         unsafe {
-            let has_range: bool =
-                msg_send![&*link, respondsToSelector: sel!(setPreferredFrameRateRange:)];
-            if has_range {
-                let range = CaFrameRateRange {
-                    minimum: 60.0,
-                    maximum: 120.0,
-                    preferred: 120.0,
-                };
-                let _: () = msg_send![&*link, setPreferredFrameRateRange: range];
-            } else {
-                let _: () = msg_send![&*link, setPreferredFramesPerSecond: 120isize];
-            }
             let _: () = msg_send![&*link, setPaused: true];
             if let Some(rl_cls) = AnyClass::get(c"NSRunLoop") {
                 let run_loop: *mut AnyObject = msg_send![rl_cls, mainRunLoop];

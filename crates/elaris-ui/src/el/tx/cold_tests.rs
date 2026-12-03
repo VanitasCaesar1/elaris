@@ -3,9 +3,9 @@
 use super::*;
 
 /// The most a handler's `Tx` may take up: the hot fields inline, the cold ones a pointer away.
-/// 376 bytes on 64-bit macOS (680 with the scroll, flight, growth, blend and drop requests
+/// 424 bytes on 64-bit macOS (680 with the scroll, flight, growth, blend and drop requests
 /// inline, 1728 before the box); the slack covers `Instant` and other platform-sized fields.
-const MAX_TX_BYTES: usize = 400;
+const MAX_TX_BYTES: usize = 432;
 
 #[test]
 fn default_tx_is_small_and_boxes_nothing() {

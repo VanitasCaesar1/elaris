@@ -168,6 +168,15 @@ impl FrameId {
     pub(crate) fn from_value(value: u64) -> Self { Self(value) }
 }
 
+/// Internal association key for delayed GPU results. Window IDs never repeat during a recorder's
+/// lifetime, and the generation changes whenever recording is reset or restarted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct GpuFrameKey {
+    window_id: WindowId,
+    frame_id: FrameId,
+    generation: u64,
+}
+
 /// Nanoseconds on the process's monotonic clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct FrameTimestamp(u64);
@@ -293,6 +302,10 @@ pub struct FrameRecord {
     pub completed: FrameTimestamp,
     /// CPU and wall intervals.
     pub timings: CpuFrameTimings,
+    /// Asynchronous main render pass duration, unavailable when the backend cannot measure it.
+    pub gpu_render_pass: Option<Duration>,
+    /// Per-window isolated layer-target pool state, captured while recording.
+    pub layer_targets: Option<LayerTargetStatistics>,
     /// Existing runtime pipeline phases.
     pub stages: PipelineTimings,
     /// Available rendering counters.
@@ -343,6 +356,7 @@ pub enum Metric {
     Encode,
     GpuSubmit,
     PresentPath,
+    GpuRenderPass,
 }
 
 impl Metric {
@@ -377,6 +391,7 @@ impl Metric {
             Self::Encode => "encode_ms",
             Self::GpuSubmit => "submit_ms",
             Self::PresentPath => "present_ms",
+            Self::GpuRenderPass => "gpu_render_pass_ms",
         }
     }
 
@@ -411,6 +426,7 @@ impl Metric {
             Self::Encode => frame.timings.encode,
             Self::GpuSubmit => frame.timings.gpu_submit,
             Self::PresentPath => frame.timings.present_path,
+            Self::GpuRenderPass => frame.gpu_render_pass,
         }?;
         Some(duration.as_secs_f64() * 1000.0)
     }
@@ -443,6 +459,82 @@ pub struct WindowSnapshot {
     pub invalidation_statistics: InvalidationStatistics,
     /// Reserved bytes for this window's fixed-capacity frame slots.
     pub retained_frame_bytes: usize,
+}
+
+/// Current resources tracked by the shared wgpu device. Byte totals are backend allocation
+/// counters and do not describe physical GPU residency or externally owned Ladybird surfaces.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct GpuResourceCounts {
+    pub textures: u64,
+    pub buffers: u64,
+    pub render_pipelines: u64,
+    pub compute_pipelines: u64,
+    pub memory_allocations: u64,
+    pub estimated_tracked_bytes: u64,
+}
+
+/// Shared-device resource observations for the current capture.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct GpuResourceStatistics {
+    /// `None` before a sample, `Some(false)` when the backend counters are unavailable.
+    pub supported: Option<bool>,
+    /// Whether the backend reports tracked texture and buffer allocation bytes.
+    pub estimated_bytes_supported: Option<bool>,
+    /// Whether the backend reports the number of underlying GPU memory allocations.
+    pub memory_allocation_count_supported: Option<bool>,
+    pub current: Option<GpuResourceCounts>,
+    pub peak: Option<GpuResourceCounts>,
+    /// Net increases observed between captured frame samples; short-lived churn between samples
+    /// is not included because wgpu exposes live counts rather than cumulative event counters.
+    pub sampled_allocations: GpuResourceCounts,
+    pub sampled_releases: GpuResourceCounts,
+    pub sample_count: u64,
+}
+
+/// One shared-device resource sample and the backend's per-counter capabilities.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct GpuResourceSample {
+    pub(crate) counts: GpuResourceCounts,
+    pub(crate) estimated_bytes_supported: bool,
+    pub(crate) memory_allocation_count_supported: bool,
+}
+
+/// Per-window renderer layer-target pool metrics. These targets are owned by the Elaris renderer;
+/// this excludes shared atlases and externally owned Ladybird surfaces.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct LayerTargetStatistics {
+    /// Live targets in active, retained, and spare reuse pools.
+    pub live_targets: u64,
+    /// Estimated bytes in those targets, including their blur and shader scratch textures.
+    pub estimated_tracked_bytes: u64,
+    /// Highest live-target count observed in this recording generation for this window.
+    pub peak_live_targets: u64,
+    /// Highest estimated live-target bytes observed in this recording generation for this window.
+    pub peak_estimated_tracked_bytes: u64,
+    /// Cumulative target allocations over the renderer's lifetime.
+    pub allocations: u64,
+    /// Cumulative targets released over the renderer's lifetime.
+    pub releases: u64,
+    /// Cumulative targets reused from the retained and spare pools.
+    pub reuses: u64,
+    /// Target allocations since the previous captured frame; unavailable for the baseline frame.
+    pub allocations_since_previous_frame: Option<u64>,
+    /// Target releases since the previous captured frame; unavailable for the baseline frame.
+    pub releases_since_previous_frame: Option<u64>,
+    /// Target reuses since the previous captured frame; unavailable for the baseline frame.
+    pub reuses_since_previous_frame: Option<u64>,
+}
+
+/// Measurements collected alongside a completed UI frame before it enters the bounded history.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct FrameCaptureMetadata {
+    pub(crate) present_returned: Option<live_log::Stamp>,
+    pub(crate) target: Option<crate::time::Instant>,
+    pub(crate) refresh_hz: Option<f64>,
+    pub(crate) layer_targets: Option<LayerTargetStatistics>,
 }
 
 /// Count and frequency summaries over the retained window history.
@@ -478,9 +570,21 @@ pub struct RedrawCauseStatistics {
 #[derive(Clone, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub struct PerformanceSnapshot {
+    /// Monotonic revision used by low-frequency readers to skip unchanged history copies.
+    pub snapshot_revision: u64,
+    /// Application build revision supplied by the embedding application when available.
+    pub build_revision: Option<&'static str>,
+    /// Backend name reported by the active wgpu device when GPU diagnostics are enabled.
+    pub rendering_backend: Option<&'static str>,
+    /// Whether this renderer's wgpu device advertises asynchronous timestamp queries.
+    pub gpu_timing_supported: Option<bool>,
     pub windows: Vec<WindowSnapshot>,
     /// Reserved bytes occupied by the frame slots across all tracked windows.
     pub retained_frame_bytes: usize,
+    /// Aggregate counters for the app's shared wgpu device.
+    pub gpu_resources: GpuResourceStatistics,
+    /// Whether GPU timing and resource sampling were enabled in this capture.
+    pub gpu_diagnostics_enabled: bool,
 }
 
 #[derive(Default)]
@@ -490,6 +594,8 @@ struct WindowHistory {
     len: usize,
     last_started: Option<FrameTimestamp>,
     last_recording_generation: Option<u64>,
+    last_layer_targets: Option<LayerTargetStatistics>,
+    layer_target_peak: Option<(u64, u64)>,
     last_used: u64,
 }
 
@@ -499,11 +605,28 @@ impl WindowHistory {
     }
 
     fn push(&mut self, mut frame: FrameRecord) {
-        frame.timings.frame_interval = if self.last_recording_generation == Some(frame.recording_generation) {
+        let same_generation = self.last_recording_generation == Some(frame.recording_generation);
+        if !same_generation {
+            self.layer_target_peak = None;
+        }
+        frame.timings.frame_interval = if same_generation {
             self.last_started.map(|previous| Duration::from_nanos(frame.started.0.saturating_sub(previous.0)))
         } else {
             None
         };
+        if let Some(sample) = frame.layer_targets.as_mut() {
+            let previous = same_generation.then_some(self.last_layer_targets).flatten();
+            let (peak_targets, peak_bytes) = self.layer_target_peak.unwrap_or_default();
+            sample.peak_live_targets = peak_targets.max(sample.live_targets);
+            sample.peak_estimated_tracked_bytes = peak_bytes.max(sample.estimated_tracked_bytes);
+            self.layer_target_peak = Some((sample.peak_live_targets, sample.peak_estimated_tracked_bytes));
+            sample.allocations_since_previous_frame = previous.map(|old| sample.allocations.saturating_sub(old.allocations));
+            sample.releases_since_previous_frame = previous.map(|old| sample.releases.saturating_sub(old.releases));
+            sample.reuses_since_previous_frame = previous.map(|old| sample.reuses.saturating_sub(old.reuses));
+            self.last_layer_targets = Some(*sample);
+        } else {
+            self.last_layer_targets = None;
+        }
         self.last_started = Some(frame.started);
         self.last_recording_generation = Some(frame.recording_generation);
         self.slots[self.next_slot] = Some(frame);
@@ -518,7 +641,13 @@ impl WindowHistory {
             .collect()
     }
 
-    fn update_presentation(&mut self, id: FrameId, presented: Option<FrameTimestamp>) {
+    fn latest_frame_id(&self) -> Option<FrameId> {
+        if self.len == 0 { return None; }
+        let last = (self.next_slot + FRAME_CAPACITY - 1) % FRAME_CAPACITY;
+        self.slots[last].map(|frame| frame.frame_id)
+    }
+
+    fn update_presentation(&mut self, id: FrameId, presented: Option<FrameTimestamp>) -> bool {
         let previous = presented.and_then(|presented| self.slots.iter().flatten()
             .filter(|frame| frame.frame_id != id)
             .filter_map(|frame| frame.presentation.presented)
@@ -542,7 +671,50 @@ impl WindowHistory {
             frame.presentation.missed_deadline = frame.presentation.classification.map(|classification| {
                 classification == PresentationClassification::LateOneOrMoreRefreshes
             });
+            true
+        } else {
+            false
         }
+    }
+
+    fn update_gpu_render_pass(&mut self, id: FrameId, duration: Duration) -> bool {
+        if let Some(frame) = self.slots.iter_mut().flatten().find(|frame| frame.frame_id == id) {
+            frame.gpu_render_pass = Some(duration);
+            true
+        } else {
+            false
+        }
+    }
+}
+
+fn positive_delta(current: GpuResourceCounts, previous: GpuResourceCounts) -> GpuResourceCounts {
+    GpuResourceCounts {
+        textures: current.textures.saturating_sub(previous.textures),
+        buffers: current.buffers.saturating_sub(previous.buffers),
+        render_pipelines: current.render_pipelines.saturating_sub(previous.render_pipelines),
+        compute_pipelines: current.compute_pipelines.saturating_sub(previous.compute_pipelines),
+        memory_allocations: current.memory_allocations.saturating_sub(previous.memory_allocations),
+        estimated_tracked_bytes: current.estimated_tracked_bytes.saturating_sub(previous.estimated_tracked_bytes),
+    }
+}
+
+fn add_counts(total: &mut GpuResourceCounts, delta: GpuResourceCounts) {
+    total.textures = total.textures.saturating_add(delta.textures);
+    total.buffers = total.buffers.saturating_add(delta.buffers);
+    total.render_pipelines = total.render_pipelines.saturating_add(delta.render_pipelines);
+    total.compute_pipelines = total.compute_pipelines.saturating_add(delta.compute_pipelines);
+    total.memory_allocations = total.memory_allocations.saturating_add(delta.memory_allocations);
+    total.estimated_tracked_bytes = total.estimated_tracked_bytes.saturating_add(delta.estimated_tracked_bytes);
+}
+
+fn max_counts(left: GpuResourceCounts, right: GpuResourceCounts) -> GpuResourceCounts {
+    GpuResourceCounts {
+        textures: left.textures.max(right.textures),
+        buffers: left.buffers.max(right.buffers),
+        render_pipelines: left.render_pipelines.max(right.render_pipelines),
+        compute_pipelines: left.compute_pipelines.max(right.compute_pipelines),
+        memory_allocations: left.memory_allocations.max(right.memory_allocations),
+        estimated_tracked_bytes: left.estimated_tracked_bytes.max(right.estimated_tracked_bytes),
     }
 }
 
@@ -560,15 +732,52 @@ struct RecorderState {
     histories: HashMap<WindowId, WindowHistory>,
     next_window_id: u64,
     tick: u64,
+    build_revision: Option<&'static str>,
+    rendering_backend: Option<&'static str>,
+    gpu_resources: GpuResourceStatistics,
+    gpu_resource_previous: Option<GpuResourceCounts>,
+    gpu_resource_generation: Option<u64>,
+    gpu_pending_results: HashMap<GpuFrameKey, Duration>,
+    gpu_timing_supported: Option<bool>,
+    snapshot_revision: u64,
+}
+
+/// GPU completion callbacks can beat CPU frame-record insertion, but the query pool itself is
+/// bounded to eight pending measurements. Keep the small race buffer within the same bound.
+const MAX_PENDING_GPU_RESULTS: usize = 8;
+
+impl RecorderState {
+    fn mark_changed(&mut self) {
+        self.snapshot_revision = self.snapshot_revision.wrapping_add(1);
+    }
+
+    fn window_id(&mut self, window_key: &str) -> Option<WindowId> {
+        if let Some(id) = self.active_windows.get(window_key) {
+            return Some(*id);
+        }
+        if self.histories.len() == WINDOW_CAPACITY
+            && let Some(oldest) = self.histories.iter().min_by_key(|(_, history)| history.last_used).map(|(&id, _)| id)
+        {
+            self.histories.remove(&oldest);
+            self.active_windows.retain(|_, id| *id != oldest);
+            self.gpu_pending_results.retain(|key, _| key.window_id != oldest);
+        }
+        self.next_window_id = self.next_window_id.checked_add(1)?;
+        let id = WindowId(self.next_window_id);
+        self.active_windows.insert(window_key.to_owned(), id);
+        self.histories.insert(id, WindowHistory::new());
+        Some(id)
+    }
 }
 
 /// Runtime controls and read-only snapshots for an app's bounded frame recorder.
 ///
 /// Recording starts disabled unless `RUNE_PERF_CAPTURE` is set. It stores no UI elements, GPU
-/// resources, browser state, or textual window names in exported records.
+/// handles, browser state, or textual window names in exported records.
 pub struct PerformanceRecorder {
     enabled: AtomicBool,
     paused: AtomicBool,
+    gpu_diagnostics_enabled: AtomicBool,
     recording_generation: AtomicU64,
     capture_written: AtomicBool,
     state: Mutex<RecorderState>,
@@ -581,6 +790,7 @@ impl Default for PerformanceRecorder {
         Self {
             enabled: AtomicBool::new(capture_path.is_some()),
             paused: AtomicBool::new(false),
+            gpu_diagnostics_enabled: AtomicBool::new(true),
             recording_generation: AtomicU64::new(0),
             capture_written: AtomicBool::new(false),
             state: Mutex::default(),
@@ -590,11 +800,21 @@ impl Default for PerformanceRecorder {
 }
 
 impl PerformanceRecorder {
+    /// Set the embedding application's build revision for exported captures.
+    pub fn set_build_revision(&self, revision: &'static str) {
+        let mut state = self.state.lock().expect("performance recorder lock poisoned");
+        if state.build_revision != Some(revision) {
+            state.build_revision = Some(revision);
+            state.mark_changed();
+        }
+    }
+
     /// Enable capture. Existing retained records remain available.
     pub fn enable(&self) {
         if !self.enabled.load(Ordering::Acquire) {
             self.recording_generation.fetch_add(1, Ordering::AcqRel);
             self.enabled.store(true, Ordering::Release);
+            self.state.lock().expect("performance recorder lock poisoned").gpu_pending_results.clear();
         }
     }
 
@@ -606,6 +826,7 @@ impl PerformanceRecorder {
         if self.enabled.load(Ordering::Acquire) {
             self.recording_generation.fetch_add(1, Ordering::AcqRel);
             self.enabled.store(false, Ordering::Release);
+            self.state.lock().expect("performance recorder lock poisoned").gpu_pending_results.clear();
         }
     }
 
@@ -614,6 +835,7 @@ impl PerformanceRecorder {
         if !self.paused.load(Ordering::Acquire) {
             self.recording_generation.fetch_add(1, Ordering::AcqRel);
             self.paused.store(true, Ordering::Release);
+            self.state.lock().expect("performance recorder lock poisoned").gpu_pending_results.clear();
         }
     }
 
@@ -625,6 +847,7 @@ impl PerformanceRecorder {
         if self.paused.load(Ordering::Acquire) {
             self.recording_generation.fetch_add(1, Ordering::AcqRel);
             self.paused.store(false, Ordering::Release);
+            self.state.lock().expect("performance recorder lock poisoned").gpu_pending_results.clear();
         }
     }
 
@@ -638,19 +861,84 @@ impl PerformanceRecorder {
         self.enabled.load(Ordering::Acquire) && !self.paused.load(Ordering::Acquire)
     }
 
+    /// Whether GPU timestamps and shared-device resource counters are currently sampled.
+    pub fn gpu_diagnostics_enabled(&self) -> bool {
+        self.gpu_diagnostics_enabled.load(Ordering::Acquire)
+    }
+
+    /// Record whether the active renderer can provide GPU timestamp queries.
+    pub(crate) fn record_gpu_timing_supported(&self, supported: bool, backend: &'static str) {
+        if !self.is_recording() || !self.gpu_diagnostics_enabled() {
+            return;
+        }
+        let Ok(mut state) = self.state.lock() else {
+            return;
+        };
+        if !self.is_recording() || !self.gpu_diagnostics_enabled() {
+            return;
+        }
+        if state.gpu_timing_supported != Some(supported) || state.rendering_backend != Some(backend) {
+            state.gpu_timing_supported = Some(supported);
+            state.rendering_backend = Some(backend);
+            state.mark_changed();
+        }
+    }
+
+    /// Enables or disables GPU measurements independently from CPU frame recording.
+    /// Changing mode starts a new correlation generation and resource baseline.
+    pub fn set_gpu_diagnostics_enabled(&self, enabled: bool) {
+        if self.gpu_diagnostics_enabled.swap(enabled, Ordering::AcqRel) == enabled {
+            return;
+        }
+        self.recording_generation.fetch_add(1, Ordering::AcqRel);
+        let mut state = self.state.lock().expect("performance recorder lock poisoned");
+        state.gpu_pending_results.clear();
+        state.gpu_resources = GpuResourceStatistics::default();
+        state.gpu_resource_previous = None;
+        state.gpu_resource_generation = None;
+        state.gpu_timing_supported = None;
+        state.mark_changed();
+    }
+
     /// Clear all retained window histories.
     pub fn clear(&self) {
         self.recording_generation.fetch_add(1, Ordering::AcqRel);
         let mut state = self.state.lock().expect("performance recorder lock poisoned");
         state.active_windows.clear();
         state.histories.clear();
+        state.gpu_pending_results.clear();
+        state.gpu_resources = GpuResourceStatistics::default();
+        state.gpu_resource_previous = None;
+        state.gpu_resource_generation = None;
+        state.gpu_timing_supported = None;
+        state.mark_changed();
     }
 
     /// Copy a consistent snapshot of every window and calculate statistics on the caller's thread.
     pub fn snapshot(&self) -> PerformanceSnapshot {
-        let mut windows = {
+        self.snapshot_at_revision(None)
+            .expect("an unconditional performance snapshot is always available")
+    }
+
+    /// Copy a snapshot only when a frame, delayed result, or capture control has changed it.
+    pub fn snapshot_if_changed(&self, known_revision: u64) -> Option<PerformanceSnapshot> {
+        self.snapshot_at_revision(Some(known_revision))
+    }
+
+    fn snapshot_at_revision(&self, known_revision: Option<u64>) -> Option<PerformanceSnapshot> {
+        let (snapshot_revision, build_revision, rendering_backend, gpu_timing_supported, mut windows, gpu_resources) = {
             let state = self.state.lock().expect("performance recorder lock poisoned");
-            state.histories.iter().map(|(&window_id, history)| (window_id, history.frames())).collect::<Vec<_>>()
+            if known_revision == Some(state.snapshot_revision) {
+                return None;
+            }
+            (
+                state.snapshot_revision,
+                state.build_revision,
+                state.rendering_backend,
+                state.gpu_timing_supported,
+                state.histories.iter().map(|(&window_id, history)| (window_id, history.frames())).collect::<Vec<_>>(),
+                state.gpu_resources,
+            )
         };
         windows.sort_by_key(|(window_id, _)| *window_id);
         let windows: Vec<_> = windows.into_iter().map(|(window_id, frames)| {
@@ -662,7 +950,7 @@ impl PerformanceRecorder {
                 Metric::Acquire, Metric::View, Metric::ViewCpu, Metric::Commit, Metric::CommitCpu,
                 Metric::Layout, Metric::LayoutCpu, Metric::Text, Metric::TextCpu,
                 Metric::Paint, Metric::PaintCpu, Metric::Apply, Metric::ApplyCpu, Metric::RenderPrepare,
-                Metric::Encode, Metric::GpuSubmit, Metric::PresentPath,
+                Metric::Encode, Metric::GpuSubmit, Metric::PresentPath, Metric::GpuRenderPass,
             ].into_iter().map(|metric| statistics_for(metric, &frames)).collect();
             WindowSnapshot {
                 window_id,
@@ -673,7 +961,16 @@ impl PerformanceRecorder {
             }
         }).collect();
         let retained_frame_bytes = windows.iter().map(|window| window.retained_frame_bytes).sum();
-        PerformanceSnapshot { windows, retained_frame_bytes }
+        Some(PerformanceSnapshot {
+            snapshot_revision,
+            build_revision,
+            rendering_backend,
+            gpu_timing_supported,
+            windows,
+            retained_frame_bytes,
+            gpu_resources,
+            gpu_diagnostics_enabled: self.gpu_diagnostics_enabled(),
+        })
     }
 
     /// Copy up to `limit` most recent records for a window, oldest first.
@@ -686,7 +983,7 @@ impl PerformanceRecorder {
         })
     }
 
-    /// Write one privacy-filtered schema version 2 capture to disk.
+    /// Write one privacy-filtered schema version 3 capture to disk.
     pub fn write_capture(&self, path: impl AsRef<Path>) -> std::io::Result<()> {
         let capture = capture_json(&self.snapshot());
         let mut bytes = serde_json::to_vec_pretty(&capture).map_err(std::io::Error::other)?;
@@ -705,6 +1002,7 @@ impl PerformanceRecorder {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn record_frame(
         &self,
         window_key: &str,
@@ -714,32 +1012,155 @@ impl PerformanceRecorder {
         target: Option<crate::time::Instant>,
         refresh_hz: Option<f64>,
     ) {
-        if !self.is_recording() { return; }
-        let mut record = frame_record(frame_id, frame, present_returned, target, refresh_hz);
+        let _ = self.record_frame_with_reserved_key(
+            window_key,
+            frame_id,
+            frame,
+            FrameCaptureMetadata { present_returned, target, refresh_hz, layer_targets: None },
+            None,
+        );
+    }
+
+    /// Reserves the stable window and capture identity before submission so asynchronous GPU
+    /// callbacks can refer to the frame being encoded. The record is inserted after CPU phases
+    /// are complete; an early callback is held in the bounded pending-result map until then.
+    pub(crate) fn reserve_gpu_frame_key(&self, window_key: &str, frame_id: FrameId) -> Option<GpuFrameKey> {
+        if !self.is_recording() || !self.gpu_diagnostics_enabled() { return None; }
+        let generation = self.recording_generation();
         let mut state = self.state.lock().expect("performance recorder lock poisoned");
-        if !self.is_recording() { return; }
+        if !self.is_recording()
+            || !self.gpu_diagnostics_enabled()
+            || self.recording_generation() != generation
+        {
+            return None;
+        }
+        let window_id = state.window_id(window_key)?;
+        state.tick = state.tick.saturating_add(1);
+        let tick = state.tick;
+        if let Some(history) = state.histories.get_mut(&window_id) { history.last_used = tick; }
+        Some(GpuFrameKey { window_id, frame_id, generation })
+    }
+
+    pub(crate) fn record_frame_with_reserved_key(
+        &self,
+        window_key: &str,
+        frame_id: FrameId,
+        frame: &Frame,
+        metadata: FrameCaptureMetadata,
+        reserved_key: Option<GpuFrameKey>,
+    ) -> Option<GpuFrameKey> {
+        if !self.is_recording() { return None; }
+        let mut record = frame_record(frame_id, frame, metadata.present_returned, metadata.target, metadata.refresh_hz);
+        record.layer_targets = metadata.layer_targets;
+        let mut state = self.state.lock().expect("performance recorder lock poisoned");
+        if !self.is_recording() { return None; }
         record.recording_generation = self.recording_generation();
-        let window_id = if let Some(id) = state.active_windows.get(window_key) {
-            *id
-        } else {
-            if state.histories.len() == WINDOW_CAPACITY
-                && let Some(oldest) = state.histories.iter().min_by_key(|(_, history)| history.last_used).map(|(&id, _)| id)
-            {
-                state.histories.remove(&oldest);
-                state.active_windows.retain(|_, id| *id != oldest);
+        let generation = record.recording_generation;
+        let window_id = if let Some(key) = reserved_key {
+            if key.generation != generation || state.active_windows.get(window_key) != Some(&key.window_id) {
+                return None;
             }
-            state.next_window_id = state.next_window_id.saturating_add(1);
-            let id = WindowId(state.next_window_id);
-            state.active_windows.insert(window_key.to_owned(), id);
-            state.histories.insert(id, WindowHistory::new());
-            id
+            key.window_id
+        } else {
+            state.window_id(window_key)?
         };
+        let key = GpuFrameKey { window_id, frame_id, generation };
+        let pending_duration = state.gpu_pending_results.remove(&key);
         state.tick = state.tick.saturating_add(1);
         let tick = state.tick;
         if let Some(history) = state.histories.get_mut(&window_id) {
             history.last_used = tick;
             history.push(FrameRecord { window_id, ..record });
+            if let Some(duration) = pending_duration {
+                history.update_gpu_render_pass(frame_id, duration);
+            }
         }
+        state.gpu_pending_results.retain(|pending, _| pending.window_id != window_id || pending.frame_id >= frame_id);
+        state.mark_changed();
+        Some(key)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn record_frame_with_key(
+        &self,
+        window_key: &str,
+        frame_id: FrameId,
+        frame: &Frame,
+        metadata: FrameCaptureMetadata,
+    ) -> Option<GpuFrameKey> {
+        self.record_frame_with_reserved_key(window_key, frame_id, frame, metadata, None)
+    }
+
+    /// Attach an asynchronous GPU result only to its original retained frame and capture epoch.
+    pub(crate) fn record_gpu_render_pass(&self, key: GpuFrameKey, duration: Duration) {
+        if !self.is_recording()
+            || !self.gpu_diagnostics_enabled()
+            || self.recording_generation() != key.generation
+        {
+            return;
+        }
+        let Ok(mut state) = self.state.lock() else { return };
+        if !self.is_recording()
+            || !self.gpu_diagnostics_enabled()
+            || self.recording_generation() != key.generation
+            || !state.active_windows.values().any(|id| *id == key.window_id)
+        {
+            return;
+        }
+        let (updated, future_frame) = state.histories.get_mut(&key.window_id).map_or((false, false), |history| {
+            let updated = history.update_gpu_render_pass(key.frame_id, duration);
+            let future_frame = !updated && history.latest_frame_id().is_none_or(|latest| key.frame_id > latest);
+            (updated, future_frame)
+        });
+        let updated = if future_frame && state.gpu_pending_results.len() < MAX_PENDING_GPU_RESULTS {
+            state.gpu_pending_results.insert(key, duration);
+            true
+        } else {
+            updated
+        };
+        if updated {
+            state.mark_changed();
+        }
+    }
+
+    /// Record shared-device counters once per captured frame. The first sample in a recording
+    /// generation establishes a live baseline so resources created before recording starts do
+    /// not become fictitious capture allocations.
+    pub(crate) fn record_gpu_resources(&self, sample: Option<GpuResourceSample>) {
+        if !self.is_recording() || !self.gpu_diagnostics_enabled() { return; }
+        let generation = self.recording_generation();
+        let Ok(mut state) = self.state.lock() else { return };
+        if !self.is_recording()
+            || !self.gpu_diagnostics_enabled()
+            || self.recording_generation() != generation
+        {
+            return;
+        }
+
+        let current = sample.map(|sample| sample.counts);
+        if state.gpu_resource_generation != Some(generation) {
+            state.gpu_resource_generation = Some(generation);
+            state.gpu_resource_previous = current;
+        } else if let (Some(previous), Some(current)) = (state.gpu_resource_previous, current) {
+            let stats = &mut state.gpu_resources;
+            add_counts(&mut stats.sampled_allocations, positive_delta(current, previous));
+            add_counts(&mut stats.sampled_releases, positive_delta(previous, current));
+            state.gpu_resource_previous = Some(current);
+        } else {
+            state.gpu_resource_previous = current;
+        }
+
+        let stats = &mut state.gpu_resources;
+        stats.supported = Some(current.is_some());
+        stats.estimated_bytes_supported = sample.map(|sample| sample.estimated_bytes_supported);
+        stats.memory_allocation_count_supported =
+            sample.map(|sample| sample.memory_allocation_count_supported);
+        stats.current = current;
+        if let Some(current) = current {
+            stats.sample_count = stats.sample_count.saturating_add(1);
+            stats.peak = Some(stats.peak.map_or(current, |peak| max_counts(peak, current)));
+        }
+        state.mark_changed();
     }
 
     pub(crate) fn record_presentation(&self, window_key: &str, frame_id: u64, presented: Option<crate::time::Instant>) {
@@ -748,14 +1169,20 @@ impl PerformanceRecorder {
         let Some(&window_id) = state.active_windows.get(window_key) else { return };
         // Presentation feedback is asynchronous. Mutate under the same lock used by snapshots so
         // readers observe either the old record or the complete updated presentation fields.
-        if let Some(history) = state.histories.get_mut(&window_id) {
-            history.update_presentation(FrameId(frame_id), presented);
+        let updated = state
+            .histories
+            .get_mut(&window_id)
+            .is_some_and(|history| history.update_presentation(FrameId(frame_id), presented));
+        if updated {
+            state.mark_changed();
         }
     }
 
     pub(crate) fn close_window(&self, window_key: &str) {
         let mut state = self.state.lock().expect("performance recorder lock poisoned");
-        state.active_windows.remove(window_key);
+        if let Some(window_id) = state.active_windows.remove(window_key) {
+            state.gpu_pending_results.retain(|key, _| key.window_id != window_id);
+        }
     }
 }
 
@@ -808,6 +1235,8 @@ fn frame_record(
             frame_interval: None,
             request_to_processing: frame.request_to_processing,
         },
+        gpu_render_pass: None,
+        layer_targets: None,
         stages: PipelineTimings {
             view: Some(phase(0)), commit: Some(phase(1)), layout: Some(phase(2)), text: Some(phase(3)),
             paint: Some(phase(4)), apply: Some(phase(5)), animation_update: frame.animations.update,
@@ -949,6 +1378,23 @@ fn invalidation_statistics_for(frames: &[FrameRecord]) -> InvalidationStatistics
 }
 
 fn capture_json(snapshot: &PerformanceSnapshot) -> serde_json::Value {
+    let resource_counts_json = |counts: Option<GpuResourceCounts>| {
+        counts.map(|counts| serde_json::json!({
+            "textures": counts.textures,
+            "buffers": counts.buffers,
+            "render_pipelines": counts.render_pipelines,
+            "compute_pipelines": counts.compute_pipelines,
+            "memory_allocations": snapshot.gpu_resources.memory_allocation_count_supported
+                .filter(|supported| *supported).map(|_| counts.memory_allocations),
+            "estimated_tracked_bytes": snapshot.gpu_resources.estimated_bytes_supported
+                .filter(|supported| *supported).map(|_| counts.estimated_tracked_bytes),
+        }))
+    };
+    let resource_deltas_available = snapshot.gpu_resources.supported == Some(true);
+    let sampled_allocations = resource_deltas_available
+        .then(|| resource_counts_json(Some(snapshot.gpu_resources.sampled_allocations)));
+    let sampled_releases = resource_deltas_available
+        .then(|| resource_counts_json(Some(snapshot.gpu_resources.sampled_releases)));
     let mut frames: Vec<_> = snapshot.windows.iter().flat_map(|window| window.frames.iter().map(|frame| {
         let ns = |duration: Option<Duration>| duration.map(|duration| duration.as_nanos().min(u128::from(u64::MAX)) as u64);
         let mut row = serde_json::json!({
@@ -966,6 +1412,19 @@ fn capture_json(snapshot: &PerformanceSnapshot) -> serde_json::Value {
             "apply_cpu": ns(frame.stages.apply.and_then(|stage| stage.cpu)),
             "render_prepare": ns(frame.timings.render_prepare), "encode": ns(frame.timings.encode),
             "submit": ns(frame.timings.gpu_submit), "present": ns(frame.timings.present_path),
+            "gpu_render_pass": ns(frame.gpu_render_pass),
+            "layer_targets": frame.layer_targets.map(|stats| serde_json::json!({
+                "live_targets": stats.live_targets,
+                "estimated_tracked_bytes": stats.estimated_tracked_bytes,
+                "peak_live_targets": stats.peak_live_targets,
+                "peak_estimated_tracked_bytes": stats.peak_estimated_tracked_bytes,
+                "allocations": stats.allocations,
+                "releases": stats.releases,
+                "reuses": stats.reuses,
+                "allocations_since_previous_frame": stats.allocations_since_previous_frame,
+                "releases_since_previous_frame": stats.releases_since_previous_frame,
+                "reuses_since_previous_frame": stats.reuses_since_previous_frame,
+            })),
             "frame_interval": ns(frame.timings.frame_interval),
             "refresh_interval": ns(frame.refresh_interval),
             "target": frame.presentation.target.map(FrameTimestamp::as_nanos),
@@ -1038,7 +1497,7 @@ fn capture_json(snapshot: &PerformanceSnapshot) -> serde_json::Value {
         Metric::View, Metric::ViewCpu, Metric::Commit, Metric::CommitCpu,
         Metric::Layout, Metric::LayoutCpu, Metric::Text, Metric::TextCpu,
         Metric::Paint, Metric::PaintCpu, Metric::Apply, Metric::ApplyCpu,
-        Metric::RenderPrepare, Metric::Encode, Metric::GpuSubmit, Metric::PresentPath,
+        Metric::RenderPrepare, Metric::Encode, Metric::GpuSubmit, Metric::PresentPath, Metric::GpuRenderPass,
     ];
     let all_frames: Vec<_> = snapshot.windows.iter().flat_map(|window| window.frames.iter().copied()).collect();
     let aggregates: serde_json::Map<String, serde_json::Value> = metrics.into_iter()
@@ -1069,12 +1528,12 @@ fn capture_json(snapshot: &PerformanceSnapshot) -> serde_json::Value {
         }))
     }).collect();
     serde_json::json!({
-        "schema_version": 2,
+        "schema_version": 3,
         "metadata": {
             "captured_at": capture_time(),
-            "build_revision": null,
+            "build_revision": snapshot.build_revision,
             "os": std::env::consts::OS,
-            "rendering_backend": null,
+            "rendering_backend": snapshot.rendering_backend,
             "retained_frame_bytes": snapshot.retained_frame_bytes,
             "frame_record_slot_bytes": std::mem::size_of::<Option<FrameRecord>>(),
         },
@@ -1082,8 +1541,23 @@ fn capture_json(snapshot: &PerformanceSnapshot) -> serde_json::Value {
         "aggregates": aggregates,
         "window_aggregates": window_aggregates,
         "window_invalidation_statistics": window_invalidation_statistics,
+        "gpu_resources": {
+            "scope": "shared_wgpu_device",
+            "gpu_timing_supported": snapshot.gpu_timing_supported,
+            "supported": snapshot.gpu_resources.supported,
+            "estimated_bytes_supported": snapshot.gpu_resources.estimated_bytes_supported,
+            "memory_allocation_count_supported": snapshot.gpu_resources.memory_allocation_count_supported,
+            "gpu_diagnostics_enabled": snapshot.gpu_diagnostics_enabled,
+            "current": resource_counts_json(snapshot.gpu_resources.current),
+            "peak": resource_counts_json(snapshot.gpu_resources.peak),
+            "sampled_allocations": sampled_allocations.flatten(),
+            "sampled_releases": sampled_releases.flatten(),
+            "sample_count": snapshot.gpu_resources.sample_count,
+        },
         "limitations": [
-            "GPU execution time is unavailable; submit is CPU queue-submission time.",
+            "GPU render-span timing is available only when native timestamp queries are supported and a bounded slot completes; it includes Elaris passes and imported surfaces drawn through them, and cannot separate those workloads.",
+            "GPU resource counts and estimated bytes are shared-device backend counters. Sampled allocation/release totals are net changes between frame samples and can miss churn within a sample interval.",
+            "Backend tracked bytes are not physical GPU memory residency and exclude externally owned Ladybird surface allocations.",
             "Actual display presentation timestamps are unavailable unless a platform feedback source is active.",
             "CPU budget overruns compare CPU frame time with the display refresh interval and are not missed presentation deadlines.",
             "A presentation target is a requested display time; late feedback does not prove a visibly dropped frame.",
