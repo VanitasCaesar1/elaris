@@ -116,7 +116,7 @@ fn settled_observer_waits_for_child_tracks_and_can_rearm_at_the_same_rect() {
     fn watched(state: &Watch, _: &mut Cx<Watch>) -> El {
         let revision = state.revision;
         let root = col().key("watched").w(80.0).h(30.0).child(
-            el().w_full().h_full().fill(elaris_ui::Color::BLACK)
+            el().key("child").w_full().h_full().fill(elaris_ui::Color::BLACK)
                 .opacity(if revision == 0 { 1.0 } else { 0.5 })
                 .opacity_motion(Curve::linear(0.3)),
         );
@@ -135,6 +135,8 @@ fn settled_observer_waits_for_child_tracks_and_can_rearm_at_the_same_rect() {
     rt.update(|state, tx| { state.revision = 1; tx.animated(); });
     rt.frame(0.040);
     rt.frame(0.021);
+    let (_, opacity) = rt.presented("child").unwrap();
+    assert!(opacity > 0.5 && opacity < 1.0, "child opacity {opacity}");
     assert!(rt.state.reports.is_empty());
     rt.frame(0.5);
     rt.frame(0.0);
