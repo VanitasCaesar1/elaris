@@ -13,7 +13,6 @@ pub(crate) const MAX_CAPTURE_BYTES: u64 = 256 * 1024 * 1024;
 pub(crate) struct SubtreeCapture {
     pub(crate) instances: Vec<Instance>,
     pub(crate) size: (u32, u32),
-    #[cfg(target_os = "macos")]
     pub(crate) origin_px: [f32; 2],
     pub(crate) srgb_blend: bool,
     pub(crate) fade_stops: [f32; 2],
@@ -175,7 +174,11 @@ impl RuntimeCore {
         let saved_self_origin = std::mem::take(&mut self.paint.self_origin_delta);
         let saved_nodes: Vec<_> = order.iter().map(|&idx| (idx, self.paint.inh_scratch[idx], self.paint.drawn[idx], self.paint.drawn_scale[idx], self.paint.seen[idx])).collect();
 
+        #[cfg(target_os = "macos")]
+        let prior_glass_capture = self.paint.native_glass_capture.replace(self.tree.nodes[root_idx].id);
         let result = self.paint_isolated_subtree(key, root_idx, &order, root_pinh, root_pcold);
+        #[cfg(target_os = "macos")]
+        { self.paint.native_glass_capture = prior_glass_capture; }
 
         let captured_instances = std::mem::replace(&mut self.instances, saved_instances);
         let has_surfaces = !self.surfaces.is_empty();
@@ -215,7 +218,6 @@ impl RuntimeCore {
         Ok(SubtreeCapture {
             instances,
             size,
-            #[cfg(target_os = "macos")]
             origin_px,
             srgb_blend: self.paint.srgb_blend(),
             fade_stops: self.fade_stops(),

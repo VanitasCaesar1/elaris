@@ -3,7 +3,7 @@
 //! `Renderer::capture_subtree_pixels`).
 
 use crate::render::cpu_boot::{CpuPainter, Scene, Target};
-use crate::{Color, Cx, El, Env, Pixels, Runtime, el};
+use crate::{Color, Cx, El, Env, Pixels, Runtime, el, text};
 
 fn pixel_at(rgba: &[u8], w: u32, x: u32, y: u32) -> [u8; 4] {
     let i = ((y * w + x) * 4) as usize;
@@ -313,4 +313,80 @@ fn native_glass_readiness_controls_each_subtree_independently() {
     rt.frame(0.0);
     assert_eq!(rt.core().native_glass(), &[("first", 12)]);
     assert!(rt.core().native_glass_node("second").is_none());
+}
+
+#[test]
+fn hosted_subtree_commands_match_ordinary_paint_at_translated_retina_positions() {
+    fn view(_: &(), cx: &mut Cx<()>) -> El {
+        let row = el().key("suggestion").absolute(23.0, 17.0).size(190.0, 48.0)
+            .clip_rounded(12.0)
+            .child(el().size(190.0, 48.0).radius(12.0)
+                .fill(Color { r: 0.72, g: 0.78, b: 0.9, a: 0.35 }))
+            .child(el().absolute(8.0, 8.0).size(24.0, 24.0).radius(6.0)
+                .fill(Color { r: 0.18, g: 0.42, b: 0.82, a: 1.0 }))
+            .child(el().absolute(40.0, 5.0).size(142.0, 18.0).clip_rounded(3.0)
+                .child(text("Example suggestion with clipped primary text").color(Color::BLACK)))
+            .child(el().absolute(40.0, 25.0).size(120.0, 16.0).clip_rounded(3.0)
+                .child(text("example.com/path").color(Color { r: 0.3, g: 0.3, b: 0.3, a: 1.0 })));
+        let hosted = cx.native_glass("suggestion", 12, row);
+        el().w_full().h_full().child(hosted)
+    }
+
+    for scale in [1.0, 2.0] {
+        let mut rt = Runtime::new((), view, (320.0, 160.0), Env::new(true, scale));
+        rt.frame(0.0);
+        let ordinary = rt.core().instances.clone();
+        let capture = rt.core_mut().prepare_subtree_capture("suggestion").unwrap();
+        let mut ordinary_local = ordinary;
+        for command in &mut ordinary_local {
+            command.translate(-capture.origin_px[0], -capture.origin_px[1]);
+        }
+        assert_eq!(capture.size, ((190.0 * scale) as u32, (48.0 * scale) as u32));
+        assert_eq!(bytemuck::cast_slice::<_, u8>(&capture.instances),
+            bytemuck::cast_slice::<_, u8>(&ordinary_local),
+            "hosted commands must preserve ordinary paint, clips, and glyph positions at scale {scale}");
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn native_glass_capture_uses_native_material_and_parent_pass_keeps_fallback_decoration() {
+    fn view(_: &(), cx: &mut Cx<()>) -> El {
+        let panel = cx.native_glass(
+            "panel",
+            12,
+            el().size(40.0, 30.0)
+                .radius(12.0)
+                .fill(Color::WHITE)
+                .system_material(crate::SystemMaterial::Glass)
+                .border(1.0, Color::BLACK)
+                .shadow(0.0, 8.0, Color::BLACK)
+                .child(el().size(20.0, 10.0).fill(Color::WHITE)),
+        );
+        el().w_full().h_full().child(panel)
+    }
+
+    let mut rt = Runtime::new((), view, (80.0, 60.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    let node = rt.core().native_glass_node("panel").expect("panel node");
+    let fallback = rt.core().instances.clone();
+    assert!(!fallback.is_empty(), "the parent pass paints the complete fallback");
+    assert_eq!(rt.system_materials().len(), 1, "the parent fallback retains its material");
+
+    let capture = rt
+        .core_mut()
+        .prepare_subtree_capture("panel")
+        .expect("glass content capture");
+    assert_eq!(capture.instances.len(), 1, "the intentional child highlight remains painted");
+    assert_eq!(capture.instances[0].rect[2..], [20.0, 10.0], "child geometry is preserved");
+
+    rt.core_mut().repaint_hosted_glass(vec![node]);
+    assert!(rt.core().instances.is_empty(), "a ready host owns the panel pixels");
+    assert!(rt.system_materials().is_empty(), "the hosted pass does not stack a second material view");
+    rt.core_mut().repaint_hosted_glass(Vec::new());
+    assert_eq!(
+        bytemuck::cast_slice::<_, u8>(&rt.core().instances),
+        bytemuck::cast_slice::<_, u8>(&fallback),
+        "a failed host restores the themed fallback",
+    );
 }

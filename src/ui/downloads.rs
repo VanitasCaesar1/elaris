@@ -7,7 +7,7 @@
 use std::time::{Duration, SystemTime};
 
 use elaris_ui::tok::{space, type_};
-use elaris_ui::{El, LoopSpec, MotionSource, ScrollSpec, Transition, col, el, icon, row, text};
+use elaris_ui::{Cx, El, LoopSpec, MotionSource, ScrollSpec, Transition, col, el, icon, row, text};
 
 use crate::app::AppState;
 use crate::ui::components::animated_icon;
@@ -87,7 +87,13 @@ fn close(state: &mut AppState, tx: &mut elaris_ui::Tx) {
 }
 
 /// The Downloads panel over the window, or `None` while it is closed.
-pub(crate) fn view(state: &AppState, theme: &Theme, height: f32, reduced: bool) -> Option<El> {
+pub(crate) fn view(
+    state: &AppState,
+    cx: &mut Cx<AppState>,
+    theme: &Theme,
+    height: f32,
+    reduced: bool,
+) -> Option<El> {
     if !state.downloads_open {
         return None;
     }
@@ -95,24 +101,37 @@ pub(crate) fn view(state: &AppState, theme: &Theme, height: f32, reduced: bool) 
     let available = (height - 2.0 * theme::FIELD_PADDING).min(theme::OMNIBOX_MAX_HEIGHT);
     let list_limit = (available - theme::DOWNLOADS_HEADER_HEIGHT - 2.0 * theme::OMNIBOX_PADDING)
         .min(theme::DOWNLOADS_MAX_HEIGHT);
-    let panel = super::omnibox::surface(state, theme, "downloads-panel", reduced)
-        .modal_tx(true, |state: &mut AppState, tx| close(state, tx))
-        .focusable(true)
-        .autofocus()
-        .on_key(on_key)
-        .role("dialog")
-        .label("Downloads")
-        .diagnostic_animation_source(MotionSource::Downloads)
-        .child(header(state, &downloads, theme))
-        .child(if downloads.is_empty() {
-            empty(state, theme)
-        } else {
-            list(state, &downloads, theme, list_limit, reduced)
-        });
-    Some(
+    let native_glass =
+        crate::ui::theme::glass(&state.settings) && !cx.system_reduced_transparency();
+    let mut panel =
+        super::omnibox::surface_with_glass(state, theme, "downloads-panel", reduced, native_glass)
+            .modal_tx(true, |state: &mut AppState, tx| close(state, tx))
+            .focusable(true)
+            .autofocus()
+            .on_key(on_key)
+            .role("dialog")
+            .label("Downloads")
+            .diagnostic_animation_source(MotionSource::Downloads)
+            .child(header(state, &downloads, theme))
+            .child(if downloads.is_empty() {
+                empty(state, theme)
+            } else {
+                list(state, &downloads, theme, list_limit, reduced)
+            });
+    #[cfg(target_os = "macos")]
+    if native_glass {
+        panel = cx.native_glass(
+            "downloads-panel",
+            (state.chrome_radius() + theme::OMNIBOX_PADDING).round() as u32,
+            panel,
+        );
+    }
+    let scrim = if native_glass {
+        super::omnibox::centered_native_glass_scrim("downloads-scrim", theme, panel)
+    } else {
         super::omnibox::centered_scrim("downloads-scrim", theme, panel)
-            .diagnostic_animation_source(MotionSource::Downloads),
-    )
+    };
+    Some(scrim.diagnostic_animation_source(MotionSource::Downloads))
 }
 
 fn header(state: &AppState, downloads: &[Download], theme: &Theme) -> El {

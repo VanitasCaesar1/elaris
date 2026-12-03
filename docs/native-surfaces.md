@@ -56,7 +56,10 @@ The macOS Omnibox glass path therefore uses a transparent, noninteractive child 
 the Elaris-rendered controls while the actual interactive elements remain in the browser window.
 This provides native backdrop sampling and avoids a second browser state, but it does create a
 separate native panel and keeps two render copies. It is not an embedded `NSGlassEffectView`
-host, and it should not be presented as one.
+host, and it should not be presented as one. Downloads now uses a keyed embedded glass subtree in
+the main browser window; its dimming scrim remains in the parent rendering pass. The Omnibox still
+uses the mirror until its input, focus, menus, and native stacking have been validated on this
+host.
 
 `LayerHost` proves that Elaris UI can render genuine components—including layout and input
 handlers—into an externally provided Metal layer. The current API creates an independent runtime,
@@ -112,12 +115,17 @@ panels hidden, both visible at rest, and after repeated open/close cycles using 
 performance diagnostics. The project owner confirmed refraction, text and button input on
 the original prototype. Repeat those checks on this revision to validate the new frame order.
 
-Before migrating Downloads, validate the backdrop and lifecycle, then register its
-existing panel subtree while leaving the dismissal scrim in the parent render pass.
-Before migrating Omnibox, validate editing, marked text, VoiceOver, and menus. Move
-associated suggestions into the hosted subtree where they must appear above glass,
-then remove the mirror only after behavior matches the shipping path. No visual or
-resource measurements have been collected for this prototype.
+Downloads uses `cx.native_glass("downloads-panel", radius, panel)` only when macOS Liquid Glass is
+enabled and system reduced transparency is off. Its keyed host supplies `NSGlassEffectView` on
+supported systems and `NSVisualEffectView` on older systems. During hosted capture, the framework
+omits the root fill, material, border, and shadows so the AppKit glass provides the panel surface;
+the regular parent pass keeps the authored themed fallback if host creation fails. The parent-pass
+dismissal scrim remains interactive at reduced opacity so it does not needlessly darken the native
+glass backdrop. Native appearance and lifecycle validation on this browser build remains pending.
+Before migrating Omnibox, validate editing, marked text, VoiceOver, and menus. Move associated
+suggestions into the hosted subtree where they must appear above glass, then remove the mirror only
+after behavior matches the shipping path. No visual or resource measurements have been collected
+for this browser integration.
 
 ## Validation checklist
 
