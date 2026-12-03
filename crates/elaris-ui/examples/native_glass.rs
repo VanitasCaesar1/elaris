@@ -50,7 +50,7 @@ mod demo {
 
     #[cfg(test)]
     #[test]
-    fn hosted_button_updates_parent_state() {
+    fn hosted_controls_update_parent_state() {
         let mut rt = elaris_ui::Runtime::new(
             State { open: true, ..State::default() }, view, (560.0, 420.0), elaris_ui::Env::default(),
         );
@@ -60,6 +60,14 @@ mod demo {
         rt.pointer_up(x, y);
         rt.frame(0.01);
         assert_eq!(rt.state.count, 1);
+
+        let (x, y) = rt.find("note").expect("hosted editor is laid out");
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(0.01);
+        rt.ime(elaris_ui::Ime::Commit("日本".into()));
+        rt.frame(0.01);
+        assert_eq!(rt.state.note.text, "日本");
     }
 }
 
