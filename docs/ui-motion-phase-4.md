@@ -124,8 +124,14 @@ composes ordinary keyed layout, appearance and presence tracks.
 
 Use the same release flags, pinned Ladybird artifacts, empty profiles, window geometry,
 appearance and display for both revisions. Open the local static fixture and run each
-sequence in a separate inspector capture. The baseline automation timed out during the
-repeated input sequence, so those samples do not provide a matched comparison.
+sequence in a separate inspector capture. Both native release builds replayed the same sidebar script, but frame coverage diverged
+after foreground and input changes. The final light-appearance replay yielded 5 main
+toggle frames and zero main resize frames, compared with 164 toggle and 105 resize
+frames on Phase 4.1. The Phase 4.1 resize sample was 1.595 ms CPU median and
+1.964 ms p95, with layout at 0.155 ms median and 0.196 ms p95. This is an exploratory
+branch measurement. The live log did not report GPU render spans or animation-update
+costs. The earlier mixed replay did not produce matching tab order, and Favourite
+replay did not reach the expected tile. Use the checklist below for comparable captures.
 
 | Scenario | Verify |
 | --- | --- |
