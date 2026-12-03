@@ -59,15 +59,25 @@ fn fxc(source: &str, entry: &str, target: &str) -> Vec<u8> {
         let hr = D3DCompile(source.as_ptr(), source.len(), std::ptr::null(), std::ptr::null(), std::ptr::null_mut(),
             entry.as_ptr(), target.as_ptr(), D3DCOMPILE_ENABLE_STRICTNESS, 0, &mut code, &mut errors);
         let read = |blob: *mut Blob| {
-            let bytes = std::slice::from_raw_parts(((*(*blob).vtbl).pointer)(blob), ((*(*blob).vtbl).size)(blob)).to_vec();
-            ((*(*blob).vtbl).release)(blob);
+            let vtbl = blob.as_ref()?.vtbl.as_ref()?;
+            let len = (vtbl.size)(blob);
+            let data = (vtbl.pointer)(blob);
+            let bytes = if len == 0 {
+                Some(Vec::new())
+            } else if !data.is_null() && len <= isize::MAX as usize {
+                Some(std::slice::from_raw_parts(data, len).to_vec())
+            } else {
+                None
+            };
+            (vtbl.release)(blob);
             bytes
         };
+        let diagnostics = read(errors).unwrap_or_default();
         if hr < 0 {
-            panic!("FXC failed ({hr:#x}): {}", String::from_utf8_lossy(&read(errors)));
+            let _ = read(code);
+            panic!("FXC failed ({hr:#x}): {}", String::from_utf8_lossy(&diagnostics));
         }
-        if !errors.is_null() { read(errors); }
-        read(code)
+        read(code).expect("FXC succeeded without a valid shader blob")
     }
 }
 

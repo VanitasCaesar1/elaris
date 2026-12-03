@@ -148,16 +148,18 @@ pub(super) fn list_devices() -> Vec<AudioInputDevice> {
     let mut hints: *mut *mut c_void = std::ptr::null_mut();
     // SAFETY: Queries ALSA PCM device hints across all cards (`-1`).
     let rc = unsafe { (api.name_hint)(-1, c"pcm".as_ptr(), &mut hints) };
-    if rc != 0 || hints.is_null() {
+    if rc != 0 {
         return Vec::new();
     }
+    let Some(hints) = std::ptr::NonNull::new(hints) else { return Vec::new() };
     let mut devices = Vec::new();
     let mut cursor = hints;
-    // SAFETY: `hints` is a NULL-terminated array of opaque hint pointers.
+    // SAFETY: ALSA returns a NULL-terminated array. Each non-null entry is followed by
+    // another element, which may be the terminator; the allocation remains live throughout.
     unsafe {
-        while !(*cursor).is_null() {
-            let hint = *cursor;
+        while let Some(hint) = std::ptr::NonNull::new(cursor.as_ptr().read()) {
             cursor = cursor.add(1);
+            let hint = hint.as_ptr();
             let ioid = read_hint_string(api, hint, c"IOID");
             if ioid.as_deref() == Some("Output") {
                 continue;
@@ -175,7 +177,7 @@ pub(super) fn list_devices() -> Vec<AudioInputDevice> {
             let is_default = name_id == "default";
             devices.push(AudioInputDevice::new(name_id, desc, is_default, 1, 48_000));
         }
-        let _ = (api.name_free_hint)(hints);
+        let _ = (api.name_free_hint)(hints.as_ptr());
     }
     devices
 }
