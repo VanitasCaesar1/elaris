@@ -2,6 +2,42 @@
 
 use crate::El;
 
+/// Layout children whose native glass surfaces share an AppKit proximity container.
+pub struct GlassGroup {
+    pub(crate) spacing: f32,
+    pub(crate) children: Vec<El>,
+}
+
+impl GlassGroup {
+    /// Creates an empty group with AppKit's default proximity distance.
+    pub fn new() -> Self { Self { spacing: 0.0, children: Vec::new() } }
+
+    /// Sets the distance at which compatible glass effect views may begin merging.
+    pub fn spacing(mut self, points: f32) -> Self {
+        if points.is_finite() { self.spacing = points.max(0.0); }
+        self
+    }
+
+    /// Adds the group's layout children.
+    pub fn children(mut self, children: impl IntoIterator<Item = El>) -> Self {
+        self.children = children.into_iter().collect();
+        self
+    }
+}
+
+impl Default for GlassGroup {
+    fn default() -> Self { Self::new() }
+}
+
+impl std::fmt::Debug for GlassGroup {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GlassGroup")
+            .field("spacing", &self.spacing)
+            .field("children", &self.children.len())
+            .finish()
+    }
+}
+
 /// AppKit button appearance. Glass styles use AppKit's public bezel styles when available.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum NativeStyle { #[default] Standard, Glass, Toggle }
@@ -113,7 +149,8 @@ pub(crate) enum Control {
 impl From<NativeButton> for NativeControl {
     fn from(button: NativeButton) -> Self {
         let fallback_label = if button.title.is_empty() { button.symbol.as_deref().unwrap_or_default() } else { &button.title };
-        let fallback = button.fallback.unwrap_or_else(|| crate::text(fallback_label).padding(12.0).py(6.0));
+        let fallback = button.fallback.unwrap_or_else(|| crate::text(fallback_label).padding(12.0).py(6.0))
+            .role("button").focusable(true).disabled(!button.enabled);
         Self { control: Control::AppKitButton { title: button.title, symbol: button.symbol, tooltip: button.tooltip, accessibility_label: button.accessibility_label, style: button.style, size: button.size, enabled: button.enabled, selected: button.selected, tint: button.tint, symbol_size: button.symbol_size, symbol_weight: button.symbol_weight, symbol_scale: button.symbol_scale }, fallback, width: button.width, height: button.height }
     }
 }

@@ -72,6 +72,21 @@ fn native_view_fallback_remains_accessible_when_no_native_host_is_available() {
     assert!(rt.accessibility_tree().nodes.iter().any(|(_, node)| node.author_id() == Some("native")));
 }
 
+#[test]
+fn generated_native_button_fallback_has_button_semantics() {
+    let view = |_: &(), cx: &mut Cx<()>| {
+        cx.native_view("fallback-button", NativeButton::new("Fallback"))
+            .on_press(|_: &mut ()| {})
+    };
+    let mut rt = Runtime::new((), view, (180.0, 48.0), crate::Env::default());
+    rt.frame(0.0);
+    let node = rt.accessibility_tree().nodes.into_iter()
+        .find(|(_, node)| node.author_id() == Some("fallback-button"))
+        .map(|(_, node)| node)
+        .expect("fallback button remains in the accessibility tree");
+    assert_eq!(node.role(), crate::accesskit::Role::Button);
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn native_fallback_leaves_accessibility_tree_when_native_host_is_ready() {

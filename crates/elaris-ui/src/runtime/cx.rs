@@ -24,6 +24,8 @@ pub(crate) struct ViewDefaults {
     pub(crate) foreground: Option<Color>,
     #[cfg(target_os = "macos")]
     pub(crate) native_glass: Vec<(&'static str, u32)>,
+    #[cfg(target_os = "macos")]
+    pub(crate) native_glass_groups: Vec<(String, f32)>,
     pub(crate) native_views: Vec<crate::native_view::Declaration>,
     /// [`Cx::focus_ring`].
     pub(crate) focus_ring: Option<crate::el::Outline>,
@@ -651,9 +653,26 @@ impl<S: 'static> Cx<S> {
         content.vis.cold_mut().native_glass_root = true;
         content.key(key)
     }
+
 }
 
 impl<S: 'static> Cx<S> {
+    /// Places native glass surfaces in one AppKit proximity container.
+    ///
+    /// Descendant `native_glass` surfaces participate in native merging with each other when
+    /// their material styles are compatible and their distance is within `spacing`. AppKit
+    /// controls the material transition; this wrapper only supplies layout and group membership.
+    /// Glass-style buttons are not glass effect views and do not merge through this API. Other
+    /// platforms retain the group layout and spacing without imitating Apple's material effect.
+    pub fn native_glass_group(&mut self, key: impl Into<String>, group: crate::GlassGroup) -> El {
+        let key = key.into();
+        #[cfg(target_os = "macos")]
+        self.core.defaults.native_glass_groups.push((key.clone(), group.spacing));
+        let mut root = crate::el::el().key(key.clone()).children(group.children);
+        root.vis.cold_mut().native_glass_group = Some((key, group.spacing));
+        root
+    }
+
     /// Reserves an ordinary layout element for a native control. On macOS, the window host mounts
     /// an AppKit or SwiftUI control in that element's committed rectangle. Other platforms render
     /// the supplied Elaris fallback. Attach handlers to the returned element as usual.
