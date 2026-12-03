@@ -123,6 +123,9 @@ path = "crates/elaris-memory-saver"
 version = "0.41"
 features = ["bundled"]
 
+[dependencies.tempfile]
+version = "3.27"
+
 [dependencies.serde]
 version = "1"
 features = ["derive", "rc"]
@@ -135,6 +138,9 @@ version = "1"
 version = "0.12"
 default-features = false
 features = ["std", "system", "fontconfig-dlopen"]
+
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
+libc.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.5.1"

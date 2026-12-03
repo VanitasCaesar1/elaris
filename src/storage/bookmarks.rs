@@ -8,16 +8,19 @@ use std::sync::{Arc, Mutex};
 use elaris_core::bookmarks::Bookmarks;
 use elaris_core::paths::Paths;
 
-use super::session::{create_private_atomic, write_private_atomic};
+use super::session::create_private_atomic;
+
+mod replace;
 
 pub(super) type SaveError = Arc<Mutex<Option<String>>>;
 
-/// Keeps the exact last-known file so browser saves never knowingly replace external edits.
+/// Keeps the last-known text and saves a recovery copy if an external edit overlaps a write.
 pub(super) struct BookmarkFile {
     path: PathBuf,
     loaded: Option<String>,
     preserve_formatting: bool,
     error: SaveError,
+    notice: Option<String>,
 }
 
 impl BookmarkFile {
@@ -28,6 +31,7 @@ impl BookmarkFile {
             loaded: None,
             preserve_formatting: false,
             error: Arc::clone(&error),
+            notice: None,
         };
         let legacy = paths.application_dir.join("bookmarks.json");
         let bookmarks = match file.start(&legacy) {
@@ -43,11 +47,20 @@ impl BookmarkFile {
     fn start(&mut self, legacy: &Path) -> io::Result<Bookmarks> {
         match self.reload(None) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                let bookmarks = Bookmarks::load_legacy(legacy)?;
+                let (bookmarks, notice) = match Bookmarks::load_legacy(legacy) {
+                    Ok(bookmarks) => (bookmarks, None),
+                    Err(error) if error.kind() == io::ErrorKind::InvalidData => (
+                        Bookmarks::default(),
+                        Some("Could not import bookmarks.json. The original file was kept in the data folder.".into()),
+                    ),
+                    Err(error) => return Err(error),
+                };
                 let text = bookmarks.encode_toml();
                 match create_private_atomic(&self.path, text.as_bytes(), "bookmarks") {
                     Ok(()) => {
                         self.loaded = Some(text);
+                        self.notice = notice;
+                        self.report(None);
                         Ok(bookmarks)
                     }
                     // An editor or another Elaris process created it during startup.
@@ -64,6 +77,7 @@ impl BookmarkFile {
         let bookmarks = Bookmarks::decode_toml(&text, previous)?;
         self.preserve_formatting = text != bookmarks.encode_toml();
         self.loaded = Some(text);
+        self.notice = None;
         self.report(None);
         Ok(bookmarks)
     }
@@ -94,7 +108,13 @@ impl BookmarkFile {
             Err(error) => return Err(error),
         }
         if encoded != *loaded {
-            write_private_atomic(&self.path, encoded.as_bytes(), "bookmarks")?;
+            let prepared = replace::PreparedSave::new(&self.path, encoded.as_bytes())?;
+            if let Some(recovery) = prepared.commit(&self.path, loaded)? {
+                self.notice = Some(format!(
+                    "An overlapping edit was saved for recovery at {}",
+                    recovery.display()
+                ));
+            }
             self.loaded = Some(encoded);
             self.preserve_formatting = false;
         }
@@ -102,7 +122,8 @@ impl BookmarkFile {
     }
 
     fn report(&self, message: Option<String>) {
-        *self.error.lock().expect("bookmark storage status lock") = message;
+        *self.error.lock().expect("bookmark storage status lock") =
+            message.or_else(|| self.notice.clone());
     }
 }
 
@@ -141,6 +162,32 @@ mod tests {
         assert_eq!(fs::read_to_string(&legacy).unwrap(), json);
         let storage = Storage::open(paths).unwrap();
         assert!(storage.take_bookmarks().unwrap().bar().is_empty());
+    }
+
+    #[test]
+    fn malformed_legacy_json_leaves_the_original_and_allows_new_saves() {
+        let temp = super::super::tests::TempDir::new();
+        let paths = paths(&temp.0);
+        let legacy = paths.application_dir.join("bookmarks.json");
+        let corrupt = b"{broken json";
+        fs::write(&legacy, corrupt).unwrap();
+
+        let storage = Storage::open(paths.clone()).unwrap();
+        let mut loaded = storage.take_bookmarks().unwrap();
+        assert!(loaded.bar().is_empty());
+        assert!(
+            storage
+                .bookmarks_save_error()
+                .unwrap()
+                .contains("Could not import")
+        );
+        loaded
+            .add_link(BookmarkId::BAR, "New link", "https://example.com/", 1)
+            .unwrap();
+        storage.save_bookmarks(loaded.encode_toml()).unwrap();
+        let reopened = storage.reload_bookmarks(loaded).unwrap();
+        assert_eq!(reopened.bar()[0].label(), "New link");
+        assert_eq!(fs::read(&legacy).unwrap(), corrupt);
     }
 
     #[test]
