@@ -256,7 +256,7 @@ impl Hosts {
                 let Some(host) = NativeButtonHost::new(&parent, &declaration.key, &declaration.title, Arc::clone(&self.native_actions), wake.clone()) else { continue };
                 self.native_by_key.insert(declaration.key.clone(), host);
             }
-            let host = self.native_by_key.get_mut(&declaration.key).expect("native button was inserted");
+            let Some(host) = self.native_by_key.get_mut(&declaration.key) else { continue };
             if host.visible != visible {
                 // SAFETY: the retained button is live and AppKit is on its main thread.
                 unsafe { let _: () = msg_send![&*host.button, setHidden: !visible]; }
