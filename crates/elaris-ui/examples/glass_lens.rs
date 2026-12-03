@@ -31,11 +31,13 @@ mod demo {
         let size = if state.held { HELD_SIZE } else { RESTING_SIZE };
         let lens = cx.native_glass(
             "lens",
-            (size * 0.5) as u32,
+            (HELD_SIZE * 0.5) as u32,
             el().key("lens-hit-area")
                 .absolute(state_centre[0] - size * 0.5, state_centre[1] - size * 0.5)
                 .size(size, size)
-                .radius(size * 0.5)
+                // Keep the largest radius while the layout springs between sizes so the glass
+                // stays circular on every intermediate frame.
+                .radius(HELD_SIZE * 0.5)
                 .fill(Color::WHITE.alpha(0.08))
                 .shadow(8.0, 24.0, Color::BLACK.alpha(0.28))
                 .on_drawn_layout(|state: &mut State, rect| {
