@@ -102,17 +102,30 @@ fn isolated_root_inh(core: &RuntimeCore, root_idx: usize) -> (Inh, InhCold) {
 
 impl RuntimeCore {
     #[cfg(target_os = "macos")]
-    pub(crate) fn native_glass(&self) -> Option<(&'static str, u32)> {
-        self.commit.defaults.native_glass
+    pub(crate) fn native_glass(&self) -> &[(&'static str, u32)] {
+        &self.commit.defaults.native_glass
     }
 
     #[cfg(target_os = "macos")]
-    pub(crate) fn prepare_native_glass(&mut self, key: &str) -> Result<SubtreeCapture, String> {
-        let root = self.live_named(None, key).ok_or_else(|| format!("no mounted element with key {key:?}"))?;
-        let unpainted = std::mem::replace(&mut self.tree.nodes[root].vis.cold_mut().unpainted, false);
-        let capture = self.prepare_subtree_capture(key);
-        self.tree.nodes[root].vis.cold_mut().unpainted = unpainted;
-        capture
+    pub(crate) fn native_glass_node(&self, key: &str) -> Option<NodeId> {
+        self.live_named(None, key).map(|index| self.tree.nodes[index].id)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn set_hosted_glass(&mut self, ready: Vec<NodeId>) -> bool {
+        if self.paint.hosted_glass == ready {
+            return false;
+        }
+        self.paint.hosted_glass = ready;
+        self.paint.keep.off_once = true;
+        true
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn repaint_hosted_glass(&mut self, ready: Vec<NodeId>) {
+        if self.set_hosted_glass(ready) {
+            self.build();
+        }
     }
 
     /// Extracts an isolated, origin-translated `SubtreeCapture` for the live mounted element

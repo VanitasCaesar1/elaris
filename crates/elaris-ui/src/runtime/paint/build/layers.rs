@@ -277,6 +277,8 @@ impl RuntimeCore {
             entry.phase = RasterPhase::Live;
         }
         let mut skip_paint = pinh.skip_paint() || n.vis.unpainted;
+        #[cfg(target_os = "macos")]
+        { skip_paint |= allow_cache && self.paint.hosted_glass.contains(&n.id); }
         let mut in_cache = pinh.in_cache();
         let mut open_cache = false;
         // A scale changed by view commits may accompany arbitrary content edits. Draw

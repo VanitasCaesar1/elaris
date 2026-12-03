@@ -195,7 +195,10 @@ impl Host {
         } else if let Some(w) = self.win.as_mut() {
             w.stop_pacing();
             #[cfg(target_os = "macos")]
-            { w.native.embedded = None; }
+            {
+                w.native.embedded.clear();
+                self.app.rt_mut().set_hosted_glass(Vec::new());
+            }
             #[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
             let _ = w.native.poll_pace.step(crate::window::poll_pace::PollPaceEvent::Reset);
             w.backoff_step(BackoffEvent::Lapsed);

@@ -276,3 +276,41 @@ fn gpu_renderer_capture_subtree_isolates_keyed_element() {
         .expect("GPU subtree capture must succeed");
     assert_isolated_card_pixels(&pixels, 2);
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn native_glass_readiness_controls_each_subtree_independently() {
+    fn view(second: &bool, cx: &mut Cx<bool>) -> El {
+        let first = cx.native_glass("first", 12, el().size(20.0, 20.0)
+            .child(el().size(10.0, 10.0).fill(Color::WHITE)));
+        let second = second.then(|| cx.native_glass("second", 12, el().absolute(25.0, 0.0)
+            .size(20.0, 20.0).fill(Color::BLACK)));
+        el().w_full().h_full().child(first).children(second)
+    }
+
+    let mut rt = Runtime::new(true, view, (80.0, 40.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    let core = rt.core_mut();
+    let first = core.native_glass_node("first").expect("first node");
+    let second = core.native_glass_node("second").expect("second node");
+    assert_eq!(core.native_glass(), &[("first", 12), ("second", 12)]);
+    let fallback = core.instances.clone();
+    assert_eq!(fallback.len(), 2);
+
+    core.repaint_hosted_glass(vec![first]);
+    assert_eq!(core.instances.len(), 1, "the failed second host still paints");
+    let capture = core.prepare_subtree_capture("first").expect("isolated native draw");
+    assert_eq!(capture.instances.len(), 1, "hosting does not suppress the isolated draw");
+    core.repaint_hosted_glass(vec![first, second]);
+    assert!(core.instances.is_empty(), "both ready hosts own their pixels");
+
+    core.repaint_hosted_glass(vec![second]);
+    assert_eq!(core.instances.len(), 1, "first host failed and paints immediately");
+    core.repaint_hosted_glass(Vec::new());
+    assert_eq!(bytemuck::cast_slice::<_, u8>(&core.instances), bytemuck::cast_slice::<_, u8>(&fallback), "teardown restores ordinary paint");
+
+    rt.update(|second, _| *second = false);
+    rt.frame(0.0);
+    assert_eq!(rt.core().native_glass(), &[("first", 12)]);
+    assert!(rt.core().native_glass_node("second").is_none());
+}

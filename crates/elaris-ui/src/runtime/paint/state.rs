@@ -8,6 +8,8 @@ use super::*;
 /// ahead of the larger reuse record and cold cache tables.
 #[repr(C)]
 pub(crate) struct PaintState {
+    #[cfg(target_os = "macos")]
+    pub(super) hosted_glass: Vec<NodeId>,
     pub(in crate::runtime) inh_scratch: Vec<Inh>,
     /// Cold inherited paint fields indexed by `Inh::cold` (1-based; 0 = `InhCold::DEFAULT`).
     pub(in crate::runtime) inh_cold: Vec<InhCold>,
@@ -191,6 +193,8 @@ impl PaintState {
             pixel_snap: Default::default(),
             static_scales: HashMap::default(),
             keep: Default::default(),
+            #[cfg(target_os = "macos")]
+            hosted_glass: Vec::new(),
             turn_scratch: Vec::new(),
             unturned_drawn: Vec::new(),
             self_origin_delta: Vec::new(),

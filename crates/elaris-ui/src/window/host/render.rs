@@ -344,6 +344,10 @@ pub(super) fn prepare_window_render(
     let (Some(l), Some((gpu, renderer))) = (host.win.as_mut(), host.gpu.as_mut()) else {
         unreachable!("window and gpu live across frame");
     };
+    #[cfg(target_os = "macos")]
+    if host.life.shown() {
+        l.native.embedded.present(&l.window, gpu, renderer, host.app.rt_mut());
+    }
     #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
     let gpu_timing_supported = renderer.request_gpu_timing(
         &gpu.device,
@@ -731,12 +735,6 @@ pub(super) fn submit_and_present_window(
     // `frame` has been consumed by `queue.present`: mark released before any post-present polls.
     host.note_frame_texture_released();
     *present_returned = host.frame_reports.stamp();
-    #[cfg(target_os = "macos")]
-    if host.life.shown() && let (Some(win), Some((gpu, renderer))) = (&mut host.win, &mut host.gpu) {
-        crate::platform::macos::embedded::present(
-            &mut win.native.embedded, &win.window, gpu, renderer, host.app.rt_mut(),
-        );
-    }
     let (Some(l), Some((gpu, renderer))) = (host.win.as_mut(), host.gpu.as_mut()) else {
         return crate::time::now();
     };

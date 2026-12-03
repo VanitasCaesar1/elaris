@@ -36,12 +36,16 @@ mod demo {
                     }))
                 .child(el().key("meter").h(6.0).radius(3.0).fill(ink)
                     .w(180.0)
-                    .opacity(if state.count % 2 == 0 { 0.25 } else { 1.0 })
+                    .opacity(if state.count.is_multiple_of(2) { 0.25 } else { 1.0 })
                     .transition(Transition::opacity()))
+        ));
+        let summary = state.open.then(|| cx.native_glass("summary", 16,
+            col().absolute(400.0, 105.0).w(120.0).padding(12.0)
+                .child(text(format!("Count: {}", state.count)).color(ink))
         ));
         col().w_full().h_full().child(toggle)
             .child(text(format!("Count: {}   Note: {}", state.count, state.note.text)).color(ink))
-            .child(backdrop).children(card)
+            .child(backdrop).children(card).children(summary)
     }
 
     pub(super) fn run() {
