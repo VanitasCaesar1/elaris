@@ -2,7 +2,9 @@
 
 #![allow(unsafe_code)]
 
-use std::{collections::{HashMap, HashSet}, ffi::{CString, c_void}, sync::{Arc, Mutex}};
+use std::{collections::{HashMap, HashSet}, sync::{Arc, Mutex}};
+#[cfg(feature = "native-swiftui")]
+use std::ffi::{CString, c_void};
 
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2::rc::Retained;
@@ -23,6 +25,7 @@ pub(crate) struct Hosts {
 struct NativeButtonHost {
     button: Retained<AnyObject>,
     _target: Option<Retained<NativeButtonTarget>>,
+    #[cfg(feature = "native-swiftui")]
     callback: Option<Box<NativeActionContext>>,
     kind: crate::native_view::ControlKind,
     label: String,
@@ -35,6 +38,7 @@ struct NativeButtonHost {
 impl Drop for NativeButtonHost {
     fn drop(&mut self) {
         if self.kind == crate::native_view::ControlKind::SwiftUi {
+            #[cfg(feature = "native-swiftui")]
             // SAFETY: clear Swift's closure before releasing the callback context; teardown runs
             // synchronously on AppKit's main thread.
             unsafe {
@@ -62,6 +66,8 @@ impl NativeButtonHost {
     ) -> Option<Self> {
         let mtm = MainThreadMarker::new()?;
         if declaration.control == crate::native_view::ControlKind::SwiftUi {
+            #[cfg(feature = "native-swiftui")]
+            {
             let callback = Box::new(NativeActionContext { key: declaration.key.clone(), actions, wake });
             let title = CString::new(declaration.label.as_str()).ok()?;
             let symbol = declaration.symbol.as_deref().map(CString::new).transpose().ok()?;
@@ -73,6 +79,12 @@ impl NativeButtonHost {
             // SAFETY: the view and parent are live AppKit objects on the window's main thread.
             unsafe { let _: () = msg_send![parent, addSubview: &*view, positioned: 1isize, relativeTo: std::ptr::null::<AnyObject>()]; }
             return Some(Self { button: view, _target: None, callback: Some(callback), kind: declaration.control, label: declaration.label.clone(), symbol: declaration.symbol.clone(), enabled: true, visible: true, frame: None });
+            }
+            #[cfg(not(feature = "native-swiftui"))]
+            {
+                let _ = (parent, key, actions, wake);
+                return None;
+            }
         }
         // SAFETY: the target class uses a valid `NativeButtonIvars` payload and is initialized on
         // AppKit's main thread.
@@ -96,7 +108,7 @@ impl NativeButtonHost {
             let _: () = msg_send![&*button, setAction: sel!(elarisNativeButtonPressed:)];
             let _: () = msg_send![parent, addSubview: &*button, positioned: 1isize, relativeTo: std::ptr::null::<AnyObject>()];
         }
-        Some(Self { button, _target: Some(target), callback: None, kind: declaration.control, label: declaration.label.clone(), symbol: None, enabled: true, visible: true, frame: None })
+        Some(Self { button, _target: Some(target), #[cfg(feature = "native-swiftui")] callback: None, kind: declaration.control, label: declaration.label.clone(), symbol: None, enabled: true, visible: true, frame: None })
     }
 }
 
@@ -104,12 +116,14 @@ fn native_button_bezel_style(glass_available: bool) -> NSBezelStyle {
     if glass_available { NSBezelStyle::Glass } else { NSBezelStyle::Push }
 }
 
+#[cfg(feature = "native-swiftui")]
 struct NativeActionContext {
     key: String,
     actions: Arc<Mutex<Vec<String>>>,
     wake: Waker,
 }
 
+#[cfg(feature = "native-swiftui")]
 unsafe extern "C" fn native_swiftui_pressed(context: *mut c_void) {
     if context.is_null() { return; }
     // SAFETY: Swift only calls this with the boxed context supplied at creation. Drop clears the
@@ -119,6 +133,7 @@ unsafe extern "C" fn native_swiftui_pressed(context: *mut c_void) {
     (context.wake)();
 }
 
+#[cfg(feature = "native-swiftui")]
 unsafe extern "C" {
     fn elaris_swiftui_button_create(title: *const std::ffi::c_char, symbol: *const std::ffi::c_char, enabled: bool, action: Option<unsafe extern "C" fn(*mut c_void)>, context: *mut c_void) -> *mut c_void;
     fn elaris_swiftui_button_update(host: *mut c_void, title: *const std::ffi::c_char, symbol: *const std::ffi::c_char, enabled: bool, action: Option<unsafe extern "C" fn(*mut c_void)>, context: *mut c_void);
@@ -277,9 +292,8 @@ impl Hosts {
     }
 
     fn prepare_native_views(&mut self, window: &winit::window::Window, rt: &mut RuntimeCore, wake: Waker) {
-        let declarations = rt.native_views().to_vec();
-        let mut seen = HashSet::with_capacity(declarations.len());
-        let mut declared = HashSet::with_capacity(declarations.len());
+        let mut seen = HashSet::with_capacity(rt.native_views().len());
+        let mut declared = HashSet::with_capacity(rt.native_views().len());
         let mut hosted = Vec::new();
         let Some(parent) = super::content_view(window) else {
             self.native_by_key.clear();
@@ -288,10 +302,10 @@ impl Hosts {
         };
         let bounds = parent.bounds();
         let flipped = parent.isFlipped();
-        for declaration in declarations {
-            if !declared.insert(declaration.key.clone()) { continue; }
+        for declaration in rt.native_views() {
+            if !declared.insert(declaration.key.as_str()) { continue; }
             if rt.native_view_node(&declaration.key).is_none() { continue; }
-            seen.insert(declaration.key.clone());
+            seen.insert(declaration.key.as_str());
             let visible = rt.native_view_visible(&declaration.key);
             let mut rect = rt.native_view_rect(&declaration.key).unwrap_or([0.0; 4]);
             if let Some(width) = declaration.width { rect[2] = width; }
@@ -301,7 +315,7 @@ impl Hosts {
             }
             if !self.native_by_key.contains_key(&declaration.key) {
                 if !visible || rect[2] <= 0.0 || rect[3] <= 0.0 { continue; }
-                let Some(host) = NativeButtonHost::new(&parent, &declaration.key, &declaration, Arc::clone(&self.native_actions), wake.clone()) else { continue };
+                let Some(host) = NativeButtonHost::new(&parent, &declaration.key, declaration, Arc::clone(&self.native_actions), wake.clone()) else { continue };
                 self.native_by_key.insert(declaration.key.clone(), host);
             }
             let Some(host) = self.native_by_key.get_mut(&declaration.key) else { continue };
@@ -314,10 +328,13 @@ impl Hosts {
             let enabled = rt.native_view_enabled(&declaration.key);
             if host.label != declaration.label || host.symbol != declaration.symbol || host.enabled != enabled {
                 if declaration.control == crate::native_view::ControlKind::SwiftUi {
+                    #[cfg(feature = "native-swiftui")]
+                    {
                     if let (Ok(title), Ok(symbol)) = (CString::new(declaration.label.as_str()), declaration.symbol.as_deref().map(CString::new).transpose()) {
                         let context = host.callback.as_deref_mut().map_or(std::ptr::null_mut(), |value| (value as *mut NativeActionContext).cast());
                         // SAFETY: the view and callback context are owned by this main-thread host.
                         unsafe { elaris_swiftui_button_update(Retained::as_ptr(&host.button).cast_mut().cast(), title.as_ptr(), symbol.as_ref().map_or(std::ptr::null(), |value| value.as_ptr()), enabled, Some(native_swiftui_pressed), context); }
+                    }
                     }
                 } else {
                     let title = NSString::from_str(&declaration.label);
@@ -339,7 +356,7 @@ impl Hosts {
             }
             hosted.extend(rt.native_view_subtree(&declaration.key));
         }
-        self.native_by_key.retain(|key, _| seen.contains(key));
+        self.native_by_key.retain(|key, _| seen.contains(key.as_str()));
         self.native_actions.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
             .retain(|key| self.native_by_key.contains_key(key));
         rt.repaint_hosted_native_views(hosted);
