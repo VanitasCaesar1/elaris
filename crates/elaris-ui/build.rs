@@ -185,8 +185,8 @@ fn compile_swiftui_bridge() -> Result<(), String> {
     let out = std::env::var_os("OUT_DIR")
         .map(std::path::PathBuf::from)
         .ok_or("Cargo did not set OUT_DIR")?;
-    let arch = std::env::var("CARGO_CFG_TARGET_ARCH")
-        .map_err(|error| format!("could not read CARGO_CFG_TARGET_ARCH: {error}"))?;
+    let arch = std::env::var_os("CARGO_CFG_TARGET_ARCH").ok_or("Cargo did not set CARGO_CFG_TARGET_ARCH")?;
+    let arch = arch.to_string_lossy();
     let deployment = std::env::var_os("MACOSX_DEPLOYMENT_TARGET").map_or_else(|| "14.4".to_owned(), |value| value.to_string_lossy().into_owned());
     let target = format!("{arch}-apple-macosx{deployment}");
     let sdk = std::process::Command::new("xcrun").args(["--sdk", "macosx", "--show-sdk-path"]).output()
