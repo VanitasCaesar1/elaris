@@ -2,6 +2,8 @@
 
 #![allow(unsafe_code)]
 
+use std::collections::{HashMap, HashSet};
+
 use objc2::msg_send;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject};
@@ -10,13 +12,19 @@ use objc2_foundation::{NSPoint, NSRect, NSSize};
 use crate::render::{Gpu, Renderer};
 use crate::runtime::RuntimeCore;
 
-pub(crate) struct Embedded {
+#[derive(Default)]
+pub(crate) struct Hosts {
+    by_key: HashMap<&'static str, Embedded>,
+}
+
+struct Embedded {
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
     container: Retained<AnyObject>,
     layer: Retained<AnyObject>,
     device: crate::compose::DeviceKey,
     srgb: bool,
+    geometry: Option<(NSRect, f64, u32, usize)>,
 }
 
 impl Drop for Embedded {
@@ -72,63 +80,108 @@ impl Embedded {
         unsafe {
             let _: () = msg_send![&*parent, addSubview: &*container, positioned: 1isize, relativeTo: std::ptr::null::<AnyObject>()];
         }
-        Some(Self { surface, config, container, layer, device, srgb })
+        Some(Self { surface, config, container, layer, device, srgb, geometry: None })
     }
 }
 
-pub(crate) fn present(
-    slot: &mut Option<Embedded>,
-    window: &winit::window::Window,
-    gpu: &Gpu,
-    renderer: &mut Renderer,
-    rt: &mut RuntimeCore,
-) {
-    let Some((key, radius)) = rt.native_glass() else { *slot = None; return };
-    if gpu.is_lost() { *slot = None; return; }
-    let Ok(capture) = rt.prepare_native_glass(key) else { *slot = None; return };
-    if capture.has_surfaces || capture.size.0.max(capture.size.1) > gpu.device.limits().max_texture_dimension_2d {
-        *slot = None;
-        return;
+impl Hosts {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.by_key.is_empty()
     }
-    let device = renderer.device_key();
-    if slot.as_ref().is_none_or(|s| s.device != device || s.srgb != capture.srgb_blend) {
-        *slot = Embedded::new(window, gpu, device, capture.size, capture.srgb_blend);
+
+    pub(crate) fn clear(&mut self) {
+        self.by_key.clear();
     }
-    let Some(host) = slot else { return };
-    let scale = window.scale_factor();
-    let Some(parent) = super::content_view(window) else { *slot = None; return };
-    let frame = frame_in_parent(parent.bounds(), parent.isFlipped(), capture.origin_px, capture.size, scale);
-    // SAFETY: the host owns these live AppKit objects on the main thread.
-    unsafe {
-        let _: () = msg_send![&*host.container, setFrame: frame];
-        let _: () = msg_send![&*host.layer, setContentsScale: scale];
-        let views: Retained<objc2_foundation::NSArray<AnyObject>> = msg_send![&*host.container, subviews];
-        if let Some(effect) = views.firstObject()
-            && let Some(glass) = AnyClass::get(c"NSGlassEffectView")
-            && msg_send![&*effect, isKindOfClass: glass]
-        {
-            let _: () = msg_send![&*effect, setCornerRadius: f64::from(radius)];
-        }
-    }
-    if (host.config.width, host.config.height) != capture.size {
-        let mut config = host.config.clone();
-        (config.width, config.height) = capture.size;
-        if crate::window::configure(&host.surface, gpu, &config).is_err() {
-            *slot = None;
+
+    pub(crate) fn present(
+        &mut self,
+        window: &winit::window::Window,
+        gpu: &Gpu,
+        renderer: &mut Renderer,
+        rt: &mut RuntimeCore,
+    ) {
+        if rt.native_glass().is_empty() || gpu.is_lost() {
+            self.clear();
+            rt.repaint_hosted_glass(Vec::new());
             return;
         }
-        host.config = config;
-    }
-    let drawable = match host.surface.get_current_texture() {
-        wgpu::CurrentSurfaceTexture::Success(frame) | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
-        wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-            if crate::window::configure(&host.surface, gpu, &host.config).is_err() {
-                *slot = None;
+        let declarations = rt.native_glass().to_vec();
+        let mut ready = Vec::with_capacity(declarations.len());
+        let mut seen = HashSet::with_capacity(declarations.len());
+        for (order, (key, radius)) in declarations.into_iter().enumerate() {
+            if !seen.insert(key) { continue; }
+            let Some(node) = rt.native_glass_node(key) else { continue };
+            if self.draw(key, radius, order, window, gpu, renderer, rt) {
+                ready.push((key, node));
             }
-            return;
         }
-        _ => return,
-    };
+
+        // Failed and unmounted hosts release their swapchains and remove their views before
+        // the parent drawable is encoded. Its normal paint pass covers all of those subtrees.
+        self.by_key.retain(|key, _| ready.iter().any(|(active, _)| active == key));
+        rt.repaint_hosted_glass(ready.into_iter().map(|(_, node)| node).collect());
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn draw(
+        &mut self,
+        key: &'static str,
+        radius: u32,
+        order: usize,
+        window: &winit::window::Window,
+        gpu: &Gpu,
+        renderer: &mut Renderer,
+        rt: &mut RuntimeCore,
+    ) -> bool {
+        if gpu.is_lost() { return false; }
+        let Ok(capture) = rt.prepare_subtree_capture(key) else { return false };
+        if capture.has_surfaces || capture.size.0.max(capture.size.1) > gpu.device.limits().max_texture_dimension_2d {
+            return false;
+        }
+        let device = renderer.device_key();
+        if self.by_key.get(key).is_some_and(|host| host.device != device || host.srgb != capture.srgb_blend) {
+            self.by_key.remove(key);
+        }
+        let host = match self.by_key.entry(key) {
+            std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                let Some(host) = Embedded::new(window, gpu, device, capture.size, capture.srgb_blend) else { return false };
+                entry.insert(host)
+            }
+        };
+        let scale = window.scale_factor();
+        let Some(parent) = super::content_view(window) else { return false };
+        let frame = frame_in_parent(parent.bounds(), parent.isFlipped(), capture.origin_px, capture.size, scale);
+        let geometry = (frame, scale, radius, order);
+        if host.geometry != Some(geometry) {
+            // SAFETY: the host owns these live AppKit objects on the main thread.
+            unsafe {
+                let _: () = msg_send![&*host.container, setFrame: frame];
+                let _: () = msg_send![&*host.layer, setContentsScale: scale];
+                let backing: Retained<AnyObject> = msg_send![&*host.container, layer];
+                let _: () = msg_send![&*backing, setZPosition: 2.0 + order as f64];
+                let views: Retained<objc2_foundation::NSArray<AnyObject>> = msg_send![&*host.container, subviews];
+                if let Some(effect) = views.firstObject()
+                    && let Some(glass) = AnyClass::get(c"NSGlassEffectView")
+                    && msg_send![&*effect, isKindOfClass: glass]
+                {
+                    let _: () = msg_send![&*effect, setCornerRadius: f64::from(radius)];
+                }
+            }
+            host.geometry = Some(geometry);
+        }
+        if (host.config.width, host.config.height) != capture.size {
+            let mut config = host.config.clone();
+            (config.width, config.height) = capture.size;
+            if crate::window::configure(&host.surface, gpu, &config).is_err() {
+                return false;
+            }
+            host.config = config;
+        }
+        let drawable = match host.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(frame) | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
+            _ => return false,
+        };
     let format = crate::window::blend_target(host.config.format, capture.srgb_blend);
     let target = drawable.texture.create_view(&wgpu::TextureViewDescriptor {
         format: (format != host.config.format).then_some(format),
@@ -137,11 +190,13 @@ pub(crate) fn present(
     let mut encoder = gpu.device.create_command_encoder(&Default::default());
     renderer.draw_subtree(&gpu.device, &gpu.queue, &mut rt.images, &mut rt.text.atlas, &capture, format, &target, &mut encoder);
     renderer.submit(&gpu.queue, encoder);
-    if !gpu.is_lost() {
+        if gpu.is_lost() {
+            return false;
+        }
         gpu.queue.present(drawable);
+        true
     }
 }
-
 
 fn frame_in_parent(bounds: NSRect, flipped: bool, origin: [f32; 2], size: (u32, u32), scale: f64) -> NSRect {
     let width = f64::from(size.0) / scale;

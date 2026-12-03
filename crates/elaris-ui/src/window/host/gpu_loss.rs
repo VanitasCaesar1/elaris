@@ -147,7 +147,11 @@ impl Host {
             w.damage.reset();
             w.surface_ok = false;
             #[cfg(target_os = "macos")]
-            { w.native.embedded = None; w.native.prime.stop(); }
+            {
+                w.native.embedded.clear();
+                self.app.rt_mut().set_hosted_glass(Vec::new());
+                w.native.prime.stop();
+            }
             #[cfg(target_os = "windows")]
             {
                 #[cfg(feature = "windows-system-material")]

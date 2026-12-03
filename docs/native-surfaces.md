@@ -11,6 +11,7 @@ behavior; browser state and component rendering remain in Rust.
 | Native popover | `OverlayOptions::popover` on macOS | The overlay backend moves its existing Elaris view into an AppKit `NSPopover` controller. AppKit manages presentation, outside-click dismissal, and popover animation. The hidden source window and its bridge remain alive so the original wgpu surface and input path are reused. |
 | Embedded renderer | `LayerHost` over a caller-owned `CAMetalLayer` | Renders a real Elaris runtime into an external layer. It currently creates its own runtime, renderer, and GPU device; it is not a shared browser-window overlay host. The caller owns native view creation and event delivery. |
 | In-window overlay | Ordinary Elaris elements in the window tree | Shares the browser runtime, layout, state, input and animation clock. |
+| Embedded native glass | `Cx::native_glass` on macOS | Each mounted key can draw into its own AppKit view in the same window. The window shares the runtime and GPU and paints the subtree itself if hosting fails. |
 
 ## Native popovers
 
@@ -40,7 +41,8 @@ to its source panel. `NativePopover::new` defaults to below the anchor and uses
 `ColorScheme::System`, which inherits an app-level appearance override when set and otherwise
 follows macOS. AppKit can flip the requested side when screen space is limited. If windows overlap,
 the host resolves the first visible, non-panel window in AppKit's front-to-back `orderedWindows`
-list whose frame contains the anchor center.
+list whose frame contains the anchor center. Overlapping windows can therefore cause the popover
+to anchor to a window other than the one that owns the element.
 
 ## Glass and embedded content
 
@@ -64,41 +66,51 @@ window would therefore duplicate browser state and GPU resources. The public mac
 `NSGlassEffectView` and `NSGlassEffectContainerView`; the app's documented minimum remains macOS
 14.4, so any future use needs runtime availability checks and an older-system material fallback.
 
-## Embedded glass prototype
+## Embedded glass
 
-On macOS a view can register one keyed subtree in the parent window.
+On macOS a view can register multiple keyed subtrees in the parent window.
 
 ```rust
-let hosted = cx.native_glass("inspector", 24, inspector_content);
+let inspector = cx.native_glass("inspector", 24, inspector_content);
+let summary = cx.native_glass("summary", 16, summary_content);
 ```
 
-The element keeps its normal layout, handlers, focus, and accessibility in the parent
-runtime. The main paint pass skips its pixels. After the main drawable is submitted,
-the window captures the subtree's current paint commands and draws them directly into
-a transparent Metal drawable. This uses the parent device, queue, renderer, glyph and
-image atlases, and animation sample. The pass adds one swapchain and its draw commands.
-It uses the parent's redraw cadence and does not install a timer or input callbacks.
+Use stable, window-wide keys. Omit a declaration to remove its surface. The radius is in
+logical points, and omitting the whole element also removes its normal layout and input.
 
-The window owns the swapchain and removes its wrapper when the key disappears, the
-window hides or closes, or the device is torn down. A pass-through wrapper sits above
-the browser's Metal layer. Its glass view uses AppKit's `contentView` for the Metal
-child, and older macOS uses an in-window `NSVisualEffectView`. The wrapper leaves
-input and IME with the window's existing responder. The prototype explicitly returns
-focus to its toggle when closed.
+On each parent draw, the host attempts to render the current subtree into a transparent Metal
+drawable before encoding the parent drawable. Only subtrees whose native drawable was submitted
+are suppressed in the parent pass. Failed, oversized, unmounted, or unsupported subtrees paint
+in the parent pass with their original styles and keep their handlers, focus and accessibility.
+This fallback adds no imitation glass. On older macOS, a working native surface uses
+`NSVisualEffectView`.
 
-This API is experimental. It assumes one topmost, axis-aligned subtree with no native
-video or web surfaces inside it. The hosted region clips to its own rectangle, and
-arbitrary interleaving with GPU siblings is outside this implementation. If the
-secondary surface cannot be configured, the prototype has no painted GPU fallback.
+All hosts use the parent runtime, device, queue, renderer, glyph and image atlases, and
+animation sample. Each host adds one swapchain and its own draw commands. Hosts reuse views
+for stable keys and reconfigure the swapchain when pixel size changes. The parent drives
+display scheduling and idle behavior. Removing a keyed host, hiding or closing the window,
+or tearing down its GPU releases the hosted swapchain and view.
 
-Run `cargo run --locked -p elaris-ui --example native_glass` on an isolated macOS
-desktop. Show the glass over the colored stripes and confirm visible refraction and
-transparent edges. Increment the counter, type into the field, and check that both
-updates appear in the main view. Tab through the controls, hide and reopen the glass,
-resize or move the window between displays, and inspect the view hierarchy for one
-window, one pass-through wrapper, and one glass content view. Repeat on macOS 14.4–25
-for the visual-effect fallback. Run `cargo test --locked -p elaris-ui --example
-native_glass` for the headless input check.
+The AppKit wrappers sit above the main Metal layer in declaration order. Declare unnested,
+axis-aligned subtrees in back-to-front Elaris paint order. Their rectangular bounds clip the
+native draw. Ancestor clipping and interleaving with GPU siblings are outside this API.
+Use disjoint rectangles where pointer targets or fallback content could overlap. The wrapper
+passes hit testing through so Elaris still determines hover, scroll, focus and accessibility.
+The backend uses AppKit's `contentView` for the Metal child. A future `NSHostingView` could use
+the same parent attachment and geometry while supplying its own content view and responder
+routing. It would need separate rules for native hit-testing and accessibility ownership.
+
+Run `cargo run --locked -p elaris-ui --example native_glass` on an isolated macOS desktop.
+Show the glass over the stripes and check both containers redraw correctly when
+you type and increment. Tab between the controls, test marked text with a macOS IME, and
+turn on VoiceOver to check that each control is announced once. Hide and reopen the glass
+repeatedly, resize, enter and leave fullscreen, and move the window between displays of
+different backing scale. Inspect the hierarchy for one window and two glass wrappers while
+shown, and zero wrappers after closing the panels. Repeat on macOS 14.4–25 to check the
+visual-effect fallback. Compare device allocation, memory and idle frame counts with both
+panels hidden, both visible at rest, and after repeated open/close cycles using the existing
+performance diagnostics. The project owner confirmed refraction, text and button input on
+the original prototype. Repeat those checks on this revision to validate the new frame order.
 
 Before migrating Downloads, validate the backdrop and lifecycle, then register its
 existing panel subtree while leaving the dismissal scrim in the parent render pass.
