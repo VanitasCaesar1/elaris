@@ -48,7 +48,8 @@ jobs:
     name: Test framework (Linux)
     if: github.event_name != 'schedule'
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    # The cold Linux build plus UI test run exceeded the previous 30-minute budget.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:

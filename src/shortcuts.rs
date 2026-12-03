@@ -67,6 +67,8 @@ pub(crate) enum Shortcut {
     /// Has no key of its own; the menu bar and the internal pages' menu open it.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     OpenTaskManager,
+    /// Open the separate native frame diagnostics window.
+    OpenPerformanceInspector,
 }
 
 /// One chord that runs a shortcut.
@@ -124,6 +126,7 @@ const DEFAULTS: &[Binding] = &[
         chord: Chord::new('/', true, false),
     },
     bind(Shortcut::OpenSettings, ',', false),
+    bind(Shortcut::OpenPerformanceInspector, 'i', true),
     bind(Shortcut::BookmarkPage, 'd', false),
     bind(Shortcut::BookmarkAllTabs, 'd', true),
     Binding {
@@ -229,6 +232,10 @@ const GROUPS: &[(&str, &[(Shortcut, &str)])] = &[
             (Shortcut::OpenShortcutCheatsheet, "Keyboard shortcuts"),
         ],
     ),
+    (
+        "Developer",
+        &[(Shortcut::OpenPerformanceInspector, "Performance inspector")],
+    ),
 ];
 
 /// Each action `[keybindings]` can rebind, by its name there. Picking a tab by its number is
@@ -267,6 +274,10 @@ const NAMES: &[(Shortcut, &str)] = &[
     (Shortcut::Back, "back"),
     (Shortcut::Forward, "forward"),
     (Shortcut::OpenTaskManager, "open_task_manager"),
+    (
+        Shortcut::OpenPerformanceInspector,
+        "open_performance_inspector",
+    ),
     (Shortcut::OpenShortcutCheatsheet, "open_shortcut_cheatsheet"),
 ];
 
@@ -602,6 +613,7 @@ pub(crate) fn dispatch(state: &mut AppState, shortcut: Shortcut, tx: &mut Tx) {
             tx.motion(ui::theme::SIDEBAR_TOGGLE);
         }
         Shortcut::OpenTaskManager => app::open_task_manager(state, tx),
+        Shortcut::OpenPerformanceInspector => app::open_performance_inspector(state, tx),
         Shortcut::PreviousTab
         | Shortcut::NextTab
         | Shortcut::SelectTab(_)

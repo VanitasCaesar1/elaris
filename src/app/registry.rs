@@ -3,8 +3,10 @@
 //! The process-wide registry of Rune windows: their handles, which are private, which is active,
 //! and which are open.
 
+use super::AppState;
 use super::is_mini_window;
 use super::mini;
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -12,6 +14,57 @@ use std::sync::{Mutex, OnceLock};
 pub(super) static WINDOW_REGISTRY: OnceLock<Mutex<HashMap<u64, elaris_ui::WindowHandle>>> =
     OnceLock::new();
 static ACTIVE_WINDOW: AtomicU64 = AtomicU64::new(0);
+
+thread_local! {
+    static PERFORMANCE_HANDLES: RefCell<HashMap<u64, elaris_ui::AppHandle<AppState>>> = RefCell::new(HashMap::new());
+}
+
+pub(crate) struct PerformanceSource {
+    pub(crate) browser_window_id: u64,
+    pub(crate) enabled: bool,
+    pub(crate) paused: bool,
+    pub(crate) recording: bool,
+    pub(crate) snapshot: elaris_ui::performance::PerformanceSnapshot,
+}
+
+pub(crate) fn register_performance_handle(id: u64, handle: elaris_ui::AppHandle<AppState>) {
+    PERFORMANCE_HANDLES.with(|handles| {
+        handles.borrow_mut().insert(id, handle);
+    });
+}
+
+pub(crate) fn with_performance_recorder<R>(
+    id: u64,
+    f: impl FnOnce(&elaris_ui::performance::PerformanceRecorder) -> R,
+) -> Option<R> {
+    PERFORMANCE_HANDLES.with(|handles| {
+        handles
+            .borrow()
+            .get(&id)
+            .map(|handle| f(handle.performance()))
+    })
+}
+
+pub(crate) fn performance_sources() -> Vec<PerformanceSource> {
+    PERFORMANCE_HANDLES.with(|handles| {
+        let mut sources = handles
+            .borrow()
+            .iter()
+            .map(|(&browser_window_id, handle)| {
+                let recorder = handle.performance();
+                PerformanceSource {
+                    browser_window_id,
+                    enabled: recorder.is_enabled(),
+                    paused: recorder.is_paused(),
+                    recording: recorder.is_recording(),
+                    snapshot: recorder.snapshot(),
+                }
+            })
+            .collect::<Vec<_>>();
+        sources.sort_by_key(|source| source.browser_window_id);
+        sources
+    })
+}
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) fn native_window(id: u64) -> Option<elaris_ui::WindowHandle> {
@@ -58,6 +111,9 @@ pub(crate) fn is_private_window(id: u64) -> bool {
 
 pub(crate) fn unregister_window(id: u64) {
     mini::forget(id);
+    PERFORMANCE_HANDLES.with(|handles| {
+        handles.borrow_mut().remove(&id);
+    });
     if let Some(windows) = PRIVATE_WINDOWS.get() {
         windows
             .lock()

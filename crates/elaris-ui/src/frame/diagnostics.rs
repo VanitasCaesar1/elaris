@@ -598,6 +598,9 @@ impl PerformanceRecorder {
         }
     }
 
+    /// Whether capture is enabled, including while capture is paused.
+    pub fn is_enabled(&self) -> bool { self.enabled.load(Ordering::Acquire) }
+
     /// Disable capture. Existing retained records remain available.
     pub fn disable(&self) {
         if self.enabled.load(Ordering::Acquire) {
@@ -613,6 +616,9 @@ impl PerformanceRecorder {
             self.paused.store(true, Ordering::Release);
         }
     }
+
+    /// Whether capture is paused. A paused recorder remains enabled.
+    pub fn is_paused(&self) -> bool { self.paused.load(Ordering::Acquire) }
 
     /// Resume capture if it is enabled.
     pub fn resume(&self) {
