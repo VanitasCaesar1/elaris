@@ -182,13 +182,16 @@ impl TabDragState {
             if let Some(settling) = self.settling.as_mut()
                 && settling.tab == tab
                 && settling.target_section == section
-                && settling.target_pending
+                && (settling.target_pending
+                    || settling.to != [rect[0], rect[1]]
+                    || settling.to_size != [rect[2], rect[3]])
             {
                 settling.to = [rect[0], rect[1]];
                 settling.to_size = [rect[2], rect[3]];
                 settling.target_pending = false;
                 settling.start_pending = false;
                 settling.target_wait_started = None;
+                settling.deadline = None;
                 return true;
             }
         }

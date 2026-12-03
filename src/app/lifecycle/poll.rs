@@ -353,7 +353,8 @@ fn update_tab_drag(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         tx.animated();
         tx.motion(crate::ui::TAB_REORDER_MOTION);
         changed = true;
-    } else if let Some(wait) = state.tab_drag.settle_wake(clock) {
+    }
+    if let Some(wait) = state.tab_drag.settle_wake(clock) {
         tx.wake_after(wait);
     }
     changed

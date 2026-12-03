@@ -92,6 +92,7 @@ impl TabDragState {
             }
             settling.start_pending = false;
             settling.target_wait_started = None;
+            settling.deadline = Some(now + f64::from(theme::TAB_DROP_SETTLE_SECONDS));
             return true;
         }
         let Some(deadline) = settling.deadline else {
