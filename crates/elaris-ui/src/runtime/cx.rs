@@ -660,15 +660,28 @@ impl<S: 'static> Cx<S> {
     pub fn native_view(&mut self, key: impl Into<String>, control: impl Into<crate::native_view::NativeControl>) -> El {
         let key = key.into();
         let prepared = control.into();
+        #[cfg(feature = "native-swiftui")]
         let (kind, label, symbol) = match prepared.control {
             crate::native_view::Control::AppKit { title } => (crate::native_view::ControlKind::AppKit, title, None),
             crate::native_view::Control::SwiftUi { label, symbol } => (crate::native_view::ControlKind::SwiftUi, label, symbol),
+        };
+        #[cfg(not(feature = "native-swiftui"))]
+        let (kind, label) = match prepared.control {
+            crate::native_view::Control::AppKit { title } => (crate::native_view::ControlKind::AppKit, title),
         };
         let mut fallback = prepared.fallback;
         let (width, height) = (prepared.width, prepared.height);
         if let Some(width) = width { fallback = fallback.w(width); }
         if let Some(height) = height { fallback = fallback.h(height); }
-        self.core.defaults.native_views.push(crate::native_view::Declaration { key: key.clone(), control: kind, label, symbol, width, height });
+        self.core.defaults.native_views.push(crate::native_view::Declaration {
+            key: key.clone(),
+            control: kind,
+            label,
+            #[cfg(feature = "native-swiftui")]
+            symbol,
+            width,
+            height,
+        });
         fallback.key(key)
     }
 }

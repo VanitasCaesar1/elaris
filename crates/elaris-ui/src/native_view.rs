@@ -25,6 +25,7 @@ impl NativeButton {
 }
 
 /// A genuine SwiftUI button hosted in the owning AppKit window on macOS.
+#[cfg(feature = "native-swiftui")]
 pub struct SwiftButton {
     pub(crate) label: String,
     pub(crate) symbol: Option<String>,
@@ -33,6 +34,7 @@ pub struct SwiftButton {
     pub(crate) height: Option<f32>,
 }
 
+#[cfg(feature = "native-swiftui")]
 impl SwiftButton {
     /// Creates a SwiftUI text button.
     pub fn new(label: impl Into<String>) -> Self {
@@ -54,6 +56,7 @@ impl SwiftButton {
 
 pub(crate) enum Control {
     AppKit { title: String },
+    #[cfg(feature = "native-swiftui")]
     SwiftUi { label: String, symbol: Option<String> },
 }
 
@@ -72,6 +75,7 @@ impl From<NativeButton> for NativeControl {
     }
 }
 
+#[cfg(feature = "native-swiftui")]
 impl From<SwiftButton> for NativeControl {
     fn from(button: SwiftButton) -> Self {
         let fallback = button.fallback.unwrap_or_else(|| {
@@ -87,10 +91,15 @@ pub(crate) struct Declaration {
     pub(crate) key: String,
     pub(crate) control: ControlKind,
     pub(crate) label: String,
+    #[cfg(feature = "native-swiftui")]
     pub(crate) symbol: Option<String>,
     pub(crate) width: Option<f32>,
     pub(crate) height: Option<f32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ControlKind { AppKit, SwiftUi }
+pub(crate) enum ControlKind {
+    AppKit,
+    #[cfg(feature = "native-swiftui")]
+    SwiftUi,
+}
