@@ -317,7 +317,7 @@ fn native_glass_readiness_controls_each_subtree_independently() {
 
 #[test]
 fn hosted_subtree_commands_match_ordinary_paint_at_translated_retina_positions() {
-    fn view(_: &(), cx: &mut Cx<()>) -> El {
+    fn view(_: &(), _cx: &mut Cx<()>) -> El {
         let row = el().key("suggestion").absolute(23.0, 17.0).size(190.0, 48.0)
             .clip_rounded(12.0)
             .child(el().size(190.0, 48.0).radius(12.0)
@@ -328,8 +328,9 @@ fn hosted_subtree_commands_match_ordinary_paint_at_translated_retina_positions()
                 .child(text("Example suggestion with clipped primary text").color(Color::BLACK)))
             .child(el().absolute(40.0, 25.0).size(120.0, 16.0).clip_rounded(3.0)
                 .child(text("example.com/path").color(Color { r: 0.3, g: 0.3, b: 0.3, a: 1.0 })));
-        let hosted = cx.native_glass("suggestion", 12, row);
-        el().w_full().h_full().child(hosted)
+        #[cfg(target_os = "macos")]
+        let row = _cx.native_glass("suggestion", 12, row);
+        el().w_full().h_full().child(row)
     }
 
     for scale in [1.0, 2.0] {

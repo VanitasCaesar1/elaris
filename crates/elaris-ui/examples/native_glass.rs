@@ -14,9 +14,9 @@ mod demo {
 
     fn view(state: &State, cx: &mut Cx<State>) -> El {
         static FAVICON: OnceLock<Pixels> = OnceLock::new();
-        let favicon = FAVICON.get_or_init(|| Pixels::from_rgba(16, 16, (0..16 * 16)
+        let favicon = FAVICON.get_or_init(|| Pixels::from_rgba(16, 16, (0_i32..16 * 16)
             .flat_map(|i| {
-                let (x, y) = ((i % 16) as i32, (i / 16) as i32);
+                let (x, y) = (i % 16, i / 16);
                 if (x - 8).pow(2) + (y - 8).pow(2) < 45 { [76, 132, 220, 255] } else { [0, 0, 0, 0] }
             }).collect()));
         let ink = if cx.system_dark() { Color::WHITE } else { Color::BLACK };
