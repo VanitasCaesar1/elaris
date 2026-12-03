@@ -7,7 +7,7 @@
 | Values and timing | `Animated` samples springs, tweens and other curves at an explicit clock time. The runtime uses scene time and display-adaptive wakes. | A completed standalone value returns its exact target with zero velocity. Inherited retargeting preserves unchanged sibling lanes. The overdamped spring evaluates its slow root without subtracting nearly equal numbers. |
 | Gesture sampling | `VelocityTracker` fits recent samples and uses a fixed-size buffer. | Equal timestamps replace the last sample, stale timestamps are ignored, and callers can query at release time to discard stale momentum. |
 | Sidebar and split sizing | The sidebar applies pointer travel directly within bounds and uses rubber-banding beyond them. The sidebar toggle uses a layout spring. Split resizing follows the existing browser input and layout path. | Sidebar resize shares the framework curve, restores the starting width on cancellation, and clears a pending settle on a new press. Release within bounds remains immediate. |
-| Tab reorder and Favourites | Stable keys and layout transitions move surrounding tabs. The browser uses a lightweight drag visual with separate icon and label rendering. | A closed tab clears the pending visual and its wake, and drop cleanup waits for exact deadlines instead of polling every 16 ms. |
+| Tab reorder and Favourites | Stable keys and layout transitions move surrounding tabs. The browser uses a lightweight drag visual with separate icon and label rendering. | A closed tab clears the pending visual, destination layout changes retarget the visual, and drop cleanup waits for exact deadlines instead of polling every 16 ms. |
 | Shared geometry | `El::matched` transfers geometry between stable identities, while `Scene` computes position and velocity in root coordinates. | The browser's drag visual still uses its own destination measurement and estimated lifetime. Moving it onto the framework's matched-path lifecycle is follow-up work. |
 | Presence and panels | Keyed transitions support enter, exit and re-entry. Downloads shares the Omnibox surface and has a static diagnostic source. | Added a Downloads re-entry regression test for both motion preferences. |
 | Composition | Sequences, choreography, property tracks and layout travel already exist. | Continue using one progress value where properties have the same timing. |
@@ -66,6 +66,15 @@ spatial travel where appropriate. Browser panels can also choose an opacity tran
 A caller-owned `Animated` has no environment and takes its motion policy from its caller.
 
 ## Native verification and Phase 5
+
+The macOS release build launched with the existing pinned Ladybird build and an isolated
+profile. The sidebar collapsed and expanded, and Downloads opened and dismissed. Native
+accessibility snapshots verified the resulting states. The inspector recorded a mixed
+exploratory session with sidebar toggles at a 60 Hz display target. Of 513 frames, CPU
+frame time was 0.56 ms median and 1.03 ms p95. GPU render span was 1.86 ms median and
+3.45 ms p95. GPU command-buffer execution timing was unavailable. The final retained
+frame reported zero active tracks. These measurements describe one exploratory run.
+A controlled comparison and full visual validation remain pending.
 
 Run the same release interaction script against main and this branch using isolated equivalent
 profiles, the same pinned Ladybird build, and the same display and appearance settings.
