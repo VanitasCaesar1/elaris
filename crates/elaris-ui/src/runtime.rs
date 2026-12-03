@@ -494,6 +494,10 @@ runtime_core_fields! {
     pub events: Vec<String>,
     /// Counters for perf gates.
     pub stats: FrameStats,
+    #[cfg(feature = "frame-profile")]
+    pub(crate) performance_recording: bool,
+    #[cfg(feature = "frame-profile")]
+    pub(crate) animation_measurements: crate::frame::diagnostics::AnimationMeasurements,
     /// How long (seconds) the pointer rests on an `El::help` element before its tooltip shows:
     /// the system's hover time on Windows, 0.5 elsewhere and headless. macOS windows use
     /// AppKit's own tooltips, unless the view sets its own look (`Cx::help_look`), whose delay

@@ -173,11 +173,53 @@ pub(in crate::window) struct Win {
     pub(in crate::window) damage: damage::Damage,
     /// The last frame presented, while the window rests.
     pub(in crate::window) presented: Option<Presented>,
+    /// Last-presented native surface revisions, retained across motion frames for diagnostics.
+    #[cfg(feature = "frame-profile")]
+    pub(in crate::window) external_surface_history: super::presented::ExternalSurfaceHistory,
     /// A frame asked for while other windows covered it, still to draw (`CoveredDraw`).
     #[cfg(target_os = "windows")]
     pub(in crate::window) covered_draw: CoveredDraw,
     /// Its next frame (`redraw`).
     pub(in crate::window) redraw: std::cell::Cell<Redraw>,
+    #[cfg(feature = "frame-profile")]
+    pub(in crate::window) performance: Arc<crate::frame::diagnostics::PerformanceRecorder>,
+    #[cfg(feature = "frame-profile")]
+    pub(in crate::window) invalidations: std::cell::Cell<RedrawInvalidations>,
+}
+
+#[cfg(feature = "frame-profile")]
+#[derive(Clone, Copy, Debug, Default)]
+pub(in crate::window) struct RedrawInvalidations {
+    pending: crate::frame::diagnostics::InvalidationBatch,
+    in_flight: Option<crate::frame::diagnostics::InvalidationBatch>,
+}
+
+#[cfg(feature = "frame-profile")]
+impl RedrawInvalidations {
+    fn request(&mut self, reason: crate::frame::invalidation::RedrawReason, now: crate::time::Instant) {
+        let coalesced = self.in_flight.is_some() || self.pending.summary.total_requests > 0;
+        if self.pending.requested_at.is_none() { self.pending.requested_at = Some(now); }
+        self.pending.summary.record(reason, coalesced);
+    }
+
+    fn begin(
+        &mut self,
+        fallback_reason: crate::frame::invalidation::RedrawReason,
+    ) -> crate::frame::diagnostics::InvalidationBatch {
+        if let Some(in_flight) = self.in_flight.take() { self.pending.merge(in_flight); }
+        let mut batch = std::mem::take(&mut self.pending);
+        if batch.summary.total_requests == 0 {
+            batch.summary.record(fallback_reason, false);
+        }
+        self.in_flight = Some(batch);
+        batch
+    }
+
+    fn finish(&mut self) { self.in_flight = None; }
+
+    fn restore(&mut self) {
+        if let Some(in_flight) = self.in_flight.take() { self.pending.merge(in_flight); }
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -206,7 +248,67 @@ impl Win {
 
     /// Asks for a frame: now, or at the turn's end while the window paints (`Redraw`).
     #[cfg_attr(feature = "frame-profile", track_caller)]
-    pub(in crate::window) fn request_redraw(&self) { self.redraw_step(RedrawEvent::Ask(crate::time::now())); }
+    pub(in crate::window) fn request_redraw(&self) {
+        self.request_redraw_for(crate::frame::invalidation::RedrawReason::Unclassified);
+    }
+
+    #[cfg(feature = "frame-profile")]
+    #[cfg_attr(feature = "frame-profile", track_caller)]
+    pub(in crate::window) fn request_redraw_for(&self, reason: crate::frame::invalidation::RedrawReason) {
+        let now = crate::time::now();
+        let (next, effect) = self.redraw.get().step(RedrawEvent::Ask(now));
+        self.redraw.set(next);
+        if self.performance.is_recording() {
+            let mut invalidations = self.invalidations.get();
+            invalidations.request(reason, now);
+            self.invalidations.set(invalidations);
+        }
+        crate::frame::live_log::asked(std::panic::Location::caller());
+        if effect == RedrawEffect::Request { self.window.request_redraw(); }
+    }
+
+    /// Records the cause of an already-scheduled frame without changing redraw pacing.
+    #[cfg(feature = "frame-profile")]
+    pub(in crate::window) fn record_redraw_reason(&self, reason: crate::frame::invalidation::RedrawReason) {
+        if !self.performance.is_recording() { return; }
+        let mut invalidations = self.invalidations.get();
+        invalidations.request(reason, crate::time::now());
+        self.invalidations.set(invalidations);
+    }
+
+    #[cfg(not(feature = "frame-profile"))]
+    pub(in crate::window) fn request_redraw_for(&self, _reason: crate::frame::invalidation::RedrawReason) {
+        self.redraw_step(RedrawEvent::Ask(crate::time::now()));
+    }
+
+    #[cfg(feature = "frame-profile")]
+    pub(in crate::window) fn begin_frame_invalidations(
+        &self,
+        fallback_reason: crate::frame::invalidation::RedrawReason,
+    ) -> crate::frame::diagnostics::InvalidationBatch {
+        if !self.performance.is_recording() {
+            self.invalidations.set(RedrawInvalidations::default());
+            return crate::frame::diagnostics::InvalidationBatch::default();
+        }
+        let mut state = self.invalidations.get();
+        let batch = state.begin(fallback_reason);
+        self.invalidations.set(state);
+        batch
+    }
+
+    #[cfg(feature = "frame-profile")]
+    pub(in crate::window) fn finish_frame_invalidations(&self) {
+        let mut state = self.invalidations.get();
+        state.finish();
+        self.invalidations.set(state);
+    }
+
+    #[cfg(feature = "frame-profile")]
+    pub(in crate::window) fn restore_frame_invalidations(&self) {
+        let mut state = self.invalidations.get();
+        state.restore();
+        self.invalidations.set(state);
+    }
 
     #[cfg_attr(feature = "frame-profile", track_caller)]
     pub(in crate::window) fn redraw_step(&self, event: RedrawEvent) {
@@ -770,4 +872,69 @@ fn on_ready_runs_for_a_window_launched_occluded_or_hidden() {
     assert_eq!(hidden.ready_deadline(), Some(now + READY_FALLBACK), "the event loop wakes for it");
     assert!(!hidden.ready_due(now + READY_FALLBACK - ms(1)));
     assert!(hidden.ready_due(now + READY_FALLBACK) && hidden.take_ready(), "a window that never draws runs it after the fallback");
+}
+
+#[cfg(feature = "frame-profile")]
+#[test]
+fn redraw_requests_during_a_frame_are_carried_to_the_next_attempt() {
+    use crate::frame::invalidation::RedrawReason;
+
+    let mut invalidations = RedrawInvalidations::default();
+    let requested_at = crate::time::now();
+    invalidations.request(RedrawReason::PointerInput, requested_at);
+    invalidations.request(RedrawReason::PointerInput, requested_at);
+    let first = invalidations.begin(RedrawReason::PlatformRequest);
+    assert_eq!(first.summary.total_requests, 2);
+    assert_eq!(first.summary.coalesced_requests, 1);
+
+    invalidations.request(RedrawReason::KeyboardInput, requested_at);
+    invalidations.request(RedrawReason::PointerInput, requested_at);
+    invalidations.finish();
+    let second = invalidations.begin(RedrawReason::PlatformRequest);
+    assert_eq!(second.summary.total_requests, 2);
+    assert_eq!(second.summary.coalesced_requests, 2);
+    assert!(second.summary.contains(RedrawReason::KeyboardInput));
+    assert_eq!(second.summary.requests_for(RedrawReason::PointerInput), 1);
+}
+
+#[cfg(feature = "frame-profile")]
+#[test]
+fn unchanged_frame_consumes_only_its_in_flight_requests() {
+    use crate::frame::invalidation::RedrawReason;
+
+    let mut invalidations = RedrawInvalidations::default();
+    let requested_at = crate::time::now();
+    invalidations.request(RedrawReason::PointerInput, requested_at);
+    let unchanged = invalidations.begin(RedrawReason::PlatformRequest);
+    invalidations.request(RedrawReason::KeyboardInput, requested_at);
+    invalidations.finish();
+
+    let next = invalidations.begin(RedrawReason::PlatformRequest);
+    assert_eq!(unchanged.summary.requests_for(RedrawReason::PointerInput), 1);
+    assert_eq!(next.summary.total_requests, 1);
+    assert_eq!(next.summary.requests_for(RedrawReason::KeyboardInput), 1);
+    assert_eq!(next.summary.requests_for(RedrawReason::PointerInput), 0);
+}
+
+#[cfg(feature = "frame-profile")]
+#[test]
+fn failed_frame_restores_its_requests_and_platform_frames_are_explicit() {
+    use crate::frame::invalidation::RedrawReason;
+
+    let mut invalidations = RedrawInvalidations::default();
+    let requested_at = crate::time::now();
+    invalidations.request(RedrawReason::ThemeChange, requested_at);
+    let first = invalidations.begin(RedrawReason::PlatformRequest);
+    invalidations.request(RedrawReason::Animation, requested_at);
+    invalidations.restore();
+    let retry = invalidations.begin(RedrawReason::PlatformRequest);
+    assert_eq!(retry.summary.requests_for(RedrawReason::ThemeChange), 1);
+    assert_eq!(retry.summary.requests_for(RedrawReason::Animation), 1);
+    assert_eq!(retry.summary.coalesced_requests, 1);
+    assert_eq!(retry.requested_at, first.requested_at);
+
+    invalidations.finish();
+    let platform = invalidations.begin(RedrawReason::PlatformRequest);
+    assert_eq!(platform.requested_at, None);
+    assert_eq!(platform.summary.requests_for(RedrawReason::PlatformRequest), 1);
 }

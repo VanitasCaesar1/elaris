@@ -162,6 +162,8 @@ pub(crate) struct Node {
     pub(super) cold: crate::cold::Cold<NodeCold>,
     pub vis: Visual,
     pub(crate) vis_flags: crate::el::VisualFlags,
+    #[cfg(feature = "frame-profile")]
+    pub(crate) motion_source: elaris_ui_motion::MotionSource,
     /// The hover curves of the nearest `El::hover_motion_within` at or above it (or above its
     /// anchor). Kept here, not in `vis`, so inheriting them doesn't copy every node's visuals.
     pub(super) hover_within: Option<Rc<(Anim, Anim)>>,
@@ -280,6 +282,8 @@ impl Node {
             cold: Default::default(),
             vis: Visual::default(),
             vis_flags: crate::el::VisualFlags::default(),
+            #[cfg(feature = "frame-profile")]
+            motion_source: elaris_ui_motion::MotionSource::Unclassified,
             hover_within: None,
             target: old.target,
             local: old.local,

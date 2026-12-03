@@ -23,6 +23,8 @@ pub(crate) struct InheritedFlatten {
     pub(in crate::runtime) scale_bits: u32,
     /// The window's foreground (`Cx::foreground`), which a memo's uncoloured text took.
     pub(in crate::runtime) foreground: Option<Color>,
+    #[cfg(feature = "frame-profile")]
+    pub(in crate::runtime) motion_source: elaris_ui_motion::MotionSource,
 }
 
 pub(crate) struct FlattenedMemo {
@@ -179,6 +181,8 @@ pub(in crate::runtime) fn inherited_for(
             trace_namespace,
             scale_bits: scale.to_bits(),
             foreground,
+            #[cfg(feature = "frame-profile")]
+            motion_source: parent.map_or(elaris_ui_motion::MotionSource::Unclassified, |p| nodes[p].motion_source),
         },
         hover_within,
     )

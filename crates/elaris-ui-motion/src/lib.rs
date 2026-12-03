@@ -117,9 +117,14 @@ pub use sequence::ShadowSequence;
 pub use spring::Spring;
 pub use spring::SpringPair;
 pub use store::AnimationStore;
+#[cfg(feature = "frame-profile")]
+pub use store::FrameAnimationDiagnostics;
 #[doc(hidden)]
 pub use store::Fx;
 pub use store::MotionEvent;
+pub use store::MotionSource;
+#[cfg(feature = "frame-profile")]
+pub use store::MotionSourceDiagnostics;
 pub use store::Release;
 pub use store::RetargetAudit;
 pub use store::TrackId;

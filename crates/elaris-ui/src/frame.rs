@@ -6,6 +6,7 @@ pub(crate) mod diagnostics;
 pub(crate) mod encoded;
 pub(crate) mod host_clock;
 pub(crate) mod host_step;
+pub(crate) mod invalidation;
 #[cfg(feature = "frame-profile")]
 pub(crate) mod live_log;
 pub(crate) mod present_time;

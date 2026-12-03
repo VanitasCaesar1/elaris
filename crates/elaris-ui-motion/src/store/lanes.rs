@@ -177,6 +177,8 @@ impl AnimationStore {
     }
 
     pub(super) fn settle(&mut self, t: usize) {
+        #[cfg(feature = "frame-profile")]
+        self.record_track_completed(t);
         let l0 = self.t_lane0[t] as usize;
         let n = self.t_n[t] as usize;
         for l in l0..l0 + n {
@@ -267,6 +269,8 @@ impl AnimationStore {
 
     /// After `schedule` calls: recompute timing and wake the track.
     pub(crate) fn commit_scheduled(&mut self, t: usize, logical_at: f64, token: u64) {
+        #[cfg(feature = "frame-profile")]
+        self.record_track_started(t, self.t_slot[t] != NONE);
         self.take_token(t, false);
         let m = &mut self.t_meta[t];
         m.token = token;
@@ -336,6 +340,10 @@ impl AnimationStore {
     pub(super) fn free_track(&mut self, t: usize) {
         if !self.t_meta[t].alive {
             return;
+        }
+        #[cfg(feature = "frame-profile")]
+        if self.t_slot[t] != NONE {
+            self.record_track_cancelled(t);
         }
         let l0 = self.t_lane0[t] as usize;
         let n = self.t_n[t] as usize;

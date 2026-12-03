@@ -34,6 +34,7 @@ pub(crate) fn view(
     let radius = if fullscreen { 0.0 } else { state.page_radius() };
     let viewport = elaris_ui::row()
         .key("viewport-container")
+        .diagnostic_animation_source(elaris_ui::MotionSource::Viewport)
         .grow(1.0)
         // Its size comes from the window, never from the frame inside: otherwise the last
         // frame holds it open and a narrower window never reaches the page.
