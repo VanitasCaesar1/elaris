@@ -359,6 +359,8 @@ pub(in crate::runtime) struct HoveredLink {
 #[repr(C)]
 pub(in crate::runtime) struct PointerState {
     pub(in crate::runtime) pos: Option<(f32, f32)>,
+    /// Previous pointer position for movement-sensitive hover corridors.
+    pub(in crate::runtime) previous_pos: Option<(f32, f32)>,
     /// A press or blur stopped the waits to report an enter; the pointer's next move restarts them.
     pub(in crate::runtime) hover_paused: bool,
     /// The host starts OS drags, so `drag_out` elements start one (headless tools act as one).
@@ -431,6 +433,7 @@ impl PointerState {
     pub(in crate::runtime) fn new() -> Self {
         Self {
             pos: None,
+            previous_pos: None,
             press: Default::default(),
             secondary: Default::default(),
             tint: Default::default(),
@@ -690,6 +693,7 @@ impl PointerState {
     /// Drops transient pointer, hover, click-run and drop-target state when a playground stage
     /// swaps views.
     pub(in crate::runtime) fn clear_for_stage(&mut self) {
+        self.previous_pos = None;
         self.press = Press::default();
         self.secondary = Secondary::Up;
         self.clear_buttons_down();
