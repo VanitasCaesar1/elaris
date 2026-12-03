@@ -436,7 +436,7 @@ mod tests {
             history_file: data.join("history.sqlite"),
             session_file: data.join("session.json"),
             download_history_file: data.join("downloads.json"),
-            bookmarks_file: data.join("bookmarks.json"),
+            bookmarks_file: data.join("bookmarks.toml"),
             passport_file: data.join("passport.json"),
             config_file: data.join("config.toml"),
         };
@@ -511,7 +511,7 @@ mod tests {
             history_file: data.join("history.sqlite"),
             session_file: data.join("session.json"),
             download_history_file: data.join("downloads.json"),
-            bookmarks_file: data.join("bookmarks.json"),
+            bookmarks_file: data.join("bookmarks.toml"),
             passport_file: data.join("passport.json"),
             config_file: data.join("config.toml"),
         })
@@ -555,7 +555,7 @@ mod tests {
             history_file: data.join("history.sqlite"),
             session_file: session_file.clone(),
             download_history_file: session_file.with_file_name("downloads.json"),
-            bookmarks_file: session_file.with_file_name("bookmarks.json"),
+            bookmarks_file: data.join("bookmarks.toml"),
             passport_file: session_file.with_file_name("passport.json"),
             config_file: data.join("config.toml"),
         })

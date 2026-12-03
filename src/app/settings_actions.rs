@@ -693,16 +693,7 @@ impl super::AppState {
             self.configuration_issue = Some("Configuration file path is unavailable".into());
             return;
         };
-        #[cfg(target_os = "macos")]
-        let result = std::process::Command::new("open").arg(path).spawn();
-        #[cfg(target_os = "linux")]
-        let result = std::process::Command::new("xdg-open").arg(path).spawn();
-        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-        let result: std::io::Result<std::process::Child> = Err(std::io::Error::new(
-            std::io::ErrorKind::Unsupported,
-            "opening config.toml is not supported on this platform",
-        ));
-        if let Err(error) = result {
+        if let Err(error) = open_toml_file(path) {
             self.configuration_issue = Some(format!("Cannot open config.toml: {error}"));
         }
     }
@@ -891,4 +882,20 @@ fn contains_ignoring_case(haystack: &str, needle: &str) -> bool {
     } else {
         haystack.to_lowercase().contains(needle)
     }
+}
+
+pub(super) fn open_toml_file(path: &std::path::Path) -> std::io::Result<()> {
+    #[cfg(target_os = "macos")]
+    let result = std::process::Command::new("open").arg(path).spawn();
+    #[cfg(target_os = "linux")]
+    let result = std::process::Command::new("xdg-open").arg(path).spawn();
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    let result: std::io::Result<std::process::Child> = {
+        let _ = path;
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "Opening a TOML file is not supported on this platform",
+        ))
+    };
+    result.map(|_| ())
 }
