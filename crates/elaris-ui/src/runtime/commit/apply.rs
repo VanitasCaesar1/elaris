@@ -234,6 +234,8 @@ impl RuntimeCore {
             let i = cur_i;
             if live_row.is_some_and(|(root, _)| nodes[i].parent.is_none_or(|p| p < root)) { live_row = None; }
             let id = nodes[i].id;
+            #[cfg(feature = "frame-profile")]
+            self.scene.set_motion_source(id, nodes[i].motion_source);
             let mut scene_rect = nodes[i].local;
             let parent_virtual = if has_virtuals {
                 nodes[i].parent.and_then(|p| self.commit.virtuals.get(&nodes[p].path))
@@ -302,6 +304,8 @@ impl RuntimeCore {
                     .opacity(nodes[i].vis.opacity)
                     .radius(Corners(nodes[i].vis.radii()))
                     .transition(tr);
+                #[cfg(feature = "frame-profile")]
+                { spec = spec.diagnostic_motion_source(nodes[i].motion_source); }
                 if let Some(pid) = parent_id {
                     spec = spec.parent(pid);
                 }

@@ -16,6 +16,8 @@ fn test_inherited() -> InheritedFlatten {
         trace_namespace: None,
         scale_bits: 1.0f32.to_bits(),
         foreground: None,
+        #[cfg(feature = "frame-profile")]
+        motion_source: elaris_ui_motion::MotionSource::Unclassified,
     }
 }
 
@@ -36,6 +38,8 @@ fn stub_node(id: u64) -> Node {
         cold: Default::default(),
         vis: Visual::default(),
         vis_flags: crate::el::VisualFlags::default(),
+        #[cfg(feature = "frame-profile")]
+        motion_source: elaris_ui_motion::MotionSource::Unclassified,
         hover_within: None,
         target: [0.0; 4],
         local: MRect::ZERO,

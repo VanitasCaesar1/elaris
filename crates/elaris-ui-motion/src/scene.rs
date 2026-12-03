@@ -6,7 +6,7 @@ use crate::curve::{Anim, Curve};
 use crate::props::{NodeId, Prop, PropId, prop};
 use crate::snap::snap_rect;
 use crate::spring::{Spring, SpringPair};
-use crate::store::{AnimationStore, FxMap, MotionEvent, TrackId};
+use crate::store::{AnimationStore, FxMap, MotionEvent, MotionSource, TrackId};
 use crate::trace::{Intent, MotionTrace, flags};
 use crate::transition::{Effect, Reveal, Transition};
 use crate::value::{Animatable, Color, Corners, MAX_LANES, Rect, Sides, Transform, Vec2, lanes};
@@ -130,6 +130,8 @@ pub struct NodeSpec {
     pub radius: Corners,
     pub fill: Color,
     pub transition: Transition,
+    #[cfg(feature = "frame-profile")]
+    pub motion_source: MotionSource,
 }
 
 impl NodeSpec {
@@ -141,6 +143,8 @@ impl NodeSpec {
             radius: Corners::ZERO,
             fill: Color::TRANSPARENT,
             transition: Transition::opacity(),
+            #[cfg(feature = "frame-profile")]
+            motion_source: MotionSource::Unclassified,
         }
     }
     pub fn parent(mut self, parent: NodeId) -> Self {
@@ -162,6 +166,22 @@ impl NodeSpec {
     pub fn transition(mut self, t: Transition) -> Self {
         self.transition = t;
         self
+    }
+    /// Tags this element's animation tracks with a static diagnostic source identifier.
+    ///
+    /// The source is retained only in `frame-profile` builds and is not a dynamic string.
+    pub fn diagnostic_motion_source(self, source: MotionSource) -> Self {
+        #[cfg(feature = "frame-profile")]
+        {
+            let mut this = self;
+            this.motion_source = source;
+            this
+        }
+        #[cfg(not(feature = "frame-profile"))]
+        {
+            let _ = source;
+            self
+        }
     }
 }
 
@@ -268,6 +288,8 @@ pub(super) struct Node {
     radius: Corners,
     fill: Color,
     transition: Transition,
+    #[cfg(feature = "frame-profile")]
+    motion_source: MotionSource,
     presence: Presence,
     /// How many exits this node has been through, reported with an exiting phase.
     generation: u32,
@@ -535,6 +557,11 @@ impl Scene {
 
     pub fn contains(&self, id: NodeId) -> bool {
         self.index.contains_key(&id.0)
+    }
+    /// Number of running tracks owned by a node, retained only for frame diagnostics.
+    #[cfg(feature = "frame-profile")]
+    pub fn active_tracks_for_node(&self, id: NodeId) -> u32 {
+        self.store.node_active_tracks(id)
     }
     pub fn phase(&self, id: NodeId) -> Option<Phase> {
         let i = self.slot(id)?;

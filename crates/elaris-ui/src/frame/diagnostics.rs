@@ -112,8 +112,28 @@ pub struct AnimationMeasurements {
     pub tracks_completed: u32,
     /// Active tracks ended by a direct set or node removal during this frame.
     pub tracks_cancelled: u32,
+    /// Fixed-size source counters, indexed by [`elaris_ui_motion::MotionSource::id`].
+    pub sources: [AnimationSourceMeasurements; elaris_ui_motion::MotionSource::COUNT],
     /// Time spent sampling animation tracks, excluding layout and paint.
     pub update: Option<StageTiming>,
+}
+
+/// Lifecycle and visibility counts for one static animation source.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct AnimationSourceMeasurements {
+    /// Tracks first scheduled during this frame.
+    pub tracks_started: u16,
+    /// Existing tracks retargeted during this frame.
+    pub tracks_retargeted: u16,
+    /// Tracks that settled during this frame.
+    pub tracks_completed: u16,
+    /// Tracks cancelled or removed during this frame.
+    pub tracks_cancelled: u16,
+    /// Active tracks after the animation update.
+    pub active_tracks: u16,
+    /// Active tracks whose owning node was not painted in this frame.
+    pub hidden_active_tracks: u16,
 }
 
 /// How actual display feedback compares with the requested presentation target.
@@ -923,6 +943,33 @@ fn capture_json(snapshot: &PerformanceSnapshot) -> serde_json::Value {
             row["animation_tracks_retargeted"] = serde_json::json!(frame.animations.tracks_retargeted);
             row["animation_tracks_completed"] = serde_json::json!(frame.animations.tracks_completed);
             row["animation_tracks_cancelled"] = serde_json::json!(frame.animations.tracks_cancelled);
+            let active_sources: Vec<_> = elaris_ui_motion::MotionSource::ALL.into_iter().enumerate()
+                .filter(|(index, _)| {
+                    let source = frame.animations.sources[*index];
+                    source.active_tracks > 0 || source.tracks_started > 0 || source.tracks_retargeted > 0
+                        || source.tracks_completed > 0 || source.tracks_cancelled > 0 || source.hidden_active_tracks > 0
+                }).collect();
+            let animation_requests = frame.invalidations.requests_for(RedrawReason::Animation);
+            let unique_source = if active_sources.len() == 1 { active_sources.first().map(|(index, _)| *index) } else { None };
+            row["animation_source_association"] = serde_json::json!(match active_sources.len() {
+                0 => "no_active_source",
+                1 => "single_active_source",
+                _ => "multiple_active_sources",
+            });
+            row["animation_sources"] = serde_json::json!(active_sources.into_iter().map(|(index, source)| {
+                let measured = frame.animations.sources[index];
+                serde_json::json!({
+                    "id": source.id(),
+                    "name": source.name(),
+                    "tracks_started": measured.tracks_started,
+                    "tracks_retargeted": measured.tracks_retargeted,
+                    "tracks_completed": measured.tracks_completed,
+                    "tracks_cancelled": measured.tracks_cancelled,
+                    "active_tracks": measured.active_tracks,
+                    "hidden_active_tracks": measured.hidden_active_tracks,
+                    "animation_redraw_requests_associated": if unique_source == Some(index) { animation_requests } else { 0 },
+                })
+            }).collect::<Vec<_>>());
             row["animation_update"] = serde_json::json!(ns(frame.animations.update.map(|stage| stage.wall)));
             row["animation_update_cpu"] = serde_json::json!(ns(frame.animations.update.and_then(|stage| stage.cpu)));
             row
@@ -986,6 +1033,7 @@ fn capture_json(snapshot: &PerformanceSnapshot) -> serde_json::Value {
             "CPU budget overruns compare CPU frame time with the display refresh interval and are not missed presentation deadlines.",
             "A presentation target is a requested display time; late feedback does not prove a visibly dropped frame.",
             "Animation update time measures animation track sampling and excludes subsequent layout and paint work.",
+            "Animation redraw requests are associated with a source only when that frame has exactly one active or changing source; this association is temporal, not proof of causation.",
             "Redraw request causes are classified at host request boundaries; unclassified internal callers remain explicit as unclassified.",
         ],
     })

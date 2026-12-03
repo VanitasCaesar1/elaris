@@ -15,7 +15,7 @@ pub(crate) mod resize;
 pub(super) mod tabs;
 
 use elaris_ui::tok::type_;
-use elaris_ui::{El, Transition, Tx, col, el, icon, row, text};
+use elaris_ui::{El, MotionSource, Transition, Tx, col, el, icon, row, text};
 
 use super::icons;
 use super::permission_prompt;
@@ -169,11 +169,12 @@ pub(crate) fn view(
         })
         // While it peeks, the floating panel holds the body.
         .children(surface);
-    if collapsed {
+    let sidebar = if collapsed {
         sidebar.a11y_hidden()
     } else {
         sidebar
-    }
+    };
+    sidebar.diagnostic_animation_source(MotionSource::Sidebar)
 }
 
 /// A collapsed sidebar's edge of the window, which floats the sidebar over the page while the

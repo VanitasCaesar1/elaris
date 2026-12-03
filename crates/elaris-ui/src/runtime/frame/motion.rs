@@ -12,7 +12,15 @@ impl RuntimeCore {
 
     #[cfg(feature = "frame-profile")]
     pub(crate) fn take_performance_animation(&mut self) -> crate::frame::diagnostics::AnimationMeasurements {
-        std::mem::take(&mut self.animation_measurements)
+        let mut measurements = std::mem::take(&mut self.animation_measurements);
+        for (index, node) in self.tree.nodes.iter().enumerate() {
+            let active = self.scene.active_tracks_for_node(node.id);
+            if active > 0 && !self.paint.was_seen(index, false) {
+                let hidden = &mut measurements.sources[node.motion_source as usize].hidden_active_tracks;
+                *hidden = hidden.saturating_add(u16::try_from(active).unwrap_or(u16::MAX));
+            }
+        }
+        measurements
     }
 
     /// frame-profile: the paths of drawn nodes whose loop is running, which wake the window.
@@ -113,6 +121,13 @@ impl RuntimeCore {
             measurements.tracks_retargeted = measurements.tracks_retargeted.saturating_add(lifecycle.tracks_retargeted);
             measurements.tracks_completed = measurements.tracks_completed.saturating_add(lifecycle.tracks_completed);
             measurements.tracks_cancelled = measurements.tracks_cancelled.saturating_add(lifecycle.tracks_cancelled);
+            for (destination, source) in measurements.sources.iter_mut().zip(lifecycle.sources) {
+                destination.tracks_started = destination.tracks_started.saturating_add(source.tracks_started);
+                destination.tracks_retargeted = destination.tracks_retargeted.saturating_add(source.tracks_retargeted);
+                destination.tracks_completed = destination.tracks_completed.saturating_add(source.tracks_completed);
+                destination.tracks_cancelled = destination.tracks_cancelled.saturating_add(source.tracks_cancelled);
+                destination.active_tracks = source.active_tracks;
+            }
             measurements.update = Some(match measurements.update {
                 Some(previous) => crate::frame::diagnostics::StageTiming {
                     wall: previous.wall.saturating_add(elapsed.wall),

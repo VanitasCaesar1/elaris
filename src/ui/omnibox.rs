@@ -7,7 +7,8 @@ use crate::ui::components::frosted::Frosted;
 use crate::ui::components::menu::{Menu, MenuItem};
 use elaris_ui::tok::type_;
 use elaris_ui::{
-    Cx, El, ScrollSpec, SelectionStyle, Transition, Tx, col, el, icon, row, text, text_input,
+    Cx, El, MotionSource, ScrollSpec, SelectionStyle, Transition, Tx, col, el, icon, row, text,
+    text_input,
 };
 
 use crate::app::{self, AppState};
@@ -107,6 +108,7 @@ pub(in crate::ui) fn surface(state: &AppState, theme: &Theme, key: &str, reduced
             theme::OMNIBOX_MOTION
         })
         .transition(Transition::none())
+        .diagnostic_animation_source(MotionSource::Panels)
 }
 
 /// The dimmed layer that anchors a [`surface`] near the top of the window.

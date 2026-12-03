@@ -7,7 +7,7 @@
 use std::time::{Duration, SystemTime};
 
 use elaris_ui::tok::{space, type_};
-use elaris_ui::{El, LoopSpec, ScrollSpec, Transition, col, el, icon, row, text};
+use elaris_ui::{El, LoopSpec, MotionSource, ScrollSpec, Transition, col, el, icon, row, text};
 
 use crate::app::AppState;
 use crate::ui::components::animated_icon;
@@ -102,17 +102,17 @@ pub(crate) fn view(state: &AppState, theme: &Theme, height: f32, reduced: bool) 
         .on_key(on_key)
         .role("dialog")
         .label("Downloads")
+        .diagnostic_animation_source(MotionSource::Downloads)
         .child(header(state, &downloads, theme))
         .child(if downloads.is_empty() {
             empty(state, theme)
         } else {
             list(state, &downloads, theme, list_limit, reduced)
         });
-    Some(super::omnibox::centered_scrim(
-        "downloads-scrim",
-        theme,
-        panel,
-    ))
+    Some(
+        super::omnibox::centered_scrim("downloads-scrim", theme, panel)
+            .diagnostic_animation_source(MotionSource::Downloads),
+    )
 }
 
 fn header(state: &AppState, downloads: &[Download], theme: &Theme) -> El {
