@@ -76,6 +76,19 @@ impl<T: Animatable> VelocityTracker<T> {
     /// Records a position at event time `t` (seconds).
     pub fn add(&mut self, t: f64, value: T) {
         let l = lanes(&value);
+        if !t.is_finite() {
+            return;
+        }
+        if self.len > 0 {
+            let newest = (self.head + SAMPLES - 1) % SAMPLES;
+            if t < self.t[newest] {
+                return;
+            }
+            if t == self.t[newest] {
+                self.x[newest] = [l[0], l[1], l[2], l[3]];
+                return;
+            }
+        }
         self.t[self.head] = t;
         self.x[self.head] = [l[0], l[1], l[2], l[3]];
         self.head = (self.head + 1) % SAMPLES;
@@ -88,6 +101,12 @@ impl<T: Animatable> VelocityTracker<T> {
 
     /// Velocity in units per second at the newest sample.
     pub fn velocity(&self) -> T {
+        self.velocity_at(self.t[(self.head + SAMPLES - 1) % SAMPLES])
+    }
+
+    /// Velocity at release time on the same monotonic clock. A pause clears momentum
+    /// even if the platform delivered no additional movement events.
+    pub fn velocity_at(&self, now: f64) -> T {
         let mut out = [0.0f32; 4];
         if self.len >= 2 {
             let newest = (self.head + SAMPLES - 1) % SAMPLES;
@@ -99,7 +118,7 @@ impl<T: Animatable> VelocityTracker<T> {
             for k in 0..self.len {
                 let i = (newest + SAMPLES - k) % SAMPLES;
                 let t = self.t[i];
-                if t_new - t > Self::HORIZON || prev_t - t > Self::STOP_GAP {
+                if now - t > Self::HORIZON || prev_t - t > Self::STOP_GAP || now - t_new > Self::STOP_GAP {
                     break;
                 }
                 idx[n] = i;
@@ -128,6 +147,18 @@ impl<T: Animatable> VelocityTracker<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tracker_handles_coalesced_events_and_a_stationary_release() {
+        let mut tracker = VelocityTracker::<f32>::new();
+        for t in [0.0, 0.003, 0.016, 0.018, 0.032] {
+            tracker.add(t, 200.0 * t as f32);
+        }
+        tracker.add(0.032, 6.4);
+        tracker.add(0.020, -20.0);
+        assert!((tracker.velocity_at(0.040) - 200.0).abs() < 0.01);
+        assert_eq!(tracker.velocity_at(0.080), 0.0);
+    }
 
     #[test]
     fn projection_matches_uikit() {
