@@ -105,19 +105,17 @@ pub(crate) struct SharedState<S: 'static> {
 impl<S: 'static> SharedState<S> {
     /// Creates an empty late-bound slot populated when the primary window runs `init`/`--scene`.
     pub(crate) fn empty() -> Rc<Self> {
-        Rc::new(Self {
-            state: RefCell::new(None),
-            revision: Cell::new(0),
-            peers: RefCell::new(Vec::new()),
-            next_peer_id: Cell::new(1),
-            defaults: RefCell::new(None),
-        })
+        Self::with_state(None)
     }
 
     /// Creates a populated shared state slot for runtime promotion.
     pub(crate) fn new(state: S) -> Rc<Self> {
+        Self::with_state(Some(state))
+    }
+
+    fn with_state(state: Option<S>) -> Rc<Self> {
         Rc::new(Self {
-            state: RefCell::new(Some(state)),
+            state: RefCell::new(state),
             revision: Cell::new(0),
             peers: RefCell::new(Vec::new()),
             next_peer_id: Cell::new(1),
