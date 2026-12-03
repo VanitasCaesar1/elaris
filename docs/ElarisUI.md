@@ -70,6 +70,7 @@ or upstream split a file we edited, the patch stops mid-way. Resolve it, `git am
 ## Working on it
 
 - Change the framework in its own commit, with tests, and keep it free of browser concepts.
+- **Refresh-rate independence is permanent.** Each window follows the presentation cadence of its associated display where the platform exposes it. Do not add an application-wide 60 Hz cap or infer a refresh rate when timing is unavailable. Animation progress uses monotonic elapsed time, and settled windows remain idle until invalidated.
 - `vendor/*.patch` files are the source of truth for patched crates. Regenerate with the matching script rather than
   editing `vendor/<crate>` by hand.
 - Formatting, lints and the `unwrap`/`expect` ratchet follow the quality policy below.
