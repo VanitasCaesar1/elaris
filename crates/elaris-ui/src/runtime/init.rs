@@ -44,6 +44,10 @@ impl RuntimeCore {
             wall_start: None,
             events: Vec::new(),
             stats: FrameStats::default(),
+            #[cfg(feature = "frame-profile")]
+            performance_recording: false,
+            #[cfg(feature = "frame-profile")]
+            animation_measurements: crate::frame::diagnostics::AnimationMeasurements::default(),
             ambient: None,
             double_click_interval: 0.5,
             help_delay: 0.5,

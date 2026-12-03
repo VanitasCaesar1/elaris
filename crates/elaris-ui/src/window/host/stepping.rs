@@ -512,7 +512,9 @@ impl Host {
             let resized = w.resize_surface(gpu, PhysicalSize::new(width, height));
             (resized, (w.config.width, w.config.height))
         });
-        if redraw && self.life.shown() && (changed || origin_moved) { w.request_redraw(); }
+        if redraw && self.life.shown() && (changed || origin_moved) {
+            w.request_redraw_for(crate::frame::invalidation::RedrawReason::WindowResize);
+        }
         #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
         if self.wayland && self.options.transparent {
             self.sync_window_backdrop(false);

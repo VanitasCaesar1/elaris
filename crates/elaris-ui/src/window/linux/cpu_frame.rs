@@ -210,7 +210,13 @@ impl Host {
             loop_frame: LoopFrame::default(),
             damage: Default::default(),
             presented: None,
+            #[cfg(feature = "frame-profile")]
+            external_surface_history: Default::default(),
             redraw: std::cell::Cell::new(Redraw::Idle),
+            #[cfg(feature = "frame-profile")]
+            performance: self.shared.performance.clone(),
+            #[cfg(feature = "frame-profile")]
+            invalidations: std::cell::Cell::new(Default::default()),
         });
         self.apply_window_color_scheme();
         self.sync_window_backdrop(false);

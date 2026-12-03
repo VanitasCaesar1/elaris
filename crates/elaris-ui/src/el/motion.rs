@@ -74,6 +74,24 @@ impl std::ops::BitOrAssign for MotionIntent {
 }
 
 impl El {
+    /// Tags this element and its subtree with a static motion source in `frame-profile` captures.
+    ///
+    /// The identifier is a compact enum value; source tags do not retain dynamic strings or
+    /// browsing data. More specific tags on descendants override this inherited source.
+    pub fn diagnostic_animation_source(self, source: elaris_ui_motion::MotionSource) -> Self {
+        #[cfg(feature = "frame-profile")]
+        {
+            let mut this = self;
+            this.cold_mut().animation_source = Some(source);
+            this
+        }
+        #[cfg(not(feature = "frame-profile"))]
+        {
+            let _ = source;
+            self
+        }
+    }
+
     /// Marks deliberate motion traits (`OVERSHOOT`, `KICK`, `JIGGLE`, `STEP`, `CUT`, `PULSE`,
     /// `COMPOSITE`) on this element and its subtree so motion checks treat them as authored rather
     /// than bugs.

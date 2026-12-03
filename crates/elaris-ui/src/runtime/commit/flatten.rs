@@ -349,6 +349,10 @@ fn flatten_node<E: FlattenEl>(mut el: E, at: Place, t: &mut FlattenTarget<'_, '_
     let Place { parent, index, motion, in_row, parent_row, parent_sx } = at;
     let scale = t.scale;
     let el_ref = el.as_el();
+    #[cfg(feature = "frame-profile")]
+    let motion_source = el_ref.cold.animation_source.unwrap_or_else(|| {
+        parent.map_or(elaris_ui_motion::MotionSource::Unclassified, |p| t.nodes[p].motion_source)
+    });
     if parent_sx.is_none()
         && let Some(slot) = memo_reuse::try_reuse_memo(el_ref, parent, t.path_buf, index, motion, in_row, scale, t.taffy, t.nodes, t.memo_ctx)
     {
@@ -516,6 +520,8 @@ fn flatten_node<E: FlattenEl>(mut el: E, at: Place, t: &mut FlattenTarget<'_, '_
     t.nodes.push(Node {
         id, path, key, role, parent, taffy: SlotId(0), text, text_layout: None, elided: None,
         input, focus, handlers, cold, vis, vis_flags, hover_within,
+        #[cfg(feature = "frame-profile")]
+        motion_source,
         target: [0.0; 4], local: MRect::ZERO, inset: [0.0; 4],
         motion, static_scale, time_scale, in_row,
         width_leads: flags.has(ElFlags::WIDTH_LEADS),

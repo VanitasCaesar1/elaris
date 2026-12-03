@@ -5,7 +5,7 @@
 
 use std::f32::consts::FRAC_PI_2;
 
-use elaris_ui::{Anim, AnimExt, Color, El, LoopSpec, el};
+use elaris_ui::{Anim, AnimExt, Color, El, LoopSpec, MotionSource, el};
 
 use crate::tab::Tab;
 use crate::ui::theme::{self, Theme};
@@ -92,6 +92,7 @@ pub(in crate::ui) fn loading_bar(
             .clip_rounded(radius)
             .continuous_corners()
             .a11y_hidden()
-            .child(fill),
+            .child(fill)
+            .diagnostic_animation_source(MotionSource::Loading),
     )
 }
