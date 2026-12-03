@@ -106,6 +106,27 @@ fn native_button_width_and_height_overrides_set_layout_geometry() {
 }
 
 #[test]
+fn native_button_declares_symbol_style_tooltip_accessibility_and_selected_state() {
+    let view = |_: &State, cx: &mut Cx<State>| {
+        cx.native_view("reload", NativeButton::symbol("arrow.clockwise")
+            .style(crate::NativeStyle::Glass)
+            .tooltip("Reload")
+            .accessibility_label("Reload page")
+            .selected(true)
+            .control_size(crate::NativeControlSize::Small))
+    };
+    let mut rt = Runtime::new(State::default(), view, (240.0, 100.0), crate::Env::default());
+    rt.frame(0.0);
+    let declaration = &rt.core().native_views()[0];
+    assert_eq!(declaration.symbol.as_deref(), Some("arrow.clockwise"));
+    assert_eq!(declaration.tooltip.as_deref(), Some("Reload"));
+    assert_eq!(declaration.accessibility_label.as_deref(), Some("Reload page"));
+    assert_eq!(declaration.style, crate::NativeStyle::Glass);
+    assert_eq!(declaration.size, crate::NativeControlSize::Small);
+    assert!(declaration.selected);
+}
+
+#[test]
 fn invisible_native_button_keeps_fallback_and_cannot_dispatch() {
     let view = |_: &State, cx: &mut Cx<State>| {
         crate::row().w_full().h_full()

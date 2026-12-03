@@ -30,8 +30,12 @@ struct NativeButtonHost {
     #[cfg(feature = "native-swiftui")]
     kind: crate::native_view::ControlKind,
     label: String,
-    #[cfg(feature = "native-swiftui")]
     symbol: Option<String>,
+    tooltip: Option<String>,
+    accessibility_label: Option<String>,
+    style: crate::native_view::NativeStyle,
+    size: crate::native_view::NativeControlSize,
+    selected: bool,
     enabled: bool,
     visible: bool,
     frame: Option<NSRect>,
@@ -79,7 +83,7 @@ impl NativeButtonHost {
             let view = unsafe { Retained::from_raw(host.as_ptr().cast::<AnyObject>()) }?;
             // SAFETY: the view and parent are live AppKit objects on the window's main thread.
             unsafe { let _: () = msg_send![parent, addSubview: &*view, positioned: 1isize, relativeTo: std::ptr::null::<AnyObject>()]; }
-            return Some(Self { button: view, _target: None, callback: Some(callback), kind: declaration.control, label: declaration.label.clone(), symbol: declaration.symbol.clone(), enabled: true, visible: true, frame: None });
+            return Some(Self { button: view, _target: None, callback: Some(callback), kind: declaration.control, label: declaration.label.clone(), symbol: declaration.symbol.clone(), tooltip: None, accessibility_label: None, style: declaration.style, size: declaration.size, selected: declaration.selected, enabled: true, visible: true, frame: None });
         }
         // SAFETY: the target class uses a valid `NativeButtonIvars` payload and is initialized on
         // AppKit's main thread.
@@ -90,12 +94,16 @@ impl NativeButtonHost {
         // SAFETY: NSButton's `new` initializer returns an owned AppKit object.
         let button: Retained<AnyObject> = unsafe { msg_send![button_class, new] };
         let title_obj = NSString::from_str(&declaration.label);
-        let bezel_style = native_button_bezel_style(AnyClass::get(c"NSGlassEffectView").is_some());
+        let bezel_style = native_button_bezel_style(declaration.style, AnyClass::get(c"NSGlassEffectView").is_some());
+        let image = declaration.symbol.as_deref().and_then(native_symbol_image);
         // SAFETY: AppKit objects are created and attached on the window's main thread. The host
         // retains the target for as long as the button can send its action.
         unsafe {
             let _: () = msg_send![&*button, setTitle: &*title_obj];
             let _: () = msg_send![&*button, setBezelStyle: bezel_style];
+            if declaration.style == crate::native_view::NativeStyle::Toggle { let _: () = msg_send![&*button, setButtonType: 2isize]; }
+            if let Some(image) = image.as_ref() { let _: () = msg_send![&*button, setImage: &**image]; }
+            apply_button_properties(&button, declaration);
             let _: () = msg_send![&*button, setWantsLayer: true];
             let button_layer: Retained<AnyObject> = msg_send![&*button, layer];
             let _: () = msg_send![&*button_layer, setZPosition: 3.0f64];
@@ -103,12 +111,34 @@ impl NativeButtonHost {
             let _: () = msg_send![&*button, setAction: sel!(elarisNativeButtonPressed:)];
             let _: () = msg_send![parent, addSubview: &*button, positioned: 1isize, relativeTo: std::ptr::null::<AnyObject>()];
         }
-        Some(Self { button, _target: Some(target), #[cfg(feature = "native-swiftui")] callback: None, #[cfg(feature = "native-swiftui")] kind: declaration.control, label: declaration.label.clone(), #[cfg(feature = "native-swiftui")] symbol: None, enabled: true, visible: true, frame: None })
+        Some(Self { button, _target: Some(target), #[cfg(feature = "native-swiftui")] callback: None, #[cfg(feature = "native-swiftui")] kind: declaration.control, label: declaration.label.clone(), symbol: declaration.symbol.clone(), tooltip: declaration.tooltip.clone(), accessibility_label: declaration.accessibility_label.clone(), style: declaration.style, size: declaration.size, selected: declaration.selected, enabled: declaration.enabled, visible: true, frame: None })
     }
 }
 
-fn native_button_bezel_style(glass_available: bool) -> NSBezelStyle {
-    if glass_available { NSBezelStyle::Glass } else { NSBezelStyle::Push }
+fn native_button_bezel_style(style: crate::native_view::NativeStyle, glass_available: bool) -> NSBezelStyle {
+    if glass_available && matches!(style, crate::native_view::NativeStyle::Glass | crate::native_view::NativeStyle::ProminentGlass) { NSBezelStyle::Glass }
+    else { NSBezelStyle::Push }
+}
+
+fn native_symbol_image(name: &str) -> Option<Retained<AnyObject>> {
+    let name = NSString::from_str(name);
+    let class = AnyClass::get(c"NSImage")?;
+    // Public AppKit system-symbol lookup; a missing symbol deliberately leaves the text/fallback label intact.
+    unsafe { msg_send![class, imageWithSystemSymbolName: &*name, accessibilityDescription: std::ptr::null::<NSString>()] }
+}
+
+fn apply_button_properties(button: &AnyObject, declaration: &crate::native_view::Declaration) {
+    let tooltip = declaration.tooltip.as_deref().map(NSString::from_str);
+    let accessibility = declaration.accessibility_label.as_deref().map(NSString::from_str);
+    let control_size = match declaration.size { crate::native_view::NativeControlSize::Mini => 0isize, crate::native_view::NativeControlSize::Small => 1, crate::native_view::NativeControlSize::Regular => 2, crate::native_view::NativeControlSize::Large => 3 };
+    unsafe {
+        let _: () = msg_send![button, setEnabled: declaration.enabled];
+        let _: () = msg_send![button, setState: if declaration.selected { 1isize } else { 0isize }];
+        let _: () = msg_send![button, setControlSize: control_size];
+        let _: () = msg_send![button, setToolTip: tooltip.as_deref()];
+        let _: () = msg_send![button, setAccessibilityLabel: accessibility.as_deref()];
+        if declaration.style == crate::native_view::NativeStyle::ProminentGlass { let _: () = msg_send![button, setKeyEquivalent: &*NSString::from_str("\r")]; }
+    }
 }
 
 #[cfg(feature = "native-swiftui")]
@@ -163,12 +193,12 @@ mod native_button_tests {
 
     #[test]
     fn native_button_uses_liquid_glass_when_appkit_supports_it() {
-        assert_eq!(native_button_bezel_style(true), NSBezelStyle::Glass);
+        assert_eq!(native_button_bezel_style(crate::native_view::NativeStyle::Glass, true), NSBezelStyle::Glass);
     }
 
     #[test]
     fn native_button_keeps_standard_bezel_on_older_macos() {
-        assert_eq!(native_button_bezel_style(false), NSBezelStyle::Push);
+        assert_eq!(native_button_bezel_style(crate::native_view::NativeStyle::Glass, false), NSBezelStyle::Push);
     }
 }
 
@@ -321,10 +351,8 @@ impl Hosts {
                 host.visible = visible;
             }
             if !visible || rect[2] <= 0.0 || rect[3] <= 0.0 { continue; }
-            let enabled = rt.native_view_enabled(&declaration.key);
-            let changed = host.label != declaration.label || host.enabled != enabled;
-            #[cfg(feature = "native-swiftui")]
-            let changed = changed || host.symbol != declaration.symbol;
+            let enabled = rt.native_view_enabled(&declaration.key) && declaration.enabled;
+            let changed = host.label != declaration.label || host.enabled != enabled || host.symbol != declaration.symbol || host.tooltip != declaration.tooltip || host.accessibility_label != declaration.accessibility_label || host.style != declaration.style || host.size != declaration.size || host.selected != declaration.selected;
             if changed {
                 #[cfg(feature = "native-swiftui")]
                 if declaration.control == crate::native_view::ControlKind::SwiftUi {
@@ -334,14 +362,21 @@ impl Hosts {
                         unsafe { elaris_swiftui_button_update(Retained::as_ptr(&host.button).cast_mut().cast(), title.as_ptr(), symbol.as_ref().map_or(std::ptr::null(), |value| value.as_ptr()), enabled, Some(native_swiftui_pressed), context); }
                     }
                 } else {
-                    update_appkit_button(&host.button, &declaration.label, enabled);
+                    update_appkit_button(&host.button, declaration);
                 }
                 #[cfg(not(feature = "native-swiftui"))]
-                update_appkit_button(&host.button, &declaration.label, enabled);
+                update_appkit_button(&host.button, declaration);
                 host.label.clone_from(&declaration.label);
                 #[cfg(feature = "native-swiftui")]
                 host.symbol.clone_from(&declaration.symbol);
                 host.enabled = enabled;
+                host.tooltip.clone_from(&declaration.tooltip);
+                host.accessibility_label.clone_from(&declaration.accessibility_label);
+                host.style = declaration.style;
+                host.size = declaration.size;
+                host.selected = declaration.selected;
+                #[cfg(not(feature = "native-swiftui"))]
+                host.symbol.clone_from(&declaration.symbol);
             }
             let frame = frame_for_rect(bounds, flipped, rect);
             if host.frame != Some(frame) {
@@ -441,12 +476,15 @@ impl Hosts {
     }
 }
 
-fn update_appkit_button(button: &AnyObject, label: &str, enabled: bool) {
-    let title = NSString::from_str(label);
+fn update_appkit_button(button: &AnyObject, declaration: &crate::native_view::Declaration) {
+    let title = NSString::from_str(&declaration.label);
     // SAFETY: the retained NSButton is live and AppKit is on its main thread.
     unsafe {
         let _: () = msg_send![button, setTitle: &*title];
-        let _: () = msg_send![button, setEnabled: enabled];
+        let _: () = msg_send![button, setBezelStyle: native_button_bezel_style(declaration.style, AnyClass::get(c"NSGlassEffectView").is_some())];
+        let _: () = msg_send![button, setImage: declaration.symbol.as_deref().and_then(native_symbol_image).as_deref()];
+        if declaration.style == crate::native_view::NativeStyle::Toggle { let _: () = msg_send![button, setButtonType: 2isize]; }
+        apply_button_properties(button, declaration);
     }
 }
 

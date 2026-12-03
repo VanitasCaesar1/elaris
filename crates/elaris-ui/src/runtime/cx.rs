@@ -660,14 +660,10 @@ impl<S: 'static> Cx<S> {
     pub fn native_view(&mut self, key: impl Into<String>, control: impl Into<crate::native_view::NativeControl>) -> El {
         let key = key.into();
         let prepared = control.into();
-        #[cfg(feature = "native-swiftui")]
-        let (kind, label, symbol) = match prepared.control {
-            crate::native_view::Control::AppKit { title } => (crate::native_view::ControlKind::AppKit, title, None),
-            crate::native_view::Control::SwiftUi { label, symbol } => (crate::native_view::ControlKind::SwiftUi, label, symbol),
-        };
-        #[cfg(not(feature = "native-swiftui"))]
-        let (kind, label) = match prepared.control {
-            crate::native_view::Control::AppKit { title } => (crate::native_view::ControlKind::AppKit, title),
+        let (kind, label, symbol, tooltip, accessibility_label, style, size, enabled, selected) = match prepared.control {
+            crate::native_view::Control::AppKit { title, symbol, tooltip, accessibility_label, style, size, enabled, selected } => (crate::native_view::ControlKind::AppKit, title, symbol, tooltip, accessibility_label, style, size, enabled, selected),
+            #[cfg(feature = "native-swiftui")]
+            crate::native_view::Control::SwiftUi { label, symbol } => (crate::native_view::ControlKind::SwiftUi, label, symbol, None, None, crate::native_view::NativeStyle::Standard, crate::native_view::NativeControlSize::Regular, true, false),
         };
         let mut fallback = prepared.fallback;
         let (width, height) = (prepared.width, prepared.height);
@@ -677,8 +673,13 @@ impl<S: 'static> Cx<S> {
             key: key.clone(),
             control: kind,
             label,
-            #[cfg(feature = "native-swiftui")]
             symbol,
+            tooltip,
+            accessibility_label,
+            style,
+            size,
+            enabled,
+            selected,
             width,
             height,
         });
