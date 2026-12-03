@@ -4,6 +4,7 @@ fn recorder() -> PerformanceRecorder {
     PerformanceRecorder {
         enabled: AtomicBool::new(false),
         paused: AtomicBool::new(false),
+        recording_generation: AtomicU64::new(0),
         capture_written: AtomicBool::new(false),
         state: Mutex::default(),
         capture_path: None,
@@ -38,6 +39,9 @@ fn frame(start: u64) -> Frame {
         looped: None,
         loop_why: None,
         loop_check: None,
+        request_to_processing: None,
+        invalidations: InvalidationSummary::default(),
+        animations: AnimationMeasurements::default(),
     }
 }
 
@@ -76,16 +80,23 @@ fn frame_record_uses_monotonic_boundaries_and_keeps_cpu_missing() {
 #[test]
 fn recorder_enable_disable_pause_resume_and_reset_work() {
     let recorder = recorder();
+    let mut generation = recorder.recording_generation();
     assert!(!recorder.is_recording());
     recorder.record_frame("main", FrameId(0), &frame(100), None, None, None);
     assert!(recorder.snapshot().windows.is_empty());
 
     recorder.enable();
+    assert!(recorder.recording_generation() > generation);
+    generation = recorder.recording_generation();
     recorder.record_frame("main", FrameId(1), &frame(200), None, None, None);
     recorder.pause();
+    assert!(recorder.recording_generation() > generation);
+    generation = recorder.recording_generation();
     assert!(!recorder.is_recording());
     recorder.record_frame("main", FrameId(2), &frame(300), None, None, None);
     recorder.resume();
+    assert!(recorder.recording_generation() > generation);
+    generation = recorder.recording_generation();
     assert!(recorder.is_recording());
     recorder.record_frame("main", FrameId(3), &frame(400), None, None, None);
     let snapshot = recorder.snapshot();
@@ -94,9 +105,12 @@ fn recorder_enable_disable_pause_resume_and_reset_work() {
     assert_eq!(snapshot.windows[0].frames[1].frame_id.value(), 3);
 
     recorder.disable();
+    assert!(recorder.recording_generation() > generation);
+    generation = recorder.recording_generation();
     recorder.record_frame("main", FrameId(4), &frame(500), None, None, None);
     assert_eq!(recorder.snapshot().windows[0].frames.len(), 2);
     recorder.clear();
+    assert!(recorder.recording_generation() > generation);
     assert!(recorder.snapshot().windows.is_empty());
 }
 
@@ -173,8 +187,148 @@ fn presentation_feedback_marks_deadlines_only_with_real_timestamps() {
     history.update_presentation(FrameId(11), Some(FrameTimestamp(1_100)));
     let landed = history.frames()[0];
     assert_eq!(landed.presentation.missed_deadline, Some(true));
+    assert_eq!(landed.presentation.classification, Some(PresentationClassification::LateOneOrMoreRefreshes));
+    assert_eq!(landed.presentation.offset_from_target_ns, Some(100));
     history.update_presentation(FrameId(11), None);
     assert_eq!(history.frames()[0].presentation.missed_deadline, None);
+    assert_eq!(history.frames()[0].presentation.classification, None);
+    assert_eq!(history.frames()[0].presentation.offset_from_target_ns, None);
+}
+
+#[test]
+fn presentation_classification_preserves_on_time_and_sub_refresh_feedback() {
+    let mut frame = record(1, 1);
+    frame.presentation.target = Some(FrameTimestamp(1_000));
+    frame.refresh_interval = Some(Duration::from_nanos(100));
+    let mut history = WindowHistory::new();
+    history.push(frame);
+    history.update_presentation(FrameId(1), Some(FrameTimestamp(1_000)));
+    assert_eq!(history.frames()[0].presentation.classification, Some(PresentationClassification::OnTime));
+    assert_eq!(history.frames()[0].presentation.missed_deadline, Some(false));
+    history.update_presentation(FrameId(1), Some(FrameTimestamp(1_099)));
+    assert_eq!(history.frames()[0].presentation.classification, Some(PresentationClassification::LateWithinRefresh));
+    assert_eq!(history.frames()[0].presentation.missed_deadline, Some(false));
+    history.update_presentation(FrameId(1), Some(FrameTimestamp(900)));
+    assert_eq!(history.frames()[0].presentation.offset_from_target_ns, Some(-100));
+    assert_eq!(history.frames()[0].presentation.classification, Some(PresentationClassification::OnTime));
+    history.slots[0].as_mut().unwrap().refresh_interval = Some(Duration::from_nanos(50));
+    history.update_presentation(FrameId(1), Some(FrameTimestamp(1_099)));
+    assert_eq!(history.frames()[0].presentation.classification, Some(PresentationClassification::LateOneOrMoreRefreshes));
+    history.slots[0].as_mut().unwrap().refresh_interval = Some(Duration::from_nanos(200));
+    history.update_presentation(FrameId(1), Some(FrameTimestamp(1_099)));
+    assert_eq!(history.frames()[0].presentation.classification, Some(PresentationClassification::LateWithinRefresh));
+}
+
+#[test]
+fn presentation_interval_uses_feedback_order_and_frame_identity() {
+    let mut history = WindowHistory::new();
+    let mut first = record(10, 1);
+    first.presentation.presented = Some(FrameTimestamp(2_000));
+    let mut second = record(11, 2);
+    second.presentation.presented = Some(FrameTimestamp(1_000));
+    history.push(first);
+    history.push(second);
+    history.update_presentation(FrameId(11), Some(FrameTimestamp(3_000)));
+    let frames = history.frames();
+    assert_eq!(frames[1].presentation.observed_interval, Some(Duration::from_nanos(1_000)));
+}
+
+#[test]
+fn invalidation_summaries_keep_distinct_causes_and_coalesced_counts() {
+    let mut summary = InvalidationSummary::default();
+    summary.record(RedrawReason::PointerInput, false);
+    summary.record(RedrawReason::PointerInput, true);
+    summary.record(RedrawReason::WindowResize, true);
+    summary.record(RedrawReason::ExternalSurfaceUpdate, false);
+    assert_eq!(summary.total_requests, 4);
+    assert_eq!(summary.coalesced_requests, 2);
+    assert_eq!(summary.distinct_causes(), 3);
+    assert_eq!(summary.requests_for(RedrawReason::PointerInput), 2);
+    assert_eq!(summary.layout_requests, 1);
+    assert_eq!(summary.paint_requests, 3);
+    assert_eq!(summary.external_surface_requests, 1);
+}
+
+#[test]
+fn window_snapshot_aggregates_invalidation_rates_and_active_track_frames() {
+    let recorder = recorder();
+    recorder.enable();
+    for id in 1..=3 {
+        let mut sample = frame(id * 1_000_000_000);
+        sample.animations.active_tracks = u32::from(id != 2);
+        sample.invalidations.record(RedrawReason::PointerInput, id == 2);
+        if id == 3 { sample.invalidations.record(RedrawReason::Animation, false); }
+        recorder.record_frame("main", FrameId(id), &sample, None, None, None);
+    }
+    let snapshot = recorder.snapshot();
+    let window = &snapshot.windows[0];
+    assert_eq!(window.invalidation_statistics.total_requests, 4);
+    assert_eq!(window.invalidation_statistics.coalesced_requests, 1);
+    assert_eq!(window.invalidation_statistics.redraw_requests_per_second, Some(2.0));
+    assert_eq!(window.invalidation_statistics.frames_with_active_tracks, 2);
+    assert_eq!(window.invalidation_statistics.frames_without_active_tracks, 1);
+    assert_eq!(window.invalidation_statistics.requests_on_frames_with_active_tracks, 3);
+    assert_eq!(window.invalidation_statistics.requests_on_frames_without_active_tracks, 1);
+    let pointer = window.invalidation_statistics.causes.iter().find(|cause| cause.reason == RedrawReason::PointerInput).unwrap();
+    assert_eq!(pointer.requests, 3);
+    assert_eq!(pointer.frames, 3);
+    assert_eq!(pointer.requests_per_second, Some(1.5));
+    assert_eq!(window.invalidation_statistics.rendered_frames_per_second_during_animation, None);
+    let mut frames = window.frames.clone();
+    for frame in &mut frames { frame.timings.total_cpu = Some(Duration::from_millis(2)); }
+    assert_eq!(statistics_for(Metric::TotalCpuAnimating, &frames).sample_count, 2);
+    assert_eq!(statistics_for(Metric::TotalCpuIdle, &frames).sample_count, 1);
+}
+
+#[test]
+fn animation_fps_excludes_idle_gaps_between_bursts() {
+    let recorder = recorder();
+    recorder.enable();
+    for (id, started, active) in [
+        (0, 0_u64, true),
+        (1, 100_000_000, true),
+        (2, 60_000_000_000, false),
+        (3, 60_100_000_000, true),
+        (4, 60_200_000_000, true),
+    ] {
+        let mut sample = frame(started);
+        sample.animations.active_tracks = u32::from(active);
+        recorder.record_frame("main", FrameId(id), &sample, None, None, None);
+    }
+
+    let snapshot = recorder.snapshot();
+    assert_eq!(snapshot.windows[0].invalidation_statistics.rendered_frames_per_second_during_animation, Some(10.0));
+}
+
+#[test]
+fn recording_pause_does_not_join_animation_or_request_rates() {
+    use RedrawReason::PointerInput;
+
+    let recorder = recorder();
+    recorder.enable();
+    for (id, started) in [(0, 0_u64), (1, 100_000_000)] {
+        let mut sample = frame(started);
+        sample.animations.active_tracks = 1;
+        sample.invalidations.record(PointerInput, false);
+        recorder.record_frame("main", FrameId(id), &sample, None, None, None);
+    }
+
+    recorder.pause();
+    recorder.resume();
+    for (id, started) in [(2, 60_000_000_000), (3, 60_100_000_000)] {
+        let mut sample = frame(started);
+        sample.animations.active_tracks = 1;
+        sample.invalidations.record(PointerInput, false);
+        recorder.record_frame("main", FrameId(id), &sample, None, None, None);
+    }
+
+    let snapshot = recorder.snapshot();
+    let window = &snapshot.windows[0];
+    assert_eq!(window.invalidation_statistics.rendered_frames_per_second_during_animation, Some(10.0));
+    assert_eq!(window.invalidation_statistics.redraw_requests_per_second, Some(20.0));
+    assert_eq!(window.frames[1].timings.frame_interval, Some(Duration::from_millis(100)));
+    assert_eq!(window.frames[2].timings.frame_interval, None);
+    assert_eq!(window.frames[3].timings.frame_interval, Some(Duration::from_millis(100)));
 }
 
 #[test]
@@ -216,18 +370,43 @@ fn capture_serialization_is_versioned_and_privacy_filtered() {
     let snapshot = recorder.snapshot();
     let capture = capture_json(&snapshot);
     let encoded = serde_json::to_string(&capture).unwrap();
-    assert_eq!(capture["schema_version"], 1);
+    assert_eq!(capture["schema_version"], 2);
     assert_eq!(capture["frames"][0]["window_id"], snapshot.windows[0].window_id.value());
     assert_eq!(capture["frames"][0]["frame_id"], 8);
+    assert_eq!(capture["window_invalidation_statistics"]["1"]["total_requests"], 0);
     assert!(capture["frames"][0]["cpu"].is_null());
     assert!(capture["frames"][0]["layout_cpu"].is_null());
     assert!(!encoded.contains("private.example"));
     assert!(!encoded.contains("title-secret"));
     assert!(!encoded.contains("url"));
+    assert!(!encoded.contains("recording_generation"));
     assert!(capture["aggregates"]["cpu_ms"]["mean"].is_null());
     let captured_at = capture["metadata"]["captured_at"].as_str().unwrap();
     assert_eq!(captured_at.len(), 24);
     assert!(captured_at.ends_with('Z'));
+}
+
+#[test]
+fn capture_serializes_only_static_animation_source_identifiers() {
+    let recorder = recorder();
+    recorder.enable();
+    let mut record = frame(100);
+    record.invalidations.record(RedrawReason::Animation, false);
+    let source = &mut record.animations.sources[elaris_ui_motion::MotionSource::Tabs as usize];
+    source.tracks_started = 1;
+    source.active_tracks = 1;
+    source.hidden_active_tracks = 1;
+    recorder.record_frame("private-title", FrameId(3), &record, None, None, None);
+
+    let capture = capture_json(&recorder.snapshot());
+    let source = &capture["frames"][0]["animation_sources"][0];
+    assert_eq!(source["id"], 2);
+    assert_eq!(source["name"], "tabs");
+    assert_eq!(source["tracks_started"], 1);
+    assert_eq!(source["hidden_active_tracks"], 1);
+    assert_eq!(source["animation_redraw_requests_associated"], 1);
+    assert_eq!(capture["frames"][0]["animation_source_association"], "single_active_source");
+    assert!(!serde_json::to_string(&capture).unwrap().contains("private-title"));
 }
 
 #[test]
@@ -244,7 +423,7 @@ fn write_capture_emits_parseable_local_json() {
     recorder.write_capture(&path).unwrap();
     let bytes = std::fs::read(&path).unwrap();
     let capture: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(capture["schema_version"], 1);
+    assert_eq!(capture["schema_version"], 2);
     assert_eq!(capture["frames"].as_array().unwrap().len(), 1);
     std::fs::remove_file(path).unwrap();
 }
@@ -258,6 +437,7 @@ fn configured_capture_is_written_once_on_shutdown() {
     let recorder = PerformanceRecorder {
         enabled: AtomicBool::new(true),
         paused: AtomicBool::new(false),
+        recording_generation: AtomicU64::new(0),
         capture_written: AtomicBool::new(false),
         state: Mutex::default(),
         capture_path: Some(path.clone()),
@@ -284,46 +464,75 @@ fn ring_buffer_bytes_are_fixed_and_match_snapshot_reporting() {
 }
 
 #[test]
-#[ignore = "manual initial recorder overhead sample"]
+#[ignore = "manual recorder overhead sample"]
 fn recorder_overhead_sample() {
     const FRAMES: u64 = 30_000;
     let sample = frame(1_000);
+    let mut detailed_sample = frame(1_000);
+    for (reason, coalesced) in [
+        (RedrawReason::PointerInput, false),
+        (RedrawReason::PointerInput, true),
+        (RedrawReason::Animation, true),
+        (RedrawReason::LayoutInvalidation, false),
+        (RedrawReason::ExternalSurfaceUpdate, false),
+    ] {
+        detailed_sample.invalidations.record(reason, coalesced);
+    }
+    detailed_sample.animations = AnimationMeasurements {
+        active_tracks: 3,
+        tracks_started: 1,
+        tracks_retargeted: 2,
+        update: Some(StageTiming { wall: Duration::from_micros(25), cpu: Some(Duration::from_micros(20)) }),
+        ..AnimationMeasurements::default()
+    };
     let disabled = recorder();
     let before = crate::tooling::test_alloc::allocs();
-    let start = std::time::Instant::now();
+    let start = crate::time::now();
     for id in 0..FRAMES {
         disabled.record_frame("main", FrameId(id), &sample, None, None, None);
     }
     let disabled_elapsed = start.elapsed();
     let disabled_allocs = crate::tooling::test_alloc::allocs() - before;
 
-    let enabled = recorder();
-    enabled.enable();
-    enabled.record_frame("main", FrameId(0), &sample, None, None, None);
+    let basic = recorder();
+    basic.enable();
+    basic.record_frame("main", FrameId(0), &sample, None, None, None);
     let before = crate::tooling::test_alloc::allocs();
-    let start = std::time::Instant::now();
+    let start = crate::time::now();
     for id in 1..=FRAMES {
-        enabled.record_frame("main", FrameId(id), &sample, None, None, None);
+        basic.record_frame("main", FrameId(id), &sample, None, None, None);
     }
-    let enabled_elapsed = start.elapsed();
-    let enabled_allocs = crate::tooling::test_alloc::allocs() - before;
+    let basic_elapsed = start.elapsed();
+    let basic_allocs = crate::tooling::test_alloc::allocs() - before;
+
+    let detailed = recorder();
+    detailed.enable();
+    detailed.record_frame("main", FrameId(0), &detailed_sample, None, None, None);
+    let before = crate::tooling::test_alloc::allocs();
+    let start = crate::time::now();
+    for id in 1..=FRAMES {
+        detailed.record_frame("main", FrameId(id), &detailed_sample, None, None, None);
+    }
+    let detailed_elapsed = start.elapsed();
+    let detailed_allocs = crate::tooling::test_alloc::allocs() - before;
 
     let sampled = recorder();
     sampled.enable();
-    sampled.record_frame("main", FrameId(0), &sample, None, None, None);
+    sampled.record_frame("main", FrameId(0), &detailed_sample, None, None, None);
     let before = crate::tooling::test_alloc::allocs();
-    let start = std::time::Instant::now();
+    let start = crate::time::now();
     for id in 1..=FRAMES {
-        sampled.record_frame("main", FrameId(id), &sample, None, None, None);
+        sampled.record_frame("main", FrameId(id), &detailed_sample, None, None, None);
         if id % 60 == 0 { let _ = sampled.snapshot(); }
     }
     let sampled_elapsed = start.elapsed();
     let sampled_allocs = crate::tooling::test_alloc::allocs() - before;
 
     eprintln!(
-        "recorder overhead ({FRAMES} frames): disabled {:.1} ns/frame, {disabled_allocs} allocs; enabled {:.1} ns/frame, {enabled_allocs} allocs; snapshot/60 {:.1} ns/frame, {sampled_allocs} allocs; slots/window {} B, slots/16 windows {} B",
+        "recorder overhead ({FRAMES} frames): disabled {:.1} ns/frame, {disabled_allocs} allocs; basic {:.1} ns/frame, {basic_allocs} allocs; invalidation+animation {:.1} ns/frame, {detailed_allocs} allocs; snapshot/60 {:.1} ns/frame, {sampled_allocs} allocs; slots/window {} B, slots/16 windows {} B",
         disabled_elapsed.as_nanos() as f64 / FRAMES as f64,
-        enabled_elapsed.as_nanos() as f64 / FRAMES as f64,
+        basic_elapsed.as_nanos() as f64 / FRAMES as f64,
+        detailed_elapsed.as_nanos() as f64 / FRAMES as f64,
         sampled_elapsed.as_nanos() as f64 / FRAMES as f64,
         frame_record_size_bytes(),
         frame_record_size_bytes() * WINDOW_CAPACITY,

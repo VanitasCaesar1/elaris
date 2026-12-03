@@ -12,7 +12,7 @@ impl Host {
             host_events::drop_touch_promoted_mouse(app.rt_mut(), !matches!(event, WindowEvent::CursorLeft { .. }))
         };
         if !drop_event { return false; }
-        if dirty && let Some(l) = self.win.as_mut() { l.request_redraw(); }
+        if dirty && let Some(l) = self.win.as_mut() { l.request_redraw_for(crate::frame::invalidation::RedrawReason::PointerInput); }
         true
     }
 
@@ -22,7 +22,7 @@ impl Host {
         let scale = l.window.scale_factor() as f32;
         host_events::wheel(app.rt_mut(), delta, gesture_phase(phase), scale, self.mods);
         app.with_driver(&mut |rt, driver| rt.run_held_wheels(driver));
-        l.request_redraw();
+        l.request_redraw_for(crate::frame::invalidation::RedrawReason::PointerInput);
         let _ = crate::window::frame_hold::step(&mut self.frame_hold, crate::window::FrameHoldEvent::Reset);
     }
 
@@ -30,7 +30,7 @@ impl Host {
         let Some(l) = self.win.as_mut() else { return };
         let app = &mut *self.app;
         if host_events::magnify(app.rt_mut(), delta, gesture_phase(phase)) {
-            l.request_redraw();
+            l.request_redraw_for(crate::frame::invalidation::RedrawReason::PointerInput);
             let _ = crate::window::frame_hold::step(&mut self.frame_hold, crate::window::FrameHoldEvent::Reset);
         }
     }
@@ -39,7 +39,7 @@ impl Host {
         let Some(l) = self.win.as_mut() else { return };
         let app = &mut *self.app;
         if host_events::rotate(app.rt_mut(), delta, gesture_phase(phase)) {
-            l.request_redraw();
+            l.request_redraw_for(crate::frame::invalidation::RedrawReason::PointerInput);
             let _ = crate::window::frame_hold::step(&mut self.frame_hold, crate::window::FrameHoldEvent::Reset);
         }
     }
@@ -48,7 +48,7 @@ impl Host {
         let Some(l) = self.win.as_mut() else { return };
         let app = &mut *self.app;
         if host_events::smart_magnify(app.rt_mut()) {
-            l.request_redraw();
+            l.request_redraw_for(crate::frame::invalidation::RedrawReason::PointerInput);
             let _ = crate::window::frame_hold::step(&mut self.frame_hold, crate::window::FrameHoldEvent::Reset);
         }
     }
@@ -82,7 +82,7 @@ impl Host {
             begin_host_drag_out(self.gpu.as_ref(), l, app.rt(), &self.native_handle, scale, start);
         }
         if redraw {
-            l.request_redraw();
+            l.request_redraw_for(crate::frame::invalidation::RedrawReason::PointerInput);
             let _ = crate::window::frame_hold::step(&mut self.frame_hold, crate::window::FrameHoldEvent::Reset);
         } else {
             l.apply_cursor_core(app.rt(), l.window.has_focus());
@@ -97,7 +97,7 @@ impl Host {
         }
         let app = &mut *self.app;
         app.rt_mut().pointer_leave();
-        l.request_redraw();
+        l.request_redraw_for(crate::frame::invalidation::RedrawReason::PointerInput);
         let _ = crate::window::frame_hold::step(&mut self.frame_hold, crate::window::FrameHoldEvent::Reset);
     }
 
@@ -136,7 +136,7 @@ impl Host {
         }
         if !(is_edge && self.dispatch_immediate_pointer(event_loop)) {
             self.reset_frame_hold();
-            if let Some(l) = &self.win { l.request_redraw(); }
+            if let Some(l) = &self.win { l.request_redraw_for(crate::frame::invalidation::RedrawReason::PointerInput); }
         }
     }
 
@@ -157,7 +157,7 @@ impl Host {
         if let Some(l) = &mut self.win {
             l.timer_frame.no_longer_quiet();
             l.loop_frame.touched();
-            l.request_redraw();
+            l.request_redraw_for(crate::frame::invalidation::RedrawReason::PointerInput);
         }
     }
 
@@ -210,7 +210,7 @@ impl Host {
         if state == ElementState::Released { self.control_click = false; }
         if !(dispatched && self.dispatch_immediate_pointer(event_loop)) {
             self.reset_frame_hold();
-            if let Some(l) = &self.win { l.request_redraw(); }
+            if let Some(l) = &self.win { l.request_redraw_for(crate::frame::invalidation::RedrawReason::PointerInput); }
         }
     }
 
@@ -237,7 +237,7 @@ impl Host {
         }
         if !(dispatched && self.dispatch_immediate_pointer(event_loop)) {
             self.reset_frame_hold();
-            if let Some(l) = &self.win { l.request_redraw(); }
+            if let Some(l) = &self.win { l.request_redraw_for(crate::frame::invalidation::RedrawReason::PointerInput); }
         }
     }
 
@@ -260,7 +260,7 @@ impl Host {
         }
         if !(dispatched && self.dispatch_immediate_pointer(event_loop)) {
             self.reset_frame_hold();
-            if let Some(l) = &self.win { l.request_redraw(); }
+            if let Some(l) = &self.win { l.request_redraw_for(crate::frame::invalidation::RedrawReason::PointerInput); }
         }
     }
 
@@ -292,19 +292,23 @@ impl Host {
             } else {
                 self.app.pointer_move(ox, oy);
             }
-            if let Some(w) = self.shown_win() { w.request_redraw(); }
+            if let Some(w) = self.shown_win() {
+                w.request_redraw_for(crate::frame::invalidation::RedrawReason::PointerInput);
+            }
             return true;
         }
         if self.app.rt().has_app_drag_hover() {
             self.app.rt_mut().pointer_leave();
-            if let Some(w) = self.shown_win() { w.request_redraw(); }
+            if let Some(w) = self.shown_win() {
+                w.request_redraw_for(crate::frame::invalidation::RedrawReason::PointerInput);
+            }
         }
         false
     }
 
     pub(in crate::window) fn host_wake_if_app_drag_pending(&mut self) {
         if self.app.rt().has_app_drag_pending() && let Some(w) = self.shown_win() {
-            w.request_redraw();
+            w.request_redraw_for(crate::frame::invalidation::RedrawReason::PointerInput);
         }
     }
 }

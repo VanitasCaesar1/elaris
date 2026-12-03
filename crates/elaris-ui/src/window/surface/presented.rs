@@ -118,6 +118,56 @@ impl Presented {
     }
 }
 
+/// Last presented native-surface stamps retained independently from the idle-frame cache.
+#[cfg(any(feature = "frame-profile", test))]
+#[derive(Default)]
+pub(crate) struct ExternalSurfaceHistory {
+    surfaces: Vec<crate::native_surface::SurfaceStamp>,
+    recording_generation: Option<u64>,
+    has_baseline: bool,
+    composed: bool,
+}
+
+#[cfg(any(feature = "frame-profile", test))]
+impl ExternalSurfaceHistory {
+    /// Starts a clean comparison interval when runtime capture starts, resumes, or clears.
+    pub(crate) fn set_recording_generation(&mut self, generation: u64) {
+        if self.recording_generation == Some(generation) { return; }
+        self.recording_generation = Some(generation);
+        self.surfaces.clear();
+        self.has_baseline = false;
+        self.composed = false;
+    }
+
+    /// Number of native surfaces whose picture advanced since the previous presented frame.
+    pub(crate) fn changed(&self, current: &[crate::native_surface::SurfaceDraw]) -> u32 {
+        if !self.has_baseline || self.composed { return 0; }
+        changed_external_surface_count(&self.surfaces, current)
+    }
+
+    /// Updates the baseline after a presented frame, retaining vector capacity between frames.
+    pub(crate) fn record(&mut self, current: &[crate::native_surface::SurfaceDraw], composed: bool) {
+        self.surfaces.clear();
+        if !composed {
+            self.surfaces.extend(current.iter().map(crate::native_surface::SurfaceDraw::stamp));
+        }
+        self.has_baseline = !composed;
+        self.composed = composed;
+    }
+}
+
+#[cfg(any(feature = "frame-profile", test))]
+fn changed_external_surface_count(
+    previous: &[crate::native_surface::SurfaceStamp],
+    current: &[crate::native_surface::SurfaceDraw],
+) -> u32 {
+    previous.iter().enumerate().fold(0_u32, |count, (index, before)| {
+        if previous[..index].iter().any(|earlier| earlier.same_surface(*before)) { return count; }
+        let advanced = current.iter().any(|draw| before.content_changed(draw.stamp()));
+        count.saturating_add(u32::from(advanced))
+    })
+}
+
 #[cfg(test)]
 #[path = "presented_tests.rs"]
 mod tests;

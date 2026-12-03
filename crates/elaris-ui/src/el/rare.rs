@@ -80,6 +80,8 @@ pub(crate) struct ElCold {
     pub(crate) loop_times: Option<u32>,
     pub(crate) trace_name: Option<&'static str>,
     pub(crate) trace_namespace: Option<(&'static str, &'static str)>,
+    #[cfg(feature = "frame-profile")]
+    pub(crate) animation_source: Option<elaris_ui_motion::MotionSource>,
     pub(crate) ride_bottom: Option<f32>,
     /// A role outside `RoleTag`'s table, read when the tag is `RoleTag::CUSTOM`.
     pub(crate) role: &'static str,
@@ -186,6 +188,8 @@ impl Empty for ElCold {
         loop_times: None,
         trace_name: None,
         trace_namespace: None,
+        #[cfg(feature = "frame-profile")]
+        animation_source: None,
         ride_bottom: None,
         role: "group",
         label: None,

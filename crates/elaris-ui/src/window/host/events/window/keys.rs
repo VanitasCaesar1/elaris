@@ -43,7 +43,7 @@ impl Host {
         let Some(l) = self.win.as_mut() else { return };
         let app = &mut *self.app;
         if app.modifiers(&mut self.mods, m.state()) {
-            l.request_redraw();
+            l.request_redraw_for(crate::frame::invalidation::RedrawReason::KeyboardInput);
             let _ = crate::window::frame_hold::step(&mut self.frame_hold, crate::window::FrameHoldEvent::Reset);
         }
     }
@@ -80,7 +80,7 @@ impl Host {
             l.apply_cursor_core(rt, true);
         }
         if rt.stale() || self.frame_hold.is_holding() {
-            l.request_redraw();
+            l.request_redraw_for(crate::frame::invalidation::RedrawReason::KeyboardInput);
             let _ = crate::window::frame_hold::step(&mut self.frame_hold, crate::window::FrameHoldEvent::Reset);
         }
     }
@@ -104,7 +104,10 @@ impl Host {
             host_events::ime(app.rt_mut(), &l.window, &mut self.ime, winit::event::Ime::Commit(text));
             if !self.dispatch_immediate_keyboard(event_loop) {
                 self.reset_frame_hold();
-                if let Some(l) = &self.win { l.request_redraw(); }
+                if let Some(l) = &self.win { l.request_redraw_for(crate::frame::invalidation::RedrawReason::KeyboardInput); }
+            } else {
+                #[cfg(feature = "frame-profile")]
+                if let Some(l) = &self.win { l.record_redraw_reason(crate::frame::invalidation::RedrawReason::KeyboardInput); }
             }
             return;
         }
@@ -137,11 +140,14 @@ impl Host {
                 logical.as_ref().filter(|ev| ev.is_window_menu_chord() && chrome::has_window_menu(&l.window))
                     .map(|_| crate::runtime::Unhandled::WindowMenu)
             });
-        if app.keyboard(&event, self.mods, unhandled, suppress)
-            && !self.dispatch_immediate_keyboard(event_loop)
-        {
-            self.reset_frame_hold();
-            if let Some(l) = &self.win { l.request_redraw(); }
+        if app.keyboard(&event, self.mods, unhandled, suppress) {
+            if self.dispatch_immediate_keyboard(event_loop) {
+                #[cfg(feature = "frame-profile")]
+                if let Some(l) = &self.win { l.record_redraw_reason(crate::frame::invalidation::RedrawReason::KeyboardInput); }
+            } else {
+                self.reset_frame_hold();
+                if let Some(l) = &self.win { l.request_redraw_for(crate::frame::invalidation::RedrawReason::KeyboardInput); }
+            }
         }
     }
 
@@ -150,9 +156,12 @@ impl Host {
         let app = &mut *self.app;
         let is_commit = matches!(ime, winit::event::Ime::Commit(_));
         host_events::ime(app.rt_mut(), &l.window, &mut self.ime, ime);
-        if !(is_commit && self.dispatch_immediate_keyboard(event_loop)) {
+        if is_commit && self.dispatch_immediate_keyboard(event_loop) {
+            #[cfg(feature = "frame-profile")]
+            if let Some(l) = &self.win { l.record_redraw_reason(crate::frame::invalidation::RedrawReason::KeyboardInput); }
+        } else {
             self.reset_frame_hold();
-            if let Some(l) = &self.win { l.request_redraw(); }
+            if let Some(l) = &self.win { l.request_redraw_for(crate::frame::invalidation::RedrawReason::KeyboardInput); }
         }
     }
 
@@ -176,7 +185,7 @@ impl Host {
         if crate::window::should_redraw_after_polled_keys(redraw, event_loop, |el| self.dispatch_immediate_keyboard(el)) {
             self.reset_frame_hold();
             if let Some(l) = &self.win {
-                l.request_redraw();
+                l.request_redraw_for(crate::frame::invalidation::RedrawReason::KeyboardInput);
             }
         }
     }
@@ -197,7 +206,7 @@ impl Host {
         if crate::window::should_redraw_after_polled_keys(redraw, event_loop, |el| self.dispatch_immediate_keyboard(el)) {
             self.reset_frame_hold();
             if let Some(l) = &self.win {
-                l.request_redraw();
+                l.request_redraw_for(crate::frame::invalidation::RedrawReason::KeyboardInput);
             }
         }
     }

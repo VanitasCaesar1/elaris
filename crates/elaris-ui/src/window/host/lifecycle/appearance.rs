@@ -136,7 +136,7 @@ impl Host {
             rt.set_window_backdrop_supported_mask(supported);
             rt.set_backdrop_opaque_fallback(outcome.opaque_fallback);
             if rt.stale() {
-                w.request_redraw();
+                w.request_redraw_for(crate::frame::invalidation::RedrawReason::ThemeChange);
             }
         }
         #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
@@ -163,7 +163,7 @@ impl Host {
                 rt.clear_wayland_backdrop();
                 rt.set_backdrop_opaque_fallback(fallback);
                 if rt.stale() {
-                    w.request_redraw();
+                    w.request_redraw_for(crate::frame::invalidation::RedrawReason::ThemeChange);
                 }
                 return;
             }
@@ -199,7 +199,7 @@ impl Host {
                 rt.clear_wayland_backdrop();
                 rt.set_backdrop_opaque_fallback(fallback);
                 if rt.stale() {
-                    w.request_redraw();
+                    w.request_redraw_for(crate::frame::invalidation::RedrawReason::ThemeChange);
                 }
                 return;
             };
@@ -232,7 +232,7 @@ impl Host {
             rt.set_wayland_blur_materials(outcome.material_blur_enabled);
             rt.set_backdrop_opaque_fallback(outcome.opaque_fallback);
             if rt.stale() || outcome.needs_commit {
-                w.request_redraw();
+                w.request_redraw_for(crate::frame::invalidation::RedrawReason::ThemeChange);
             }
         }
         #[cfg(not(any(

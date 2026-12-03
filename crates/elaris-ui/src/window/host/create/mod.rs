@@ -458,9 +458,15 @@ impl Host {
             loop_frame: LoopFrame::default(),
             damage: Default::default(),
             presented: None,
+            #[cfg(feature = "frame-profile")]
+            external_surface_history: Default::default(),
             #[cfg(target_os = "windows")]
             covered_draw: CoveredDraw::Current,
             redraw: std::cell::Cell::new(Redraw::Idle),
+            #[cfg(feature = "frame-profile")]
+            performance: self.shared.performance.clone(),
+            #[cfg(feature = "frame-profile")]
+            invalidations: std::cell::Cell::new(Default::default()),
         });
         if launcher { self.win.as_mut().unwrap().first_frame.prepare(crate::time::now()); }
         self.app.rt_mut().set_renderer_kind(crate::RendererKind::Gpu);

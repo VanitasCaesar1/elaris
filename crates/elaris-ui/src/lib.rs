@@ -42,10 +42,11 @@ pub mod performance {
     //! Opt-in, bounded frame diagnostics. Recording is disabled unless enabled with
     //! [`AppHandle::performance`](crate::AppHandle::performance) or `RUNE_PERF_CAPTURE`.
     pub use crate::frame::diagnostics::{
-        CpuFrameTimings, FrameId, FrameRecord, FrameTimestamp, Metric, MetricStatistics,
-        PerformanceRecorder, PerformanceSnapshot, PipelineTimings, PresentationInfo,
-        RenderingCounters, StageTiming, WindowId, WindowSnapshot, FRAME_CAPACITY,
-        WINDOW_CAPACITY, frame_record_size_bytes,
+        AnimationMeasurements, CpuFrameTimings, FrameId, FrameRecord, FrameTimestamp,
+        InvalidationStatistics, InvalidationSummary, Metric, MetricStatistics,
+        PerformanceRecorder, PerformanceSnapshot, PipelineTimings, PresentationClassification,
+        PresentationInfo, RedrawCauseStatistics, RedrawReason, RenderingCounters, StageTiming,
+        WindowId, WindowSnapshot, FRAME_CAPACITY, WINDOW_CAPACITY, frame_record_size_bytes,
     };
 }
 #[cfg(feature = "hot")]
@@ -514,6 +515,7 @@ pub use elaris_ui_motion::LayoutAnim;
 pub use elaris_ui_motion::LoopKind;
 pub use elaris_ui_motion::LoopSpec;
 pub use elaris_ui_motion::ManualClock;
+pub use elaris_ui_motion::MotionSource;
 pub use elaris_ui_motion::NodeId;
 pub use elaris_ui_motion::Phase as PresencePhase;
 pub use elaris_ui_motion::PlaybackClock;

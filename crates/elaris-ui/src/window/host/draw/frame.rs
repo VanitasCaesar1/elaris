@@ -150,7 +150,25 @@ impl FrameHost for WindowFrame<'_> {
         }
         if self.host.gpu.is_none() { return Gate::Skip; }
         #[cfg(feature = "frame-profile")]
-        self.state.profile.mark_entry(self.host.shared.performance.is_recording());
+        {
+            let processing_started = crate::time::now();
+            let rt = self.host.app.rt();
+            let fallback_reason = if self.resizing {
+                crate::frame::invalidation::RedrawReason::WindowResize
+            } else if rt.animating || self.host.app.compositor_animating() {
+                crate::frame::invalidation::RedrawReason::Animation
+            } else if rt.needs_commit() || rt.stale() {
+                crate::frame::invalidation::RedrawReason::ReactiveState
+            } else {
+                crate::frame::invalidation::RedrawReason::PlatformRequest
+            };
+            let invalidations = l.begin_frame_invalidations(fallback_reason);
+            self.state.profile.begin_diagnostics(invalidations, processing_started);
+            let recording = self.host.shared.performance.is_recording();
+            l.external_surface_history.set_recording_generation(self.host.shared.performance.recording_generation());
+            self.host.app.rt_mut().set_performance_recording(recording);
+            self.state.profile.mark_entry(recording);
+        }
         #[cfg(not(feature = "frame-profile"))]
         self.state.profile.mark_entry(false);
         let (Some(l), Some((_, renderer))) = (self.host.win.as_mut(), self.host.gpu.as_ref()) else { return Gate::Skip };
@@ -277,6 +295,8 @@ impl FrameHost for WindowFrame<'_> {
     }
 
     fn on_unchanged(&mut self, _info: &StepInfo) {
+        #[cfg(feature = "frame-profile")]
+        if let Some(window) = self.host.win.as_ref() { window.finish_frame_invalidations(); }
         let menu_scheme = self.host.effective_menu_scheme();
         let Some(l) = self.host.win.as_mut() else { return };
         sync_platform_core(l, self.host.app.rt_mut(), &mut self.host.secure_input, &mut self.host.ime, self.host.ime_waits, &self.host.clipboard, menu_scheme);
@@ -522,6 +542,8 @@ impl FrameHost for WindowFrame<'_> {
     }
 
     fn on_missed(&mut self, missed: Missed, stepped: bool) {
+        #[cfg(feature = "frame-profile")]
+        if let Some(window) = self.host.win.as_ref() { window.restore_frame_invalidations(); }
         self.state.redraw_stage.end();
         if missed == Missed::Unconfigured {
             self.host.missed_frame(Missed::Unconfigured, stepped);
@@ -645,6 +667,10 @@ impl FrameHost for WindowFrame<'_> {
             return;
         }
         let Some(l) = self.host.win.as_mut() else { return };
+        #[cfg(feature = "frame-profile")]
+        if l.performance.is_recording() {
+            l.external_surface_history.record(&self.host.app.rt().surfaces, self.host.app.compositor_draws_own());
+        }
         // A poll asking for the next frame (`wake_after(Duration::ZERO)`) keeps a running display
         // link going; without one its timer waits a frame in `wake_deadline`.
         let next_tick = l.next_tick(now).filter(|_| !self.state.hidden);
@@ -683,7 +709,11 @@ impl FrameHost for WindowFrame<'_> {
             #[cfg(target_os = "macos")]
             if !l.native.pacing.as_mut().is_some_and(|p| p.start()) { l.backoff_step(BackoffEvent::At(now + TIMER_FRAME)); }
             #[cfg(not(target_os = "macos"))]
-            l.request_redraw();
+            l.request_redraw_for(if info.animating {
+                crate::frame::invalidation::RedrawReason::Animation
+            } else {
+                crate::frame::invalidation::RedrawReason::PlatformRequest
+            });
             self.host.meter.set_pacing(l.pacing_state(true));
         } else if self.state.hidden {
             l.stop_pacing();

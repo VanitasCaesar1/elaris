@@ -11,15 +11,32 @@ impl AnimationStore {
     /// [`set`](Self::set), and whether it changed anything: setting a track already at rest on
     /// `value` leaves it, and what it last presented, as they are.
     pub(crate) fn set_changed<T: Animatable>(&mut self, node: NodeId, prop: Prop<T>, value: T) -> (TrackId, bool) {
+        self.set_changed_with_source(node, prop, value, MotionSource::Unclassified)
+    }
+
+    pub(crate) fn set_changed_with_source<T: Animatable>(
+        &mut self,
+        node: NodeId,
+        prop: Prop<T>,
+        value: T,
+        source: MotionSource,
+    ) -> (TrackId, bool) {
         let v = lanes(&value);
         let v = &v[..T::LANES];
         if let Some(&t) = self.index.get(&(node.0, prop.id.0)) {
-            self.check_lanes(t as usize, T::LANES);
-            if self.at_rest_on(t as usize, v) {
-                return (self.id_of(t as usize), false);
+            let t = t as usize;
+            self.check_lanes(t, T::LANES);
+            #[cfg(feature = "frame-profile")]
+            {
+                self.t_meta[t].source = source;
+            }
+            #[cfg(not(feature = "frame-profile"))]
+            let _ = source;
+            if self.at_rest_on(t, v) {
+                return (self.id_of(t), false);
             }
         }
-        let t = self.ensure(node, prop.id, prop.class, v);
+        let t = self.ensure_with_source(node, prop.id, prop.class, v, source);
         self.set_raw(t, v);
         (self.id_of(t as usize), true)
     }
@@ -55,13 +72,31 @@ impl AnimationStore {
         target: T,
         anim: Anim,
     ) -> (TrackId, bool) {
+        self.animate_changed_with_source(node, prop, target, anim, MotionSource::Unclassified)
+    }
+
+    pub(crate) fn animate_changed_with_source<T: Animatable>(
+        &mut self,
+        node: NodeId,
+        prop: Prop<T>,
+        target: T,
+        anim: Anim,
+        source: MotionSource,
+    ) -> (TrackId, bool) {
         match self.index.get(&(node.0, prop.id.0)).copied() {
-            None => self.set_changed(node, prop, target),
+            None => self.set_changed_with_source(node, prop, target, source),
             Some(t) => {
-                self.check_lanes(t as usize, T::LANES);
+                let t = t as usize;
+                self.check_lanes(t, T::LANES);
+                #[cfg(feature = "frame-profile")]
+                {
+                    self.t_meta[t].source = source;
+                }
+                #[cfg(not(feature = "frame-profile"))]
+                let _ = source;
                 let v = lanes(&target);
-                let changed = self.animate_raw(t as usize, &v[..T::LANES], anim, None);
-                (self.id_of(t as usize), changed)
+                let changed = self.animate_raw(t, &v[..T::LANES], anim, None);
+                (self.id_of(t), changed)
             }
         }
     }
@@ -75,10 +110,22 @@ impl AnimationStore {
         velocity: T,
         anim: impl Into<Anim>,
     ) -> TrackId {
+        self.animate_with_velocity_source(node, prop, target, velocity, anim.into(), MotionSource::Unclassified)
+    }
+
+    pub(crate) fn animate_with_velocity_source<T: Animatable>(
+        &mut self,
+        node: NodeId,
+        prop: Prop<T>,
+        target: T,
+        velocity: T,
+        anim: Anim,
+        source: MotionSource,
+    ) -> TrackId {
         let v = lanes(&target);
         let vel = lanes(&velocity);
-        let t = self.ensure(node, prop.id, prop.class, &v[..T::LANES]) as usize;
-        self.animate_raw(t, &v[..T::LANES], anim.into(), Some(&vel[..T::LANES]));
+        let t = self.ensure_with_source(node, prop.id, prop.class, &v[..T::LANES], source) as usize;
+        self.animate_raw(t, &v[..T::LANES], anim, Some(&vel[..T::LANES]));
         self.id_of(t)
     }
 
