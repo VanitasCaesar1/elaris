@@ -296,7 +296,7 @@ impl FrameHost for WindowFrame<'_> {
 
     fn on_unchanged(&mut self, _info: &StepInfo) {
         #[cfg(feature = "frame-profile")]
-        if let Some(window) = self.host.win.as_ref() { window.restore_frame_invalidations(); }
+        if let Some(window) = self.host.win.as_ref() { window.finish_frame_invalidations(); }
         let menu_scheme = self.host.effective_menu_scheme();
         let Some(l) = self.host.win.as_mut() else { return };
         sync_platform_core(l, self.host.app.rt_mut(), &mut self.host.secure_input, &mut self.host.ime, self.host.ime_waits, &self.host.clipboard, menu_scheme);
