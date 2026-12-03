@@ -80,15 +80,9 @@ pub(crate) fn motion_wake_wall_core(rt: &RuntimeCore) -> Option<Instant> {
     rt.motion_wake_deadline().and_then(wall)
 }
 
-/// Like [`timer_deadline_core`], omitting `motion_wake_deadline` so ambient visual loops pause
-/// while a Wayland layer surface awaits its `wl_surface.frame` callback, while app timers
-/// (`Tx::wake_after`) still fire on schedule.
-#[cfg(not(target_arch = "wasm32"))]
-#[cfg_attr(target_os = "macos", allow(dead_code))]
-pub(crate) fn poll_timer_deadline_core(rt: &RuntimeCore) -> Option<Instant> {
-    poll_timer_deadline_core_with_floor(rt, TIMER_FRAME)
-}
-
+/// Like [`timer_deadline_core_with_floor`], omitting `motion_wake_deadline` so ambient visual
+/// loops pause while a Wayland layer surface awaits its `wl_surface.frame` callback, while app
+/// timers (`Tx::wake_after`) still fire on schedule.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn poll_timer_deadline_core_with_floor(
     rt: &RuntimeCore,

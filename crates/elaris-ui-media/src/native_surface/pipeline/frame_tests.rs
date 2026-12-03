@@ -352,6 +352,7 @@ fn recorder_requested_pass_timing_works_without_observed_surfaces() {
     renderer.prepare(&gpu.device, &gpu.queue, &[], (8, 8));
     let target = Offscreen::new(&gpu.device, 8, 8);
     let mut encoder = gpu.device.create_command_encoder(&Default::default());
+    renderer.write_gpu_command_buffer_start(&mut encoder);
     {
         let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -367,12 +368,17 @@ fn recorder_requested_pass_timing_works_without_observed_surfaces() {
             ..Default::default()
         });
     }
+    let capabilities = renderer.gpu_timing_capabilities();
     let (sender, receiver) = std::sync::mpsc::channel();
-    renderer.submit_profiled(&gpu.queue, encoder, move |duration| {
-        let _ = sender.send(duration);
+    renderer.submit_profiled(&gpu.queue, encoder, move |timing| {
+        let _send_result = sender.send(timing);
     });
     assert!(
-        gpu.wait(&receiver, std::time::Duration::from_secs(10)).flatten().is_some(),
+        gpu.wait(&receiver, std::time::Duration::from_secs(10)).is_some_and(|timing| {
+            timing.render_pass.is_some()
+                && timing.command_buffer.is_some() == capabilities.command_buffer
+                && timing.command_buffer.zip(timing.render_pass).is_none_or(|(total, pass)| total >= pass)
+        }),
         "requested render-pass timestamp must complete asynchronously without a video observer"
     );
 }

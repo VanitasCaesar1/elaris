@@ -127,8 +127,9 @@ fn metric_ms(frame: &FrameRecord, metric: GraphMetric) -> Option<f64> {
     let duration = match metric {
         GraphMetric::Cpu => frame.timings.total_cpu,
         GraphMetric::Wall => frame.timings.total_wall,
-        // Use the asynchronous GPU measurement; never infer execution from CPU submission.
-        GraphMetric::Gpu => frame.gpu_render_pass,
+        // Keep GPU execution separate from CPU submission and render-pass duration.
+        GraphMetric::GpuExecution => frame.gpu_execution,
+        GraphMetric::GpuRenderPass => frame.gpu_render_pass,
     }?;
     Some(duration.as_secs_f64() * 1000.0)
 }

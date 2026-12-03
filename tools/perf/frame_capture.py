@@ -12,12 +12,12 @@ from pathlib import Path
 from statistics import median, variance
 from typing import Any
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 # Explicit allow-list: live frame logs can include source paths and wake call sites.
 FRAME_FIELDS = {
     "window_id", "frame_id", "t", "inputs", "input", "wakes", "wake", "prebuild", "acquire", "build",
     "view", "commit", "layout", "text", "paint", "apply", "upload", "encode",
-    "submit", "present", "gpu_render_pass", "total", "cpu", "build_cpu", "acquire_cpu", "encode_cpu",
+    "submit", "present", "gpu_render_pass", "gpu_execution", "total", "cpu", "build_cpu", "acquire_cpu", "encode_cpu",
     "submit_cpu", "present_cpu", "nodes", "shaped", "instances", "animating", "why",
     "next", "poll_due", "loop_due", "damage", "whole", "change", "looped", "loop_why",
     "missed", "loop_check", "render_prepare", "frame_interval", "refresh_interval", "target",
@@ -35,7 +35,7 @@ DURATION_FIELDS = (
     "total", "cpu", "frame_interval", "refresh_interval", "request_to_processing",
     "observed_present_interval", "prebuild", "acquire", "build",
     "view", "commit", "layout", "text", "paint", "apply", "render_prepare", "encode",
-    "submit", "present", "gpu_render_pass", "view_cpu", "commit_cpu", "layout_cpu", "text_cpu", "paint_cpu", "apply_cpu",
+    "submit", "present", "gpu_render_pass", "gpu_execution", "view_cpu", "commit_cpu", "layout_cpu", "text_cpu", "paint_cpu", "apply_cpu",
     "animation_update", "animation_update_cpu",
 )
 REDRAW_REASONS = {
@@ -271,7 +271,7 @@ def load_frames(path: Path) -> list[dict[str, Any]]:
         capture = None
     if isinstance(capture, dict) and isinstance(capture.get("frames"), list):
         version = capture.get("schema_version")
-        if version not in (1, 2, 3):
+        if version not in (1, 2, 3, 4):
             raise ValueError(f"unsupported capture schema version: {version!r}")
         rows = capture["frames"]
     else:
@@ -340,7 +340,7 @@ def load_gpu_resources(path: Path) -> dict[str, Any] | None:
         capture = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
-    if not isinstance(capture, dict) or capture.get("schema_version") not in (1, 2, 3):
+    if not isinstance(capture, dict) or capture.get("schema_version") not in (1, 2, 3, 4):
         return None
     raw = capture.get("gpu_resources")
     if not isinstance(raw, dict):
@@ -363,6 +363,8 @@ def load_gpu_resources(path: Path) -> dict[str, Any] | None:
         "scope": "shared_wgpu_device" if raw.get("scope") == "shared_wgpu_device" else None,
         "gpu_diagnostics_enabled": raw.get("gpu_diagnostics_enabled") if isinstance(raw.get("gpu_diagnostics_enabled"), bool) else None,
         "gpu_timing_supported": raw.get("gpu_timing_supported") if isinstance(raw.get("gpu_timing_supported"), bool) else None,
+        "gpu_execution_timing_supported": raw.get("gpu_execution_timing_supported")
+        if isinstance(raw.get("gpu_execution_timing_supported"), bool) else None,
         "supported": supported if isinstance(supported, bool) else None,
         "estimated_bytes_supported": raw.get("estimated_bytes_supported") if isinstance(raw.get("estimated_bytes_supported"), bool) else None,
         "memory_allocation_count_supported": raw.get("memory_allocation_count_supported") if isinstance(raw.get("memory_allocation_count_supported"), bool) else None,

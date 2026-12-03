@@ -22,7 +22,7 @@ class FrameCaptureTests(unittest.TestCase):
             )
             capture = build_capture(source, "Metal", root, scenario="static_idle", build_configuration="release")
 
-        self.assertEqual(capture["schema_version"], 3)
+        self.assertEqual(capture["schema_version"], 4)
         self.assertEqual(len(capture["frames"]), 1)
         self.assertNotIn("url", capture["frames"][0])
         self.assertNotIn("asked", capture["frames"][0])
@@ -72,7 +72,7 @@ class FrameCaptureTests(unittest.TestCase):
             }), encoding="utf-8")
             capture = build_capture(source, None, root)
 
-        self.assertEqual(capture["schema_version"], 3)
+        self.assertEqual(capture["schema_version"], 4)
         self.assertIsNone(capture["frames"][0]["cpu"])
         self.assertIsNone(capture["frames"][0]["layout_cpu"])
         self.assertNotIn("url", capture["frames"][0])
@@ -147,6 +147,26 @@ class FrameCaptureTests(unittest.TestCase):
         self.assertEqual(capture["aggregates"]["gpu_render_pass_ms"]["sample_count"], 1)
         self.assertEqual(capture["aggregates"]["gpu_render_pass_ms"]["mean"], 0.25)
         self.assertNotIn("url", json.dumps(capture))
+
+    def test_schema_four_adds_command_buffer_gpu_timing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "gpu-execution.json"
+            source.write_text(json.dumps({
+                "schema_version": 4,
+                "gpu_resources": {
+                    "gpu_timing_supported": True,
+                    "gpu_execution_timing_supported": True,
+                },
+                "frames": [{"window_id": 1, "frame_id": 2, "gpu_execution": 800_000, "credential": "private"}],
+            }), encoding="utf-8")
+            capture = build_capture(source, "Metal", root)
+
+        self.assertEqual(capture["schema_version"], 4)
+        self.assertEqual(capture["frames"][0]["gpu_execution"], 800_000)
+        self.assertEqual(capture["aggregates"]["gpu_execution_ms"]["mean"], 0.8)
+        self.assertIs(capture["gpu_resources"]["gpu_execution_timing_supported"], True)
+        self.assertNotIn("credential", json.dumps(capture))
 
     def test_resource_counters_keep_the_allow_list_and_explicit_unavailable_state(self):
         with tempfile.TemporaryDirectory() as tmp:

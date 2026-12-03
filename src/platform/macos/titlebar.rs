@@ -163,23 +163,6 @@ fn metadata_for_refresh_hz(id: u32, hz: isize) -> Option<elaris::ladybird::Displ
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::metadata_for_refresh_hz;
-
-    #[test]
-    fn unknown_refresh_remains_unavailable() {
-        assert!(metadata_for_refresh_hz(1, 0).is_none());
-    }
-
-    #[test]
-    fn display_metadata_preserves_the_reported_rate() {
-        let display = metadata_for_refresh_hz(2, 144).expect("known display rate");
-        assert_eq!(display.id, Some(2));
-        assert_eq!(display.refresh_rate, 144.0);
-    }
-}
-
 fn hover_button_class(base: &'static AnyClass) -> Option<&'static AnyClass> {
     const PREFIX: &str = "ElarisHoverTrafficLight_";
     if base.name().starts_with(PREFIX) {
@@ -239,5 +222,22 @@ fn animate_opacity(button: &AnyObject, alpha: f64) {
         NSAnimationContext::currentContext().setDuration(FADE_DURATION);
         NSAnimatablePropertyContainer::animator(view).setAlphaValue(alpha);
         NSAnimationContext::endGrouping();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::metadata_for_refresh_hz;
+
+    #[test]
+    fn unknown_refresh_remains_unavailable() {
+        assert!(metadata_for_refresh_hz(1, 0).is_none());
+    }
+
+    #[test]
+    fn display_metadata_preserves_the_reported_rate() {
+        let display = metadata_for_refresh_hz(2, 144).expect("known display rate");
+        assert_eq!(display.id, Some(2));
+        assert_eq!(display.refresh_rate, 144.0);
     }
 }

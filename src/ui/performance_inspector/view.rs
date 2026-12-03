@@ -256,6 +256,11 @@ fn overview(state: &State, theme: &Theme) -> El {
             metric_row("CPU frame", stat_label(state, Metric::TotalCpu), theme),
             metric_row("Wall frame", stat_label(state, Metric::TotalWall), theme),
             metric_row(
+                "GPU execution",
+                stat_label(state, Metric::GpuExecution),
+                theme,
+            ),
+            metric_row(
                 "GPU render span",
                 stat_label(state, Metric::GpuRenderPass),
                 theme,
@@ -722,7 +727,8 @@ fn frames(state: &State, theme: &Theme, kit: &Kit) -> El {
     let controls = row().w_full().center_y().gap(space::S1).children([
         graph_metric_button(state, kit, GraphMetric::Cpu, "CPU"),
         graph_metric_button(state, kit, GraphMetric::Wall, "Wall"),
-        graph_metric_button(state, kit, GraphMetric::Gpu, "GPU"),
+        graph_metric_button(state, kit, GraphMetric::GpuExecution, "GPU execution"),
+        graph_metric_button(state, kit, GraphMetric::GpuRenderPass, "GPU pass"),
     ]);
     let graph = model::frame_graph(state, state.graph_metric);
     let chart = graph_view(state, &graph.points, graph.scale_ms, theme);
@@ -763,7 +769,24 @@ fn graph_view(state: &State, points: &[GraphPoint], scale_ms: Option<f64>, theme
             "No frame measurements captured"
         } else {
             match state.graph_metric {
-                GraphMetric::Gpu => match state.selected_browser().map(|browser| {
+                GraphMetric::GpuExecution => match state.selected_browser().map(|browser| {
+                    (
+                        browser.snapshot.gpu_diagnostics_enabled,
+                        browser.snapshot.gpu_execution_timing_supported,
+                    )
+                }) {
+                    Some((false, _)) => "GPU diagnostics are disabled for this capture",
+                    Some((true, Some(false))) => {
+                        "GPU command-buffer timestamps are unsupported by this backend"
+                    }
+                    Some((true, Some(true))) => {
+                        "No GPU command-buffer samples completed in this capture"
+                    }
+                    _ => {
+                        "GPU command-buffer timing capability is unknown until a frame is recorded"
+                    }
+                },
+                GraphMetric::GpuRenderPass => match state.selected_browser().map(|browser| {
                     (
                         browser.snapshot.gpu_diagnostics_enabled,
                         browser.snapshot.gpu_timing_supported,
@@ -771,12 +794,12 @@ fn graph_view(state: &State, points: &[GraphPoint], scale_ms: Option<f64>, theme
                 }) {
                     Some((false, _)) => "GPU diagnostics are disabled for this capture",
                     Some((true, Some(false))) => {
-                        "GPU timestamp queries are unsupported by this backend"
+                        "GPU render-pass timestamps are unsupported by this backend"
                     }
                     Some((true, Some(true))) => {
-                        "No GPU render-span samples completed in this capture"
+                        "No GPU render-pass samples completed in this capture"
                     }
-                    _ => "GPU timing capability is unknown until a frame is recorded",
+                    _ => "GPU render-pass timing capability is unknown until a frame is recorded",
                 },
                 GraphMetric::Cpu | GraphMetric::Wall => {
                     "Selected frame timing is unavailable in this capture"
@@ -1038,7 +1061,12 @@ fn frame_detail(state: &State, theme: &Theme) -> El {
             theme,
         ),
         metric_row(
-            "GPU render span",
+            "GPU execution",
+            model::duration_ms(frame.gpu_execution).map(|ms| model::format_ms(Some(ms))),
+            theme,
+        ),
+        metric_row(
+            "GPU render pass",
             model::duration_ms(frame.gpu_render_pass).map(|ms| model::format_ms(Some(ms))),
             theme,
         ),

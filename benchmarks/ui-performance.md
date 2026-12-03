@@ -57,7 +57,7 @@ Perform every interaction in the full native browser, not a headless runtime. Ke
 
 ## Measurements
 
-Retain the capture with per-frame CPU stage timings, request-to-processing delay, refresh interval, presentation targets and feedback, GPU render-pass span where supported, animation and invalidation details, shared-device resource snapshots, and per-window layer-target churn. The converter provides count, mean, median, p95, p99, min, max, and sample variance for each duration. Report available values only; a missing GPU timestamp is not zero.
+Retain the capture with per-frame CPU stage timings, request-to-processing delay, refresh interval, presentation targets and feedback, GPU command-buffer and render-pass spans where supported, animation and invalidation details, shared-device resource snapshots, and per-window layer-target churn. The converter provides count, mean, median, p95, p99, min, max, and sample variance for each duration. Report available values only; a missing GPU timestamp is not zero.
 
 Sample process CPU and memory separately with `benchmarks/sample-processes.py`. Keep the Elaris PID and Ladybird helper rows separate; helper RSS may share mappings and must not be summed as unique memory. For idle CPU, record a settled 60-second interval with capture off, basic recording on, GPU timing/resource sampling on, inspector visible with active capture, inspector visible with display updates paused, and inspector closed with capture active. Repeat each condition three times using the same binary, profile, display, and page fixture. Record capture-retained bytes and query-slot count alongside RSS so recorder and outstanding-readback storage are visible.
 

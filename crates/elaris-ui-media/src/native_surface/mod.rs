@@ -40,7 +40,7 @@ pub use pipeline::ImportedSurface;
 pub use pipeline::SurfaceImporter;
 pub use pipeline::SurfaceRenderer;
 #[cfg(not(target_arch = "wasm32"))]
-pub use pipeline::{GpuTimestampFrame, GpuTimestampTimer};
+pub use pipeline::{GpuTimestampFrame, GpuTimestampTimer, GpuTimingCapabilities, GpuTimingResult};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 

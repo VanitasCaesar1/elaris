@@ -29,7 +29,8 @@ enum GraphMetric {
     Cpu,
     #[default]
     Wall,
-    Gpu,
+    GpuExecution,
+    GpuRenderPass,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -397,7 +398,9 @@ mod tests {
         let mut state = State::default();
         state.refresh_from_sources(vec![source(1)]);
         assert!(state.frames().is_empty());
-        assert_eq!(model::frame_graph(&state, GraphMetric::Gpu).scale_ms, None);
+        for metric in [GraphMetric::GpuExecution, GraphMetric::GpuRenderPass] {
+            assert_eq!(model::frame_graph(&state, metric).scale_ms, None);
+        }
         assert_eq!(model::statistics(&state, Metric::TotalCpu), None);
     }
 }
