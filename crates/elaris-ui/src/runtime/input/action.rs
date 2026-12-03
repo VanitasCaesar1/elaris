@@ -332,7 +332,6 @@ impl RuntimeCore {
     /// Queues the Elaris press handler belonging to a keyed native control. The event still runs
     /// through the regular action queue, so state updates share the next normal runtime turn.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub(crate) fn queue_native_press(&mut self, key: &str) -> bool {
         let Some(index) = self.live_named(None, key).filter(|&index| {
             !self.node_disabled(index)
