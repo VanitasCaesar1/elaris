@@ -7,12 +7,14 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, Once};
 use std::thread::JoinHandle;
 
+use elaris_core::bookmarks::Bookmarks;
 use elaris_core::config;
 use elaris_core::history::{Cursor, History};
 use elaris_core::paths::{Paths, display_path};
 use elaris_core::permissions::{PermissionKind, PermissionState};
 use elaris_core::settings::SettingsChange;
 
+use super::bookmarks::BookmarkFile;
 use super::browsing_data;
 use super::history::{HistoryEvent, HistoryMutation};
 use super::history_cache::{
@@ -42,8 +44,8 @@ pub(super) enum Command {
     SaveAutoplay(String, Option<elaris_core::permissions::AutoplayPolicy>),
     /// The download history as `download_history::encode` wrote it.
     SaveDownloads(String),
-    /// The bookmarks as `Bookmarks::encode` wrote them.
-    SaveBookmarks(String),
+    SaveBookmarks(String, Option<Sender<Result<(), String>>>),
+    ReloadBookmarks(Box<Bookmarks>, Sender<Result<Bookmarks, String>>),
     /// The Passport as `Passport::encode` wrote it.
     SavePassport(String),
     MeasureBrowsingData,
@@ -98,22 +100,30 @@ extern "C" fn finish_workers_at_exit() {
     }
 }
 
+pub(super) struct ProfileFiles {
+    pub(super) paths: Paths,
+    pub(super) bookmarks: BookmarkFile,
+}
+
 pub(super) fn run_worker(
     receiver: mpsc::Receiver<Command>,
     shared: Arc<SharedHistory>,
-    paths: Paths,
+    files: ProfileFiles,
     config_events: Arc<Mutex<Vec<ConfigEvent>>>,
     metrics: Arc<QueueMetrics>,
     browsing_data_size: Arc<Mutex<Option<u64>>>,
     browsing_data_measurement_pending: Arc<AtomicBool>,
 ) {
+    let ProfileFiles {
+        paths,
+        bookmarks: mut bookmark_file,
+    } = files;
     let Paths {
         history_file,
         profile_dir,
         session_file,
         config_file,
         download_history_file,
-        bookmarks_file,
         passport_file,
         ..
     } = paths;
@@ -265,12 +275,18 @@ pub(super) fn run_worker(
                     .push(ConfigEvent::Saved(result));
                 notify(&shared);
             }
-            Command::SaveBookmarks(encoded) => {
-                if let Err(error) =
-                    session::write_private_atomic(&bookmarks_file, encoded.as_bytes(), "bookmarks")
-                {
-                    eprintln!("Elaris: could not save bookmarks: {error}");
+            Command::SaveBookmarks(encoded, finished) => {
+                let result = bookmark_file.save(encoded, finished.is_some());
+                if let Some(finished) = finished {
+                    let _ = finished.send(result);
                 }
+                notify(&shared);
+            }
+            Command::ReloadBookmarks(previous, finished) => {
+                let result = bookmark_file
+                    .reload(Some(&previous))
+                    .map_err(|error| format!("Cannot reload bookmarks.toml: {error}"));
+                let _ = finished.send(result);
             }
             Command::SavePassport(encoded) => {
                 if let Err(error) =

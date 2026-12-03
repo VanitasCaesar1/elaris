@@ -233,6 +233,19 @@ fn internal_pages_open_a_context_menu_with_page_actions() {
     assert!(history.contains(&"Settings".to_owned()));
     assert!(!history.contains(&"History".to_owned()));
     assert!(history.contains(&"Task Manager".to_owned()));
+
+    runtime.update(crate::app::open_bookmarks);
+    for _ in 0..30 {
+        runtime.frame(0.016);
+    }
+    runtime.secondary_down(1200.0, 700.0);
+    runtime.secondary_up(1200.0, 700.0);
+    runtime.frame(0.0);
+    let bookmarks = labels(&runtime);
+    assert_eq!(
+        &bookmarks[..2],
+        ["Edit bookmarks.toml", "Reload bookmarks.toml"]
+    );
 }
 
 /// The menu highlight lives inside the panel's rows, not in a window overlay placed from last

@@ -157,3 +157,44 @@ to one of `mod+1` to `mod+8` takes precedence over tab selection.
 | `open_task_manager` | none |
 
 Menus and the shortcut hints in Elaris's own menus follow the keymap after Reload config.toml.
+
+## Editing bookmarks
+
+Open the Bookmarks page and right-click a blank area for **Edit bookmarks.toml** and
+**Reload bookmarks.toml**. Save in your editor, then reload to apply the changes in every
+window. Restarting Elaris also reads the file.
+
+`bookmarks.toml` lives beside `config.toml`. On upgrade, Elaris creates it from the old
+`bookmarks.json` if the TOML file does not already exist. The original JSON stays in the
+data folder as a backup. If it is invalid, Elaris starts a new bookmarks file and
+shows a warning without modifying the JSON.
+
+```toml
+version = 1
+
+[[bar]]
+title = "Elaris"
+url = "https://elarisbrowser.com/"
+
+[[other]]
+title = "Work"
+
+[[other.children]]
+title = "Rust documentation"
+url = "https://doc.rust-lang.org/"
+```
+
+`[[bar]]` entries go in the Bookmarks Bar and `[[other]]` entries go in Other Bookmarks.
+An entry without a URL is a folder. Keep its children directly after it and add another
+`.children` for each level below it. The order in the file is the order in Elaris. IDs
+are not required; Elaris may add optional timestamps and cached icons.
+
+If reload reports an error, the current bookmarks stay in place and the file is left
+untouched. If the file already changed on disk, reload before making browser edits.
+If an external save lands during the browser's save, Elaris keeps the displaced file in
+a private `bookmarks-recovery-*` folder beside `bookmarks.toml` and shows its location.
+Use an editor that saves by replacing the file, or close Elaris before running a script
+that writes directly into it. If the filesystem cannot safely swap files, Elaris refuses
+the save.
+After a successful browser edit, Elaris rewrites the file in its standard format, so
+custom comments and spacing are not retained.
