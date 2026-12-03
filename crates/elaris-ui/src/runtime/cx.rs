@@ -662,6 +662,8 @@ impl<S: 'static> Cx<S> {
         let title = control.title;
         let fallback = control.fallback.unwrap_or_else(|| crate::text(title.clone()).size(120.0, 30.0));
         self.core.defaults.native_views.push(crate::native_view::Declaration { key: key.clone(), title });
+        #[cfg(target_os = "macos")]
+        let fallback = fallback.a11y_hidden();
         fallback.key(key)
     }
 }
