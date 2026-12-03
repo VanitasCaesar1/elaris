@@ -47,7 +47,11 @@ pub(crate) fn view(
         .min_w(0.0)
         .min_h(0.0)
         // With the sidebar hidden, the page sits below the header and in from the left edge too.
-        .pt(if horizontal { inset } else { top_padding })
+        .pt(if horizontal {
+            theme::HORIZONTAL_VIEWPORT_TOP_INSET
+        } else {
+            top_padding
+        })
         .pl(if horizontal || state.sidebar.collapsed || right {
             inset
         } else {
