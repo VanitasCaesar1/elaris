@@ -989,3 +989,42 @@ fn chained_between_ticks_rematches_in_scrolled_view_do_not_compound_drift() {
     let landed = drawn_y(&s, prev);
     assert!((landed - final_target).abs() < 0.5, "landed={landed}, expected={final_target}");
 }
+
+#[test]
+fn matched_destination_unmount_stops_flight_and_leaves_the_scene_idle() {
+    let mut scene = Scene::new();
+    let from = NodeId(1);
+    let to = NodeId(2);
+    scene.insert(from, spec(5.0, 10.0, 180.0, 34.0), Mount::Initial);
+    scene.insert(to, spec(40.0, 85.0, 80.0, 58.0), Mount::Initial);
+    scene.frame_at(0.0);
+    scene.match_geometry(from, to, LayoutAnim::new(Spring::SMOOTH).screen());
+    assert!(scene.frame_at(0.019).animating);
+    assert!(!scene.contains(from));
+    scene.unmount(to);
+    let out = scene.frame_at(0.023);
+    assert!(out.exited.contains(&to));
+    assert!(!out.animating);
+    assert!(scene.path_end(to).is_none());
+    let idle = scene.frame_at(0.061);
+    assert!(idle.changed.is_empty());
+    assert!(idle.exited.is_empty());
+}
+
+#[test]
+fn layout_retarget_preserves_presented_edges_at_the_same_timestamp() {
+    let mut scene = Scene::new();
+    let id = NodeId(1);
+    scene.insert(id, spec(5.0, 10.0, 180.0, 34.0), Mount::Initial);
+    scene.frame_at(0.0);
+    let motion = LayoutAnim::new(Spring::SMOOTH).screen();
+    scene.set_frame(id, Rect::new(40.0, 85.0, 80.0, 58.0), motion);
+    assert!(scene.frame_at(0.037).animating);
+    let before = scene.presented(id).unwrap().rect;
+    let target = Rect::new(25.0, 12.0, 135.0, 42.0);
+    scene.set_frame(id, target, motion);
+    assert!(scene.frame_at(0.037).animating);
+    assert_eq!(scene.presented(id).unwrap().rect, before);
+    assert!(!scene.frame_at(2.0).animating);
+    assert_eq!(scene.presented(id).unwrap().rect, target);
+}
