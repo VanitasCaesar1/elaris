@@ -20,7 +20,7 @@ Nested stages overlap: `Commit` contains `View`, `Layout`, and `Text`; `Layout` 
 
 ## Redraw causes and frame association
 
-The window keeps a fixed-size pending request batch. At frame entry, the earliest request time and per-cause counters move into that attempt. Further requests during processing accumulate in a fresh pending batch for the next frame. A successful draw consumes the in-flight batch; a failed or unchanged attempt restores it. This preserves causes across retries without changing redraw scheduling. A frame without a tracked request uses current host state to classify the fallback cause: active runtime/compositor motion is `animation`, a pending commit is `reactive_state`, a live resize is `window_resize`, and otherwise it is `platform_request`.
+The window keeps a fixed-size pending request batch. At frame entry, the earliest request time and per-cause counters move into that attempt. Further requests during processing accumulate in a fresh pending batch for the next frame. A successful draw consumes the in-flight batch, a missed frame restores it for retry, and a frame that confirms cached pixels are unchanged consumes its batch while keeping later requests pending. This preserves causes across actual retries without attributing a completed no-op attempt to a later rendered frame. A frame without a tracked request uses current host state to classify the fallback cause: active runtime/compositor motion is `animation`, a pending commit is `reactive_state`, a live resize is `window_resize`, and otherwise it is `platform_request`.
 
 | Cause | Meaning and derived request count |
 | --- | --- |
@@ -37,6 +37,8 @@ External-surface attribution compares content revisions only with the previous p
 The derived layout/paint counters describe request categories, not proof that the next frame performed that much work. Existing stage timings show the work that actually ran. `total_requests`, `distinct_causes`, and `coalesced_requests` describe the requests merged into one frame. Counts use fixed-size integers; there are no per-request strings or allocations.
 
 The 600-frame per-window history reports request rate, per-cause request rates and affected frames, layout/paint/external-surface counts, coalescing, and rendered frame rate for frames with active animation tracks. It also separates request counts on frames with and without active store tracks. CPU frame durations and frame intervals can be compared across those groups. A page may keep changing its native surface while browser chrome has no active animation tracks; those updates appear as external surface changes. This is correlation, not evidence that an animation caused the cost.
+
+Elapsed rates, frame intervals, and animation FPS sum only adjacent samples from the same recording generation. Paused, disabled, or cleared capture gaps do not lower rates or appear as frame intervals; the first sample after a gap has no interval to its predecessor.
 
 ## Animation measurements
 

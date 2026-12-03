@@ -301,6 +301,37 @@ fn animation_fps_excludes_idle_gaps_between_bursts() {
 }
 
 #[test]
+fn recording_pause_does_not_join_animation_or_request_rates() {
+    use RedrawReason::PointerInput;
+
+    let recorder = recorder();
+    recorder.enable();
+    for (id, started) in [(0, 0_u64), (1, 100_000_000)] {
+        let mut sample = frame(started);
+        sample.animations.active_tracks = 1;
+        sample.invalidations.record(PointerInput, false);
+        recorder.record_frame("main", FrameId(id), &sample, None, None, None);
+    }
+
+    recorder.pause();
+    recorder.resume();
+    for (id, started) in [(2, 60_000_000_000), (3, 60_100_000_000)] {
+        let mut sample = frame(started);
+        sample.animations.active_tracks = 1;
+        sample.invalidations.record(PointerInput, false);
+        recorder.record_frame("main", FrameId(id), &sample, None, None, None);
+    }
+
+    let snapshot = recorder.snapshot();
+    let window = &snapshot.windows[0];
+    assert_eq!(window.invalidation_statistics.rendered_frames_per_second_during_animation, Some(10.0));
+    assert_eq!(window.invalidation_statistics.redraw_requests_per_second, Some(20.0));
+    assert_eq!(window.frames[1].timings.frame_interval, Some(Duration::from_millis(100)));
+    assert_eq!(window.frames[2].timings.frame_interval, None);
+    assert_eq!(window.frames[3].timings.frame_interval, Some(Duration::from_millis(100)));
+}
+
+#[test]
 fn recorder_correlates_platform_presentation_with_frame_sequence() {
     let recorder = recorder();
     recorder.enable();
@@ -348,6 +379,7 @@ fn capture_serialization_is_versioned_and_privacy_filtered() {
     assert!(!encoded.contains("private.example"));
     assert!(!encoded.contains("title-secret"));
     assert!(!encoded.contains("url"));
+    assert!(!encoded.contains("recording_generation"));
     assert!(capture["aggregates"]["cpu_ms"]["mean"].is_null());
     let captured_at = capture["metadata"]["captured_at"].as_str().unwrap();
     assert_eq!(captured_at.len(), 24);

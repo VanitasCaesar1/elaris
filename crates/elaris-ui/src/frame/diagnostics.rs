@@ -285,6 +285,8 @@ pub struct FrameRecord {
     pub window_id: WindowId,
     /// Per-window frame sequence.
     pub frame_id: FrameId,
+    /// Internal capture epoch used to keep rates from bridging pause and resume gaps.
+    recording_generation: u64,
     /// Monotonic time at frame entry.
     pub started: FrameTimestamp,
     /// Monotonic time at the end of the CPU presentation path.
@@ -487,6 +489,7 @@ struct WindowHistory {
     next_slot: usize,
     len: usize,
     last_started: Option<FrameTimestamp>,
+    last_recording_generation: Option<u64>,
     last_used: u64,
 }
 
@@ -496,10 +499,13 @@ impl WindowHistory {
     }
 
     fn push(&mut self, mut frame: FrameRecord) {
-        frame.timings.frame_interval = self.last_started.map(|previous| {
-            Duration::from_nanos(frame.started.0.saturating_sub(previous.0))
-        });
+        frame.timings.frame_interval = if self.last_recording_generation == Some(frame.recording_generation) {
+            self.last_started.map(|previous| Duration::from_nanos(frame.started.0.saturating_sub(previous.0)))
+        } else {
+            None
+        };
         self.last_started = Some(frame.started);
+        self.last_recording_generation = Some(frame.recording_generation);
         self.slots[self.next_slot] = Some(frame);
         self.next_slot = (self.next_slot + 1) % FRAME_CAPACITY;
         self.len = (self.len + 1).min(FRAME_CAPACITY);
@@ -703,9 +709,10 @@ impl PerformanceRecorder {
         refresh_hz: Option<f64>,
     ) {
         if !self.is_recording() { return; }
-        let record = frame_record(frame_id, frame, present_returned, target, refresh_hz);
+        let mut record = frame_record(frame_id, frame, present_returned, target, refresh_hz);
         let mut state = self.state.lock().expect("performance recorder lock poisoned");
         if !self.is_recording() { return; }
+        record.recording_generation = self.recording_generation();
         let window_id = if let Some(id) = state.active_windows.get(window_key) {
             *id
         } else {
@@ -779,6 +786,7 @@ fn frame_record(
     FrameRecord {
         window_id: WindowId(0),
         frame_id,
+        recording_generation: 0,
         started,
         completed,
         timings: CpuFrameTimings {
@@ -881,12 +889,19 @@ fn invalidation_statistics_for(frames: &[FrameRecord]) -> InvalidationStatistics
             if *count > 0 { cause_frames[index] = cause_frames[index].saturating_add(1); }
         }
     }
-    let elapsed_seconds = frames.first().zip(frames.last()).and_then(|(first, last)| {
-        let elapsed = last.started.0.saturating_sub(first.started.0);
-        (elapsed > 0).then(|| elapsed as f64 / 1_000_000_000.0)
+    let recorded_elapsed_ns = frames.windows(2).fold(0_u64, |elapsed, pair| {
+        if pair[0].recording_generation == pair[1].recording_generation {
+            elapsed.saturating_add(pair[1].started.0.saturating_sub(pair[0].started.0))
+        } else {
+            elapsed
+        }
     });
+    let elapsed_seconds = (recorded_elapsed_ns > 0).then(|| recorded_elapsed_ns as f64 / 1_000_000_000.0);
     let (active_intervals, active_ns) = frames.windows(2).fold((0_u64, 0_u64), |(count, elapsed), pair| {
-        if pair[0].animations.active_tracks > 0 && pair[1].animations.active_tracks > 0 {
+        if pair[0].recording_generation == pair[1].recording_generation
+            && pair[0].animations.active_tracks > 0
+            && pair[1].animations.active_tracks > 0
+        {
             (
                 count.saturating_add(1),
                 elapsed.saturating_add(pair[1].started.0.saturating_sub(pair[0].started.0)),
