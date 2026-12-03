@@ -14,6 +14,8 @@ CRATES = "core|edit|gpu|highlights|image|kit|media|mermaid|motion|spell|staging|
 PATH_RULES: Tuple[Tuple[str, str], ...] = (
     ("crates/rune-theme-opencode/", "crates/elaris-ui-theme-opencode/"),
     ("themes/opencode/", "crates/elaris-ui-theme-opencode/"),
+    ("crates/rune-fx/", "crates/elaris-ui-gpu/tests/fixtures/rune-fx/"),
+    ("crates/rune-light/", "crates/elaris-ui-gpu/tests/fixtures/rune-light/"),
     ("crates/rune-", "crates/elaris-ui-"),
     ("crates/rune/", "crates/elaris-ui/"),
     ("crates/procwatch/", "crates/procwatch/"),

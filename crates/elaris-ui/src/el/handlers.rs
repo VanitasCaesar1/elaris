@@ -7,17 +7,8 @@ impl El {
         self.on_press_tx(move |s: &mut S, _tx: &mut Tx| f(s))
     }
     #[inline]
-    pub fn on_press_tx<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
-        self.set_on_press_tx(f);
-        self
-    }
-    /// [`El::on_press_tx`] in place.
-    pub fn set_on_press_tx<S: 'static>(&mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> &mut Self {
-        self.handlers.on_press = Some(Rc::new(move |s, tx| f(downcast::<S>(s), tx)));
-        if self.role == RoleTag::GROUP {
-            self.role = RoleTag::BUTTON;
-        }
-        self
+    pub fn on_press_tx<S: 'static>(self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
+        self.with_press_handler(Rc::new(move |s, tx| f(downcast::<S>(s), tx)))
     }
     /// [`El::on_press_tx`] for a component that doesn't read the app's state, so it works in any
     /// app.
@@ -40,8 +31,12 @@ impl El {
     ///     });
     /// ```
     #[inline]
-    pub fn on_press_tx_any(mut self, f: impl Fn(&mut Tx) + 'static) -> Self {
-        self.handlers.on_press = Some(Rc::new(move |_, tx| f(tx)));
+    pub fn on_press_tx_any(self, f: impl Fn(&mut Tx) + 'static) -> Self {
+        self.with_press_handler(Rc::new(move |_, tx| f(tx)))
+    }
+
+    fn with_press_handler(mut self, handler: PressFn) -> Self {
+        self.handlers.on_press = Some(handler);
         if self.role == RoleTag::GROUP {
             self.role = RoleTag::BUTTON;
         }

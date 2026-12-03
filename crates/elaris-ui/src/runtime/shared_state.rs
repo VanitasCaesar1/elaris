@@ -140,7 +140,7 @@ impl<S: 'static> SharedState<S> {
         self.revision.get()
     }
 
-    pub(crate) fn subscribe(self: &Rc<Self>, waker: Waker) -> PeerSubscription<S> {
+    fn subscribe(self: &Rc<Self>, waker: Waker) -> PeerSubscription<S> {
         let id = self.next_peer_id.get();
         self.next_peer_id.set(id + 1);
         self.peers.borrow_mut().push(SharedPeer { id, waker });
@@ -198,7 +198,7 @@ impl<S: 'static> SharedState<S> {
 }
 
 /// RAII subscription keeping one window registered in [`SharedState::peers`] until dropped.
-pub(crate) struct PeerSubscription<S: 'static> {
+struct PeerSubscription<S: 'static> {
     id: u64,
     shared: Weak<SharedState<S>>,
 }
@@ -221,7 +221,7 @@ impl<S: 'static> Drop for PeerSubscription<S> {
 pub(crate) struct SharedRuntime<S: 'static> {
     pub(crate) core: RuntimeCore,
     pub(crate) shared: Rc<SharedState<S>>,
-    pub(crate) peer: PeerSubscription<S>,
+    peer: PeerSubscription<S>,
     pub(crate) seen_revision: Cell<u64>,
     pub(crate) poll: Option<fn(&mut S, f64, &mut Tx) -> bool>,
     pub(crate) on_key: Option<fn(&mut S, &KeyEvent, &mut Tx) -> bool>,
@@ -229,14 +229,15 @@ pub(crate) struct SharedRuntime<S: 'static> {
 }
 
 impl<S: 'static> SharedRuntime<S> {
-    pub(crate) fn new(
+    fn new(
         mut core: RuntimeCore,
         shared: Rc<SharedState<S>>,
-        peer: PeerSubscription<S>,
+        waker: Waker,
         poll: Option<fn(&mut S, f64, &mut Tx) -> bool>,
         on_key: Option<fn(&mut S, &KeyEvent, &mut Tx) -> bool>,
         hooks: RuntimeHooks<S>,
     ) -> Self {
+        let peer = shared.subscribe(waker);
         let rev = shared.revision();
         core.commit.dirty = true;
         Self {
@@ -422,8 +423,7 @@ pub(crate) fn shared_runtime_for_spec<S: 'static>(
     hooks.on_visibility = spec.on_visibility;
     hooks.on_ime = spec.on_ime;
 
-    let peer = shared.subscribe(waker);
-    SharedRuntime::new(core, shared, peer, spec.poll, spec.on_key, hooks)
+    SharedRuntime::new(core, shared, waker, spec.poll, spec.on_key, hooks)
 }
 
 /// Host-side runtime storage: either an owned [`Runtime<S>`] (zero overhead) or a
@@ -453,8 +453,7 @@ impl<S: 'static> HostRuntime<S> {
         let (core, state, poll, on_key, hooks) = rt.into_parts();
         shared.install(state);
         shared.set_defaults(defaults);
-        let peer = shared.subscribe(waker);
-        Self::Shared(SharedRuntime::new(core, shared, peer, poll, on_key, hooks))
+        Self::Shared(SharedRuntime::new(core, shared, waker, poll, on_key, hooks))
     }
 
     /// Promotes an owned runtime to shared on demand and returns its [`SharedState<S>`].
@@ -474,8 +473,7 @@ impl<S: 'static> HostRuntime<S> {
                 if let Some(d) = defaults {
                     shared.set_defaults(d.clone());
                 }
-                let peer = shared.subscribe(waker);
-                *self = Self::Shared(SharedRuntime::new(core, Rc::clone(&shared), peer, poll, on_key, hooks));
+                *self = Self::Shared(SharedRuntime::new(core, Rc::clone(&shared), waker, poll, on_key, hooks));
                 shared
             }
             Self::Transitioning => unreachable!("HostRuntime::Transitioning is transient"),
