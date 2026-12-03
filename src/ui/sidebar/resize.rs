@@ -185,16 +185,12 @@ mod tests {
             let spring = motion.spring.unwrap();
             assert_eq!(spring.sample(0.024), released);
             assert!((spring.velocity(0.024) - (released - start) / 0.020).abs() < 0.1);
-            for (frame, delta) in [1.0 / hz, 0.006, 1.0 / 120.0, 0.021]
-                .into_iter()
-                .enumerate()
-            {
-                assert!(
-                    motion
-                        .advance(0.024 + frame as f64 * 0.030 + delta, false)
-                        .unwrap()
-                        .is_finite()
-                );
+            for frame in 1..=(hz * 0.080) as u32 {
+                let at = 0.024 + f64::from(frame) / hz;
+                assert_eq!(motion.advance(at, false), Some(spring.sample(at)));
+            }
+            for at in [0.104, 0.110, 0.110 + 1.0 / 120.0, 0.147] {
+                assert_eq!(motion.advance(at, false), Some(spring.sample(at)));
             }
             assert_eq!(motion.advance(2.0, false), Some(start));
             assert_eq!(motion.advance(2.1, false), None);
@@ -216,6 +212,21 @@ mod tests {
         assert_eq!(motion.release(released, 0.150, 0.150, true), start);
         assert_eq!(motion.release(start, 0.160, 0.160, false), start);
         assert_eq!(motion.advance(0.180, false), None);
+    }
+
+    #[test]
+    fn fast_releases_cannot_escape_the_rubber_band_reach() {
+        for (target, direction) in [(SIDEBAR_MIN_WIDTH, -1.0), (SIDEBAR_MAX_WIDTH, 1.0)] {
+            let mut motion = ResizeMotion::default();
+            motion.begin(target, 0.0);
+            let width = stretched(target + direction * 300.0);
+            motion.samples.add(0.0001, width);
+            motion.release(width, 0.0001, 0.0, false);
+            let spring = motion.spring.unwrap();
+            for at in [0.0, 0.001, 0.015, 0.04, 0.08, 0.16] {
+                assert!((spring.sample(at) - target).abs() <= RUBBER_BAND_REACH);
+            }
+        }
     }
 
     #[test]
