@@ -91,7 +91,8 @@ impl Layer {
             (Kind::Under, [a, b, b * wd - sigma * a, -a * wd - sigma * b, sigma, wd])
         } else {
             let root = (zeta * zeta - 1.0).sqrt();
-            let r1 = -omega * (zeta - root);
+            // The equivalent difference zeta - root loses precision for heavy damping.
+            let r1 = -omega / (zeta + root);
             let r2 = -omega * (zeta + root);
             let c1 = (v0 - r2 * a) / (r1 - r2);
             (Kind::Over, [c1, a - c1, r1, r2, 0.0, 0.0])

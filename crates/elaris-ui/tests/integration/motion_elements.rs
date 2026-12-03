@@ -102,3 +102,48 @@ fn secure_text_hashes_to_zero() {
     assert_ne!(hash("plain"), 0);
     assert_eq!(hash("secret"), 0);
 }
+
+#[test]
+fn settled_observer_waits_for_child_tracks_and_can_rearm_at_the_same_rect() {
+    use elaris_ui::Curve;
+
+    #[derive(Default)]
+    struct Watch {
+        revision: u64,
+        reports: Vec<u64>,
+    }
+
+    fn watched(state: &Watch, _: &mut Cx<Watch>) -> El {
+        let revision = state.revision;
+        let root = col().key("watched").w(80.0).h(30.0).child(
+            el().key("child").w_full().h_full().fill(elaris_ui::Color::BLACK)
+                .opacity(if revision == 0 { 1.0 } else { 0.5 })
+                .opacity_motion(Curve::linear(0.3)),
+        );
+        if revision == 0 {
+            root
+        } else {
+            root.on_motion_settled_tx(revision, move |state: &mut Watch, _, tx| {
+                state.reports.push(revision);
+                tx.live_only();
+            })
+        }
+    }
+
+    let mut rt = Runtime::new(Watch::default(), watched, (100.0, 60.0), Env::new(false, 1.0));
+    rt.frame(0.0);
+    rt.update(|state, tx| { state.revision = 1; tx.animated(); });
+    rt.frame(0.040);
+    rt.frame(0.021);
+    let (_, opacity) = rt.presented("child").unwrap();
+    assert!(opacity > 0.5 && opacity < 1.0, "child opacity {opacity}");
+    assert!(rt.state.reports.is_empty());
+    rt.frame(0.5);
+    rt.frame(0.0);
+    assert_eq!(rt.state.reports, [1]);
+    rt.update(|state, _| state.revision = 2);
+    rt.frame(0.0);
+    rt.frame(0.0);
+    assert_eq!(rt.state.reports, [1, 2]);
+    assert!(!rt.frame(0.050));
+}

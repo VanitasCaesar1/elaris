@@ -558,8 +558,7 @@ impl Scene {
     pub fn contains(&self, id: NodeId) -> bool {
         self.index.contains_key(&id.0)
     }
-    /// Number of running tracks owned by a node, retained only for frame diagnostics.
-    #[cfg(feature = "frame-profile")]
+    /// Number of running tracks owned by a node.
     pub fn active_tracks_for_node(&self, id: NodeId) -> u32 {
         self.store.node_active_tracks(id)
     }

@@ -158,6 +158,7 @@ impl El {
     /// [`Tx::live_only`] (see [`El::on_drawn_layout_tx`]).
     #[track_caller]
     pub fn on_drawn_layout<S: 'static>(mut self, f: impl Fn(&mut S, [f32; 4]) + 'static) -> Self {
+        self.handlers.drawn_motion_settle = None;
         self.handlers.on_drawn_layout = Some(Rc::new(move |s, r, _| f(downcast::<S>(s), r)));
         #[cfg(debug_assertions)]
         { self.handlers.sites.drawn_layout = Some(std::panic::Location::caller()); }
@@ -181,10 +182,22 @@ impl El {
     /// ```
     #[track_caller]
     pub fn on_drawn_layout_tx<S: 'static>(mut self, f: impl Fn(&mut S, [f32; 4], &mut Tx) + 'static) -> Self {
+        self.handlers.drawn_motion_settle = None;
         self.handlers.on_drawn_layout = Some(Rc::new(move |s, r, tx| f(downcast::<S>(s), r, tx)));
         #[cfg(debug_assertions)]
         { self.handlers.sites.drawn_layout = Some(std::panic::Location::caller()); }
         self
+    }
+    /// Reports a mounted element's drawn rect once its scene tracks and layout motion settle.
+    /// Register while a transient visual is needed and remove it in the callback. A resting
+    /// mount reports too. Unlike layout feedback, a landing also reports when its final rect
+    /// equals its preceding rest pose. Change `revision` to observe a new resting mount or
+    /// transaction on the same node. Unmounting discards the observer.
+    #[track_caller]
+    pub fn on_motion_settled_tx<S: 'static>(self, revision: u64, f: impl Fn(&mut S, [f32; 4], &mut Tx) + 'static) -> Self {
+        let mut el = self.on_drawn_layout_tx(f);
+        el.handlers.drawn_motion_settle = Some(revision);
+        el
     }
     /// Called with `true` when this element comes on screen and `false` when it leaves, as a
     /// web page's `IntersectionObserver` reports: on screen is half of it showing in the window
