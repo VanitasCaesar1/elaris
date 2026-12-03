@@ -1,4 +1,6 @@
-use crate::{Cx, El, NativeButton, Runtime, SwiftButton, el, text};
+use crate::{Cx, El, NativeButton, Runtime, el, text};
+#[cfg(feature = "native-swiftui")]
+use crate::SwiftButton;
 
 #[derive(Default)]
 struct State {
@@ -119,6 +121,7 @@ fn invisible_native_button_keeps_fallback_and_cannot_dispatch() {
 }
 
 #[test]
+#[cfg(feature = "native-swiftui")]
 fn swiftui_declaration_keeps_keyed_identity_updates_properties_and_dispatches_once() {
     let view = |state: &State, cx: &mut Cx<State>| {
         crate::row().w_full().h_full().child(
@@ -150,6 +153,7 @@ fn swiftui_declaration_keeps_keyed_identity_updates_properties_and_dispatches_on
 }
 
 #[test]
+#[cfg(feature = "native-swiftui")]
 fn swiftui_fallback_remains_in_the_accessibility_tree_without_a_native_host() {
     let view = |_: &State, cx: &mut Cx<State>| {
         cx.native_view("swift-accessible", SwiftButton::symbol("arrow.clockwise").fallback(text("Reload")))
@@ -160,6 +164,7 @@ fn swiftui_fallback_remains_in_the_accessibility_tree_without_a_native_host() {
 }
 
 #[test]
+#[cfg(feature = "native-swiftui")]
 fn disabled_swiftui_control_and_removed_key_reject_queued_actions() {
     let view = |state: &State, cx: &mut Cx<State>| {
         crate::row().w_full().h_full().children(state.mounted.then(|| cx.native_view("swift", SwiftButton::symbol("arrow.clockwise"))
