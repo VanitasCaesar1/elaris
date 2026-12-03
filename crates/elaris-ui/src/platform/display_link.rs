@@ -25,11 +25,16 @@ use winit::{platform::macos::MonitorHandleExtMacOS, window::Window};
 use super::display_link_machine::{DisplayLinkCore, LinkEffect, ThermalState, pacing_of, power_poll_due, tick_is_fresh};
 pub(crate) use super::display_link_machine::Opportunity;
 
-const INITIAL_PERIOD_NS: u64 = 1_000_000_000 / 60;
+/// Event-driven bootstrap interval until Core Video reports the associated display period.
+const INITIAL_PERIOD_NS: u64 = 1_000_000;
 const MODE_ACTIVE: u8 = 0;
 const MODE_EXPIRED: u8 = 1;
 
 fn coast_code(ticks_left: u8) -> u8 { ticks_left.saturating_add(MODE_EXPIRED) }
+
+fn reported_refresh_hz(period_ns: u64, known: bool) -> Option<f64> {
+    (known && period_ns > 0).then(|| 1_000_000_000.0 / period_ns as f64)
+}
 
 struct Callback {
     /// Even-odd sequence lock protecting `(target, fired_at)` for wait-free single-writer
@@ -39,6 +44,7 @@ struct Callback {
     target: AtomicU64,
     fired_at: AtomicU64,
     period_ns: AtomicU64,
+    period_known: AtomicBool,
     /// `MODE_ACTIVE` (0) = active wakes; `MODE_EXPIRED` (1) = coasting expired, stop pending;
     /// `n + 1` = coasting with `n` ticks left.
     coast: AtomicU8,
@@ -168,13 +174,16 @@ unsafe extern "C-unwind" fn tick(
     let output = unsafe { output.as_ref() };
     if let Some(ns) = cv_period_ns(output.videoRefreshPeriod, output.videoTimeScale) {
         callback.period_ns.store(ns, Ordering::Relaxed);
+        callback.period_known.store(true, Ordering::Relaxed);
     }
     let host_now = CVGetCurrentHostTime();
-    let target = if output.flags & CVTimeStampFlags::HostTimeValid.0 != 0 {
-        output.hostTime
-    } else {
-        host_now + (callback.period_ns.load(Ordering::Relaxed) as f64 * 1e-9 * callback.host_frequency) as u64
-    };
+    let target = callback_target(
+        (output.flags & CVTimeStampFlags::HostTimeValid.0 != 0).then_some(output.hostTime),
+        host_now,
+        callback.period_ns.load(Ordering::Relaxed),
+        callback.period_known.load(Ordering::Relaxed),
+        callback.host_frequency,
+    );
     // Coalesce a backed-up event loop; missed refreshes never become a catch-up burst.
     // Never call Window::request_redraw here: winit synchronously waits on the main
     // thread on macOS, which can itself be waiting in CVDisplayLinkStop.
@@ -186,11 +195,11 @@ impl DisplayLink {
     /// True only while actively driving redraws (`LinkState::Active`); false while `Coasting` or `Stopped`.
     pub(crate) fn paced(&self) -> bool { self.core.paced() }
 
-    pub(crate) fn refresh_hz(&self) -> f64 {
-        let period = Duration::from_nanos(self.callback.period_ns.load(Ordering::Relaxed));
-        let mut core = self.core.clone();
-        core.set_period(period);
-        core.refresh_hz()
+    pub(crate) fn refresh_hz(&self) -> Option<f64> {
+        reported_refresh_hz(
+            self.callback.period_ns.load(Ordering::Relaxed),
+            self.callback.period_known.load(Ordering::Relaxed),
+        )
     }
 
     fn sync_period(&mut self) {
@@ -218,6 +227,7 @@ impl DisplayLink {
             target: AtomicU64::new(0),
             fired_at: AtomicU64::new(0),
             period_ns: AtomicU64::new(INITIAL_PERIOD_NS),
+            period_known: AtomicBool::new(false),
             coast: AtomicU8::new(MODE_ACTIVE),
             wake_pending: AtomicBool::new(false),
             wake,
@@ -258,6 +268,7 @@ impl DisplayLink {
                 .or_else(|| monitor.as_ref().and_then(|m| m.refresh_rate_millihertz()).and_then(millihertz_period_ns))
         {
             self.callback.period_ns.store(ns, Ordering::Relaxed);
+            self.callback.period_known.store(true, Ordering::Relaxed);
             self.core.set_period(Duration::from_nanos(ns));
         }
         self.refresh_power_state(crate::time::now());
@@ -434,6 +445,24 @@ fn millihertz_period_ns(mhz: u32) -> Option<u64> {
     u64::try_from(period.as_nanos()).ok().filter(|&ns| ns > 0)
 }
 
+fn callback_target(
+    host_target: Option<u64>,
+    host_now: u64,
+    period_ns: u64,
+    period_known: bool,
+    host_frequency: f64,
+) -> u64 {
+    if let Some(target) = host_target {
+        return target;
+    }
+    if !period_known || !host_frequency.is_finite() || host_frequency <= 0.0 {
+        // The callback still wakes rendering, but unknown timing must not become a fake deadline.
+        return 0;
+    }
+    let ticks = (period_ns as f64 * 1e-9 * host_frequency).clamp(0.0, u64::MAX as f64) as u64;
+    host_now.saturating_add(ticks)
+}
+
 fn target_time(now: Instant, host_now: u64, host_target: u64, frequency: f64) -> Instant {
     let delta = Duration::from_secs_f64(host_target.abs_diff(host_now) as f64 / frequency);
     if host_target >= host_now { now + delta } else { now - delta }
@@ -443,6 +472,19 @@ fn target_time(now: Instant, host_now: u64, host_target: u64, frequency: f64) ->
 mod tests {
     use std::sync::Arc;
     use super::*;
+
+    #[test]
+    fn unknown_bootstrap_period_is_not_reported_as_a_refresh_rate() {
+        assert_eq!(reported_refresh_hz(INITIAL_PERIOD_NS, false), None);
+        assert!((reported_refresh_hz(1_000_000_000 / 360, true).unwrap() - 360.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn unknown_core_video_period_does_not_fabricate_a_target_deadline() {
+        assert_eq!(callback_target(None, 100, INITIAL_PERIOD_NS, false, 1e9), 0);
+        assert_eq!(callback_target(None, 100, 10_000_000, true, 1e9), 10_000_100);
+        assert_eq!(callback_target(Some(200), 100, INITIAL_PERIOD_NS, false, 1e9), 200);
+    }
 
     #[test]
     fn target_time_converts_future_and_past_host_timestamps() {
@@ -473,6 +515,7 @@ mod tests {
             target: AtomicU64::new(0),
             fired_at: AtomicU64::new(0),
             period_ns: AtomicU64::new(INITIAL_PERIOD_NS),
+            period_known: AtomicBool::new(false),
             coast: AtomicU8::new(MODE_ACTIVE),
             wake_pending: AtomicBool::new(false),
             wake: Arc::new(|| {}),
@@ -511,6 +554,7 @@ mod tests {
             target: AtomicU64::new(0),
             fired_at: AtomicU64::new(0),
             period_ns: AtomicU64::new(INITIAL_PERIOD_NS),
+            period_known: AtomicBool::new(false),
             coast: AtomicU8::new(MODE_ACTIVE),
             wake_pending: AtomicBool::new(false),
             wake: Arc::new(|| {}),

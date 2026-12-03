@@ -29,7 +29,8 @@ enum GraphMetric {
     Cpu,
     #[default]
     Wall,
-    Gpu,
+    GpuExecution,
+    GpuRenderPass,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -50,7 +51,7 @@ impl From<(String, PerformanceSource)> for BrowserSnapshot {
             enabled: source.enabled,
             paused: source.paused,
             recording: source.recording,
-            snapshot: source.snapshot,
+            snapshot: source.snapshot.unwrap_or_default(),
         }
     }
 }
@@ -96,18 +97,55 @@ impl State {
     }
 
     fn refresh_from_registry(&mut self) -> bool {
-        self.refresh_from_sources(app::performance_sources())
+        let previous_selected = self.selected_browser_window_id;
+        let known_revision = self
+            .selected_browser()
+            .map(|browser| browser.snapshot.snapshot_revision);
+        let changed = self.refresh_from_sources(app::performance_sources(
+            self.selected_browser_window_id,
+            known_revision,
+        ));
+        if previous_selected != self.selected_browser_window_id {
+            let known_revision = self
+                .selected_browser()
+                .map(|browser| browser.snapshot.snapshot_revision);
+            return self.refresh_from_sources(app::performance_sources(
+                self.selected_browser_window_id,
+                known_revision,
+            )) || changed;
+        }
+        changed
     }
 
     fn refresh_from_sources(&mut self, sources: Vec<PerformanceSource>) -> bool {
         let old_browsers = &self.browsers;
+        let previous_selected = self
+            .selected_browser()
+            .map(|browser| (browser.id, browser.snapshot.clone()));
         let selected_closed = self
             .selected_browser_window_id
             .is_some_and(|id| !sources.iter().any(|source| source.browser_window_id == id));
         let next = sources
             .into_iter()
             .enumerate()
-            .map(|(index, source)| (format!("Window {}", index + 1), source).into())
+            .map(|(index, source)| {
+                let snapshot = source.snapshot.unwrap_or_else(|| {
+                    previous_selected
+                        .as_ref()
+                        .filter(|(id, _)| *id == source.browser_window_id)
+                        .map_or_else(PerformanceSnapshot::default, |(_, snapshot)| {
+                            snapshot.clone()
+                        })
+                });
+                (
+                    format!("Window {}", index + 1),
+                    PerformanceSource {
+                        snapshot: Some(snapshot),
+                        ..source
+                    },
+                )
+                    .into()
+            })
             .collect::<Vec<BrowserSnapshot>>();
         let mut changed = *old_browsers != next;
         self.browsers = next;
@@ -116,7 +154,8 @@ impl State {
             .selected_browser_window_id
             .is_none_or(|id| !self.browsers.iter().any(|browser| browser.id == id))
         {
-            self.selected_browser_window_id = self.browsers.first().map(|browser| browser.id);
+            let selected = self.browsers.first().map(|browser| browser.id);
+            self.selected_browser_window_id = selected;
             self.selected_frame = None;
             if selected_closed {
                 self.status = Some("The selected browser window closed.".to_owned());
@@ -143,11 +182,19 @@ impl State {
             .iter()
             .find(|browser| browser.label == label)
             .map(|browser| browser.id);
+        if self.select_browser_id(selected) {
+            self.refresh_from_registry();
+        }
+    }
+
+    fn select_browser_id(&mut self, selected: Option<u64>) -> bool {
         if selected != self.selected_browser_window_id {
             self.selected_browser_window_id = selected;
             self.selected_frame = None;
             self.status = None;
+            return true;
         }
+        false
     }
 
     fn select_frame(&mut self, id: FrameId) {
@@ -265,6 +312,30 @@ fn clear_capture(state: &mut State) {
     }
 }
 
+pub(crate) fn toggle_gpu_diagnostics(state: &mut State) {
+    let Some((window_id, enabled)) = state
+        .selected_browser()
+        .map(|browser| (browser.id, browser.snapshot.gpu_diagnostics_enabled))
+    else {
+        return;
+    };
+    if app::with_performance_recorder(window_id, |recorder| {
+        recorder.set_gpu_diagnostics_enabled(!enabled)
+    })
+    .is_some()
+    {
+        state.refresh_from_registry();
+        state.status = Some(if enabled {
+            "GPU diagnostics disabled; CPU recording can continue.".to_owned()
+        } else {
+            "GPU diagnostics enabled for future frames.".to_owned()
+        });
+    } else {
+        state.status =
+            Some("The selected browser window closed before GPU diagnostics changed.".to_owned());
+    }
+}
+
 fn resume_display_updates(state: &mut State, tx: &mut Tx) {
     state.display_updates_paused = false;
     state.next_refresh_at = 0.0;
@@ -283,7 +354,7 @@ mod tests {
             enabled: true,
             paused: false,
             recording: true,
-            snapshot: PerformanceSnapshot::default(),
+            snapshot: Some(PerformanceSnapshot::default()),
         }
     }
 
@@ -306,7 +377,12 @@ mod tests {
     fn window_selection_survives_refresh_and_moves_when_window_closes() {
         let mut state = State::default();
         state.refresh_from_sources(vec![source(11), source(22)]);
-        state.select_browser("Window 2");
+        let selected = state
+            .browsers
+            .iter()
+            .find(|browser| browser.label == "Window 2")
+            .map(|browser| browser.id);
+        assert!(state.select_browser_id(selected));
         assert_eq!(state.selected_browser_window_id, Some(22));
 
         state.refresh_from_sources(vec![source(11)]);
@@ -322,7 +398,9 @@ mod tests {
         let mut state = State::default();
         state.refresh_from_sources(vec![source(1)]);
         assert!(state.frames().is_empty());
-        assert_eq!(model::frame_graph(&state, GraphMetric::Gpu).scale_ms, None);
+        for metric in [GraphMetric::GpuExecution, GraphMetric::GpuRenderPass] {
+            assert_eq!(model::frame_graph(&state, metric).scale_ms, None);
+        }
         assert_eq!(model::statistics(&state, Metric::TotalCpu), None);
     }
 }

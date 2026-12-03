@@ -25,7 +25,7 @@ use crate::window::surface::{
     reblend_core,
 };
 #[cfg(target_os = "macos")]
-use crate::window::surface::{RedrawEvent, TIMER_FRAME, configure};
+use crate::window::surface::{RedrawEvent, configure};
 #[cfg(target_os = "windows")]
 use crate::window::win32::{covered_draw::CoveredDrawEvent, slot};
 #[cfg(target_os = "windows")]
@@ -294,8 +294,18 @@ pub(super) fn prepare_window_acquire(
 /// The window's display refresh: its display link's on macOS, else the monitor's.
 pub(in crate::window) fn display_hz(l: &Win) -> Option<f64> {
     #[cfg(target_os = "macos")]
-    if let Some(pacing) = &l.native.pacing { return Some(pacing.refresh_hz()); }
+    if let Some(refresh_hz) = l.native.pacing.as_ref().and_then(|pacing| pacing.refresh_hz()) {
+        return Some(refresh_hz);
+    }
     l.window.current_monitor().and_then(|m| m.refresh_rate_millihertz()).map(|hz| hz as f64 / 1000.0)
+}
+
+/// The associated display's frame interval, when the platform reports one.
+#[cfg(target_os = "macos")]
+pub(in crate::window) fn display_period(l: &Win) -> Option<std::time::Duration> {
+    display_hz(l)
+        .filter(|hz| hz.is_finite() && *hz > 0.0)
+        .and_then(|hz| std::time::Duration::try_from_secs_f64(1.0 / hz).ok())
 }
 
 #[cfg(test)]

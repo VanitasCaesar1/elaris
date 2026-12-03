@@ -708,9 +708,16 @@ impl super::OverlayCore {
                 .and_then(|m| m.refresh_rate_millihertz());
             let grid = crate::platform::win32::vsync_grid(submitted, mhz, cpu.pace_grid);
             cpu.pace_grid = grid;
-            grid.map_or(submitted + crate::window::TIMER_FRAME, |g| {
+            grid.map_or_else(
+                || {
+                    submitted
+                        + crate::window::period_for_refresh_millihertz(mhz)
+                                .unwrap_or(crate::window::TIMER_FRAME)
+                },
+                |g| {
                 crate::window::poll_pace::next_tick(submitted, g)
-            })
+                },
+            )
         } else {
             submitted + crate::window::TIMER_FRAME
         };

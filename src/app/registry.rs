@@ -24,10 +24,14 @@ pub(crate) struct PerformanceSource {
     pub(crate) enabled: bool,
     pub(crate) paused: bool,
     pub(crate) recording: bool,
-    pub(crate) snapshot: elaris_ui::performance::PerformanceSnapshot,
+    pub(crate) snapshot: Option<elaris_ui::performance::PerformanceSnapshot>,
 }
 
 pub(crate) fn register_performance_handle(id: u64, handle: elaris_ui::AppHandle<AppState>) {
+    let revision = option_env!("ELARIS_COMMIT").filter(|revision| !revision.is_empty());
+    if let Some(revision) = revision {
+        handle.performance().set_build_revision(revision);
+    }
     PERFORMANCE_HANDLES.with(|handles| {
         handles.borrow_mut().insert(id, handle);
     });
@@ -45,7 +49,10 @@ pub(crate) fn with_performance_recorder<R>(
     })
 }
 
-pub(crate) fn performance_sources() -> Vec<PerformanceSource> {
+pub(crate) fn performance_sources(
+    selected_window_id: Option<u64>,
+    known_revision: Option<u64>,
+) -> Vec<PerformanceSource> {
     PERFORMANCE_HANDLES.with(|handles| {
         let mut sources = handles
             .borrow()
@@ -57,7 +64,12 @@ pub(crate) fn performance_sources() -> Vec<PerformanceSource> {
                     enabled: recorder.is_enabled(),
                     paused: recorder.is_paused(),
                     recording: recorder.is_recording(),
-                    snapshot: recorder.snapshot(),
+                    snapshot: (selected_window_id == Some(browser_window_id))
+                        .then(|| match known_revision {
+                            Some(revision) => recorder.snapshot_if_changed(revision),
+                            None => Some(recorder.snapshot()),
+                        })
+                        .flatten(),
                 }
             })
             .collect::<Vec<_>>();

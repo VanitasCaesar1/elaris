@@ -106,7 +106,7 @@ fn trace_records_refresh_rate_changes_for_present_summary() {
     let start = crate::time::now();
     let source = std::sync::Arc::new(Presents(Default::default()));
     {
-        let mut trace = Trace::open_clock(&tmp.0, rt.viewport, 60.0000024, 1.0, "wall");
+        let mut trace = Trace::open_clock(&tmp.0, rt.viewport, Some(60.0000024), 1.0, "wall");
         trace.record_presents(source.clone(), start);
         let steps = [
             (0.0, 20_000u64, Some(60.0000024)),
@@ -129,8 +129,8 @@ fn trace_records_refresh_rate_changes_for_present_summary() {
     assert!(frames[2].get("hz").is_none(), "sub-0.01 Hz jitter does not repeat hz: {}", frames[2]);
     assert!(frames[3].get("hz").is_none(), "steady rate is omitted: {}", frames[3]);
     let summary = crate::frame::present_time::Summary::of_trace(&text).unwrap();
-    assert_eq!((summary.hz, summary.frames, summary.presented, summary.missed), (120.0, 4, 4, 1));
-    assert!(summary.to_string().contains("at 120 Hz") && summary.to_string().contains("1 missed (>12.50 ms)"), "{summary}");
+    assert_eq!((summary.hz, summary.frames, summary.presented, summary.missed), (Some(120.0), 4, 4, 1));
+    assert!(summary.to_string().contains("at 120 Hz") && summary.to_string().contains("1 missed (>1.5 refresh intervals)"), "{summary}");
 }
 
 #[test]

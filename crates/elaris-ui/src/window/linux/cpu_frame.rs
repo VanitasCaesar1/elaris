@@ -31,7 +31,7 @@ use crate::window::state::FirstFrame;
 use crate::window::warm_frame::warm_instances;
 use crate::window::surface::{
     Backoff, BackoffEvent, FRAME_LATENCY, HiddenPace, LoopFrame, Native, Presented, Redraw,
-    SurfaceRetries, TIMER_FRAME, TimerFrame, Win, drawable_size, max_surface_dim,
+        SurfaceRetries, TIMER_FRAME, TimerFrame, Win, drawable_size, max_surface_dim,
 };
 use crate::window::sync_screen_origin_core;
 
@@ -499,8 +499,8 @@ impl FrameHost for CpuWindowFrame<'_> {
             NextCpuFrame::Idle => {}
             NextCpuFrame::RequestRedraw => l.request_redraw(),
             NextCpuFrame::Backoff => {
-                let hz = l.window.current_monitor().and_then(|m| m.refresh_rate_millihertz()).map_or(60., |mhz| f64::from(mhz) / 1000.);
-                l.backoff_step(BackoffEvent::At(crate::time::now() + std::time::Duration::from_secs_f64(1. / hz.clamp(24., 480.))));
+                let refresh_millihertz = l.window.current_monitor().and_then(|m| m.refresh_rate_millihertz());
+                l.backoff_step(BackoffEvent::At(crate::time::now() + cpu_frame_interval(refresh_millihertz)));
             }
         }
         self.host.meter.set_pacing(l.pacing_state(!self.host.idle));
@@ -552,6 +552,15 @@ pub(super) fn next_cpu_frame(idle: bool, paced: bool) -> NextCpuFrame {
     } else {
         NextCpuFrame::Backoff
     }
+}
+
+/// Period for the Linux CPU renderer when compositor pacing is unavailable. Follow every
+/// positive monitor rate without clamping; if the monitor rate is unknown, use a bounded fallback
+/// interval and leave the measured refresh rate unavailable.
+pub(super) fn cpu_frame_interval(refresh_millihertz: Option<u32>) -> std::time::Duration {
+    refresh_millihertz.filter(|mhz| *mhz > 0).map_or(TIMER_FRAME, |mhz| {
+        std::time::Duration::from_nanos(1_000_000_000_000 / u64::from(mhz))
+    })
 }
 
 static FIRST_CPU: AtomicBool = AtomicBool::new(false);

@@ -334,6 +334,12 @@ pub struct Renderer {
     effect_warm: effect_warm::EffectWarm,
     first_frame_submitted: std::sync::atomic::AtomicBool,
     surfaces: Option<crate::native_surface::SurfaceRenderer>,
+    #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+    gpu_timestamp_timer: Option<crate::native_surface::GpuTimestampTimer>,
+    #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+    gpu_timestamp_attempted: bool,
+    #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+    gpu_timestamp_frame: Option<crate::native_surface::GpuTimestampFrame>,
     /// Per-device native surface texture importer for compositors (`surface_texture`), adopted
     /// into `surfaces` if a view also draws `El::native_surface`.
     surface_importer: Option<crate::native_surface::SurfaceImporter>,
@@ -413,6 +419,9 @@ pub struct Renderer {
     clear_quad: std::sync::OnceLock<wgpu::Buffer>,
     /// The kept frame and the rectangles the next `draw` may redraw alone (`damaged`).
     damage: std::sync::Mutex<damaged::DamageState>,
+    /// Current frame wants the native surface renderer's bounded render-pass timestamp slot.
+    #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+    gpu_timing_requested: bool,
 }
 
 impl Renderer {
