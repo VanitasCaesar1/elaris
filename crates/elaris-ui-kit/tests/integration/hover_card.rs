@@ -262,7 +262,7 @@ fn hover_card_on_hover_tx_keeps_card_open_and_receives_tx() {
         let k = Kit::neutral(true);
         let mut layer = Vec::new();
         let trigger_el =
-            el().key("trig").size(80.0, 28.0).on_hover_change(|s: &mut State, over, _| s.trigger_over = over);
+            el().key("trig").size(220.0, 28.0).on_hover_change(|s: &mut State, over, _| s.trigger_over = over);
         let open = s.trigger_over || s.card_over;
         let card = HoverCard::new("stay")
             .trigger(trigger_el)
@@ -279,21 +279,36 @@ fn hover_card_on_hover_tx_keeps_card_open_and_receives_tx() {
                 }
             })
             .build(&k, &mut layer);
-        root(el().w_full().h_full().child(el().absolute(40.0, 80.0).w(80.0).child(card)), layer)
+        root(el().w_full().h_full().child(el().absolute(40.0, 80.0).w(220.0).child(card)), layer)
     }
 
     let mut rt = Runtime::new(State::default(), view, (600.0, 400.0), Env::new(true, 1.0));
     settle(&mut rt);
 
     // Hover trigger -> card opens.
-    let (tx, ty) = rt.find("trig").unwrap();
+    let trigger = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("trig")).unwrap().target;
+    let (tx, ty) = (trigger[0] + trigger[2] * 0.5, trigger[1] + trigger[3] * 0.5);
     rt.pointer_move(tx, ty);
     settle(&mut rt);
     assert!(rt.state.trigger_over);
-    let card = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("stay-card")).expect("card mounted");
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("stay-card")), "card mounted");
 
-    // Move directly from trigger onto the card surface -> trigger leaves, card stays open, tx.focus runs.
-    rt.pointer_move(card.target[0] + 10.0, card.target[1] + 10.0);
+    // Move from the far edge of the wide trigger through the gap into the card button.
+    let trigger_end = (trigger[0] + trigger[2] - 2.0, trigger[1] + trigger[3] * 0.5);
+    rt.pointer_move(trigger_end.0, trigger_end.1);
+    rt.frame(0.0);
+    let (button_x, button_y) = rt.find("inside-btn").unwrap();
+    for step in 1..=24 {
+        let t = step as f32 / 24.0;
+        let point = (trigger_end.0 + (button_x - trigger_end.0) * t, trigger_end.1 + (button_y - trigger_end.1) * t);
+        rt.pointer_move(point.0, point.1);
+        rt.frame(0.005);
+        assert!(
+            rt.elements().iter().any(|e| e.key.as_deref() == Some("stay-card")),
+            "card stays open along path {step}"
+        );
+    }
+    rt.frame(0.06);
     settle(&mut rt);
     assert!(!rt.state.trigger_over);
     assert!(rt.state.card_over);

@@ -134,7 +134,8 @@ mod windows_unit_tests {
             ..CREDENTIALW::default()
         };
         {
-            let _guard = CredGuard::new(&mut cred, record_free);
+            // SAFETY: the stack credential and blob outlive the guard; this callback only records the release.
+            let _guard = unsafe { CredGuard::new(std::ptr::NonNull::from(&mut cred), record_free) };
         }
         assert_eq!(blob, [0u8; 16]);
         assert_eq!(FREE_COUNT.load(Ordering::SeqCst), before + 1);
@@ -146,9 +147,10 @@ mod windows_unit_tests {
             CredentialBlob: unwind_blob.as_mut_ptr(),
             ..CREDENTIALW::default()
         };
-        let ptr = &mut unwind_cred as *mut CREDENTIALW;
+        let ptr = std::ptr::NonNull::from(&mut unwind_cred);
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let _guard = CredGuard::new(ptr, record_free);
+            // SAFETY: unwinding drops the guard before the stack credential and blob.
+            let _guard = unsafe { CredGuard::new(ptr, record_free) };
             panic!("simulated allocation failure");
         }));
         assert!(result.is_err());

@@ -45,6 +45,24 @@ fn a_shown_hover_leaves_after_the_exit_delay_unless_the_pointer_comes_back() {
 }
 
 #[test]
+fn a_safe_corridor_restarts_a_leave_while_moving_and_reports_at_once_when_left() {
+    let mut s = Some(Delayed::Shown);
+    assert_eq!(
+        step(&mut s, Event::Settle { inside: false, may_enter: true, delay: [0.0, 0.05], now: 2.0 }).into_iter().collect::<Vec<_>>(),
+        [Effect::WakeAt(2.05)],
+    );
+    assert_eq!(
+        step(&mut s, Event::Restart { delay: 0.05, now: 2.03 }).into_iter().collect::<Vec<_>>(),
+        [Effect::WakeAt(2.08)],
+    );
+    assert_eq!(
+        step(&mut s, Event::Restart { delay: 0.0, now: 2.04 }).into_iter().collect::<Vec<_>>(),
+        [Effect::Report(false)],
+    );
+    assert_eq!(s, None);
+}
+
+#[test]
 fn zero_delays_report_at_once() {
     let mut s = None;
     let now = step(&mut s, Event::Settle { inside: true, may_enter: true, delay: [0.0, 0.0], now: 0.0 });

@@ -8,13 +8,13 @@ use elaris_ui::{Direction, El, Icon, Key, KeyEvent, TextStyle, Tx, col, el, icon
 use super::super::overlay::Placement;
 use super::super::popover::anchored;
 use super::{
-    AnyState, Closers, Menu, MenuEntry, MenuStyle, RowHover, SUBMENU_HOVER_DELAY, Select, SubToggle, close_submenus,
-    plain, submenu_arrows,
+    AnyState, Closers, Menu, MenuEntry, MenuStyle, RowHover, SUBMENU_HOVER_DELAY, Select, SubToggle, apply_row_hover,
+    close_submenus, plain, submenu_arrows,
 };
 use crate::{Kit, State};
 
 pub struct MenuItem {
-    key: Option<String>,
+    pub(super) key: Option<String>,
     label: String,
     a11y_label: Option<String>,
     icon: Option<&'static Icon>,
@@ -127,8 +127,10 @@ impl MenuItem {
     /// returns focus to the row (the WAI-ARIA menu pattern). Right to left ([`El::dir`]), Left
     /// opens and Right closes, as the row's chevron points. The keys don't change when the
     /// submenu flips to the other side for lack of room. Resting the pointer on the row opens
-    /// it, and resting on another row of the same menu (disabled rows included) closes it, after
-    /// a short delay.
+    /// it, and resting on another row of the same menu (disabled rows included) closes it after
+    /// 50 ms. While the pointer moves toward an open submenu, the menu keeps it open inside the
+    /// polygon from the last pointer point to all four submenu corners. Leaving that polygon
+    /// lets the row respond at once.
     ///
     /// The menu also closes its open submenus through `f` when it is dismissed
     /// ([`Menu::on_close`]: Escape, a press outside) and when an item other than a checkbox or
@@ -352,21 +354,28 @@ impl MenuItem {
         if let Some(h) = row_hover {
             // A disabled row still closes an open sibling submenu; it just opens nothing.
             let own = toggle.as_ref().filter(|_| !sub_open).map(|t| t.set.clone());
-            let RowHover { bind, index, close: closers } = h;
+            let RowHover { bind, pointer, index, close: closers, corridors } = h;
+            let other_closers = closers.clone();
+            let own_for_hover = own.clone();
             e = bind(
-                e.hover_delays(SUBMENU_HOVER_DELAY, Duration::ZERO),
+                e.hover_delays(SUBMENU_HOVER_DELAY, Duration::ZERO).hover_delay_restarts_on_move(),
                 Rc::new(move |s: &mut AnyState, inside: bool, _: &mut Tx| {
-                    if !inside {
-                        return;
+                    if inside {
+                        apply_row_hover(s, index, &other_closers, own_for_hover.as_ref());
                     }
-                    for (i, close) in closers.iter() {
-                        if *i != index {
-                            close(&mut *s, false);
-                        }
+                }),
+            );
+            let has_action = closers.iter().any(|(i, _)| *i != index);
+            e = pointer(
+                e,
+                corridors,
+                Rc::new(move |s: &mut AnyState, _p, safe, tx: &mut Tx| {
+                    if safe || !has_action {
+                        tx.live_only();
+                        return false;
                     }
-                    if let Some(open) = &own {
-                        open(&mut *s, true);
-                    }
+                    apply_row_hover(s, index, &closers, own.as_ref());
+                    true
                 }),
             );
         }

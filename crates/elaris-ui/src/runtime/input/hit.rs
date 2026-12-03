@@ -230,6 +230,7 @@ impl RuntimeCore {
             h: (r[3] - r[1]).max(0.0),
             window_x: x,
             window_y: y,
+            previous_window_position: self.pointer.previous_pos.map(|(x, y)| [x, y]),
             pressing: self.pointer.any_button_down(),
         }
     }

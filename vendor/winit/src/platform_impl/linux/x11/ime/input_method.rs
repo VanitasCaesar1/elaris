@@ -60,8 +60,14 @@ impl InputMethod {
         let mut none_style = None;
 
         unsafe {
-            std::slice::from_raw_parts((*styles).supported_styles, (*styles).count_styles as _)
-                .iter()
+            let styles_ptr = styles;
+            let styles = styles_ptr.as_ref()?;
+            let supported = if styles.count_styles == 0 || styles.supported_styles.is_null() {
+                &[]
+            } else {
+                std::slice::from_raw_parts(styles.supported_styles, usize::from(styles.count_styles))
+            };
+            supported.iter()
                 .for_each(|style| match *style {
                     XIM_PREEDIT_STYLE => {
                         preedit_style = Some(Style::Preedit(*style));
@@ -73,7 +79,7 @@ impl InputMethod {
                     _ => (),
                 });
 
-            (xconn.xlib.XFree)(styles.cast());
+            (xconn.xlib.XFree)(styles_ptr.cast());
         };
 
         if preedit_style.is_none() && none_style.is_none() {

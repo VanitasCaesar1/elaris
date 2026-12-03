@@ -657,46 +657,54 @@ impl RuntimeCore {
     /// The current tree's laid-out rect of `key` (a key or key path) in window points, after its
     /// viewports' scrolling, for [`Tx::read_layout`](crate::Tx::read_layout). It notes no layout
     /// read, so nothing re-runs when the rect moves.
-    fn window_layout_now(&self, key: &str) -> Option<[f32; 4]> {
+    pub(super) fn window_layout_now(&self, key: &str) -> Option<[f32; 4]> {
         if key.is_empty() { return None; }
         self.layout_of(&self.tree.nodes, None, &super::layout_read::window_key(key))
     }
 
     pub(super) fn run_pick_reads(&mut self, app: &mut dyn AppDriver, tx: &mut Tx) {
         let mut elements: Option<Vec<ElementInfo>> = None;
-        let mut ran_any = false;
+        let mut changed_any = false;
         for read in tx.take_cold(|cold| &mut cold.pick_reads) {
-            ran_any = true;
             let ok = self.run_guarded_handler(app, tx, |this, app, out| match read {
                 crate::el::PickRead::Element { within, x, y, pick, f } => {
                     let picked = this.element_at_within(within.as_deref(), x, y, pick);
-                    if let Some(f) = f.take() { f(app.states(), picked, out); this.commit.dirty = true; }
+                    if let Some(f) = f.take() { f(app.states(), picked, out); this.commit.dirty = true; changed_any = true; }
                 }
                 crate::el::PickRead::Stack { within, x, y, pick, f } => {
-                    if let Some(f) = f.take() { let picked = this.elements_at_within(within.as_deref(), x, y, pick); f(app.states(), picked, out); this.commit.dirty = true; }
+                    if let Some(f) = f.take() { let picked = this.elements_at_within(within.as_deref(), x, y, pick); f(app.states(), picked, out); this.commit.dirty = true; changed_any = true; }
                 }
                 crate::el::PickRead::TextOffset { key, x, y, f } => {
                     if !this.paint.text_rows.is_empty() { this.fill_text_near(); }
                     let offset = this.text_offset_at(&key, x, y);
-                    if let Some(f) = f.take() { f(app.states(), offset, out); this.commit.dirty = true; }
+                    if let Some(f) = f.take() { f(app.states(), offset, out); this.commit.dirty = true; changed_any = true; }
                 }
                 crate::el::PickRead::TextLine { key, byte, f } => {
                     let line = this.text_line(&key, byte);
-                    if let Some(f) = f.take() { f(app.states(), line, out); this.commit.dirty = true; }
+                    if let Some(f) = f.take() { f(app.states(), line, out); this.commit.dirty = true; changed_any = true; }
                 }
                 crate::el::PickRead::Elements { f } => {
-                    if let Some(f) = f.take() { let list = elements.get_or_insert_with(|| this.elements()); f(app.states(), list, out); this.commit.dirty = true; }
+                    if let Some(f) = f.take() { let list = elements.get_or_insert_with(|| this.elements()); f(app.states(), list, out); this.commit.dirty = true; changed_any = true; }
                 }
                 crate::el::PickRead::Layout { key, f } => {
-                    if let Some(f) = f.take() { let rect = this.window_layout_now(&key); f(app.states(), rect, out); this.commit.dirty = true; }
+                    if let Some(f) = f.take() { let rect = this.window_layout_now(&key); f(app.states(), rect, out); this.commit.dirty = true; changed_any = true; }
+                }
+                crate::el::PickRead::LayoutIf { key, f } => {
+                    if let Some(f) = f.take() {
+                        let rect = this.window_layout_now(&key);
+                        if f(app.states(), rect, out) {
+                            this.commit.dirty = true;
+                            changed_any = true;
+                        }
+                    }
                 }
                 crate::el::PickRead::Presented { key, f } => {
-                    if let Some(f) = f.take() { let drawn = this.presented(&key); f(app.states(), drawn, out); this.commit.dirty = true; }
+                    if let Some(f) = f.take() { let drawn = this.presented(&key); f(app.states(), drawn, out); this.commit.dirty = true; changed_any = true; }
                 }
             });
             if !ok { break; }
         }
-        if ran_any {
+        if changed_any {
             app.notify_state_changed();
         }
         // A callback may ask again, but cannot keep this dispatch running indefinitely.
