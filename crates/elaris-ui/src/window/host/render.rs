@@ -431,7 +431,9 @@ pub(super) fn prepare_window_render(
         renderer.next_instances(rt.paint_count(), looped.cloned());
     }
     profile.mark_uploaded();
-    let mut encoder = create_frame_encoder(gpu);
+    let encoder = create_frame_encoder(gpu);
+    #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+    let mut encoder = encoder;
     #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
     renderer.write_gpu_command_buffer_start(&mut encoder);
     // Only what changed is redrawn (and on Windows, presented) (`damage`): the renderer's `draw`

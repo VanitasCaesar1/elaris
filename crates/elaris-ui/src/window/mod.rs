@@ -155,7 +155,7 @@ pub(crate) use surface::surface_config;
 #[cfg(all(test, target_os = "macos"))]
 pub(crate) use surface::surface_config_with;
 pub(crate) use surface::{Missed, Presented, TIMER_FRAME, rebuild_renderer_core};
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(unused_imports))]
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
 pub(crate) use surface::period_for_refresh_millihertz;
 #[cfg_attr(not(any(test, target_os = "windows", target_os = "linux", target_arch = "wasm32")), allow(unused_imports))]
 pub(crate) use surface::cpu_takes_atlases_back;
