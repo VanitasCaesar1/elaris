@@ -423,6 +423,8 @@ pub struct PointerEvent {
     pub h: f32,
     pub window_x: f32,
     pub window_y: f32,
+    /// Window point from the previous pointer move, if there was one.
+    pub previous_window_position: Option<[f32; 2]>,
     /// Whether any mouse button is currently held down anywhere in the window (cleared on
     /// release and [`crate::Runtime::cancel_pointer`], including when the element under
     /// button-down was removed before release).

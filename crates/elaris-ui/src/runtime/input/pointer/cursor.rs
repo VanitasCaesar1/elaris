@@ -13,6 +13,7 @@ impl RuntimeCore {
             self.sync_primary_pointer(cx::PrimaryPointer::Hover);
         }
         if self.pointer_position_locked() { return; }
+        self.pointer.previous_pos = self.pointer.pos;
         let was_left = self.pointer.left();
         let moved = self.pointer.pos != Some((x, y));
         if moved || was_left { self.pointer.hover_paused = false; self.release_hover_hold(); }
@@ -33,6 +34,9 @@ impl RuntimeCore {
             }
         }
         self.refresh_hover(x, y);
+        if moved {
+            self.restart_hover_delays_on_move();
+        }
         if drag_move {
             self.host.titlebar.move_pointer(x, y);
             if crate::app_drag::is_globally_active() {
