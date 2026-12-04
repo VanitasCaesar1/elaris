@@ -389,6 +389,17 @@ jobs:
             --snap "$RUNNER_TEMP/appimage-smoke.png"
           test -s "$RUNNER_TEMP/appimage-smoke.png"
 
+      - name: Check genuine AppImage mounting
+        run: |
+          if [ ! -c /dev/fuse ] || [ ! -r /dev/fuse ] || [ ! -w /dev/fuse ]; then
+            echo 'Genuine AppImage smoke skipped: the runner has no usable /dev/fuse.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          image="dist/Elaris-${ELARIS_VERSION}-linux-${ELARIS_LINUX_ARCH}.AppImage"
+          env -u APPIMAGE_EXTRACT_AND_RUN LIBGL_ALWAYS_SOFTWARE=1 xvfb-run --auto-servernum "$image" \
+            "file://$GITHUB_WORKSPACE/bridge/tests/smoke.html" -- --snap "$RUNNER_TEMP/fuse-smoke.png"
+          test -s "$RUNNER_TEMP/fuse-smoke.png"
+
       - name: Keep the install prefix even if packaging failed
         if: always() && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
