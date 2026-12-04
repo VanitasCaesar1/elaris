@@ -130,9 +130,7 @@ commit, and the toolchain used. Elaris UI is built from the Elaris commit itself
 
 [#331](https://github.com/elarisbrowser/elaris/issues/331) / ELARIS-296 tracks automatic updates.
 The `elaris-updater` crate provides the platform-independent state model and semantic-version
-policy. The browser's native About page and sidebar display a shared snapshot. Distribution
-builds currently report automatic updates as unavailable. The manual release procedure above
-still applies.
+policy. The browser's native About page and sidebar display a shared snapshot. The manual release procedure above still applies to distribution builds without an update feed.
 
 To preview the one-click flow, start a debug build and click **Update Elaris** above the sidebar
 footer. **Settings → About** shows release details, progress, and preview-only preferences.
@@ -161,8 +159,100 @@ ownership, links, permissions, and mount validation. The read-only discovery cod
 the running bundle layout and FUSE mount and captures the image's device and inode. A
 future replacement operation must establish the target's identity and writability separately.
 
-Production validation remains open. On macOS, this requires Sparkle's custom user driver,
-approved signing material, and isolated Developer ID-signed and notarized bundles. On Linux,
-it requires authenticated TUF metadata, safe AppImage replacement, and isolated writable
-and read-only AppImage installs. Validate native install and relaunch on each supported
-architecture before enabling publication.
+Production validation remains open. macOS requires isolated Developer ID-signed and
+notarized install-and-relaunch tests. Linux requires authenticated TUF metadata, safe AppImage
+replacement, and isolated writable and read-only AppImage installs. Validate native install
+and relaunch on each supported architecture before enabling publication.
+
+### macOS Sparkle 2
+
+Elaris opts into Sparkle at build and packaging time. The pinned Sparkle 2.10.1 framework
+contains arm64 and x86_64 slices with a macOS 12.0 minimum. Elaris retains its macOS 14.4
+minimum. The Objective-C driver uses Sparkle's scheduler, download and installer, and sends
+state events to the shared Rust service. The native sidebar and About page use that service.
+Automatic checks default to six hours and automatic downloads default to enabled. Sparkle
+stores the check preference in the app's defaults domain. The driver stores the download
+preference in that same domain and keeps Sparkle's independent automatic-install mode off.
+
+A download initiated by the update button carries restart consent through preparation. A
+background download does not request termination. Sparkle can finish a prepared update when
+the browser quits normally. An explicit restart runs Elaris's existing page-unload and session
+shutdown hooks, including a confirmation when a browser download is active. Sparkle owns
+bundle replacement and relaunch.
+
+The application requires an HTTPS appcast, an embedded Ed25519 public key, a signed appcast,
+and archive verification before extraction. The pinned version's fallback to unsigned feeds
+after prolonged signature failure is disabled. Use a separate feed and signing key for each
+release channel. Rust rejects releases outside the installed semantic-version channel.
+Sparkle 2.10.1 predates appcast bundle-identifier binding. Use Sparkle's archive validation
+and Developer ID identity checks, and keep test and production keys separate.
+
+#### Isolated developer test
+
+Run these commands from the repository. The script uses the pinned SDK tools to sign the
+archive and appcast with a disposable development key. It creates two ad hoc signed bundles
+and verifies their signatures. It prints two commands for serving the feed on loopback and
+opening the older fixture. The script itself opens no windows. Add `--probe` to exercise the native driver through
+verification and preparation in a windowless process. The probe declines installation and
+checks that the older fixture remains installed.
+
+```sh
+work=$(mktemp -d "${TMPDIR:-/tmp}/elaris-sparkle.XXXXXX")
+python3 packaging/macos/sparkle.py fetch "$work/sdk"
+python3 packaging/macos/sparkle-fixture.py "$work/fixture" --sdk "$work/sdk"
+```
+
+Run the two printed commands in separate terminals. In the fixture, open Settings → About,
+turn automatic downloads off, and select **Check for updates**. Click **Update Elaris** and
+verify that the fixture relaunches advertising 0.1.0-alpha.6 in Software updates. Repeat with
+automatic downloads enabled and verify that the prepared update waits at **Restart to
+update**. The fixture's data is stored beside the installed test bundle and survives relaunch.
+The fixture excludes Ladybird. Use a Developer ID-signed staging build with a separate test
+profile to validate real browsing session restoration and interruption handling.
+
+For a rejection test, prepare another fixture before opening it, then append a byte to the
+ZIP in its feed directory. Follow the same check and download steps. The fixture should
+report verification failure and preserve the older executable. The fixture preparation also
+checks rejection using Sparkle's signature tool without running either bundle.
+
+#### Owner configuration and staging
+
+Allocate an offline keychain account for the channel. The first command creates its key
+and the second prints only the public key. Back up any exported private key offline with
+restricted access. Keep the private key out of the build environment and repository.
+
+```sh
+"$work/sdk/bin/generate_keys" --account elaris-alpha
+"$work/sdk/bin/generate_keys" --account elaris-alpha -p
+```
+
+Set `ELARIS_SPARKLE_SDK` to the fetched SDK directory, set
+`ELARIS_SPARKLE_PUBLIC_KEY` to that public key, and set `ELARIS_SPARKLE_FEED_URL` to the
+channel- and architecture-specific HTTPS appcast. Then run the existing `./elaris bundle`
+and Developer ID signing/notarisation procedure. You can also run
+`./elaris sign-macos --certificate /path/to/DeveloperID.p12` with those variables set.
+The bundle command embeds the complete
+framework with its version symlinks before signing. It uses Cargo for the Sparkle-linked
+executable and can still reuse the exact cached Ladybird outputs. Existing Apple signing
+environment secrets continue to apply. Reserve `SPARKLE_ED25519_PRIVATE_KEY` for the
+protected update-publication environment if signing is automated. The current workflows
+do not consume that secret or publish feeds.
+
+Only after production signing, notarisation, and artifact verification, put the final
+versioned DMG in a staging directory and generate its appcast with the corresponding key.
+Sparkle supports DMGs. Validate the actual signed DMG with an isolated end-to-end test
+before adopting it as the production update enclosure.
+
+```sh
+"$work/sdk/bin/generate_appcast" --account elaris-alpha --maximum-deltas 0 \
+  --download-url-prefix "$VERSIONED_ASSET_BASE_URL" \
+  -o "$SIGNED_DMG_DIRECTORY/appcast.xml" "$SIGNED_DMG_DIRECTORY"
+"$work/sdk/bin/sign_update" --account elaris-alpha --verify "$SIGNED_DMG_DIRECTORY/appcast.xml"
+```
+
+The packaging script maps semantic versions to monotonic numeric bundle versions across
+alpha, beta and stable. It rejects versions that exceed the numeric macOS bundle-version
+fields and prerelease ordinals beyond 39. Keep staging keys and appcasts out of production builds. For a failed
+update, use the verified signed DMG to replace the app manually. Coordinate key rotation
+with Sparkle's Developer ID and Ed25519 rotation requirements and re-test the upgrade from
+the last public version.

@@ -1,10 +1,13 @@
 """Assemble Elaris's app bundles: a macOS .app and a Linux prefix tree, each with Ladybird's engine and the brand icon."""
 
+
+from __future__ import annotations
 import importlib.util
 import plistlib
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from . import engine, ui
@@ -21,6 +24,7 @@ APP_ICONS = ASSETS / "brand-kit" / "apple" / "Icon Exports"
 APP_ICON_SOURCES = {
     "stable": APP_ICONS / "Icon.icon",
     "alpha": APP_ICONS / "Icon.icon",
+    "beta": APP_ICONS / "Icon.icon",
     "dev": APP_ICONS / "Icon-Dev.icon",
     "canary": APP_ICONS / "Icon-Dev.icon",
 }
@@ -129,6 +133,8 @@ def macos_release_channel(canary: bool = False) -> str:
     version = application_version()
     if re.search(r"-alpha(?:\.|$)", version):
         return "alpha"
+    if re.search(r"-beta(?:\.|$)", version):
+        return "beta"
     return "stable"
 
 
@@ -155,7 +161,10 @@ def _bundle_inputs(executable: Path) -> tuple[str, str]:
     return str(engine), str(executable.stat().st_mtime_ns)
 
 
-def macos_release_bundle(executable: Path, channel: str = "stable", *, fresh: bool = False) -> Path:
+def macos_release_bundle(
+    executable: Path, channel: str = "stable", *, fresh: bool = False,
+    sparkle: tuple[str, str, str] | None = None,
+) -> Path:
     """build/Elaris.app with Ladybird's helpers, resources and libraries, relocatable and signed.
 
     A full assembly copies and verifies every engine library, which takes about half a minute, so it runs only
@@ -169,6 +178,7 @@ def macos_release_bundle(executable: Path, channel: str = "stable", *, fresh: bo
     app = ROOT / "build" / "Elaris.app"
     contents = app / "Contents"
     bundled_executable = contents / "MacOS" / executable.name
+    fresh = fresh or sparkle is not None or (contents / "Frameworks/Sparkle.framework").exists()
     engine, elaris = _bundle_inputs(executable)
     previous = RELEASE_BUNDLE_STAMP.read_text().split() if RELEASE_BUNDLE_STAMP.is_file() else []
     if not fresh and bundled_executable.is_file() and len(previous) == 2 and previous[0] == engine:
@@ -198,6 +208,12 @@ def macos_release_bundle(executable: Path, channel: str = "stable", *, fresh: bo
         ignore=shutil.ignore_patterns(*LADYBIRD_APP_ICON_FILES),
     )
     _macos_bundle_metadata(contents, channel)
+    if sparkle is not None:
+        sdk, feed, key = sparkle
+        subprocess.run([
+            sys.executable, str(ROOT / "packaging/macos/sparkle.py"), "configure", str(app),
+            "--sdk", sdk, "--feed", feed, "--public-key", key, "--version", application_version(),
+        ], check=True)
 
     # Libraries come from the directories the built executables were linked against, which is what dyld searched.
     search_directories = []
