@@ -74,7 +74,9 @@ def verify_root_chain(metadata_dir, configured_root):
     for path in metadata_dir.glob("*.root.json"):
         match = ROOT_NAME.fullmatch(path.name)
         if match:
-            versions.append((int(match.group(1)), path))
+            version = int(match.group(1))
+            validate_generation(version, "root version")
+            versions.append((version, path))
     if versions and max(versions, key=lambda item: item[0])[0] > current.signed.version:
         raise ValueError("Refusing a TUF root downgrade")
     if versions:
