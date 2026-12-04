@@ -259,3 +259,51 @@ fields and prerelease ordinals beyond 39. Keep staging keys and appcasts out of 
 update, use the verified signed DMG to replace the app manually. Coordinate key rotation
 with Sparkle's Developer ID and Ed25519 rotation requirements and re-test the upgrade from
 the last public version.
+
+### Linux AppImage updater
+
+The opt-in x86_64 backend uses `tough` for TUF root rotation, signature, expiration, rollback,
+and target verification. Signed target records identify the version, channel, platform,
+architecture, filename, size, and SHA-256. Keep the rollback datastore in the private Elaris
+data directory. The client uses HTTPS without redirects, with bounded downloads and request
+timeouts. Elaris verifies the full stream before staging it as a private, non-executable file.
+
+Update installation requires a genuine mounted Type 2 AppImage and a user-owned writable
+directory. Elaris checks the runtime mount descriptor and backing FUSE worker, alongside the
+target device, inode, permissions, and link count. The browser currently defers restart while
+other browser windows or active downloads are present. With one eligible window, it runs
+page-unload and session shutdown hooks, then checks the staged hash and original inode again,
+atomically exchanges the files, and re-execs the same installed filename. A filesystem that
+cannot atomically exchange files is unsupported. If durability fails after exchange, Elaris
+retains the old executable in the private staging directory for manual recovery. Relaunch
+failure leaves the verified replacement at its installed path.
+
+#### Disposable Linux fixture
+
+On x86_64 Linux with a working FUSE setup and an existing Elaris Linux prefix, prepare signed
+AppImages and a loopback repository. These debug fixtures exercise the UI and updater with
+isolated versions and an isolated profile. The loopback mode cannot be built in release mode.
+
+```sh
+work=$(mktemp -d)
+python3 -m venv "$work/venv"
+"$work/venv/bin/pip" install 'tuf==6.0.0' 'securesystemslib[crypto]==1.3.1'
+"$work/venv/bin/python" packaging/linux/tuf-fixture.py "$work/fixture" \
+  --prefix build/linux/Elaris --appimagetool /absolute/path/to/appimagetool
+```
+
+Run the two printed commands in separate terminals. For one-click consent, disable automatic
+downloads in About, check for updates, and click **Update Elaris**. Confirm that the installed
+filename is unchanged and About reports 0.1.0-alpha.6 after relaunch. Repeat with automatic
+downloads and verify that the update waits for **Restart to update**. Use a fresh fixture and
+replace the served AppImage with `repository/corrupt.AppImage` to exercise rejection. The
+original executable should remain intact.
+
+Production packaging stays opt-in. Provision a separate TUF repository per channel and
+architecture with offline root and targets keys and short-lived snapshot and timestamp
+metadata. Supply the public root with `ELARIS_LINUX_TUF_ROOT` and the HTTPS repository base
+with `ELARIS_LINUX_TUF_REPOSITORY` at build time, and build with `--features linux-updates`
+before packaging with `packaging/linux/make-appimage.sh`. The normal AppImage and its desktop
+integration require no separate installer executable. Keep signing keys outside builds.
+Native FUSE install and relaunch, persistent update preferences, and production signing and
+publication remain release gates.
