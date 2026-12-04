@@ -93,6 +93,9 @@ fn indicator_for(state: &State, theme: &Theme, reduced: bool) -> Option<El> {
             .build(&theme.kit(theme.page))
             .key("sidebar-update")
             .w_full()
+            .fill(theme.accent.alpha(0.12))
+            .border(1.0, theme.accent.alpha(0.8))
+            .border_dash(4.0, 3.0)
             .transition(if reduced {
                 elaris_ui::Transition::none()
             } else {
@@ -328,6 +331,9 @@ mod tests {
                 .find(|element| element.key.as_deref() == Some("sidebar-update"))
                 .expect("available button");
             assert!(available.focusable);
+            let theme = crate::ui::theme::for_settings(&Default::default(), false);
+            assert_eq!(available.fill, theme.accent.alpha(0.12));
+            assert_eq!(available.border_color, Some(theme.accent.alpha(0.8)));
             runtime.update(|(state, _), _| *state = State::Verifying(release.clone()));
             runtime.frame(0.1);
             let verifying = runtime
