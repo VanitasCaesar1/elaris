@@ -2,6 +2,8 @@
 """Small developer command wrapper for Elaris and upstream Ladybird."""
 
 import argparse
+from pathlib import Path
+import subprocess
 import sys
 
 from elaris_cli import adopt_rune, clean, cpp, desktop, engine, linux, macos_sign, patches, pin, project, ui
@@ -41,6 +43,12 @@ def parser() -> argparse.ArgumentParser:
         help="Stream build output and, with run, application logs",
     )
     commands = cli.add_subparsers(dest="command", required=True)
+    bench = commands.add_parser("bench", help="run native UI integration benchmarks")
+    bench.add_argument("workloads", nargs="*", choices=("ordinary", "native", "mixed", "glass-independent", "glass-grouped"))
+    bench.add_argument("--count", type=int, default=10)
+    bench.add_argument("--runs", type=int, default=3)
+    bench.add_argument("--output", type=Path, default=Path("target/native-bench"))
+    bench.set_defaults(handler=lambda args: subprocess.run([sys.executable, str(Path(__file__).parent / "../scripts/perf/native_bench.py"), *args.workloads, "--count", str(args.count), "--runs", str(args.runs), "--output", str(args.output)], check=False).check_returncode())
     project.register_commands(commands)
     cpp.register_commands(commands)
     engine.register_commands(commands)
