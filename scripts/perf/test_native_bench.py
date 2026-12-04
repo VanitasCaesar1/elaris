@@ -39,7 +39,8 @@ class NativeBenchTests(unittest.TestCase):
 
             def capture(_binary, raw, _workload, _count, _idle_seconds):
                 run = int(raw.name.split("run")[1].split(".")[0])
-                frames = [{"t": 0, "cpu": 1}, {"t": 12_000_000_000, "cpu": 2}]
+                frames = [{"t": 0, "cpu": 1}, {"t": 12_000_000_000, "cpu": 2,
+                           "animation_tracks_started": 1, "active_animation_tracks": 1}]
                 raw.write_text(json.dumps({"frames": frames if run < 3 else []}))
                 return 0, True, [{"monotonic_ns": 1, "cpu_percent": run, "rss_kib": run * 100}], boundaries, 17
 
@@ -69,13 +70,13 @@ class NativeBenchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             raw = Path(directory) / "raw.json"
             raw.write_text(json.dumps({"schema_version": 4, "metadata": {"build_revision": "abc1234"},
-                "frames": [{"t": 1, "cpu": 1_250_000}, {"t": 2, "cpu": 2_500_000}]}), encoding="utf-8")
+                "frames": [{"t": 1_500_000_001, "cpu": 1_250_000}, {"t": 2_000_000_000, "cpu": 2_500_000, "active_animation_tracks": 1}]}), encoding="utf-8")
             normalized = converter["build_capture"](raw, "Metal", bench.ROOT, "native_control_scaling", "release")
         normalized["metadata"]["benchmark"] = {"build_revision": "abc1234", "workload": "ordinary", "count": 10,
-            "phase_boundaries_monotonic_ns": {"warmup_end_ns": 1}, "phases": ["warmup", "idle", "active", "post_animation_settling"],
+            "phase_boundaries_monotonic_ns": {"warmup_end_ns": 1, "idle_end_ns": 2, "active_end_ns": 2}, "phases": ["warmup", "idle", "active", "post_animation_settling"],
             "idle_seconds": 60, "observed_runtime_seconds": 67}
-        normalized["frames"][0]["phase"] = "idle"
-        normalized["frames"][1]["phase"] = "active"
+        boundaries = bench.classify_frames(normalized["frames"], 0)
+        normalized["metadata"]["benchmark"]["phase_boundaries_monotonic_ns"] = boundaries
         result = bench.aggregate({"r": normalized})["r"]["phases"]
         self.assertEqual(result["idle"]["cpu_frame_ms_p50"], 1.25)
         self.assertEqual(result["active"]["cpu_frame_ms_p50"], 2.5)

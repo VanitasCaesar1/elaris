@@ -147,18 +147,14 @@ def main(argv=None):
                 # Frame `t` uses Rust's host monotonic clock. Anchor the predeclared schedule
                 # to its first frame instead of assuming Python and Rust clocks share an origin.
                 frame_origin = source["frames"][0]["t"]
-                frame_boundaries = {"warmup_end_ns": frame_origin + 1_500_000_000,
-                    "idle_end_ns": frame_origin + int((1.5 + args.idle_seconds) * 1_000_000_000),
-                    "active_end_ns": frame_origin + int((5.5 + args.idle_seconds) * 1_000_000_000),
-                    "settling_end_ns": frame_origin + int((6.5 + args.idle_seconds) * 1_000_000_000)}
                 metadata["benchmark"] = {"workload": workload, "count": args.count, "run": run,
                     "idle_seconds": args.idle_seconds, "build_revision": revision(),
                     "working_tree_dirty": bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True).strip()),
                     "executable_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
-                    "phase_boundaries_monotonic_ns": frame_boundaries,
+                    "scheduled_phase_durations_seconds": {"warmup": 1.5, "idle": args.idle_seconds, "active": 4, "post_animation_settling": 1},
             "phases": ["warmup", "idle", "active", "post_animation_settling"], "observed_runtime_seconds": elapsed_seconds}
-                for frame in source["frames"]:
-                    frame["phase"] = phase_at(frame.get("t", 0), frame_boundaries)
+                frame_boundaries = classify_frames(source["frames"], frame_origin)
+                metadata["benchmark"]["phase_boundaries_monotonic_ns"] = frame_boundaries
                 raw.write_text(json.dumps(source, indent=2) + "\n", encoding="utf-8")
                 subprocess.run(cmd, cwd=ROOT, check=True, capture_output=True, text=True)
                 converted = json.loads(normalized.read_text(encoding="utf-8"))
@@ -206,6 +202,32 @@ def phase_at(timestamp_ns, boundaries):
     if timestamp_ns < boundaries["idle_end_ns"]: return "idle"
     if timestamp_ns < boundaries["active_end_ns"]: return "active"
     return "post_animation_settling"
+
+def classify_frames(frames, origin_ns):
+    animation_frames = [frame for frame in frames if
+        any(type(frame.get(field)) is int and frame[field] > 0 for field in
+            ("active_animation_tracks", "animation_tracks_started", "animation_tracks_retargeted",
+             "animation_tracks_completed", "animation_tracks_cancelled"))]
+    first_active = next((frame["t"] for frame in animation_frames if type(frame.get("t")) is int), None)
+    last_active = next((frame["t"] for frame in reversed(animation_frames) if type(frame.get("t")) is int), None)
+    boundaries = {"warmup_end_ns": origin_ns + 1_500_000_000,
+                  "idle_end_ns": first_active,
+                  "active_end_ns": last_active,
+                  "settling_end_ns": None}
+    for frame in frames:
+        stamp = frame.get("t", 0)
+        if first_active is None:
+            frame["phase"] = "warmup" if stamp < boundaries["warmup_end_ns"] else "idle"
+        elif stamp < boundaries["warmup_end_ns"]:
+            frame["phase"] = "warmup"
+        elif stamp < first_active:
+            frame["phase"] = "idle"
+        elif stamp <= last_active:
+            frame["phase"] = "active"
+        else:
+            frame["phase"] = "post_animation_settling"
+    boundaries["settling_end_ns"] = frames[-1].get("t") if frames else None
+    return boundaries
 
 def validate_capture(capture, workload, count):
     if not isinstance(capture, dict) or not isinstance(capture.get("frames"), list):
