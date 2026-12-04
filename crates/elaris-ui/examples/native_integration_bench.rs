@@ -57,11 +57,13 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         0 if elapsed >= 1.5 => { state.phase = 1; tx.wake_after(Duration::from_secs(state.idle_seconds)); false }
         1 if elapsed >= 1.5 + state.idle_seconds as f64 => { state.expanded = true; state.phase = 2; tx.animated(); tx.wake_after(Duration::from_secs(2)); true }
         2 if elapsed >= 3.5 + state.idle_seconds as f64 => { state.expanded = false; state.phase = 3; tx.animated(); tx.wake_after(Duration::from_secs(2)); true }
-        3 if elapsed >= 5.5 + state.idle_seconds as f64 => { tx.quit(); false }
+        3 if elapsed >= 5.5 + state.idle_seconds as f64 => { state.phase = 4; tx.wake_after(Duration::from_secs(1)); false }
+        4 if elapsed >= 6.5 + state.idle_seconds as f64 => { tx.quit(); false }
         0 => { tx.wake_after(Duration::from_secs_f64((1.5 - elapsed).max(0.001))); false }
         1 => { tx.wake_after(Duration::from_secs_f64((1.5 + state.idle_seconds as f64 - elapsed).max(0.001))); false }
         2 => { tx.wake_after(Duration::from_secs_f64((3.5 + state.idle_seconds as f64 - elapsed).max(0.001))); false }
         3 => { tx.wake_after(Duration::from_secs_f64((5.5 + state.idle_seconds as f64 - elapsed).max(0.001))); false }
+        4 => { tx.wake_after(Duration::from_secs_f64((6.5 + state.idle_seconds as f64 - elapsed).max(0.001))); false }
         _ => false,
     }
 }
