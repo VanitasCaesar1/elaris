@@ -28,6 +28,14 @@ Set NO_COLOR=1 to turn off colour. Build logs are kept in build/logs/.
 """
 
 
+def run_bench(args: argparse.Namespace) -> None:
+    script = Path(__file__).resolve().parent.parent / "scripts/perf/native_bench.py"
+    command = [sys.executable, str(script), *args.workloads, "--count", str(args.count),
+               "--runs", str(args.runs), "--idle-seconds", str(args.idle_seconds),
+               "--output", str(args.output)]
+    raise SystemExit(subprocess.run(command).returncode)
+
+
 def parser() -> argparse.ArgumentParser:
     cli = argparse.ArgumentParser(
         prog="./elaris",
@@ -44,11 +52,12 @@ def parser() -> argparse.ArgumentParser:
     )
     commands = cli.add_subparsers(dest="command", required=True)
     bench = commands.add_parser("bench", help="run native UI integration benchmarks")
-    bench.add_argument("workloads", nargs="*", choices=("ordinary", "native", "mixed", "glass-independent", "glass-grouped"))
+    bench.add_argument("workloads", nargs="*")
     bench.add_argument("--count", type=int, default=10)
     bench.add_argument("--runs", type=int, default=3)
+    bench.add_argument("--idle-seconds", type=float, default=60)
     bench.add_argument("--output", type=Path, default=Path("target/native-bench"))
-    bench.set_defaults(handler=lambda args: subprocess.run([sys.executable, str(Path(__file__).parent / "../scripts/perf/native_bench.py"), *args.workloads, "--count", str(args.count), "--runs", str(args.runs), "--output", str(args.output)], check=False).check_returncode())
+    bench.set_defaults(handler=run_bench)
     project.register_commands(commands)
     cpp.register_commands(commands)
     engine.register_commands(commands)
