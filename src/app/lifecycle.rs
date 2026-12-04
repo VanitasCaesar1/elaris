@@ -16,6 +16,18 @@ pub(crate) fn start_workers(state: &mut AppState, waker: elaris_ui::Waker) {
     crate::engine::register_window_waker(state.window_id, waker.clone());
     #[cfg(all(feature = "update-preview", debug_assertions))]
     crate::ui::updates::start_preview();
+    #[cfg(all(
+        target_os = "macos",
+        feature = "sparkle",
+        not(all(feature = "update-preview", debug_assertions))
+    ))]
+    if !elaris_ui::is_headless() {
+        elaris_updater::sparkle::start(
+            env!("ELARIS_UPDATER_VERSION"),
+            env!("ELARIS_CHANNEL"),
+            crate::engine::wake_all_windows,
+        );
+    }
     state.images = elaris_ui::ImageCache::new(waker.clone());
     // Rune's real-time replays call both the headless setup and the native ready hook.
     if std::mem::replace(&mut state.workers_started, true) {

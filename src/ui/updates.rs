@@ -15,12 +15,30 @@ pub(crate) fn section(cx: &PageContext) -> El {
     let state = state();
     let title = status(&state);
     let mut rows = vec![
-        text(format!("{} · {}", env!("CARGO_PKG_VERSION"), channel()))
-            .font(type_::LABEL)
-            .color(cx.theme.text_muted)
-            .wrap(),
+        text(format!(
+            "{} · {}",
+            env!("ELARIS_UPDATER_VERSION"),
+            channel()
+        ))
+        .font(type_::LABEL)
+        .color(cx.theme.text_muted)
+        .wrap(),
         text(title).font(type_::BODY).color(cx.theme.text).wrap(),
     ];
+    #[cfg(all(
+        target_os = "macos",
+        feature = "sparkle",
+        not(all(feature = "update-preview", debug_assertions))
+    ))]
+    if let Some(date) = elaris_updater::sparkle::last_check() {
+        let elapsed = date.elapsed().unwrap_or_default().as_secs();
+        let summary = match elapsed / 3600 {
+            0 => "Last checked within the past hour".to_owned(),
+            1 => "Last checked an hour ago".to_owned(),
+            hours => format!("Last checked {hours} hours ago"),
+        };
+        rows.push(text(summary).font(type_::LABEL).color(cx.theme.text_muted));
+    }
     let release = match &state {
         State::Available(release)
         | State::Preparing(release)
@@ -30,8 +48,13 @@ pub(crate) fn section(cx: &PageContext) -> El {
         _ => None,
     };
     if let Some(release) = release {
+        let summary = if release.notes.is_empty() {
+            format!("Version {}", release.version)
+        } else {
+            format!("{} · {}", release.version, release.notes)
+        };
         rows.push(
-            text(format!("{} · {}", release.version, release.notes))
+            text(summary)
                 .font(type_::BODY)
                 .color(cx.theme.text_muted)
                 .wrap(),
@@ -53,13 +76,19 @@ pub(crate) fn section(cx: &PageContext) -> El {
                 .color(cx.theme.text_muted)
         });
     }
-    if release.is_some() {
+    if release.is_some()
+        || (cfg!(all(target_os = "macos", feature = "sparkle")) && state == State::Unsupported)
+    {
         rows.push(
-            Button::new("Release notes")
-                .on_press_tx(|_: &mut crate::app::AppState, tx| {
-                    let _ = tx.open_url("https://github.com/elarisbrowser/elaris/releases");
-                })
-                .build(&cx.kit),
+            Button::new(if release.is_some() {
+                "Release notes"
+            } else {
+                "Download Elaris"
+            })
+            .on_press_tx(|_: &mut crate::app::AppState, tx| {
+                let _ = tx.open_url("https://github.com/elarisbrowser/elaris/releases");
+            })
+            .build(&cx.kit),
         );
     }
     if actionable(&state) {
@@ -71,7 +100,10 @@ pub(crate) fn section(cx: &PageContext) -> El {
         };
         rows.push(action_button(action, ButtonVariant::Neutral, true).build(&cx.kit));
     }
-    #[cfg(all(feature = "update-preview", debug_assertions))]
+    #[cfg(any(
+        all(feature = "update-preview", debug_assertions),
+        all(target_os = "macos", feature = "sparkle")
+    ))]
     if state != State::Unsupported {
         rows.extend(preferences(cx));
     }
@@ -87,7 +119,10 @@ pub(crate) fn indicator(theme: &Theme, reduced: bool, trim: &Live<[f32; 2]>) -> 
     indicator_for(&state(), theme, reduced, trim)
 }
 
-#[cfg(all(feature = "update-preview", debug_assertions))]
+#[cfg(any(
+    all(feature = "update-preview", debug_assertions),
+    all(target_os = "macos", feature = "sparkle")
+))]
 pub(crate) fn sync_outline(trim: &Live<[f32; 2]>) {
     let end = activity(&state()).map_or(0.0, |progress| progress.unwrap_or(1.0));
     trim.set([0.0, end]);
@@ -246,6 +281,9 @@ fn channel() -> &'static str {
 
 fn status(state: &State) -> &'static str {
     match state {
+        State::Unsupported if cfg!(all(target_os = "macos", feature = "sparkle")) => {
+            "Automatic updates are unavailable for this installation. Use the signed Elaris DMG to update manually."
+        }
         State::Unsupported => "Automatic updates are unavailable in this build",
         State::Idle => "Ready to check for updates",
         State::Checking => "Checking for updates…",
@@ -268,25 +306,55 @@ fn status(state: &State) -> &'static str {
 mod preview;
 
 #[cfg(all(feature = "update-preview", debug_assertions))]
-pub(crate) use preview::{revision as preview_revision, start as start_preview};
+pub(crate) use preview::{revision, start as start_preview};
 
 #[cfg(all(feature = "update-preview", debug_assertions))]
 use preview::{activate, state};
 
-#[cfg(not(all(feature = "update-preview", debug_assertions)))]
+#[cfg(all(
+    target_os = "macos",
+    feature = "sparkle",
+    not(all(feature = "update-preview", debug_assertions))
+))]
+pub(crate) use elaris_updater::sparkle::revision;
+#[cfg(all(
+    target_os = "macos",
+    feature = "sparkle",
+    not(all(feature = "update-preview", debug_assertions))
+))]
+use elaris_updater::sparkle::{activate, state};
+
+#[cfg(not(any(
+    all(feature = "update-preview", debug_assertions),
+    all(target_os = "macos", feature = "sparkle")
+)))]
 fn state() -> State {
     State::Unsupported
 }
 
-#[cfg(not(all(feature = "update-preview", debug_assertions)))]
+#[cfg(not(any(
+    all(feature = "update-preview", debug_assertions),
+    all(target_os = "macos", feature = "sparkle")
+)))]
 fn activate() {}
 
-#[cfg(all(feature = "update-preview", debug_assertions))]
+#[cfg(any(
+    all(feature = "update-preview", debug_assertions),
+    all(target_os = "macos", feature = "sparkle")
+))]
 fn preferences(cx: &PageContext) -> Vec<El> {
     use crate::app::AppState;
     use elaris_ui_kit::Switch;
 
-    let (checks, downloads) = preview::preferences();
+    #[cfg(all(
+        target_os = "macos",
+        feature = "sparkle",
+        not(all(feature = "update-preview", debug_assertions))
+    ))]
+    use elaris_updater::sparkle::{preferences, toggle};
+    #[cfg(all(feature = "update-preview", debug_assertions))]
+    use preview::{preferences, toggle};
+    let (checks, downloads) = preferences();
     [
         (checks, "Automatically check for updates", true),
         (downloads, "Automatically download updates", false),
@@ -296,7 +364,7 @@ fn preferences(cx: &PageContext) -> Vec<El> {
         Switch::new(enabled)
             .standard()
             .label(label)
-            .on_toggle(move |_: &mut AppState| preview::toggle(is_check))
+            .on_toggle(move |_: &mut AppState| toggle(is_check))
             .build(&widgets::switch_kit(&cx.kit))
     })
     .collect()
