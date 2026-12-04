@@ -248,6 +248,43 @@ class PublicationTests(unittest.TestCase):
         self.assertGreater(signed.version, 1)
         self.assertTrue((metadata / f"{signed.snapshot_meta.version}.snapshot.json").is_file())
 
+    def test_expired_live_timestamp_refreshes_after_versioned_roles_are_installed(self):
+        first = self.stage(self.directory / "expired-live", self.artifact("0.1.0-beta.1"))
+        self.publish(first)
+        live_metadata = self.site / "updates/linux/beta/x86_64/metadata"
+        live_timestamp_path = live_metadata / "timestamp.json"
+        expired_timestamp = Metadata.from_file(str(live_timestamp_path))
+        expired_timestamp.signed.expires = datetime.now(timezone.utc) - timedelta(seconds=1)
+        root = Metadata.from_file(str(self.root))
+        key_id = next(iter(root.signed.roles["timestamp"].keyids))
+        signer = CryptoSigner.from_priv_key_uri(
+            f"file2:{self.keys / 'timestamp.pem'}", root.signed.keys[key_id]
+        )
+        expired_timestamp.sign(signer)
+        expired_timestamp.to_file(str(live_timestamp_path))
+        self.assertTrue(expired_timestamp.signed.is_expired(datetime.now(timezone.utc)))
+
+        candidate = self.stage(
+            self.directory / "expired-live-refresh", previous=first, generation=2
+        )
+        write_timestamp = publish_tuf._write_timestamp
+
+        def assert_roles_precede_pointer(path, source):
+            self.assertTrue(Metadata.from_file(str(path)).signed.is_expired(datetime.now(timezone.utc)))
+            timestamp = Metadata.from_file(str(source)).signed
+            snapshot_path = path.parent / f"{timestamp.snapshot_meta.version}.snapshot.json"
+            self.assertTrue(snapshot_path.is_file())
+            snapshot = Metadata.from_file(str(snapshot_path)).signed
+            targets_path = path.parent / f"{snapshot.meta['targets.json'].version}.targets.json"
+            self.assertTrue(targets_path.is_file())
+            write_timestamp(path, source)
+
+        with patch.object(
+            publish_tuf, "_write_timestamp", side_effect=assert_roles_precede_pointer
+        ):
+            self.publish(candidate)
+        self.assertFalse(Metadata.from_file(str(live_timestamp_path)).signed.is_expired(datetime.now(timezone.utc)))
+
     def test_corrupt_target_is_rejected_without_publishing_metadata(self):
         repository = self.stage(self.directory / "corrupt", self.artifact("0.1.0-beta.1"))
         target = next((repository / "targets").iterdir())
