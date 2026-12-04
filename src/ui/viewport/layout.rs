@@ -33,7 +33,7 @@ pub(crate) fn view(
     let inset = if fullscreen {
         0.0
     } else if horizontal {
-        theme::HORIZONTAL_VIEWPORT_INSET
+        state.page_inset().min(theme::HORIZONTAL_VIEWPORT_INSET)
     } else {
         state.page_inset()
     };
