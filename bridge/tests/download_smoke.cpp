@@ -505,6 +505,48 @@ static bool test_private_session(ElarisLadybird* bridge, HttpFixture const& fixt
     return true;
 }
 
+static bool test_remote_page_cannot_navigate_to_local_file(ElarisLadybird* bridge, Events& events,
+                                                           std::filesystem::path const& test_root) {
+    using View = std::unique_ptr<ElarisLadybirdView, decltype(&elaris_ladybird_destroy_view)>;
+    auto secret_file = test_root / "file-boundary-secret.html";
+    {
+        std::ofstream secret(secret_file);
+        secret << "<!doctype html><title>Local file secret</title>";
+        if (!secret) {
+            std::cerr << "could not create local file boundary fixture\n";
+            return false;
+        }
+    }
+
+    ElarisLadybirdView* raw_view = nullptr;
+    if (!check(elaris_ladybird_create_view(bridge, 207, &raw_view), "create local file boundary view"))
+        return false;
+    View view(raw_view, elaris_ladybird_destroy_view);
+    auto file_url = "file://" + std::filesystem::absolute(secret_file).generic_string();
+    auto page = "data:text/html,<title>File boundary</title><script>"
+                "setTimeout(()=>location.href='" +
+                file_url + "',0);setTimeout(()=>document.title='File navigation blocked',500)</script>";
+    events.titles.erase(207);
+    if (!check(elaris_ladybird_load(view.get(), page.c_str()), "load local file boundary page"))
+        return false;
+
+    auto settled = pump_until(
+        bridge,
+        [&] { return events.titles[207] == "File navigation blocked" || events.titles[207] == "Local file secret"; },
+        5s);
+    std::error_code error;
+    std::filesystem::remove(secret_file, error);
+    if (!settled) {
+        std::cerr << "local file boundary navigation did not settle\n";
+        return false;
+    }
+    if (events.titles[207] != "File navigation blocked") {
+        std::cerr << "a remote renderer navigated to a local file\n";
+        return false;
+    }
+    return true;
+}
+
 int main(int argc, char** argv) {
     apply_dev_options_from_environment();
     if (argc != 3) {
@@ -556,7 +598,8 @@ int main(int argc, char** argv) {
         !check(elaris_ladybird_set_download_directory(bridge, downloads_dir.c_str()), "isolate Downloads"))
         return 1;
 
-    bool passed = test_private_session(bridge, fixture, events, downloads_dir);
+    bool passed = test_remote_page_cannot_navigate_to_local_file(bridge, events, root) &&
+                  test_private_session(bridge, fixture, events, downloads_dir);
     uint64_t unsafe_id{};
     passed = passed && start(bridge, fixture.url("/small"), "../../unsafe.txt", unsafe_id) &&
              pump_until(bridge, [&] { return finished(events, unsafe_id, ELARIS_LADYBIRD_DOWNLOAD_COMPLETED); });
