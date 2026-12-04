@@ -173,9 +173,8 @@ Elaris opts into Sparkle at build and packaging time. The pinned Sparkle 2.10.1 
 contains arm64 and x86_64 slices with a macOS 12.0 minimum. Elaris retains its macOS 14.4
 minimum. The Objective-C driver uses Sparkle's scheduler, download and installer, and sends
 state events to the shared Rust service. The native sidebar and About page use that service.
-Automatic checks default to six hours and automatic downloads default to enabled. Sparkle
-stores the check preference in the app's defaults domain. The driver stores the download
-preference in that same domain and keeps Sparkle's independent automatic-install mode off.
+Automatic checks default to six hours and automatic downloads default to enabled. Both preferences are saved under `[updates]` in the existing Elaris configuration. The
+driver applies them to Sparkle and keeps Sparkle's independent automatic-install mode off.
 
 A download initiated by the update button carries restart consent through preparation. A
 background download does not request termination. Sparkle can finish a prepared update when
@@ -262,7 +261,7 @@ the last public version.
 
 ### Linux AppImage updater
 
-The opt-in x86_64 backend uses `tough` for TUF root rotation, signature, expiration, rollback,
+The opt-in x86_64 and ARM64 backend uses `tough` for TUF root rotation, signature, expiration, rollback,
 and target verification. Signed target records identify the version, channel, platform,
 architecture, filename, size, and SHA-256. Keep the rollback datastore in the private Elaris
 data directory. The client uses HTTPS without redirects, with bounded downloads and request
@@ -270,9 +269,8 @@ timeouts. Elaris verifies the full stream before staging it as a private, non-ex
 
 Update installation requires a genuine mounted Type 2 AppImage and a user-owned writable
 directory. Elaris checks the runtime mount descriptor and backing FUSE worker, alongside the
-target device, inode, permissions, and link count. The browser currently defers restart while
-other browser windows or active downloads are present. With one eligible window, it runs
-page-unload and session shutdown hooks, then checks the staged hash and original inode again,
+target device, inode, permissions, and link count. Restart waits for active downloads and
+requires approval from every open window. The browser runs page-unload and session shutdown hooks, then checks the staged hash and original inode again,
 atomically exchanges the files, and re-execs the same installed filename. A filesystem that
 cannot atomically exchange files is unsupported. If durability fails after exchange, Elaris
 retains the old executable in the private staging directory for manual recovery. Relaunch
@@ -280,7 +278,7 @@ failure leaves the verified replacement at its installed path.
 
 #### Disposable Linux fixture
 
-On x86_64 Linux with a working FUSE setup and an existing Elaris Linux prefix, prepare signed
+On x86_64 or ARM64 Linux with a working FUSE setup and an existing Elaris Linux prefix, prepare signed
 AppImages and a loopback repository. These debug fixtures exercise the UI and updater with
 isolated versions and an isolated profile. The loopback mode cannot be built in release mode.
 
@@ -305,5 +303,78 @@ metadata. Supply the public root with `ELARIS_LINUX_TUF_ROOT` and the HTTPS repo
 with `ELARIS_LINUX_TUF_REPOSITORY` at build time, and build with `--features linux-updates`
 before packaging with `packaging/linux/make-appimage.sh`. The normal AppImage and its desktop
 integration require no separate installer executable. Keep signing keys outside builds.
-Native FUSE install and relaunch, persistent update preferences, and production signing and
+Native FUSE install and relaunch, verification of persisted preferences through a real update, and production signing and
 publication remain release gates.
+
+### Production update staging
+
+Keep `ELARIS_ENABLE_UPDATE_BUILDS` unset while validating a release. Setting it to
+`true` enables update-aware **alpha-tagged release builds** and a staged macOS appcast
+artifact. It does not publish an appcast or TUF metadata. Sparkle-enabled and TUF-enabled
+builds bypass the generic executable cache. The existing native engine caches retain their
+separate architecture, toolchain, engine revision and build-input keys.
+
+| Platform | Public GitHub repository variables |
+| --- | --- |
+| macOS Apple Silicon | `ELARIS_SPARKLE_ARM64_ALPHA_PUBLIC_KEY`, `ELARIS_SPARKLE_ARM64_ALPHA_URL`, `ELARIS_SPARKLE_ARM64_ALPHA_ASSET_BASE` |
+| Linux x86_64 | `ELARIS_TUF_X86_64_ALPHA_ROOT`, `ELARIS_TUF_X86_64_ALPHA_URL` |
+| Linux ARM64 | `ELARIS_TUF_AARCH64_ALPHA_ROOT`, `ELARIS_TUF_AARCH64_ALPHA_URL` |
+
+Put the exported Sparkle signing key in `SPARKLE_ED25519_PRIVATE_KEY` in the existing
+protected `apple-signing` environment. Keep the Apple signing and notarisation secrets there
+as documented in [macOS signing](macos-signing.md). The signed workflow stages the appcast
+and verifies its signature and DMG enclosure. The staged CI artifact still needs an isolated
+install test with that exact notarised DMG.
+
+For Linux, provide the complete signed public root JSON as the corresponding `ROOT` variable.
+Generate and sign the root outside CI. Keep root keys offline and use separate signing keys
+for targets, snapshot and timestamp. The local staging tool accepts one PEM key per online
+role and checks every newly produced signature against the root. Keep the signing PEM files
+in a private directory. The current workflow consumes no Linux private keys. Initialise
+each channel and architecture separately from an offline trusted workstation:
+
+```sh
+python3 packaging/linux/init-tuf-root.py /private/arm64-alpha
+```
+
+Only `root.json` goes in GitHub variables or the public repository. Retain `root.pem`
+offline and keep the other PEM files restricted to the signing operator.
+
+```sh
+python3 packaging/linux/stage-tuf.py /private/staged/alpha-arm64-next \
+  --arch aarch64 --channel alpha --root /private/keys/arm64-alpha-root.json \
+  --targets /private/keys/targets.pem --snapshot /private/keys/snapshot.pem \
+  --timestamp /private/keys/timestamp.pem \
+  --previous /private/published/alpha-arm64 \
+  --artifact dist/Elaris-0.1.0-alpha.6-linux-aarch64.AppImage
+```
+
+Omit `--previous` only when establishing a new repository. For an expiry refresh, point
+`--previous` at the latest generation and omit `--artifact`. Stage and verify a refresh
+daily before the timestamp expires. Use the same operator-controlled workspace for each
+repository. Staging locks that workspace and refuses to overwrite a destination. Always
+refresh the previous generation before staging again. Scheduling and live publication
+remain owner-side operations.
+
+Suggested paths on the existing static HTTPS host are
+`/updates/macos/alpha/arm64/appcast.xml`,
+`/updates/linux/alpha/x86_64/`, and `/updates/linux/alpha/aarch64/`.
+Point Sparkle at immutable versioned GitHub Release assets. The Linux updater currently
+rejects redirects, so serve exact authenticated AppImage bytes from each TUF repository's
+`targets/` directory. Publish the versioned root updates and targets first, then update the
+timestamp or appcast last through an atomic static deployment. Maintain separate publication
+locks for each architecture. An unsuccessful architecture build must leave its existing
+feed alone.
+
+Encrypt offline backups of the root and Sparkle keys, and test recovery before publishing.
+Rotate TUF roots by publishing successive root versions signed by the preceding and new
+root thresholds. Preserve those intermediate roots for older installations. In a compromise,
+suspend publication, revoke the affected keys through the trusted root or follow Sparkle's
+signed key-rotation procedure, and retest from the oldest supported installation.
+
+Linux has native x86_64 and ARM64 build jobs. Their security test matrix uses
+`ubuntu-24.04` and `ubuntu-24.04-arm`. Packaging checks the ELF architecture of the bundled
+prefix and the final Type 2 runtime. The fixture command above works on either native
+architecture. GPU acceleration, external display scaling, and genuine FUSE installation
+and relaunch still require testing on each architecture. Software-rendered CI smoke tests
+do not establish those runtime capabilities.

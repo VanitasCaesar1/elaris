@@ -157,12 +157,29 @@ def _sparkle_bundle_config() -> tuple[str, str, str] | None:
         raise SystemExit("elaris: Sparkle bundles require macOS, SDK, feed URL and public key")
     return sdk, feed, key
 
+def _linux_update_bundle() -> bool:
+    if not sys.platform.startswith("linux"):
+        return False
+    root = os.environ.get("ELARIS_LINUX_TUF_ROOT")
+    repository = os.environ.get("ELARIS_LINUX_TUF_REPOSITORY")
+    if bool(root) != bool(repository):
+        raise SystemExit("elaris: Linux update builds require both a TUF root and repository URL")
+    return bool(root)
+
+
+def _bundle_features(sparkle: bool) -> str:
+    if sparkle:
+        return "ladybird-bridge,sparkle"
+    if _linux_update_bundle():
+        return "ladybird-bridge,linux-updates"
+    return "ladybird-bridge"
+
 def build(args: argparse.Namespace) -> None:
     sync_workspace_lockfile()
     os.environ.setdefault("ELARIS_CHANNEL", _default_channel(_profile(args)))
     release = ["--release"] if _profile(args) == "release" else []
     cargo_jobs = ["--jobs", args.jobs] if args.jobs else []
-    features = "ladybird-bridge,sparkle" if getattr(args, "sparkle", False) else "ladybird-bridge"
+    features = _bundle_features(getattr(args, "sparkle", False))
     # With neither flag, build both. --ui is the older spelling of --rust without the bridge.
     rust_requested = args.rust or args.ui
     build_rust = rust_requested or not args.ladybird
@@ -236,7 +253,7 @@ def _release_executable(
             return executable
 
     _configure_bridge_environment(bridge_lib_dir())
-    features = "ladybird-bridge,sparkle" if sparkle else "ladybird-bridge"
+    features = _bundle_features(sparkle)
     run_step("Elaris browser", "cargo", "+stable", "build", "--locked", "--release", "--features", features)
     executable = _executable("release")
     if app_key:
@@ -261,7 +278,7 @@ def bundle(args: argparse.Namespace) -> None:
     cache_hit = getattr(args, "release_engine_cache_hit", False)
     app_key = getattr(args, "release_app_cache_key", None)
     app_hit = getattr(args, "release_app_cache_hit", False)
-    if sparkle:
+    if sparkle or _linux_update_bundle():
         app_key = None
         app_hit = False
     manifest = None
