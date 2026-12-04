@@ -121,8 +121,11 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
 
 fn initial_state() -> State {
     let valid_count = |value: &str| matches!(value, "1" | "5" | "10" | "25" | "50" | "100");
-    if let Some(value) = elaris_ui::env::var("ELARIS_NATIVE_BENCH_COUNT") {
-        if !valid_count(&value) { eprintln!("unsupported native benchmark count: {value}"); std::process::exit(2); }
+    if let Some(value) = elaris_ui::env::var("ELARIS_NATIVE_BENCH_COUNT")
+        && !valid_count(&value)
+    {
+        eprintln!("unsupported native benchmark count: {value}");
+        std::process::exit(2);
     }
     if let Some(value) = elaris_ui::env::var("ELARIS_NATIVE_BENCH_WORKLOAD") {
         if !matches!(value.as_str(), "ordinary" | "native" | "mixed" | "glass-independent" | "glass-grouped") { eprintln!("unsupported native benchmark workload: {value}"); std::process::exit(2); }
