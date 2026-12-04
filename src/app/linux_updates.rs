@@ -12,9 +12,33 @@ use elaris_updater::{Channel, Service, State, Version};
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 
+#[derive(Debug)]
 enum Request {
     Check,
     Download,
+}
+
+fn should_download_after_check(
+    automatic_downloads: bool,
+    restart: bool,
+    update_found: bool,
+) -> bool {
+    update_found && (automatic_downloads || restart)
+}
+
+fn enqueue_check(send: &mpsc::SyncSender<Request>, queued: &mut bool) {
+    if !*queued && send.try_send(Request::Check).is_ok() {
+        *queued = true;
+    }
+}
+
+fn take_approved<T>(approved: bool, staged: Option<T>) -> Option<T> {
+    if approved {
+        staged
+    } else {
+        drop(staged);
+        None
+    }
 }
 
 #[derive(Clone)]
@@ -31,6 +55,8 @@ struct Shared {
     checks: bool,
     downloads: bool,
     restart: bool,
+    restart_revalidated: bool,
+    check_queued: bool,
     approved: bool,
     last_check: Option<SystemTime>,
     prepared: Option<(Installation, PreparedUpdate)>,
@@ -97,6 +123,8 @@ pub(crate) fn start(checks: bool, downloads: bool) {
                 checks,
                 downloads,
                 restart: false,
+                restart_revalidated: false,
+                check_queued: false,
                 approved: false,
                 last_check: None,
                 prepared: None,
@@ -124,10 +152,20 @@ fn run_worker(
     let mut interval = Duration::from_secs(10);
     let mut available: Option<AvailableUpdate> = None;
     let mut installation = Some(installation);
+    let mut download_pending = false;
     loop {
-        match receive.recv_timeout(interval) {
+        let request = if download_pending {
+            download_pending = false;
+            Ok(Request::Download)
+        } else {
+            receive.recv_timeout(interval)
+        };
+        match request {
             event @ (Ok(Request::Check) | Err(mpsc::RecvTimeoutError::Timeout)) => {
                 let Some(mut shared) = lock() else { return };
+                if matches!(event, Ok(Request::Check)) {
+                    shared.check_queued = false;
+                }
                 if event.is_err() && !shared.checks {
                     interval = CHECK_INTERVAL;
                     continue;
@@ -154,8 +192,12 @@ fn run_worker(
                             .map_err(|error| *error),
                     );
                     available = result.ok().flatten();
-                    if (shared.downloads || shared.restart) && available.is_some() {
-                        let _ = shared.send.try_send(Request::Download);
+                    if should_download_after_check(
+                        shared.downloads,
+                        shared.restart,
+                        available.is_some(),
+                    ) {
+                        download_pending = true;
                     }
                 }
                 interval = CHECK_INTERVAL;
@@ -264,17 +306,19 @@ pub(crate) fn activate() {
     match shared.service.state() {
         State::Available(_) => {
             shared.restart = true;
+            shared.restart_revalidated = false;
             let _ = shared.send.try_send(Request::Download);
         }
         State::Ready(_) => {
             shared.restart = true;
+            shared.restart_revalidated = false;
         }
         State::Failed(_) => {
             shared.restart = true;
-            let _ = shared.send.try_send(Request::Check);
+            enqueue_check(&shared.send, &mut shared.check_queued);
         }
         State::Idle | State::UpToDate => {
-            let _ = shared.send.try_send(Request::Check);
+            enqueue_check(&shared.send, &mut shared.check_queued);
         }
         _ => return,
     }
@@ -289,11 +333,8 @@ pub(crate) fn request_restart() -> bool {
     if !shared.restart || !matches!(shared.service.state(), State::Ready(_)) {
         return false;
     }
-    let metadata_expired = shared
-        .prepared
-        .as_ref()
-        .is_none_or(|(_, prepared)| prepared.metadata_expired());
-    if !metadata_expired {
+    if shared.restart_revalidated {
+        shared.restart_revalidated = false;
         return std::mem::take(&mut shared.restart);
     }
     let Some(operation) = shared.service.refresh_prepared() else {
@@ -338,6 +379,9 @@ fn complete_prepared_refresh(
     if let Some(mut shared) = lock() {
         if result.is_err() {
             shared.restart = false;
+            shared.restart_revalidated = false;
+        } else {
+            shared.restart_revalidated = true;
         }
         shared.service.prepared(operation, result);
     }
@@ -358,39 +402,25 @@ pub(crate) fn approve_restart() -> bool {
 pub(crate) fn cancel_install() {
     if let Some(mut shared) = lock() {
         shared.approved = false;
+        shared.restart_revalidated = false;
     }
 }
 
 pub(crate) fn finish() {
     let prepared = lock().and_then(|mut shared| {
-        if !shared.approved {
-            return None;
-        }
-        shared
-            .prepared
-            .take()
-            .map(|staged| (staged, shared.refresh.clone()))
+        let staged = shared.prepared.take();
+        take_approved(shared.approved, staged)
     });
-    if let Some(((installation, mut prepared), refresh)) = prepared {
-        let current = linux::check(
-            refresh.trust,
-            &refresh.datastore,
-            &refresh.installed,
-            refresh.channel,
-        )
-        .and_then(|update| update.ok_or(elaris_updater::Failure::Verification))
-        .and_then(|update| prepared.refresh_metadata(update));
-        if let Err(error) = current {
-            eprintln!("Elaris update metadata could not be revalidated: {error:?}");
-            eprintln!("Elaris update was not installed; relaunching the current application.");
-            eprintln!("Relaunch failed: {}", installation.relaunch());
-            return;
-        }
+    if let Some((installation, prepared)) = prepared {
         match linux::replace_after_shutdown(&installation, prepared) {
-            Ok(installed) => eprintln!(
-                "Elaris update installed. Relaunch failed: {}",
-                installed.relaunch()
-            ),
+            Ok(installed) => {
+                if installed.durability_warning() {
+                    eprintln!(
+                        "Elaris update was installed, but filesystem sync failed; keeping the previous image for recovery."
+                    );
+                }
+                eprintln!("Elaris update relaunch failed: {}", installed.relaunch());
+            }
             Err(error) => {
                 eprintln!("Elaris update could not be installed: {error:?}");
                 eprintln!("Relaunch failed: {}", installation.relaunch());
@@ -402,6 +432,32 @@ pub(crate) fn finish() {
 fn wake() {
     REVISION.fetch_add(1, Ordering::Release);
     crate::engine::wake_all_windows();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn explicit_retry_downloads_even_when_another_check_is_queued() {
+        let (send, _receive) = mpsc::sync_channel(1);
+        let mut queued = false;
+        enqueue_check(&send, &mut queued);
+        enqueue_check(&send, &mut queued);
+        assert!(queued);
+        assert!(should_download_after_check(false, true, true));
+        assert!(!should_download_after_check(false, true, false));
+        assert!(!should_download_after_check(false, false, true));
+    }
+
+    #[test]
+    fn unapproved_quit_drops_staged_update_files() {
+        let stage = tempfile::tempdir().unwrap();
+        let path = stage.path().to_owned();
+        let staged = take_approved(false, Some(stage));
+        assert!(staged.is_none());
+        assert!(!path.exists());
+    }
 }
 
 thread_local! {

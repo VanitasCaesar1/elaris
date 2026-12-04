@@ -21,32 +21,36 @@ pub enum Channel {
 }
 
 impl Channel {
-    pub fn matches(self, version: &Version) -> bool {
-        match version.pre.as_str().split('.').next() {
-            Some("alpha") => self == Self::Alpha,
-            Some("beta") => self == Self::Beta,
-            Some("") => matches!(self, Self::Beta | Self::Stable),
-            _ => false,
+    pub fn classify(version: &Version) -> Option<Self> {
+        let pre = version.pre.as_str();
+        if pre.is_empty() {
+            return Some(Self::Stable);
         }
+        let (name, ordinal) = pre.split_once('.')?;
+        if ordinal.is_empty()
+            || ordinal.starts_with('0')
+            || !ordinal.bytes().all(|byte| byte.is_ascii_digit())
+        {
+            return None;
+        }
+        match name {
+            "alpha" => Some(Self::Alpha),
+            "beta" => Some(Self::Beta),
+            _ => None,
+        }
+    }
+
+    pub fn matches(self, version: &Version) -> bool {
+        matches!(
+            (self, Self::classify(version)),
+            (Self::Alpha, Some(Self::Alpha))
+                | (Self::Beta, Some(Self::Beta | Self::Stable))
+                | (Self::Stable, Some(Self::Stable))
+        )
     }
 
     pub fn accepts(self, release_channel: Self, version: &Version) -> bool {
-        release_channel == Self::for_version(version)
-            && self.matches(version)
-            && match self {
-                Self::Alpha => release_channel == Self::Alpha,
-                Self::Beta => matches!(release_channel, Self::Beta | Self::Stable),
-                Self::Stable => release_channel == Self::Stable,
-            }
-    }
-
-    fn for_version(version: &Version) -> Self {
-        match version.pre.as_str().split('.').next() {
-            Some("alpha") => Self::Alpha,
-            Some("beta") => Self::Beta,
-            Some("") => Self::Stable,
-            _ => Self::Stable,
-        }
+        Self::classify(version) == Some(release_channel) && self.matches(version)
     }
 }
 
@@ -415,5 +419,24 @@ mod tests {
         service.verified(download, Ok(()));
         service.prepared(download, Ok(()));
         assert!(!service.restart_requested());
+    }
+
+    #[test]
+    fn release_channel_classification_rejects_unknown_or_malformed_prereleases() {
+        assert_eq!(
+            Channel::classify(&"0.1.0-alpha.5".parse().unwrap()),
+            Some(Channel::Alpha)
+        );
+        assert_eq!(
+            Channel::classify(&"0.1.0-beta.1".parse().unwrap()),
+            Some(Channel::Beta)
+        );
+        assert_eq!(
+            Channel::classify(&"0.1.0".parse().unwrap()),
+            Some(Channel::Stable)
+        );
+        assert_eq!(Channel::classify(&"0.1.0-rc.1".parse().unwrap()), None);
+        assert_eq!(Channel::classify(&"0.1.0-alpha".parse().unwrap()), None);
+        assert_eq!(Channel::classify(&"0.1.0-beta.0".parse().unwrap()), None);
     }
 }

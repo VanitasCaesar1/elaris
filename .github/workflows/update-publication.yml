@@ -14,6 +14,7 @@ permissions:
 concurrency:
   group: elaris-public-update-metadata
   cancel-in-progress: false
+  queue: max
 
 jobs:
   linux:
@@ -90,6 +91,12 @@ jobs:
 
           work="$RUNNER_TEMP/tuf-work"
           mkdir -m 700 -p "$work"
+          versioned_asset=""
+          if [ "$EVENT" = release ]; then
+            versioned_asset="Elaris-${version}-linux-${ARCH}.AppImage"
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --pattern "$versioned_asset" --dir "$work"
+          fi
           python3 -m venv "$work/venv"
           "$work/venv/bin/pip" install 'tuf==6.0.0' 'securesystemslib[crypto]==1.3.1'
           umask 077
@@ -124,9 +131,7 @@ jobs:
               continue
             fi
             if [ "$EVENT" = release ]; then
-              asset="Elaris-${version}-linux-${ARCH}.AppImage"
-              gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$asset" --dir "$work"
-              args+=(--artifact "$work/$asset")
+              args+=(--artifact "$work/$versioned_asset")
             fi
             "$work/venv/bin/python" packaging/linux/stage-tuf.py "$work/$channel/next" \
               --minimum-generation "$(date +%s)" --arch "$ARCH" --channel "$channel" \
@@ -139,12 +144,14 @@ jobs:
             prepared=true
           done
           echo "prepared=$prepared" >> "$GITHUB_OUTPUT"
-          mkdir -p "out/updates/linux/$ARCH"
-          if [ -d "pages/updates/linux/$ARCH" ]; then
-            cp -R "pages/updates/linux/$ARCH/." "out/updates/linux/$ARCH/"
-          else
-            touch "out/updates/linux/$ARCH/.keep"
-          fi
+          mkdir -p out/updates/linux
+          for channel in beta stable; do
+            source="pages/updates/linux/$channel/$ARCH"
+            if [ -d "$source" ]; then
+              mkdir -p "out/updates/linux/$channel/$ARCH"
+              cp -R "$source/." "out/updates/linux/$channel/$ARCH/"
+            fi
+          done
       - name: Upload this architecture's metadata snapshot
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -196,7 +203,7 @@ jobs:
           version="${TAG#v}"
           [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-beta\.[1-9][0-9]*)?$ ]]
           release_channel=stable
-          channels=(beta stable)
+          channels=(stable)
           if [[ "$version" == *-beta.* ]]; then
             release_channel=beta
             channels=(beta)
@@ -208,11 +215,12 @@ jobs:
           "$work/python/bin/pip" install --disable-pip-version-check 'cryptography==51.0.1'
           asset="Elaris-${version}-macos-arm64.dmg"
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$asset" --dir "$work/assets"
-          bundle_key="$BETA_PUBLIC_KEY"
           bundle_url="https://elarisbrowser.github.io/elaris/updates/macos/arm64/beta/appcast.xml"
           if [ "$release_channel" = stable ]; then
             bundle_key="$STABLE_PUBLIC_KEY"
             bundle_url="https://elarisbrowser.github.io/elaris/updates/macos/arm64/stable/appcast.xml"
+          else
+            bundle_key="$BETA_PUBLIC_KEY"
           fi
           test -n "$bundle_key"
           umask 077
@@ -245,6 +253,10 @@ jobs:
               "out/updates/macos/arm64/$channel/appcast.xml"
           done
           unset BETA_PUBLIC_KEY STABLE_PUBLIC_KEY
+          mkdir -p out/updates/macos/arm64
+          if [ -d pages/updates/macos/arm64 ]; then
+            cp -R pages/updates/macos/arm64/. out/updates/macos/arm64/
+          fi
       - name: Upload signed appcast snapshot
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -293,22 +305,19 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A updates .nojekyll
           if git diff --cached --quiet; then
-            echo "No metadata changes to publish."
-            echo "changed=false" >> "$GITHUB_ENV"
-            exit 0
+            echo "No metadata commit is needed; deploying the complete snapshot for retry safety."
+          else
+            git commit -m "chore(updates): publish signed metadata"
+            git push origin HEAD:update-metadata
           fi
-          git commit -m "chore(updates): publish signed metadata"
-          git push origin HEAD:update-metadata
           mkdir -p "$RUNNER_TEMP/pages-site"
           cp -R updates "$RUNNER_TEMP/pages-site/"
           cp .nojekyll "$RUNNER_TEMP/pages-site/.nojekyll"
       - name: Upload the complete Pages site
-        if: env.changed != 'false'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: ${{ runner.temp }}/pages-site
           include-hidden-files: true
       - name: Deploy the signed metadata snapshot
-        if: env.changed != 'false'
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

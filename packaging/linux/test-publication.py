@@ -2,6 +2,7 @@
 """Exercise GitHub Pages TUF publication with disposable signing keys."""
 
 import base64
+from datetime import datetime, timedelta, timezone
 import hashlib
 import importlib.util
 import json
@@ -105,17 +106,42 @@ class PublicationTests(unittest.TestCase):
             )
         self.assertFalse(destination.exists())
 
+    def test_refresh_can_increment_into_reserved_generation_headroom(self):
+        first = self.stage(
+            self.directory / "headroom-first",
+            self.artifact("0.1.0-beta.1"),
+            generation=stage_tuf.MAX_GENERATION,
+        )
+        second = self.stage(
+            self.directory / "headroom-refresh",
+            self.artifact("0.1.0-beta.2"),
+            previous=first,
+            generation=1,
+        )
+        timestamp = Metadata.from_file(str(second / "metadata/timestamp.json"))
+        self.assertEqual(timestamp.signed.version, stage_tuf.MAX_GENERATION + 1)
+        publish_tuf.verify_generation(second, self.root, "x86_64", "beta")
+        self.publish(second)
+
+        refreshed = self.stage(
+            self.directory / "headroom-refresh-again",
+            previous=second,
+            generation=1,
+        )
+        refreshed_timestamp = Metadata.from_file(
+            str(refreshed / "metadata/timestamp.json")
+        )
+        self.assertEqual(refreshed_timestamp.signed.version, stage_tuf.MAX_GENERATION + 2)
+        self.publish(refreshed)
+
     def test_stage_rejects_previous_root_version_without_refresh_headroom(self):
         previous = self.stage(
             self.directory / "previous-generation", self.artifact("0.1.0-beta.1")
         )
         metadata = previous / "metadata"
-        shutil.copyfile(
-            self.root,
-            metadata / f"{stage_tuf.MAX_GENERATION + 1}.root.json",
-        )
+        shutil.copyfile(self.root, metadata / "2.root.json")
         destination = self.directory / "invalid-root-generation"
-        with self.assertRaisesRegex(ValueError, "previous root version.*refreshes"):
+        with self.assertRaisesRegex(ValueError, "filename does not match"):
             self.stage(destination, previous=previous, generation=2)
         self.assertFalse(destination.exists())
 
@@ -125,7 +151,7 @@ class PublicationTests(unittest.TestCase):
         )
         timestamp_path = repository / "metadata" / "timestamp.json"
         timestamp = Metadata.from_file(str(timestamp_path))
-        timestamp.signed.version = publish_tuf.MAX_GENERATION + 1
+        timestamp.signed.version = publish_tuf.U64_MAX + 1
         root = Metadata.from_file(str(self.root))
         key_id = next(iter(root.signed.roles["timestamp"].keyids))
         signer = CryptoSigner.from_priv_key_uri(
@@ -134,7 +160,7 @@ class PublicationTests(unittest.TestCase):
         timestamp.sign(signer)
         timestamp.to_file(str(timestamp_path))
 
-        with self.assertRaisesRegex(ValueError, "timestamp version.*refreshes"):
+        with self.assertRaisesRegex(ValueError, "timestamp version"):
             publish_tuf.verify_generation(repository, self.root, "x86_64", "beta")
 
     def test_publisher_rejects_root_filename_outside_supported_generation_range(self):
@@ -144,9 +170,9 @@ class PublicationTests(unittest.TestCase):
         metadata = repository / "metadata"
         shutil.copyfile(
             self.root,
-            metadata / f"{publish_tuf.MAX_GENERATION + 1}.root.json",
+            metadata / f"{publish_tuf.U64_MAX + 1}.root.json",
         )
-        with self.assertRaisesRegex(ValueError, "root version.*refreshes"):
+        with self.assertRaisesRegex(ValueError, "root version"):
             publish_tuf.verify_root_chain(metadata, self.root)
 
     def test_github_asset_verification_requires_an_immutable_published_release(self):
@@ -177,6 +203,15 @@ class PublicationTests(unittest.TestCase):
                 publish_tuf.verify_release(
                     release["assets"][0]["name"], "a" * 64, 123, "elarisbrowser/elaris"
                 )
+
+    def test_stage_rejects_noncanonical_release_filename_before_creating_destination(self):
+        artifact = self.artifact("1.2.3")
+        noncanonical = self.directory / "Elaris-01.2.3-linux-x86_64.AppImage"
+        shutil.copyfile(artifact, noncanonical)
+        destination = self.directory / "noncanonical-stage"
+        with self.assertRaisesRegex(ValueError, "Unexpected AppImage name"):
+            self.stage(destination, noncanonical)
+        self.assertFalse(destination.exists())
 
     def test_beta_feed_accepts_beta_and_stable_but_never_alpha(self):
         beta = self.stage(self.directory / "beta", self.artifact("0.1.0-beta.1"))
@@ -264,10 +299,44 @@ class PublicationTests(unittest.TestCase):
 
     def test_github_release_digest_mismatch_is_rejected_before_publication(self):
         repository = self.stage(self.directory / "tampered-release", self.artifact("0.1.0-beta.1"))
-        self.release_assets.clear()
+        name, (digest, length) = next(iter(self.release_assets.items()))
+        self.release_assets[name] = ("0" * 64 if digest != "0" * 64 else "1" * 64, length)
         with self.assertRaises(AssertionError):
             self.publish(repository)
         self.assertFalse(any((self.site / "updates").rglob("timestamp.json")))
+
+    def test_immutable_metadata_write_failure_never_leaves_a_partial_final_file(self):
+        source = self.directory / "source.json"
+        source.write_bytes(b"complete signed metadata")
+        destination = self.site / "updates/linux/beta/x86_64/metadata/1.targets.json"
+
+        def fail_after_partial_write(file, data):
+            file.write(data[:5])
+            raise OSError("injected short write")
+
+        with patch.object(publish_tuf, "_write_and_sync", side_effect=fail_after_partial_write):
+            with self.assertRaisesRegex(OSError, "short write"):
+                publish_tuf._write_immutable(destination, source)
+        self.assertFalse(destination.exists())
+        self.assertEqual(list(destination.parent.glob(f".{destination.name}-*")), [])
+
+    def test_expiry_at_the_final_timestamp_step_preserves_the_live_pointer(self):
+        first = self.stage(self.directory / "expiry-first", self.artifact("0.1.0-beta.1"))
+        self.publish(first)
+        live_timestamp = self.timestamp()
+        candidate = self.stage(
+            self.directory / "expiry-refresh", previous=first, generation=2
+        )
+        original_check = publish_tuf.verify_fresh_generation
+        expired = datetime.now(timezone.utc) + timedelta(days=2)
+
+        def expired_at_commit(repository, root, now=None):
+            return original_check(repository, root, expired)
+
+        with patch.object(publish_tuf, "verify_fresh_generation", side_effect=expired_at_commit):
+            with self.assertRaisesRegex(ValueError, "Expired timestamp"):
+                self.publish(candidate)
+        self.assertEqual(self.timestamp(), live_timestamp)
 
     def test_wrong_architecture_cannot_be_staged_or_published(self):
         artifact = self.artifact("0.1.0-beta.1", "aarch64", machine="x86_64")
@@ -323,6 +392,52 @@ class PublicationTests(unittest.TestCase):
         metadata = self.site / "updates/linux/beta/x86_64/metadata"
         self.assertTrue((metadata / "1.root.json").is_file())
         self.assertTrue((metadata / "2.root.json").is_file())
+
+    def test_root_rollback_after_a_valid_rotation_is_rejected(self):
+        first = self.stage(self.directory / "rollback-first", self.artifact("0.1.0-beta.1"))
+        self.publish(first)
+        current = Metadata.from_file(str(self.root))
+        current.signed.version += 1
+        key = current.signed.keys[next(iter(current.signed.roles["root"].keyids))]
+        signer = CryptoSigner.from_priv_key_uri(f"file2:{self.keys / 'root.pem'}", key)
+        rotated = Metadata(current.signed)
+        rotated.sign(signer)
+        root_two = self.directory / "rollback-root-two.json"
+        rotated.to_file(str(root_two))
+        second = self.stage(
+            self.directory / "rollback-second", self.artifact("0.1.0-beta.2"), first,
+            generation=2, root=root_two,
+        )
+        self.publish(second, root=root_two)
+        live_timestamp = self.timestamp()
+
+        rollback = self.stage(
+            self.directory / "rollback-attempt", self.artifact("0.1.0-beta.3"),
+            generation=10, root=self.root,
+        )
+        with self.assertRaisesRegex(ValueError, "root rollback"):
+            self.publish(rollback, root=self.root)
+        self.assertEqual(self.timestamp(), live_timestamp)
+
+    def test_expired_intermediate_root_does_not_block_a_fresh_rotated_root(self):
+        metadata = self.directory / "root-chain"
+        metadata.mkdir()
+        root_one = Metadata.from_file(str(self.root))
+        root_key = root_one.signed.keys[next(iter(root_one.signed.roles["root"].keyids))]
+        signer = CryptoSigner.from_priv_key_uri(f"file2:{self.keys / 'root.pem'}", root_key)
+        root_one.signed.expires = datetime.now(timezone.utc) - timedelta(days=1)
+        root_one.sign(signer)
+        root_one.to_file(str(metadata / "1.root.json"))
+
+        root_two = Metadata.from_file(str(self.root))
+        root_two.signed.version = 2
+        root_two.signed.expires = datetime.now(timezone.utc) + timedelta(days=30)
+        root_two.sign(signer)
+        root_two_path = self.directory / "root-two-fresh.json"
+        root_two.to_file(str(root_two_path))
+
+        verified = publish_tuf.verify_root_chain(metadata, root_two_path)
+        self.assertEqual(verified.signed.version, 2)
 
 
 if __name__ == "__main__":

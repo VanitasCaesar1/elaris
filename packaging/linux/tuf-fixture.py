@@ -20,7 +20,7 @@ NAME = re.compile(r"Elaris-(?P<version>\d+\.\d+\.\d+(?:-(?:alpha|beta)\.\d+)?)-l
 def trust():
     now = datetime.now(timezone.utc)
     keys = {role: CryptoSigner.generate_ed25519() for role in ("root", "targets", "snapshot", "timestamp")}
-    root = Root(expires=now + timedelta(days=30), consistent_snapshot=False)
+    root = Root(expires=now + timedelta(days=30), consistent_snapshot=True)
     for role, signer in keys.items():
         root.add_key(signer.public_key, role)
     wrapper = Metadata(root)
@@ -78,7 +78,8 @@ def prepare(destination: Path, artifact: Path, signing=None) -> None:
     unrelated.signed.add_key(unrelated_key.public_key, "root")
     unrelated.sign(unrelated_key)
     (destination / "unrelated-root.json").write_bytes(unrelated.to_bytes())
-    shutil.copyfile(artifact, targets / artifact.name)
+    for stored in target.get_prefixed_paths():
+        shutil.copyfile(artifact, targets / stored)
     corrupt = destination / "corrupt.AppImage"
     shutil.copyfile(artifact, corrupt)
     with corrupt.open("r+b") as file:

@@ -112,15 +112,6 @@ fn channel_from_name(channel: &str) -> Option<Channel> {
     }
 }
 
-fn channel_for_version(version: &Version) -> Option<Channel> {
-    match version.pre.as_str().split('.').next() {
-        Some("alpha") => Some(Channel::Alpha),
-        Some("beta") => Some(Channel::Beta),
-        Some("") => Some(Channel::Stable),
-        _ => None,
-    }
-}
-
 fn lock() -> Option<std::sync::MutexGuard<'static, Driver>> {
     DRIVER.get().map(|mutex| {
         mutex
@@ -259,7 +250,7 @@ impl Driver {
         };
         match kind {
             Callback::Found => {
-                let release_channel = version.as_ref().and_then(channel_for_version);
+                let release_channel = version.as_ref().and_then(Channel::classify);
                 self.service.checked(
                     op,
                     Ok(version
