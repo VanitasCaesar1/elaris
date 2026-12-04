@@ -94,19 +94,7 @@ pub(crate) fn view(
             .min_w(0.0)
             .h_full()
             .min_h(0.0)
-            // Internal pages are browser UI, so let the window's glass show through their
-            // unpainted areas. Web pages keep their own page background, including the
-            // appearance-aware fallback for transparent site backgrounds.
-            .fill(
-                if id
-                    .and_then(|id| state.browser.tab(id))
-                    .is_some_and(|tab| tab.is_internal())
-                {
-                    theme.window
-                } else {
-                    theme.page
-                },
-            )
+            .fill(theme.page)
             .radius(radius)
             // A page replaces another at once, as in a tab switch. An animated update, such as
             // the sidebar rows closing, must not fade the old pane out and the new one in.
