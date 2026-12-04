@@ -7,6 +7,7 @@ from pathlib import Path
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -33,12 +34,42 @@ def aggregate(captures):
     result = {}
     for name, capture in captures.items():
         frames = capture.get("frames", [])
-        times = [f.get("cpu", {}).get("total_ms") for f in frames if isinstance(f.get("cpu"), dict) and isinstance(f["cpu"].get("total_ms"), (int, float))]
-        times.sort()
+        # The capture converter preserves frame CPU durations as integer nanoseconds.
+        times = sorted(ns / 1_000_000 for frame in frames if type(ns := frame.get("cpu")) is int and ns >= 0)
         def percentile(q):
             return times[min(len(times)-1, round((len(times)-1)*q))] if times else None
         result[name] = {"runs": len(frames), "cpu_frame_ms_p50": percentile(.5), "cpu_frame_ms_p95": percentile(.95), "cpu_frame_ms_p99": percentile(.99)}
     return result
+
+
+def capture_workload(binary, raw, workload, count):
+    # Give this process an empty destination. Only publish a capture it just wrote.
+    with tempfile.TemporaryDirectory(dir=raw.parent.resolve()) as directory:
+        fresh = Path(directory) / "capture.json"
+        env = os.environ.copy()
+        env.update(
+            ELARIS_NATIVE_BENCH_WORKLOAD=workload,
+            ELARIS_NATIVE_BENCH_COUNT=str(count),
+            ELARIS_NATIVE_BENCH_AUTOMATED="1",
+            RUNE_PERF_CAPTURE=str(fresh),
+        )
+        proc = subprocess.Popen([str(binary)], cwd=ROOT, env=env)
+        samples = []
+        try:
+            while proc.poll() is None:
+                try:
+                    out = subprocess.check_output(["ps", "-p", str(proc.pid), "-o", "rss=,pcpu="], text=True).split()
+                    if len(out) == 2:
+                        samples.append([int(out[0]), float(out[1])])
+                except subprocess.CalledProcessError:
+                    pass
+                time.sleep(1)
+        finally:
+            proc.wait()
+        captured = fresh.is_file()
+        if proc.returncode == 0 and captured:
+            fresh.replace(raw)
+        return proc.returncode, captured, samples
 
 
 def main(argv=None):
@@ -52,22 +83,9 @@ def main(argv=None):
         for run in range(1, args.runs + 1):
             stem = f"{workload}-{args.count}-run{run}"
             raw, normalized = args.output / f"{stem}.raw.json", args.output / f"{stem}.json"
-            env = os.environ.copy()
-            env.update(ELARIS_NATIVE_BENCH_WORKLOAD=workload, ELARIS_NATIVE_BENCH_COUNT=str(args.count), ELARIS_NATIVE_BENCH_AUTOMATED="1", RUNE_PERF_CAPTURE=str(raw))
-            proc = subprocess.Popen([str(binary)], cwd=ROOT, env=env)
-            samples = []
-            try:
-                while proc.poll() is None:
-                    try:
-                        out = subprocess.check_output(["ps", "-p", str(proc.pid), "-o", "rss=,pcpu="], text=True).split()
-                        if len(out) == 2: samples.append([int(out[0]), float(out[1])])
-                    except subprocess.CalledProcessError:
-                        pass
-                    time.sleep(1)
-            finally:
-                proc.wait()
-            if proc.returncode or not raw.exists():
-                failures.append(f"{stem}: process exit {proc.returncode}; capture {'missing' if not raw.exists() else 'present'}")
+            returncode, captured, samples = capture_workload(binary, raw, workload, args.count)
+            if returncode or not captured:
+                failures.append(f"{stem}: process exit {returncode}; capture {'present' if captured else 'missing'}")
                 continue
             sample_path = args.output / f"{stem}.process.json"
             sample_path.write_text(json.dumps({"samples": samples, "rss_kib_p95": sorted(x[0] for x in samples)[int(.95*(len(samples)-1))] if samples else None, "cpu_percent_mean": statistics.mean(x[1] for x in samples) if samples else None}, indent=2)+"\n")
