@@ -4,6 +4,8 @@
 //! `ELARIS_NATIVE_BENCH_WORKLOAD` and a count of 1, 5, 10, 25, 50, or 100 with
 //! `ELARIS_NATIVE_BENCH_COUNT`. Glass workloads run only on macOS.
 
+use std::time::Duration;
+
 use elaris_ui::{App, AppSpec, Cx, El, NativeButton, TextStyle, Tx, col, row, text};
 
 const COUNTS: [usize; 6] = [1, 5, 10, 25, 50, 100];
@@ -46,7 +48,23 @@ impl Workload {
     }
 }
 
-struct State { workload: Workload, count: usize, expanded: bool, activations: u64 }
+struct State { workload: Workload, count: usize, expanded: bool, activations: u64, started: Option<f64>, phase: u8 }
+
+fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
+    let Some(started) = state.started else { state.started = Some(now); tx.wake_after(Duration::from_millis(1500)); return false; };
+    let elapsed = now - started;
+    match state.phase {
+        0 if elapsed >= 1.5 => { state.phase = 1; tx.wake_after(Duration::from_secs(10)); false }
+        1 if elapsed >= 11.5 => { state.expanded = true; state.phase = 2; tx.animated(); tx.wake_after(Duration::from_secs(2)); true }
+        2 if elapsed >= 13.5 => { state.expanded = false; state.phase = 3; tx.animated(); tx.wake_after(Duration::from_secs(2)); true }
+        3 if elapsed >= 15.5 => { tx.quit(); false }
+        0 => { tx.wake_after(Duration::from_secs_f64((1.5 - elapsed).max(0.001))); false }
+        1 => { tx.wake_after(Duration::from_secs_f64((11.5 - elapsed).max(0.001))); false }
+        2 => { tx.wake_after(Duration::from_secs_f64((13.5 - elapsed).max(0.001))); false }
+        3 => { tx.wake_after(Duration::from_secs_f64((15.5 - elapsed).max(0.001))); false }
+        _ => false,
+    }
+}
 
 fn view(state: &State, cx: &mut Cx<State>) -> El {
     let mut cells = Vec::with_capacity(state.count);
@@ -105,9 +123,11 @@ fn initial_state() -> State {
     let workload = Workload::from_environment();
     let count = elaris_ui::env::var("ELARIS_NATIVE_BENCH_COUNT").and_then(|v| v.parse().ok())
         .filter(|count| COUNTS.contains(count)).unwrap_or(10);
-    State { workload, count, expanded: false, activations: 0 }
+    State { workload, count, expanded: false, activations: 0, started: None, phase: 0 }
 }
 
 fn main() {
-    App::new(AppSpec::new("Native integration benchmark", (980.0, 520.0), initial_state, view)).run();
+    let mut spec = AppSpec::new("Native integration benchmark", (980.0, 520.0), initial_state, view);
+    if elaris_ui::env::var("ELARIS_NATIVE_BENCH_AUTOMATED").as_deref() == Some("1") { spec.poll = Some(poll); }
+    App::new(spec).run();
 }
