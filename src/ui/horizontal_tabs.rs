@@ -57,6 +57,7 @@ pub(super) fn view(
     cx: &mut Cx<AppState>,
     theme: &Theme,
     overlays: &mut Vec<El>,
+    native_glass_overlays: &mut Vec<(usize, u32)>,
     reduced: bool,
 ) -> El {
     let motion = if reduced {
@@ -108,7 +109,8 @@ pub(super) fn view(
     let compact = state.compact_tabs();
     if !tab_bar_visible(state) {
         let navigation: Vec<_> = header::navigation(state, theme).collect();
-        let address = super::omnibox::address_bar(state, cx, theme, reduced, overlays);
+        let address =
+            super::omnibox::address_bar(state, cx, theme, reduced, overlays, native_glass_overlays);
         let mut trailing = vec![new_tab_button(theme)];
         trailing.extend(super::bookmarks::expand_button(state, theme));
         trailing.push(downloads::trigger(state, theme));
@@ -226,7 +228,7 @@ pub(super) fn view(
         * (theme::ICON_BUTTON + theme::NAV_GAP);
     if compact {
         toolbar.push(
-            super::omnibox::address_bar(state, cx, theme, reduced, overlays)
+            super::omnibox::address_bar(state, cx, theme, reduced, overlays, native_glass_overlays)
                 .w(theme::COMPACT_ADDRESS_WIDTH)
                 .min_w(theme::COMPACT_ADDRESS_WIDTH)
                 .grow(0.0),
@@ -374,7 +376,14 @@ pub(super) fn view(
     if compact {
         chrome
     } else {
-        chrome.child(navigation(state, cx, theme, overlays, reduced))
+        chrome.child(navigation(
+            state,
+            cx,
+            theme,
+            overlays,
+            native_glass_overlays,
+            reduced,
+        ))
     }
 }
 
@@ -396,6 +405,7 @@ fn navigation(
     cx: &mut Cx<AppState>,
     theme: &Theme,
     overlays: &mut Vec<El>,
+    native_glass_overlays: &mut Vec<(usize, u32)>,
     reduced: bool,
 ) -> El {
     row()
@@ -406,7 +416,14 @@ fn navigation(
         .gap(theme::NAV_GAP)
         .center_y()
         .window_drag()
-        .children(navigation_contents(state, cx, theme, overlays, reduced))
+        .children(navigation_contents(
+            state,
+            cx,
+            theme,
+            overlays,
+            native_glass_overlays,
+            reduced,
+        ))
 }
 
 fn navigation_contents(
@@ -414,11 +431,17 @@ fn navigation_contents(
     cx: &mut Cx<AppState>,
     theme: &Theme,
     overlays: &mut Vec<El>,
+    native_glass_overlays: &mut Vec<(usize, u32)>,
     reduced: bool,
 ) -> Vec<El> {
     let mut contents: Vec<_> = header::navigation(state, theme).collect();
     contents.push(super::omnibox::address_bar(
-        state, cx, theme, reduced, overlays,
+        state,
+        cx,
+        theme,
+        reduced,
+        overlays,
+        native_glass_overlays,
     ));
     contents.extend(super::bookmarks::expand_button(state, theme));
     contents.push(downloads::trigger(state, theme));
