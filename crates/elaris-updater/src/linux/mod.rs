@@ -231,7 +231,9 @@ impl Installation {
 
     /// Relaunch the unchanged installation after a failed post-shutdown update check.
     pub fn relaunch(self) -> io::Error {
-        self.revalidate()?;
+        if let Err(error) = self.revalidate() {
+            return error;
+        }
         relaunch_path(self.candidate.path)
     }
 }
