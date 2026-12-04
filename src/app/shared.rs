@@ -43,6 +43,7 @@ pub(super) fn shared_settings_since(revision: u64) -> Option<(Settings, u64)> {
         .expect("shared settings poisoned")
 }
 
+#[cfg(target_os = "macos")]
 pub(crate) fn quit_confirmation_enabled() -> bool {
     SHARED_SETTINGS
         .get()
