@@ -293,8 +293,8 @@ fn exchange_with(
     mut now: impl FnMut() -> Option<u64>,
     sync_directories: impl FnOnce(&File, &File) -> io::Result<()>,
 ) -> io::Result<bool> {
-    let now = now().ok_or_else(|| io::Error::other("system clock is before Unix epoch"))?;
-    if !metadata_is_fresh(prepared.expiration, now) {
+    let now_seconds = now().ok_or_else(|| io::Error::other("system clock is before Unix epoch"))?;
+    if !metadata_is_fresh(prepared.expiration, now_seconds) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "update metadata expired",
@@ -354,8 +354,8 @@ fn exchange_with(
         .ok_or(io::ErrorKind::InvalidInput)?;
     let name = CString::new(name.as_encoded_bytes()).map_err(|_| io::ErrorKind::InvalidInput)?;
     installation.revalidate()?;
-    let now = now().ok_or_else(|| io::Error::other("system clock is before Unix epoch"))?;
-    if !metadata_is_fresh(prepared.expiration, now) {
+    let now_seconds = now().ok_or_else(|| io::Error::other("system clock is before Unix epoch"))?;
+    if !metadata_is_fresh(prepared.expiration, now_seconds) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "update metadata expired before replacement",

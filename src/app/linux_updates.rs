@@ -163,7 +163,7 @@ fn run_worker(
         match request {
             event @ (Ok(Request::Check) | Err(mpsc::RecvTimeoutError::Timeout)) => {
                 let Some(mut shared) = lock() else { return };
-                if matches!(event, Ok(Request::Check)) {
+                if matches!(&event, Ok(Request::Check)) {
                     shared.check_queued = false;
                 }
                 if event.is_err() && !shared.checks {
