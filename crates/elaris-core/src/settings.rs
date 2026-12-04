@@ -406,6 +406,7 @@ impl BrowsingDataKind {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
+    pub confirm_quit: bool,
     pub clear_on_quit: BTreeSet<BrowsingDataKind>,
     pub page_zoom: u16,
     pub site_zoom: BTreeMap<String, u16>,
@@ -477,6 +478,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            confirm_quit: true,
             clear_on_quit: BTreeSet::new(),
             page_zoom: 100,
             site_zoom: BTreeMap::new(),
@@ -664,6 +666,7 @@ impl Settings {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SettingsChange {
+    ConfirmQuit(bool),
     ClearOnQuit(BTreeSet<BrowsingDataKind>),
     PageZoom(u16),
     SiteZoom(String, Option<u16>),

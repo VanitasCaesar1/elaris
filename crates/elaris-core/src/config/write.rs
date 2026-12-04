@@ -155,6 +155,15 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
     if let SettingsChange::KeyBindings(bindings) = change {
         return write_keybindings(path, document, bindings);
     }
+    if let SettingsChange::ConfirmQuit(enabled) = change {
+        return put(
+            path,
+            document,
+            "general",
+            "confirm_quit",
+            Value::from(*enabled),
+        );
+    }
     if let SettingsChange::ClearOnQuit(kinds) = change {
         let kinds: toml_edit::Array = kinds.iter().map(|kind| kind.key()).collect();
         return put(
@@ -176,7 +185,8 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
         );
     }
     let (section, key, value) = match change {
-        SettingsChange::ClearOnQuit(_)
+        SettingsChange::ConfirmQuit(_)
+        | SettingsChange::ClearOnQuit(_)
         | SettingsChange::KeepAwakeSites(_)
         | SettingsChange::SearchEngines(_)
         | SettingsChange::SiteZoom(..)
