@@ -508,6 +508,7 @@ fn body(
     }
     body.child(tabs::view(state, theme, overlays, reduced_motion))
         .children(super::downloads::strip(state, theme, reduced_motion))
+        .children(super::updates::indicator(theme))
         .child(
             elaris_ui::row()
                 .key("sidebar-bottom-controls")
