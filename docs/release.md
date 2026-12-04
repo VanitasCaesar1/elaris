@@ -217,47 +217,11 @@ ZIP in its feed directory. Follow the same check and download steps. The fixture
 report verification failure and preserve the older executable. The fixture preparation also
 checks rejection using Sparkle's signature tool without running either bundle.
 
-#### Owner configuration and staging
-
-Allocate an offline keychain account for the channel. The first command creates its key
-and the second prints only the public key. Back up any exported private key offline with
-restricted access. Keep the private key out of the build environment and repository.
-
-```sh
-"$work/sdk/bin/generate_keys" --account elaris-alpha
-"$work/sdk/bin/generate_keys" --account elaris-alpha -p
-```
-
-Set `ELARIS_SPARKLE_SDK` to the fetched SDK directory, set
-`ELARIS_SPARKLE_PUBLIC_KEY` to that public key, and set `ELARIS_SPARKLE_FEED_URL` to the
-channel- and architecture-specific HTTPS appcast. Then run the existing `./elaris bundle`
-and Developer ID signing/notarisation procedure. You can also run
-`./elaris sign-macos --certificate /path/to/DeveloperID.p12` with those variables set.
-The bundle command embeds the complete
-framework with its version symlinks before signing. It uses Cargo for the Sparkle-linked
-executable and can still reuse the exact cached Ladybird outputs. Existing Apple signing
-environment secrets continue to apply. Reserve `SPARKLE_ED25519_PRIVATE_KEY` for the
-protected update-publication environment if signing is automated. The current workflows
-do not consume that secret or publish feeds.
-
-Only after production signing, notarisation, and artifact verification, put the final
-versioned DMG in a staging directory and generate its appcast with the corresponding key.
-Sparkle supports DMGs. Validate the actual signed DMG with an isolated end-to-end test
-before adopting it as the production update enclosure.
-
-```sh
-"$work/sdk/bin/generate_appcast" --account elaris-alpha --maximum-deltas 0 \
-  --download-url-prefix "$VERSIONED_ASSET_BASE_URL" \
-  -o "$SIGNED_DMG_DIRECTORY/appcast.xml" "$SIGNED_DMG_DIRECTORY"
-"$work/sdk/bin/sign_update" --account elaris-alpha --verify "$SIGNED_DMG_DIRECTORY/appcast.xml"
-```
-
-The packaging script maps semantic versions to monotonic numeric bundle versions across
-alpha, beta and stable. It rejects versions that exceed the numeric macOS bundle-version
-fields and prerelease ordinals beyond 39. Keep staging keys and appcasts out of production builds. For a failed
-update, use the verified signed DMG to replace the app manually. Coordinate key rotation
-with Sparkle's Developer ID and Ed25519 rotation requirements and re-test the upgrade from
-the last public version.
+Production key provisioning, protected environments, feed hosting, and publication commands
+are centralized in [Production update publication](update-publication.md). The packaging
+script maps semantic versions to monotonic numeric bundle versions across alpha, beta, and
+stable, and rejects versions outside Sparkle's supported bundle-version range. Keep signing
+keys out of builds. For recovery, use the verified signed DMG to update manually.
 
 ### Linux AppImage updater
 
@@ -297,84 +261,13 @@ downloads and verify that the update waits for **Restart to update**. Use a fres
 replace the served AppImage with `repository/corrupt.AppImage` to exercise rejection. The
 original executable should remain intact.
 
-Production packaging stays opt-in. Provision a separate TUF repository per channel and
-architecture with offline root and targets keys and short-lived snapshot and timestamp
-metadata. Supply the public root with `ELARIS_LINUX_TUF_ROOT` and the HTTPS repository base
-with `ELARIS_LINUX_TUF_REPOSITORY` at build time, and build with `--features linux-updates`
-before packaging with `packaging/linux/make-appimage.sh`. The normal AppImage and its desktop
-integration require no separate installer executable. Keep signing keys outside builds.
-Native FUSE install and relaunch, verification of persisted preferences through a real update, and production signing and
-publication remain release gates.
-
-### Production update staging
-
-Keep `ELARIS_ENABLE_UPDATE_BUILDS` unset while validating a release. Setting it to
-`true` enables update-aware **alpha-tagged release builds** and a staged macOS appcast
-artifact. It does not publish an appcast or TUF metadata. Sparkle-enabled and TUF-enabled
-builds bypass the generic executable cache. The existing native engine caches retain their
-separate architecture, toolchain, engine revision and build-input keys.
-
-| Platform | Public GitHub repository variables |
-| --- | --- |
-| macOS Apple Silicon | `ELARIS_SPARKLE_ARM64_ALPHA_PUBLIC_KEY`, `ELARIS_SPARKLE_ARM64_ALPHA_URL`, `ELARIS_SPARKLE_ARM64_ALPHA_ASSET_BASE` |
-| Linux x86_64 | `ELARIS_TUF_X86_64_ALPHA_ROOT`, `ELARIS_TUF_X86_64_ALPHA_URL` |
-| Linux ARM64 | `ELARIS_TUF_AARCH64_ALPHA_ROOT`, `ELARIS_TUF_AARCH64_ALPHA_URL` |
-
-Put the exported Sparkle signing key in `SPARKLE_ED25519_PRIVATE_KEY` in the existing
-protected `apple-signing` environment. Keep the Apple signing and notarisation secrets there
-as documented in [macOS signing](macos-signing.md). The signed workflow stages the appcast
-and verifies its signature and DMG enclosure. The staged CI artifact still needs an isolated
-install test with that exact notarised DMG.
-
-For Linux, provide the complete signed public root JSON as the corresponding `ROOT` variable.
-Generate and sign the root outside CI. Keep root keys offline and use separate signing keys
-for targets, snapshot and timestamp. The local staging tool accepts one PEM key per online
-role and checks every newly produced signature against the root. Keep the signing PEM files
-in a private directory. The current workflow consumes no Linux private keys. Initialise
-each channel and architecture separately from an offline trusted workstation:
-
-```sh
-python3 packaging/linux/init-tuf-root.py /private/arm64-alpha
-```
-
-Only `root.json` goes in GitHub variables or the public repository. Retain `root.pem`
-offline and keep the other PEM files restricted to the signing operator.
-
-```sh
-python3 packaging/linux/stage-tuf.py /private/staged/alpha-arm64-next \
-  --arch aarch64 --channel alpha --root /private/keys/arm64-alpha-root.json \
-  --targets /private/keys/targets.pem --snapshot /private/keys/snapshot.pem \
-  --timestamp /private/keys/timestamp.pem \
-  --previous /private/published/alpha-arm64 \
-  --artifact dist/Elaris-0.1.0-alpha.6-linux-aarch64.AppImage
-```
-
-Omit `--previous` only when establishing a new repository. For an expiry refresh, point
-`--previous` at the latest generation and omit `--artifact`. Stage and verify a refresh
-daily before the timestamp expires. Use the same operator-controlled workspace for each
-repository. Staging locks that workspace and refuses to overwrite a destination. Always
-refresh the previous generation before staging again. Scheduling and live publication
-remain owner-side operations.
-
-Suggested paths on the existing static HTTPS host are
-`/updates/macos/alpha/arm64/appcast.xml`,
-`/updates/linux/alpha/x86_64/`, and `/updates/linux/alpha/aarch64/`.
-Point Sparkle at immutable versioned GitHub Release assets. The Linux updater currently
-rejects redirects, so serve exact authenticated AppImage bytes from each TUF repository's
-`targets/` directory. Publish the versioned root updates and targets first, then update the
-timestamp or appcast last through an atomic static deployment. Maintain separate publication
-locks for each architecture. An unsuccessful architecture build must leave its existing
-feed alone.
-
-Encrypt offline backups of the root and Sparkle keys, and test recovery before publishing.
-Rotate TUF roots by publishing successive root versions signed by the preceding and new
-root thresholds. Preserve those intermediate roots for older installations. In a compromise,
-suspend publication, revoke the affected keys through the trusted root or follow Sparkle's
-signed key-rotation procedure, and retest from the oldest supported installation.
-
-Linux has native x86_64 and ARM64 build jobs. Their security test matrix uses
+Production packaging stays opt-in. Update-aware release builds bypass the generic executable
+cache, while existing engine caches remain isolated by architecture, toolchain, engine
+revision, and build inputs. Native Linux x86_64 and ARM64 security jobs run on
 `ubuntu-24.04` and `ubuntu-24.04-arm`. Packaging checks the ELF architecture of the bundled
 prefix and the final Type 2 runtime. The fixture command above works on either native
 architecture. GPU acceleration, external display scaling, and genuine FUSE installation
-and relaunch still require testing on each architecture. Software-rendered CI smoke tests
-do not establish those runtime capabilities.
+and relaunch still require testing on each architecture. Software-rendered CI smoke tests do
+not establish those runtime capabilities. Production key setup, feed URLs, protected
+publication, and refresh scheduling are documented in
+[Production update publication](update-publication.md).
