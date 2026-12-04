@@ -19,6 +19,13 @@ use elaris_core::settings::{
 };
 
 impl super::AppState {
+    pub(crate) fn set_confirm_quit(&mut self, enabled: bool) {
+        if self.settings.confirm_quit != enabled {
+            self.settings.confirm_quit = enabled;
+            self.save_setting(SettingsChange::ConfirmQuit(enabled));
+        }
+    }
+
     pub(crate) fn horizontal_tabs(&self) -> bool {
         self.settings.tab_layout == TabLayout::Horizontal
     }

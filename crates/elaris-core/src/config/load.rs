@@ -57,6 +57,10 @@ pub fn parse(contents: &str) -> Result<ConfigLoad, String> {
     let mut settings = defaults.clone();
     let mut issues = Vec::new();
 
+    if let Some(value) = bool_value(&document, "general", "confirm_quit", &mut issues) {
+        settings.confirm_quit = value;
+    }
+
     if let Some(value) = string_value(&document, "appearance", "tab_layout", &mut issues) {
         if let Some(layout) = TabLayout::ALL
             .into_iter()
