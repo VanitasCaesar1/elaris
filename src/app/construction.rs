@@ -207,6 +207,7 @@ impl AppState {
             workers_started: false,
             #[cfg(all(feature = "update-preview", debug_assertions))]
             update_preview_revision: 0,
+            update_outline_trim: elaris_ui::Live::new([0.0, 0.0]),
             window_was_closed: false,
             pending_detach: false,
             merged_away: false,

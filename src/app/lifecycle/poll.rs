@@ -21,6 +21,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         let changed = state.update_preview_revision != revision;
         if changed {
             state.update_preview_revision = revision;
+            crate::ui::updates::sync_outline(&state.update_outline_trim);
             tx.animated();
         }
         changed

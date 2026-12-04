@@ -252,9 +252,13 @@ mod tests {
             let operation = preview.service.check().unwrap();
             preview.service.checked(operation, Ok(Some(release())));
         }
-        let view = |_: &AppState, _: &mut elaris_ui::Cx<AppState>| {
+        let view = |state: &AppState, _: &mut elaris_ui::Cx<AppState>| {
             let theme = crate::ui::theme::for_settings(&Default::default(), false);
-            col().children(crate::ui::updates::indicator(&theme, true))
+            col().children(crate::ui::updates::indicator(
+                &theme,
+                true,
+                &state.update_outline_trim,
+            ))
         };
         let mut first = Runtime::new(
             AppState::new(None),

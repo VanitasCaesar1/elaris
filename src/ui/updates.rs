@@ -3,7 +3,7 @@
 //! Native About status and sidebar entry point for application updates.
 
 use elaris_ui::tok::type_;
-use elaris_ui::{El, text};
+use elaris_ui::{El, Live, text};
 use elaris_ui_kit::{Button, ButtonVariant, Progress};
 use elaris_updater::{Failure, State};
 
@@ -83,11 +83,17 @@ pub(crate) fn section(cx: &PageContext) -> El {
     )
 }
 
-pub(crate) fn indicator(theme: &Theme, reduced: bool) -> Option<El> {
-    indicator_for(&state(), theme, reduced)
+pub(crate) fn indicator(theme: &Theme, reduced: bool, trim: &Live<[f32; 2]>) -> Option<El> {
+    indicator_for(&state(), theme, reduced, trim)
 }
 
-fn indicator_for(state: &State, theme: &Theme, reduced: bool) -> Option<El> {
+#[cfg(all(feature = "update-preview", debug_assertions))]
+pub(crate) fn sync_outline(trim: &Live<[f32; 2]>) {
+    let end = activity(&state()).map_or(0.0, |progress| progress.unwrap_or(1.0));
+    trim.set([0.0, end]);
+}
+
+fn indicator_for(state: &State, theme: &Theme, reduced: bool, trim: &Live<[f32; 2]>) -> Option<El> {
     sidebar_label(state).map(|label| {
         let enabled = actionable(state);
         let activity = activity(state);
@@ -113,7 +119,7 @@ fn indicator_for(state: &State, theme: &Theme, reduced: bool) -> Option<El> {
                 elaris_ui::Transition::opacity().springs(elaris_ui::tok::motion::pair::SNAP)
             });
         match activity {
-            Some(value) => button.child(progress_outline(value, radius, theme, reduced)),
+            Some(value) => button.child(progress_outline(value, radius, theme, reduced, trim)),
             None => button,
         }
     })
@@ -165,7 +171,14 @@ fn activity(state: &State) -> Option<Option<f32>> {
     }
 }
 
-fn progress_outline(value: Option<f32>, radius: f32, theme: &Theme, reduced: bool) -> El {
+fn progress_outline(
+    value: Option<f32>,
+    radius: f32,
+    theme: &Theme,
+    reduced: bool,
+    trim: &Live<[f32; 2]>,
+) -> El {
+    let smooth = !reduced;
     let accent = theme.accent;
     let outline = elaris_ui::canvas_with(move |[width, height], _| {
         let inset = 0.5;
@@ -175,11 +188,16 @@ fn progress_outline(value: Option<f32>, radius: f32, theme: &Theme, reduced: boo
         );
         elaris_ui::Shape::new()
             .stroke_with(points, true, 1.0, elaris_ui::LineCap::Round, accent)
-            .trimmed(0.0, value.unwrap_or(1.0))
+            .trimmed(0.0, if smooth { 1.0 } else { value.unwrap_or(1.0) })
     })
     .key("update-progress-outline")
     .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
     .a11y_hidden();
+    let outline = if smooth {
+        outline.live_trim(trim.smooth(crate::ui::theme::DOWNLOAD_PROGRESS_MOTION))
+    } else {
+        outline
+    };
     if value.is_none() && !reduced {
         outline.looping(elaris_ui::LoopSpec::opacity(
             crate::ui::theme::DOWNLOAD_INDETERMINATE_PERIOD,
@@ -317,10 +335,14 @@ mod tests {
         };
         for reduced in [false, true] {
             let mut runtime = elaris_ui::Runtime::new(
-                (State::Available(release.clone()), reduced),
-                |(state, reduced), _| {
+                (
+                    State::Available(release.clone()),
+                    reduced,
+                    Live::new([0.0, 0.0]),
+                ),
+                |(state, reduced, trim), _| {
                     let theme = crate::ui::theme::for_settings(&Default::default(), false);
-                    elaris_ui::col().children(indicator_for(state, &theme, *reduced))
+                    elaris_ui::col().children(indicator_for(state, &theme, *reduced, trim))
                 },
                 (220.0, 100.0),
                 elaris_ui::Env::new(false, 1.0),
@@ -335,7 +357,7 @@ mod tests {
             let theme = crate::ui::theme::for_settings(&Default::default(), false);
             assert_eq!(available.fill, theme.accent.alpha(0.12));
             assert_eq!(available.border_color, Some(theme.accent.alpha(0.8)));
-            runtime.update(|(state, _), _| *state = State::Verifying(release.clone()));
+            runtime.update(|(state, _, _), _| *state = State::Verifying(release.clone()));
             runtime.frame(0.1);
             let verifying = runtime
                 .elements()
@@ -352,6 +374,29 @@ mod tests {
                 .expect("progress outline");
             assert_eq!(outline.loop_phase.is_none(), reduced);
             assert_eq!(outline.target, verifying.target);
+        }
+    }
+    #[test]
+    fn outline_animates_to_latest_progress_only_when_motion_is_enabled() {
+        for reduced in [false, true] {
+            let trim = Live::new([0.0, 0.25]);
+            let mut runtime = elaris_ui::Runtime::new(
+                (trim.clone(), reduced),
+                |(trim, reduced), _| {
+                    let theme = crate::ui::theme::for_settings(&Default::default(), false);
+                    progress_outline(Some(0.25), 6.0, &theme, *reduced, trim)
+                },
+                (220.0, 28.0),
+                elaris_ui::Env::new(false, 1.0),
+            );
+            runtime.frame(0.0);
+            trim.set([0.0, 0.75]);
+            assert_eq!(runtime.live_pending(), !reduced);
+            assert_eq!(runtime.frame(1.0 / 60.0), !reduced);
+            for _ in 0..120 {
+                runtime.frame(1.0 / 60.0);
+            }
+            assert!(!runtime.frame(1.0 / 60.0));
         }
     }
 }
