@@ -574,6 +574,7 @@ fn settle_peek(runtime: &mut elaris_ui::Runtime<AppState>, seconds: f64) {
     // Long enough for a leaving sidebar to finish its exit.
     runtime.frame(0.0);
     runtime.frame(1.0);
+    runtime.frame(0.0);
 }
 
 fn peeking_runtime(state: AppState) -> elaris_ui::Runtime<AppState> {
@@ -893,6 +894,7 @@ fn sidebar_address_uses_native_glass_unless_transparency_is_reduced() {
     fn runtime(
         reduced_transparency: bool,
         collapsed_sidebar: bool,
+        reveal_peek: bool,
     ) -> elaris_ui::Runtime<AppState> {
         let mut state = AppState::new(Some("one.example"));
         state.settings.glass_enabled = true;
@@ -906,7 +908,7 @@ fn sidebar_address_uses_native_glass_unless_transparency_is_reduced() {
         );
         runtime.set_system_reduced_transparency(reduced_transparency);
         runtime.frame(0.0);
-        if collapsed_sidebar {
+        if collapsed_sidebar && reveal_peek {
             runtime.pointer_move(2.0, 320.0);
         }
         runtime.frame(1.0);
@@ -914,25 +916,36 @@ fn sidebar_address_uses_native_glass_unless_transparency_is_reduced() {
         runtime
     }
 
-    let glass = runtime(false, false);
+    let glass = runtime(false, false, false);
     let address = element_rect(&glass, "omnibox-launcher").expect("sidebar address");
-    assert!(
-        glass.system_materials().iter().any(|material| {
-            material.material == elaris_ui::SystemMaterial::Glass && material.rect == address
-        }),
-        "sidebar address uses the native Liquid Glass material"
-    );
+    assert!(glass.system_materials().iter().any(|material| {
+        material.material == elaris_ui::SystemMaterial::Glass && material.rect == address
+    }));
 
-    let peeking = runtime(false, true);
+    let mut peeking = runtime(false, true, true);
     let address = element_rect(&peeking, "omnibox-launcher").expect("floating sidebar address");
     assert!(
-        peeking.system_materials().iter().any(|material| {
-            material.material == elaris_ui::SystemMaterial::Glass && material.rect == address
-        }),
-        "floating sidebar address keeps its native Liquid Glass material"
+        element_rect(&peeking, "sidebar-address-glass") == Some(address),
+        "floating sidebar address uses the native Liquid Glass host"
     );
+    peeking.pointer_move(800.0, 320.0);
+    peeking.frame(0.0);
+    peeking.frame(0.2);
+    peeking.update_if(|state, tx| crate::ui::settle_sidebar_peek(state, tx.clock(), tx));
+    peeking.frame(0.0);
+    assert!(
+        element_rect(&peeking, "sidebar-address-glass").is_some(),
+        "native glass stays mounted while the peek slides closed"
+    );
+    peeking.frame(1.0);
+    peeking.frame(0.0);
+    assert!(element_rect(&peeking, "sidebar-address-glass").is_none());
 
-    let reduced = runtime(true, false);
+    let closed = runtime(false, true, false);
+    assert!(element_rect(&closed, "sidebar-address-glass").is_none());
+
+    let reduced = runtime(true, false, false);
+    assert!(element_rect(&reduced, "sidebar-address-glass").is_none());
     let address = element_rect(&reduced, "omnibox-launcher").expect("sidebar address");
     assert!(!reduced.system_materials().iter().any(|material| {
         material.material == elaris_ui::SystemMaterial::Glass && material.rect == address
