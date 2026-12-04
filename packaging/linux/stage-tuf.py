@@ -18,6 +18,22 @@ ROLES = ("targets", "snapshot", "timestamp")
 NAME = re.compile(r"Elaris-(\d+\.\d+\.\d+(?:-(?:alpha|beta)\.[1-9]\d*)?)-linux-(x86_64|aarch64)\.AppImage")
 
 
+def version_key(version):
+    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta)\.(\d+))?", version)
+    if not match:
+        raise ValueError("Unsupported semantic release version")
+    major, minor, patch, pre, ordinal = match.groups()
+    return int(major), int(minor), int(patch), {"alpha": 0, "beta": 1, None: 2}[pre], int(ordinal or 0)
+
+
+def eligible(feed_channel, release_channel):
+    return release_channel == feed_channel or (feed_channel == "beta" and release_channel == "stable")
+
+
+def channel_of(version):
+    return version.split("-", 1)[1].split(".", 1)[0] if "-" in version else "stable"
+
+
 @contextmanager
 def workspace_lock(previous, destination):
     directory = (previous if previous else destination).parent
@@ -53,8 +69,32 @@ def stage(args):
     with workspace_lock(args.previous, args.destination):
         versions = dict.fromkeys(ROLES, 0)
         targets = {}
+        prior_root = None
         if args.previous:
             metadata = args.previous / "metadata"
+            root_files = sorted(
+                ((int(path.name.split(".", 1)[0]), path) for path in metadata.glob("*.root.json")),
+                key=lambda item: item[0],
+            )
+            if not root_files:
+                raise ValueError("Previous repository is missing its trusted root")
+            previous_root = Metadata.from_file(str(root_files[-1][1]))
+            previous_root.verify_delegate("root", previous_root)
+            if previous_root.signed.version > root.signed.version:
+                raise ValueError("Refusing a TUF root downgrade")
+            if previous_root.signed.version == root.signed.version:
+                if previous_root.to_bytes() != root.to_bytes():
+                    raise ValueError("TUF root bytes changed without a version increment")
+            else:
+                rotation_root = previous_root
+                for next_version in range(previous_root.signed.version + 1, root.signed.version + 1):
+                    next_path = metadata / f"{next_version}.root.json"
+                    candidate = root if next_version == root.signed.version else Metadata.from_file(str(next_path))
+                    if candidate.signed.version != next_version:
+                        raise ValueError("Missing sequential TUF root for rotation")
+                    rotation_root.verify_delegate("root", candidate)
+                    candidate.verify_delegate("root", candidate)
+                    rotation_root = candidate
             prior_roles = {}
             reference = None
             for role in reversed(ROLES):
@@ -66,7 +106,7 @@ def stage(args):
                     with path.open("rb") as stream:
                         reference.verify_length_and_hashes(stream)
                 prior = Metadata.from_file(str(path))
-                root.verify_delegate(role, prior)
+                previous_root.verify_delegate(role, prior)
                 if reference and reference.version != prior.signed.version:
                     raise ValueError(f"Previous {role} version does not match its signed reference")
                 prior_roles[role] = prior.signed
@@ -78,7 +118,7 @@ def stage(args):
             targets = dict(prior_roles["targets"].targets)
             for name, item in targets.items():
                 custom = item.unrecognized_fields.get("custom", {})
-                if custom.get("architecture") != args.arch or custom.get("channel") != args.channel:
+                if custom.get("architecture") != args.arch or not eligible(args.channel, custom.get("channel")):
                     raise ValueError(f"Previous repository has a foreign target: {name}")
         artifact = args.artifact
         if artifact:
@@ -86,26 +126,23 @@ def stage(args):
             if not match:
                 raise ValueError("Unexpected AppImage name")
             version, arch = match.groups()
-            channel = version.split("-")[1].split(".")[0] if "-" in version else "stable"
-            if (channel, arch) != (args.channel, args.arch):
-                raise ValueError("Artifact does not match the requested channel and architecture")
+            release_channel = channel_of(version)
+            if not eligible(args.channel, release_channel) or arch != args.arch:
+                raise ValueError("Artifact is not eligible for the requested channel and architecture")
             with artifact.open("rb") as stream:
                 header = stream.read(20)
             if (not header.startswith(b"\x7fELF\x02\x01\x01") or header[8:11] != b"AI\x02"
                     or int.from_bytes(header[18:20], "little") != {"x86_64": 62, "aarch64": 183}[arch]):
                 raise ValueError("Artifact runtime has the wrong architecture or format")
-            def precedence(value):
-                core, _, pre = value.partition("-")
-                return (*map(int, core.split(".")), int(not pre), int(pre.partition(".")[2] or 0))
-            if targets and precedence(version) <= max(
-                precedence(target.unrecognized_fields["custom"]["version"]) for target in targets.values()
+            if targets and version_key(version) <= max(
+                version_key(target.unrecognized_fields["custom"]["version"]) for target in targets.values()
             ):
                 raise ValueError("Artifact version is not newer than the previous generation")
             target = TargetFile.from_file(artifact.name, str(artifact), ["sha256"])
             if not 0 < target.length <= 2 * 1024 * 1024 * 1024:
                 raise ValueError("Artifact exceeds the updater size limit")
             target.unrecognized_fields["custom"] = {
-                "platform": "linux", "architecture": arch, "channel": channel, "version": version,
+                "platform": "linux", "architecture": arch, "channel": release_channel, "version": version,
             }
             targets[artifact.name] = target
         elif not targets:

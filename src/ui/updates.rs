@@ -90,7 +90,8 @@ pub(crate) fn section(cx: &PageContext) -> El {
         || (cfg!(any(
             all(target_os = "macos", feature = "sparkle"),
             all(target_os = "linux", feature = "linux-updates")
-        )) && state == State::Unsupported)
+        )) && state == State::Unsupported
+            && env!("ELARIS_CHANNEL") != "alpha")
     {
         rows.push(
             Button::new(if release.is_some() {

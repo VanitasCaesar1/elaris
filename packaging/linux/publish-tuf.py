@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
-"""Verify a staged TUF generation and switch the live timestamp with S3 CAS."""
+"""Validate a signed TUF generation and add it to a GitHub Pages site tree."""
 
 import argparse
-import base64
 from datetime import datetime, timezone
-import hashlib
+import json
+import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 
 from tuf.api.metadata import Metadata
 
 MAX_METADATA = 1024 * 1024
-TARGET = re.compile(r"Elaris-(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(alpha|beta)\.([1-9]\d*))?-linux-(x86_64|aarch64)\.AppImage")
+TARGET = re.compile(
+    r"Elaris-(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
+    r"(?:-(alpha|beta)\.([1-9]\d*))?-linux-(x86_64|aarch64)\.AppImage"
+)
+ROOT_NAME = re.compile(r"(0|[1-9]\d*)\.root\.json")
 
 
 def version_key(name):
@@ -24,42 +29,91 @@ def version_key(name):
     return int(major), int(minor), int(patch), prerelease, int(ordinal or 0)
 
 
-def read_role(path, root, role):
+def channel_of(name):
+    match = TARGET.fullmatch(name)
+    if not match:
+        raise ValueError("Unexpected target name")
+    return match.group(4) or "stable"
+
+
+def eligible(feed, release):
+    return feed == release or (feed == "beta" and release == "stable")
+
+
+def read_role(path, root, role, *, require_fresh):
     if path.stat().st_size > MAX_METADATA:
         raise ValueError(f"Oversized {role}")
     metadata = Metadata.from_file(str(path))
     root.verify_delegate(role, metadata)
-    if metadata.signed.is_expired(datetime.now(timezone.utc)):
+    if require_fresh and metadata.signed.is_expired(datetime.now(timezone.utc)):
         raise ValueError(f"Expired {role}")
     return metadata.signed
+
+
+def latest_root(metadata):
+    versions = []
+    for path in metadata.glob("*.root.json"):
+        match = ROOT_NAME.fullmatch(path.name)
+        if match:
+            versions.append((int(match.group(1)), path))
+    return max(versions, default=(0, None), key=lambda item: item[0])
+
+
+def verify_root_chain(metadata_dir, configured_root):
+    current = Metadata.from_file(str(configured_root))
+    current.verify_delegate("root", current)
+    if current.signed.is_expired(datetime.now(timezone.utc)):
+        raise ValueError("Configured TUF root has expired")
+    versions = []
+    for path in metadata_dir.glob("*.root.json"):
+        match = ROOT_NAME.fullmatch(path.name)
+        if match:
+            versions.append((int(match.group(1)), path))
+    if versions and max(versions, key=lambda item: item[0])[0] > current.signed.version:
+        raise ValueError("Refusing a TUF root downgrade")
+    if versions:
+        version, path = min(versions, key=lambda item: item[0])
+        previous = Metadata.from_file(str(path))
+        if previous.signed.version != version:
+            raise ValueError("Invalid initial TUF root version")
+        previous.verify_delegate("root", previous)
+        for next_version in range(version + 1, current.signed.version + 1):
+            next_path = metadata_dir / f"{next_version}.root.json"
+            candidate = current if next_version == current.signed.version else Metadata.from_file(str(next_path))
+            if candidate.signed.version != next_version:
+                raise ValueError("Missing sequential TUF root for rotation")
+            previous.verify_delegate("root", candidate)
+            candidate.verify_delegate("root", candidate)
+            if candidate.signed.is_expired(datetime.now(timezone.utc)):
+                raise ValueError("Expired TUF root in rotation chain")
+            previous = candidate
+    return current
 
 
 def verify_generation(repository, root_path, arch, channel):
     if root_path.stat().st_size > MAX_METADATA:
         raise ValueError("Oversized trusted root")
-    root = Metadata.from_file(str(root_path))
-    root.verify_delegate("root", root)
-    if root.signed.is_expired(datetime.now(timezone.utc)) or not root.signed.consistent_snapshot:
-        raise ValueError("Publication requires an unexpired consistent-snapshot trust root")
     directory = repository / "metadata"
+    root = verify_root_chain(directory, root_path)
     root_name = f"{root.signed.version}.root.json"
     if (directory / root_name).read_bytes() != root_path.read_bytes():
         raise ValueError("Staged root differs from configured trust root")
     timestamp_path = directory / "timestamp.json"
-    timestamp = read_role(timestamp_path, root, "timestamp")
+    timestamp = read_role(timestamp_path, root, "timestamp", require_fresh=True)
     snapshot_path = directory / f"{timestamp.snapshot_meta.version}.snapshot.json"
     with snapshot_path.open("rb") as file:
         timestamp.snapshot_meta.verify_length_and_hashes(file)
-    snapshot = read_role(snapshot_path, root, "snapshot")
+    snapshot = read_role(snapshot_path, root, "snapshot", require_fresh=True)
     target_role = snapshot.meta["targets.json"]
     targets_path = directory / f"{target_role.version}.targets.json"
     with targets_path.open("rb") as file:
         target_role.verify_length_and_hashes(file)
-    targets = read_role(targets_path, root, "targets")
+    targets = read_role(targets_path, root, "targets", require_fresh=True)
     if snapshot.version != timestamp.snapshot_meta.version or targets.version != target_role.version:
         raise ValueError("Staged role versions disagree")
     if not targets.targets:
         raise ValueError("An update feed must contain an authenticated release")
+
     files = {}
     versions = {}
     missing = {}
@@ -68,10 +122,12 @@ def verify_generation(repository, root_path, arch, channel):
         custom = target.unrecognized_fields.get("custom", {})
         if not match:
             raise ValueError("Unexpected target name")
-        major, minor, patch, pre, ordinal, cpu = match.groups()
-        version = f"{major}.{minor}.{patch}" + (f"-{pre}.{ordinal}" if pre else "")
-        if cpu != arch or (pre or "stable") != channel or custom != {
-            "platform": "linux", "architecture": arch, "channel": channel, "version": version,
+        major, minor, patch, prerelease, ordinal, cpu = match.groups()
+        version = f"{major}.{minor}.{patch}" + (f"-{prerelease}.{ordinal}" if prerelease else "")
+        release_channel = prerelease or "stable"
+        if cpu != arch or not eligible(channel, release_channel) or custom != {
+            "platform": "linux", "architecture": arch,
+            "channel": release_channel, "version": version,
         }:
             raise ValueError("Target metadata does not match the destination repository")
         if not 0 < target.length <= 2 * 1024 * 1024 * 1024:
@@ -91,187 +147,149 @@ def verify_generation(repository, root_path, arch, channel):
             if (header[:7] != b"\x7fELF\x02\x01\x01" or header[8:11] != b"AI\x02"
                     or int.from_bytes(header[18:20], "little") != machine):
                 raise ValueError("Artifact architecture does not match its metadata")
-            files[f"targets/{stored}"] = path
-        versions[name] = target.hashes["sha256"]
+        versions[name] = (target.length, target.hashes["sha256"])
+
     for path in (directory / root_name, snapshot_path, targets_path):
         files[f"metadata/{path.name}"] = path
     return root, timestamp, timestamp_path, files, versions, missing
 
 
-def digest(path):
-    sha = hashlib.sha256()
-    with path.open("rb") as file:
-        for data in iter(lambda: file.read(1024 * 1024), b""):
-            sha.update(data)
-    return base64.b64encode(sha.digest()).decode("ascii")
+def verify_prior(current_dir, root):
+    metadata = current_dir / "metadata"
+    timestamp_path = metadata / "timestamp.json"
+    if not timestamp_path.exists():
+        return None
+    old_root_version, old_root_path = latest_root(metadata)
+    if old_root_path is None:
+        raise ValueError("Published TUF repository is missing its root")
+    old_root = Metadata.from_file(str(old_root_path))
+    old_root.verify_delegate("root", old_root)
+    old_timestamp = read_role(timestamp_path, old_root, "timestamp", require_fresh=False)
+    old_snapshot_path = metadata / f"{old_timestamp.snapshot_meta.version}.snapshot.json"
+    old_snapshot_raw = old_snapshot_path.read_bytes()
+    old_timestamp.snapshot_meta.verify_length_and_hashes(old_snapshot_raw)
+    old_snapshot = read_role(old_snapshot_path, old_root, "snapshot", require_fresh=False)
+    old_targets_ref = old_snapshot.meta["targets.json"]
+    old_targets_path = metadata / f"{old_targets_ref.version}.targets.json"
+    old_targets_raw = old_targets_path.read_bytes()
+    old_targets_ref.verify_length_and_hashes(old_targets_raw)
+    old_targets = read_role(old_targets_path, old_root, "targets", require_fresh=False)
+    if old_targets.version != old_targets_ref.version:
+        raise ValueError("Published TUF target version is inconsistent")
+    return old_root_version, old_timestamp, old_snapshot, old_targets
 
 
-class S3:
-    def __init__(self, bucket, prefix):
-        import boto3
-        self.client = boto3.client("s3")
-        self.bucket = bucket
-        self.prefix = prefix
-
-    def get(self, name):
-        from botocore.exceptions import ClientError
-        try:
-            response = self.client.get_object(Bucket=self.bucket, Key=self.prefix + name)
-        except ClientError as error:
-            if error.response["Error"]["Code"] == "NoSuchKey":
-                return None, None
-            raise
-        with response["Body"] as stream:
-            data = stream.read(MAX_METADATA + 1)
-        if len(data) > MAX_METADATA:
-            raise ValueError("Remote metadata exceeds its size limit")
-        return data, response["ETag"]
-
-    def latest_root(self):
-        roots = []
-        paginator = self.client.get_paginator("list_objects_v2")
-        for page in paginator.paginate(Bucket=self.bucket, Prefix=self.prefix + "metadata/"):
-            for item in page.get("Contents", []):
-                match = re.fullmatch(r"\d+\.root\.json", Path(item["Key"]).name)
-                if match:
-                    roots.append(item["Key"])
-        if not roots:
-            return None
-        key = max(roots, key=lambda value: int(Path(value).name.split(".", 1)[0]))
-        return self.get(key.removeprefix(self.prefix))[0]
-
-    def immutable(self, name, path):
-        from botocore.exceptions import ClientError
-        checksum = digest(path)
-        if self.verify_immutable(name, checksum, path.stat().st_size):
-            return
-        try:
-            self.put(name, path, None, checksum, "public,max-age=31536000,immutable")
-        except ClientError as error:
-            if error.response["ResponseMetadata"]["HTTPStatusCode"] != 412:
-                raise
-            if not self.verify_immutable(name, checksum, path.stat().st_size):
-                raise ValueError(f"Immutable object conflict: {name}") from error
-
-    def verify_immutable(self, name, checksum, length):
-        from botocore.exceptions import ClientError
-        try:
-            existing = self.client.head_object(
-                Bucket=self.bucket, Key=self.prefix + name, ChecksumMode="ENABLED"
-            )
-        except ClientError as error:
-            status = error.response["ResponseMetadata"]["HTTPStatusCode"]
-            if status == 404:
-                return False
-            raise
-        if existing.get("ChecksumSHA256") != checksum or existing["ContentLength"] != length:
-            raise ValueError(f"Immutable object conflict: {name}")
-        return True
-
-    def put(self, name, path, etag, checksum=None, cache="no-cache"):
-        condition = {"IfMatch": etag} if etag else {"IfNoneMatch": "*"}
-        with path.open("rb") as file:
-            self.client.put_object(
-                Bucket=self.bucket, Key=self.prefix + name, Body=file,
-                ContentLength=path.stat().st_size, ChecksumSHA256=checksum or digest(path),
-                CacheControl=cache, ContentType={".json": "application/json", ".xml": "application/rss+xml"}.get(Path(name).suffix, "application/octet-stream"),
-                **condition,
-            )
+def _write_immutable(path, source):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = source.read_bytes()
+    try:
+        with path.open("xb") as file:
+            file.write(data)
+            file.flush()
+            os.fsync(file.fileno())
+    except FileExistsError:
+        if path.read_bytes() != data:
+            raise ValueError(f"Immutable metadata already exists with different bytes: {path.name}")
 
 
-def verify_release(tag, asset, sha256, repo):
-    import json
-    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-(?:alpha|beta)\.[0-9]+)?", tag):
-        raise ValueError("Expected an Elaris release tag")
-    release = json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/releases/tags/{tag}"]))
-    if release["draft"] or not release.get("immutable"):
-        raise ValueError("The binary must come from an immutable, published GitHub Release")
-    entry = next((item for item in release["assets"] if item["name"] == asset), None)
-    if not entry or entry.get("digest") != f"sha256:{sha256}":
-        raise ValueError("The released AppImage digest differs from signed publisher metadata")
+def _write_timestamp(path, source):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".timestamp-", delete=False) as file:
+        temporary = Path(file.name)
+        file.write(source.read_bytes())
+        file.flush()
+        os.fsync(file.fileno())
+    os.replace(temporary, path)
+    directory = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
+def reject_update_symlinks(site):
+    updates = site / "updates"
+    if updates.is_symlink():
+        raise ValueError("The Pages update tree cannot contain symlinks")
+    if updates.exists():
+        for path in updates.rglob("*"):
+            if path.is_symlink():
+                raise ValueError("The Pages update tree cannot contain symlinks")
+
+
+def publish(site, repository, root_path, arch, channel, verify_release):
+    reject_update_symlinks(site)
+    root, timestamp, timestamp_path, files, versions, _missing = verify_generation(
+        repository, root_path, arch, channel
+    )
+    current = site / "updates" / "linux" / channel / arch
+    previous = verify_prior(current, root)
+    if previous is not None:
+        _old_root_version, old_timestamp, old_snapshot, old_targets = previous
+        if timestamp.version <= old_timestamp.version:
+            raise ValueError("Refusing to overwrite newer or equal live metadata")
+        if (timestamp.snapshot_meta.version <= old_snapshot.version
+                or snapshot_targets_version(repository, timestamp) <= old_targets.version):
+            raise ValueError("Refusing to overwrite newer or equal snapshot and targets metadata")
+        prior_versions = {
+            name: (target.length, target.hashes["sha256"])
+            for name, target in old_targets.targets.items()
+        }
+        if any(versions.get(name) != identity for name, identity in prior_versions.items()):
+            raise ValueError("The generation removes or substitutes a previously published binary")
+        new_names = set(versions) - set(prior_versions)
+        if new_names and min(map(version_key, new_names)) <= max(map(version_key, prior_versions)):
+            raise ValueError("A new target is not newer than the current feed")
+    for name, (length, sha256) in versions.items():
+        verify_release(name, sha256, length)
+
+    metadata = current / "metadata"
+    for name, source in files.items():
+        if name == "metadata/timestamp.json":
+            continue
+        _write_immutable(metadata / Path(name).name, source)
+    # The Pages deployment uploads a complete repository snapshot after all channels pass.
+    # Timestamp is written last within the prepared snapshot; TUF clients fail closed on a
+    # mixed CDN generation because every versioned role is hash-bound from this pointer.
+    _write_timestamp(metadata / "timestamp.json", timestamp_path)
+    (site / ".nojekyll").touch(exist_ok=True)
 
 
 def snapshot_targets_version(repository, timestamp):
     path = repository / "metadata" / f"{timestamp.snapshot_meta.version}.snapshot.json"
     return Metadata.from_file(str(path)).signed.meta["targets.json"].version
 
-def publish(store, repository, root_path, arch, channel, verify_new_release):
-    root, timestamp, timestamp_path, files, versions, missing = verify_generation(
-        repository, root_path, arch, channel
-    )
-    latest_root = store.latest_root()
-    if latest_root is not None and latest_root != root_path.read_bytes():
-        raise ValueError("TUF root changes require a separately validated root-rotation publication")
-    previous, etag = store.get("metadata/timestamp.json")
-    prior_versions = {}
-    if previous is not None:
-        old = Metadata.from_bytes(previous)
-        root.verify_delegate("timestamp", old)
-        if timestamp.version <= old.signed.version:
-            raise ValueError("Refusing to overwrite newer or equal live metadata")
-        old_snapshot, _ = store.get(f"metadata/{old.signed.snapshot_meta.version}.snapshot.json")
-        old.signed.snapshot_meta.verify_length_and_hashes(old_snapshot)
-        old_snapshot = Metadata.from_bytes(old_snapshot)
-        root.verify_delegate("snapshot", old_snapshot)
-        reference = old_snapshot.signed.meta["targets.json"]
-        old_targets, _ = store.get(f"metadata/{reference.version}.targets.json")
-        reference.verify_length_and_hashes(old_targets)
-        old_targets = Metadata.from_bytes(old_targets)
-        root.verify_delegate("targets", old_targets)
-        if (old_snapshot.signed.version != old.signed.snapshot_meta.version
-                or old_targets.signed.version != reference.version):
-            raise ValueError("Live role versions disagree")
-        if (timestamp.snapshot_meta.version <= old_snapshot.signed.version
-                or snapshot_targets_version(repository, timestamp) <= old_targets.signed.version):
-            raise ValueError("Refusing to overwrite newer or equal snapshot and targets metadata")
-        prior_versions = {name: entry.hashes["sha256"] for name, entry in old_targets.signed.targets.items()}
-        if any(versions.get(name) != value for name, value in prior_versions.items()):
-            raise ValueError("The generation removes or substitutes a previously published binary")
-        prior_files = {
-            path: (name, entry.length, entry.hashes["sha256"])
-            for name, entry in old_targets.signed.targets.items()
-            for path in entry.get_prefixed_paths()
-        }
-        for path, (name, length, sha256) in missing.items():
-            if prior_files.get(path) != (name, length, sha256) or not store.verify_immutable(
-                f"targets/{path}", base64.b64encode(bytes.fromhex(sha256)).decode("ascii"), length
-            ):
-                raise ValueError(f"A retained target is unavailable or changed: {name}")
-        added = set(versions) - set(prior_versions)
-        if added and any(
-            version_key(name) <= max(map(version_key, prior_versions)) for name in added
-        ):
-            raise ValueError("A new target is not newer than the current feed")
-    elif missing:
-        raise ValueError("The initial repository must include every AppImage target")
-    for name, value in versions.items():
-        if name not in prior_versions:
-            verify_new_release(name, value)
-    for name, path in files.items():
-        store.immutable(name, path)
-    store.put("metadata/timestamp.json", timestamp_path, etag)
+
+def verify_release(name, sha256, length, repo):
+    version = name.removeprefix("Elaris-").rsplit("-linux-", 1)[0]
+    tag = "v" + version
+    release = json.loads(subprocess.check_output([
+        "gh", "api", f"repos/{repo}/releases/tags/{tag}"
+    ], text=True))
+    if release.get("draft") or not release.get("immutable"):
+        raise ValueError("The target must be in a published immutable GitHub Release")
+    asset = next((item for item in release.get("assets", []) if item.get("name") == name), None)
+    if not asset or asset.get("digest") != f"sha256:{sha256}" or asset.get("size") != length:
+        raise ValueError("GitHub Release asset digest or size differs from signed TUF metadata")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repository", type=Path)
+    parser.add_argument("site", type=Path)
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--arch", choices=["x86_64", "aarch64"], required=True)
-    parser.add_argument("--channel", choices=["alpha", "beta", "stable"], required=True)
-    parser.add_argument("--bucket")
+    parser.add_argument("--channel", choices=["beta", "stable"], required=True)
     parser.add_argument("--github-repository", default="elarisbrowser/elaris")
     parser.add_argument("--publish", action="store_true")
     args = parser.parse_args()
     if args.publish:
-        import os
-        if not args.bucket or os.environ.get("ELARIS_ALLOW_FEED_PUBLICATION") != "approved":
-            parser.error("publication requires an approved destination and explicit opt-in")
-        store = S3(args.bucket, f"updates/linux/{args.channel}/{args.arch}/")
-        publish(store, args.repository, args.root, args.arch, args.channel, lambda name, sha: verify_release(
-            "v" + name.removeprefix("Elaris-").rsplit("-linux-", 1)[0], name, sha, args.github_repository
-        ))
+        if os.environ.get("ELARIS_ENABLE_PUBLIC_UPDATES") != "approved":
+            parser.error("publication requires the protected public-update opt-in")
+        publish(
+            args.site, args.repository, args.root, args.arch, args.channel,
+            lambda name, sha, length: verify_release(name, sha, length, args.github_repository),
+        )
     else:
         result = verify_generation(args.repository, args.root, args.arch, args.channel)
-        if result[-1]:
-            raise ValueError("A local dry run requires all referenced target files")
-        print("Verified the staged repository. No remote writes performed.")
+        print("Verified the signed TUF generation. No files were published.")

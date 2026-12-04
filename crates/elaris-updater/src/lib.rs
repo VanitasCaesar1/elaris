@@ -25,8 +25,27 @@ impl Channel {
         match version.pre.as_str().split('.').next() {
             Some("alpha") => self == Self::Alpha,
             Some("beta") => self == Self::Beta,
-            Some("") => self == Self::Stable,
+            Some("") => matches!(self, Self::Beta | Self::Stable),
             _ => false,
+        }
+    }
+
+    pub fn accepts(self, release_channel: Self, version: &Version) -> bool {
+        release_channel == Self::for_version(version)
+            && self.matches(version)
+            && match self {
+                Self::Alpha => release_channel == Self::Alpha,
+                Self::Beta => matches!(release_channel, Self::Beta | Self::Stable),
+                Self::Stable => release_channel == Self::Stable,
+            }
+    }
+
+    fn for_version(version: &Version) -> Self {
+        match version.pre.as_str().split('.').next() {
+            Some("alpha") => Self::Alpha,
+            Some("beta") => Self::Beta,
+            Some("") => Self::Stable,
+            _ => Self::Stable,
         }
     }
 }
@@ -111,8 +130,7 @@ impl Service {
         }
         self.state = match result {
             Ok(Some(release))
-                if release.channel == self.channel
-                    && self.channel.matches(&release.version)
+                if self.channel.accepts(release.channel, &release.version)
                     && release.version.cmp_precedence(&self.installed).is_gt() =>
             {
                 State::Available(release)
@@ -277,13 +295,26 @@ mod tests {
         let mut service = Service::new(version("0.1.0-beta.2"), Channel::Beta, true);
         for candidate in [
             release("0.1.0-beta.1", Channel::Beta),
-            release("0.1.0", Channel::Stable),
             release("0.1.0", Channel::Beta),
         ] {
             let check = service.check().unwrap();
             service.checked(check, Ok(Some(candidate)));
             assert_eq!(service.state(), &State::UpToDate);
         }
+    }
+
+    #[test]
+    fn beta_installations_can_advance_to_stable_without_admitting_alpha() {
+        let stable = version("0.1.0");
+        let beta = version("0.1.0-beta.3");
+        assert!(Channel::Beta.accepts(Channel::Stable, &stable));
+        assert!(!Channel::Stable.accepts(Channel::Beta, &beta));
+        assert!(!Channel::Beta.accepts(Channel::Alpha, &version("0.1.0-alpha.9")));
+
+        let mut service = Service::new(version("0.1.0-beta.2"), Channel::Beta, true);
+        let check = service.check().unwrap();
+        service.checked(check, Ok(Some(release("0.1.0", Channel::Stable))));
+        assert!(matches!(service.state(), State::Available(_)));
     }
 
     #[test]

@@ -54,6 +54,11 @@ fn trust() -> Option<Trust<'static>> {
 pub(crate) fn start(checks: bool, downloads: bool) {
     static START: OnceLock<()> = OnceLock::new();
     START.get_or_init(|| {
+        if env!("ELARIS_CHANNEL") == "alpha"
+            && !cfg!(all(debug_assertions, feature = "linux-updates-test-feed"))
+        {
+            return;
+        }
         let Some(trust) = trust() else { return };
         let channel = match env!("ELARIS_CHANNEL") {
             "alpha" => Channel::Alpha,
