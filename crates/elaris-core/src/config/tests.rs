@@ -975,10 +975,34 @@ fn quit_cleanup_is_opt_in_and_categories_round_trip() {
 }
 
 #[test]
-fn update_preferences_have_independent_defaults() {
-    let settings = super::parse("[updates]\nautomatic_checks = false\n")
-        .unwrap()
-        .settings;
-    assert!(!settings.automatic_update_checks);
-    assert!(settings.automatic_update_downloads);
+fn update_preferences_have_independent_defaults_and_round_trip() {
+    let directory = std::env::temp_dir().join(format!(
+        "elaris-config-updates-{}-{}",
+        std::process::id(),
+        NEXT_TEMP_FILE.fetch_add(1, Ordering::Relaxed)
+    ));
+    let path = directory.join("config.toml");
+    write_change(
+        &path,
+        &SettingsChange::AutomaticUpdate {
+            checks: true,
+            enabled: false,
+        },
+    )
+    .unwrap();
+    let first = load_or_create(&path).unwrap().settings;
+    assert!(!first.automatic_update_checks);
+    assert!(first.automatic_update_downloads);
+    write_change(
+        &path,
+        &SettingsChange::AutomaticUpdate {
+            checks: false,
+            enabled: false,
+        },
+    )
+    .unwrap();
+    let second = load_or_create(&path).unwrap().settings;
+    assert!(!second.automatic_update_checks);
+    assert!(!second.automatic_update_downloads);
+    fs::remove_dir_all(directory).unwrap();
 }

@@ -54,9 +54,11 @@ def stage(args):
         versions = dict.fromkeys(ROLES, 0)
         targets = {}
         if args.previous:
+            prior_roles = {}
             for role in ROLES:
                 prior = Metadata.from_file(str(args.previous / "metadata" / f"{role}.json"))
                 root.verify_delegate(role, prior)
+                prior_roles[role] = prior.signed
                 versions[role] = prior.signed.version
                 if role == "targets":
                     targets = dict(prior.signed.targets)
@@ -64,6 +66,14 @@ def stage(args):
                         custom = item.unrecognized_fields.get("custom", {})
                         if custom.get("architecture") != args.arch or custom.get("channel") != args.channel:
                             raise ValueError(f"Previous repository has a foreign target: {name}")
+            for role, reference in (
+                ("snapshot", prior_roles["timestamp"].snapshot_meta),
+                ("targets", prior_roles["snapshot"].meta["targets.json"]),
+            ):
+                if reference.version != versions[role]:
+                    raise ValueError(f"Previous {role} version does not match its signed reference")
+                with (args.previous / "metadata" / f"{role}.json").open("rb") as stream:
+                    reference.verify_length_and_hashes(stream)
         artifact = args.artifact
         if artifact:
             match = NAME.fullmatch(artifact.name)
@@ -86,6 +96,8 @@ def stage(args):
             ):
                 raise ValueError("Artifact version is not newer than the previous generation")
             target = TargetFile.from_file(artifact.name, str(artifact), ["sha256"])
+            if not 0 < target.length <= 2 * 1024 * 1024 * 1024:
+                raise ValueError("Artifact exceeds the updater size limit")
             target.unrecognized_fields["custom"] = {
                 "platform": "linux", "architecture": arch, "channel": channel, "version": version,
             }
@@ -111,6 +123,13 @@ def stage(args):
                     shutil.copyfile(artifact, output / "targets" / name)
                     with (output / "targets" / name).open("rb") as stream:
                         target.verify_length_and_hashes(stream)
+            for entry in targets.values():
+                names = entry.get_prefixed_paths() if root.signed.consistent_snapshot else [entry.path]
+                for name in names:
+                    if Path(name).name != name:
+                        raise ValueError("Expected a single-component AppImage name")
+                    with (output / "targets" / name).open("rb") as stream:
+                        entry.verify_length_and_hashes(stream)
             shutil.copyfile(args.root, metadata / f"{root.signed.version}.root.json")
             target_role = signed("targets", Targets(
                 version=versions["targets"] + 1, expires=now + timedelta(days=30), targets=targets,
