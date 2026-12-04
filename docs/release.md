@@ -90,8 +90,11 @@ built in the container, so its vcpkg metadata is staged out of the container's v
 ## Versions
 
 Releases use SemVer pre-release tags such as `v0.1.0-alpha.1`. `Cargo.toml` carries the same version, and the release
-artifacts and `BUILD-INFO.txt` use the tag. The macOS app bundle keeps the plain `0.1.0` in `Info.plist`, because Apple's
-bundle version fields accept only numbers and dots.
+artifacts and `BUILD-INFO.txt` use the tag. The macOS bundle also records the full semantic version as
+`ElarisVersion`. Bundles without Sparkle use the numeric version core in the Apple version
+fields. Sparkle bundles use the semantic version for `CFBundleShortVersionString` and a
+monotonic numeric mapping for `CFBundleVersion`. Sparkle starts only when the bundle
+short version matches the version compiled into the executable.
 
 ## What each artifact contains
 

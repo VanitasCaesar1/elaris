@@ -3,7 +3,7 @@
 //! Main-thread Sparkle driver and shared update state.
 
 use crate::{Channel, Failure, Operation, Release, Service, State, Version};
-use std::ffi::{CStr, c_char, c_int};
+use std::ffi::{CStr, CString, c_char, c_int};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
@@ -50,7 +50,7 @@ impl Callback {
 }
 
 unsafe extern "C" {
-    fn elaris_sparkle_start(event: Event) -> bool;
+    fn elaris_sparkle_start(event: Event, installed_version: *const c_char) -> bool;
     fn elaris_sparkle_check();
     fn elaris_sparkle_download();
     fn elaris_sparkle_install() -> bool;
@@ -76,6 +76,9 @@ pub fn start(version: &str, channel: &str, notify: fn()) {
     else {
         return;
     };
+    let Ok(bundle_version) = CString::new(version.to_string()) else {
+        return;
+    };
     let _ = NOTIFY.set(notify);
     if DRIVER
         .set(Mutex::new(Driver {
@@ -90,8 +93,9 @@ pub fn start(version: &str, channel: &str, notify: fn()) {
     {
         return;
     }
-    // SAFETY: the bridge checks the main thread and invokes a static callback.
-    if !unsafe { elaris_sparkle_start(event) } {
+    // SAFETY: the bridge checks the main thread, invokes a static callback, and reads the
+    // version string during this call.
+    if !unsafe { elaris_sparkle_start(event, bundle_version.as_ptr()) } {
         let mut driver = lock().expect("registered driver");
         driver.service.state = State::Unsupported;
     }

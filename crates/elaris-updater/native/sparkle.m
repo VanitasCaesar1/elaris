@@ -115,10 +115,12 @@ enum {
 
 static ElarisUpdateDriver *driver;
 
-bool elaris_sparkle_start(Event event) {
+bool elaris_sparkle_start(Event event, const char *installedVersion) {
     if (!NSThread.isMainThread) return false;
     if (driver != nil) return true;
     NSBundle *bundle = NSBundle.mainBundle;
+    NSString *version = [NSString stringWithUTF8String:installedVersion];
+    if (![[bundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] isEqual:version]) return false;
     NSNumber *readOnly = nil;
     if (![bundle.bundleURL getResourceValue:&readOnly forKey:NSURLVolumeIsReadOnlyKey error:NULL] ||
         readOnly.boolValue) return false;

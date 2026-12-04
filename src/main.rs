@@ -31,7 +31,7 @@ fn main() {
         .is_some_and(|arg| arg == "--sparkle-fixture-probe")
     {
         let accepted = elaris_updater::sparkle::fixture_probe(
-            env!("ELARIS_UPDATER_VERSION"),
+            env!("ELARIS_BUILD_VERSION"),
             env!("ELARIS_CHANNEL"),
         );
         std::process::exit(if accepted { 0 } else { 1 });

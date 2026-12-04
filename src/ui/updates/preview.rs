@@ -18,7 +18,7 @@ fn shared() -> &'static Mutex<Preview> {
     PREVIEW.get_or_init(|| {
         Mutex::new(Preview {
             service: Service::new(
-                env!("CARGO_PKG_VERSION")
+                env!("ELARIS_BUILD_VERSION")
                     .parse()
                     .expect("valid package version"),
                 Channel::Alpha,
@@ -57,7 +57,7 @@ pub(super) fn toggle(checks: bool) {
 }
 
 fn release() -> Release {
-    let mut version: elaris_updater::Version = env!("CARGO_PKG_VERSION")
+    let mut version: elaris_updater::Version = env!("ELARIS_BUILD_VERSION")
         .parse()
         .expect("valid package version");
     version.patch += 1;
@@ -244,7 +244,7 @@ mod tests {
         {
             let mut preview = shared().lock().unwrap();
             preview.service = Service::new(
-                env!("CARGO_PKG_VERSION").parse().unwrap(),
+                env!("ELARIS_BUILD_VERSION").parse().unwrap(),
                 Channel::Alpha,
                 true,
             );

@@ -23,7 +23,7 @@ pub(crate) fn start_workers(state: &mut AppState, waker: elaris_ui::Waker) {
     ))]
     if !elaris_ui::is_headless() {
         elaris_updater::sparkle::start(
-            env!("ELARIS_UPDATER_VERSION"),
+            env!("ELARIS_BUILD_VERSION"),
             env!("ELARIS_CHANNEL"),
             crate::engine::wake_all_windows,
         );

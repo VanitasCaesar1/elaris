@@ -68,6 +68,7 @@ def configure(app: Path, sdk: Path, version: str, feed: str, key: str, fixture: 
         CFBundleIdentifier=FIXTURE_ID if fixture else PRODUCTION_ID,
         CFBundleVersion=build_version(version),
         CFBundleShortVersionString=version,
+        ElarisVersion=version,
         SUFeedURL=feed,
         SUPublicEDKey=key,
         SUVerifyUpdateBeforeExtraction=True,
