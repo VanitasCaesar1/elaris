@@ -440,7 +440,7 @@ fn load_passport(path: &std::path::Path) -> LoadedPassport {
         Passport::new(
             PassportId::generate(),
             elaris_core::passport::now(),
-            env!("CARGO_PKG_VERSION"),
+            env!("ELARIS_BUILD_VERSION"),
         )
     };
     let passport = match Passport::load(path) {

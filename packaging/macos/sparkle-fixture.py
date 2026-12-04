@@ -79,6 +79,19 @@ def prepare(destination: Path, sdk: Path, port: int, probe: bool) -> None:
             raise RuntimeError("Sparkle unexpectedly accepted a modified archive")
         print("Sparkle rejected the modified archive.")
         if probe:
+            mismatched = Path(keys) / NAME
+            shutil.copytree(installed, mismatched, symlinks=True)
+            mismatched_plist = mismatched / "Contents/Info.plist"
+            metadata = plistlib.loads(mismatched_plist.read_bytes())
+            metadata["CFBundleShortVersionString"] = "0.1.0-alpha.6"
+            mismatched_plist.write_bytes(plistlib.dumps(metadata))
+            run("codesign", "--force", "--sign", "-", mismatched)
+            mismatch = subprocess.run(
+                [mismatched / "Contents/MacOS/elaris", "--sparkle-fixture-probe"],
+                capture_output=True, text=True, timeout=10,
+            )
+            if mismatch.returncode != 1 or "stopped in Unsupported" not in mismatch.stderr:
+                raise RuntimeError(f"Sparkle did not reject mismatched bundle metadata: {mismatch.stderr}")
             handler = partial(SimpleHTTPRequestHandler, directory=feed)
             with ThreadingHTTPServer(("127.0.0.1", port), handler) as server:
                 worker = Thread(target=server.serve_forever, daemon=True)

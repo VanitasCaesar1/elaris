@@ -89,6 +89,11 @@ def _macos_info_plist(channel: str) -> Path:
     """The Info.plist with the build's channel under `ElarisChannel`, rewritten only when it changes."""
     with (PACKAGING / "macos" / "Info.plist").open("rb") as source:
         info = plistlib.load(source)
+    version = application_version()
+    core_version = re.split(r"[-+]", version, maxsplit=1)[0]
+    info["CFBundleShortVersionString"] = core_version
+    info["CFBundleVersion"] = core_version
+    info["ElarisVersion"] = version
     info["ElarisChannel"] = channel
     output = ROOT / "build" / "macos" / f"Info-{channel}.plist"
     rendered = plistlib.dumps(info)

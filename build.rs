@@ -25,7 +25,7 @@ fn main() {
     } else {
         std::env::var("CARGO_PKG_VERSION").expect("package version")
     };
-    println!("cargo:rustc-env=ELARIS_UPDATER_VERSION={version}");
+    println!("cargo:rustc-env=ELARIS_BUILD_VERSION={version}");
     if env_is_sparkle() {
         println!("cargo:rustc-link-arg=-Wl,-rpath,@executable_path/../Frameworks");
     }

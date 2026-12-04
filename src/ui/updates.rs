@@ -15,14 +15,10 @@ pub(crate) fn section(cx: &PageContext) -> El {
     let state = state();
     let title = status(&state);
     let mut rows = vec![
-        text(format!(
-            "{} · {}",
-            env!("ELARIS_UPDATER_VERSION"),
-            channel()
-        ))
-        .font(type_::LABEL)
-        .color(cx.theme.text_muted)
-        .wrap(),
+        text(format!("{} · {}", env!("ELARIS_BUILD_VERSION"), channel()))
+            .font(type_::LABEL)
+            .color(cx.theme.text_muted)
+            .wrap(),
         text(title).font(type_::BODY).color(cx.theme.text).wrap(),
     ];
     #[cfg(all(
