@@ -13,9 +13,57 @@ converter = runpy.run_path(str(bench.ROOT / "tools/perf/frame_capture.py"))
 
 class NativeBenchTests(unittest.TestCase):
     def test_rejects_unsupported_count_and_defaults_idle(self):
-        args = bench.parse_args([])
+        args = bench.parse_args(["ordinary"])
         self.assertEqual((args.count, args.runs, args.idle_seconds), (10, 3, 60))
-        with self.assertRaises(SystemExit): bench.parse_args(["--count", "11"])
+        with self.assertRaises(SystemExit): bench.parse_args(["ordinary", "--count", "11"])
+
+    def test_explicit_idle_seconds_match_the_child_environment(self):
+        args = bench.parse_args(["ordinary", "--idle-seconds", "10"])
+        with tempfile.TemporaryDirectory() as directory:
+            raw = Path(directory) / "capture.json"
+            proc = Mock(returncode=0)
+            proc.poll.return_value = 0
+            with patch.object(bench.subprocess, "Popen", return_value=proc) as launch:
+                bench.capture_workload(Path("fake"), raw, "ordinary", 10, args.idle_seconds)
+            self.assertEqual(launch.call_args.kwargs["env"]["ELARIS_NATIVE_BENCH_IDLE_SECONDS"], "10")
+
+    def test_summary_keeps_each_successful_runs_samples(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            example = root / "target/release/examples/native_integration_bench"
+            example.parent.mkdir(parents=True)
+            example.write_bytes(b"example")
+            output = root / "output"
+            boundaries = {"warmup_end_ns": 0, "idle_end_ns": 2,
+                          "active_end_ns": 4, "settling_end_ns": 6}
+
+            def capture(_binary, raw, _workload, _count, _idle_seconds):
+                run = int(raw.name.split("run")[1].split(".")[0])
+                frames = [{"t": 0, "cpu": 1}, {"t": 12_000_000_000, "cpu": 2}]
+                raw.write_text(json.dumps({"frames": frames if run < 3 else []}))
+                return 0, True, [{"monotonic_ns": 1, "cpu_percent": run, "rss_kib": run * 100}], boundaries, 17
+
+            def run_command(cmd, **_):
+                if cmd[0] != "cargo":
+                    Path(cmd[3]).write_text(Path(cmd[2]).read_text())
+                return Mock(returncode=0)
+
+            with (patch.object(bench, "ROOT", root),
+                  patch.object(bench, "capture_workload", side_effect=capture),
+                  patch.object(bench, "revision", return_value="abc123"),
+                  patch.object(bench.subprocess, "check_output", return_value=""),
+                  patch.object(bench.subprocess, "run", side_effect=run_command)):
+                self.assertEqual(bench.main(["ordinary", "--runs", "3", "--idle-seconds", "10",
+                                             "--output", str(output)]), 1)
+
+            report = json.loads((output / "summary.json").read_text())
+            samples = report["process_samples"]
+            self.assertEqual(set(samples), {"ordinary-10-run1", "ordinary-10-run2"})
+            self.assertEqual(samples["ordinary-10-run1"]["idle_rss_kib_p95"], 100)
+            self.assertEqual(samples["ordinary-10-run2"]["idle_cpu_percent_mean"], 2)
+            markdown = (output / "summary.md").read_text()
+            self.assertIn("Idle: process CPU 1%; RSS p95 100 KiB", markdown)
+            self.assertIn("Idle: process CPU 2%; RSS p95 200 KiB", markdown)
 
     def test_converter_schema_nanoseconds_are_ms_and_phases_are_separate(self):
         with tempfile.TemporaryDirectory() as directory:
