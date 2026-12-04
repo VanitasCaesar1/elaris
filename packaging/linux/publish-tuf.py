@@ -12,7 +12,7 @@ import tempfile
 
 from tuf.api.metadata import Metadata
 
-from tuf_generation import MAX_GENERATION, validate_generation
+from tuf_generation import MAX_GENERATION, U64_MAX, validate_generation
 
 MAX_METADATA = 1024 * 1024
 TARGET = re.compile(
@@ -47,7 +47,9 @@ def read_role(path, root, role, *, require_fresh):
         raise ValueError(f"Oversized {role}")
     metadata = Metadata.from_file(str(path))
     root.verify_delegate(role, metadata)
-    validate_generation(metadata.signed.version, f"{role} version")
+    validate_generation(
+        metadata.signed.version, f"{role} version", allow_refresh_headroom=True
+    )
     if require_fresh and metadata.signed.is_expired(datetime.now(timezone.utc)):
         raise ValueError(f"Expired {role}")
     return metadata.signed
@@ -59,7 +61,7 @@ def latest_root(metadata):
         match = ROOT_NAME.fullmatch(path.name)
         if match:
             version = int(match.group(1))
-            validate_generation(version, "root version")
+            validate_generation(version, "root version", allow_refresh_headroom=True)
             versions.append((version, path))
     return max(versions, default=(0, None), key=lambda item: item[0])
 
@@ -75,7 +77,7 @@ def verify_root_chain(metadata_dir, configured_root):
         match = ROOT_NAME.fullmatch(path.name)
         if match:
             version = int(match.group(1))
-            validate_generation(version, "root version")
+            validate_generation(version, "root version", allow_refresh_headroom=True)
             versions.append((version, path))
     if versions and max(versions, key=lambda item: item[0])[0] > current.signed.version:
         raise ValueError("Refusing a TUF root downgrade")
@@ -92,8 +94,6 @@ def verify_root_chain(metadata_dir, configured_root):
                 raise ValueError("Missing sequential TUF root for rotation")
             previous.verify_delegate("root", candidate)
             candidate.verify_delegate("root", candidate)
-            if candidate.signed.is_expired(datetime.now(timezone.utc)):
-                raise ValueError("Expired TUF root in rotation chain")
             previous = candidate
     return current
 
@@ -172,6 +172,8 @@ def verify_prior(current_dir, root):
         raise ValueError("Published TUF repository is missing its root")
     old_root = Metadata.from_file(str(old_root_path))
     old_root.verify_delegate("root", old_root)
+    if old_root.signed.version != old_root_version:
+        raise ValueError("Published root filename does not match its signed version")
     old_timestamp = read_role(timestamp_path, old_root, "timestamp", require_fresh=False)
     old_snapshot_path = metadata / f"{old_timestamp.snapshot_meta.version}.snapshot.json"
     old_snapshot_raw = old_snapshot_path.read_bytes()
@@ -184,35 +186,108 @@ def verify_prior(current_dir, root):
     old_targets = read_role(old_targets_path, old_root, "targets", require_fresh=False)
     if old_targets.version != old_targets_ref.version:
         raise ValueError("Published TUF target version is inconsistent")
-    return old_root_version, old_timestamp, old_snapshot, old_targets
+    return old_root_version, old_root, old_timestamp, old_snapshot, old_targets
+
+
+def verify_live_root_transition(metadata_dir, old_root, candidate_root):
+    old_version = old_root.signed.version
+    new_version = candidate_root.signed.version
+    if new_version < old_version:
+        raise ValueError("Refusing a TUF root rollback")
+    if new_version == old_version:
+        if candidate_root.to_bytes() != old_root.to_bytes():
+            raise ValueError("TUF root bytes changed without a version increment")
+        return
+
+    previous = old_root
+    for version in range(old_version + 1, new_version + 1):
+        path = metadata_dir / f"{version}.root.json"
+        candidate = (
+            candidate_root
+            if version == new_version
+            else Metadata.from_file(str(path))
+        )
+        if candidate.signed.version != version:
+            raise ValueError("Missing sequential TUF root for rotation")
+        previous.verify_delegate("root", candidate)
+        candidate.verify_delegate("root", candidate)
+        previous = candidate
+
+
+def verify_fresh_generation(repository, root, now=None):
+    now = now or datetime.now(timezone.utc)
+    metadata = repository / "metadata"
+    timestamp = read_role(metadata / "timestamp.json", root, "timestamp", require_fresh=False)
+    if timestamp.is_expired(now):
+        raise ValueError("Expired timestamp")
+    snapshot_path = metadata / f"{timestamp.snapshot_meta.version}.snapshot.json"
+    with snapshot_path.open("rb") as file:
+        timestamp.snapshot_meta.verify_length_and_hashes(file)
+    snapshot = read_role(snapshot_path, root, "snapshot", require_fresh=False)
+    if snapshot.is_expired(now):
+        raise ValueError("Expired snapshot")
+    targets_ref = snapshot.meta["targets.json"]
+    targets_path = metadata / f"{targets_ref.version}.targets.json"
+    with targets_path.open("rb") as file:
+        targets_ref.verify_length_and_hashes(file)
+    targets = read_role(targets_path, root, "targets", require_fresh=False)
+    if targets.is_expired(now):
+        raise ValueError("Expired targets")
+
+
+def _write_and_sync(file, data):
+    file.write(data)
+    file.flush()
+    os.fsync(file.fileno())
+
+
+def _sync_directory(path):
+    directory = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
 
 
 def _write_immutable(path, source):
     path.parent.mkdir(parents=True, exist_ok=True)
     data = source.read_bytes()
+    temporary = None
     try:
-        with path.open("xb") as file:
-            file.write(data)
-            file.flush()
-            os.fsync(file.fileno())
-    except FileExistsError:
-        if path.read_bytes() != data:
-            raise ValueError(f"Immutable metadata already exists with different bytes: {path.name}")
+        with tempfile.NamedTemporaryFile(
+            dir=path.parent, prefix=f".{path.name}-", delete=False
+        ) as file:
+            temporary = Path(file.name)
+            _write_and_sync(file, data)
+        try:
+            os.link(temporary, path)
+            _sync_directory(path.parent)
+        except FileExistsError:
+            if path.read_bytes() != data:
+                raise ValueError(
+                    f"Immutable metadata already exists with different bytes: {path.name}"
+                )
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def _write_timestamp(path, source):
     path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".timestamp-", delete=False) as file:
-        temporary = Path(file.name)
-        file.write(source.read_bytes())
-        file.flush()
-        os.fsync(file.fileno())
-    os.replace(temporary, path)
-    directory = os.open(path.parent, os.O_RDONLY)
+    temporary = None
     try:
-        os.fsync(directory)
+        with tempfile.NamedTemporaryFile(
+            dir=path.parent, prefix=".timestamp-", delete=False
+        ) as file:
+            temporary = Path(file.name)
+            file.write(source.read_bytes())
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temporary, path)
+        _sync_directory(path.parent)
     finally:
-        os.close(directory)
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def reject_update_symlinks(site):
@@ -231,9 +306,13 @@ def publish(site, repository, root_path, arch, channel, verify_release):
         repository, root_path, arch, channel
     )
     current = site / "updates" / "linux" / channel / arch
+    metadata = current / "metadata"
     previous = verify_prior(current, root)
     if previous is not None:
-        _old_root_version, old_timestamp, old_snapshot, old_targets = previous
+        old_root_version, old_root, old_timestamp, old_snapshot, old_targets = previous
+        if old_root_version != old_root.signed.version:
+            raise ValueError("Published root version is inconsistent")
+        verify_live_root_transition(metadata, old_root, root)
         if timestamp.version <= old_timestamp.version:
             raise ValueError("Refusing to overwrite newer or equal live metadata")
         if (timestamp.snapshot_meta.version <= old_snapshot.version
@@ -251,7 +330,6 @@ def publish(site, repository, root_path, arch, channel, verify_release):
     for name, (length, sha256) in versions.items():
         verify_release(name, sha256, length)
 
-    metadata = current / "metadata"
     for name, source in files.items():
         if name == "metadata/timestamp.json":
             continue
@@ -259,6 +337,7 @@ def publish(site, repository, root_path, arch, channel, verify_release):
     # The Pages deployment uploads a complete repository snapshot after all channels pass.
     # Timestamp is written last within the prepared snapshot; TUF clients fail closed on a
     # mixed CDN generation because every versioned role is hash-bound from this pointer.
+    verify_fresh_generation(repository, root)
     _write_timestamp(metadata / "timestamp.json", timestamp_path)
     (site / ".nojekyll").touch(exist_ok=True)
 

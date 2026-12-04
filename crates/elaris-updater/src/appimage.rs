@@ -58,16 +58,32 @@ fn mount_belongs_to_runtime(mount: &Path, target: &Candidate) -> io::Result<bool
     {
         return Ok(false);
     }
-    let pid = std::process::id();
-    let children = fs::read_to_string(format!("/proc/self/task/{pid}/children"))?;
-    Ok(children
-        .split_whitespace()
-        .filter_map(|child| child.parse::<u32>().ok())
-        .any(|child| {
-            fs::metadata(format!("/proc/{child}/exe")).is_ok_and(|executable| {
-                executable.dev() == target.device && executable.ino() == target.inode
-            })
-        }))
+    runtime_process_uses_image(Path::new("/proc"), target)
+}
+
+fn runtime_process_uses_image(proc_root: &Path, target: &Candidate) -> io::Result<bool> {
+    // The FUSE worker can daemonize and be reparented, so it is not necessarily a
+    // direct child. Its executable still identifies the exact backing AppImage inode.
+    for entry in fs::read_dir(proc_root)? {
+        let entry = match entry {
+            Ok(entry)
+                if entry
+                    .file_name()
+                    .as_encoded_bytes()
+                    .iter()
+                    .all(u8::is_ascii_digit) =>
+            {
+                entry
+            }
+            _ => continue,
+        };
+        if fs::metadata(entry.path().join("exe")).is_ok_and(|executable| {
+            executable.dev() == target.device && executable.ino() == target.inode
+        }) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 pub(crate) fn inspect(path: &Path, user: u32) -> io::Result<Candidate> {
@@ -222,6 +238,29 @@ mod tests {
             name,
             generic
         ));
+    }
+
+    #[test]
+    fn associates_daemonized_fuse_worker_by_image_identity() {
+        let proc_root = tempfile::tempdir().unwrap();
+        let image = tempfile::NamedTempFile::new().unwrap();
+        let target = image.as_file().metadata().unwrap();
+        let process = proc_root.path().join("27182");
+        fs::create_dir(&process).unwrap();
+        std::os::unix::fs::symlink(image.path(), process.join("exe")).unwrap();
+        let candidate = Candidate {
+            path: image.path().to_owned(),
+            device: target.dev(),
+            inode: target.ino(),
+        };
+
+        assert!(runtime_process_uses_image(proc_root.path(), &candidate).unwrap());
+        let unrelated = Candidate {
+            device: target.dev(),
+            inode: target.ino() + 1,
+            ..candidate
+        };
+        assert!(!runtime_process_uses_image(proc_root.path(), &unrelated).unwrap());
     }
 
     #[test]

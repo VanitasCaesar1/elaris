@@ -5,12 +5,25 @@
 mod metadata;
 
 use std::fs::{File, OpenOptions};
+use std::future::Future;
 use std::io::{self, Read, Seek};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 use std::{ffi::CString, process::Command};
+
+const METADATA_CHECK_TIMEOUT: Duration = Duration::from_secs(45);
+
+async fn bounded_check<T>(
+    timeout: Duration,
+    future: impl Future<Output = Result<T, Failure>>,
+) -> Result<T, Failure> {
+    tokio::time::timeout(timeout, future)
+        .await
+        .map_err(|_| Failure::Check)?
+}
 
 use crate::{Channel, Failure, Release, Version, appimage};
 
@@ -245,14 +258,42 @@ pub fn replace_after_shutdown(
     installation: &Installation,
     prepared: PreparedUpdate,
 ) -> Result<InstalledUpdate, Failure> {
-    let result = installation.candidate.path.clone();
-    exchange(installation, prepared).map_err(staging_error)?;
-    Ok(InstalledUpdate { path: result })
+    let path = installation.candidate.path.clone();
+    let durability_warning = exchange(installation, prepared).map_err(staging_error)?;
+    Ok(InstalledUpdate {
+        path,
+        durability_warning,
+    })
 }
 
-fn exchange(installation: &Installation, prepared: PreparedUpdate) -> io::Result<()> {
-    let now =
-        unix_seconds().ok_or_else(|| io::Error::other("system clock is before Unix epoch"))?;
+#[cfg(test)]
+fn replace_after_shutdown_with_sync(
+    installation: &Installation,
+    prepared: PreparedUpdate,
+    sync_directories: impl FnOnce(&File, &File) -> io::Result<()>,
+) -> Result<InstalledUpdate, Failure> {
+    let result = installation.candidate.path.clone();
+    let durability_warning = exchange_with(installation, prepared, unix_seconds, sync_directories)
+        .map_err(staging_error)?;
+    Ok(InstalledUpdate {
+        path: result,
+        durability_warning,
+    })
+}
+
+fn exchange(installation: &Installation, prepared: PreparedUpdate) -> io::Result<bool> {
+    exchange_with(installation, prepared, unix_seconds, |directory, stage| {
+        directory.sync_all().and_then(|()| stage.sync_all())
+    })
+}
+
+fn exchange_with(
+    installation: &Installation,
+    prepared: PreparedUpdate,
+    mut now: impl FnMut() -> Option<u64>,
+    sync_directories: impl FnOnce(&File, &File) -> io::Result<()>,
+) -> io::Result<bool> {
+    let now = now().ok_or_else(|| io::Error::other("system clock is before Unix epoch"))?;
     if !metadata_is_fresh(prepared.expiration, now) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
@@ -313,6 +354,13 @@ fn exchange(installation: &Installation, prepared: PreparedUpdate) -> io::Result
         .ok_or(io::ErrorKind::InvalidInput)?;
     let name = CString::new(name.as_encoded_bytes()).map_err(|_| io::ErrorKind::InvalidInput)?;
     installation.revalidate()?;
+    let now = now().ok_or_else(|| io::Error::other("system clock is before Unix epoch"))?;
+    if !metadata_is_fresh(prepared.expiration, now) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "update metadata expired before replacement",
+        ));
+    }
     // SAFETY: both names are NUL terminated, both open descriptors are directories,
     // and exchanging the entries atomically preserves the original in the staging directory.
     let status = unsafe {
@@ -327,23 +375,24 @@ fn exchange(installation: &Installation, prepared: PreparedUpdate) -> io::Result
     if status != 0 {
         return Err(io::Error::last_os_error());
     }
-    if let Err(error) = installation
-        .directory
-        .sync_all()
-        .and_then(|()| stage.sync_all())
-    {
+    if sync_directories(&installation.directory, &stage).is_err() {
         // Retain the original bytes if the filesystem could not confirm durability.
         let _ = prepared.stage.keep();
-        return Err(error);
+        return Ok(true);
     }
-    Ok(())
+    Ok(false)
 }
 
 pub struct InstalledUpdate {
     path: PathBuf,
+    durability_warning: bool,
 }
 
 impl InstalledUpdate {
+    pub fn durability_warning(&self) -> bool {
+        self.durability_warning
+    }
+
     /// Relaunch without replaying arguments or carrying over the previous AppImage mount.
     pub fn relaunch(self) -> io::Error {
         relaunch_path(self.path)
@@ -376,13 +425,16 @@ pub fn check(
 ) -> Result<Option<AvailableUpdate>, Failure> {
     let _lock = metadata_lock(datastore).map_err(|_| Failure::Check)?;
     let runtime = runtime()?;
-    let update = runtime.block_on(metadata::check(
-        trust.root,
-        trust.repository,
-        datastore,
-        installed,
-        channel,
-        std::env::consts::ARCH,
+    let update = runtime.block_on(bounded_check(
+        METADATA_CHECK_TIMEOUT,
+        metadata::check(
+            trust.root,
+            trust.repository,
+            datastore,
+            installed,
+            channel,
+            std::env::consts::ARCH,
+        ),
     ))?;
     Ok(update.map(|update| AvailableUpdate { update, runtime }))
 }
@@ -540,6 +592,16 @@ mod tests {
     }
 
     #[test]
+    fn metadata_revalidation_has_a_bounded_deadline() {
+        let runtime = runtime().unwrap();
+        let result = runtime.block_on(bounded_check(Duration::from_millis(1), async {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            Ok::<(), Failure>(())
+        }));
+        assert!(matches!(result, Err(Failure::Check)));
+    }
+
+    #[test]
     #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
     fn expired_metadata_rejects_replacement_and_preserves_original() {
         let temp = tempfile::tempdir().unwrap();
@@ -550,6 +612,34 @@ mod tests {
         replacement.expiration = 0;
 
         assert!(exchange(&installed, replacement).is_err());
+        assert_eq!(std::fs::read(path).unwrap(), original);
+    }
+
+    #[test]
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+    fn metadata_expiring_during_hashing_rejects_exchange() {
+        let temp = tempfile::tempdir().unwrap();
+        let installed = installation(temp.path());
+        let original = std::fs::read(&installed.candidate.path).unwrap();
+        let path = installed.candidate.path.clone();
+        let mut replacement = prepared(&installed, b"verified fixture");
+        let expiry = unix_seconds().unwrap() + 2;
+        replacement.expiration = i64::try_from(expiry).unwrap();
+        let calls = std::cell::Cell::new(0);
+
+        let result = exchange_with(
+            &installed,
+            replacement,
+            || {
+                if calls.replace(calls.get() + 1) == 0 {
+                    Some(expiry - 1)
+                } else {
+                    Some(expiry)
+                }
+            },
+            |directory, stage| directory.sync_all().and_then(|()| stage.sync_all()),
+        );
+        assert!(result.is_err());
         assert_eq!(std::fs::read(path).unwrap(), original);
     }
 
@@ -567,6 +657,33 @@ mod tests {
             0o700
         );
         assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+    fn post_exchange_sync_failure_relaunches_verified_replacement_and_keeps_recovery_copy() {
+        let temp = tempfile::tempdir().unwrap();
+        let installed = installation(temp.path());
+        let original = std::fs::read(&installed.candidate.path).unwrap();
+        let final_path = installed.candidate.path.clone();
+        let replacement = prepared(&installed, b"verified fixture");
+
+        let result = replace_after_shutdown_with_sync(&installed, replacement, |_, _| {
+            Err(io::Error::other("injected directory sync failure"))
+        })
+        .unwrap();
+
+        assert!(result.durability_warning());
+        assert_eq!(std::fs::read(&final_path).unwrap(), b"verified fixture");
+        let recovery = std::fs::read_dir(temp.path())
+            .unwrap()
+            .map(Result::unwrap)
+            .find(|entry| entry.path().is_dir())
+            .expect("old image recovery directory");
+        assert_eq!(
+            std::fs::read(recovery.path().join("AppImage")).unwrap(),
+            original
+        );
     }
 
     #[test]

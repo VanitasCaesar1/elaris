@@ -49,7 +49,7 @@ impl Https {
             return None;
         }
         let name = if let Some((prefix, name)) = component.split_once('.') {
-            if prefix.len() == 8 && prefix.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            if prefix.len() == 64 && prefix.bytes().all(|byte| byte.is_ascii_hexdigit()) {
                 name
             } else {
                 component
@@ -65,7 +65,7 @@ impl Https {
             return None;
         }
         let version = version.parse::<Version>().ok()?;
-        let release_channel = release_channel(&version)?;
+        let release_channel = Channel::classify(&version)?;
         if !self.channel.accepts(release_channel, &version) {
             return None;
         }
@@ -81,15 +81,6 @@ impl Https {
             && url.username().is_empty()
             && url.password().is_none()
             && url.fragment().is_none()
-    }
-}
-
-fn release_channel(version: &Version) -> Option<Channel> {
-    match version.pre.as_str().split('.').next() {
-        Some("alpha") => Some(Channel::Alpha),
-        Some("beta") => Some(Channel::Beta),
-        Some("") => Some(Channel::Stable),
-        _ => None,
     }
 }
 
@@ -284,7 +275,7 @@ fn select(
         .filter_map(|(name, target)| {
             let field = |key| target.custom.get(key)?.as_str();
             let version = field("version")?.parse::<Version>().ok()?;
-            let release_channel = release_channel(&version)?;
+            let release_channel = Channel::classify(&version)?;
             if target.length == 0
                 || target.length > ARTIFACT_LIMIT
                 || field("platform")? != "linux"
@@ -401,7 +392,8 @@ mod tests {
     #[test]
     fn github_target_mapping_is_signed_name_scoped_architecture_scoped_and_versioned() {
         let transport = github_transport(Channel::Beta, "aarch64");
-        let beta = Url::parse("https://elarisbrowser.github.io/elaris/updates/linux/beta/aarch64/targets/0123abcd.Elaris-0.1.0-beta.3-linux-aarch64.AppImage").unwrap();
+        let digest = "0123456789abcdef".repeat(4);
+        let beta = Url::parse(&format!("https://elarisbrowser.github.io/elaris/updates/linux/beta/aarch64/targets/{digest}.Elaris-0.1.0-beta.3-linux-aarch64.AppImage")).unwrap();
         let stable = Url::parse("https://elarisbrowser.github.io/elaris/updates/linux/beta/aarch64/targets/Elaris-0.1.0-linux-aarch64.AppImage").unwrap();
         assert_eq!(
             transport.target_url(&beta).unwrap().as_str(),
@@ -426,6 +418,8 @@ mod tests {
         assert!(transport.target_url(&wrong_arch).is_none());
         assert!(transport.target_url(&alpha).is_none());
         assert!(transport.target_url(&foreign_host).is_none());
+        let short_digest = Url::parse("https://elarisbrowser.github.io/elaris/updates/linux/beta/aarch64/targets/0123abcd.Elaris-0.1.0-beta.3-linux-aarch64.AppImage").unwrap();
+        assert!(transport.target_url(&short_digest).is_none());
     }
 
     #[test]
@@ -498,7 +492,19 @@ mod tests {
             assert!(select(&verified, &older, Channel::Alpha, other).is_none());
             assert!(select(&verified, &latest, Channel::Alpha, arch).is_none());
             let (name, release) = select(&verified, &older, Channel::Alpha, arch).unwrap();
-            let target_path = targets.join(name.resolved());
+            let resolved_name = name.resolved();
+            let target_path = fs::read_dir(&targets)
+                .unwrap()
+                .map(Result::unwrap)
+                .map(|entry| entry.path())
+                .find(|path| {
+                    path.file_name().is_some_and(|file_name| {
+                        file_name
+                            .as_encoded_bytes()
+                            .ends_with(resolved_name.as_bytes())
+                    })
+                })
+                .expect("consistent-snapshot target file");
             let original = fs::read(&target_path).unwrap();
             let update = Update {
                 repo: verified,

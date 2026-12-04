@@ -17,11 +17,18 @@ from tuf.api.metadata import MetaFile, Metadata, Snapshot, TargetFile, Targets, 
 from tuf_generation import MAX_GENERATION, validate_generation
 
 ROLES = ("targets", "snapshot", "timestamp")
-NAME = re.compile(r"Elaris-(\d+\.\d+\.\d+(?:-(?:alpha|beta)\.[1-9]\d*)?)-linux-(x86_64|aarch64)\.AppImage")
+NAME = re.compile(
+    r"Elaris-((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)"
+    r"(?:-(?:alpha|beta)\.[1-9]\d*)?)-linux-(x86_64|aarch64)\.AppImage"
+)
 
 
 def version_key(version):
-    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta)\.(\d+))?", version)
+    match = re.fullmatch(
+        r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
+        r"(?:-(alpha|beta)\.([1-9]\d*))?",
+        version,
+    )
     if not match:
         raise ValueError("Unsupported semantic release version")
     major, minor, patch, pre, ordinal = match.groups()
@@ -79,13 +86,17 @@ def stage(args):
             root_files = []
             for path in metadata.glob("*.root.json"):
                 version = int(path.name.split(".", 1)[0])
-                validate_generation(version, "previous root version")
+                validate_generation(
+                    version, "previous root version", allow_refresh_headroom=True
+                )
                 root_files.append((version, path))
             root_files.sort(key=lambda item: item[0])
             if not root_files:
                 raise ValueError("Previous repository is missing its trusted root")
             previous_root = Metadata.from_file(str(root_files[-1][1]))
             previous_root.verify_delegate("root", previous_root)
+            if previous_root.signed.version != root_files[-1][0]:
+                raise ValueError("Previous root filename does not match its signed version")
             if previous_root.signed.version > root.signed.version:
                 raise ValueError("Refusing a TUF root downgrade")
             if previous_root.signed.version == root.signed.version:
@@ -115,7 +126,11 @@ def stage(args):
                 previous_root.verify_delegate(role, prior)
                 if reference and reference.version != prior.signed.version:
                     raise ValueError(f"Previous {role} version does not match its signed reference")
-                validate_generation(prior.signed.version, f"previous {role} version")
+                validate_generation(
+                    prior.signed.version,
+                    f"previous {role} version",
+                    allow_refresh_headroom=True,
+                )
                 prior_roles[role] = prior.signed
                 versions[role] = prior.signed.version
                 if role == "timestamp":
@@ -158,7 +173,7 @@ def stage(args):
             raise ValueError("A previous repository must have a versioned targets role")
 
         generation = max(max(versions.values()) + 1, args.minimum_generation)
-        validate_generation(generation)
+        validate_generation(generation, allow_refresh_headroom=True)
         with tempfile.TemporaryDirectory(dir=args.destination.parent) as directory:
             output = Path(directory) / "repository"
             metadata = output / "metadata"
