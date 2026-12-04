@@ -84,6 +84,22 @@ def validate_public_url(value):
         raise ValueError("Expected the stable HTTPS Elaris GitHub Pages appcast URL")
 
 
+def public_key_for_private_key(path):
+    try:
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+        seed = base64.b64decode(path.read_text(encoding="ascii").strip(), validate=True)
+        if len(seed) != 32:
+            raise ValueError("Expected a 32-byte Sparkle Ed25519 private seed")
+        public_key = Ed25519PrivateKey.from_private_bytes(seed).public_key()
+        return base64.b64encode(public_key.public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw
+        )).decode("ascii")
+    except (ImportError, OSError, UnicodeError, ValueError) as error:
+        raise ValueError("Unable to derive the Sparkle signing key's public half") from error
+
+
 def reject_update_symlinks(site):
     updates = site / "updates"
     if updates.is_symlink() or (updates.exists() and any(path.is_symlink() for path in updates.rglob("*"))):
@@ -93,6 +109,10 @@ def reject_update_symlinks(site):
 def publish(site, feed, dmg, sdk, key, public_key, feed_url, bundle_public_key, bundle_feed_url,
             channel, repository):
     reject_update_symlinks(site)
+    if len(base64.b64decode(public_key, validate=True)) != 32:
+        raise ValueError("Expected the configured 32-byte Sparkle public key")
+    if public_key_for_private_key(key) != public_key:
+        raise ValueError("Sparkle signing key does not match the configured public key")
     verifier = sdk / "bin/sign_update"
 
     def verify(path, signature=None):
@@ -115,8 +135,6 @@ def publish(site, feed, dmg, sdk, key, public_key, feed_url, bundle_public_key, 
         raise ValueError("The exact versioned macOS DMG is required")
     if repository != "elarisbrowser/elaris":
         raise ValueError("Unexpected GitHub Release repository")
-    if len(base64.b64decode(public_key, validate=True)) != 32:
-        raise ValueError("Expected the configured 32-byte Sparkle public key")
     expected_feed_url = (
         f"https://elarisbrowser.github.io/elaris/updates/macos/arm64/{channel}/appcast.xml"
     )

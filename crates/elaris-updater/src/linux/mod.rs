@@ -15,6 +15,7 @@ use std::{ffi::CString, process::Command};
 use crate::{Channel, Failure, Release, Version, appimage};
 
 /// Application-supplied trust anchors. Never construct this from profile or web content data.
+#[derive(Clone, Copy)]
 pub struct Trust<'a> {
     pub root: &'a [u8],
     pub repository: &'a str,
@@ -104,6 +105,56 @@ impl PreparedUpdate {
     pub fn size(&self) -> io::Result<u64> {
         Ok(self.artifact.metadata()?.len())
     }
+
+    /// Rebind the staged artifact to a newly fetched, currently valid TUF generation.
+    /// The caller obtains `update` through `check`, which verifies the configured root,
+    /// metadata signatures, versions, expiration, channel, and architecture.
+    pub fn refresh_metadata(&mut self, update: AvailableUpdate) -> Result<(), Failure> {
+        let (digest, expiration) = update.update.integrity()?;
+        let now = unix_seconds().ok_or(Failure::Check)?;
+        if !authenticated_target_matches(
+            &self.release,
+            &self.digest,
+            update.release(),
+            &digest,
+            expiration,
+            now,
+        ) {
+            return Err(Failure::Verification);
+        }
+        self.expiration = expiration;
+        Ok(())
+    }
+
+    pub fn metadata_expired(&self) -> bool {
+        unix_seconds().is_none_or(|now| !metadata_is_fresh(self.expiration, now))
+    }
+}
+
+fn unix_seconds() -> Option<u64> {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .map(|duration| duration.as_secs())
+}
+
+fn metadata_is_fresh(expiration: i64, now: u64) -> bool {
+    u64::try_from(expiration).is_ok_and(|expiration| now < expiration)
+}
+
+fn authenticated_target_matches(
+    staged: &Release,
+    staged_digest: &[u8; 32],
+    current: &Release,
+    current_digest: &[u8; 32],
+    expiration: i64,
+    now: u64,
+) -> bool {
+    metadata_is_fresh(expiration, now)
+        && staged.version == current.version
+        && staged.channel == current.channel
+        && staged.size == current.size
+        && staged_digest == current_digest
 }
 
 pub struct Installation {
@@ -177,13 +228,19 @@ impl Installation {
         }
         Ok(())
     }
+
+    /// Relaunch the unchanged installation after a failed post-shutdown update check.
+    pub fn relaunch(self) -> io::Error {
+        self.revalidate()?;
+        relaunch_path(self.candidate.path)
+    }
 }
 
 /// Replace the installed file after the browser has finished its shutdown hooks.
 /// A cooperating instance holding the old image prevents the exclusive lock.
 /// This primitive does not initiate shutdown or launch a process.
 pub fn replace_after_shutdown(
-    installation: Installation,
+    installation: &Installation,
     prepared: PreparedUpdate,
 ) -> Result<InstalledUpdate, Failure> {
     let result = installation.candidate.path.clone();
@@ -192,11 +249,9 @@ pub fn replace_after_shutdown(
 }
 
 fn exchange(installation: &Installation, prepared: PreparedUpdate) -> io::Result<()> {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_err(io::Error::other)?
-        .as_secs();
-    if prepared.expiration < 0 || now >= prepared.expiration as u64 {
+    let now =
+        unix_seconds().ok_or_else(|| io::Error::other("system clock is before Unix epoch"))?;
+    if !metadata_is_fresh(prepared.expiration, now) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "update metadata expired",
@@ -289,20 +344,24 @@ pub struct InstalledUpdate {
 impl InstalledUpdate {
     /// Relaunch without replaying arguments or carrying over the previous AppImage mount.
     pub fn relaunch(self) -> io::Error {
-        use std::os::unix::process::CommandExt;
-        Command::new(self.path)
-            .env_remove("APPIMAGE")
-            .env_remove("APPDIR")
-            .env_remove("ARGV0")
-            .env_remove("OWD")
-            .env_remove("APPIMAGE_EXTRACT_AND_RUN")
-            .env_remove("TARGET_APPIMAGE")
-            .env_remove("ELARIS_LINUX_TUF_ROOT")
-            .env_remove("ELARIS_LINUX_TUF_REPOSITORY")
-            .env_remove("ELARIS_LINUX_FIXTURE_VERSION")
-            .env_remove("ELARIS_LADYBIRD_RESOURCE_DIR")
-            .exec()
+        relaunch_path(self.path)
     }
+}
+
+fn relaunch_path(path: PathBuf) -> io::Error {
+    use std::os::unix::process::CommandExt;
+    Command::new(path)
+        .env_remove("APPIMAGE")
+        .env_remove("APPDIR")
+        .env_remove("ARGV0")
+        .env_remove("OWD")
+        .env_remove("APPIMAGE_EXTRACT_AND_RUN")
+        .env_remove("TARGET_APPIMAGE")
+        .env_remove("ELARIS_LINUX_TUF_ROOT")
+        .env_remove("ELARIS_LINUX_TUF_REPOSITORY")
+        .env_remove("ELARIS_LINUX_FIXTURE_VERSION")
+        .env_remove("ELARIS_LADYBIRD_RESOURCE_DIR")
+        .exec()
 }
 
 /// Fetch authenticated metadata. The datastore must be private and unique to this
@@ -443,13 +502,63 @@ mod tests {
     }
 
     #[test]
+    fn fresh_metadata_must_authenticate_the_same_latest_staged_target() {
+        let staged = Release {
+            version: "0.1.0-beta.3".parse().unwrap(),
+            channel: Channel::Beta,
+            notes: String::new(),
+            size: Some(64),
+        };
+        let digest = [7; 32];
+        assert!(authenticated_target_matches(
+            &staged, &digest, &staged, &digest, 200, 100,
+        ));
+        assert!(!metadata_is_fresh(100, 100));
+        assert!(!metadata_is_fresh(-1, 0));
+
+        let changed_digest = [8; 32];
+        assert!(!authenticated_target_matches(
+            &staged,
+            &digest,
+            &staged,
+            &changed_digest,
+            200,
+            100,
+        ));
+        let newer = Release {
+            version: "0.1.0-beta.4".parse().unwrap(),
+            ..staged.clone()
+        };
+        assert!(!authenticated_target_matches(
+            &staged, &digest, &newer, &digest, 200, 100,
+        ));
+        assert!(!authenticated_target_matches(
+            &staged, &digest, &staged, &digest, 100, 100,
+        ));
+    }
+
+    #[test]
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+    fn expired_metadata_rejects_replacement_and_preserves_original() {
+        let temp = tempfile::tempdir().unwrap();
+        let installed = installation(temp.path());
+        let original = std::fs::read(&installed.candidate.path).unwrap();
+        let path = installed.candidate.path.clone();
+        let mut replacement = prepared(&installed, b"verified fixture");
+        replacement.expiration = 0;
+
+        assert!(exchange(&installed, replacement).is_err());
+        assert_eq!(std::fs::read(path).unwrap(), original);
+    }
+
+    #[test]
     #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
     fn atomic_replacement_preserves_filename_and_permissions() {
         let temp = tempfile::tempdir().unwrap();
         let installed = installation(temp.path());
         let replacement = prepared(&installed, b"verified fixture");
         let final_path = installed.candidate.path.clone();
-        replace_after_shutdown(installed, replacement).expect("atomic replacement");
+        replace_after_shutdown(&installed, replacement).expect("atomic replacement");
         assert_eq!(std::fs::read(&final_path).unwrap(), b"verified fixture");
         assert_eq!(
             std::fs::metadata(&final_path).unwrap().mode() & 0o7777,

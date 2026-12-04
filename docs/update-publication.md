@@ -24,8 +24,10 @@ lengths, hashes, and role versions. The signed target name maps to an exact URL 
 `https://github.com/elarisbrowser/elaris/releases/download/vVERSION/ASSET`. The client does
 not use GitHub's mutable `latest` URL or the release API for trust. It follows only the HTTPS
 redirect to `release-assets.githubusercontent.com`. Sparkle verifies the signed appcast,
-Ed25519 artifact signature, Developer ID identity, and notarized DMG. GitHub Release API
-digests are an additional publication check, not the clients' trust root.
+Ed25519 artifact signature, Developer ID identity, and notarized DMG. The publisher derives the
+signing key's public half and requires it to match the selected appcast's configured public key;
+it separately validates the DMG's embedded channel key and feed. GitHub Release API digests are
+an additional publication check, not the clients' trust root.
 
 The metadata workflow stages a complete Pages tree, commits it to the dedicated
 `update-metadata` branch, then deploys that snapshot through GitHub Pages Actions. TUF
@@ -34,6 +36,23 @@ Pages. A single workflow concurrency group serializes release and refresh public
 failed build or validation does not deploy; a failed Pages deployment leaves the previous
 deployed site available. Configure repository Pages to use **GitHub Actions** and initialize
 the metadata branch before enabling production updates.
+
+## Merge and activation gates
+
+The updater and publication tooling can be merged while public updates are disabled. Merging
+requires passing CI, the disposable-key publication suite, code review, and the normal PR
+checks; it does not require production keys, GitHub Pages setup, or release publication. Keep
+`ELARIS_ENABLE_PUBLIC_UPDATES` unset and do not add production feed configuration during
+private alpha.
+
+Public beta activation is a separate owner decision. Before enabling it, validate the exact
+signed/notarized DMG and real Type 2 AppImage install/relaunch flows on native x86_64 and ARM64
+Linux; generate and back up production Sparkle and TUF keys; configure protected signing
+environments and public trust roots; initialize and protect the `update-metadata` branch;
+enable immutable GitHub Releases and Pages; confirm all official architecture artifacts are
+available; then set `ELARIS_ENABLE_PUBLIC_UPDATES=approved`. This enables future beta/stable
+builds and publication workflows; it does not migrate alpha installations or publish an
+existing release.
 
 ## Owner setup before public beta
 
@@ -108,7 +127,7 @@ secrets used to sign target, snapshot, and timestamp metadata.
 ```sh
 work=$(mktemp -d "${TMPDIR:-/tmp}/elaris-tuf-keys.XXXXXX")
 python3 -m venv "$work/venv"
-"$work/venv/bin/pip" install 'tuf==6.0.0' 'securesystemslib[crypto]==1.3.1'
+"$work/venv/bin/pip" install 'tuf==6.0.0' 'securesystemslib[crypto]==1.3.1' 'cryptography==51.0.1'
 for arch in x86_64 aarch64; do
   for channel in beta stable; do
     "$work/venv/bin/python" packaging/linux/init-tuf-root.py "$work/$arch-$channel"
@@ -204,7 +223,7 @@ production keys.
 ```sh
 work=$(mktemp -d "${TMPDIR:-/tmp}/elaris-publication-test.XXXXXX")
 python3 -m venv "$work/venv"
-"$work/venv/bin/pip" install 'tuf==6.0.0' 'securesystemslib[crypto]==1.3.1'
+"$work/venv/bin/pip" install 'tuf==6.0.0' 'securesystemslib[crypto]==1.3.1' 'cryptography==51.0.1'
 "$work/venv/bin/python" packaging/linux/test-publication.py
 ```
 

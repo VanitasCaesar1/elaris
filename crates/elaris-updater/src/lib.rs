@@ -216,6 +216,14 @@ impl Service {
         }
     }
 
+    /// Revalidates a staged update before installation without dropping restart consent.
+    pub fn refresh_prepared(&mut self) -> Option<Operation> {
+        let State::Ready(release) = &self.state else {
+            return None;
+        };
+        Some(self.begin(State::Preparing(release.clone())))
+    }
+
     pub fn restart_requested(&self) -> bool {
         self.restart_requested && matches!(self.state, State::Ready(_))
     }
@@ -366,6 +374,29 @@ mod tests {
             service.checked(check, Ok(Some(candidate)));
             assert_eq!(service.state(), &State::UpToDate);
         }
+    }
+
+    #[test]
+    fn refreshing_staged_metadata_preserves_consent_until_the_refresh_result() {
+        let mut service = Service::new(version("0.1.0"), Channel::Stable, true);
+        let check = service.check().unwrap();
+        service.checked(check, Ok(Some(release("0.2.0", Channel::Stable))));
+        let download = service.download(true).unwrap();
+        service.downloaded(download);
+        service.verified(download, Ok(()));
+        service.prepared(download, Ok(()));
+        assert!(service.restart_requested());
+
+        let refresh = service.refresh_prepared().unwrap();
+        assert!(matches!(service.state(), State::Preparing(_)));
+        assert!(!service.restart_requested());
+        service.prepared(refresh, Ok(()));
+        assert!(service.restart_requested());
+
+        let refresh = service.refresh_prepared().unwrap();
+        service.prepared(refresh, Err(Failure::Verification));
+        assert_eq!(service.state(), &State::Failed(Failure::Verification));
+        assert!(!service.restart_requested());
     }
 
     #[test]

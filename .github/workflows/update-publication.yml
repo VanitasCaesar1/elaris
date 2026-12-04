@@ -204,6 +204,8 @@ jobs:
           work="$RUNNER_TEMP/sparkle"
           mkdir -m 700 -p "$work/assets" out/updates/macos/arm64
           python3 packaging/macos/sparkle.py fetch "$work/sdk"
+          python3 -m venv "$work/python"
+          "$work/python/bin/pip" install --disable-pip-version-check 'cryptography==51.0.1'
           asset="Elaris-${version}-macos-arm64.dmg"
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$asset" --dir "$work/assets"
           bundle_key="$BETA_PUBLIC_KEY"
@@ -233,7 +235,7 @@ jobs:
               -o "$feed" "$work/assets"
             env -u SPARKLE_ED25519_PRIVATE_KEY "$work/sdk/bin/sign_update" \
               --ed-key-file "$key" --verify "$feed"
-            python3 packaging/macos/publish-sparkle.py \
+            "$work/python/bin/python" packaging/macos/publish-sparkle.py \
               --feed "$feed" --dmg "$work/assets/$asset" --sdk "$work/sdk" --key "$key" \
               --public-key "$public_key" --feed-url "$feed_url" \
               --bundle-public-key "$bundle_key" --bundle-feed-url "$bundle_url" \

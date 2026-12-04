@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise GitHub Pages TUF publication with disposable signing keys."""
 
+import base64
 import hashlib
 import importlib.util
 import json
@@ -93,6 +94,34 @@ class PublicationTests(unittest.TestCase):
         self.assertFalse(publish_tuf.eligible("stable", "beta"))
         self.assertFalse(publish_tuf.eligible("beta", "alpha"))
 
+    def test_stage_rejects_generation_without_tuf_compatible_headroom(self):
+        destination = self.directory / "unsupported-generation"
+        with self.assertRaisesRegex(ValueError, "leaving room for metadata refreshes"):
+            self.stage(
+                destination,
+                self.artifact("0.1.0-beta.1"),
+                generation=stage_tuf.MAX_GENERATION + 1,
+            )
+        self.assertFalse(destination.exists())
+
+    def test_publisher_rejects_tuf_role_version_outside_supported_generation_range(self):
+        repository = self.stage(
+            self.directory / "unsupported-live-version", self.artifact("0.1.0-beta.1")
+        )
+        timestamp_path = repository / "metadata" / "timestamp.json"
+        timestamp = Metadata.from_file(str(timestamp_path))
+        timestamp.signed.version = publish_tuf.MAX_GENERATION + 1
+        root = Metadata.from_file(str(self.root))
+        key_id = next(iter(root.signed.roles["timestamp"].keyids))
+        signer = CryptoSigner.from_priv_key_uri(
+            f"file2:{self.keys / 'timestamp.pem'}", root.signed.keys[key_id]
+        )
+        timestamp.sign(signer)
+        timestamp.to_file(str(timestamp_path))
+
+        with self.assertRaisesRegex(ValueError, "timestamp version.*refreshes"):
+            publish_tuf.verify_generation(repository, self.root, "x86_64", "beta")
+
     def test_github_asset_verification_requires_an_immutable_published_release(self):
         release = {
             "draft": False,
@@ -180,6 +209,31 @@ class PublicationTests(unittest.TestCase):
         (self.site / "updates").symlink_to(outside, target_is_directory=True)
         with self.assertRaisesRegex(ValueError, "symlinks"):
             publish_sparkle.reject_update_symlinks(self.site)
+
+    def test_sparkle_signing_key_matches_the_configured_appcast_public_key(self):
+        private_key = self.directory / "sparkle-test-private-key"
+        seed = bytes(range(32))
+        private_key.write_text(base64.b64encode(seed).decode("ascii"), encoding="ascii")
+        expected = publish_sparkle.public_key_for_private_key(private_key)
+        self.assertEqual(len(base64.b64decode(expected, validate=True)), 32)
+
+        wrong_public_key = base64.b64encode(bytes(reversed(range(32)))).decode("ascii")
+        destination = self.site / "updates/macos/arm64/beta/appcast.xml"
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            publish_sparkle.publish(
+                self.site,
+                self.directory / "not-read-appcast.xml",
+                self.directory / "not-read.dmg",
+                self.directory / "not-used-sdk",
+                private_key,
+                wrong_public_key,
+                "https://elarisbrowser.github.io/elaris/updates/macos/arm64/beta/appcast.xml",
+                expected,
+                "https://elarisbrowser.github.io/elaris/updates/macos/arm64/beta/appcast.xml",
+                "beta",
+                "elarisbrowser/elaris",
+            )
+        self.assertFalse(destination.exists())
 
     def test_github_release_digest_mismatch_is_rejected_before_publication(self):
         repository = self.stage(self.directory / "tampered-release", self.artifact("0.1.0-beta.1"))
