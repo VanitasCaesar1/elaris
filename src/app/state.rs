@@ -159,8 +159,11 @@ pub(crate) struct AppState {
     pub(crate) titlebar: LinuxTitlebar,
     pub(super) storage: Option<std::sync::Arc<Storage>>,
     pub(super) workers_started: bool,
-    #[cfg(all(feature = "update-preview", debug_assertions))]
-    pub(super) update_preview_revision: u64,
+    #[cfg(any(
+        all(feature = "update-preview", debug_assertions),
+        all(target_os = "macos", feature = "sparkle")
+    ))]
+    pub(super) update_revision: u64,
     pub(crate) update_outline_trim: elaris_ui::Live<[f32; 2]>,
     /// Whether this window was closed before the application shut down.
     pub(super) window_was_closed: bool,

@@ -15,13 +15,22 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     }
     state.report_incomplete_quit_cleanup(tx);
     let idle_changed = state.poll_idle(tx);
-    #[cfg(all(feature = "update-preview", debug_assertions))]
+    #[cfg(any(
+        all(feature = "update-preview", debug_assertions),
+        all(target_os = "macos", feature = "sparkle")
+    ))]
     let idle_changed = idle_changed | {
-        let revision = crate::ui::updates::preview_revision();
-        let changed = state.update_preview_revision != revision;
+        let revision = crate::ui::updates::revision();
+        let changed = state.update_revision != revision;
         if changed {
-            state.update_preview_revision = revision;
+            state.update_revision = revision;
             crate::ui::updates::sync_outline(&state.update_outline_trim);
+            #[cfg(all(
+                target_os = "macos",
+                feature = "sparkle",
+                not(all(feature = "update-preview", debug_assertions))
+            ))]
+            elaris_updater::sparkle::install(true);
             tx.animated();
         }
         changed

@@ -7,6 +7,9 @@ pub use semver::Version;
 #[cfg(target_os = "linux")]
 pub mod appimage;
 
+#[cfg(all(target_os = "macos", feature = "sparkle"))]
+pub mod sparkle;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Channel {
     Alpha,
@@ -68,7 +71,7 @@ pub struct Service {
     state: State,
     generation: u64,
     restart_requested: bool,
-    installed_candidate: Option<Version>,
+    installed_candidate: Option<Release>,
 }
 
 impl Service {
@@ -200,7 +203,7 @@ impl Service {
         let State::Ready(release) = &self.state else {
             return None;
         };
-        self.installed_candidate = Some(release.version.clone());
+        self.installed_candidate = Some(release.clone());
         self.restart_requested = false;
         Some(self.begin(State::Installing))
     }
@@ -212,8 +215,8 @@ impl Service {
         let candidate = self.installed_candidate.take();
         self.state = match result {
             Ok(()) => {
-                if let Some(version) = candidate {
-                    self.installed = version;
+                if let Some(release) = candidate {
+                    self.installed = release.version;
                 }
                 State::UpToDate
             }

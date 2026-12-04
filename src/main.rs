@@ -25,6 +25,17 @@ use platform::macos::{drag_overlay, menu};
 use platform::macos::{titlebar, window};
 
 fn main() {
+    #[cfg(all(target_os = "macos", feature = "sparkle-test-feed", not(test)))]
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--sparkle-fixture-probe")
+    {
+        let accepted = elaris_updater::sparkle::fixture_probe(
+            env!("ELARIS_UPDATER_VERSION"),
+            env!("ELARIS_CHANNEL"),
+        );
+        std::process::exit(if accepted { 0 } else { 1 });
+    }
     // Matches the desktop entry's id, so Linux desktops show Elaris's name and icon for its windows.
     #[cfg(target_os = "linux")]
     elaris_ui::set_app_id("org.elarisbrowser.Elaris");
