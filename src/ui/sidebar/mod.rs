@@ -301,6 +301,18 @@ pub(crate) fn peek(
         panel = panel.child(header::peek_row(state, theme, controls));
     }
     if native_peek_glass {
+        panel = panel.child(
+            el().key("sidebar-peek-glass-tint")
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .fill(
+                    theme
+                        .overlay_panel
+                        .alpha(theme::SIDEBAR_PEEK_GLASS_TINT_ALPHA),
+                )
+                .a11y_hidden(),
+        );
         panel = panel.backdrop_blur(theme::SIDEBAR_PEEK_BLUR);
         #[cfg(target_os = "macos")]
         {
