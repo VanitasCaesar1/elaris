@@ -69,7 +69,7 @@ pub(crate) fn section(cx: &PageContext) -> El {
             State::Failed(_) => "Retry update",
             _ => "Check for updates",
         };
-        rows.push(action_button(action, true).build(&cx.kit));
+        rows.push(action_button(action, ButtonVariant::Neutral, true).build(&cx.kit));
     }
     #[cfg(all(feature = "update-preview", debug_assertions))]
     if state != State::Unsupported {
@@ -89,8 +89,10 @@ pub(crate) fn indicator(theme: &Theme, reduced: bool) -> Option<El> {
 
 fn indicator_for(state: &State, theme: &Theme, reduced: bool) -> Option<El> {
     sidebar_label(state).map(|label| {
-        let button = action_button(label, actionable(state))
+        let enabled = actionable(state);
+        let button = action_button(label, ButtonVariant::Ghost, enabled)
             .build(&theme.kit(theme.page))
+            .disabled(!enabled)
             .key("sidebar-update")
             .w_full()
             .fill(theme.accent.alpha(0.12))
@@ -113,17 +115,11 @@ fn indicator_for(state: &State, theme: &Theme, reduced: bool) -> Option<El> {
     })
 }
 
-fn action_button(label: &str, enabled: bool) -> Button {
-    let button = Button::new(label)
-        .variant(if enabled {
-            ButtonVariant::Neutral
-        } else {
-            ButtonVariant::Loading
-        })
-        .label_with({
-            let label = label.to_owned();
-            move |font, color| text(label).font(font).color(color).truncate()
-        });
+fn action_button(label: &str, variant: ButtonVariant, enabled: bool) -> Button {
+    let button = Button::new(label).variant(variant).label_with({
+        let label = label.to_owned();
+        move |font, color| text(label).font(font).color(color).truncate()
+    });
     if enabled {
         button.on_press(|_: &mut crate::app::AppState| activate())
     } else {
