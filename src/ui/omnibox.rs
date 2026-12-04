@@ -376,6 +376,7 @@ pub(in crate::ui) fn address_bar(
     theme: &Theme,
     reduced: bool,
     overlays: &mut Vec<El>,
+    native_glass_overlays: &mut Vec<(usize, u32)>,
 ) -> El {
     let address = state
         .browser
@@ -429,9 +430,10 @@ pub(in crate::ui) fn address_bar(
                     .layout_size("window")
                     .map_or(theme::OMNIBOX_MAX_HEIGHT, |size| size[1] - top)
                     .min(theme::OMNIBOX_MAX_HEIGHT);
-                // Keep this anchored panel in the window's overlay layer. Native glass surfaces
-                // are composited behind the web view, which makes these suggestions look blurred.
-                let panel = col()
+                let native_glass = cfg!(elaris_ui = "macos")
+                    && theme::glass(&state.settings)
+                    && !cx.system_reduced_transparency();
+                let mut panel = col()
                     .key("address-suggestions")
                     .absolute(x, top)
                     .w(width)
@@ -457,6 +459,13 @@ pub(in crate::ui) fn address_bar(
                         theme,
                         available - 2.0 * theme::OMNIBOX_PADDING,
                     ));
+                if native_glass {
+                    panel = panel
+                        .backdrop_blur(theme::OMNIBOX_BACKDROP_BLUR)
+                        .liquid_glass(true, theme.overlay_glass, theme::OMNIBOX_BACKDROP_BLUR);
+                }
+                #[cfg(target_os = "macos")]
+                let native_glass_radius = theme::ADDRESS_SUGGESTIONS_RADIUS.round() as u32;
                 overlays.push(if let Some(error) = &state.address_error {
                     panel.child(
                         text(error)
@@ -467,6 +476,10 @@ pub(in crate::ui) fn address_bar(
                 } else {
                     panel
                 });
+                #[cfg(target_os = "macos")]
+                if native_glass {
+                    native_glass_overlays.push((overlays.len() - 1, native_glass_radius));
+                }
             }
         }
         // The picker must receive presses before the suggestions and their dismissal surface.
