@@ -96,13 +96,14 @@ def capture_workload(binary, raw, workload, count, idle_seconds):
         finally:
             proc.wait()
         captured = fresh.is_file()
+        elapsed_seconds = (time.monotonic_ns() - launched_ns) / 1_000_000_000
         if proc.returncode == 0 and captured:
             fresh.replace(raw)
         boundaries = {"warmup_end_ns": launched_ns + 1_500_000_000,
                       "idle_end_ns": launched_ns + int((1.5 + idle_seconds) * 1_000_000_000),
                       "active_end_ns": launched_ns + int((5.5 + idle_seconds) * 1_000_000_000),
                       "settling_end_ns": launched_ns + int((6.5 + idle_seconds) * 1_000_000_000)}
-        return proc.returncode, captured, samples, boundaries
+        return proc.returncode, captured, samples, boundaries, elapsed_seconds
 
 
 def main(argv=None):
@@ -123,9 +124,10 @@ def main(argv=None):
             raw.unlink(missing_ok=True)
             normalized.unlink(missing_ok=True)
             process_path.unlink(missing_ok=True)
-            returncode, captured, samples, boundaries = capture_workload(binary, raw, workload, args.count, args.idle_seconds)
-            if returncode or not captured:
-                failures.append(f"{stem}: process exit {returncode}; capture {'present' if captured else 'missing'}")
+            returncode, captured, samples, boundaries, elapsed_seconds = capture_workload(binary, raw, workload, args.count, args.idle_seconds)
+            expected_seconds = args.idle_seconds + 6.5
+            if returncode or not captured or elapsed_seconds < expected_seconds - 2:
+                failures.append(f"{stem}: process exit {returncode}; capture {'present' if captured else 'missing'}; runtime {elapsed_seconds:.1f}s (expected about {expected_seconds:.1f}s)")
                 continue
             sample_path = process_path
             for sample in samples:
@@ -142,14 +144,23 @@ def main(argv=None):
                 if not isinstance(source.get("frames"), list) or not source["frames"]:
                     raise ValueError("capture has no frames")
                 metadata = source.setdefault("metadata", {})
+                if not source["frames"] or type(source["frames"][0].get("t")) is not int:
+                    raise ValueError("capture is missing monotonic frame timestamps")
+                # Frame `t` uses Rust's host monotonic clock. Anchor the predeclared schedule
+                # to its first frame instead of assuming Python and Rust clocks share an origin.
+                frame_origin = source["frames"][0]["t"]
+                frame_boundaries = {"warmup_end_ns": frame_origin + 1_500_000_000,
+                    "idle_end_ns": frame_origin + int((1.5 + args.idle_seconds) * 1_000_000_000),
+                    "active_end_ns": frame_origin + int((5.5 + args.idle_seconds) * 1_000_000_000),
+                    "settling_end_ns": frame_origin + int((6.5 + args.idle_seconds) * 1_000_000_000)}
                 metadata["benchmark"] = {"workload": workload, "count": args.count, "run": run,
                     "idle_seconds": args.idle_seconds, "build_revision": revision(),
                     "working_tree_dirty": bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True).strip()),
                     "executable_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
-                    "phase_boundaries_monotonic_ns": boundaries,
-                    "phases": ["warmup", "idle", "active", "post_animation_settling"]}
+                    "phase_boundaries_monotonic_ns": frame_boundaries,
+            "phases": ["warmup", "idle", "active", "post_animation_settling"], "observed_runtime_seconds": elapsed_seconds}
                 for frame in source["frames"]:
-                    frame["phase"] = phase_at(frame.get("t", 0), boundaries)
+                    frame["phase"] = phase_at(frame.get("t", 0), frame_boundaries)
                 raw.write_text(json.dumps(source, indent=2) + "\n", encoding="utf-8")
                 subprocess.run(cmd, cwd=ROOT, check=True, capture_output=True, text=True)
                 converted = json.loads(normalized.read_text(encoding="utf-8"))
@@ -206,6 +217,8 @@ def validate_capture(capture, workload, count):
         raise ValueError("capture metadata does not match requested workload")
     if not benchmark.get("phase_boundaries_monotonic_ns") or benchmark.get("phases") != ["warmup", "idle", "active", "post_animation_settling"]:
         raise ValueError("capture phase metadata is incomplete")
+    if benchmark.get("observed_runtime_seconds", 0) < benchmark.get("idle_seconds", 60) + 4.5:
+        raise ValueError("benchmark exited before its requested measurement phases completed")
     active = [frame for frame in capture["frames"] if frame.get("phase") == "active" and type(frame.get("cpu")) is int]
     if not active:
         raise ValueError("capture has no active-phase CPU frame samples")

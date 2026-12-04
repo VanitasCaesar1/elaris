@@ -24,7 +24,8 @@ class NativeBenchTests(unittest.TestCase):
                 "frames": [{"t": 1, "cpu": 1_250_000}, {"t": 2, "cpu": 2_500_000}]}), encoding="utf-8")
             normalized = converter["build_capture"](raw, "Metal", bench.ROOT, "native_control_scaling", "release")
         normalized["metadata"]["benchmark"] = {"build_revision": "abc1234", "workload": "ordinary", "count": 10,
-            "phase_boundaries_monotonic_ns": {"warmup_end_ns": 1}, "phases": ["warmup", "idle", "active", "post_animation_settling"]}
+            "phase_boundaries_monotonic_ns": {"warmup_end_ns": 1}, "phases": ["warmup", "idle", "active", "post_animation_settling"],
+            "idle_seconds": 60, "observed_runtime_seconds": 67}
         normalized["frames"][0]["phase"] = "idle"
         normalized["frames"][1]["phase"] = "active"
         result = bench.aggregate({"r": normalized})["r"]["phases"]
@@ -45,8 +46,9 @@ class NativeBenchTests(unittest.TestCase):
             def make_capture(*args, env, **kwargs):
                 Path(env["RUNE_PERF_CAPTURE"]).write_text("fresh", encoding="utf-8"); return proc
             with patch.object(bench.subprocess, "Popen", side_effect=make_capture):
-                code, captured, _, _ = bench.capture_workload(Path("fake"), raw, "ordinary", 10, 60)
+                code, captured, _, _, elapsed = bench.capture_workload(Path("fake"), raw, "ordinary", 10, 60)
             self.assertEqual((code, captured), (0, True))
+            self.assertGreaterEqual(elapsed, 0)
             self.assertEqual(raw.read_text(encoding="utf-8"), "fresh")
 
 if __name__ == "__main__": unittest.main()
