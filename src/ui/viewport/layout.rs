@@ -30,6 +30,9 @@ pub(crate) fn view(
     let top_padding = if fullscreen { 0.0 } else { top_padding };
     let horizontal = state.horizontal_tabs();
     let right = state.sidebar_on_right();
+    let window_page = theme
+        .window
+        .alpha(theme.window.a + (1.0 - theme.window.a) * 0.12);
     let inset = if fullscreen {
         0.0
     } else if horizontal {
@@ -94,15 +97,16 @@ pub(crate) fn view(
             .min_w(0.0)
             .h_full()
             .min_h(0.0)
-            // Internal pages are browser UI, so let the window's glass show through their
-            // unpainted areas. Web pages keep their own page background, including the
-            // appearance-aware fallback for transparent site backgrounds.
+            // Internal pages and the blank new tab are browser UI, so let the window's glass
+            // show through their unpainted areas. Give them a little more tint than the chrome.
+            // Web pages keep their own page background, including the appearance-aware fallback
+            // for transparent site backgrounds.
             .fill(
                 if id
                     .and_then(|id| state.browser.tab(id))
-                    .is_some_and(|tab| tab.is_internal())
+                    .is_some_and(|tab| tab.is_internal() || tab.url == "about:blank")
                 {
-                    theme.window
+                    window_page
                 } else {
                     theme.page
                 },
@@ -113,7 +117,7 @@ pub(crate) fn view(
             .transition(elaris_ui::Transition::none());
         let surface = id
             .and_then(|id| state.browser.tab(id))
-            .filter(|tab| !tab.is_internal())
+            .filter(|tab| !tab.is_internal() && tab.url != "about:blank")
             .map(|tab| &tab.surface);
         let (mut pane, continuous) = pane_content(pane, child, surface, radius, theme);
         if !horizontal
