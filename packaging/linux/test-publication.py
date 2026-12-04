@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Exercise TUF publication ordering and failure isolation with disposable keys."""
+"""Exercise GitHub Pages TUF publication with disposable signing keys."""
 
-import base64
 import hashlib
 import importlib.util
+import json
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
+from unittest.mock import patch
 import unittest
 
+from securesystemslib.signer import CryptoSigner
+from tuf.api.metadata import Metadata
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -23,62 +26,7 @@ def load(name, path):
 init_root = load("init_tuf_root", ROOT / "packaging/linux/init-tuf-root.py")
 stage_tuf = load("stage_tuf", ROOT / "packaging/linux/stage-tuf.py")
 publish_tuf = load("publish_tuf", ROOT / "packaging/linux/publish-tuf.py")
-
-
-class PreconditionFailed(Exception):
-    pass
-
-
-class MemoryStore:
-    """Small S3-like store implementing immutable writes and timestamp CAS."""
-
-    def __init__(self):
-        self.files = {}
-        self.concurrent_writer = None
-
-    @staticmethod
-    def etag(data):
-        return hashlib.sha256(data).hexdigest()
-
-    def get(self, name):
-        data = self.files.get(name)
-        return (data, self.etag(data)) if data is not None else (None, None)
-
-    def latest_root(self):
-        roots = [
-            name for name in self.files
-            if name.startswith("metadata/") and name.endswith(".root.json")
-        ]
-        if not roots:
-            return None
-        newest = max(roots, key=lambda name: int(name.split("/")[-1].split(".", 1)[0]))
-        return self.files[newest]
-
-    def immutable(self, name, path):
-        data = path.read_bytes()
-        existing = self.files.get(name)
-        if existing is not None and existing != data:
-            raise ValueError(f"Immutable object conflict: {name}")
-        self.files.setdefault(name, data)
-
-    def verify_immutable(self, name, checksum, length):
-        data = self.files.get(name)
-        if data is None:
-            return False
-        if hashlib.sha256(data).digest() != base64.b64decode(checksum) or len(data) != length:
-            raise ValueError(f"Immutable object conflict: {name}")
-        return True
-
-    def put(self, name, path, etag):
-        if name == "metadata/timestamp.json" and self.concurrent_writer is not None:
-            self.files.update(self.concurrent_writer.files)
-            self.concurrent_writer = None
-        existing = self.files.get(name)
-        if (etag is None and existing is not None) or (
-            etag is not None and (existing is None or self.etag(existing) != etag)
-        ):
-            raise PreconditionFailed("conditional metadata update lost a race")
-        self.files[name] = path.read_bytes()
+publish_sparkle = load("publish_sparkle", ROOT / "packaging/macos/publish-sparkle.py")
 
 
 class PublicationTests(unittest.TestCase):
@@ -89,7 +37,9 @@ class PublicationTests(unittest.TestCase):
         self.keys = self.directory / "keys"
         init_root.initialise(self.keys)
         self.root = self.keys / "root.json"
-        self.store = MemoryStore()
+        self.site = self.directory / "site"
+        self.site.mkdir()
+        self.release_assets = {}
 
     def artifact(self, version, arch="x86_64", machine=None):
         name = f"Elaris-{version}-linux-{arch}.AppImage"
@@ -99,104 +49,199 @@ class PublicationTests(unittest.TestCase):
         header[8:11] = b"AI\x02"
         header[18:20] = {"x86_64": 62, "aarch64": 183}[machine or arch].to_bytes(2, "little")
         path.write_bytes(header + b"disposable non-executable fixture")
+        self.release_assets[name] = (hashlib.sha256(path.read_bytes()).hexdigest(), path.stat().st_size)
         return path
 
-    def stage(self, destination, artifact=None, previous=None, arch="x86_64", generation=1):
+    def stage(
+        self, destination, artifact=None, previous=None, arch="x86_64", channel="beta",
+        generation=1, root=None,
+    ):
         stage_tuf.stage(SimpleNamespace(
             destination=destination,
-            root=self.root,
+            root=root or self.root,
             targets=self.keys / "targets.pem",
             snapshot=self.keys / "snapshot.pem",
             timestamp=self.keys / "timestamp.pem",
             previous=previous,
             artifact=artifact,
             arch=arch,
-            channel="alpha",
+            channel=channel,
             minimum_generation=generation,
         ))
         return destination
 
-    def publish(self, repository, arch="x86_64"):
-        publish_tuf.publish(self.store, repository, self.root, arch, "alpha", lambda *_: None)
+    def verify_release(self, name, digest, length):
+        self.assertIn(name, self.release_assets)
+        self.assertEqual(self.release_assets[name], (digest, length))
+
+    def publish(self, repository, arch="x86_64", channel="beta", root=None):
+        publish_tuf.publish(
+            self.site, repository, root or self.root, arch, channel, self.verify_release
+        )
+
+    def timestamp(self, arch="x86_64", channel="beta"):
+        path = self.site / "updates/linux" / channel / arch / "metadata/timestamp.json"
+        return path.read_bytes()
 
     def test_release_order_uses_semver_prerelease_precedence(self):
-        from_alpha_five = publish_tuf.version_key("Elaris-0.1.0-alpha.5-linux-x86_64.AppImage")
-        from_alpha_six = publish_tuf.version_key("Elaris-0.1.0-alpha.6-linux-x86_64.AppImage")
-        beta_one = publish_tuf.version_key("Elaris-0.1.0-beta.1-linux-x86_64.AppImage")
+        alpha = publish_tuf.version_key("Elaris-0.1.0-alpha.5-linux-x86_64.AppImage")
+        beta = publish_tuf.version_key("Elaris-0.1.0-beta.1-linux-x86_64.AppImage")
         stable = publish_tuf.version_key("Elaris-0.1.0-linux-x86_64.AppImage")
-        self.assertLess(from_alpha_five, from_alpha_six)
-        self.assertLess(from_alpha_six, beta_one)
-        self.assertLess(beta_one, stable)
+        self.assertLess(alpha, beta)
+        self.assertLess(beta, stable)
+        self.assertTrue(publish_tuf.eligible("beta", "stable"))
+        self.assertFalse(publish_tuf.eligible("stable", "beta"))
+        self.assertFalse(publish_tuf.eligible("beta", "alpha"))
 
-    def test_bootstrap_refresh_and_timestamp_is_published_last(self):
-        first = self.stage(self.directory / "first", self.artifact("0.1.0-alpha.6"))
+    def test_github_asset_verification_requires_an_immutable_published_release(self):
+        release = {
+            "draft": False,
+            "immutable": True,
+            "assets": [{
+                "name": "Elaris-0.1.0-beta.1-linux-x86_64.AppImage",
+                "digest": "sha256:" + "a" * 64,
+                "size": 123,
+            }],
+        }
+        with patch.object(publish_tuf.subprocess, "check_output", return_value=json.dumps(release)):
+            publish_tuf.verify_release(
+                release["assets"][0]["name"], "a" * 64, 123, "elarisbrowser/elaris"
+            )
+
+        for invalid in [
+            {**release, "draft": True},
+            {**release, "immutable": False},
+            {**release, "assets": []},
+            {**release, "assets": [{**release["assets"][0], "digest": "sha256:" + "b" * 64}]},
+            {**release, "assets": [{**release["assets"][0], "size": 124}]},
+        ]:
+            with self.subTest(invalid=invalid), patch.object(
+                publish_tuf.subprocess, "check_output", return_value=json.dumps(invalid)
+            ), self.assertRaises(ValueError):
+                publish_tuf.verify_release(
+                    release["assets"][0]["name"], "a" * 64, 123, "elarisbrowser/elaris"
+                )
+
+    def test_beta_feed_accepts_beta_and_stable_but_never_alpha(self):
+        beta = self.stage(self.directory / "beta", self.artifact("0.1.0-beta.1"))
+        self.publish(beta)
+        stable = self.stage(
+            self.directory / "stable-for-beta", self.artifact("0.1.0"), beta, generation=2
+        )
+        self.publish(stable)
+        targets = Metadata.from_file(
+            str(stable / "metadata" / "2.targets.json")
+        ).signed.targets
+        self.assertIn("Elaris-0.1.0-beta.1-linux-x86_64.AppImage", targets)
+        self.assertIn("Elaris-0.1.0-linux-x86_64.AppImage", targets)
+        with self.assertRaisesRegex(ValueError, "not eligible"):
+            self.stage(
+                self.directory / "alpha-for-beta", self.artifact("0.1.0-alpha.1"), stable,
+                generation=3,
+            )
+
+    def test_bootstrap_and_expiry_refresh_publish_timestamp_last(self):
+        first = self.stage(self.directory / "first", self.artifact("0.1.0-beta.1"))
         self.publish(first)
-        timestamp = self.store.files["metadata/timestamp.json"]
-        self.assertIn("metadata/1.root.json", self.store.files)
-        self.assertTrue(any(name.endswith(".targets.json") for name in self.store.files))
+        metadata = self.site / "updates/linux/beta/x86_64/metadata"
+        initial_timestamp = (metadata / "timestamp.json").read_bytes()
+        self.assertTrue((metadata / "1.root.json").is_file())
+        self.assertTrue(any(metadata.glob("*.targets.json")))
+        self.assertFalse((self.site / "updates/linux/beta/x86_64/targets").exists())
 
         refresh = self.stage(self.directory / "refresh", previous=first, generation=2)
         self.publish(refresh)
-        current = self.store.files["metadata/timestamp.json"]
-        self.assertNotEqual(timestamp, current)
-        signed = publish_tuf.Metadata.from_bytes(current).signed
+        current = (metadata / "timestamp.json").read_bytes()
+        self.assertNotEqual(initial_timestamp, current)
+        signed = Metadata.from_bytes(current).signed
         self.assertGreater(signed.version, 1)
-        self.assertIn(f"metadata/{signed.snapshot_meta.version}.snapshot.json", self.store.files)
+        self.assertTrue((metadata / f"{signed.snapshot_meta.version}.snapshot.json").is_file())
 
-    def test_corrupt_artifact_is_rejected_before_any_remote_write(self):
-        repository = self.stage(self.directory / "corrupt", self.artifact("0.1.0-alpha.6"))
+    def test_corrupt_target_is_rejected_without_publishing_metadata(self):
+        repository = self.stage(self.directory / "corrupt", self.artifact("0.1.0-beta.1"))
         target = next((repository / "targets").iterdir())
         target.write_bytes(target.read_bytes() + b"corruption")
         with self.assertRaises(Exception):
             self.publish(repository)
-        self.assertEqual(self.store.files, {})
+        self.assertFalse(any((self.site / "updates").rglob("timestamp.json")))
 
-    def test_wrong_architecture_cannot_be_staged(self):
-        artifact = self.artifact("0.1.0-alpha.6", "aarch64", machine="x86_64")
+    def test_pages_symlink_cannot_redirect_metadata_writes(self):
+        repository = self.stage(self.directory / "symlink", self.artifact("0.1.0-beta.1"))
+        outside = self.directory / "outside"
+        outside.mkdir()
+        (self.site / "updates").symlink_to(outside, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "symlinks"):
+            self.publish(repository)
+        self.assertFalse(any(outside.rglob("timestamp.json")))
+
+    def test_sparkle_publisher_rejects_symlinked_pages_tree(self):
+        outside = self.directory / "outside-sparkle"
+        outside.mkdir()
+        (self.site / "updates").symlink_to(outside, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "symlinks"):
+            publish_sparkle.reject_update_symlinks(self.site)
+
+    def test_github_release_digest_mismatch_is_rejected_before_publication(self):
+        repository = self.stage(self.directory / "tampered-release", self.artifact("0.1.0-beta.1"))
+        self.release_assets.clear()
+        with self.assertRaises(AssertionError):
+            self.publish(repository)
+        self.assertFalse(any((self.site / "updates").rglob("timestamp.json")))
+
+    def test_wrong_architecture_cannot_be_staged_or_published(self):
+        artifact = self.artifact("0.1.0-beta.1", "aarch64", machine="x86_64")
         with self.assertRaisesRegex(ValueError, "wrong architecture"):
             self.stage(self.directory / "wrong-arch", artifact, arch="aarch64")
 
+    def test_stable_feed_rejects_beta_release(self):
+        with self.assertRaisesRegex(ValueError, "not eligible"):
+            self.stage(
+                self.directory / "beta-on-stable",
+                self.artifact("0.1.0-beta.1"),
+                channel="stable",
+            )
+
     def test_equal_generation_cannot_replace_published_metadata(self):
-        repository = self.stage(self.directory / "same", self.artifact("0.1.0-alpha.6"))
+        repository = self.stage(self.directory / "same", self.artifact("0.1.0-beta.1"))
         self.publish(repository)
         with self.assertRaisesRegex(ValueError, "newer or equal"):
             self.publish(repository)
 
-    def test_root_change_is_rejected_without_advancing_the_feed(self):
-        first = self.stage(self.directory / "root-baseline", self.artifact("0.1.0-alpha.6"))
-        self.publish(first)
-        timestamp = self.store.files["metadata/timestamp.json"]
-        self.root.write_bytes(self.root.read_bytes() + b"\n")
-        changed_root = self.stage(
-            self.directory / "changed-root", self.artifact("0.1.0-alpha.7"), first, generation=2
-        )
-        with self.assertRaisesRegex(ValueError, "root changes"):
-            self.publish(changed_root)
-        self.assertEqual(self.store.files["metadata/timestamp.json"], timestamp)
-
-    def test_compare_and_swap_preserves_concurrent_publication(self):
-        baseline = self.stage(self.directory / "baseline", self.artifact("0.1.0-alpha.6"))
+    def test_stale_concurrent_generation_cannot_remove_a_published_target(self):
+        baseline = self.stage(self.directory / "baseline", self.artifact("0.1.0-beta.1"))
         self.publish(baseline)
-
         candidate = self.stage(
-            self.directory / "candidate", self.artifact("0.1.0-alpha.7"), baseline, generation=10
+            self.directory / "candidate", self.artifact("0.1.0-beta.2"), baseline, generation=10
         )
-        rival_repository = self.stage(
-            self.directory / "rival", self.artifact("0.1.0-alpha.8"), baseline, generation=11
+        stale_rival = self.stage(
+            self.directory / "stale-rival", self.artifact("0.1.0-beta.3"), baseline, generation=11
         )
-        rival = MemoryStore()
-        rival.files.update(self.store.files)
-        publish_tuf.publish(rival, rival_repository, self.root, "x86_64", "alpha", lambda *_: None)
-        self.store.concurrent_writer = rival
+        self.publish(candidate)
+        current_timestamp = self.timestamp()
+        with self.assertRaisesRegex(ValueError, "removes or substitutes"):
+            self.publish(stale_rival)
+        self.assertEqual(self.timestamp(), current_timestamp)
 
-        with self.assertRaises(PreconditionFailed):
-            self.publish(candidate)
-        self.assertEqual(
-            self.store.files["metadata/timestamp.json"],
-            rival.files["metadata/timestamp.json"],
+    def test_tuf_root_rotation_keeps_sequential_root_chain(self):
+        first = self.stage(self.directory / "root-one", self.artifact("0.1.0-beta.1"))
+        self.publish(first)
+        current = Metadata.from_file(str(self.root))
+        current.signed.version += 1
+        key = current.signed.keys[next(iter(current.signed.roles["root"].keyids))]
+        signer = CryptoSigner.from_priv_key_uri(f"file2:{self.keys / 'root.pem'}", key)
+        rotated = Metadata(current.signed)
+        rotated.sign(signer)
+        rotated.verify_delegate("root", rotated)
+        root_two = self.directory / "root-two.json"
+        rotated.to_file(str(root_two))
+        next_repo = self.stage(
+            self.directory / "root-two", self.artifact("0.1.0-beta.2"), first,
+            generation=2, root=root_two,
         )
-        current = publish_tuf.Metadata.from_bytes(self.store.files["metadata/timestamp.json"]).signed
-        self.assertEqual(current.version, 11)
+        self.publish(next_repo, root=root_two)
+        metadata = self.site / "updates/linux/beta/x86_64/metadata"
+        self.assertTrue((metadata / "1.root.json").is_file())
+        self.assertTrue((metadata / "2.root.json").is_file())
 
 
 if __name__ == "__main__":

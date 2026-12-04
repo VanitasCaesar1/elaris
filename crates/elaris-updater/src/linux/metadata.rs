@@ -22,6 +22,9 @@ struct Https {
     client: reqwest::Client,
     metadata: Url,
     targets: Url,
+    channel: Channel,
+    arch: String,
+    fixture: bool,
 }
 
 impl Https {
@@ -33,14 +36,79 @@ impl Https {
             && url.query().is_none()
             && url.fragment().is_none()
     }
+
+    fn target_url(&self, url: &Url) -> Option<Url> {
+        if !Self::is_under(url, &self.targets) {
+            return None;
+        }
+        if self.fixture {
+            return Some(url.clone());
+        }
+        let component = url.path().strip_prefix(self.targets.path())?;
+        if component.is_empty() || component.contains('/') {
+            return None;
+        }
+        let name = if let Some((prefix, name)) = component.split_once('.') {
+            if prefix.len() == 8 && prefix.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                name
+            } else {
+                component
+            }
+        } else {
+            component
+        };
+        let name = name.strip_prefix("Elaris-")?;
+        let (version, platform) = name.split_once("-linux-")?;
+        let filename = format!("Elaris-{version}-linux-{platform}");
+        let expected = format!("Elaris-{version}-linux-{}.AppImage", self.arch);
+        if filename != expected {
+            return None;
+        }
+        let version = version.parse::<Version>().ok()?;
+        let release_channel = release_channel(&version)?;
+        if !self.channel.accepts(release_channel, &version) {
+            return None;
+        }
+        Url::parse(&format!(
+            "https://github.com/elarisbrowser/elaris/releases/download/v{version}/{filename}"
+        ))
+        .ok()
+    }
+
+    fn allowed_redirect(url: &Url) -> bool {
+        url.scheme() == "https"
+            && url.host_str() == Some("release-assets.githubusercontent.com")
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.fragment().is_none()
+    }
+}
+
+fn release_channel(version: &Version) -> Option<Channel> {
+    match version.pre.as_str().split('.').next() {
+        Some("alpha") => Some(Channel::Alpha),
+        Some("beta") => Some(Channel::Beta),
+        Some("") => Some(Channel::Stable),
+        _ => None,
+    }
 }
 
 #[async_trait::async_trait]
 impl Transport for Https {
     async fn fetch(&self, url: Url) -> Result<TransportStream, TransportError> {
-        let limit = if Self::is_under(&url, &self.metadata) {
+        let metadata = Self::is_under(&url, &self.metadata);
+        let target = Self::is_under(&url, &self.targets);
+        let request_url = if metadata {
+            Some(url.clone())
+        } else {
+            self.target_url(&url)
+        }
+        .ok_or_else(|| {
+            TransportError::new(TransportErrorKind::UnsupportedUrlScheme, url.clone())
+        })?;
+        let limit = if metadata {
             METADATA_LIMIT
-        } else if Self::is_under(&url, &self.targets) {
+        } else if target {
             ARTIFACT_LIMIT
         } else {
             return Err(TransportError::new(
@@ -48,25 +116,47 @@ impl Transport for Https {
                 url,
             ));
         };
-        let request = async {
+        let mut current = request_url;
+        let mut followed_redirect = false;
+        let response = loop {
             let mut delay = Duration::from_millis(250);
-            for attempt in 0..3 {
-                let response = self.client.get(url.clone()).send().await;
-                let retryable = match &response {
+            let mut attempt = 0;
+            let response = loop {
+                let result = self.client.get(current.clone()).send().await;
+                let retryable = match &result {
                     Ok(response) => response.status().is_server_error(),
                     Err(error) => error.is_connect() || error.is_timeout(),
                 };
                 if !retryable || attempt == 2 {
-                    return response;
+                    break result.map_err(|error| {
+                        TransportError::new_with_cause(
+                            TransportErrorKind::Other,
+                            url.clone(),
+                            error,
+                        )
+                    })?;
                 }
                 tokio::time::sleep(delay).await;
                 delay *= 2;
+                attempt += 1;
+            };
+            if response.status().is_redirection() {
+                if !target || self.fixture || followed_redirect {
+                    return Err(TransportError::new(TransportErrorKind::Other, url.clone()));
+                }
+                let location = response
+                    .headers()
+                    .get(reqwest::header::LOCATION)
+                    .and_then(|location| location.to_str().ok())
+                    .and_then(|location| current.join(location).ok())
+                    .filter(Self::allowed_redirect)
+                    .ok_or_else(|| TransportError::new(TransportErrorKind::Other, url.clone()))?;
+                current = location;
+                followed_redirect = true;
+            } else {
+                break response;
             }
-            unreachable!("the final request always returns")
         };
-        let response = request.await.map_err(|error| {
-            TransportError::new_with_cause(TransportErrorKind::Other, url.clone(), error)
-        })?;
         match response.status() {
             reqwest::StatusCode::OK => {}
             reqwest::StatusCode::NOT_FOUND => {
@@ -158,6 +248,9 @@ pub(super) async fn check(
             client,
             metadata,
             targets,
+            channel,
+            arch: arch.to_owned(),
+            fixture,
         })
         .datastore(datastore)
         .limits(Limits {
@@ -191,12 +284,13 @@ fn select(
         .filter_map(|(name, target)| {
             let field = |key| target.custom.get(key)?.as_str();
             let version = field("version")?.parse::<Version>().ok()?;
+            let release_channel = release_channel(&version)?;
             if target.length == 0
                 || target.length > ARTIFACT_LIMIT
                 || field("platform")? != "linux"
                 || field("architecture")? != arch
-                || field("channel")? != channel_name(channel)
-                || !channel.matches(&version)
+                || field("channel")? != channel_name(release_channel)
+                || !channel.accepts(release_channel, &version)
                 || !version.cmp_precedence(installed).is_gt()
                 || name.resolved() != format!("Elaris-{version}-linux-{arch}.AppImage")
             {
@@ -206,7 +300,7 @@ fn select(
                 name.clone(),
                 Release {
                     version,
-                    channel,
+                    channel: release_channel,
                     notes: String::new(),
                     size: Some(target.length),
                 },
@@ -287,6 +381,67 @@ impl Update {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn github_transport(channel: Channel, arch: &str) -> Https {
+        let base = Url::parse(&format!(
+            "https://elarisbrowser.github.io/elaris/updates/linux/{}/{arch}/",
+            channel_name(channel)
+        ))
+        .unwrap();
+        Https {
+            client: reqwest::Client::new(),
+            metadata: base.join("metadata/").unwrap(),
+            targets: base.join("targets/").unwrap(),
+            channel,
+            arch: arch.to_owned(),
+            fixture: false,
+        }
+    }
+
+    #[test]
+    fn github_target_mapping_is_signed_name_scoped_architecture_scoped_and_versioned() {
+        let transport = github_transport(Channel::Beta, "aarch64");
+        let beta = Url::parse("https://elarisbrowser.github.io/elaris/updates/linux/beta/aarch64/targets/0123abcd.Elaris-0.1.0-beta.3-linux-aarch64.AppImage").unwrap();
+        let stable = Url::parse("https://elarisbrowser.github.io/elaris/updates/linux/beta/aarch64/targets/Elaris-0.1.0-linux-aarch64.AppImage").unwrap();
+        assert_eq!(
+            transport.target_url(&beta).unwrap().as_str(),
+            "https://github.com/elarisbrowser/elaris/releases/download/v0.1.0-beta.3/Elaris-0.1.0-beta.3-linux-aarch64.AppImage"
+        );
+        assert_eq!(
+            transport.target_url(&stable).unwrap().as_str(),
+            "https://github.com/elarisbrowser/elaris/releases/download/v0.1.0/Elaris-0.1.0-linux-aarch64.AppImage"
+        );
+        let wrong_arch = beta
+            .as_str()
+            .replace("aarch64.AppImage", "x86_64.AppImage")
+            .parse()
+            .unwrap();
+        let alpha = beta
+            .as_str()
+            .replace("0.1.0-beta.3", "0.1.0-alpha.8")
+            .parse()
+            .unwrap();
+        let foreign_host =
+            Url::parse("https://example.com/Elaris-0.1.0-beta.3-linux-aarch64.AppImage").unwrap();
+        assert!(transport.target_url(&wrong_arch).is_none());
+        assert!(transport.target_url(&alpha).is_none());
+        assert!(transport.target_url(&foreign_host).is_none());
+    }
+
+    #[test]
+    fn github_release_redirects_are_limited_to_the_release_asset_cdn() {
+        for accepted in ["https://release-assets.githubusercontent.com/asset?token=opaque"] {
+            assert!(Https::allowed_redirect(&Url::parse(accepted).unwrap()));
+        }
+        for rejected in [
+            "http://release-assets.githubusercontent.com/asset",
+            "https://github.com/elarisbrowser/elaris/asset",
+            "https://release-assets.githubusercontent.com.evil.test/asset",
+            "https://user@release-assets.githubusercontent.com/asset",
+        ] {
+            assert!(!Https::allowed_redirect(&Url::parse(rejected).unwrap()));
+        }
+    }
     use std::{fs, path::PathBuf};
 
     #[test]

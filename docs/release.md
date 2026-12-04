@@ -89,12 +89,17 @@ built in the container, so its vcpkg metadata is staged out of the container's v
 
 ## Versions
 
-Releases use SemVer pre-release tags such as `v0.1.0-alpha.1`. `Cargo.toml` carries the same version, and the release
-artifacts and `BUILD-INFO.txt` use the tag. The macOS bundle also records the full semantic version as
+Releases use SemVer tags such as `v0.1.0-beta.1` and `v0.1.0`; the leading `v` is only part of the Git tag. `Cargo.toml`,
+the release artifacts, the updater and `BUILD-INFO.txt` use the same semantic version without that prefix. The macOS bundle also records the full semantic version as
 `ElarisVersion`. Bundles without Sparkle use the numeric version core in the Apple version
 fields. Sparkle bundles use the semantic version for `CFBundleShortVersionString` and a
 monotonic numeric mapping for `CFBundleVersion`. Sparkle starts only when the bundle
 short version matches the version compiled into the executable.
+
+Private alpha releases keep the manual distribution process and do not contact production update feeds. Public beta and
+stable releases publish versioned installers on GitHub Releases; signed Sparkle/TUF metadata is deployed to GitHub Pages
+only after the published assets and each supported architecture pass validation. See
+[automatic update publication](update-publication.md) for channel policy and the owner setup.
 
 ## What each artifact contains
 

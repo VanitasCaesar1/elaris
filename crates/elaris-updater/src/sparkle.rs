@@ -60,7 +60,6 @@ unsafe extern "C" {
 
 struct Driver {
     service: Service,
-    channel: Channel,
     operation: Option<Operation>,
     received: u64,
     published: u64,
@@ -76,6 +75,9 @@ pub fn start(version: &str, channel: &str, notify: fn()) {
     else {
         return;
     };
+    if channel == Channel::Alpha && !cfg!(all(debug_assertions, feature = "sparkle-test-feed")) {
+        return;
+    }
     let Ok(bundle_version) = CString::new(version.to_string()) else {
         return;
     };
@@ -83,7 +85,6 @@ pub fn start(version: &str, channel: &str, notify: fn()) {
     if DRIVER
         .set(Mutex::new(Driver {
             service: Service::new(version, channel, true),
-            channel,
             operation: None,
             received: 0,
             published: 0,
@@ -107,6 +108,15 @@ fn channel_from_name(channel: &str) -> Option<Channel> {
         "alpha" => Some(Channel::Alpha),
         "beta" => Some(Channel::Beta),
         "stable" => Some(Channel::Stable),
+        _ => None,
+    }
+}
+
+fn channel_for_version(version: &Version) -> Option<Channel> {
+    match version.pre.as_str().split('.').next() {
+        Some("alpha") => Some(Channel::Alpha),
+        Some("beta") => Some(Channel::Beta),
+        Some("") => Some(Channel::Stable),
         _ => None,
     }
 }
@@ -249,14 +259,17 @@ impl Driver {
         };
         match kind {
             Callback::Found => {
+                let release_channel = version.as_ref().and_then(channel_for_version);
                 self.service.checked(
                     op,
-                    Ok(version.map(|version| Release {
-                        version,
-                        channel: self.channel,
-                        size: (amount != 0).then_some(amount),
-                        notes: String::new(),
-                    })),
+                    Ok(version
+                        .zip(release_channel)
+                        .map(|(version, channel)| Release {
+                            version,
+                            channel,
+                            size: (amount != 0).then_some(amount),
+                            notes: String::new(),
+                        })),
                 );
                 self.last_check = Some(std::time::SystemTime::now());
                 return (matches!(self.service.state, State::Available(_)), true);
@@ -335,7 +348,6 @@ mod tests {
     fn driver() -> Driver {
         Driver {
             service: Service::new("0.1.0-alpha.5".parse().unwrap(), Channel::Alpha, true),
-            channel: Channel::Alpha,
             operation: None,
             received: 0,
             published: 0,

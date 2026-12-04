@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Verify a staged Sparkle feed and publish it with a conditional object write."""
+"""Validate a signed Sparkle feed and place it in a GitHub Pages site tree."""
 
 import argparse
 import base64
-import importlib.util
-import os
+import hashlib
+import json
 from pathlib import Path
 import plistlib
 import re
@@ -15,7 +15,8 @@ from xml.etree import ElementTree
 
 NS = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
 LIMIT = 1024 * 1024
-NAME = re.compile(r"Elaris-(\d+\.\d+\.\d+-alpha\.[1-9]\d*)-macos-arm64\.dmg")
+VERSION = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:alpha|beta)\.[1-9]\d*)?")
+NAME = re.compile(r"Elaris-(.+)-macos-arm64\.dmg")
 
 
 def feed_entry(source):
@@ -23,13 +24,17 @@ def feed_entry(source):
         raise ValueError("Oversized appcast")
     items = ElementTree.parse(source).findall("./channel/item")
     if len(items) != 1:
-        raise ValueError("Expected exactly one item in the staged appcast")
+        raise ValueError("Expected exactly one item in the generated appcast")
     item = items[0]
-    version = item.findtext(NS + "version")
+    build = item.findtext(NS + "version")
+    version = item.findtext(NS + "shortVersionString")
     enclosure = item.find("enclosure")
-    if version is None or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}", version) or enclosure is None:
-        raise ValueError("Invalid Sparkle build version or enclosure")
-    return tuple(map(int, version.split("."))), item.findtext(NS + "shortVersionString"), enclosure.attrib
+    if (
+        not build or not re.fullmatch(r"\d+(?:\.\d+){2}", build)
+        or not version or not VERSION.fullmatch(version) or enclosure is None
+    ):
+        raise ValueError("Invalid Sparkle build version, release version, or enclosure")
+    return tuple(map(int, build.split("."))), version, enclosure.attrib
 
 
 def validate_dmg_bundle(dmg, version, build, feed_url, public_key):
@@ -41,7 +46,9 @@ def validate_dmg_bundle(dmg, version, build, feed_url, public_key):
             "-mountpoint", mount, dmg,
         ], check=True, stdout=subprocess.DEVNULL)
         try:
-            info_path = mount / "Elaris.app/Contents/Info.plist"
+            app = mount / "Elaris.app"
+            subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
+            info_path = app / "Contents/Info.plist"
             with info_path.open("rb") as file:
                 info = plistlib.load(file)
             if (
@@ -57,72 +64,123 @@ def validate_dmg_bundle(dmg, version, build, feed_url, public_key):
             subprocess.run(["hdiutil", "detach", "-quiet", mount], check=True)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("feed", "dmg", "sdk", "key"):
-        parser.add_argument(f"--{name}", required=True, type=Path)
-    parser.add_argument("--public-key", required=True)
-    parser.add_argument("--feed-url", required=True)
-    parser.add_argument("--bucket")
-    parser.add_argument("--publish", action="store_true")
-    args = parser.parse_args()
-    spec = importlib.util.spec_from_file_location(
-        "publish_tuf", Path(__file__).resolve().parents[1] / "linux/publish-tuf.py"
-    )
-    tooling = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(tooling)
-    verifier = args.sdk / "bin/sign_update"
+def verify_release_asset(tag, name, expected_digest, expected_size, repository):
+    release = json.loads(subprocess.check_output([
+        "gh", "api", f"repos/{repository}/releases/tags/{tag}"
+    ], text=True))
+    if release.get("draft") or not release.get("immutable"):
+        raise ValueError("The target must be in a published immutable GitHub Release")
+    asset = next((item for item in release.get("assets", []) if item.get("name") == name), None)
+    if not asset or asset.get("digest") != expected_digest or asset.get("size") != expected_size:
+        raise ValueError("GitHub Release asset digest or size differs from the signed appcast")
+
+
+def validate_public_url(value):
+    parsed = urlsplit(value)
+    if (
+        parsed.scheme != "https" or parsed.netloc != "elarisbrowser.github.io"
+        or parsed.username or parsed.password or parsed.query or parsed.fragment
+    ):
+        raise ValueError("Expected the stable HTTPS Elaris GitHub Pages appcast URL")
+
+
+def reject_update_symlinks(site):
+    updates = site / "updates"
+    if updates.is_symlink() or (updates.exists() and any(path.is_symlink() for path in updates.rglob("*"))):
+        raise ValueError("The Pages update tree cannot contain symlinks")
+
+
+def publish(site, feed, dmg, sdk, key, public_key, feed_url, bundle_public_key, bundle_feed_url,
+            channel, repository):
+    reject_update_symlinks(site)
+    verifier = sdk / "bin/sign_update"
 
     def verify(path, signature=None):
-        argv = [verifier, "--ed-key-file", args.key, "--verify", path]
+        argv = [verifier, "--ed-key-file", key, "--verify", path]
         if signature is not None:
             argv.append(signature)
         subprocess.run(argv, check=True)
 
-    verify(args.feed)
-    build, version, enclosure = feed_entry(args.feed)
-    match = NAME.fullmatch(args.dmg.name)
-    if not match or match[1] != version:
-        raise ValueError("DMG and appcast release versions differ")
-    sparkle = importlib.util.spec_from_file_location(
-        "sparkle_config", Path(__file__).with_name("sparkle.py")
-    )
-    sparkle_config = importlib.util.module_from_spec(sparkle)
-    sparkle.loader.exec_module(sparkle_config)
-    if build != tuple(map(int, sparkle_config.build_version(version).split("."))):
-        raise ValueError("Appcast build version differs from Elaris's semantic version mapping")
-    if len(base64.b64decode(args.public_key, validate=True)) != 32:
+    verify(feed)
+    build, version, enclosure = feed_entry(feed)
+    match = NAME.fullmatch(enclosure.get("url", "").rsplit("/", 1)[-1])
+    if not match or match[1] != version or not VERSION.fullmatch(version):
+        raise ValueError("Appcast and DMG release versions differ")
+    if channel == "stable" and "-" in version:
+        raise ValueError("Stable feed cannot contain a prerelease")
+    if channel == "beta" and "-alpha." in version:
+        raise ValueError("Beta feed cannot contain an alpha release")
+
+    if not dmg.is_file() or dmg.name != f"Elaris-{version}-macos-arm64.dmg":
+        raise ValueError("The exact versioned macOS DMG is required")
+    if repository != "elarisbrowser/elaris":
+        raise ValueError("Unexpected GitHub Release repository")
+    if len(base64.b64decode(public_key, validate=True)) != 32:
         raise ValueError("Expected the configured 32-byte Sparkle public key")
-    feed_url = urlsplit(args.feed_url)
-    if (
-        feed_url.scheme != "https" or not feed_url.hostname or feed_url.username
-        or feed_url.password or feed_url.fragment
-    ):
-        raise ValueError("Expected a public HTTPS Sparkle feed URL")
-    expected = f"https://github.com/elarisbrowser/elaris/releases/download/v{version}/{args.dmg.name}"
-    if enclosure["url"] != expected or int(enclosure["length"]) != args.dmg.stat().st_size:
+    expected_feed_url = (
+        f"https://elarisbrowser.github.io/elaris/updates/macos/arm64/{channel}/appcast.xml"
+    )
+    if feed_url != expected_feed_url:
+        raise ValueError("Unexpected Sparkle feed URL")
+    validate_public_url(feed_url)
+    expected_url = f"https://github.com/{repository}/releases/download/v{version}/{dmg.name}"
+    if enclosure.get("url") != expected_url or int(enclosure.get("length", "0")) != dmg.stat().st_size:
         raise ValueError("Unexpected enclosure URL or length")
-    verify(args.dmg, enclosure[NS + "edSignature"])
-    validate_dmg_bundle(args.dmg, version, build, args.feed_url, args.public_key)
-    if not args.publish:
-        print("Verified the staged appcast and DMG. No remote writes performed.")
-        return
-    if not args.bucket or os.environ.get("ELARIS_ALLOW_FEED_PUBLICATION") != "approved":
-        parser.error("publication requires an approved destination and explicit opt-in")
-    subprocess.run(["xcrun", "stapler", "validate", args.dmg], check=True)
-    subprocess.run(["spctl", "--assess", "--type", "open", "--context", "context:primary-signature", args.dmg], check=True)
-    tooling.verify_release("v" + version, args.dmg.name, base64.b64decode(tooling.digest(args.dmg)).hex(), "elarisbrowser/elaris")
-    store = tooling.S3(args.bucket, "updates/macos/alpha/arm64/")
-    old, etag = store.get("appcast.xml")
-    if old is not None:
-        with tempfile.TemporaryDirectory() as directory:
-            previous = Path(directory) / "previous.xml"
-            previous.write_bytes(old)
-            verify(previous)
-            old_build, _, _ = feed_entry(previous)
-            if build <= old_build:
-                raise ValueError("Refusing to overwrite a newer or equal appcast")
-    store.put("appcast.xml", args.feed, etag)
+    verify(dmg, enclosure[NS + "edSignature"])
+    release_channel = "beta" if "-beta." in version else "stable"
+    if bundle_feed_url != (
+        f"https://elarisbrowser.github.io/elaris/updates/macos/arm64/{release_channel}/appcast.xml"
+    ):
+        raise ValueError("DMG embeds an unexpected release-channel feed")
+    if len(base64.b64decode(bundle_public_key, validate=True)) != 32:
+        raise ValueError("Expected the DMG's configured 32-byte Sparkle public key")
+    validate_dmg_bundle(dmg, version, build, bundle_feed_url, bundle_public_key)
+    subprocess.run(["xcrun", "stapler", "validate", dmg], check=True)
+    subprocess.run([
+        "spctl", "--assess", "--type", "open", "--context", "context:primary-signature", dmg
+    ], check=True)
+    hasher = hashlib.sha256()
+    with dmg.open("rb") as file:
+        for block in iter(lambda: file.read(1024 * 1024), b""):
+            hasher.update(block)
+    digest = hasher.hexdigest()
+    verify_release_asset(
+        f"v{version}", dmg.name, f"sha256:{digest}", dmg.stat().st_size, repository
+    )
+
+    destination = site / "updates/macos/arm64" / channel / "appcast.xml"
+    if destination.exists():
+        verify(destination)
+        old_build, old_version, _ = feed_entry(destination)
+        if build <= old_build:
+            raise ValueError(f"Refusing to replace appcast {old_version} with {version}")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(".appcast.xml.tmp")
+    temporary.write_bytes(feed.read_bytes())
+    temporary.replace(destination)
+    (site / ".nojekyll").touch(exist_ok=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--feed", required=True, type=Path)
+    parser.add_argument("--dmg", required=True, type=Path)
+    parser.add_argument("--sdk", required=True, type=Path)
+    parser.add_argument("--key", required=True, type=Path)
+    parser.add_argument("--public-key", required=True)
+    parser.add_argument("--feed-url", required=True)
+    parser.add_argument("--bundle-public-key", required=True)
+    parser.add_argument("--bundle-feed-url", required=True)
+    parser.add_argument("--channel", choices=["beta", "stable"], required=True)
+    parser.add_argument("--site", required=True, type=Path)
+    parser.add_argument("--repository", default="elarisbrowser/elaris")
+    args = parser.parse_args()
+    publish(
+        args.site, args.feed, args.dmg, args.sdk, args.key, args.public_key,
+        args.feed_url, args.bundle_public_key, args.bundle_feed_url,
+        args.channel, args.repository,
+    )
+    print(f"Verified and staged the {args.channel} Sparkle appcast for {args.feed_url}")
 
 
 if __name__ == "__main__":
