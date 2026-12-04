@@ -7,96 +7,112 @@ feature is absent. This checklist is maintained here while the Linear workspace 
 
 ## Security and privacy audit — 2026-12-04
 
-Audit baseline: repository commit `c6ad4ffe55110bf8221aa3c84958059af9ba4167` plus the focused
-working-tree fixes described below; pinned upstream Ladybird
-`d4ba069f0c797b92e549fe87b01fc1a517a70b2f`; Apple Silicon macOS. Rust unit tests and the headless
-bridge smoke test ran without opening native windows. “Source inspection” below means the code was
-reviewed; it does not establish runtime behavior.
+Audit baseline: commit `211a51836df259157c81c970ef5f668c1a8b59ff` plus the focused test and documentation changes in
+this audit; pinned Ladybird `d4ba069f0c797b92e549fe87b01fc1a517a70b2f`; compared with upstream master
+`d0b4507d5fee022fe043912fe22a562ab470c4b8`. Tests ran on Apple Silicon macOS without opening native windows. Source
+inspection is recorded separately from runtime evidence.
 
-### Validated behavior and fixes
+### Runtime evidence and regression coverage
 
 | Area | Evidence | Result |
 | --- | --- | --- |
-| Private history and search | `cargo test --locked private_omnibox_does_not_read_normal_history_or_send_queries_to_history_search` | Passed. Private omnibox suggestions no longer read normal-profile history, completions do not use it, and typed private queries are not queued for history search. |
-| Private cookies, storage, permissions, downloads and cleanup | `ctest --test-dir build/cpp-ladybird --output-on-failure -R '^elaris_ladybird_download_smoke$'` | Passed on macOS. The loopback fixture verifies normal/private cookie and local-storage separation, private-session sharing, per-view session storage, private microphone/camera decisions, fresh permission state after reset, private download-list separation, removal of unfinished download staging, and retirement of private RequestServers. Completed private downloads remain on disk by design. |
-| Private persistence and transfers | `cargo test --locked private_tab_handoff_keeps_both_windows_out_of_the_session_registry` (see `src/app/transfer.rs`) | Rust regression coverage verifies same-mode private transfer does not add either window to saved session state. Source inspection confirms history writes and session snapshots return early for private windows, and transfer preparation rejects private/ordinary mismatches. Last-window destruction and live UI behavior still need release-artifact verification. |
-| Profile and config directory permissions | `cargo test --locked existing_browser_data_directories_are_restricted_to_the_current_user`; `cargo test --locked broadly_accessible_symlinked_data_directory_fails_closed` | Passed on macOS. Existing Unix app/profile/config directories are tightened to `0700`; a broadly accessible symlink target fails closed without changing its permissions. Atomic config/session/bookmark/passport files are created as `0600` on Unix by source inspection. |
-| Website permission defaults | Source inspection of `bridge/src/bridge.cpp`; `cargo test --locked private_site_controls_use_the_view_without_changing_saved_site_settings`; bridge smoke test above | Implemented four Elaris-managed capabilities (camera, geolocation, microphone, notifications). Unsupported future capability names are now cancelled by default. Prompt routing tracks the active document, top-level origin and decision generation; stale navigation or changed decisions cancel the pending prompt. Prompt flows and OS permission revocation have not been runtime-tested here. |
+| Context-menu regression | Full `cargo test --locked`; `app::tests::settings::internal_pages_open_a_context_menu_with_page_actions` | Passed. The old fixed coordinate landed on the editable search-engine name field, which correctly opened its text-editing menu. The test now targets a blank point within the page viewport and still checks the full page-action menu. |
+| Private cookies, storage, permissions, downloads and cleanup | `ctest --test-dir build/cpp-ladybird --output-on-failure -R '^elaris_ladybird_download_smoke$'` | Passed. It verifies normal/private cookie and local-storage separation, shared private-session data, per-view session storage, private camera/microphone decisions, reset state, private download-list isolation, staging cleanup, and RequestServer teardown. Completed private downloads remain on disk by design. |
+| Private history and session handoff | `cargo test --locked private_omnibox_does_not_read_normal_history_or_send_queries_to_history_search`; `cargo test --locked private_tab_handoff_keeps_both_windows_out_of_the_session_registry` | Passed. Private suggestions do not query normal history and private window snapshots do not enter persisted session state. Destruction of a last private window still needs a release-artifact check. |
+| Local file boundary | `ctest --test-dir build/cpp-ladybird --output-on-failure -R '^elaris_ladybird_download_smoke$'` | Passed. A page loaded from a `data:` URL attempted to navigate to a local HTML sentinel; the renderer stayed on the page and reported the navigation blocked. This tests renderer navigation; it is not a complete file/subresource access matrix. |
+| Cross-origin permissions and cancellation | `ELARIS_TEST_LOCATION=1 ... cargo run --locked --features ladybird-bridge --example ladybird_permissions` against `bridge/tests/permissions.html` | Passed headlessly. A cross-origin geolocation request without `allow="geolocation"` was denied without prompting. With delegation, the prompt exposed both the requesting origin and embedding origin; denial was scoped to the top-level site. Navigation and frame removal dismissed pending prompts, and stale replies did not grant permission. |
+| OS permission denial | Same permission example with `ELARIS_TEST_MICROPHONE_DENIED=1` | Passed with the bridge's simulated OS-denied state. Elaris showed the denial and did not save a site decision. This does not replace testing a real macOS or Linux permission denial. |
+| TLS certificate validation | `ctest --test-dir build/cpp-ladybird --output-on-failure -R '^TestRequestServer$'` | Passed. Ladybird's headless RequestServer tests cover self-signed certificates, exception scoping, expired certificates, and system-trust reason mapping on macOS. This does not validate Elaris's complete certificate error page, hostname-mismatch presentation, trust UI, or release build. |
+| Profile directory permissions | `cargo test --locked existing_browser_data_directories_are_restricted_to_the_current_user`; `cargo test --locked broadly_accessible_symlinked_data_directory_fails_closed` | Passed on macOS. Existing Unix app/profile/config directories are restricted to `0700`; broadly accessible symlink targets fail closed. Atomic profile/config files use `0600` by source inspection. |
+| Diagnostic normalization | `python3 -m unittest discover -s tools/perf -p 'test_frame_capture.py' -v` | All 13 tests passed. The allowlist removes URLs, titles, credentials and source paths from performance captures. This does not prove that all engine stderr or operating-system logs omit page data. |
 
-### Source inspection findings and limits
+The other existing headless bridge tests (`elaris_ladybird_smoke`, `elaris_ladybird_form_pickers`, and
+`elaris_ladybird_engine_features`) passed. These tests exercise the engine and C ABI, not a signed public release.
 
-- **Process sandboxing is supplied by Ladybird, not Elaris.** At the pinned revision, WebContent
-  applies its platform sandbox before accepting its browser IPC connection. Linux source installs
-  no-new-privileges, filesystem allowlists and seccomp restrictions; macOS source applies a
-  Seatbelt profile with scoped paths and declared system services. Elaris' sandbox-disable switch
-  is read only in debug builds. This is source evidence; the release process tree and sandbox
-  behavior have not been independently exercised on both platforms.
-- **IPC isolation remains a release blocker.** The pinned Ladybird
-  [security policy](https://github.com/LadybirdBrowser/ladybird/blob/d4ba069f0c797b92e549fe87b01fc1a517a70b2f/SECURITY.md)
-  explicitly says the browser and helper processes do not yet treat every WebContent request as
-  untrusted. A compromised renderer may therefore reach insufficiently validated browser/helper
-  IPC. Elaris' C ABI owner-thread and argument checks do not harden Ladybird's internal IPC.
-  Remediation: Ladybird must validate and authorize untrusted requests at every process boundary,
-  add boundary regression/fuzz coverage, and Elaris must pin and retest a revision with that work
-  complete. Do not ship a public beta on the current pin.
-- **TLS and certificates are Ladybird behavior.** Pinned RequestServer code configures certificate
-  verification, host-name checking, rejected-certificate reporting and a certificate warning flow.
-  Elaris has no separate TLS verifier. Valid, expired, hostname-mismatched, untrusted, exception,
-  proxy and client-certificate cases were not exercised at runtime; source inspection cannot pass
-  this gate.
-- **Navigation and local files.** Elaris accepts `http`, `https`, `file` and `elaris` address
-  schemes. The local-file boundary depends on Ladybird's request path and process sandbox; no
-  adversarial file/subresource test was run. Cross-origin permission prompts, navigation
-  invalidation and OS camera/microphone/location/notification denial need runtime coverage.
-- **Clipboard.** Ladybird's clipboard API source gates reads on focused documents and transient
-  activation (with a user-initiated paste path) and writes on transient activation. This is separate
-  from Elaris' persisted website permissions and does not use its permission prompt. Clipboard
-  read/write isolation and gesture behavior were not runtime-tested.
-- **Stored data and diagnostics.** Elaris writes history, sessions, site permissions, settings,
-  bookmarks and passport data under the local profile/config directories; no Elaris website
-  password or passkey vault was found. Private downloads intentionally leave completed files on
-  disk and are disclosed in the privacy notice. The performance capture normalizer uses an
-  explicit field allowlist; all 13 `tools/perf/test_frame_capture.py` tests passed, including
-  checks that captured URLs and source paths are excluded. This audit did not establish that every
-  engine stderr message, crash assertion, support bundle or future diagnostic excludes private URLs
-  and page content.
-  No Elaris crash-report upload path was found in the reviewed code. Diagnostic redaction and a
-  user-facing issue-reporting flow remain unverified.
-- **Engine updates.** Elaris pins Ladybird to a fixed commit. Upstream documents security fixes on
-  master and backports to its latest release branch, but no Elaris advisory monitoring, review
-  cadence, supported-pin window or emergency security release procedure was found. The pin must
-  be reviewed and updated under a documented Elaris policy before public distribution.
+### Ladybird IPC and process security
 
-### Remaining security blockers
+Ladybird's generated IPC validates message framing and typed serialization; that does not authorize every semantic
+request. The pinned and current upstream
+[security policy](https://github.com/LadybirdBrowser/ladybird/blob/d0b4507d5fee022fe043912fe22a562ab470c4b8/SECURITY.md)
+still says the browser and helper processes do not yet treat every WebContent request as untrusted. It explicitly
+assigns lower severity to some flaws that require a previously compromised renderer. That limitation remains a
+public-beta blocker.
 
-1. Replace the pinned Ladybird revision with one whose WebContent-to-browser/helper IPC boundaries
-   treat renderer messages as untrusted, with regression evidence.
-2. Define and operate Elaris' Ladybird security advisory monitoring, pin review cadence and
-   emergency release process.
-3. Run the TLS/certificate matrix and local-file boundary tests on release builds for supported
-   macOS and Linux configurations.
-4. Exercise every supported website permission prompt for origin display, cross-origin requests,
-   allow/deny, persistence, revocation, stale navigation, private mode and OS-level denial.
-5. Verify private window destruction, diagnostics/log redaction, crash recovery and session
-   restoration against release artifacts. Document unsupported password/passkey behavior publicly.
+| Boundary | What source inspection confirms at the pin | Residual trust or evidence gap |
+| --- | --- | --- |
+| WebContent → RequestServer | The server rejects duplicate live IDs, malformed or forbidden methods, invalid headers, non-HTTP(S)/bad-port URLs, and network isolation keys outside the client's bound site. Renderer Cookie headers are removed from WebSocket handshakes; RequestServer obtains cookies through the browser side. | The renderer supplies request metadata such as credentials, same-site context, originating page and transfer intent. The pin still has an exception for renderer-initiated cross-site navigation keys. Full hostile-message testing is absent. |
+| WebContent → Hub/browser profile services | Page IDs route messages to a page. Cookie and storage handlers derive partition keys from hosted environment state; filesystem operations use the server's canonical storage key. | Routing IDs and typed payloads do not by themselves prove a compromised sender's intent. The large navigation, history, child-frame, storage and blob message surface has not been audited handler-by-handler or fuzzed. |
+| WebContent → permissions and credentials | Permission handling verifies a known capability, canonical hosted document, top-level origin, Permissions Policy, secure context, and relevant user activation. WebAuthn derives caller origin from the browser's document record and checks secure context, visibility, policy and activation. Unknown Elaris permission kinds are cancelled. | OS prompts, credential UI and platform authenticator behavior have not been tested in the public release configuration. Elaris has no site-password manager or Elaris-owned passkey vault; engine WebAuthn support must not be described as an Elaris credential manager. |
+| WebContent → local files and file picker | Renderer file reads are brokered by Hub and require a process that hosts local-file content. WebDriver file reads are tied to the active file-selection command. A renderer navigation to `file:` is denied unless its process may read local files. | The process-level local-file grant and all file/subresource paths need adversarial boundary coverage. The new test covers only renderer navigation to a local file. |
+| WebContent → camera/media/other helpers | Hub controls connection setup; camera streams are checked against permission state by the helper. WebRTC helper launches are rate-limited. | The remaining helper IPC and resource-handle methods need a capability-by-capability review and malformed-message coverage. |
 
-### Validation note
+**Process protections belong to Ladybird, not Elaris.** WebContent applies a Linux seccomp/Landlock sandbox or a macOS
+Seatbelt profile before accepting IPC; its filesystem access and helper connections are restricted by that policy.
+RequestServer and image/media helpers have their own platform sandboxes. The UI and Hub are privileged and are not
+sandboxed. Network access and local-file access are brokered through those privileged services. Elaris adds no OS
+sandbox around the UI or Hub; its bridge checks C ABI pointers and owner-thread use, which does not harden Ladybird's
+internal IPC. This is source evidence; this audit did not independently inspect the live sandbox state of a packaged
+release on macOS and Linux.
 
-`cargo check --locked`, `cargo clippy --locked -- -D warnings`, `cargo fmt --check`,
-`./elaris cpp-format`, locked manifest metadata validation, the 13 diagnostic-normalizer tests and
-the headless Ladybird smoke test passed. The full `cargo test --locked` run passed 500 tests and
-ignored one GPU-dependent test, but failed
-`app::tests::settings::internal_pages_open_a_context_menu_with_page_actions`; that failure
-reproduced when run alone. It exercises the existing internal-page context-menu path, separate from
-the permission regression in the same test module. The suite is not currently fully green.
+### Upstream comparison and proposed remediation
+
+Upstream master `d0b4507d5fee022fe043912fe22a562ab470c4b8` has a RequestServer hardening improvement: it removes the
+pin's renderer-supplied cross-site navigation exception from network-isolation-key authorization and restricts
+requests to the grants bound to that RequestServer. The HTTP method/header/URL checks already present in the pin remain.
+This is not sufficient to close the general IPC limitation: current upstream `SECURITY.md` still documents the same
+trust assumption. The upstream change is also not a safe pin-only update for Elaris: `./elaris patches check --upstream`
+reports two conflicts (`audio-output`, `peek`) and five fuzzy patch applications. The upstream source diff is broad;
+the engine pin was not changed.
+
+Proposed focused engine work, without an IPC framework rewrite:
+
+1. Inventory every WebContent and WebWorker request that reaches Hub, browser state, RequestServer or a helper; mark
+   which field is browser-derived and which can be renderer-chosen.
+2. Add explicit browser-held session, document, origin and operation checks to the high-impact file, network, cookie,
+   storage, permission and credential handlers. Remove renderer authority to assert a navigation's network partition
+   or local-file capability where the browser can supply that context.
+3. Add negative tests for forged/stale page and document IDs, cross-session handles, wrong-origin permission and
+   credential requests, invalid network partitions, local-file attempts, and over-limit IPC payloads; fuzz the bounded
+   decoders and sensitive request handlers.
+4. Keep the UI and Hub privileged surface small and document their OS/process boundary assumptions. Do not move or
+   rewrite the compositor as part of this work.
+
+Estimated scope: roughly **2–4 engineer-weeks** for the high-risk authorization fixes and focused tests; a complete
+handler-by-handler audit and fuzz campaign across the IPC surface could take **4–8 engineer-weeks**. These are planning
+estimates, not a claim that the fix is already designed or validated. No substantial Ladybird architecture change was
+made; implementation needs owner approval.
+
+### Data, logs and remaining security blockers
+
+- Elaris stores history, sessions, site permissions, bookmarks, settings and passport data under local profile/config
+  directories. No Elaris site-password manager or Elaris-owned passkey vault was found. The engine source includes
+  WebAuthn and passkey code, but the Elaris credential flow is not validated. Completed private downloads intentionally
+  remain on disk, as documented in the privacy notice.
+- `bridge/patches/disable-reporting.patch` forces crash-report sending to `NeverSend` and makes report submissions fail
+  before networking. Elaris has no issue-report or support-bundle uploader. RequestServer URL debug logging is disabled
+  in the inspected release build (`REQUESTSERVER_DEBUG=0`); debug builds can log request URLs. The diagnostic normalizer
+  test is not a full capture of engine stderr, system logs or crash paths, so private-page log redaction remains
+  unverified.
+- TLS certificate component tests passed, but Elaris's certificate error/trust UI and hostname mismatch behavior still
+  need a browser-level test. The system permission denial test used a controlled bridge hook, not the actual OS prompt.
+- Clipboard reads and writes are guarded by Ladybird focus and transient-activation checks in source; no runtime
+  clipboard isolation test was run. Linux/macOS release sandbox state and local-file subresource boundaries also remain
+  unverified.
+- The update process is now documented in [Ladybird security maintenance](ladybird-security-maintenance.md) and
+  [release.md](release.md). Signed automatic updates are not implemented, and actual release artifact installation,
+  signature, notarization, checksum and clean-profile checks remain open.
+
+Material blockers are the IPC trust limitation, incomplete browser-level certificate and OS permission validation,
+private-window destruction/log-redaction evidence, and the distribution and release-candidate gates below. Do not ship
+a public beta on the current engine pin.
 
 ## Security and stability
 
 | Gate | Status | Evidence required |
 | --- | --- | --- |
-| Sandbox boundaries and engine security updates | Blocked | Source inspection found Ladybird's pinned security policy says every WebContent request is not yet treated as untrusted. See the dated audit above; fix upstream IPC validation, pin it, and define Elaris' security-update policy. |
-| TLS and certificate handling | Source inspected; runtime open | Pinned RequestServer verification and certificate-warning code was inspected. Valid, expired, hostname-mismatched, untrusted, exception, proxy and client-certificate tests remain required. |
-| Website permission prompts | Partial | Four managed permission kinds and default-cancel handling for unsupported kinds are implemented; stale document/decision checks were inspected, and private camera/microphone state has headless bridge coverage. Full origin, OS-denial, navigation and prompt UI runtime coverage remains open. |
+| Sandbox boundaries and engine security updates | Blocked | Source inspection found Ladybird's pinned security policy says every WebContent request is not yet treated as untrusted. The upstream comparison and Elaris maintenance cadence are documented, but focused IPC authorization changes and release-artifact sandbox evidence remain outstanding. |
+| TLS and certificate handling | Partial | RequestServer's headless self-signed, exception-scope, expired-certificate and system-trust tests passed. Elaris's certificate error/trust UI, hostname-mismatch presentation, proxy/client-certificate behavior and release build remain unverified. |
+| Website permission prompts | Partial | Headless checks passed for cross-origin geolocation policy, requesting-origin display, navigation/frame-removal cancellation, stale replies, and a simulated OS microphone denial. Real OS denial and native prompt behavior on supported releases remain unverified. |
 | Private browsing and profile isolation | Partial | The dated audit records passing headless storage/download isolation and Rust history, permission and transfer checks. Release-artifact verification, last-window destruction, workers, logs/diagnostics and cross-platform cleanup remain open. Existing background: [private browsing](private-browsing.md). |
 | Crash recovery and session restoration | Open | Force-quit during browsing and persistence; verify recovery, closed-tab behavior, active tab, ordering, and no loss or resurrection of saved data. |
 | Failed cross-window tab transfer | In progress | The regression test `failed_merge_save_restores_tab_and_leaves_source_open` covers failed final-tab merge persistence in [transfer.rs](../src/app/transfer.rs): the original session snapshot and active tab return, the live surface is retained, the destination does not own the tab, and the failed-save path remains intact. The focused test passed locally; broader transfer and session-recovery coverage remains open. Tracked upstream as [#366](https://github.com/elarisbrowser/elaris/issues/366). |
@@ -108,7 +124,7 @@ the permission regression in the same test module. The suite is not currently fu
 | --- | --- | --- |
 | Signed and notarized macOS installer | Open | Verify the exact public DMG signature, notarization ticket, checksum, clean install, first launch, and uninstall/reinstall behavior on a clean supported Mac. Packaging procedure: [release](release.md) and [macOS signing](macos-signing.md). |
 | Linux runtime | Open | Keep Linux out of public downloads until the exact packages pass runtime checks on supported real Wayland and X11 desktops, including GPU and media behavior. Xvfb packaging smoke tests are insufficient. |
-| Updates and security releases | Open | Implement and verify signed updates with separate channels ([#331](https://github.com/elarisbrowser/elaris/issues/331)), or publish a safe manual update procedure and security release policy. |
+| Updates and security releases | Manual process documented; artifact verification open | [Release instructions](release.md) document checksum and macOS signature checks, while [the maintenance policy](ladybird-security-maintenance.md) records engine review, triage and emergency release steps. Signed automatic updates with separate channels ([#331](https://github.com/elarisbrowser/elaris/issues/331)) are not implemented; verify the exact signed/notarized public artifact before release. |
 | First-launch onboarding | Open | Complete and verify the public-beta onboarding flow ([#351](https://github.com/elarisbrowser/elaris/issues/351)). |
 | Default-browser setup | Open | Verify setup, success, cancellation, and recovery on macOS and Linux ([#323](https://github.com/elarisbrowser/elaris/issues/323)). |
 | Bookmark import and export | Open | Verify HTML import/export, folders, duplicate handling, and malformed input ([#326](https://github.com/elarisbrowser/elaris/issues/326)). |
