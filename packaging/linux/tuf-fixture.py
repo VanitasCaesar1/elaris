@@ -60,10 +60,12 @@ def prepare(destination: Path, artifact: Path, signing=None) -> None:
         "version": version, "channel": channel, "architecture": arch, "platform": "linux",
     }
     target_bytes = signed(Targets(expires=now + timedelta(days=7), targets={artifact.name: target}), "targets")
-    (metadata / "targets.json").write_bytes(target_bytes)
+    # Production repositories use TUF consistent snapshots: delegated metadata
+    # is addressed by its signed version, while timestamp.json remains stable.
+    (metadata / "1.targets.json").write_bytes(target_bytes)
     snapshot = Snapshot(expires=now + timedelta(days=7), meta={"targets.json": MetaFile.from_data(1, target_bytes, ["sha256"])})
     snapshot_bytes = signed(snapshot, "snapshot")
-    (metadata / "snapshot.json").write_bytes(snapshot_bytes)
+    (metadata / "1.snapshot.json").write_bytes(snapshot_bytes)
     snapshot_meta = MetaFile.from_data(1, snapshot_bytes, ["sha256"])
     for directory, version, expires in [
         (metadata, 2, now + timedelta(days=1)),
