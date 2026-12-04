@@ -106,23 +106,49 @@ fn indicator_for(state: &State, theme: &Theme, reduced: bool, trim: &Live<[f32; 
             .w_full()
             .fill(theme.accent.alpha(0.12))
             .radius(radius)
-            .border(
-                1.0,
-                theme
-                    .accent
-                    .alpha(if activity.is_some() { 0.3 } else { 0.8 }),
-            )
-            .border_dash(4.0, 3.0)
             .transition(if reduced {
                 elaris_ui::Transition::none()
             } else {
                 elaris_ui::Transition::opacity().springs(elaris_ui::tok::motion::pair::SNAP)
             });
+        let button = button.child(update_border(state, radius, theme, reduced));
         match activity {
             Some(value) => button.child(progress_outline(value, radius, theme, reduced, trim)),
             None => button,
         }
     })
+}
+
+fn update_border(state: &State, radius: f32, theme: &Theme, reduced: bool) -> El {
+    let (color, dashed) = match state {
+        State::Available(_) => (theme.accent.alpha(0.8), true),
+        State::Failed(_) => (theme.danger.alpha(0.6), false),
+        State::Ready(_) | State::Installing => (theme.accent, false),
+        _ => (theme.accent.alpha(0.3), true),
+    };
+    let available = matches!(state, State::Available(_));
+    let mut border = elaris_ui::el()
+        .key(if available {
+            "sidebar-update-available-border"
+        } else {
+            "sidebar-update-border"
+        })
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .radius(radius)
+        .border(1.0, color)
+        .a11y_hidden();
+    if dashed {
+        border = border.border_dash(4.0, 3.0);
+    }
+    if available && !reduced {
+        border = border.looping(elaris_ui::LoopSpec::opacity(
+            crate::ui::theme::LOADING_PULSE_PERIOD,
+            0.0,
+            crate::ui::theme::LOADING_PULSE_LOW,
+            1.0,
+        ));
+    }
+    border
 }
 
 fn action_button(label: &str, variant: ButtonVariant, enabled: bool) -> Button {
@@ -356,7 +382,20 @@ mod tests {
             assert!(available.focusable);
             let theme = crate::ui::theme::for_settings(&Default::default(), false);
             assert_eq!(available.fill, theme.accent.alpha(0.12));
-            assert_eq!(available.border_color, Some(theme.accent.alpha(0.8)));
+            let border = |runtime: &elaris_ui::Runtime<_>| {
+                runtime
+                    .elements()
+                    .into_iter()
+                    .find(|element| {
+                        matches!(
+                            element.key.as_deref(),
+                            Some("sidebar-update-border" | "sidebar-update-available-border")
+                        )
+                    })
+                    .expect("update border")
+            };
+            assert_eq!(border(&runtime).border_color, Some(theme.accent.alpha(0.8)));
+            assert_eq!(border(&runtime).loop_phase.is_none(), reduced);
             runtime.update(|(state, _, _), _| *state = State::Verifying(release.clone()));
             runtime.frame(0.1);
             let verifying = runtime
@@ -374,6 +413,27 @@ mod tests {
                 .expect("progress outline");
             assert_eq!(outline.loop_phase.is_none(), reduced);
             assert_eq!(outline.target, verifying.target);
+            for (state, color) in [
+                (State::Ready(release.clone()), theme.accent),
+                (
+                    State::Failed(Failure::Verification),
+                    theme.danger.alpha(0.6),
+                ),
+            ] {
+                runtime.update(|(current, _, _), _| *current = state);
+                runtime.frame(0.1);
+                let button = runtime
+                    .elements()
+                    .into_iter()
+                    .find(|element| element.key.as_deref() == Some("sidebar-update"))
+                    .expect("update button");
+                assert_eq!(button.target, available.target);
+                for _ in 0..120 {
+                    runtime.frame(1.0 / 60.0);
+                }
+                assert_eq!(border(&runtime).border_color, Some(color));
+                assert!(border(&runtime).loop_phase.is_none());
+            }
         }
     }
     #[test]
