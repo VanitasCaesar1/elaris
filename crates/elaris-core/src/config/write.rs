@@ -197,6 +197,9 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
         SettingsChange::OpenTabOnStartup(value) => {
             ("appearance", "open_tab_on_startup", value.to_string())
         }
+        SettingsChange::ShowTabStripWhenEmpty(value) => {
+            ("appearance", "show_tab_strip_when_empty", value.to_string())
+        }
         SettingsChange::HorizontalAddressBarFullWidth(value) => (
             "appearance",
             "horizontal_address_bar_full_width",
@@ -292,6 +295,7 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
         || key == "compact_tabs"
         || key == "collapsed_toolbar"
         || key == "open_tab_on_startup"
+        || key == "show_tab_strip_when_empty"
         || key == "horizontal_address_bar_full_width"
         || key == "show_dock_tag"
         || key == "rune_compositor"
