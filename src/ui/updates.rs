@@ -90,26 +90,30 @@ pub(crate) fn indicator(theme: &Theme, reduced: bool) -> Option<El> {
 fn indicator_for(state: &State, theme: &Theme, reduced: bool) -> Option<El> {
     sidebar_label(state).map(|label| {
         let enabled = actionable(state);
+        let activity = activity(state);
+        let kit = theme.kit(theme.page);
+        let radius = kit.radius.md;
         let button = action_button(label, ButtonVariant::Ghost, enabled)
-            .build(&theme.kit(theme.page))
+            .build(&kit)
             .disabled(!enabled)
             .key("sidebar-update")
             .w_full()
             .fill(theme.accent.alpha(0.12))
-            .border(1.0, theme.accent.alpha(0.8))
+            .radius(radius)
+            .border(
+                1.0,
+                theme
+                    .accent
+                    .alpha(if activity.is_some() { 0.3 } else { 0.8 }),
+            )
             .border_dash(4.0, 3.0)
             .transition(if reduced {
                 elaris_ui::Transition::none()
             } else {
                 elaris_ui::Transition::opacity().springs(elaris_ui::tok::motion::pair::SNAP)
             });
-        match activity(state) {
-            Some(value) => button.child(progress_track(value, theme, reduced).pin(
-                Some(0.0),
-                None,
-                Some(0.0),
-                Some(0.0),
-            )),
+        match activity {
+            Some(value) => button.child(progress_outline(value, radius, theme, reduced)),
             None => button,
         }
     })
@@ -161,30 +165,31 @@ fn activity(state: &State) -> Option<Option<f32>> {
     }
 }
 
-fn progress_track(value: Option<f32>, theme: &Theme, reduced: bool) -> El {
-    use crate::ui::theme as tokens;
-    let mut fill = elaris_ui::el()
-        .key("update-progress-fill")
-        .w_frac(value.unwrap_or(0.25))
-        .h_full()
-        .fill(theme.accent);
-    if !reduced {
-        fill = if value.is_some() {
-            fill.token_motion(tokens::DOWNLOAD_PROGRESS_MOTION)
-        } else {
-            fill.looping(elaris_ui::LoopSpec::slide(
-                tokens::DOWNLOAD_INDETERMINATE_PERIOD,
-                [-1.0, 0.0],
-                [4.0, 0.0],
-            ))
-        };
+fn progress_outline(value: Option<f32>, radius: f32, theme: &Theme, reduced: bool) -> El {
+    let accent = theme.accent;
+    let outline = elaris_ui::canvas_with(move |[width, height], _| {
+        let inset = 0.5;
+        let points = elaris_ui::shape::rounded_rect_points(
+            [inset, inset, width - 2.0 * inset, height - 2.0 * inset],
+            [(radius - inset).max(0.0); 4],
+        );
+        elaris_ui::Shape::new()
+            .stroke_with(points, true, 1.0, elaris_ui::LineCap::Round, accent)
+            .trimmed(0.0, value.unwrap_or(1.0))
+    })
+    .key("update-progress-outline")
+    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+    .a11y_hidden();
+    if value.is_none() && !reduced {
+        outline.looping(elaris_ui::LoopSpec::opacity(
+            crate::ui::theme::DOWNLOAD_INDETERMINATE_PERIOD,
+            0.0,
+            0.1,
+            0.85,
+        ))
+    } else {
+        outline
     }
-    elaris_ui::el()
-        .key("update-progress")
-        .h(tokens::DOWNLOAD_PROGRESS_HEIGHT)
-        .clip_soft(0.0)
-        .a11y_hidden()
-        .child(fill)
 }
 
 fn channel() -> &'static str {
@@ -340,12 +345,13 @@ mod tests {
             assert_eq!(available.target[3], verifying.target[3]);
             assert_eq!(verifying.label.as_deref(), Some("Verifying update…"));
             assert!(!verifying.focusable);
-            let fill = runtime
+            let outline = runtime
                 .elements()
                 .into_iter()
-                .find(|element| element.key.as_deref() == Some("update-progress-fill"))
-                .expect("progress fill");
-            assert_eq!(fill.loop_phase.is_none(), reduced);
+                .find(|element| element.key.as_deref() == Some("update-progress-outline"))
+                .expect("progress outline");
+            assert_eq!(outline.loop_phase.is_none(), reduced);
+            assert_eq!(outline.target, verifying.target);
         }
     }
 }
