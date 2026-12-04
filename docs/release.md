@@ -156,6 +156,11 @@ cargo test --locked -p elaris-updater
 cargo test --locked --features update-preview ui::updates
 ```
 
+On a native Linux host, the updater crate's tests also cover type 2 AppImage header, file
+ownership, links, permissions, and mount validation. The read-only discovery code checks
+the running bundle layout and FUSE mount and captures the image's device and inode. A
+future replacement operation must establish the target's identity and writability separately.
+
 Production validation remains open. On macOS, this requires Sparkle's custom user driver,
 approved signing material, and isolated Developer ID-signed and notarized bundles. On Linux,
 it requires authenticated TUF metadata, safe AppImage replacement, and isolated writable

@@ -1343,7 +1343,9 @@ dependencies = [
 name = "elaris-updater"
 version = "0.1.0-alpha.5"
 dependencies = [
+ "libc",
  "semver",
+ "tempfile",
 ]
 
 [[package]]
