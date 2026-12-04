@@ -402,7 +402,13 @@ fn preferences(cx: &PageContext) -> Vec<El> {
         Switch::new(enabled)
             .standard()
             .label(label)
-            .on_toggle(move |_: &mut AppState| toggle(is_check))
+            .on_toggle(move |state: &mut AppState| {
+                toggle(is_check);
+                #[cfg(not(all(feature = "update-preview", debug_assertions)))]
+                state.save_automatic_update(is_check, !enabled);
+                #[cfg(all(feature = "update-preview", debug_assertions))]
+                let _ = state;
+            })
             .build(&widgets::switch_kit(&cx.kit))
     })
     .collect()

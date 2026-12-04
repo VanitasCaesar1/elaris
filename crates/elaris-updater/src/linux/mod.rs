@@ -114,7 +114,7 @@ pub struct Installation {
 
 impl Installation {
     pub fn discover() -> io::Result<Self> {
-        if !cfg!(target_arch = "x86_64") {
+        if !cfg!(any(target_arch = "x86_64", target_arch = "aarch64")) {
             return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
                 "unsupported AppImage architecture",
@@ -389,7 +389,12 @@ mod tests {
         let mut image = [0_u8; 20];
         image[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
         image[8..11].copy_from_slice(b"AI\x02");
-        image[18..20].copy_from_slice(&62_u16.to_le_bytes());
+        let machine: u16 = if cfg!(target_arch = "aarch64") {
+            183
+        } else {
+            62
+        };
+        image[18..20].copy_from_slice(&machine.to_le_bytes());
         std::fs::write(&path, image).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
         let executable = File::open(&path).unwrap();
@@ -438,7 +443,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
     fn atomic_replacement_preserves_filename_and_permissions() {
         let temp = tempfile::tempdir().unwrap();
         let installed = installation(temp.path());
@@ -454,7 +459,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
     fn changed_staged_bytes_and_concurrent_instance_preserve_original() {
         let temp = tempfile::tempdir().unwrap();
         let installed = installation(temp.path());

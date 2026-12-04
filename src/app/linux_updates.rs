@@ -51,7 +51,7 @@ fn trust() -> Option<Trust<'static>> {
     None
 }
 
-pub(crate) fn start() {
+pub(crate) fn start(checks: bool, downloads: bool) {
     static START: OnceLock<()> = OnceLock::new();
     START.get_or_init(|| {
         let Some(trust) = trust() else { return };
@@ -80,8 +80,8 @@ pub(crate) fn start() {
             let _ = UPDATER.set(Mutex::new(Shared {
                 service: Service::new(version.clone(), channel, true),
                 send,
-                checks: true,
-                downloads: true,
+                checks,
+                downloads,
                 restart: false,
                 approved: false,
                 last_check: None,
@@ -223,6 +223,9 @@ pub(crate) fn toggle(checks: bool) {
             shared.checks = !shared.checks;
         } else {
             shared.downloads = !shared.downloads;
+            if shared.downloads && matches!(shared.service.state(), State::Available(_)) {
+                let _ = shared.send.try_send(Request::Download);
+            }
         }
     }
     wake();
@@ -290,4 +293,65 @@ pub(crate) fn finish() {
 fn wake() {
     REVISION.fetch_add(1, Ordering::Release);
     crate::engine::wake_all_windows();
+}
+
+thread_local! {
+    static QUIT_WINDOWS: std::cell::RefCell<std::collections::HashMap<u64, elaris_ui::AppHandle<super::AppState>>> = Default::default();
+    static QUIT_PENDING: std::cell::RefCell<Option<std::collections::HashSet<u64>>> = const { std::cell::RefCell::new(None) };
+}
+
+pub(crate) fn register_window(id: u64, handle: elaris_ui::AppHandle<super::AppState>) {
+    cancel_preflight();
+    QUIT_WINDOWS.with(|windows| windows.borrow_mut().insert(id, handle));
+}
+
+pub(crate) fn unregister_window(id: u64) {
+    QUIT_WINDOWS.with(|windows| windows.borrow_mut().remove(&id));
+    if QUIT_PENDING.with(|pending| {
+        pending
+            .borrow()
+            .as_ref()
+            .is_some_and(|ids| ids.contains(&id))
+    }) {
+        cancel_preflight();
+    }
+}
+
+pub(super) fn preflight_restart() {
+    if QUIT_PENDING.with(|pending| pending.borrow().is_some()) {
+        return;
+    }
+    let windows = QUIT_WINDOWS.with(|windows| windows.borrow().clone());
+    if windows.is_empty() {
+        return;
+    }
+    QUIT_PENDING.with(|pending| *pending.borrow_mut() = Some(windows.keys().copied().collect()));
+    for handle in windows.into_values() {
+        handle.update(|state, tx| {
+            if QUIT_PENDING.with(|pending| pending.borrow().is_some()) {
+                state.request_quit_close(tx);
+            }
+        });
+    }
+}
+
+pub(super) fn window_approved(id: u64, tx: &mut elaris_ui::Tx) {
+    let finished = QUIT_PENDING.with(|pending| {
+        let mut pending = pending.borrow_mut();
+        let Some(windows) = pending.as_mut() else {
+            return false;
+        };
+        let finished = windows.remove(&id) && windows.is_empty();
+        if finished {
+            *pending = None;
+        }
+        finished
+    });
+    if finished && approve_restart() {
+        tx.quit();
+    }
+}
+
+pub(super) fn cancel_preflight() {
+    QUIT_PENDING.with(|pending| *pending.borrow_mut() = None);
 }

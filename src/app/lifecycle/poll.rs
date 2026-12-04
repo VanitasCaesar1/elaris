@@ -39,7 +39,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
             ))]
             if super::super::linux_updates::request_restart() {
                 if state.update_can_restart(tx) {
-                    state.request_quit_close(tx);
+                    super::super::linux_updates::preflight_restart();
                 }
             }
             tx.animated();
