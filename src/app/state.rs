@@ -161,6 +161,7 @@ pub(crate) struct AppState {
     pub(super) workers_started: bool,
     #[cfg(all(feature = "update-preview", debug_assertions))]
     pub(super) update_preview_revision: u64,
+    pub(crate) update_outline_trim: elaris_ui::Live<[f32; 2]>,
     /// Whether this window was closed before the application shut down.
     pub(super) window_was_closed: bool,
     pub(super) pending_detach: bool,
