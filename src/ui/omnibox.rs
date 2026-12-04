@@ -464,8 +464,6 @@ pub(in crate::ui) fn address_bar(
                         .backdrop_blur(theme::OMNIBOX_BACKDROP_BLUR)
                         .liquid_glass(true, theme.overlay_glass, theme::OMNIBOX_BACKDROP_BLUR);
                 }
-                #[cfg(target_os = "macos")]
-                let native_glass_radius = theme::ADDRESS_SUGGESTIONS_RADIUS.round() as u32;
                 overlays.push(if let Some(error) = &state.address_error {
                     panel.child(
                         text(error)
@@ -476,9 +474,9 @@ pub(in crate::ui) fn address_bar(
                 } else {
                     panel
                 });
-                #[cfg(target_os = "macos")]
                 if native_glass {
-                    native_glass_overlays.push((overlays.len() - 1, native_glass_radius));
+                    let radius = theme::ADDRESS_SUGGESTIONS_RADIUS.round() as u32;
+                    native_glass_overlays.push((overlays.len() - 1, radius));
                 }
             }
         }
