@@ -7,6 +7,9 @@ pub use semver::Version;
 #[cfg(target_os = "linux")]
 pub mod appimage;
 
+#[cfg(all(target_os = "linux", feature = "linux-updates"))]
+pub mod linux;
+
 #[cfg(all(target_os = "macos", feature = "sparkle"))]
 pub mod sparkle;
 
@@ -43,6 +46,7 @@ pub enum Failure {
     Verification,
     Installation,
     ReadOnly,
+    DiskFull,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

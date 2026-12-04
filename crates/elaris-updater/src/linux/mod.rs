@@ -1,0 +1,482 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Authenticated AppImage download and preparation on a background worker.
+
+mod metadata;
+
+use std::fs::{File, OpenOptions};
+use std::io::{self, Read, Seek};
+use std::os::fd::AsRawFd;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::{ffi::CString, process::Command};
+
+use crate::{Channel, Failure, Release, Version, appimage};
+
+/// Application-supplied trust anchors. Never construct this from profile or web content data.
+pub struct Trust<'a> {
+    pub root: &'a [u8],
+    pub repository: &'a str,
+}
+
+pub struct AvailableUpdate {
+    update: metadata::Update,
+    runtime: tokio::runtime::Runtime,
+}
+
+impl AvailableUpdate {
+    pub fn release(&self) -> &Release {
+        &self.update.release
+    }
+
+    /// Prepare an authenticated replacement. Call on a worker thread.
+    ///
+    /// The verified artifact is kept in a private, non-executable staging file until
+    /// a shutdown coordinator can hand it to a replacement helper.
+    pub fn prepare(
+        self,
+        installation: &Installation,
+        cancelled: &AtomicBool,
+        progress: impl FnMut(u64),
+        verified: impl FnOnce(),
+    ) -> Result<PreparedUpdate, Failure> {
+        installation
+            .revalidate()
+            .map_err(|_| Failure::Installation)?;
+        let (digest, expiration) = self.update.integrity()?;
+        let directory = installation.directory.try_clone().map_err(staging_error)?;
+        let anchor = PathBuf::from(format!("/proc/self/fd/{}", directory.as_raw_fd()));
+        let stage = tempfile::Builder::new()
+            .prefix(".elaris-update-")
+            .tempdir_in(anchor)
+            .map_err(staging_error)?;
+        let mut artifact = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .mode(0o600)
+            .create_new(true)
+            .open(stage.path().join("AppImage"))
+            .map_err(staging_error)?;
+        self.runtime
+            .block_on(self.update.stream(&mut artifact, cancelled, progress))?;
+        verified();
+        artifact.rewind().map_err(staging_error)?;
+        let mut header = [0_u8; 20];
+        artifact
+            .read_exact(&mut header)
+            .map_err(|_| Failure::Verification)?;
+        if !appimage::type_two_for_host(&header) {
+            return Err(Failure::Verification);
+        }
+        artifact.sync_all().map_err(staging_error)?;
+        installation
+            .revalidate()
+            .map_err(|_| Failure::Installation)?;
+        Ok(PreparedUpdate {
+            artifact,
+            stage,
+            directory,
+            digest,
+            expiration,
+            original_identity: (installation.candidate.device, installation.candidate.inode),
+            release: self.update.release,
+        })
+    }
+}
+
+/// A verified artifact anchored by a file descriptor, with temporary storage scoped to this handle.
+pub struct PreparedUpdate {
+    artifact: File,
+    stage: tempfile::TempDir,
+    directory: File,
+    digest: [u8; 32],
+    expiration: i64,
+    original_identity: (u64, u64),
+    release: Release,
+}
+
+impl PreparedUpdate {
+    pub fn release(&self) -> &Release {
+        &self.release
+    }
+
+    pub fn size(&self) -> io::Result<u64> {
+        Ok(self.artifact.metadata()?.len())
+    }
+}
+
+pub struct Installation {
+    candidate: appimage::Candidate,
+    directory: File,
+    executable: File,
+}
+
+impl Installation {
+    pub fn discover() -> io::Result<Self> {
+        if !cfg!(target_arch = "x86_64") {
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "unsupported AppImage architecture",
+            ));
+        }
+        let candidate = appimage::discover()?;
+        let parent = candidate.path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+        let directory = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+            .open(parent)?;
+        let executable = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(&candidate.path)?;
+        let result = Self {
+            candidate,
+            directory,
+            executable,
+        };
+        result.revalidate()?;
+        lock_file(&result.executable, libc::LOCK_SH)?;
+        Ok(result)
+    }
+
+    fn revalidate(&self) -> io::Result<()> {
+        // SAFETY: geteuid has no arguments or memory requirements.
+        let owner = unsafe { libc::geteuid() };
+        let directory = self.directory.metadata()?;
+        let parent = self
+            .candidate
+            .path
+            .parent()
+            .ok_or(io::ErrorKind::InvalidInput)?;
+        let current_parent = std::fs::symlink_metadata(parent)?;
+        if !current_parent.is_dir()
+            || current_parent.dev() != directory.dev()
+            || current_parent.ino() != directory.ino()
+            || directory.uid() != owner
+            || directory.mode() & 0o7022 != 0
+            || directory.mode() & 0o300 != 0o300
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "unsafe AppImage directory",
+            ));
+        }
+        let executable = self.executable.metadata()?;
+        let current = appimage::inspect(&self.candidate.path, owner)?;
+        if current.device != self.candidate.device
+            || current.inode != self.candidate.inode
+            || current.device != directory.dev()
+            || current.device != executable.dev()
+            || current.inode != executable.ino()
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "AppImage identity changed",
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Replace the installed file after the browser has finished its shutdown hooks.
+/// A cooperating instance holding the old image prevents the exclusive lock.
+/// This primitive does not initiate shutdown or launch a process.
+pub fn replace_after_shutdown(
+    installation: Installation,
+    prepared: PreparedUpdate,
+) -> Result<InstalledUpdate, Failure> {
+    let result = installation.candidate.path.clone();
+    exchange(&installation, prepared).map_err(staging_error)?;
+    Ok(InstalledUpdate { path: result })
+}
+
+fn exchange(installation: &Installation, prepared: PreparedUpdate) -> io::Result<()> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(io::Error::other)?
+        .as_secs();
+    if prepared.expiration < 0 || now >= prepared.expiration as u64 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "update metadata expired",
+        ));
+    }
+    lock_file(&installation.executable, libc::LOCK_EX)?;
+    installation.revalidate()?;
+    let directory = prepared.directory.metadata()?;
+    let parent = installation.directory.metadata()?;
+    if prepared.original_identity != (installation.candidate.device, installation.candidate.inode)
+        || (directory.dev(), directory.ino()) != (parent.dev(), parent.ino())
+    {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let stage = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+        .open(prepared.stage.path())?;
+    let verified = prepared.artifact.metadata()?;
+    let current = std::fs::symlink_metadata(prepared.stage.path().join("AppImage"))?;
+    if !current.is_file()
+        || current.uid() != directory.uid()
+        || current.mode() & 0o7777 != 0o600
+        || current.nlink() != 1
+        || (current.dev(), current.ino()) != (verified.dev(), verified.ino())
+        || Some(current.len()) != prepared.release.size
+    {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let mut artifact = &prepared.artifact;
+    artifact.rewind()?;
+    let mut hasher = aws_lc_rs::digest::Context::new(&aws_lc_rs::digest::SHA256);
+    let mut buffer = [0; 64 * 1024];
+    loop {
+        let count = artifact.read(&mut buffer)?;
+        if count == 0 {
+            break;
+        }
+        hasher.update(&buffer[..count]);
+    }
+    if hasher.finish().as_ref() != prepared.digest {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "staged AppImage changed",
+        ));
+    }
+    let old_permissions = installation.executable.metadata()?.mode() & 0o755;
+    prepared
+        .artifact
+        .set_permissions(std::fs::Permissions::from_mode(old_permissions))?;
+    prepared.artifact.sync_all()?;
+    stage.sync_all()?;
+    let name = installation
+        .candidate
+        .path
+        .file_name()
+        .ok_or(io::ErrorKind::InvalidInput)?;
+    let name = CString::new(name.as_encoded_bytes()).map_err(|_| io::ErrorKind::InvalidInput)?;
+    installation.revalidate()?;
+    // SAFETY: both names are NUL terminated, both open descriptors are directories,
+    // and exchanging the entries atomically preserves the original in the staging directory.
+    let status = unsafe {
+        libc::renameat2(
+            stage.as_raw_fd(),
+            c"AppImage".as_ptr(),
+            installation.directory.as_raw_fd(),
+            name.as_ptr(),
+            libc::RENAME_EXCHANGE,
+        )
+    };
+    if status != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if let Err(error) = installation
+        .directory
+        .sync_all()
+        .and_then(|()| stage.sync_all())
+    {
+        // Retain the original bytes if the filesystem could not confirm durability.
+        let _ = prepared.stage.keep();
+        return Err(error);
+    }
+    Ok(())
+}
+
+pub struct InstalledUpdate {
+    path: PathBuf,
+}
+
+impl InstalledUpdate {
+    /// Relaunch without replaying arguments or carrying over the previous AppImage mount.
+    pub fn relaunch(self) -> io::Error {
+        use std::os::unix::process::CommandExt;
+        Command::new(self.path)
+            .env_remove("APPIMAGE")
+            .env_remove("APPDIR")
+            .env_remove("ARGV0")
+            .env_remove("OWD")
+            .env_remove("APPIMAGE_EXTRACT_AND_RUN")
+            .env_remove("TARGET_APPIMAGE")
+            .env_remove("ELARIS_LINUX_TUF_ROOT")
+            .env_remove("ELARIS_LINUX_TUF_REPOSITORY")
+            .env_remove("ELARIS_LINUX_FIXTURE_VERSION")
+            .env_remove("ELARIS_LADYBIRD_RESOURCE_DIR")
+            .exec()
+    }
+}
+
+/// Fetch authenticated metadata. The datastore must be private and unique to this
+/// repository, release channel and architecture. Call on a worker thread.
+pub fn check(
+    trust: Trust<'_>,
+    datastore: &Path,
+    installed: &Version,
+    channel: Channel,
+) -> Result<Option<AvailableUpdate>, Failure> {
+    let _lock = metadata_lock(datastore).map_err(|_| Failure::Check)?;
+    let runtime = runtime()?;
+    let update = runtime.block_on(metadata::check(
+        trust.root,
+        trust.repository,
+        datastore,
+        installed,
+        channel,
+        std::env::consts::ARCH,
+    ))?;
+    Ok(update.map(|update| AvailableUpdate { update, runtime }))
+}
+
+fn runtime() -> Result<tokio::runtime::Runtime, Failure> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|_| Failure::Check)
+}
+
+fn metadata_lock(dir: &Path) -> io::Result<File> {
+    use std::os::unix::fs::DirBuilderExt;
+
+    match std::fs::DirBuilder::new().mode(0o700).create(dir) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+        Err(error) => return Err(error),
+    }
+    let metadata = std::fs::symlink_metadata(dir)?;
+    // SAFETY: geteuid has no arguments or memory requirements.
+    if !metadata.is_dir()
+        || metadata.uid() != unsafe { libc::geteuid() }
+        || metadata.mode() & 0o077 != 0
+    {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    let file = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(dir.join(".elaris-lock"))?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() || metadata.nlink() != 1 || metadata.mode() & 0o077 != 0 {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    lock_file(&file, libc::LOCK_EX)?;
+    Ok(file)
+}
+
+fn staging_error(error: io::Error) -> Failure {
+    match error.kind() {
+        io::ErrorKind::StorageFull => Failure::DiskFull,
+        io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => Failure::ReadOnly,
+        _ => Failure::Installation,
+    }
+}
+
+fn lock_file(file: &File, mode: libc::c_int) -> io::Result<()> {
+    // SAFETY: the descriptor stays open for the duration of this nonblocking lock request.
+    if unsafe { libc::flock(file.as_raw_fd(), mode | libc::LOCK_NB) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn installation(directory: &Path) -> Installation {
+        let path = directory.join("Elaris.AppImage");
+        let mut image = [0_u8; 20];
+        image[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
+        image[8..11].copy_from_slice(b"AI\x02");
+        image[18..20].copy_from_slice(&62_u16.to_le_bytes());
+        std::fs::write(&path, image).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let executable = File::open(&path).unwrap();
+        let metadata = executable.metadata().unwrap();
+        lock_file(&executable, libc::LOCK_SH).unwrap();
+        Installation {
+            candidate: appimage::Candidate {
+                device: metadata.dev(),
+                inode: metadata.ino(),
+                path,
+            },
+            directory: File::open(directory).unwrap(),
+            executable,
+        }
+    }
+
+    fn prepared(installation: &Installation, bytes: &[u8]) -> PreparedUpdate {
+        let directory = installation.directory.try_clone().unwrap();
+        let anchor = PathBuf::from(format!("/proc/self/fd/{}", directory.as_raw_fd()));
+        let stage = tempfile::tempdir_in(anchor).unwrap();
+        let artifact = OpenOptions::new()
+            .create_new(true)
+            .read(true)
+            .write(true)
+            .mode(0o600)
+            .open(stage.path().join("AppImage"))
+            .unwrap();
+        std::io::Write::write_all(&mut &artifact, bytes).unwrap();
+        PreparedUpdate {
+            artifact,
+            stage,
+            directory,
+            digest: aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, bytes)
+                .as_ref()
+                .try_into()
+                .unwrap(),
+            expiration: i64::MAX,
+            original_identity: (installation.candidate.device, installation.candidate.inode),
+            release: Release {
+                version: "0.1.0-alpha.6".parse().unwrap(),
+                channel: Channel::Alpha,
+                notes: String::new(),
+                size: Some(bytes.len() as u64),
+            },
+        }
+    }
+
+    #[test]
+    #[cfg(target_arch = "x86_64")]
+    fn atomic_replacement_preserves_filename_and_permissions() {
+        let temp = tempfile::tempdir().unwrap();
+        let installed = installation(temp.path());
+        let replacement = prepared(&installed, b"verified fixture");
+        let final_path = installed.candidate.path.clone();
+        replace_after_shutdown(installed, replacement)
+            .ok()
+            .expect("atomic replacement");
+        assert_eq!(std::fs::read(&final_path).unwrap(), b"verified fixture");
+        assert_eq!(
+            std::fs::metadata(&final_path).unwrap().mode() & 0o7777,
+            0o700
+        );
+        assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    #[cfg(target_arch = "x86_64")]
+    fn changed_staged_bytes_and_concurrent_instance_preserve_original() {
+        let temp = tempfile::tempdir().unwrap();
+        let installed = installation(temp.path());
+        let original = std::fs::read(&installed.candidate.path).unwrap();
+        let path = installed.candidate.path.clone();
+        let replacement = prepared(&installed, b"verified fixture");
+        std::fs::write(
+            replacement.stage.path().join("AppImage"),
+            b"tampered fixture",
+        )
+        .unwrap();
+        assert!(exchange(&installed, replacement).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
+
+        let replacement = prepared(&installed, b"verified fixture");
+        lock_file(&installed.executable, libc::LOCK_SH).unwrap();
+        let concurrent = File::open(&path).unwrap();
+        lock_file(&concurrent, libc::LOCK_SH).unwrap();
+        assert!(exchange(&installed, replacement).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+    }
+}

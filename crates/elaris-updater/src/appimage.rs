@@ -32,10 +32,38 @@ pub fn discover() -> io::Result<Candidate> {
         return Err(unsupported());
     }
     // SAFETY: geteuid takes no arguments and has no pointer or lifetime requirements.
-    inspect(&image, unsafe { libc::geteuid() })
+    let target = inspect(&image, unsafe { libc::geteuid() })?;
+    if !mount_belongs_to_runtime(&mount, &target)? {
+        return Err(unsupported());
+    }
+    Ok(target)
 }
 
-fn inspect(path: &Path, user: u32) -> io::Result<Candidate> {
+fn mount_belongs_to_runtime(mount: &Path, target: &Candidate) -> io::Result<bool> {
+    // The type 2 runtime forks the FUSE server, preserves an open mount directory at
+    // descriptor 1023, and execs AppRun in the parent. Together these tie the actual
+    // mounted executable and the backing runtime inode to this process.
+    let mount_handle = fs::metadata("/proc/self/fd/1023")?;
+    let mount_path = fs::metadata(mount)?;
+    if !mount_handle.is_dir()
+        || mount_handle.dev() != mount_path.dev()
+        || mount_handle.ino() != mount_path.ino()
+    {
+        return Ok(false);
+    }
+    let pid = std::process::id();
+    let children = fs::read_to_string(format!("/proc/self/task/{pid}/children"))?;
+    Ok(children
+        .split_whitespace()
+        .filter_map(|child| child.parse::<u32>().ok())
+        .any(|child| {
+            fs::metadata(format!("/proc/{child}/exe")).is_ok_and(|executable| {
+                executable.dev() == target.device && executable.ino() == target.inode
+            })
+        }))
+}
+
+pub(crate) fn inspect(path: &Path, user: u32) -> io::Result<Candidate> {
     if !path.is_absolute() || path.canonicalize()? != path {
         return Err(unsupported());
     }
@@ -69,7 +97,7 @@ fn open_image(path: &Path) -> io::Result<File> {
         .open(path)
 }
 
-fn type_two_for_host(header: &[u8; 20]) -> bool {
+pub(crate) fn type_two_for_host(header: &[u8; 20]) -> bool {
     let machine = u16::from_le_bytes([header[18], header[19]]);
     let host = match std::env::consts::ARCH {
         "x86_64" => 62,
