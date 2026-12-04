@@ -4,6 +4,9 @@
 
 pub use semver::Version;
 
+#[cfg(target_os = "linux")]
+pub mod appimage;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Channel {
     Alpha,
