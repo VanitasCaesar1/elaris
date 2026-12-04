@@ -104,7 +104,7 @@ pub(crate) fn view(
             .fill(
                 if id
                     .and_then(|id| state.browser.tab(id))
-                    .is_some_and(|tab| tab.is_internal() || tab.url == "about:blank")
+                    .is_some_and(|tab| tab.is_internal() || is_blank_tab(tab))
                 {
                     window_page
                 } else {
@@ -117,7 +117,7 @@ pub(crate) fn view(
             .transition(elaris_ui::Transition::none());
         let surface = id
             .and_then(|id| state.browser.tab(id))
-            .filter(|tab| !tab.is_internal() && tab.url != "about:blank")
+            .filter(|tab| !tab.is_internal() && !is_blank_tab(tab))
             .map(|tab| &tab.surface);
         let (mut pane, continuous) = pane_content(pane, child, surface, radius, theme);
         if !horizontal
@@ -252,6 +252,10 @@ pub(crate) fn view(
         layout = layout.child(button);
     }
     viewport.child(layout.children(append_preview))
+}
+
+fn is_blank_tab(tab: &crate::tab::Tab) -> bool {
+    tab.url.is_empty() || tab.url == "about:blank"
 }
 
 #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
