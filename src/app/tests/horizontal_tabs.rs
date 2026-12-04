@@ -4,7 +4,7 @@ use elaris_ui::{Env, Mods, Runtime};
 
 use super::*;
 use crate::ui::{horizontal_tabs, theme};
-use elaris_core::settings::TabLayout;
+use elaris_core::settings::{PageStyle, TabLayout};
 
 fn runtime(state: AppState, width: f32) -> Runtime<AppState> {
     let mut runtime = Runtime::new(state, crate::ui::view, (width, 640.0), Env::new(false, 1.0));
@@ -68,6 +68,19 @@ fn rect(runtime: &Runtime<AppState>, key: &str) -> [f32; 4] {
         .find(|element| element.key.as_deref() == Some(key))
         .unwrap_or_else(|| panic!("missing {key}"))
         .rect
+}
+
+#[test]
+fn horizontal_page_origin_matches_edge_to_edge_viewport_inset() {
+    let mut state = AppState::new(Some("one.example"));
+    state.settings.page_style = PageStyle::EdgeToEdge;
+    state.set_tab_layout(TabLayout::Horizontal);
+    let window = runtime(state, 960.0);
+    let page = rect(&window, "page-layout");
+
+    assert_eq!(window.state.page_inset(), 0.0);
+    assert_eq!(page[0], 0.0);
+    assert_eq!(crate::ui::viewport::page_origin(&window.state)[0], page[0]);
 }
 
 fn center([x, y, width, height]: [f32; 4]) -> [f32; 2] {
