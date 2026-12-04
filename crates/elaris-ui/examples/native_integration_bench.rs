@@ -48,20 +48,20 @@ impl Workload {
     }
 }
 
-struct State { workload: Workload, count: usize, expanded: bool, activations: u64, started: Option<f64>, phase: u8 }
+struct State { workload: Workload, count: usize, expanded: bool, activations: u64, started: Option<f64>, phase: u8, idle_seconds: u64 }
 
 fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let Some(started) = state.started else { state.started = Some(now); tx.wake_after(Duration::from_millis(1500)); return false; };
     let elapsed = now - started;
     match state.phase {
-        0 if elapsed >= 1.5 => { state.phase = 1; tx.wake_after(Duration::from_secs(10)); false }
-        1 if elapsed >= 11.5 => { state.expanded = true; state.phase = 2; tx.animated(); tx.wake_after(Duration::from_secs(2)); true }
-        2 if elapsed >= 13.5 => { state.expanded = false; state.phase = 3; tx.animated(); tx.wake_after(Duration::from_secs(2)); true }
-        3 if elapsed >= 15.5 => { tx.quit(); false }
+        0 if elapsed >= 1.5 => { state.phase = 1; tx.wake_after(Duration::from_secs(state.idle_seconds)); false }
+        1 if elapsed >= 1.5 + state.idle_seconds as f64 => { state.expanded = true; state.phase = 2; tx.animated(); tx.wake_after(Duration::from_secs(2)); true }
+        2 if elapsed >= 3.5 + state.idle_seconds as f64 => { state.expanded = false; state.phase = 3; tx.animated(); tx.wake_after(Duration::from_secs(2)); true }
+        3 if elapsed >= 5.5 + state.idle_seconds as f64 => { tx.quit(); false }
         0 => { tx.wake_after(Duration::from_secs_f64((1.5 - elapsed).max(0.001))); false }
-        1 => { tx.wake_after(Duration::from_secs_f64((11.5 - elapsed).max(0.001))); false }
-        2 => { tx.wake_after(Duration::from_secs_f64((13.5 - elapsed).max(0.001))); false }
-        3 => { tx.wake_after(Duration::from_secs_f64((15.5 - elapsed).max(0.001))); false }
+        1 => { tx.wake_after(Duration::from_secs_f64((1.5 + state.idle_seconds as f64 - elapsed).max(0.001))); false }
+        2 => { tx.wake_after(Duration::from_secs_f64((3.5 + state.idle_seconds as f64 - elapsed).max(0.001))); false }
+        3 => { tx.wake_after(Duration::from_secs_f64((5.5 + state.idle_seconds as f64 - elapsed).max(0.001))); false }
         _ => false,
     }
 }
@@ -120,10 +120,19 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
 }
 
 fn initial_state() -> State {
+    let valid_count = |value: &str| matches!(value, "1" | "5" | "10" | "25" | "50" | "100");
+    if let Some(value) = elaris_ui::env::var("ELARIS_NATIVE_BENCH_COUNT") {
+        if !valid_count(&value) { eprintln!("unsupported native benchmark count: {value}"); std::process::exit(2); }
+    }
+    if let Some(value) = elaris_ui::env::var("ELARIS_NATIVE_BENCH_WORKLOAD") {
+        if !matches!(value.as_str(), "ordinary" | "native" | "mixed" | "glass-independent" | "glass-grouped") { eprintln!("unsupported native benchmark workload: {value}"); std::process::exit(2); }
+        #[cfg(not(target_os = "macos"))]
+        if value != "ordinary" { eprintln!("native benchmark workload requires macOS AppKit"); std::process::exit(2); }
+    }
     let workload = Workload::from_environment();
     let count = elaris_ui::env::var("ELARIS_NATIVE_BENCH_COUNT").and_then(|v| v.parse().ok())
         .filter(|count| COUNTS.contains(count)).unwrap_or(10);
-    State { workload, count, expanded: false, activations: 0, started: None, phase: 0 }
+    State { workload, count, expanded: false, activations: 0, started: None, phase: 0, idle_seconds: elaris_ui::env::var("ELARIS_NATIVE_BENCH_IDLE_SECONDS").and_then(|v| v.parse().ok()).unwrap_or(60) }
 }
 
 fn main() {
