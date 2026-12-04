@@ -272,8 +272,10 @@ pub(crate) fn cancel_install() {
 }
 
 pub(crate) fn finish() {
-    let prepared =
-        lock().and_then(|mut shared| shared.approved.then(|| shared.prepared.take()).flatten());
+    let prepared = lock().and_then(|mut shared| {
+        let staged = shared.prepared.take();
+        if shared.approved { staged } else { None }
+    });
     if let Some((installation, prepared)) = prepared {
         match linux::replace_after_shutdown(installation, prepared) {
             Ok(installed) => eprintln!(
