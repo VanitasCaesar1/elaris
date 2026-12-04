@@ -889,6 +889,58 @@ fn downloads_panel_escape_dismisses_and_preserves_history() {
 
 #[cfg(target_os = "macos")]
 #[test]
+fn sidebar_address_uses_native_glass_unless_transparency_is_reduced() {
+    fn runtime(
+        reduced_transparency: bool,
+        collapsed_sidebar: bool,
+    ) -> elaris_ui::Runtime<AppState> {
+        let mut state = AppState::new(Some("one.example"));
+        state.settings.glass_enabled = true;
+        state.settings.collapsed_toolbar = false;
+        state.sidebar.collapsed = collapsed_sidebar;
+        let mut runtime = elaris_ui::Runtime::new(
+            state,
+            crate::ui::view,
+            (960.0, 640.0),
+            elaris_ui::Env::new(false, 1.0),
+        );
+        runtime.set_system_reduced_transparency(reduced_transparency);
+        runtime.frame(0.0);
+        if collapsed_sidebar {
+            runtime.pointer_move(2.0, 320.0);
+        }
+        runtime.frame(1.0);
+        runtime.frame(1.0);
+        runtime
+    }
+
+    let glass = runtime(false, false);
+    let address = element_rect(&glass, "omnibox-launcher").expect("sidebar address");
+    assert!(
+        glass.system_materials().iter().any(|material| {
+            material.material == elaris_ui::SystemMaterial::Glass && material.rect == address
+        }),
+        "sidebar address uses the native Liquid Glass material"
+    );
+
+    let peeking = runtime(false, true);
+    let address = element_rect(&peeking, "omnibox-launcher").expect("floating sidebar address");
+    assert!(
+        peeking.system_materials().iter().any(|material| {
+            material.material == elaris_ui::SystemMaterial::Glass && material.rect == address
+        }),
+        "floating sidebar address keeps its native Liquid Glass material"
+    );
+
+    let reduced = runtime(true, false);
+    let address = element_rect(&reduced, "omnibox-launcher").expect("sidebar address");
+    assert!(!reduced.system_materials().iter().any(|material| {
+        material.material == elaris_ui::SystemMaterial::Glass && material.rect == address
+    }));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
 fn downloads_reduced_scrim_still_dismisses_and_respects_reduced_transparency() {
     fn runtime(reduced_transparency: bool) -> elaris_ui::Runtime<AppState> {
         let mut state = AppState::new(Some("one.example"));

@@ -132,7 +132,7 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
             .children(bookmarks::bar(state, &theme, &mut overlays, window_size[1]))
             .child(viewport::view(state, &theme, &mut overlays, reduced_motion));
     } else {
-        let sidebar = sidebar::view(state, &theme, &mut overlays, reduced_motion);
+        let sidebar = sidebar::view(state, cx, &theme, &mut overlays, reduced_motion);
         let page = viewport::view(state, &theme, &mut overlays, reduced_motion);
         window = if state.sidebar_on_right() {
             window.child(page).child(sidebar)
@@ -146,6 +146,7 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         if state.sidebar.collapsed {
             window = window.child(sidebar::peek(
                 state,
+                cx,
                 &theme,
                 window_size,
                 titlebar_inset,
