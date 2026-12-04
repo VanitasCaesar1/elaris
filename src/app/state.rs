@@ -159,6 +159,8 @@ pub(crate) struct AppState {
     pub(crate) titlebar: LinuxTitlebar,
     pub(super) storage: Option<std::sync::Arc<Storage>>,
     pub(super) workers_started: bool,
+    #[cfg(all(feature = "update-preview", debug_assertions))]
+    pub(super) update_preview_revision: u64,
     /// Whether this window was closed before the application shut down.
     pub(super) window_was_closed: bool,
     pub(super) pending_detach: bool,
