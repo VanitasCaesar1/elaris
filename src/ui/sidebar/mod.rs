@@ -14,8 +14,10 @@ pub(crate) mod hover;
 pub(crate) mod resize;
 pub(super) mod tabs;
 
+#[cfg(elaris_ui = "macos")]
+use elaris_ui::SystemMaterial;
 use elaris_ui::tok::type_;
-use elaris_ui::{El, MotionSource, Transition, Tx, col, el, icon, row, text};
+use elaris_ui::{Cx, El, MotionSource, Transition, Tx, col, el, icon, row, text};
 
 use super::icons;
 use super::permission_prompt;
@@ -132,18 +134,28 @@ pub(crate) fn toggle(state: &mut AppState, tx: &mut Tx) {
 /// keep their width meanwhile, clipped, so they slide away rather than reflow.
 pub(crate) fn view(
     state: &AppState,
+    cx: &Cx<AppState>,
     theme: &Theme,
     overlays: &mut Vec<El>,
     reduced_motion: bool,
 ) -> El {
     let collapsed = state.sidebar.collapsed;
+    let native_address_glass = cfg!(elaris_ui = "macos")
+        && theme::glass(&state.settings)
+        && !cx.system_reduced_transparency();
     let surface = (!state.sidebar.peeking).then(|| {
         let mut surface = col()
             .key("sidebar-surface")
             .w_full()
             .grow(1.0)
             .clip_soft(0.0)
-            .child(body(state, theme, overlays, reduced_motion));
+            .child(body(
+                state,
+                theme,
+                overlays,
+                reduced_motion,
+                native_address_glass,
+            ));
         if state.sidebar.promoting_peek {
             surface = surface
                 .matched("sidebar-surface")
@@ -182,12 +194,22 @@ pub(crate) fn view(
 /// hidden, spans the window's height and brings the toolbar's buttons along.
 pub(crate) fn peek(
     state: &AppState,
+    cx: &Cx<AppState>,
     theme: &Theme,
     window_size: [f32; 2],
     titlebar_inset: f32,
     overlays: &mut Vec<El>,
     reduced_motion: bool,
 ) -> El {
+    let native_address_glass = cfg!(elaris_ui = "macos")
+        && theme::glass(&state.settings)
+        && !cx.system_reduced_transparency();
+    // The peek panel is in front of its native material views, so let its backdrop show through.
+    let peek_tint_alpha = if native_address_glass {
+        theme::SIDEBAR_PEEK_TINT_ALPHA
+    } else {
+        1.0
+    };
     let right = state.sidebar_on_right();
     let [window_width, window_height] = window_size;
     let top = if state.toolbar_hidden() {
@@ -241,10 +263,10 @@ pub(crate) fn peek(
         .continuous_corners()
         .clip_rounded(radius)
         // Keep the page covered even when glass blur is enabled.
-        .fill(theme.window.alpha(1.0))
+        .fill(theme.window.alpha(peek_tint_alpha))
         .frosted(
             theme::glass(&state.settings),
-            theme.window.alpha(theme::SIDEBAR_PEEK_TINT_ALPHA),
+            theme.window.alpha(peek_tint_alpha),
             theme::SIDEBAR_PEEK_BLUR,
         )
         .shadow(
@@ -286,7 +308,13 @@ pub(crate) fn peek(
                 tx.wake_after(std::time::Duration::from_secs_f64(theme::SIDEBAR_PEEK_KEEP));
             }
         })
-        .child(panel.child(body(state, theme, overlays, reduced_motion)))
+        .child(panel.child(body(
+            state,
+            theme,
+            overlays,
+            reduced_motion,
+            native_address_glass,
+        )))
 }
 
 /// How far the native window controls move in to sit on the floating sidebar's header, which
@@ -379,7 +407,13 @@ fn page_side_padding(state: &AppState) -> f32 {
 }
 
 /// Everything below the header, inset from the sidebar's edges.
-fn body(state: &AppState, theme: &Theme, overlays: &mut Vec<El>, reduced_motion: bool) -> El {
+fn body(
+    state: &AppState,
+    theme: &Theme,
+    overlays: &mut Vec<El>,
+    reduced_motion: bool,
+    native_address_glass: bool,
+) -> El {
     let mut body = col()
         .key("sidebar-body")
         .w(state.sidebar.width)
@@ -391,7 +425,13 @@ fn body(state: &AppState, theme: &Theme, overlays: &mut Vec<El>, reduced_motion:
         .pb(theme::VIEWPORT_INSET)
         .gap(theme::SIDEBAR_GAP);
     if !state.toolbar_address_bar() {
-        body = body.child(search_launcher(state, theme, reduced_motion, overlays));
+        body = body.child(search_launcher(
+            state,
+            theme,
+            reduced_motion,
+            native_address_glass,
+            overlays,
+        ));
     }
     if let Some(status) = state.status() {
         body = body.child(
@@ -426,7 +466,13 @@ fn body(state: &AppState, theme: &Theme, overlays: &mut Vec<El>, reduced_motion:
         )
 }
 
-fn search_launcher(state: &AppState, theme: &Theme, reduced: bool, overlays: &mut Vec<El>) -> El {
+fn search_launcher(
+    state: &AppState,
+    theme: &Theme,
+    reduced: bool,
+    native_address_glass: bool,
+    overlays: &mut Vec<El>,
+) -> El {
     let star = super::bookmarks::star(state, theme, overlays);
     let mut marks = state
         .browser
@@ -435,13 +481,14 @@ fn search_launcher(state: &AppState, theme: &Theme, reduced: bool, overlays: &mu
         .unwrap_or_default();
     marks.extend(super::translate::button(state, theme, overlays));
     marks.extend(header::zoom_indicator(state, theme, overlays));
-    search_field(state, theme, reduced, marks, star)
+    search_field(state, theme, reduced, native_address_glass, marks, star)
 }
 
 fn search_field(
     state: &AppState,
     theme: &Theme,
     reduced: bool,
+    native_address_glass: bool,
     marks: Vec<El>,
     star: Option<El>,
 ) -> El {
@@ -476,24 +523,36 @@ fn search_field(
     .h(theme::FIELD_HEIGHT)
     .radius(theme::FIELD_RADIUS)
     .continuous_corners()
-    .fill(theme.address_field)
-    .hover(theme.hover)
-    .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)
-    .label("Search or type a URL")
-    .help(address.unwrap_or("Open search and address suggestions"))
-    .shortcut_hint("cmd+l")
-    .focusable(true)
-    .on_press_tx(app::open_from_launcher)
-    .children(marks)
-    .children(state.browser.active_tab().and_then(|tab| {
-        crate::ui::loading_bar::loading_bar(
-            "sidebar-address",
-            tab,
-            theme::FIELD_RADIUS,
-            theme,
-            reduced,
-        )
-    }));
+    .fill(theme.address_field);
+    #[cfg(elaris_ui = "macos")]
+    let launcher = if native_address_glass {
+        launcher.system_material(SystemMaterial::Glass)
+    } else {
+        launcher
+    };
+    #[cfg(not(elaris_ui = "macos"))]
+    let launcher = {
+        let _ = native_address_glass;
+        launcher
+    };
+    let launcher = launcher
+        .hover(theme.hover)
+        .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)
+        .label("Search or type a URL")
+        .help(address.unwrap_or("Open search and address suggestions"))
+        .shortcut_hint("cmd+l")
+        .focusable(true)
+        .on_press_tx(app::open_from_launcher)
+        .children(marks)
+        .children(state.browser.active_tab().and_then(|tab| {
+            crate::ui::loading_bar::loading_bar(
+                "sidebar-address",
+                tab,
+                theme::FIELD_RADIUS,
+                theme,
+                reduced,
+            )
+        }));
     // Keep the buttons while site controls or the bookmark editor are open, since their popovers
     // are anchored to them.
     let editing_bookmark = state
