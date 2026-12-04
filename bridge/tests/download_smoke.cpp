@@ -401,9 +401,9 @@ static bool test_private_session(ElarisLadybird* bridge, HttpFixture const& fixt
         !load(normal, 201, "/privacy/read", "normal:normal:normal"))
         return false;
     auto const site = fixture.url("/");
-    auto permission = [&](View const& view, int32_t choice, int32_t expected) {
+    auto permission = [&](View const& view, char const* key, int32_t choice, int32_t expected) {
         int32_t result = -1;
-        if (!check(elaris_ladybird_private_site_permission(view.get(), site.c_str(), "microphone", choice, &result),
+        if (!check(elaris_ladybird_private_site_permission(view.get(), site.c_str(), key, choice, &result),
                    "private site permission"))
             return false;
         if (result == expected)
@@ -411,9 +411,12 @@ static bool test_private_session(ElarisLadybird* bridge, HttpFixture const& fixt
         std::cerr << "Private microphone permission: expected " << expected << ", observed " << result << '\n';
         return false;
     };
-    if (!permission(first, -1, 0) || !permission(first, 1, 1) || !permission(second, -1, 1) ||
-        !permission(second, 2, 2) || !permission(first, -1, 2) || !permission(first, 0, 0) ||
-        !permission(second, -1, 0)) {
+    if (!permission(first, "microphone", -1, 0) || !permission(first, "microphone", 1, 1) ||
+        !permission(second, "microphone", -1, 1) || !permission(second, "microphone", 2, 2) ||
+        !permission(first, "microphone", -1, 2) || !permission(first, "microphone", 0, 0) ||
+        !permission(second, "microphone", -1, 0) || !permission(first, "camera", -1, 0) ||
+        !permission(first, "camera", 1, 1) || !permission(second, "camera", -1, 1) ||
+        !permission(second, "camera", 0, 0) || !permission(first, "camera", -1, 0)) {
         std::cerr << "Private site permissions did not follow the shared session's settings\n";
         return false;
     }
@@ -421,11 +424,11 @@ static bool test_private_session(ElarisLadybird* bridge, HttpFixture const& fixt
         return check(elaris_ladybird_set_permission(bridge, site.c_str(), "microphone", choice),
                      "ordinary site permission");
     };
-    if (!ordinary_permission(2) || !permission(first, 1, 2) || !ordinary_permission(0)) {
+    if (!ordinary_permission(2) || !permission(first, "microphone", 1, 2) || !ordinary_permission(0)) {
         std::cerr << "Private site permission did not respect the ordinary block\n";
         return false;
     }
-    if (!permission(second, -1, 0) || !permission(first, 1, 1)) {
+    if (!permission(second, "microphone", -1, 0) || !permission(first, "microphone", 1, 1)) {
         std::cerr << "Private site permission stored a grant while the ordinary block was active\n";
         return false;
     }
@@ -479,7 +482,8 @@ static bool test_private_session(ElarisLadybird* bridge, HttpFixture const& fixt
     }
     for (uint64_t id = 204; id < 207; ++id) {
         auto fresh = create(id, true);
-        if (!load(fresh, id, "/privacy/read", "empty:empty:empty") || !permission(fresh, -1, 0))
+        if (!load(fresh, id, "/privacy/read", "empty:empty:empty") || !permission(fresh, "microphone", -1, 0) ||
+            !permission(fresh, "camera", -1, 0))
             return false;
         if (!load(fresh, id, "/privacy/private", "empty:private:private"))
             return false;

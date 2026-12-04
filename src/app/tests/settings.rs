@@ -340,6 +340,11 @@ fn private_site_controls_use_the_view_without_changing_saved_site_settings() {
                 origin.into(),
                 PrivatePermissionChange::Set(kind, PermissionState::Allow),
             ),
+            Command::PrivateSitePermissions(
+                tab,
+                origin.into(),
+                PrivatePermissionChange::Set(PermissionKind::Camera, PermissionState::Allow),
+            ),
             Command::PrivateSitePermissions(tab, origin.into(), PrivatePermissionChange::Reset),
         ]
     );
