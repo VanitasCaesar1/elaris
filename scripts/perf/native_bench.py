@@ -9,7 +9,6 @@ import statistics
 import subprocess
 import sys
 import tempfile
-import math
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -22,14 +21,14 @@ def parse_args(argv=None):
     p.add_argument("workloads", nargs="*")
     p.add_argument("--count", type=int, default=10)
     p.add_argument("--runs", type=int, default=3)
-    p.add_argument("--idle-seconds", type=float, default=60)
+    p.add_argument("--idle-seconds", type=int, default=60, help="idle duration in whole seconds (default: 60)")
     p.add_argument("--output", type=Path, default=ROOT / "target/native-bench")
     p.add_argument("--refresh-hz", type=float)
     args = p.parse_args(argv)
     if any(w not in WORKLOADS for w in args.workloads):
         p.error(f"workloads must be selected from: {', '.join(WORKLOADS)}")
-    if args.count not in (1, 5, 10, 25, 50, 100) or args.runs < 1 or not math.isfinite(args.idle_seconds) or args.idle_seconds <= 0:
-        p.error("count must be supported; runs and idle seconds must be positive")
+    if args.count not in (1, 5, 10, 25, 50, 100) or args.runs < 1 or args.idle_seconds <= 0:
+        p.error("count must be supported; runs and whole idle seconds must be positive")
     if sys.platform != "darwin" and any(w != "ordinary" for w in args.workloads or WORKLOADS):
         p.error("native controls and glass workloads require the macOS AppKit backend")
     return args
@@ -129,14 +128,13 @@ def main(argv=None):
             if returncode or not captured or elapsed_seconds < expected_seconds - 2:
                 failures.append(f"{stem}: process exit {returncode}; capture {'present' if captured else 'missing'}; runtime {elapsed_seconds:.1f}s (expected about {expected_seconds:.1f}s)")
                 continue
-            sample_path = process_path
             for sample in samples:
                 sample["phase"] = phase_at(sample["monotonic_ns"], boundaries)
             idle_samples = [s for s in samples if s["phase"] == "idle"]
-            sample_path.write_text(json.dumps({"samples": samples,
+            process = {"samples": samples,
                 "idle_cpu_percent_mean": statistics.mean(s["cpu_percent"] for s in idle_samples) if idle_samples else None,
-                "idle_rss_kib_p95": percentile([s["rss_kib"] for s in idle_samples], .95)}, indent=2)+"\n")
-            process_samples[workload] = json.loads(sample_path.read_text(encoding="utf-8"))
+                "idle_rss_kib_p95": percentile([s["rss_kib"] for s in idle_samples], .95)}
+            process_path.write_text(json.dumps(process, indent=2) + "\n", encoding="utf-8")
             cmd = [sys.executable, str(ROOT / "tools/perf/frame_capture.py"), str(raw), str(normalized), "--scenario", SCENARIOS[workload], "--build-configuration", "release", "--backend", "Metal" if sys.platform == "darwin" else "wgpu"]
             if args.refresh_hz: cmd += ["--display-refresh-hz", str(args.refresh_hz)]
             try:
@@ -170,6 +168,7 @@ def main(argv=None):
                 validate_capture(converted, workload, args.count)
                 normalized.write_text(json.dumps(converted, indent=2) + "\n", encoding="utf-8")
                 captures[stem] = converted
+                process_samples[stem] = process
             except (subprocess.CalledProcessError, json.JSONDecodeError, OSError, ValueError) as exc:
                 normalized.unlink(missing_ok=True)
                 failures.append(f"{stem}: normalization failed: {exc}")
@@ -181,7 +180,7 @@ def main(argv=None):
             continue
         idle, active = result["phases"]["idle"], result["phases"]["active"]
         workload = captures[name]["metadata"]["benchmark"]["workload"]
-        process = report["process_samples"].get(workload, {})
+        process = report["process_samples"][name]
         run_stats = report["results"].get("_run_to_run", {}).get(workload, {})
         lines += [f"## {name}", "", f"Configuration: {args.count} controls; revision `{revision()}`.", f"Idle: process CPU {process.get('idle_cpu_percent_mean', 'unavailable')}%; RSS p95 {process.get('idle_rss_kib_p95', 'unavailable')} KiB; rendered frames {idle['frame_count']}; invalidations {idle['invalidation_requests']}.", f"Active Elaris renderer: CPU p50 {active['cpu_frame_ms_p50']} ms, p95 {active['cpu_frame_ms_p95']} ms, p99 {active['cpu_frame_ms_p99']} ms; GPU render pass p50 {active['gpu_render_pass_ms_p50']} ms; presentation interval p50 {active['presentation_interval_ms_p50']} ms.", f"Run variability: active p50 mean {run_stats.get('active_p50_mean_ms', 'unavailable')} ms, standard deviation {run_stats.get('active_p50_stdev_ms', 'unavailable')} ms.", ""]
     if failures: lines += ["Failures:"] + [f"- {failure}" for failure in failures]
