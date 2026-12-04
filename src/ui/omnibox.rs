@@ -372,7 +372,7 @@ fn results(state: &AppState, suggestions: &[Suggestion], theme: &Theme, results_
 
 pub(in crate::ui) fn address_bar(
     state: &AppState,
-    cx: &Cx<AppState>,
+    cx: &mut Cx<AppState>,
     theme: &Theme,
     reduced: bool,
     overlays: &mut Vec<El>,

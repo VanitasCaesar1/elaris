@@ -211,12 +211,13 @@ pub(crate) fn peek(
     reduced_motion: bool,
 ) -> El {
     let closing = state.sidebar.peek_closing && !state.sidebar.peeking;
-    let native_address_glass = (state.sidebar.peeking || closing)
+    let native_peek_glass = (state.sidebar.peeking || closing)
+        && !state.toolbar_address_bar()
         && cfg!(elaris_ui = "macos")
         && theme::glass(&state.settings)
         && !cx.system_reduced_transparency();
     // The peek panel is in front of its native material views, so let its backdrop show through.
-    let peek_tint_alpha = if native_address_glass {
+    let peek_tint_alpha = if native_peek_glass {
         theme::SIDEBAR_PEEK_TINT_ALPHA
     } else {
         1.0
@@ -281,6 +282,11 @@ pub(crate) fn peek(
             theme.window.alpha(peek_tint_alpha),
             theme::SIDEBAR_PEEK_BLUR,
         )
+        .liquid_glass(
+            native_peek_glass,
+            theme.overlay_glass,
+            theme::SIDEBAR_PEEK_BLUR,
+        )
         .shadow(
             theme::SIDEBAR_PEEK_SHADOW_Y,
             theme::SIDEBAR_PEEK_SHADOW_BLUR,
@@ -293,6 +299,13 @@ pub(crate) fn peek(
         // The native controls move in with the panel, so their placeholders start at its edge.
         let controls = (titlebar_inset - peek_controls_inset(state)).max(0.0);
         panel = panel.child(header::peek_row(state, theme, controls));
+    }
+    if native_peek_glass {
+        panel = panel.backdrop_blur(theme::SIDEBAR_PEEK_BLUR);
+        #[cfg(target_os = "macos")]
+        {
+            panel = cx.native_glass("sidebar-peek", radius.round() as u32, panel);
+        }
     }
     // The padded area around the panel, from the window's edge, holds it while the pointer is on
     // any of it, so the gap that brought it in doesn't count as leaving.
@@ -345,7 +358,7 @@ pub(crate) fn peek(
         theme,
         overlays,
         reduced_motion,
-        native_address_glass,
+        false,
         Some(cx),
     )))
 }
