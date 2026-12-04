@@ -444,9 +444,7 @@ mod tests {
         let installed = installation(temp.path());
         let replacement = prepared(&installed, b"verified fixture");
         let final_path = installed.candidate.path.clone();
-        replace_after_shutdown(installed, replacement)
-            .ok()
-            .expect("atomic replacement");
+        replace_after_shutdown(installed, replacement).expect("atomic replacement");
         assert_eq!(std::fs::read(&final_path).unwrap(), b"verified fixture");
         assert_eq!(
             std::fs::metadata(&final_path).unwrap().mode() & 0o7777,
