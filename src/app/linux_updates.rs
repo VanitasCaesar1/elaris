@@ -17,6 +17,14 @@ enum Request {
     Download,
 }
 
+#[derive(Clone)]
+struct RefreshContext {
+    trust: Trust<'static>,
+    datastore: std::path::PathBuf,
+    installed: Version,
+    channel: Channel,
+}
+
 struct Shared {
     service: Service,
     send: mpsc::SyncSender<Request>,
@@ -26,6 +34,7 @@ struct Shared {
     approved: bool,
     last_check: Option<SystemTime>,
     prepared: Option<(Installation, PreparedUpdate)>,
+    refresh: RefreshContext,
 }
 
 static UPDATER: OnceLock<Mutex<Shared>> = OnceLock::new();
@@ -91,6 +100,12 @@ pub(crate) fn start(checks: bool, downloads: bool) {
                 approved: false,
                 last_check: None,
                 prepared: None,
+                refresh: RefreshContext {
+                    trust,
+                    datastore: directory.clone(),
+                    installed: version.clone(),
+                    channel,
+                },
             }));
             wake();
             run_worker(installation, trust, &directory, version, channel, receive);
@@ -100,7 +115,7 @@ pub(crate) fn start(checks: bool, downloads: bool) {
 
 fn run_worker(
     installation: Installation,
-    trust: Trust<'_>,
+    trust: Trust<'static>,
     directory: &Path,
     installed: Version,
     channel: Channel,
@@ -108,6 +123,7 @@ fn run_worker(
 ) {
     let mut interval = Duration::from_secs(10);
     let mut available: Option<AvailableUpdate> = None;
+    let mut installation = Some(installation);
     loop {
         match receive.recv_timeout(interval) {
             event @ (Ok(Request::Check) | Err(mpsc::RecvTimeoutError::Timeout)) => {
@@ -120,18 +136,13 @@ fn run_worker(
                 if let Some(op) = op {
                     drop(shared);
                     wake();
-                    let result = linux::check(
-                        Trust {
-                            root: trust.root,
-                            repository: trust.repository,
-                        },
-                        directory,
-                        &installed,
-                        channel,
-                    );
+                    let result = linux::check(trust, directory, &installed, channel);
                     let mut shared = lock().expect("running updater");
                     if result.is_ok() {
                         shared.last_check = Some(SystemTime::now());
+                    }
+                    if !result.as_ref().is_ok_and(Option::is_some) {
+                        shared.restart = false;
                     }
                     shared.service.checked(
                         op,
@@ -143,7 +154,7 @@ fn run_worker(
                             .map_err(|error| *error),
                     );
                     available = result.ok().flatten();
-                    if shared.downloads && available.is_some() {
+                    if (shared.downloads || shared.restart) && available.is_some() {
                         let _ = shared.send.try_send(Request::Download);
                     }
                 }
@@ -158,11 +169,25 @@ fn run_worker(
                 let Some(op) = shared.service.download(restart) else {
                     continue;
                 };
+                let installation_for_update = shared
+                    .prepared
+                    .take()
+                    .map(|(installation, _)| installation)
+                    .or_else(|| installation.take());
+                let Some(installation_for_update) = installation_for_update else {
+                    shared
+                        .service
+                        .download_failed(op, elaris_updater::Failure::Installation);
+                    shared.restart = false;
+                    drop(shared);
+                    wake();
+                    continue;
+                };
                 drop(shared);
                 wake();
                 let total = update.release().size;
                 let result = update.prepare(
-                    &installation,
+                    &installation_for_update,
                     &AtomicBool::new(false),
                     |bytes| {
                         if let Some(mut shared) = lock() {
@@ -184,12 +209,10 @@ fn run_worker(
                 match result {
                     Ok(prepared) => {
                         shared.service.prepared(op, Ok(()));
-                        shared.prepared = Some((installation, prepared));
-                        drop(shared);
-                        wake();
-                        return;
+                        shared.prepared = Some((installation_for_update, prepared));
                     }
                     Err(error) => {
+                        installation = Some(installation_for_update);
                         shared.restart = false;
                         match shared.service.state() {
                             State::Verifying(_) => shared.service.verified(op, Err(error)),
@@ -246,7 +269,11 @@ pub(crate) fn activate() {
         State::Ready(_) => {
             shared.restart = true;
         }
-        State::Idle | State::UpToDate | State::Failed(_) => {
+        State::Failed(_) => {
+            shared.restart = true;
+            let _ = shared.send.try_send(Request::Check);
+        }
+        State::Idle | State::UpToDate => {
             let _ = shared.send.try_send(Request::Check);
         }
         _ => return,
@@ -259,7 +286,62 @@ pub(crate) fn request_restart() -> bool {
     let Some(mut shared) = lock() else {
         return false;
     };
-    matches!(shared.service.state(), State::Ready(_)) && std::mem::take(&mut shared.restart)
+    if !shared.restart || !matches!(shared.service.state(), State::Ready(_)) {
+        return false;
+    }
+    let metadata_expired = shared
+        .prepared
+        .as_ref()
+        .is_none_or(|(_, prepared)| prepared.metadata_expired());
+    if !metadata_expired {
+        return std::mem::take(&mut shared.restart);
+    }
+    let Some(operation) = shared.service.refresh_prepared() else {
+        return false;
+    };
+    let refresh = shared.refresh.clone();
+    drop(shared);
+
+    let thread = std::thread::Builder::new()
+        .name("elaris-update-revalidate".to_owned())
+        .spawn(move || refresh_staged_update(operation, refresh));
+    if thread.is_err() {
+        complete_prepared_refresh(operation, Err(elaris_updater::Failure::Check));
+    }
+    wake();
+    false
+}
+
+fn refresh_staged_update(operation: elaris_updater::Operation, refresh: RefreshContext) {
+    let result = linux::check(
+        refresh.trust,
+        &refresh.datastore,
+        &refresh.installed,
+        refresh.channel,
+    )
+    .and_then(|update| update.ok_or(elaris_updater::Failure::Verification));
+    let result = result.and_then(|update| {
+        let mut shared = lock().ok_or(elaris_updater::Failure::Installation)?;
+        shared
+            .prepared
+            .as_mut()
+            .map(|(_, prepared)| prepared.refresh_metadata(update))
+            .unwrap_or(Err(elaris_updater::Failure::Installation))
+    });
+    complete_prepared_refresh(operation, result);
+}
+
+fn complete_prepared_refresh(
+    operation: elaris_updater::Operation,
+    result: Result<(), elaris_updater::Failure>,
+) {
+    if let Some(mut shared) = lock() {
+        if result.is_err() {
+            shared.restart = false;
+        }
+        shared.service.prepared(operation, result);
+    }
+    wake();
 }
 
 pub(crate) fn approve_restart() -> bool {
@@ -281,16 +363,38 @@ pub(crate) fn cancel_install() {
 
 pub(crate) fn finish() {
     let prepared = lock().and_then(|mut shared| {
-        let staged = shared.prepared.take();
-        if shared.approved { staged } else { None }
+        if !shared.approved {
+            return None;
+        }
+        shared
+            .prepared
+            .take()
+            .map(|staged| (staged, shared.refresh.clone()))
     });
-    if let Some((installation, prepared)) = prepared {
-        match linux::replace_after_shutdown(installation, prepared) {
+    if let Some(((installation, mut prepared), refresh)) = prepared {
+        let current = linux::check(
+            refresh.trust,
+            &refresh.datastore,
+            &refresh.installed,
+            refresh.channel,
+        )
+        .and_then(|update| update.ok_or(elaris_updater::Failure::Verification))
+        .and_then(|update| prepared.refresh_metadata(update));
+        if let Err(error) = current {
+            eprintln!("Elaris update metadata could not be revalidated: {error:?}");
+            eprintln!("Elaris update was not installed; relaunching the current application.");
+            eprintln!("Relaunch failed: {}", installation.relaunch());
+            return;
+        }
+        match linux::replace_after_shutdown(&installation, prepared) {
             Ok(installed) => eprintln!(
                 "Elaris update installed. Relaunch failed: {}",
                 installed.relaunch()
             ),
-            Err(error) => eprintln!("Elaris update could not be installed: {error:?}"),
+            Err(error) => {
+                eprintln!("Elaris update could not be installed: {error:?}");
+                eprintln!("Relaunch failed: {}", installation.relaunch());
+            }
         }
     }
 }

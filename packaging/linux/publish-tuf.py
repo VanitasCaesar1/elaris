@@ -12,6 +12,8 @@ import tempfile
 
 from tuf.api.metadata import Metadata
 
+from tuf_generation import MAX_GENERATION, validate_generation
+
 MAX_METADATA = 1024 * 1024
 TARGET = re.compile(
     r"Elaris-(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
@@ -45,6 +47,7 @@ def read_role(path, root, role, *, require_fresh):
         raise ValueError(f"Oversized {role}")
     metadata = Metadata.from_file(str(path))
     root.verify_delegate(role, metadata)
+    validate_generation(metadata.signed.version, f"{role} version")
     if require_fresh and metadata.signed.is_expired(datetime.now(timezone.utc)):
         raise ValueError(f"Expired {role}")
     return metadata.signed
@@ -55,13 +58,16 @@ def latest_root(metadata):
     for path in metadata.glob("*.root.json"):
         match = ROOT_NAME.fullmatch(path.name)
         if match:
-            versions.append((int(match.group(1)), path))
+            version = int(match.group(1))
+            validate_generation(version, "root version")
+            versions.append((version, path))
     return max(versions, default=(0, None), key=lambda item: item[0])
 
 
 def verify_root_chain(metadata_dir, configured_root):
     current = Metadata.from_file(str(configured_root))
     current.verify_delegate("root", current)
+    validate_generation(current.signed.version, "configured root version")
     if current.signed.is_expired(datetime.now(timezone.utc)):
         raise ValueError("Configured TUF root has expired")
     versions = []

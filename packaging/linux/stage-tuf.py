@@ -14,6 +14,8 @@ import tempfile
 from securesystemslib.signer import CryptoSigner
 from tuf.api.metadata import MetaFile, Metadata, Snapshot, TargetFile, Targets, Timestamp
 
+from tuf_generation import MAX_GENERATION, validate_generation
+
 ROLES = ("targets", "snapshot", "timestamp")
 NAME = re.compile(r"Elaris-(\d+\.\d+\.\d+(?:-(?:alpha|beta)\.[1-9]\d*)?)-linux-(x86_64|aarch64)\.AppImage")
 
@@ -44,10 +46,12 @@ def workspace_lock(previous, destination):
 
 
 def stage(args):
+    validate_generation(args.minimum_generation, "minimum generation")
     if args.destination.exists():
         raise ValueError("The staging destination must be new")
     root = Metadata.from_file(str(args.root))
     root.verify_delegate("root", root)
+    validate_generation(root.signed.version, "trusted root version")
     now = datetime.now(timezone.utc)
     if root.signed.is_expired(now):
         raise ValueError("Trusted root has expired")
@@ -109,6 +113,7 @@ def stage(args):
                 previous_root.verify_delegate(role, prior)
                 if reference and reference.version != prior.signed.version:
                     raise ValueError(f"Previous {role} version does not match its signed reference")
+                validate_generation(prior.signed.version, f"previous {role} version")
                 prior_roles[role] = prior.signed
                 versions[role] = prior.signed.version
                 if role == "timestamp":
@@ -151,6 +156,7 @@ def stage(args):
             raise ValueError("A previous repository must have a versioned targets role")
 
         generation = max(max(versions.values()) + 1, args.minimum_generation)
+        validate_generation(generation)
         with tempfile.TemporaryDirectory(dir=args.destination.parent) as directory:
             output = Path(directory) / "repository"
             metadata = output / "metadata"

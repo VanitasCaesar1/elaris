@@ -27,7 +27,14 @@ pub fn discover() -> io::Result<Candidate> {
     if !mount.is_absolute()
         || !executable.starts_with(&mount)
         || executable.strip_prefix(&mount).ok() != Some(Path::new("usr/bin/elaris"))
-        || !is_runtime_mount(&mount, &fs::read("/proc/self/mountinfo")?)
+        || !is_runtime_mount(
+            &mount,
+            image
+                .file_name()
+                .ok_or_else(unsupported)?
+                .as_encoded_bytes(),
+            &fs::read("/proc/self/mountinfo")?,
+        )
     {
         return Err(unsupported());
     }
@@ -107,7 +114,7 @@ pub(crate) fn type_two_for_host(header: &[u8; 20]) -> bool {
     header.starts_with(b"\x7fELF\x02\x01\x01") && &header[8..11] == b"AI\x02" && machine == host
 }
 
-fn is_runtime_mount(path: &Path, mountinfo: &[u8]) -> bool {
+fn is_runtime_mount(path: &Path, image_name: &[u8], mountinfo: &[u8]) -> bool {
     mountinfo.split(|byte| *byte == b'\n').any(|line| {
         let mut fields = line.split(|byte| *byte == b' ');
         let Some(mount) = fields.nth(4) else {
@@ -117,12 +124,19 @@ fn is_runtime_mount(path: &Path, mountinfo: &[u8]) -> bool {
         let kind = fields
             .find(|field| *field == b"-")
             .and_then(|_| fields.next());
-        matches!(kind, Some(b"fuse" | b"fuse.AppImage" | b"fuse.squashfuse"))
+        kind.is_some_and(|kind| is_appimage_fuse_subtype(kind, image_name))
             && options
                 .split(|byte| *byte == b',')
                 .any(|option| option == b"ro")
             && escaped_path_matches(mount, path.as_os_str().as_encoded_bytes())
     })
+}
+
+fn is_appimage_fuse_subtype(kind: &[u8], image_name: &[u8]) -> bool {
+    matches!(kind, b"fuse" | b"fuse.AppImage" | b"fuse.squashfuse")
+        || kind
+            .strip_prefix(b"fuse.")
+            .is_some_and(|subtype| !subtype.is_empty() && subtype == image_name)
 }
 
 fn escaped_path_matches(field: &[u8], path: &[u8]) -> bool {
@@ -165,11 +179,49 @@ mod tests {
 
     #[test]
     fn accepts_only_exact_read_only_appimage_mounts() {
-        let mountinfo = b"1 0 0:1 / /tmp/elaris\\040app ro,nosuid - fuse.AppImage Elaris ro\n";
-        assert!(is_runtime_mount(Path::new("/tmp/elaris app"), mountinfo));
-        assert!(!is_runtime_mount(Path::new("/tmp/elaris"), mountinfo));
-        let writable = b"1 0 0:1 / /tmp/elaris\\040app rw - fuse.AppImage Elaris rw\n";
-        assert!(!is_runtime_mount(Path::new("/tmp/elaris app"), writable));
+        let name = b"Elaris-0.1.0-beta.4-linux-x86_64.AppImage";
+        let subtype = [b"fuse.".as_slice(), name].concat();
+        let mountinfo = [
+            b"1 0 0:1 / /tmp/elaris\\040app ro,nosuid - ".as_slice(),
+            &subtype,
+            b" Elaris ro\n",
+        ]
+        .concat();
+        assert!(is_runtime_mount(
+            Path::new("/tmp/elaris app"),
+            name,
+            &mountinfo
+        ));
+        assert!(!is_runtime_mount(
+            Path::new("/tmp/elaris"),
+            name,
+            &mountinfo
+        ));
+
+        let other_image =
+            b"1 0 0:1 / /tmp/elaris\\040app ro,nosuid - fuse.Other.AppImage Elaris ro\n";
+        assert!(!is_runtime_mount(
+            Path::new("/tmp/elaris app"),
+            name,
+            other_image
+        ));
+        let writable = [
+            b"1 0 0:1 / /tmp/elaris\\040app rw - ".as_slice(),
+            &subtype,
+            b" Elaris rw\n",
+        ]
+        .concat();
+        assert!(!is_runtime_mount(
+            Path::new("/tmp/elaris app"),
+            name,
+            &writable
+        ));
+        let generic = b"1 0 0:1 / /tmp/elaris\\040app ro - fuse.AppImage Elaris ro\n";
+        assert!(is_runtime_mount(
+            Path::new("/tmp/elaris app"),
+            name,
+            generic
+        ));
     }
 
     #[test]
