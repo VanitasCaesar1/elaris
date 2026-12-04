@@ -200,6 +200,12 @@ isolated Sparkle install/relaunch using a disposable profile. A passing compile 
 ZIP fixture does not validate a DMG enclosure. Keep production feeds disabled until this
 exact-artifact check and genuine Linux FUSE replacement/relaunch checks have passed.
 
+Artifact check on 2026-12-04: the available draft `v0.1.0-alpha.4` Apple Silicon DMG passed
+`xcrun stapler validate`, Gatekeeper assessment, and `codesign --verify --deep --strict`.
+Its mounted `Elaris.app/Contents/Info.plist` reports version/build `0.1.0`, but has neither
+`SUFeedURL` nor `SUPublicEDKey`. It is therefore not a Sparkle update enclosure; validate a
+new Sparkle-configured, signed and notarized release DMG before enabling the appcast.
+
 ## Publish and refresh
 
 After an immutable GitHub Release is published, use the successful signed release run's
