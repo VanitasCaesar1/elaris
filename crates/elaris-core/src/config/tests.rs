@@ -973,3 +973,12 @@ fn quit_cleanup_is_opt_in_and_categories_round_trip() {
     assert_eq!(invalid.issues.len(), 1);
     fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn update_preferences_have_independent_defaults() {
+    let settings = super::parse("[updates]\nautomatic_checks = false\n")
+        .unwrap()
+        .settings;
+    assert!(!settings.automatic_update_checks);
+    assert!(settings.automatic_update_downloads);
+}

@@ -26,6 +26,19 @@ impl super::AppState {
         }
     }
 
+    #[cfg(any(
+        all(target_os = "linux", feature = "linux-updates"),
+        all(target_os = "macos", feature = "sparkle")
+    ))]
+    pub(crate) fn save_automatic_update(&mut self, checks: bool, enabled: bool) {
+        if checks {
+            self.settings.automatic_update_checks = enabled;
+        } else {
+            self.settings.automatic_update_downloads = enabled;
+        }
+        self.save_setting(SettingsChange::AutomaticUpdate { checks, enabled });
+    }
+
     pub(crate) fn horizontal_tabs(&self) -> bool {
         self.settings.tab_layout == TabLayout::Horizontal
     }

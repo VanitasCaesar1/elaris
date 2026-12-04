@@ -173,7 +173,11 @@ fn start_window_workers(handle: elaris_ui::AppHandle<app::AppState>) {
     let waker: elaris_ui::Waker = Arc::new(move || wake_handle.wake());
     #[cfg(target_os = "macos")]
     let menu_handle = handle.clone();
+    #[cfg(all(target_os = "linux", feature = "linux-updates"))]
+    let update_handle = handle.clone();
     handle.update(move |state, _| {
+        #[cfg(all(target_os = "linux", feature = "linux-updates"))]
+        app::linux_updates::register_window(state.window_id, update_handle);
         app::register_performance_handle(state.window_id, performance_handle);
         app::start_workers(state, waker);
         let restored = state.take_restored_windows();

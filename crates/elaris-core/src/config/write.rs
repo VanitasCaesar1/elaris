@@ -155,6 +155,14 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
     if let SettingsChange::KeyBindings(bindings) = change {
         return write_keybindings(path, document, bindings);
     }
+    if let SettingsChange::AutomaticUpdate { checks, enabled } = change {
+        let key = if *checks {
+            "automatic_checks"
+        } else {
+            "automatic_downloads"
+        };
+        return put(path, document, "updates", key, Value::from(*enabled));
+    }
     if let SettingsChange::ConfirmQuit(enabled) = change {
         return put(
             path,
@@ -185,7 +193,8 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
         );
     }
     let (section, key, value) = match change {
-        SettingsChange::ConfirmQuit(_)
+        SettingsChange::AutomaticUpdate { .. }
+        | SettingsChange::ConfirmQuit(_)
         | SettingsChange::ClearOnQuit(_)
         | SettingsChange::KeepAwakeSites(_)
         | SettingsChange::SearchEngines(_)

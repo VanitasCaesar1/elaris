@@ -227,14 +227,6 @@ impl super::AppState {
 
     #[cfg(all(target_os = "linux", feature = "linux-updates"))]
     pub(crate) fn update_can_restart(&mut self, tx: &mut Tx) -> bool {
-        let windows = super::WINDOW_REGISTRY.get().map_or(0, |registry| {
-            registry.lock().expect("window registry").len()
-        });
-        if windows != 1 {
-            self.toasts
-                .show(tx, "Close other Elaris windows before restarting to update");
-            return false;
-        }
         if self
             .browser
             .all_downloads()
@@ -273,8 +265,10 @@ impl super::AppState {
     fn close_window_approved(&mut self, quit: bool, tx: &mut Tx) {
         #[cfg(all(target_os = "linux", feature = "linux-updates"))]
         if quit {
-            if self.update_can_restart(tx) && super::linux_updates::approve_restart() {
-                tx.quit();
+            if self.update_can_restart(tx) {
+                super::linux_updates::window_approved(self.window_id, tx);
+            } else {
+                super::linux_updates::cancel_preflight();
             }
             return;
         }
@@ -288,6 +282,10 @@ impl super::AppState {
 
     #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
     fn close_window_cancelled(&self, quit: bool) {
+        #[cfg(all(target_os = "linux", feature = "linux-updates"))]
+        if quit {
+            super::linux_updates::cancel_preflight();
+        }
         #[cfg(target_os = "macos")]
         if quit {
             crate::platform::macos::menu::quit_cancelled();

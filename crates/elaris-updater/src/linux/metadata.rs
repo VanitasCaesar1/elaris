@@ -334,10 +334,16 @@ mod tests {
             let older = "0.1.0-alpha.5".parse().unwrap();
             let latest = "0.1.0-alpha.6".parse().unwrap();
             let verified = load(&root).await.unwrap();
-            assert!(select(&verified, &older, Channel::Beta, "x86_64").is_none());
-            assert!(select(&verified, &older, Channel::Alpha, "aarch64").is_none());
-            assert!(select(&verified, &latest, Channel::Alpha, "x86_64").is_none());
-            let (name, release) = select(&verified, &older, Channel::Alpha, "x86_64").unwrap();
+            let arch = std::env::consts::ARCH;
+            let other = if arch == "x86_64" {
+                "aarch64"
+            } else {
+                "x86_64"
+            };
+            assert!(select(&verified, &older, Channel::Beta, arch).is_none());
+            assert!(select(&verified, &older, Channel::Alpha, other).is_none());
+            assert!(select(&verified, &latest, Channel::Alpha, arch).is_none());
+            let (name, release) = select(&verified, &older, Channel::Alpha, arch).unwrap();
             let target_path = targets.join(name.resolved());
             let original = fs::read(&target_path).unwrap();
             let update = Update {
