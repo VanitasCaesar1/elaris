@@ -23,6 +23,7 @@ const BUILD_BADGE_BOTTOM_OVERHANG: f32 = 8.0;
 pub(super) fn sections(cx: &mut PageContext) -> Vec<El> {
     vec![
         identity(cx.theme),
+        crate::ui::updates::section(cx),
         crate::ui::passport::section(cx),
         acknowledgements(cx.theme),
     ]

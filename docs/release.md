@@ -125,3 +125,32 @@ commit, and the toolchain used. Elaris UI is built from the Elaris commit itself
   Wayland and X11 desktop verification is still needed.
 - Linux support targets both Wayland and X11 sessions. Neither has been tested on a real desktop yet.
 - The pinned Ladybird revision is recorded in `BUILD-INFO.txt`. It must be pinned before tagging.
+
+## Automatic update development
+
+[#331](https://github.com/elarisbrowser/elaris/issues/331) / ELARIS-296 tracks automatic updates.
+The `elaris-updater` crate provides the platform-independent state model and semantic-version
+policy. The browser's native About page and sidebar display a shared snapshot. Distribution
+builds currently report automatic updates as unavailable. The manual release procedure above
+still applies.
+
+To preview a snapshot, run a debug build and open **Settings → About**. The sidebar button
+also opens About when a snapshot needs attention.
+
+```sh
+ELARIS_UPDATE_PREVIEW=available cargo run --locked --features update-preview
+```
+
+Use `available`, `downloading`, `verifying`, `ready`, `failed`, `read-only`, or
+`up-to-date`. The debug snapshots do not contact servers or write installation files.
+
+```sh
+cargo test --locked -p elaris-updater
+cargo check --locked --features update-preview
+```
+
+Production validation remains open. On macOS, this requires Sparkle's custom user driver,
+approved signing material, and isolated Developer ID-signed and notarized bundles. On Linux,
+it requires authenticated TUF metadata, safe AppImage replacement, and isolated writable
+and read-only AppImage installs. Validate native install and relaunch on each supported
+architecture before enabling publication.

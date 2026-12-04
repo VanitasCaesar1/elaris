@@ -1,0 +1,11 @@
+[package]
+name = "elaris-updater"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+semver = "1"
+
+[lints]
+workspace = true

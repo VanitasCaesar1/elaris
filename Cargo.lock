@@ -990,6 +990,7 @@ dependencies = [
  "elaris-memory-saver",
  "elaris-ui",
  "elaris-ui-kit",
+ "elaris-updater",
  "fontique",
  "libc",
  "objc2 0.5.3",
@@ -1336,6 +1337,13 @@ dependencies = [
  "elaris-ui",
  "elaris-ui-kit",
  "serde_json",
+]
+
+[[package]]
+name = "elaris-updater"
+version = "0.1.0-alpha.5"
+dependencies = [
+ "semver",
 ]
 
 [[package]]
