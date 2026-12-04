@@ -19,7 +19,9 @@ use crate::ui::components::controls::{icon_button, icon_button_style, row_button
 pub(crate) const SCROLL: &str = "horizontal-tabs-scroll";
 
 pub(crate) fn tab_bar_visible(state: &AppState) -> bool {
-    !state.browser.tabs().is_empty() || state.settings.open_tab_on_startup
+    !state.browser.tabs().is_empty()
+        || state.settings.open_tab_on_startup
+        || state.settings.show_tab_strip_when_empty
 }
 
 pub(crate) fn key(id: TabId) -> String {

@@ -97,6 +97,14 @@ pub fn parse(contents: &str) -> Result<ConfigLoad, String> {
     if let Some(value) = bool_value(
         &document,
         "appearance",
+        "show_tab_strip_when_empty",
+        &mut issues,
+    ) {
+        settings.show_tab_strip_when_empty = value;
+    }
+    if let Some(value) = bool_value(
+        &document,
+        "appearance",
         "horizontal_address_bar_full_width",
         &mut issues,
     ) {
