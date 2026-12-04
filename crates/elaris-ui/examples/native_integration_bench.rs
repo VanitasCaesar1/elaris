@@ -48,10 +48,10 @@ impl Workload {
     }
 }
 
-struct State { workload: Workload, count: usize, expanded: bool, activations: u64, started: Option<std::time::Instant>, phase: u8, idle_seconds: u64 }
+struct State { workload: Workload, count: usize, expanded: bool, activations: u64, started: Option<elaris_ui::time::Instant>, phase: u8, idle_seconds: u64 }
 
 fn poll(state: &mut State, _now: f64, tx: &mut Tx) -> bool {
-    let Some(started) = state.started else { state.started = Some(std::time::Instant::now()); tx.wake_after(Duration::from_millis(1500)); return false; };
+    let Some(started) = state.started else { state.started = Some(elaris_ui::time::now()); tx.wake_after(Duration::from_millis(1500)); return false; };
     let elapsed = started.elapsed().as_secs_f64();
     match state.phase {
         0 if elapsed >= 1.5 => { state.phase = 1; tx.wake_after(Duration::from_secs(state.idle_seconds)); false }
