@@ -430,9 +430,8 @@ mod tests {
 
     #[test]
     fn github_release_redirects_are_limited_to_the_release_asset_cdn() {
-        for accepted in ["https://release-assets.githubusercontent.com/asset?token=opaque"] {
-            assert!(Https::allowed_redirect(&Url::parse(accepted).unwrap()));
-        }
+        let accepted = "https://release-assets.githubusercontent.com/asset?token=opaque";
+        assert!(Https::allowed_redirect(&Url::parse(accepted).unwrap()));
         for rejected in [
             "http://release-assets.githubusercontent.com/asset",
             "https://github.com/elarisbrowser/elaris/asset",
