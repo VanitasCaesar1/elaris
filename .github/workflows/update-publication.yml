@@ -1,0 +1,166 @@
+name: Publish update feeds
+
+on:
+  schedule:
+    - cron: "17 1,9,17 * * *"
+  workflow_dispatch:
+    inputs:
+      platform:
+        type: choice
+        options: [linux-x86_64, linux-aarch64, macos-arm64]
+        required: true
+      tag:
+        description: Existing immutable alpha release tag. Leave empty for a Linux expiry refresh.
+        type: string
+      sparkle_run:
+        description: Trusted release workflow run containing the staged appcast for macOS.
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    if: >-
+      github.ref == 'refs/heads/main' && vars.ELARIS_ALLOW_FEED_PUBLICATION == 'approved' &&
+      (github.event_name == 'schedule' || inputs.platform == format('linux-{0}', matrix.arch))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    concurrency:
+      group: elaris-update-alpha-linux-${{ matrix.arch }}
+      cancel-in-progress: false
+    environment: update-publication-linux-${{ matrix.arch }}${{ github.event_name == 'schedule' && '-refresh' || '' }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a
+        if: github.event_name == 'schedule' || inputs.platform == format('linux-{0}', matrix.arch)
+        with:
+          role-to-assume: ${{ vars.ELARIS_UPDATE_AWS_ROLE }}
+          aws-region: ${{ vars.ELARIS_UPDATE_AWS_REGION }}
+      - name: Refresh or advance the signed alpha feed
+        if: github.event_name == 'schedule' || inputs.platform == format('linux-{0}', matrix.arch)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          ARCH: ${{ matrix.arch }}
+          BUCKET: ${{ vars.ELARIS_UPDATE_BUCKET }}
+          ROOT: ${{ vars.ELARIS_TUF_ROOT }}
+          ROOT_X86_64_BUILD: ${{ vars.ELARIS_TUF_X86_64_ALPHA_ROOT }}
+          ROOT_AARCH64_BUILD: ${{ vars.ELARIS_TUF_AARCH64_ALPHA_ROOT }}
+          TARGETS_KEY: ${{ secrets.ELARIS_TUF_TARGETS_PEM }}
+          SNAPSHOT_KEY: ${{ secrets.ELARIS_TUF_SNAPSHOT_PEM }}
+          TIMESTAMP_KEY: ${{ secrets.ELARIS_TUF_TIMESTAMP_PEM }}
+          ELARIS_ALLOW_FEED_PUBLICATION: ${{ vars.ELARIS_ALLOW_FEED_PUBLICATION }}
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          umask 077
+          test -n "$BUCKET" && test -n "$ROOT"
+          test -n "$TARGETS_KEY" && test -n "$SNAPSHOT_KEY" && test -n "$TIMESTAMP_KEY"
+          case "$ARCH" in
+            x86_64) BUILD_ROOT="$ROOT_X86_64_BUILD" ;;
+            aarch64) BUILD_ROOT="$ROOT_AARCH64_BUILD" ;;
+            *) exit 1 ;;
+          esac
+          test -n "$BUILD_ROOT"
+          printf '%s' "$ROOT" > "$work/root.json"
+          printf '%s' "$BUILD_ROOT" > "$work/build-root.json"
+          printf '%s' "$TARGETS_KEY" > "$work/targets.pem"
+          printf '%s' "$SNAPSHOT_KEY" > "$work/snapshot.pem"
+          printf '%s' "$TIMESTAMP_KEY" > "$work/timestamp.pem"
+          unset TARGETS_KEY SNAPSHOT_KEY TIMESTAMP_KEY
+          python3 - "$work/root.json" "$work/build-root.json" <<'PY_ROOT'
+          import json
+          from pathlib import Path
+          import sys
+          if json.loads(Path(sys.argv[1]).read_text()) != json.loads(Path(sys.argv[2]).read_text()):
+              raise SystemExit("Publication trust root differs from the root embedded in release builds")
+          PY_ROOT
+          python3 -m venv "$work/venv"
+          "$work/venv/bin/pip" install 'tuf==6.0.0' 'securesystemslib[crypto]==1.3.1' 'boto3==1.44.18'
+          prefix="s3://$BUCKET/updates/linux/alpha/$ARCH/"
+          aws s3 sync "$prefix" "$work/previous" --exclude 'targets/*' --only-show-errors
+          args=()
+          if [ -f "$work/previous/metadata/timestamp.json" ]; then
+            args+=(--previous "$work/previous")
+          elif [ -z "$TAG" ]; then
+            echo 'No published repository to refresh.'
+            exit 0
+          fi
+          if [ -n "$TAG" ]; then
+            [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-alpha\.[1-9][0-9]*$ ]]
+            asset="Elaris-${TAG#v}-linux-$ARCH.AppImage"
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$asset" --dir "$work"
+            args+=(--artifact "$work/$asset")
+          fi
+          "$work/venv/bin/python" packaging/linux/stage-tuf.py "$work/next" \
+            --minimum-generation "$(date +%s%N)" \
+            --arch "$ARCH" --channel alpha --root "$work/root.json" \
+            --targets "$work/targets.pem" --snapshot "$work/snapshot.pem" \
+            --timestamp "$work/timestamp.pem" "${args[@]}"
+          "$work/venv/bin/python" packaging/linux/publish-tuf.py "$work/next" \
+            --root "$work/root.json" --arch "$ARCH" --channel alpha --bucket "$BUCKET" --publish
+
+  sparkle:
+    if: >-
+      github.ref == 'refs/heads/main' && vars.ELARIS_ALLOW_FEED_PUBLICATION == 'approved' &&
+      github.event_name == 'workflow_dispatch' && inputs.platform == 'macos-arm64'
+    runs-on: macos-15
+    timeout-minutes: 15
+    concurrency:
+      group: elaris-update-alpha-macos-arm64
+      cancel-in-progress: false
+    environment: update-publication-macos-arm64
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a
+        with:
+          role-to-assume: ${{ vars.ELARIS_UPDATE_AWS_ROLE }}
+          aws-region: ${{ vars.ELARIS_UPDATE_AWS_REGION }}
+      - name: Verify the released DMG and publish the appcast
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          RUN: ${{ inputs.sparkle_run }}
+          BUCKET: ${{ vars.ELARIS_UPDATE_BUCKET }}
+          SPARKLE_KEY: ${{ secrets.SPARKLE_ED25519_PRIVATE_KEY }}
+          SPARKLE_PUBLIC_KEY: ${{ vars.ELARIS_SPARKLE_ARM64_ALPHA_PUBLIC_KEY }}
+          SPARKLE_FEED_URL: ${{ vars.ELARIS_SPARKLE_ARM64_ALPHA_URL }}
+          ELARIS_ALLOW_FEED_PUBLICATION: ${{ vars.ELARIS_ALLOW_FEED_PUBLICATION }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-alpha\.[1-9][0-9]*$ ]]
+          [[ "$RUN" =~ ^[0-9]+$ ]]
+          test -n "$SPARKLE_KEY" && test -n "$SPARKLE_PUBLIC_KEY" && test -n "$SPARKLE_FEED_URL" && test -n "$BUCKET"
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          umask 077
+          printf '%s' "$SPARKLE_KEY" > "$work/key"
+          unset SPARKLE_KEY
+          python3 -m venv "$work/venv"
+          "$work/venv/bin/pip" install 'tuf==6.0.0' 'boto3==1.44.18'
+          python3 packaging/macos/sparkle.py fetch "$work/sdk"
+          asset="Elaris-${TAG#v}-macos-arm64.dmg"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$asset" --dir "$work"
+          gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --name elaris-sparkle-arm64-alpha-staged --dir "$work"
+          "$work/venv/bin/python" packaging/macos/publish-sparkle.py \
+            --feed "$work/elaris-sparkle-arm64-alpha.xml" --dmg "$work/$asset" \
+            --sdk "$work/sdk" --key "$work/key" \
+            --public-key "$SPARKLE_PUBLIC_KEY" --feed-url "$SPARKLE_FEED_URL" \
+            --bucket "$BUCKET" --publish

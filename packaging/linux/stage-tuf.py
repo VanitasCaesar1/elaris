@@ -54,26 +54,32 @@ def stage(args):
         versions = dict.fromkeys(ROLES, 0)
         targets = {}
         if args.previous:
+            metadata = args.previous / "metadata"
             prior_roles = {}
-            for role in ROLES:
-                prior = Metadata.from_file(str(args.previous / "metadata" / f"{role}.json"))
+            reference = None
+            for role in reversed(ROLES):
+                if reference and root.signed.consistent_snapshot:
+                    path = metadata / f"{reference.version}.{role}.json"
+                else:
+                    path = metadata / f"{role}.json"
+                if reference:
+                    with path.open("rb") as stream:
+                        reference.verify_length_and_hashes(stream)
+                prior = Metadata.from_file(str(path))
                 root.verify_delegate(role, prior)
+                if reference and reference.version != prior.signed.version:
+                    raise ValueError(f"Previous {role} version does not match its signed reference")
                 prior_roles[role] = prior.signed
                 versions[role] = prior.signed.version
-                if role == "targets":
-                    targets = dict(prior.signed.targets)
-                    for name, item in targets.items():
-                        custom = item.unrecognized_fields.get("custom", {})
-                        if custom.get("architecture") != args.arch or custom.get("channel") != args.channel:
-                            raise ValueError(f"Previous repository has a foreign target: {name}")
-            for role, reference in (
-                ("snapshot", prior_roles["timestamp"].snapshot_meta),
-                ("targets", prior_roles["snapshot"].meta["targets.json"]),
-            ):
-                if reference.version != versions[role]:
-                    raise ValueError(f"Previous {role} version does not match its signed reference")
-                with (args.previous / "metadata" / f"{role}.json").open("rb") as stream:
-                    reference.verify_length_and_hashes(stream)
+                if role == "timestamp":
+                    reference = prior.signed.snapshot_meta
+                elif role == "snapshot":
+                    reference = prior.signed.meta["targets.json"]
+            targets = dict(prior_roles["targets"].targets)
+            for name, item in targets.items():
+                custom = item.unrecognized_fields.get("custom", {})
+                if custom.get("architecture") != args.arch or custom.get("channel") != args.channel:
+                    raise ValueError(f"Previous repository has a foreign target: {name}")
         artifact = args.artifact
         if artifact:
             match = NAME.fullmatch(artifact.name)
@@ -107,6 +113,7 @@ def stage(args):
         if versions["targets"] == 0 and args.previous:
             raise ValueError("A previous repository must have a versioned targets role")
 
+        generation = max(max(versions.values()) + 1, args.minimum_generation)
         with tempfile.TemporaryDirectory(dir=args.destination.parent) as directory:
             output = Path(directory) / "repository"
             metadata = output / "metadata"
@@ -114,9 +121,7 @@ def stage(args):
             if args.previous:
                 for item in (args.previous / "metadata").glob("*.json"):
                     shutil.copy2(item, metadata)
-                shutil.copytree(args.previous / "targets", output / "targets")
-            else:
-                (output / "targets").mkdir()
+            (output / "targets").mkdir()
             if artifact:
                 names = target.get_prefixed_paths() if root.signed.consistent_snapshot else [target.path]
                 for name in names:
@@ -128,24 +133,27 @@ def stage(args):
                 for name in names:
                     if Path(name).name != name:
                         raise ValueError("Expected a single-component AppImage name")
-                    with (output / "targets" / name).open("rb") as stream:
+                    path = output / "targets" / name
+                    if not path.is_file():
+                        continue
+                    with path.open("rb") as stream:
                         entry.verify_length_and_hashes(stream)
             shutil.copyfile(args.root, metadata / f"{root.signed.version}.root.json")
             target_role = signed("targets", Targets(
-                version=versions["targets"] + 1, expires=now + timedelta(days=30), targets=targets,
+                version=generation, expires=now + timedelta(days=30), targets=targets,
             ))
             snapshot = signed("snapshot", Snapshot(
-                version=versions["snapshot"] + 1, expires=now + timedelta(days=7),
-                meta={"targets.json": MetaFile.from_data(versions["targets"] + 1, target_role, ["sha256"])},
+                version=generation, expires=now + timedelta(days=7),
+                meta={"targets.json": MetaFile.from_data(generation, target_role, ["sha256"])},
             ))
             timestamp = signed("timestamp", Timestamp(
-                version=versions["timestamp"] + 1, expires=now + timedelta(days=1),
-                snapshot_meta=MetaFile.from_data(versions["snapshot"] + 1, snapshot, ["sha256"]),
+                version=generation, expires=now + timedelta(days=1),
+                snapshot_meta=MetaFile.from_data(generation, snapshot, ["sha256"]),
             ))
             for role, data in zip(ROLES, (target_role, snapshot, timestamp)):
                 (metadata / f"{role}.json").write_bytes(data)
                 if root.signed.consistent_snapshot and role != "timestamp":
-                    (metadata / f"{versions[role]+1}.{role}.json").write_bytes(data)
+                    (metadata / f"{generation}.{role}.json").write_bytes(data)
             output.rename(args.destination)
 
 
@@ -157,6 +165,7 @@ if __name__ == "__main__":
     parser.add_argument("--arch", required=True, choices=["x86_64", "aarch64"])
     parser.add_argument("--artifact", type=Path)
     parser.add_argument("--previous", type=Path)
+    parser.add_argument("--minimum-generation", type=int, default=1)
     for name in ROLES:
         parser.add_argument(f"--{name}", type=Path, required=True, help="private PEM file")
     stage(parser.parse_args())
