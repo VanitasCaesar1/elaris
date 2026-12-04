@@ -37,7 +37,7 @@ pub(crate) fn page_origin(state: &AppState) -> [f32; 2] {
         return [0.0, 0.0];
     }
     let inset = if state.horizontal_tabs() {
-        theme::HORIZONTAL_VIEWPORT_INSET
+        state.page_inset().min(theme::HORIZONTAL_VIEWPORT_INSET)
     } else {
         state.page_inset()
     };
