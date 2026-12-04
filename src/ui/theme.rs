@@ -801,7 +801,7 @@ pub(crate) const SIDEBAR_PEEK_SHADOW_Y: f32 = 0.0;
 pub(crate) const SIDEBAR_PEEK_SHADOW_BLUR: f32 = 18.0;
 /// How strongly the floating sidebar blurs the page behind it, and how opaque its tint is.
 pub(crate) const SIDEBAR_PEEK_BLUR: f32 = 30.0;
-pub(crate) const SIDEBAR_PEEK_TINT_ALPHA: f32 = 1.0;
+pub(crate) const SIDEBAR_PEEK_TINT_ALPHA: f32 = 0.84;
 /// How far a toast starts below its place and how much it shrinks, as it rises in and falls out.
 pub(crate) const TOAST_RISE: f32 = 12.0;
 pub(crate) const TOAST_SCALE: f32 = 0.97;

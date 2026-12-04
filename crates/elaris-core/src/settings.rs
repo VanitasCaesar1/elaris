@@ -58,6 +58,7 @@ pub struct LayoutPreset {
     pub address_bar: AddressBarPosition,
     pub compact_tabs: bool,
     pub horizontal_address_bar_full_width: bool,
+    pub show_tab_strip_when_empty: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,10 +75,11 @@ pub const LAYOUT_PRESETS: [LayoutPreset; 4] = [
     LayoutPreset {
         id: LayoutPresetId::Classic,
         label: "Classic",
-        tab_layout: TabLayout::Vertical,
-        address_bar: AddressBarPosition::Sidebar,
+        tab_layout: TabLayout::Horizontal,
+        address_bar: AddressBarPosition::Toolbar,
         compact_tabs: false,
         horizontal_address_bar_full_width: true,
+        show_tab_strip_when_empty: true,
     },
     LayoutPreset {
         id: LayoutPresetId::Dynamic,
@@ -86,6 +88,7 @@ pub const LAYOUT_PRESETS: [LayoutPreset; 4] = [
         address_bar: AddressBarPosition::Toolbar,
         compact_tabs: false,
         horizontal_address_bar_full_width: true,
+        show_tab_strip_when_empty: false,
     },
     LayoutPreset {
         id: LayoutPresetId::Compact,
@@ -94,14 +97,16 @@ pub const LAYOUT_PRESETS: [LayoutPreset; 4] = [
         address_bar: AddressBarPosition::Toolbar,
         compact_tabs: true,
         horizontal_address_bar_full_width: false,
+        show_tab_strip_when_empty: false,
     },
     LayoutPreset {
         id: LayoutPresetId::Vertical,
         label: "Vertical",
         tab_layout: TabLayout::Vertical,
-        address_bar: AddressBarPosition::Toolbar,
+        address_bar: AddressBarPosition::Sidebar,
         compact_tabs: false,
         horizontal_address_bar_full_width: true,
+        show_tab_strip_when_empty: false,
     },
 ];
 
@@ -418,6 +423,8 @@ pub struct Settings {
     pub collapsed_toolbar: bool,
     /// Opens a blank tab when a horizontal window starts without an explicit page.
     pub open_tab_on_startup: bool,
+    /// Keeps the horizontal tab row visible when no tabs are open.
+    pub show_tab_strip_when_empty: bool,
     /// Lets the horizontal layout's address field use the full width in an empty window.
     pub horizontal_address_bar_full_width: bool,
     pub sidebar_side: SidebarSide,
@@ -481,6 +488,7 @@ impl Default for Settings {
             font: DEFAULT_FONT.to_owned(),
             collapsed_toolbar: true,
             open_tab_on_startup: false,
+            show_tab_strip_when_empty: false,
             horizontal_address_bar_full_width: true,
             sidebar_side: SidebarSide::default(),
             new_tab_position: NewTabPosition::default(),
@@ -666,6 +674,7 @@ pub enum SettingsChange {
     Font(String),
     CollapsedToolbar(bool),
     OpenTabOnStartup(bool),
+    ShowTabStripWhenEmpty(bool),
     HorizontalAddressBarFullWidth(bool),
     SidebarSide(SidebarSide),
     NewTabPosition(NewTabPosition),
