@@ -365,7 +365,6 @@ pub(super) fn view(
     let chrome = col()
         .key("horizontal-chrome")
         .w_full()
-        .pb(if compact { 0.0 } else { theme::NAV_GAP })
         .transition(if reduced {
             Transition::none()
         } else {
