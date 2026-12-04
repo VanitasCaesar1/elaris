@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import shutil
 import tempfile
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -104,6 +105,20 @@ class PublicationTests(unittest.TestCase):
             )
         self.assertFalse(destination.exists())
 
+    def test_stage_rejects_previous_root_version_without_refresh_headroom(self):
+        previous = self.stage(
+            self.directory / "previous-generation", self.artifact("0.1.0-beta.1")
+        )
+        metadata = previous / "metadata"
+        shutil.copyfile(
+            self.root,
+            metadata / f"{stage_tuf.MAX_GENERATION + 1}.root.json",
+        )
+        destination = self.directory / "invalid-root-generation"
+        with self.assertRaisesRegex(ValueError, "previous root version.*refreshes"):
+            self.stage(destination, previous=previous, generation=2)
+        self.assertFalse(destination.exists())
+
     def test_publisher_rejects_tuf_role_version_outside_supported_generation_range(self):
         repository = self.stage(
             self.directory / "unsupported-live-version", self.artifact("0.1.0-beta.1")
@@ -121,6 +136,18 @@ class PublicationTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "timestamp version.*refreshes"):
             publish_tuf.verify_generation(repository, self.root, "x86_64", "beta")
+
+    def test_publisher_rejects_root_filename_outside_supported_generation_range(self):
+        repository = self.stage(
+            self.directory / "invalid-root-filename", self.artifact("0.1.0-beta.1")
+        )
+        metadata = repository / "metadata"
+        shutil.copyfile(
+            self.root,
+            metadata / f"{publish_tuf.MAX_GENERATION + 1}.root.json",
+        )
+        with self.assertRaisesRegex(ValueError, "root version.*refreshes"):
+            publish_tuf.verify_root_chain(metadata, self.root)
 
     def test_github_asset_verification_requires_an_immutable_published_release(self):
         release = {

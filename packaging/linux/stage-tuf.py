@@ -76,10 +76,12 @@ def stage(args):
         prior_root = None
         if args.previous:
             metadata = args.previous / "metadata"
-            root_files = sorted(
-                ((int(path.name.split(".", 1)[0]), path) for path in metadata.glob("*.root.json")),
-                key=lambda item: item[0],
-            )
+            root_files = []
+            for path in metadata.glob("*.root.json"):
+                version = int(path.name.split(".", 1)[0])
+                validate_generation(version, "previous root version")
+                root_files.append((version, path))
+            root_files.sort(key=lambda item: item[0])
             if not root_files:
                 raise ValueError("Previous repository is missing its trusted root")
             previous_root = Metadata.from_file(str(root_files[-1][1]))
