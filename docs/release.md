@@ -134,19 +134,26 @@ policy. The browser's native About page and sidebar display a shared snapshot. D
 builds currently report automatic updates as unavailable. The manual release procedure above
 still applies.
 
-To preview a snapshot, run a debug build and open **Settings → About**. The sidebar button
-also opens About when a snapshot needs attention.
+To preview the one-click flow, start a debug build and click **Update Elaris** above the sidebar
+footer. **Settings → About** shows release details, progress, and preview-only preferences.
 
 ```sh
 ELARIS_UPDATE_PREVIEW=available cargo run --locked --features update-preview
 ```
 
-Use `available`, `downloading`, `verifying`, `ready`, `failed`, `read-only`, or
-`up-to-date`. The debug snapshots do not contact servers or write installation files.
+- `automatic` downloads in the background and stops at **Restart to update**.
+- `manual` starts idle. Use **Check for updates** in About.
+- `downloading`, `verifying`, `ready`, and `up-to-date` start partway through the flow.
+- `download-failure`, `verification-failure`, `read-only`, and `failed` inject a one-time failure
+  at download, verification, preparation, and installation respectively. Click **Retry update**
+  to repeat the flow successfully.
+
+Preview installation leaves the running process and files alone. The preview is excluded from
+release builds even when the Cargo feature is enabled.
 
 ```sh
 cargo test --locked -p elaris-updater
-cargo check --locked --features update-preview
+cargo test --locked --features update-preview ui::updates
 ```
 
 Production validation remains open. On macOS, this requires Sparkle's custom user driver,

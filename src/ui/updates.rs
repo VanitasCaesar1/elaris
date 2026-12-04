@@ -4,7 +4,7 @@
 
 use elaris_ui::tok::type_;
 use elaris_ui::{El, text};
-use elaris_ui_kit::Progress;
+use elaris_ui_kit::{Button, ButtonVariant, Progress};
 use elaris_updater::{Failure, State};
 
 use crate::ui::components::widgets;
@@ -13,16 +13,17 @@ use crate::ui::theme::Theme;
 
 pub(crate) fn section(cx: &PageContext) -> El {
     let state = state();
-    let title = status(state);
+    let title = status(&state);
     let mut rows = vec![
-        text(format!("Release channel · {}", env!("ELARIS_CHANNEL")))
+        text(format!("{} · {}", env!("CARGO_PKG_VERSION"), channel()))
             .font(type_::LABEL)
             .color(cx.theme.text_muted)
             .wrap(),
         text(title).font(type_::BODY).color(cx.theme.text).wrap(),
     ];
-    let release = match state {
+    let release = match &state {
         State::Available(release)
+        | State::Preparing(release)
         | State::Verifying(release)
         | State::Ready(release)
         | State::Downloading { release, .. } => Some(release),
@@ -36,7 +37,7 @@ pub(crate) fn section(cx: &PageContext) -> El {
                 .wrap(),
         );
     }
-    if let State::Downloading { bytes, release } = state {
+    if let State::Downloading { bytes, release } = &state {
         let fraction = release
             .size
             .filter(|size| *size != 0)
@@ -52,6 +53,28 @@ pub(crate) fn section(cx: &PageContext) -> El {
                 .color(cx.theme.text_muted)
         });
     }
+    if release.is_some() {
+        rows.push(
+            Button::new("Release notes")
+                .on_press_tx(|_: &mut crate::app::AppState, tx| {
+                    let _ = tx.open_url("https://github.com/elarisbrowser/elaris/releases");
+                })
+                .build(&cx.kit),
+        );
+    }
+    if actionable(&state) {
+        let action = match state {
+            State::Available(_) => "Download and restart",
+            State::Ready(_) => "Restart to update",
+            State::Failed(_) => "Retry update",
+            _ => "Check for updates",
+        };
+        rows.push(action_button(action, true).build(&cx.kit));
+    }
+    #[cfg(all(feature = "update-preview", debug_assertions))]
+    if state != State::Unsupported {
+        rows.extend(preferences(cx));
+    }
     widgets::section(
         "about-updates",
         "Software updates",
@@ -60,44 +83,131 @@ pub(crate) fn section(cx: &PageContext) -> El {
     )
 }
 
-pub(crate) fn indicator(theme: &Theme) -> Option<El> {
-    let state = state();
-    if !matches!(
-        state,
-        State::Available(_)
-            | State::Downloading { .. }
-            | State::Verifying(_)
-            | State::Ready(_)
-            | State::Failed(Failure::Installation | Failure::ReadOnly)
-    ) {
-        return None;
+pub(crate) fn indicator(theme: &Theme, reduced: bool) -> Option<El> {
+    indicator_for(&state(), theme, reduced)
+}
+
+fn indicator_for(state: &State, theme: &Theme, reduced: bool) -> Option<El> {
+    sidebar_label(state).map(|label| {
+        let button = action_button(label, actionable(state))
+            .build(&theme.kit(theme.page))
+            .key("sidebar-update")
+            .w_full()
+            .transition(if reduced {
+                elaris_ui::Transition::none()
+            } else {
+                elaris_ui::Transition::opacity().springs(elaris_ui::tok::motion::pair::SNAP)
+            });
+        match activity(state) {
+            Some(value) => button.child(progress_track(value, theme, reduced).pin(
+                Some(0.0),
+                None,
+                Some(0.0),
+                Some(0.0),
+            )),
+            None => button,
+        }
+    })
+}
+
+fn action_button(label: &str, enabled: bool) -> Button {
+    let button = Button::new(label)
+        .variant(if enabled {
+            ButtonVariant::Neutral
+        } else {
+            ButtonVariant::Loading
+        })
+        .label_with({
+            let label = label.to_owned();
+            move |font, color| text(label).font(font).color(color).truncate()
+        });
+    if enabled {
+        button.on_press(|_: &mut crate::app::AppState| activate())
+    } else {
+        button
     }
-    Some(
-        crate::ui::components::controls::icon_button(
-            "sidebar-update",
-            status(state),
-            &crate::ui::icons::CHEVRON_UP,
-            crate::ui::theme::ICON_BUTTON,
-            theme,
-        )
-        .on_press_tx(|state: &mut crate::app::AppState, tx| {
-            crate::app::open_settings(state, tx);
-            state.page_category = Some(crate::ui::internal::SETTINGS_ABOUT);
-        }),
+}
+
+fn sidebar_label(state: &State) -> Option<&'static str> {
+    match state {
+        State::Available(_) => Some("Update Elaris"),
+        State::Downloading { .. } => Some("Updating Elaris…"),
+        State::Verifying(_) => Some("Verifying update…"),
+        State::Preparing(_) => Some("Preparing update…"),
+        State::Ready(_) => Some("Restart to update"),
+        State::Installing => Some("Restarting…"),
+        State::Failed(Failure::Check) => None,
+        State::Failed(_) => Some("Retry update"),
+        _ => None,
+    }
+}
+
+fn actionable(state: &State) -> bool {
+    matches!(
+        state,
+        State::Idle | State::UpToDate | State::Available(_) | State::Ready(_) | State::Failed(_)
     )
+}
+
+fn activity(state: &State) -> Option<Option<f32>> {
+    match state {
+        State::Downloading { release, bytes } => Some(
+            release
+                .size
+                .filter(|size| *size > 0)
+                .map(|size| *bytes as f32 / size as f32),
+        ),
+        State::Verifying(_) | State::Preparing(_) => Some(None),
+        _ => None,
+    }
+}
+
+fn progress_track(value: Option<f32>, theme: &Theme, reduced: bool) -> El {
+    use crate::ui::theme as tokens;
+    let mut fill = elaris_ui::el()
+        .key("update-progress-fill")
+        .w_frac(value.unwrap_or(0.25))
+        .h_full()
+        .fill(theme.accent);
+    if !reduced {
+        fill = if value.is_some() {
+            fill.token_motion(tokens::DOWNLOAD_PROGRESS_MOTION)
+        } else {
+            fill.looping(elaris_ui::LoopSpec::slide(
+                tokens::DOWNLOAD_INDETERMINATE_PERIOD,
+                [-1.0, 0.0],
+                [4.0, 0.0],
+            ))
+        };
+    }
+    elaris_ui::el()
+        .key("update-progress")
+        .h(tokens::DOWNLOAD_PROGRESS_HEIGHT)
+        .clip_soft(0.0)
+        .a11y_hidden()
+        .child(fill)
+}
+
+fn channel() -> &'static str {
+    #[cfg(all(feature = "update-preview", debug_assertions))]
+    if state() != State::Unsupported {
+        return "Alpha · preview";
+    }
+    env!("ELARIS_CHANNEL")
 }
 
 fn status(state: &State) -> &'static str {
     match state {
         State::Unsupported => "Automatic updates are unavailable in this build",
-        State::Idle => "Check for updates",
-        State::Checking => "Checking for updates",
+        State::Idle => "Ready to check for updates",
+        State::Checking => "Checking for updates…",
         State::UpToDate => "Elaris is up to date",
         State::Available(_) => "Update available",
-        State::Downloading { .. } => "Downloading update",
-        State::Verifying(_) => "Verifying update",
-        State::Ready(_) => "Ready to restart",
-        State::Installing => "Installing update",
+        State::Downloading { .. } => "Downloading update…",
+        State::Verifying(_) => "Verifying update…",
+        State::Preparing(_) => "Preparing update…",
+        State::Ready(_) => "Update verified and ready to install",
+        State::Installing => "Restarting…",
         State::Failed(Failure::Check) => "Unable to check for updates",
         State::Failed(Failure::Download) => "Download interrupted",
         State::Failed(Failure::Verification) => "Update verification failed",
@@ -106,33 +216,134 @@ fn status(state: &State) -> &'static str {
     }
 }
 
-#[cfg(not(all(feature = "update-preview", debug_assertions)))]
-fn state() -> &'static State {
-    &State::Unsupported
-}
+#[cfg(all(feature = "update-preview", debug_assertions))]
+mod preview;
 
 #[cfg(all(feature = "update-preview", debug_assertions))]
-fn state() -> &'static State {
-    use elaris_updater::{Channel, Release};
-    use std::sync::OnceLock;
+pub(crate) use preview::{revision as preview_revision, start as start_preview};
 
-    static PREVIEW: OnceLock<State> = OnceLock::new();
-    PREVIEW.get_or_init(|| {
+#[cfg(all(feature = "update-preview", debug_assertions))]
+use preview::{activate, state};
+
+#[cfg(not(all(feature = "update-preview", debug_assertions)))]
+fn state() -> State {
+    State::Unsupported
+}
+
+#[cfg(not(all(feature = "update-preview", debug_assertions)))]
+fn activate() {}
+
+#[cfg(all(feature = "update-preview", debug_assertions))]
+fn preferences(cx: &PageContext) -> Vec<El> {
+    use crate::app::AppState;
+    use elaris_ui_kit::Switch;
+
+    let (checks, downloads) = preview::preferences();
+    [
+        (checks, "Automatically check for updates", true),
+        (downloads, "Automatically download updates", false),
+    ]
+    .into_iter()
+    .map(|(enabled, label, is_check)| {
+        Switch::new(enabled)
+            .standard()
+            .label(label)
+            .on_toggle(move |_: &mut AppState| preview::toggle(is_check))
+            .build(&widgets::switch_kit(&cx.kit))
+    })
+    .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use elaris_updater::{Channel, Release};
+
+    #[test]
+    fn sidebar_only_offers_actions_when_ready_for_input() {
         let release = Release {
-            version: "0.1.0-alpha.6".parse().expect("valid preview version"),
-            channel: Channel::Alpha,
-            notes: "Preview release with browser stability improvements.".into(),
+            version: "0.2.0".parse().unwrap(),
+            channel: Channel::Stable,
+            notes: String::new(),
             size: Some(100),
         };
-        match std::env::var("ELARIS_UPDATE_PREVIEW").as_deref() {
-            Ok("available") => State::Available(release),
-            Ok("downloading") => State::Downloading { release, bytes: 45 },
-            Ok("verifying") => State::Verifying(release),
-            Ok("ready") => State::Ready(release),
-            Ok("failed") => State::Failed(Failure::Installation),
-            Ok("read-only") => State::Failed(Failure::ReadOnly),
-            Ok("up-to-date") => State::UpToDate,
-            _ => State::Unsupported,
+        for (state, label, enabled) in [
+            (State::Available(release.clone()), "Update Elaris", true),
+            (
+                State::Downloading {
+                    release: release.clone(),
+                    bytes: 40,
+                },
+                "Updating Elaris…",
+                false,
+            ),
+            (
+                State::Verifying(release.clone()),
+                "Verifying update…",
+                false,
+            ),
+            (
+                State::Preparing(release.clone()),
+                "Preparing update…",
+                false,
+            ),
+            (State::Ready(release), "Restart to update", true),
+            (State::Installing, "Restarting…", false),
+            (State::Failed(Failure::Verification), "Retry update", true),
+        ] {
+            assert_eq!(sidebar_label(&state), Some(label));
+            assert_eq!(actionable(&state), enabled);
         }
-    })
+        for state in [
+            State::Unsupported,
+            State::Idle,
+            State::Checking,
+            State::UpToDate,
+        ] {
+            assert_eq!(sidebar_label(&state), None);
+        }
+    }
+    #[test]
+    fn sidebar_button_retains_height_and_reduced_motion_stops_progress_loop() {
+        let release = Release {
+            version: "0.2.0".parse().unwrap(),
+            channel: Channel::Stable,
+            notes: String::new(),
+            size: None,
+        };
+        for reduced in [false, true] {
+            let mut runtime = elaris_ui::Runtime::new(
+                (State::Available(release.clone()), reduced),
+                |(state, reduced), _| {
+                    let theme = crate::ui::theme::for_settings(&Default::default(), false);
+                    elaris_ui::col().children(indicator_for(state, &theme, *reduced))
+                },
+                (220.0, 100.0),
+                elaris_ui::Env::new(false, 1.0),
+            );
+            runtime.frame(0.0);
+            let available = runtime
+                .elements()
+                .into_iter()
+                .find(|element| element.key.as_deref() == Some("sidebar-update"))
+                .expect("available button");
+            assert!(available.focusable);
+            runtime.update(|(state, _), _| *state = State::Verifying(release.clone()));
+            runtime.frame(0.1);
+            let verifying = runtime
+                .elements()
+                .into_iter()
+                .find(|element| element.key.as_deref() == Some("sidebar-update"))
+                .expect("verifying button");
+            assert_eq!(available.target[3], verifying.target[3]);
+            assert_eq!(verifying.label.as_deref(), Some("Verifying update…"));
+            assert!(!verifying.focusable);
+            let fill = runtime
+                .elements()
+                .into_iter()
+                .find(|element| element.key.as_deref() == Some("update-progress-fill"))
+                .expect("progress fill");
+            assert_eq!(fill.loop_phase.is_none(), reduced);
+        }
+    }
 }

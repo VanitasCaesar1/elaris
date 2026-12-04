@@ -2,7 +2,7 @@
 
 //! Application-wide update state and release policy, independent of browser windows.
 
-use semver::Version;
+pub use semver::Version;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Channel {
@@ -48,6 +48,7 @@ pub enum State {
     Available(Release),
     Downloading { release: Release, bytes: u64 },
     Verifying(Release),
+    Preparing(Release),
     Ready(Release),
     Installing,
     Failed(Failure),
@@ -63,6 +64,8 @@ pub struct Service {
     channel: Channel,
     state: State,
     generation: u64,
+    restart_requested: bool,
+    installed_candidate: Option<Version>,
 }
 
 impl Service {
@@ -76,6 +79,8 @@ impl Service {
                 State::Unsupported
             },
             generation: 0,
+            restart_requested: false,
+            installed_candidate: None,
         }
     }
 
@@ -107,10 +112,11 @@ impl Service {
         };
     }
 
-    pub fn download(&mut self) -> Option<Operation> {
+    pub fn download(&mut self, restart_requested: bool) -> Option<Operation> {
         let State::Available(release) = &self.state else {
             return None;
         };
+        self.restart_requested = restart_requested;
         Some(self.begin(State::Downloading {
             release: release.clone(),
             bytes: 0,
@@ -134,8 +140,16 @@ impl Service {
         let State::Downloading { release, .. } = &self.state else {
             return false;
         };
+        self.restart_requested = false;
         self.begin(State::Available(release.clone()));
         true
+    }
+
+    pub fn download_failed(&mut self, operation: Operation, error: Failure) {
+        if self.current(operation) && matches!(self.state, State::Downloading { .. }) {
+            self.restart_requested = false;
+            self.state = State::Failed(error);
+        }
     }
 
     pub fn downloaded(&mut self, operation: Operation) {
@@ -151,10 +165,57 @@ impl Service {
             && let State::Verifying(release) = &self.state
         {
             self.state = match result {
-                Ok(()) => State::Ready(release.clone()),
-                Err(error) => State::Failed(error),
+                Ok(()) => State::Preparing(release.clone()),
+                Err(error) => {
+                    self.restart_requested = false;
+                    State::Failed(error)
+                }
             };
         }
+    }
+
+    pub fn prepared(&mut self, operation: Operation, result: Result<(), Failure>) {
+        if self.current(operation)
+            && let State::Preparing(release) = &self.state
+        {
+            self.state = match result {
+                Ok(()) => State::Ready(release.clone()),
+                Err(error) => {
+                    self.restart_requested = false;
+                    State::Failed(error)
+                }
+            };
+        }
+    }
+
+    pub fn restart_requested(&self) -> bool {
+        self.restart_requested && matches!(self.state, State::Ready(_))
+    }
+
+    /// Called by the application after it accepts the request to shut down.
+    pub fn install(&mut self) -> Option<Operation> {
+        let State::Ready(release) = &self.state else {
+            return None;
+        };
+        self.installed_candidate = Some(release.version.clone());
+        self.restart_requested = false;
+        Some(self.begin(State::Installing))
+    }
+
+    pub fn installed(&mut self, operation: Operation, result: Result<(), Failure>) {
+        if !self.current(operation) || self.state != State::Installing {
+            return;
+        }
+        let candidate = self.installed_candidate.take();
+        self.state = match result {
+            Ok(()) => {
+                if let Some(version) = candidate {
+                    self.installed = version;
+                }
+                State::UpToDate
+            }
+            Err(error) => State::Failed(error),
+        };
     }
 
     fn begin(&mut self, state: State) -> Operation {
@@ -221,10 +282,10 @@ mod tests {
         let check = service.check().unwrap();
         assert!(service.check().is_none());
         service.checked(check, Ok(Some(release("0.2.0", Channel::Stable))));
-        let cancelled = service.download().unwrap();
-        assert!(service.download().is_none());
+        let cancelled = service.download(false).unwrap();
+        assert!(service.download(false).is_none());
         assert!(service.cancel_download());
-        let download = service.download().unwrap();
+        let download = service.download(false).unwrap();
         service.downloaded(cancelled);
         service.verified(download, Ok(()));
         assert!(matches!(service.state(), State::Downloading { .. }));
@@ -232,5 +293,55 @@ mod tests {
         service.verified(download, Err(Failure::Verification));
         assert_eq!(service.state(), &State::Failed(Failure::Verification));
         assert!(service.check().is_some());
+    }
+    #[test]
+    fn background_download_waits_and_manual_download_requests_restart_after_preparation() {
+        for consent in [false, true] {
+            let mut service = Service::new(version("0.1.0"), Channel::Stable, true);
+            let check = service.check().unwrap();
+            let candidate = release("0.2.0", Channel::Stable);
+            service.checked(check, Ok(Some(candidate.clone())));
+
+            let download = service.download(consent).unwrap();
+            assert!(service.install().is_none());
+            assert!(!service.restart_requested());
+            service.downloaded(download);
+            assert!(service.install().is_none());
+            service.verified(download, Ok(()));
+            assert!(matches!(service.state(), State::Preparing(_)));
+            assert!(!service.restart_requested());
+            assert!(service.install().is_none());
+            service.prepared(download, Ok(()));
+            assert_eq!(service.restart_requested(), consent);
+
+            let install = service.install().unwrap();
+            assert!(service.install().is_none());
+            assert!(!service.restart_requested());
+            service.installed(download, Ok(()));
+            assert_eq!(service.state(), &State::Installing);
+            service.installed(install, Ok(()));
+            assert_eq!(service.state(), &State::UpToDate);
+            let check = service.check().unwrap();
+            service.checked(check, Ok(Some(candidate)));
+            assert_eq!(service.state(), &State::UpToDate);
+        }
+    }
+
+    #[test]
+    fn failed_download_clears_restart_consent_and_allows_retry() {
+        let mut service = Service::new(version("0.1.0"), Channel::Stable, true);
+        let check = service.check().unwrap();
+        let candidate = release("0.2.0", Channel::Stable);
+        service.checked(check, Ok(Some(candidate.clone())));
+        let download = service.download(true).unwrap();
+        service.download_failed(download, Failure::Download);
+        assert_eq!(service.state(), &State::Failed(Failure::Download));
+        let retry = service.check().unwrap();
+        service.checked(retry, Ok(Some(candidate)));
+        let download = service.download(false).unwrap();
+        service.downloaded(download);
+        service.verified(download, Ok(()));
+        service.prepared(download, Ok(()));
+        assert!(!service.restart_requested());
     }
 }
