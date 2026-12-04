@@ -249,6 +249,26 @@ jobs:
           key: release-linux-${{ env.ELARIS_LINUX_ARCH }}
           cache-on-failure: true
 
+      - name: Configure Linux alpha update trust
+        if: startsWith(github.ref, 'refs/tags/v') && inputs.channel != 'canary' && vars.ELARIS_ENABLE_UPDATE_BUILDS == 'true'
+        env:
+          TUF_ROOT: ${{ vars.ELARIS_TUF_X86_64_ALPHA_ROOT }}
+          TUF_REPOSITORY: ${{ vars.ELARIS_TUF_X86_64_ALPHA_URL }}
+          ARM_ROOT: ${{ vars.ELARIS_TUF_AARCH64_ALPHA_ROOT }}
+          ARM_URL: ${{ vars.ELARIS_TUF_AARCH64_ALPHA_URL }}
+        run: |
+          case "$ELARIS_VERSION" in *-alpha.*) ;; *) exit 0 ;; esac
+          if [ "$ELARIS_LINUX_ARCH" = aarch64 ]; then
+            TUF_ROOT="$ARM_ROOT"
+            TUF_REPOSITORY="$ARM_URL"
+          fi
+          test -n "$TUF_ROOT" && test -n "$TUF_REPOSITORY"
+          [[ "$TUF_REPOSITORY" =~ ^https://[^[:space:]]+/$ ]]
+          printf '%s' "$TUF_ROOT" > "$RUNNER_TEMP/elaris-tuf-root.json"
+          python3 -m json.tool "$RUNNER_TEMP/elaris-tuf-root.json" >/dev/null
+          printf 'ELARIS_LINUX_TUF_ROOT=%s\nELARIS_LINUX_TUF_REPOSITORY=%s\n' \
+            "$RUNNER_TEMP/elaris-tuf-root.json" "$TUF_REPOSITORY" >> "$GITHUB_ENV"
+
       - name: Build and bundle Elaris
         id: bundle
         shell: bash

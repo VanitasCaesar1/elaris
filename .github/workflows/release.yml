@@ -235,6 +235,29 @@ jobs:
           key: release-macos
           cache-on-failure: true
 
+      - name: Cache the pinned Sparkle SDK
+        if: startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-alpha.') && inputs.channel != 'canary' && vars.ELARIS_ENABLE_UPDATE_BUILDS == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/elaris-sparkle-sdk
+          key: sparkle-2.10.1-${{ hashFiles('packaging/macos/sparkle.py') }}
+
+      - name: Configure Sparkle for macOS alpha
+        if: startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-alpha.') && inputs.channel != 'canary' && vars.ELARIS_ENABLE_UPDATE_BUILDS == 'true'
+        env:
+          SPARKLE_FEED: ${{ vars.ELARIS_SPARKLE_ARM64_ALPHA_URL }}
+          SPARKLE_KEY: ${{ vars.ELARIS_SPARKLE_ARM64_ALPHA_PUBLIC_KEY }}
+        run: |
+          test -n "$SPARKLE_KEY"
+          [[ "$SPARKLE_KEY" =~ ^[A-Za-z0-9+/]+=*$ ]]
+          [[ "$SPARKLE_FEED" =~ ^https://[^[:space:]]+$ ]]
+          sdk="$RUNNER_TEMP/elaris-sparkle-sdk"
+          if [ ! -d "$sdk" ]; then
+            python3 packaging/macos/sparkle.py fetch "$sdk"
+          fi
+          printf 'ELARIS_SPARKLE_SDK=%s\nELARIS_SPARKLE_FEED_URL=%s\nELARIS_SPARKLE_PUBLIC_KEY=%s\n' \
+            "$sdk" "$SPARKLE_FEED" "$SPARKLE_KEY" >> "$GITHUB_ENV"
+
       - name: Build and bundle Elaris
         id: bundle
         shell: bash
@@ -459,6 +482,53 @@ jobs:
 
       - name: Verify release files before upload
         run: python3 packaging/macos/verify_release_artifacts.py --directory dist
+
+      - name: Stage and verify the signed Sparkle appcast
+        if: startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-alpha.') && inputs.channel != 'canary' && vars.ELARIS_ENABLE_UPDATE_BUILDS == 'true'
+        env:
+          SPARKLE_ED25519_PRIVATE_KEY: ${{ secrets.SPARKLE_ED25519_PRIVATE_KEY }}
+          SPARKLE_ASSET_BASE: ${{ vars.ELARIS_SPARKLE_ARM64_ALPHA_ASSET_BASE }}
+        run: |
+          test -n "$SPARKLE_ED25519_PRIVATE_KEY"
+          [[ "$SPARKLE_ASSET_BASE" =~ ^https://[^[:space:]]+/$ ]]
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          env -u SPARKLE_ED25519_PRIVATE_KEY python3 packaging/macos/sparkle.py fetch "$work/sdk"
+          mkdir "$work/assets"
+          cp "dist/Elaris-${ELARIS_VERSION}-macos-arm64.dmg" "$work/assets/"
+          umask 077
+          printf '%s' "$SPARKLE_ED25519_PRIVATE_KEY" > "$work/key"
+          env -u SPARKLE_ED25519_PRIVATE_KEY "$work/sdk/bin/generate_appcast" \
+            --ed-key-file "$work/key" --maximum-deltas 0 --download-url-prefix "$SPARKLE_ASSET_BASE" \
+            -o "$work/assets/appcast.xml" "$work/assets"
+          env -u SPARKLE_ED25519_PRIVATE_KEY "$work/sdk/bin/sign_update" \
+            --ed-key-file "$work/key" --verify "$work/assets/appcast.xml"
+          dmg="$work/assets/Elaris-${ELARIS_VERSION}-macos-arm64.dmg"
+          signature="$(env -u SPARKLE_ED25519_PRIVATE_KEY python3 - "$work/assets/appcast.xml" "$dmg" "$SPARKLE_ASSET_BASE" <<'PY_SPARKLE'
+          import sys
+          from pathlib import Path
+          from xml.etree import ElementTree
+          feed, artifact, base = sys.argv[1:]
+          path = Path(artifact)
+          enclosures = ElementTree.parse(feed).findall("./channel/item/enclosure")
+          assert len(enclosures) == 1
+          enclosure = enclosures[0].attrib
+          assert enclosure["url"] == base + path.name
+          assert int(enclosure["length"]) == path.stat().st_size
+          print(enclosure["{http://www.andymatuschak.org/xml-namespaces/sparkle}edSignature"])
+          PY_SPARKLE
+          )"
+          env -u SPARKLE_ED25519_PRIVATE_KEY "$work/sdk/bin/sign_update" \
+            --ed-key-file "$work/key" --verify "$dmg" "$signature"
+          cp "$work/assets/appcast.xml" "$RUNNER_TEMP/elaris-sparkle-arm64-alpha.xml"
+
+      - name: Upload staged Sparkle appcast for review
+        if: startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-alpha.') && inputs.channel != 'canary' && vars.ELARIS_ENABLE_UPDATE_BUILDS == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: elaris-sparkle-arm64-alpha-staged
+          path: ${{ runner.temp }}/elaris-sparkle-arm64-alpha.xml
+          if-no-files-found: error
 
       - name: Upload signed macOS DMG
         id: signed-mac-dmg

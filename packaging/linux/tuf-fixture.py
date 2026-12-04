@@ -88,8 +88,9 @@ def prepare(destination: Path, artifact: Path, signing=None) -> None:
 
 
 def build_fixture(destination: Path, prefix: Path, appimagetool: Path, port: int) -> None:
-    if platform.system() != "Linux" or platform.machine() != "x86_64":
-        raise ValueError("The genuine AppImage fixture requires x86_64 Linux")
+    arch = platform.machine()
+    if platform.system() != "Linux" or arch not in {"x86_64", "aarch64"}:
+        raise ValueError("The genuine AppImage fixture requires x86_64 or ARM64 Linux")
     destination.mkdir(mode=0o700)
     installed = destination / "installed"
     installed.mkdir()
@@ -113,12 +114,12 @@ def build_fixture(destination: Path, prefix: Path, appimagetool: Path, port: int
             if binary.is_symlink():
                 binary.unlink()
             shutil.copy2(source / "target/debug/elaris", binary)
-            output = (installed if version.endswith(".5") else destination) / f"Elaris-{version}-linux-x86_64.AppImage"
+            output = (installed if version.endswith(".5") else destination) / f"Elaris-{version}-linux-{arch}.AppImage"
             subprocess.run(["bash", source / "packaging/linux/make-appimage.sh",
                             prefix_copy, output, appimagetool], check=True)
     prepare(destination / "repository", output, signing)
     print(f"python3 -m http.server {port} --bind 127.0.0.1 --directory '{destination / 'repository'}'")
-    print(f"ELARIS_DATA_DIR='{destination / 'profile'}' '{installed / 'Elaris-0.1.0-alpha.5-linux-x86_64.AppImage'}'")
+    print(f"ELARIS_DATA_DIR='{destination / 'profile'}' '{installed / 'Elaris-0.1.0-alpha.5-linux-{arch}.AppImage'}'")
 
 
 if __name__ == "__main__":
