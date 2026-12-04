@@ -65,6 +65,8 @@ fn main() {
         app::termination::install(move || wake_handle.wake());
     });
     app.run();
+    #[cfg(all(target_os = "linux", feature = "linux-updates"))]
+    app::linux_updates::finish();
 }
 
 fn app_spec(init: fn() -> app::AppState, mini: bool) -> AppSpec<app::AppState> {

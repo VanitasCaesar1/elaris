@@ -17,6 +17,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let idle_changed = state.poll_idle(tx);
     #[cfg(any(
         all(feature = "update-preview", debug_assertions),
+        all(target_os = "linux", feature = "linux-updates"),
         all(target_os = "macos", feature = "sparkle")
     ))]
     let idle_changed = idle_changed | {
@@ -31,6 +32,16 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
                 not(all(feature = "update-preview", debug_assertions))
             ))]
             elaris_updater::sparkle::install(true);
+            #[cfg(all(
+                target_os = "linux",
+                feature = "linux-updates",
+                not(all(feature = "update-preview", debug_assertions))
+            ))]
+            if super::super::linux_updates::request_restart() {
+                if state.update_can_restart(tx) {
+                    state.request_quit_close(tx);
+                }
+            }
             tx.animated();
         }
         changed

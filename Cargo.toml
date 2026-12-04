@@ -203,6 +203,8 @@ features = [
 update-preview = []
 sparkle = ["elaris-updater/sparkle"]
 sparkle-test-feed = ["sparkle", "elaris-updater/sparkle-test-feed"]
+linux-updates = ["elaris-updater/linux-updates"]
+linux-updates-test-feed = ["linux-updates", "elaris-updater/linux-updates-test-feed"]
 # Experimental macOS SwiftUI hosting; the bridge links SwiftUI.framework.
 native-swiftui = ["elaris-ui/native-swiftui"]
 hot = ["elaris-ui/hot"]

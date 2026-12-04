@@ -35,6 +35,20 @@ pub(crate) fn section(cx: &PageContext) -> El {
         };
         rows.push(text(summary).font(type_::LABEL).color(cx.theme.text_muted));
     }
+    #[cfg(all(
+        target_os = "linux",
+        feature = "linux-updates",
+        not(all(feature = "update-preview", debug_assertions))
+    ))]
+    if let Some(date) = crate::app::linux_updates::last_check() {
+        let hours = date.elapsed().unwrap_or_default().as_secs() / 3600;
+        let summary = if hours == 0 {
+            "Last checked within the past hour".to_owned()
+        } else {
+            format!("Last checked {hours} hours ago")
+        };
+        rows.push(text(summary).font(type_::LABEL).color(cx.theme.text_muted));
+    }
     let release = match &state {
         State::Available(release)
         | State::Preparing(release)
@@ -73,7 +87,10 @@ pub(crate) fn section(cx: &PageContext) -> El {
         });
     }
     if release.is_some()
-        || (cfg!(all(target_os = "macos", feature = "sparkle")) && state == State::Unsupported)
+        || (cfg!(any(
+            all(target_os = "macos", feature = "sparkle"),
+            all(target_os = "linux", feature = "linux-updates")
+        )) && state == State::Unsupported)
     {
         rows.push(
             Button::new(if release.is_some() {
@@ -98,6 +115,7 @@ pub(crate) fn section(cx: &PageContext) -> El {
     }
     #[cfg(any(
         all(feature = "update-preview", debug_assertions),
+        all(target_os = "linux", feature = "linux-updates"),
         all(target_os = "macos", feature = "sparkle")
     ))]
     if state != State::Unsupported {
@@ -117,6 +135,7 @@ pub(crate) fn indicator(theme: &Theme, reduced: bool, trim: &Live<[f32; 2]>) -> 
 
 #[cfg(any(
     all(feature = "update-preview", debug_assertions),
+    all(target_os = "linux", feature = "linux-updates"),
     all(target_os = "macos", feature = "sparkle")
 ))]
 pub(crate) fn sync_outline(trim: &Live<[f32; 2]>) {
@@ -295,6 +314,7 @@ fn status(state: &State) -> &'static str {
         State::Failed(Failure::Verification) => "Update verification failed",
         State::Failed(Failure::Installation) => "Installation could not be completed",
         State::Failed(Failure::ReadOnly) => "Installation location is read-only",
+        State::Failed(Failure::DiskFull) => "Not enough disk space for the update",
     }
 }
 
@@ -320,8 +340,22 @@ pub(crate) use elaris_updater::sparkle::revision;
 ))]
 use elaris_updater::sparkle::{activate, state};
 
+#[cfg(all(
+    target_os = "linux",
+    feature = "linux-updates",
+    not(all(feature = "update-preview", debug_assertions))
+))]
+pub(crate) use crate::app::linux_updates::revision;
+#[cfg(all(
+    target_os = "linux",
+    feature = "linux-updates",
+    not(all(feature = "update-preview", debug_assertions))
+))]
+use crate::app::linux_updates::{activate, state};
+
 #[cfg(not(any(
     all(feature = "update-preview", debug_assertions),
+    all(target_os = "linux", feature = "linux-updates"),
     all(target_os = "macos", feature = "sparkle")
 )))]
 fn state() -> State {
@@ -330,18 +364,26 @@ fn state() -> State {
 
 #[cfg(not(any(
     all(feature = "update-preview", debug_assertions),
+    all(target_os = "linux", feature = "linux-updates"),
     all(target_os = "macos", feature = "sparkle")
 )))]
 fn activate() {}
 
 #[cfg(any(
     all(feature = "update-preview", debug_assertions),
+    all(target_os = "linux", feature = "linux-updates"),
     all(target_os = "macos", feature = "sparkle")
 ))]
 fn preferences(cx: &PageContext) -> Vec<El> {
     use crate::app::AppState;
     use elaris_ui_kit::Switch;
 
+    #[cfg(all(
+        target_os = "linux",
+        feature = "linux-updates",
+        not(all(feature = "update-preview", debug_assertions))
+    ))]
+    use crate::app::linux_updates::{preferences, toggle};
     #[cfg(all(
         target_os = "macos",
         feature = "sparkle",

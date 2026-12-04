@@ -207,6 +207,7 @@ impl AppState {
             workers_started: false,
             #[cfg(any(
                 all(feature = "update-preview", debug_assertions),
+                all(target_os = "linux", feature = "linux-updates"),
                 all(target_os = "macos", feature = "sparkle")
             ))]
             update_revision: 0,

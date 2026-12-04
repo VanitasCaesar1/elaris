@@ -161,6 +161,7 @@ pub(crate) struct AppState {
     pub(super) workers_started: bool,
     #[cfg(any(
         all(feature = "update-preview", debug_assertions),
+        all(target_os = "linux", feature = "linux-updates"),
         all(target_os = "macos", feature = "sparkle")
     ))]
     pub(super) update_revision: u64,
