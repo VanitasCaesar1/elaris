@@ -246,7 +246,7 @@ pub fn replace_after_shutdown(
     prepared: PreparedUpdate,
 ) -> Result<InstalledUpdate, Failure> {
     let result = installation.candidate.path.clone();
-    exchange(&installation, prepared).map_err(staging_error)?;
+    exchange(installation, prepared).map_err(staging_error)?;
     Ok(InstalledUpdate { path: result })
 }
 
