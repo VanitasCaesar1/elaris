@@ -430,6 +430,45 @@ class PublicationTests(unittest.TestCase):
         self.assertTrue((metadata / "1.root.json").is_file())
         self.assertTrue((metadata / "2.root.json").is_file())
 
+    def test_multi_step_root_rotation_publishes_staged_intermediate_roots(self):
+        first = self.stage(self.directory / "multi-root-one", self.artifact("0.1.0-beta.1"))
+        self.publish(first)
+
+        def rotate(source, version, destination):
+            current = Metadata.from_file(str(source))
+            current.signed.version = version
+            key_id = next(iter(current.signed.roles["root"].keyids))
+            signer = CryptoSigner.from_priv_key_uri(
+                f"file2:{self.keys / 'root.pem'}", current.signed.keys[key_id]
+            )
+            rotated = Metadata(current.signed)
+            rotated.sign(signer)
+            rotated.verify_delegate("root", rotated)
+            rotated.to_file(str(destination))
+            return destination
+
+        previous_metadata = first / "metadata"
+        root_two = rotate(
+            previous_metadata / "1.root.json", 2, self.directory / "multi-root-two.json"
+        )
+        shutil.copyfile(root_two, previous_metadata / "2.root.json")
+        root_three = rotate(root_two, 3, self.directory / "multi-root-three.json")
+        candidate = self.stage(
+            self.directory / "multi-root-candidate",
+            self.artifact("0.1.0-beta.2"),
+            previous=first,
+            generation=2,
+            root=root_three,
+        )
+
+        self.publish(candidate, root=root_three)
+        live_metadata = self.site / "updates/linux/beta/x86_64/metadata"
+        for version in (1, 2, 3):
+            self.assertEqual(
+                (live_metadata / f"{version}.root.json").read_bytes(),
+                (candidate / "metadata" / f"{version}.root.json").read_bytes(),
+            )
+
     def test_root_rollback_after_a_valid_rotation_is_rejected(self):
         first = self.stage(self.directory / "rollback-first", self.artifact("0.1.0-beta.1"))
         self.publish(first)
