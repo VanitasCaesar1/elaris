@@ -1,93 +1,49 @@
-diff --git a/Libraries/LibWeb/DOM/Node.cpp b/Libraries/LibWeb/DOM/Node.cpp
-index 655956955f9..000cefffe65 100644
---- a/Libraries/LibWeb/DOM/Node.cpp
-+++ b/Libraries/LibWeb/DOM/Node.cpp
-@@ -3739,6 +3739,10 @@ public:
-         if (auto const* mouse_event = as_if<UIEvents::MouseEvent>(*event)) {
-             facts.is_mouse_event = true;
-             facts.platform_ctrl_key = mouse_event->platform_ctrl_key();
-+            facts.shift_key = mouse_event->shift_key();
-+            facts.ctrl_key = mouse_event->ctrl_key();
-+            facts.meta_key = mouse_event->meta_key();
-+            facts.alt_key = mouse_event->alt_key();
-             facts.offset_x = CSSPixels { mouse_event->offset_x() }.raw_value();
-             facts.offset_y = CSSPixels { mouse_event->offset_y() }.raw_value();
-         }
-diff --git a/Libraries/LibWeb/Page/EventHandler.cpp b/Libraries/LibWeb/Page/EventHandler.cpp
-index f2c4fd553f0..b9a9e75837a 100644
+--- a/Libraries/LibWeb/DOM/Element.cpp
++++ b/Libraries/LibWeb/DOM/Element.cpp
+@@ -815,7 +815,11 @@
+ 
+     // AD-HOC: Do not activate the element for clicks with the ctrl/cmd modifier present. This lets
+     //         the browser process open the link in a new tab.
+-    if (mouse_event && mouse_event->platform_ctrl_key())
++    // A trusted plain Shift-click opens Elaris Peek rather than following the link here.
++    auto const peek = mouse_event && event.is_trusted() && mouse_event->shift_key()
++        && !mouse_event->ctrl_key() && !mouse_event->meta_key() && !mouse_event->alt_key()
++        && !is_editable_or_editing_host();
++    if (mouse_event && (mouse_event->platform_ctrl_key() || peek))
+         return;
+ 
+     // 2. Let hyperlinkSuffix be null.
 --- a/Libraries/LibWeb/Page/EventHandler.cpp
 +++ b/Libraries/LibWeb/Page/EventHandler.cpp
-@@ -4150,7 +4150,8 @@ void EventHandler::run_activation_behavior(DOM::Node const& node, unsigned butto
+@@ -4123,7 +4123,9 @@
              auto navigation = [&] {
                  return HTML::prepare_navigation_from_document(*document, url.release_value(), element.hyperlink_referrer_policy());
              };
 -            if (button == UIEvents::MouseButton::Primary && (modifiers & UIEvents::Mod_PlatformCtrl) != 0) {
-+            auto const peek = modifiers == UIEvents::Mod_Shift && !link->is_editable_or_editing_host();
++            // Send a plain Shift-click to the browser process, which opens Elaris Peek.
++            auto const peek = modifiers == UIEvents::Mod_Shift && !element.is_editable_or_editing_host();
 +            if (button == UIEvents::MouseButton::Primary && ((modifiers & UIEvents::Mod_PlatformCtrl) != 0 || peek)) {
-                 m_navigable->page().client().page_did_click_link(navigation(), link->get_attribute_value(HTML::AttributeNames::target).to_byte_string(), modifiers);
+                 m_navigable->page().client().page_did_click_link(navigation(), link->target().to_byte_string(), modifiers);
              } else if (button == UIEvents::MouseButton::Middle) {
-                 m_navigable->page().client().page_did_middle_click_link(navigation(), link->get_attribute_value(HTML::AttributeNames::target).to_byte_string(), modifiers);
-diff --git a/Libraries/LibWeb/Rust/src/dom/hooks.rs b/Libraries/LibWeb/Rust/src/dom/hooks.rs
-index 38a562fdabe..2393d0a752c 100644
---- a/Libraries/LibWeb/Rust/src/dom/hooks.rs
-+++ b/Libraries/LibWeb/Rust/src/dom/hooks.rs
-@@ -1699,6 +1699,14 @@ pub struct HyperlinkActivationFacts {
-     pub is_mouse_event: bool,
-     /// Whether the event is a MouseEvent with the modifier key of the platform for opening a link in a new tab.
-     pub platform_ctrl_key: bool,
-+    /// Whether the event's Shift modifier is active.
-+    pub shift_key: bool,
-+    /// Whether the event's Control modifier is active.
-+    pub ctrl_key: bool,
-+    /// Whether the event's Meta modifier is active.
-+    pub meta_key: bool,
-+    /// Whether the event's Alt modifier is active.
-+    pub alt_key: bool,
-     /// Whether the element is editable or an editing host.
-     pub is_editable_or_editing_host: bool,
-     /// The user navigation involvement of the event, as HTML::UserNavigationInvolvement numbers it.
-diff --git a/Libraries/LibWeb/Rust/src/html/hyperlink.rs b/Libraries/LibWeb/Rust/src/html/hyperlink.rs
-index 0bb718366d5..7b40f860a16 100644
---- a/Libraries/LibWeb/Rust/src/html/hyperlink.rs
-+++ b/Libraries/LibWeb/Rust/src/html/hyperlink.rs
-@@ -827,7 +827,14 @@ fn activate_the_hyperlink(
-
-     // AD-HOC: Do not activate the element for clicks with the ctrl/cmd modifier present. This lets the browser process
-     //         open the link in a new tab.
--    if facts.is_mouse_event && facts.platform_ctrl_key {
-+    let peek = facts.is_mouse_event
-+        && event.is_trusted()
-+        && facts.shift_key
-+        && !facts.ctrl_key
-+        && !facts.meta_key
-+        && !facts.alt_key
-+        && !facts.is_editable_or_editing_host;
-+    if facts.is_mouse_event && (facts.platform_ctrl_key || peek) {
-         return;
-     }
-
-diff --git a/Libraries/LibWebView/ViewImplementation.h b/Libraries/LibWebView/ViewImplementation.h
-index f1cbf4edbcf..e393391533f 100644
+                 m_navigable->page().client().page_did_middle_click_link(navigation(), link->target().to_byte_string(), modifiers);
 --- a/Libraries/LibWebView/ViewImplementation.h
 +++ b/Libraries/LibWebView/ViewImplementation.h
-@@ -124,10 +124,11 @@ struct PermissionPromptRequest {
+@@ -124,10 +124,11 @@
      PermissionPromptKind kind { PermissionPromptKind::Question };
      // The devices the user is offered a choice of, where there is more than one and the site has not named its own.
      Vector<PermissionPromptDevice> devices {};
 +    Optional<Web::HTML::CrossProcessId> document_id {};
-
+ 
      bool is_same_request_as(PermissionPromptRequest const& other) const
      {
 -        return name == other.name && kind == other.kind && is_file == other.is_file && top_level_origin.is_same_origin(other.top_level_origin);
 +        return name == other.name && kind == other.kind && is_file == other.is_file && document_id == other.document_id && top_level_origin.is_same_origin(other.top_level_origin);
      }
  };
-
-diff --git a/Libraries/LibWebView/WebContentPage.cpp b/Libraries/LibWebView/WebContentPage.cpp
-index ecf142a5b90..13618d113f5 100644
+ 
 --- a/Libraries/LibWebView/WebContentPage.cpp
 +++ b/Libraries/LibWebView/WebContentPage.cpp
-@@ -48,6 +48,7 @@
+@@ -49,6 +49,7 @@
  #include <LibWebView/ViewImplementation.h>
  #include <LibWebView/WebContentClient.h>
  #include <LibWebView/WebContentPage.h>
@@ -95,7 +51,7 @@ index ecf142a5b90..13618d113f5 100644
  #include <LibWebView/WebContentTestClient.h>
  #include <LibWebView/WebDriverBiDi.h>
  #include <LibWebView/WebUI.h>
-@@ -1208,6 +1209,11 @@ void WebContentPage::did_click_link(Web::HTML::PreparedNavigationDescriptor navi
+@@ -1192,6 +1193,11 @@
          view().handle_external_url({}, verified_navigation->url, verified_navigation->initiator_origin_snapshot, verified_navigation->source_snapshot_params.has_transient_activation && has_transient_user_activation());
          return;
      }
@@ -107,7 +63,7 @@ index ecf142a5b90..13618d113f5 100644
      auto open_in_background = modifiers == Web::UIEvents::Mod_PlatformCtrl;
      auto open_in_foreground = modifiers == (Web::UIEvents::Mod_PlatformCtrl | Web::UIEvents::Mod_Shift);
      if (open_in_background || open_in_foreground || target == "_blank"sv) {
-@@ -2059,7 +2065,7 @@ void WebContentPage::did_request_permission(u64 request_id, Web::HTML::CrossProc
+@@ -2043,7 +2049,7 @@
          }
          VERIFY_NOT_REACHED();
      }();
