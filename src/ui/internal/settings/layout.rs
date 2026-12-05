@@ -209,7 +209,7 @@ fn pinned_tabs(cx: &mut PageContext) -> El {
             setting(
                 cx,
                 "When closing a pinned tab",
-                "Favourites and pinned tabs stay in the sidebar. Resetting goes back to the page you pinned, with fresh history.",
+                "Unless set to close the tab, favourites and pinned tabs stay in the sidebar. Resetting goes back to the page you pinned, with fresh history.",
                 close,
             ),
             setting(
