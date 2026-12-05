@@ -225,6 +225,58 @@ class SigningPlanTests(unittest.TestCase):
         self.assertEqual(plistlib.loads(helpers["ladybird-render"].read_bytes()), jit)
         self.assertEqual(plistlib.loads(hub_source.read_bytes()), bluetooth)
 
+    def test_staged_camera_entitlement_is_only_used_for_the_camera_helper(self):
+        camera = self.macos / "ladybird-camera"
+        self.macho(camera)
+        grant = {"com.apple.security.device.camera": True}
+        self.produce_entitlement("CameraServer", camera.name, grant)
+        signing.stage_release_entitlements(self.root / "Services", self.entitlements)
+
+        with patch.object(signing, "_run", side_effect=self.fake_file):
+            plan = signing.signing_plan(self.app, self.entitlements)
+        camera_targets = [
+            target.path for target in plan
+            if target.entitlements is not None and
+            "com.apple.security.device.camera" in plistlib.loads(target.entitlements.read_bytes())
+        ]
+        self.assertEqual(camera_targets, [camera.resolve()])
+        self.assertEqual(plistlib.loads((self.entitlements / "ladybird-camera.entitlements").read_bytes()), grant)
+
+    def test_camera_entitlement_requires_true_and_does_not_bypass_debug_restrictions(self):
+        self.macho(self.macos / "ladybird-camera")
+        for value in (None, False, 1, "true"):
+            with self.subTest(value=value):
+                values = {} if value is None else {"com.apple.security.device.camera": value}
+                self.helper_entitlement("ladybird-camera", values)
+                with patch.object(signing, "_run", side_effect=self.fake_file):
+                    with self.assertRaisesRegex(signing.SigningError, "must enable camera access"):
+                        signing.signing_plan(self.app, self.entitlements)
+        self.helper_entitlement("ladybird-camera", {
+            "com.apple.security.device.camera": True,
+            "com.apple.security.get-task-allow": True,
+        })
+        with patch.object(signing, "_run", side_effect=self.fake_file):
+            with self.assertRaisesRegex(signing.SigningError, "ladybird-camera: com.apple.security.get-task-allow"):
+                signing.signing_plan(self.app, self.entitlements)
+
+    def test_camera_entitlement_rejected_for_other_binaries_including_same_name_outside_macos(self):
+        self.macho(self.app / "Contents" / "lib" / "ladybird-camera")
+        for target in ("elaris", "ladybird-render", "ladybird-reaper", "ladybird-camera"):
+            with self.subTest(target=target):
+                original = self.entitlements / f"{target}.entitlements"
+                previous = original.read_bytes() if original.exists() else None
+                values = plistlib.loads(previous) if previous is not None else {}
+                self.helper_entitlement(target, {**values, "com.apple.security.device.camera": True})
+                try:
+                    with patch.object(signing, "_run", side_effect=self.fake_file):
+                        with self.assertRaisesRegex(signing.SigningError, f"{target}: com.apple.security.device.camera"):
+                            signing.signing_plan(self.app, self.entitlements)
+                finally:
+                    if previous is None:
+                        original.unlink()
+                    else:
+                        original.write_bytes(previous)
+
     def test_staging_keeps_unaudited_grants_subject_to_signing_audit(self):
         self.macho(self.macos / "ladybird-hub")
         bluetooth = {"com.apple.security.device.bluetooth": True}
