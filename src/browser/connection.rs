@@ -68,6 +68,9 @@ impl Browser {
                 if zoom != 100 {
                     engine.send(Command::View(tab.id(), ViewCommand::SetZoom(zoom)));
                 }
+                if self.accessibility {
+                    engine.send(Command::View(tab.id(), ViewCommand::SetAccessibility(true)));
+                }
                 if tab.muted {
                     engine.send(Command::View(tab.id(), ViewCommand::SetMuted(true)));
                 }

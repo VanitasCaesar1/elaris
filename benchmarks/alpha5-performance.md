@@ -1,6 +1,6 @@
 # Alpha.5 performance pass
 
-Measured on 2026-12-05. This pass found and fixed one confirmed lifecycle cost: restored background tabs opened Ladybird views before the user selected them. The change reduces view-open commands for a three-tab, one-pane restore from three to one. It does not establish an end-to-end startup or frame-time improvement.
+Updated on 2026-12-05. The prior pass measured and fixed eager Ladybird views for restored background tabs. This follow-up moves nonessential profile reads off the startup thread and adds opt-in phase timing. No native startup or frame-time comparison was run during this pass.
 
 ## Measurement conditions
 
@@ -33,15 +33,74 @@ The 66.7% figure applies only to `Open` command count in the three-tab fake-engi
 
 The fake-engine tests cover deferred creation at 1, 5, 10, 25, and 50 tabs, split panes, tab selection, page association, and closing a never-opened tab. No Ladybird scheduling or memory policy was added.
 
-## Startup and remaining audit findings
+## Startup critical path
 
-Code inspection shows `AppState::build` synchronously calls `Storage::open_shared`. `Storage::open` creates profile directories and reads configuration, the saved session, download history, bookmarks, and Passport data before returning; it then starts the storage worker. This pass did not time these phases, so their contribution to startup is unconfirmed. Moving profile work without a measured phase breakdown could affect profile integrity or first-window behavior, so no speculative asynchronous migration was made.
+Set `ELARIS_STARTUP_PERF=1` and `ELARIS_STARTUP_PERF_FILE=/path/to/startup.csv` to collect phase timestamps. Samples are kept in memory and written after the app exits; normal runs do not write a trace. `start_ms` is relative to Rust `main`; phases also include their duration. The probes cover:
+
+| Area | Trace events |
+|---|---|
+| Rust/app setup | `rust_main`, `application_setup`, `profile_path_resolution`, `application_state_construction`, `native_window_created` |
+| Synchronous profile work | `profile_directory_initialization`, `configuration_load`, `session_deserialization`, `session_restoration`, `storage_initialization` |
+| Background profile work | `font_family_scan` |
+| Storage worker | `bookmark_loading`, `download_history_loading`, `passport_loading`, `database_open_and_migrations` |
+| Engine | `ladybird_connection_requested`, `ladybird_runtime_start`, `ladybird_runtime_ready`, `browser_connected_to_engine` |
+| UI milestones | `first_ui_frame_drawn`, `first_interactive_ui_poll`, `first_usable_webview_frame` |
+
+`AppState::build` still reads configuration and the saved session synchronously. Configuration determines startup mode and browser settings; session data determines the tabs and window layout that must be presented. Directory creation happens before the profile files are opened. `Storage::open_shared` now starts the existing storage worker before returning; that worker loads bookmarks, download history and Passport data, then opens the history database and runs its migrations. The UI consumes the launch-data bundle through the existing worker notification and poll path. Bookmark and Passport controls show a loading state until their data arrives, edits are gated while loading, and a download-history clear requested during loading filters the pending data so cleared entries cannot reappear.
+
+These source and lifecycle changes establish which work moved, but this pass did not collect native before/after timings. The expected benefit is that bookmark, download-history and Passport file reads no longer delay first-window construction; their contribution and the total startup change remain unmeasured. The trace is provided to quantify each phase on the owner machine.
+
+The callback audit found history search and page queries already use the storage worker, and session writes are queued. Explicit bookmark saves and reloads still synchronously wait for storage-worker completion so the live bookmark list changes only after storage accepts the edit. They are user-triggered and were left unchanged to preserve the existing conflict and error behavior; a slow worker can still delay that specific action.
+
+## Deferred-view lifecycle review
+
+Coverage now includes current zoom and accessibility settings being applied when a deferred view is created, accessibility already enabled when the engine connects, a deferred page selected after an engine restart, and transfer of a deferred tab to another window without losing its surface or URL. The connection path had missed `SetAccessibility(true)` for views opened during engine connection; it now applies the setting before layout and loading. Existing tests continue to cover restored splits, navigation and sleeping-tab wake behavior.
+
+## Reproducible macOS comparison
+
+The helper measures first visible window time and summarizes startup phase timestamps and durations with median and nearest-rank p95. It alternates the `main` and performance executables and uses isolated Elaris, Ladybird, home and downloads directories for each run. `fresh` creates a new profile per launch; `warm` performs an unmeasured seed launch per build, then reuses that build's isolated profile. OS caches remain shared and warm naturally.
+
+Compile the helper once, then run it against matching debug or release browser executables built from separate worktrees. Pass the display's measured refresh rate. For an engine-backed run, link both builds against the same existing Ladybird bridge and runtime libraries; this does not rebuild Ladybird.
+
+```sh
+xcrun swiftc benchmarks/startup-compare.swift -o /tmp/elaris-startup-compare
+
+# Use the same existing Ladybird build for both worktrees.
+git worktree add --detach /tmp/elaris-main origin/main
+git worktree add --detach /tmp/elaris-alpha5 codex/alpha5-performance
+export ELARIS_LADYBIRD_LIB_DIR=/absolute/path/to/existing/build/cpp-ladybird/lib
+export DYLD_LIBRARY_PATH="$ELARIS_LADYBIRD_LIB_DIR:/absolute/path/to/existing/ladybird/dependency-libraries"
+(cd /tmp/elaris-main && cargo +stable build --locked --features ladybird-bridge)
+(cd /tmp/elaris-alpha5 && cargo +stable build --locked --features ladybird-bridge)
+
+# Debug, empty-profile launches
+/tmp/elaris-startup-compare debug 120 fresh \
+  /tmp/elaris-main/target/debug/elaris \
+  /tmp/elaris-alpha5/target/debug/elaris 10 >startup-debug-fresh.csv
+
+# Debug, initialized-profile launches
+/tmp/elaris-startup-compare debug 120 warm \
+  /tmp/elaris-main/target/debug/elaris \
+  /tmp/elaris-alpha5/target/debug/elaris 10 >startup-debug-warm.csv
+
+# Optional equivalent saved-session workload; the helper clones this non-private Elaris data
+# directory into each run while giving each run a fresh Ladybird profile.
+/tmp/elaris-startup-compare debug 120 fresh \
+  /tmp/elaris-main/target/debug/elaris \
+  /tmp/elaris-alpha5/target/debug/elaris 10 \
+  --profile-template /path/to/non-private/session-data >startup-debug-session.csv
+
+# Record the machine and display details alongside the CSV.
+system_profiler SPHardwareDataType SPDisplaysDataType
+```
+
+The helper prints machine model, OS, build mode, refresh rate, workload and repetition count to stderr, and CSV rows plus median/p95 summaries to stdout. Use the same Rust profile, Ladybird libraries, display mode, local workload and repetition count for both executables. The commands above build debug browser binaries while reusing the existing pinned Ladybird bridge; release measurements require corresponding release binaries, and no release build was run for this pass.
 
 The existing [macOS startup results](startup-macos.md) are historical: they record a 0.304 s Elaris median on 2026-11-30 at revision `410495e3`, from ten process-cold launches with warm OS/filesystem caches. They are not an alpha.5 before/after comparison.
 
 The current [UI performance guide](ui-performance.md) describes the full native-browser scenarios. The `./elaris bench` command runs a release `elaris-ui` native integration example and is UI-only; it does not measure browser startup or restored-tab lifecycle. Its CLI now forwards `--refresh-hz` so captures can record the display rate when that harness is used.
 
-These requested runtime measurements remain open for a native macOS run: cold and warm startup; first visible frame, interactive UI, and usable webview; new/open/switch/close tab latency; window creation; session restore timing; animation pacing; omnibox responsiveness; idle CPU; and Elaris versus Ladybird memory and resource use at 1, 5, 10, 25, and 50 loaded tabs. Linux x86_64 and ARM64 runtime performance was not tested. No graphical or physical refresh-rate behavior is claimed here.
+These runtime measurements remain open for a native macOS run: cold and warm startup phase medians/p95; first visible frame, interactive UI and usable webview; tab and window interaction latency; session restore; animation pacing; omnibox responsiveness; idle CPU; and Elaris versus Ladybird memory/resource use at 1, 5, 10, 25 and 50 tabs. Linux x86_64 and ARM64 runtime performance was not tested. No graphical or physical refresh-rate behavior is claimed here.
 
 For owner-side browser measurements, use the same machine, display mode, isolated profiles, local fixtures, and refresh rate for each before/after capture. Follow the exact startup commands and warm-profile procedure in [startup-macos.md](startup-macos.md), then run the scenarios in [ui-performance.md](ui-performance.md). For its UI-only native harness, the command can now record refresh metadata with:
 
@@ -53,12 +112,11 @@ Replace `120` with the actual display refresh rate. Do not treat that UI-only ca
 
 ## Validation
 
-- `cargo test --locked --bin elaris browser::tests`: passed, 76 tests.
-- `cargo test --locked 'restored_'`: passed, 8 tests.
-- `cargo test --release --locked --bin elaris restored_view_open_count_stays_at_the_visible_tab_count`: passed, optimized release test.
-- `cargo test --locked`: passed.
+- `cargo test --locked --bin elaris browser::tests`: passed, 82 tests.
+- `cargo test --locked`: passed, including 514 browser/application tests; one GPU-backed Passport export test remains ignored.
 - `cargo check --locked`: passed.
+- `cargo fmt --check`: passed.
 - `cargo clippy --locked -- -D warnings`: passed.
-- `cargo fmt --check` and `rustfmt --edition 2024 --check` for changed Rust files: passed.
+- `swiftc -typecheck benchmarks/startup-compare.swift`: passed.
 
-All validation was headless. The remaining GUI scenarios require owner-side measurement with the native browser and an existing Ladybird build.
+All validation was headless. No native windows or release builds were run. Interactive timing still requires owner-side measurement with the native browser and the existing Ladybird build.
