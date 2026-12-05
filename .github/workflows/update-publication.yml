@@ -54,7 +54,6 @@ jobs:
           path: pages
           persist-credentials: false
       - name: Prepare signed TUF repositories
-        id: prepare
         env:
           GH_TOKEN: ${{ github.token }}
           ELARIS_ENABLE_PUBLIC_UPDATES: ${{ vars.ELARIS_ENABLE_PUBLIC_UPDATES }}
@@ -102,6 +101,13 @@ jobs:
           umask 077
           prepared=false
           for channel in "${channels[@]}"; do
+            previous="pages/updates/linux/$channel/$ARCH"
+            args=()
+            if [ -f "$previous/metadata/timestamp.json" ]; then
+              args+=(--previous "$previous")
+            elif [ "$EVENT" != release ]; then
+              continue
+            fi
             upper="${channel^^}"
             root_var="ROOT_${upper}"
             targets_var="${upper}_TARGETS"
@@ -123,13 +129,6 @@ jobs:
             test -s "$work/$channel/targets.pem" -a -s "$work/$channel/snapshot.pem" -a -s "$work/$channel/timestamp.pem"
             unset targets_key snapshot_key timestamp_key
 
-            previous="pages/updates/linux/$channel/$ARCH"
-            args=()
-            if [ -f "$previous/metadata/timestamp.json" ]; then
-              args+=(--previous "$previous")
-            elif [ "$EVENT" = schedule ]; then
-              continue
-            fi
             if [ "$EVENT" = release ]; then
               args+=(--artifact "$work/$versioned_asset")
             fi
@@ -143,8 +142,10 @@ jobs:
               --github-repository "$GITHUB_REPOSITORY" --publish
             prepared=true
           done
-          echo "prepared=$prepared" >> "$GITHUB_OUTPUT"
-          mkdir -p out/updates/linux
+          mkdir -p out
+          if [ "$prepared" = false ]; then
+            touch "out/no-refresh-$ARCH"
+          fi
           for channel in beta stable; do
             source="pages/updates/linux/$channel/$ARCH"
             if [ -d "$source" ]; then
@@ -156,7 +157,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: published-linux-${{ matrix.arch }}
-          path: out/updates
+          path: out
           if-no-files-found: error
           retention-days: 1
 
@@ -261,7 +262,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: published-macos-arm64
-          path: out/updates
+          path: out
           if-no-files-found: error
           retention-days: 1
 
@@ -296,10 +297,32 @@ jobs:
           path: site-artifacts
           merge-multiple: true
       - name: Assemble and commit the complete Pages snapshot
+        id: assemble
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
+          if [ "$EVENT" = release ]; then
+            channels=(beta stable)
+            if [[ "$TAG" == *-beta.* ]]; then
+              channels=(beta)
+            fi
+            for channel in "${channels[@]}"; do
+              for arch in x86_64 aarch64; do
+                timestamp="site-artifacts/updates/linux/$channel/$arch/metadata/timestamp.json"
+                if [ ! -s "$timestamp" ]; then
+                  echo "Missing staged Linux update metadata for $channel/$arch" >&2
+                  exit 1
+                fi
+              done
+            done
+          elif [ ! -d site-artifacts/updates ]; then
+            echo "No Linux update metadata to refresh."
+            exit 0
+          fi
           mkdir -p updates
-          cp -R site-artifacts/. updates/
+          cp -R site-artifacts/updates/. updates/
           touch .nojekyll
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -313,11 +336,14 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pages-site"
           cp -R updates "$RUNNER_TEMP/pages-site/"
           cp .nojekyll "$RUNNER_TEMP/pages-site/.nojekyll"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: Upload the complete Pages site
+        if: steps.assemble.outputs.ready == 'true'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: ${{ runner.temp }}/pages-site
           include-hidden-files: true
       - name: Deploy the signed metadata snapshot
+        if: steps.assemble.outputs.ready == 'true'
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
