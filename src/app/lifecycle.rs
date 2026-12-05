@@ -340,7 +340,7 @@ pub(crate) fn window_closed(state: &mut AppState, _: &mut Tx) {
     #[cfg(target_os = "macos")]
     crate::platform::macos::drag_overlay::hide(state.window_id);
     super::detach::closing(state);
-    let others_remain = super::open_window_count() > 1;
+    let others_remain = super::session_window_count() > 1;
     super::cross_window_drag::clear(state.window_id);
     state.closing_tab_transfer();
     #[cfg(all(target_os = "linux", feature = "linux-updates"))]
@@ -361,6 +361,7 @@ pub(crate) fn window_closed(state: &mut AppState, _: &mut Tx) {
     if !state.pending_detach
         && !state.merged_away
         && !state.mini
+        && !state.browser.private
         && let Some(storage) = &state.storage
     {
         if others_remain {

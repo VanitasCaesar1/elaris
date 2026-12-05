@@ -15,7 +15,9 @@ next launch. That "last closed" snapshot is dropped once a later window saves a 
 a later window that never saves tabs, one holding only the automatic `about:blank` tab, and a
 final window that closes without tabs do not evict it.
 Dock activation creates a fresh window in the still-running process. Quitting with windows open
-marks the collection for normal startup restoration.
+marks the collection for normal startup restoration. Private and mini windows never count toward
+"several": closing the last normal window takes the final-window path even while a private window
+stays open (see [Private browsing](private-browsing.md)).
 
 ## Mini windows
 
