@@ -3,7 +3,7 @@
 //! Placeholder slots shown while a tab is dragged: the drop target and the source's vacated slot.
 
 use elaris_ui::tok::type_;
-use elaris_ui::{El, Spring, el, text};
+use elaris_ui::{El, Spring, el, row, text};
 
 use super::drag_handler::tab_drag_handler;
 use crate::app::AppState;
@@ -13,6 +13,7 @@ use crate::ui::theme::{self, Theme};
 #[allow(clippy::too_many_arguments)]
 pub(super) fn drop_placeholder(
     tab: TabId,
+    members: Vec<TabId>,
     same_section: bool,
     section: TabSection,
     index: usize,
@@ -40,7 +41,7 @@ pub(super) fn drop_placeholder(
                 tx.live_only();
             });
         if same_section {
-            slot = tab_drag_handler(slot, tab, vec![tab]);
+            slot = held_slot(slot, tab, members);
         }
         slot
     } else {
@@ -63,7 +64,7 @@ pub(super) fn drop_placeholder(
                 tx.live_only();
             });
         if same_section {
-            slot = tab_drag_handler(slot, tab, vec![tab]);
+            slot = held_slot(slot, tab, members);
         }
         slot
     }
@@ -101,6 +102,7 @@ pub(super) fn pin_spot(targeted: bool, motion: Spring, theme: &Theme) -> El {
 
 pub(super) fn source_placeholder(
     tab: TabId,
+    members: Vec<TabId>,
     section: TabSection,
     index: usize,
     count: usize,
@@ -121,5 +123,17 @@ pub(super) fn source_placeholder(
     } else {
         slot.w_full()
     };
-    tab_drag_handler(slot, tab, vec![tab])
+    held_slot(slot, tab, members)
+}
+
+/// The slot that takes over the pressed row's drag. A split pair's slot stays inside the group's
+/// key, so the held press keeps its place in the tree and the drag goes on.
+fn held_slot(slot: El, tab: TabId, members: Vec<TabId>) -> El {
+    let grouped = members.len() > 1;
+    let slot = tab_drag_handler(slot, tab, members);
+    if grouped {
+        row().key("split-tab-group").w_full().child(slot)
+    } else {
+        slot
+    }
 }

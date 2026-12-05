@@ -188,6 +188,16 @@ impl TabDragState {
         matches!(self.gesture, Some(Gesture::Dragging(_)))
     }
 
+    /// The tabs the live drag of `tab` moves: both of a split pair when one of them was pressed.
+    pub(crate) fn members(&self, tab: TabId) -> Vec<TabId> {
+        match &self.gesture {
+            Some(Gesture::Dragging(dragging)) if dragging.pressed.tab == tab => {
+                dragging.pressed.members.clone()
+            }
+            _ => vec![tab],
+        }
+    }
+
     pub(crate) fn is_hidden(&self, tab: TabId) -> bool {
         matches!(&self.gesture, Some(Gesture::Dragging(dragging)) if dragging.pressed.members.contains(&tab))
             || self

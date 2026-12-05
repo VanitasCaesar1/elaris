@@ -73,11 +73,17 @@ pub(super) fn favourites(
                         theme,
                     )
                 }),
-                PreviewItem::SourceSlot(id) => {
-                    source_placeholder(id, TabSection::Favourite, index, items.len(), width)
-                }
+                PreviewItem::SourceSlot(id) => source_placeholder(
+                    id,
+                    state.tab_drag.members(id),
+                    TabSection::Favourite,
+                    index,
+                    items.len(),
+                    width,
+                ),
                 PreviewItem::DropSlot(id, same_section) => drop_placeholder(
                     id,
+                    state.tab_drag.members(id),
                     same_section,
                     TabSection::Favourite,
                     index,
@@ -244,9 +250,17 @@ pub(super) fn section_rows(
                     TabRowStyle::Standalone,
                 )
             }),
-            PreviewItem::SourceSlot(id) => source_placeholder(id, section, index, items.len(), 0.0),
+            PreviewItem::SourceSlot(id) => source_placeholder(
+                id,
+                state.tab_drag.members(id),
+                section,
+                index,
+                items.len(),
+                0.0,
+            ),
             PreviewItem::DropSlot(id, same_section) => drop_placeholder(
                 id,
+                state.tab_drag.members(id),
                 same_section,
                 section,
                 index,

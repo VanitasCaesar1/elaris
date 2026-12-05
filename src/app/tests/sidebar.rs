@@ -1309,3 +1309,69 @@ fn favourite_morph_reverses_and_removes_the_overlay_under_both_motion_preference
         assert!(element_rect(&runtime, "tab-drag-visual").is_none());
     }
 }
+
+/// Drags the split pair by its first tab onto the pinned section, or onto its drop spot.
+fn drag_split_pair_to_pinned(with_pinned: bool) -> Vec<Option<TabSection>> {
+    use elaris_ui::{Env, Runtime};
+
+    let mut state = AppState::new(Some("one.example"));
+    let first = state.browser.active_tab().unwrap().id();
+    let second = state.browser.open_tab("two.example").unwrap();
+    let pinned = state.browser.open_tab("pinned.example").unwrap();
+    if with_pinned {
+        state
+            .browser
+            .move_tab_to(pinned, TabSection::Pinned, 0)
+            .unwrap();
+    }
+    state.activate(first);
+    state.place_split_tab(second, 1);
+    let mut runtime = Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::new(false, 1.0));
+    runtime.frame(0.0);
+    assert!(element_rect(&runtime, "split-tab-group").is_some());
+
+    let [x, y, w, h] = element_rect(&runtime, &format!("tab-{}", first.raw())).unwrap();
+    let [x, y] = [x + w / 2.0, y + h / 2.0];
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.frame(0.0);
+    runtime.pointer_move(x + 30.0, y);
+    for frame in 1..60 {
+        runtime.frame(f64::from(frame) / 60.0);
+    }
+    let target = if with_pinned {
+        format!("tab-{}", pinned.raw())
+    } else {
+        "pinned-drop-placeholder".to_owned()
+    };
+    let [tx, ty, tw, th] = element_rect(&runtime, &target).unwrap();
+    let [x, y] = [tx + tw / 2.0, ty + th / 2.0];
+    runtime.pointer_move(x, y);
+    for frame in 60..90 {
+        runtime.frame(f64::from(frame) / 60.0);
+    }
+    runtime.pointer_up(x, y);
+    for frame in 90..160 {
+        runtime.frame(f64::from(frame) / 60.0);
+    }
+    [first, second]
+        .iter()
+        .map(|id| runtime.state.browser.tab(*id).map(Tab::section))
+        .collect()
+}
+
+#[test]
+fn dragging_a_split_pair_onto_pinned_tabs_pins_both() {
+    assert_eq!(
+        drag_split_pair_to_pinned(true),
+        vec![Some(TabSection::Pinned); 2]
+    );
+}
+
+#[test]
+fn dragging_a_split_pair_onto_the_pin_spot_pins_both() {
+    assert_eq!(
+        drag_split_pair_to_pinned(false),
+        vec![Some(TabSection::Pinned); 2]
+    );
+}
