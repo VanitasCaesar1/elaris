@@ -544,9 +544,10 @@ fn parse_keybindings(document: &DocumentMut, issues: &mut Vec<String>) -> KeyBin
         return bindings;
     };
     for (action, value) in table {
-        // `sleep_tab` is the older name for `hibernate_tab`.
+        // `sleep_tab` is the older name for `hibernate_tab`, which wins when both are set.
         let action = match action {
-            "sleep_tab" if !table.contains_key("hibernate_tab") => "hibernate_tab",
+            "sleep_tab" if table.contains_key("hibernate_tab") => continue,
+            "sleep_tab" => "hibernate_tab",
             action => action,
         };
         let texts: Option<Vec<&str>> = match value.as_value() {

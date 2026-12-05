@@ -536,6 +536,12 @@ fn keybindings_accept_one_chord_a_list_or_nothing() {
         [Chord::new('y', false, false)],
         "the older name still binds the action"
     );
+    let both = parse("[keybindings]\nsleep_tab = \"mod+y\"\nhibernate_tab = \"mod+u\"\n").unwrap();
+    assert_eq!(
+        both.settings.keybindings["hibernate_tab"],
+        [Chord::new('u', false, false)]
+    );
+    assert!(!both.settings.keybindings.contains_key("sleep_tab"));
 }
 
 #[test]
