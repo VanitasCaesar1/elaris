@@ -396,6 +396,19 @@ impl Shortcut {
     pub(crate) fn hint(self) -> Option<String> {
         self.binding().map(|binding| chord_label(binding.chord))
     }
+
+    /// The current binding in the UI framework's native menu representation.
+    pub(crate) fn key_equivalent(self) -> Option<elaris_ui::Shortcut> {
+        let chord = self.binding()?.chord;
+        let key = if chord.key == '=' {
+            "equal".to_owned()
+        } else {
+            chord.key.to_string()
+        };
+        let shift = if chord.shift { "shift+" } else { "" };
+        let option = if chord.option { "alt+" } else { "" };
+        format!("mod+{option}{shift}{key}").parse().ok()
+    }
 }
 
 /// A chord as menus show it: "⌥⇧⌘D" on macOS, "Ctrl+Shift+Alt+D" elsewhere.

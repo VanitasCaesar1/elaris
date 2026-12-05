@@ -422,6 +422,8 @@ pub(crate) fn escape(state: &mut AppState) -> bool {
         state.page_menu = Default::default();
     } else if state.navigation_menu.is_some() {
         state.navigation_menu = None;
+    } else if state.reload_menu.is_some() {
+        state.reload_menu = None;
     } else if state.zoom_menu.is_some() {
         state.zoom_menu = None;
     } else if state.translate_menu.is_some() {

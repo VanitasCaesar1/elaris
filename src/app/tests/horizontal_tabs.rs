@@ -543,6 +543,28 @@ fn pinned_tabs_can_show_as_full_tabs_while_favourites_stay_icons() {
 }
 
 #[test]
+fn right_clicking_reload_opens_its_three_action_menu() {
+    let mut window = runtime(AppState::new(Some("example.com")), 960.0);
+    let tab = window.state.browser.active_tab().unwrap().id();
+    let [x, y, width, height] = rect(&window, "reload");
+    let [x, y] = center([x, y, width, height]);
+
+    window.secondary_down(x, y);
+    window.secondary_up(x, y);
+    window.frame(0.01);
+
+    assert_eq!(window.state.reload_menu.map(|(id, _)| id), Some(tab));
+    for index in 0..3 {
+        assert!(
+            window
+                .presented(&format!("reload-menu-item{index}"))
+                .is_some(),
+            "missing reload menu item {index}"
+        );
+    }
+}
+
+#[test]
 fn title_aware_widths_wait_for_loading_and_dragging_to_finish() {
     let mut state = AppState::new(Some("one.example"));
     let short = state.browser.active_tab().unwrap().id();

@@ -62,6 +62,9 @@ pub(super) struct Runtime {
     /// What Ladybird's callback raised during the last wait, by view id, handled after it
     /// returns.
     events: Rc<RefCell<Vec<(u64, Event)>>>,
+    /// A cache clear that should reload its originating tab on completion.
+    cache_reloads: HashMap<u64, TabId>,
+    next_cache_clear_request: u64,
     /// Ladybird identifiers are private to the engine; browser IDs stay stable across commands.
     native_download_ids: HashMap<u64, DownloadId>,
     native_ids_by_download: HashMap<DownloadId, u64>,
@@ -146,6 +149,8 @@ impl Runtime {
                 views: HashMap::new(),
                 ladybird,
                 events,
+                cache_reloads: HashMap::new(),
+                next_cache_clear_request: 2,
                 native_download_ids: HashMap::new(),
                 native_ids_by_download: HashMap::new(),
                 downloads: HashMap::new(),
@@ -537,6 +542,12 @@ impl Runtime {
                 }
                 (tab, result)
             }
+            Command::ClearCacheAndReload(tab) => {
+                if !self.views.contains_key(&tab) {
+                    return None;
+                }
+                (tab, self.clear_cache_for_reload(tab))
+            }
             Command::ColorScheme(dark) => {
                 self.dark = dark;
                 return self
@@ -720,8 +731,24 @@ impl Runtime {
                 updates.push(Update::Download(id, update));
                 continue;
             }
-            if let Event::BrowsingDataCleared { cleared, .. } = event {
-                if !cleared {
+            if let Event::BrowsingDataCleared { request, cleared } = event {
+                if let Some(tab) = self.cache_reloads.remove(&request) {
+                    if cleared {
+                        self.thumbnails.remove(tab);
+                        if let Some(view) = self.views.get_mut(&tab)
+                            && let Err(error) = view.view.reload_bypassing_cache()
+                        {
+                            updates.push(Update::Tab(tab, TabUpdate::Error(error)));
+                        }
+                    } else {
+                        updates.push(Update::Tab(
+                            tab,
+                            TabUpdate::Error(
+                                "Ladybird could not clear the cache before reloading".to_owned(),
+                            ),
+                        ));
+                    }
+                } else if !cleared {
                     eprintln!("Elaris: Ladybird could not clear the selected browsing data");
                 }
                 continue;
@@ -970,6 +997,29 @@ impl Runtime {
                 .ok_or_else(|| "Ladybird did not confirm the cleanup in time".to_owned())?;
             self.ladybird.wait(Some(left))?;
         }
+    }
+
+    fn clear_cache_for_reload(&mut self, tab: TabId) -> Result<(), String> {
+        let request = loop {
+            let request = self.next_cache_clear_request;
+            self.next_cache_clear_request = self.next_cache_clear_request.wrapping_add(1).max(2);
+            if !self.cache_reloads.contains_key(&request) {
+                break request;
+            }
+        };
+        self.cache_reloads.insert(request, tab);
+        if let Err(error) = self.ladybird.clear_browsing_data(
+            None,
+            elaris::ladybird::BrowsingData {
+                cache: true,
+                ..Default::default()
+            },
+            request,
+        ) {
+            self.cache_reloads.remove(&request);
+            return Err(error);
+        }
+        Ok(())
     }
 
     /// Closes every view, then keeps Ladybird running briefly so helper processes see them go.

@@ -260,6 +260,16 @@ impl Browser {
         self.reload_page(id, ViewCommand::ReloadBypassingCache);
     }
 
+    /// Clears Ladybird's shared HTTP cache before reloading this page without cached resources.
+    pub(crate) fn reload_clearing_cache(&mut self, id: TabId) {
+        if self.tab(id).is_some_and(|tab| !tab.is_internal()) {
+            self.invalidate_find(id);
+            if let Some(engine) = &self.engine {
+                engine.send(Command::ClearCacheAndReload(id));
+            }
+        }
+    }
+
     pub(crate) fn view_source(&mut self, id: TabId) {
         self.send(id, ViewCommand::ViewSource);
     }

@@ -263,6 +263,7 @@ impl AppState {
             close_prompt: None,
             cpu_notice_dismissed: false,
             navigation_menu: None,
+            reload_menu: None,
             context_menu: None,
             recently_closed: Vec::new(),
             closing_tabs: None,
