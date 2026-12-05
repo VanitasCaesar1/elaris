@@ -544,6 +544,155 @@ pub(crate) fn color_sliders<S: 'static>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use elaris_ui::{
+        Cx, Env, Runtime,
+        render::cpu_boot::{CpuPainter, Scene, Target},
+    };
+
+    #[derive(Clone, Copy)]
+    enum Sample {
+        Picker { dark: bool },
+        Reference { dark: bool },
+    }
+
+    impl Sample {
+        fn dark(self) -> bool {
+            match self {
+                Sample::Picker { dark } | Sample::Reference { dark } => dark,
+            }
+        }
+    }
+
+    fn sample_view(sample: &Sample, _: &mut Cx<Sample>) -> El {
+        let dark = sample.dark();
+        let background = if dark {
+            Color {
+                r: 24.0 / 255.0,
+                g: 24.0 / 255.0,
+                b: 24.0 / 255.0,
+                a: 1.0,
+            }
+        } else {
+            Color {
+                r: 240.0 / 255.0,
+                g: 240.0 / 255.0,
+                b: 240.0 / 255.0,
+                a: 1.0,
+            }
+        };
+        let pure = theme::background_color(BackgroundColor::from_hsv(215.0, 1.0, 1.0));
+        let square = match sample {
+            Sample::Picker { .. } => {
+                let picked = BackgroundColor::from_hsv(215.0, 0.5, 0.5);
+                controls::square(
+                    picked,
+                    pure,
+                    theme::background_color(picked),
+                    80.0,
+                    |_: &mut Sample, _: Change, _: &mut Tx| {},
+                )
+                .size(80.0, 80.0)
+                .absolute(20.0, 20.0)
+            }
+            Sample::Reference { .. } => {
+                let layer = |key| {
+                    el().key(key)
+                        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                        .a11y_hidden()
+                };
+                let gradient = layer("reference-gradient")
+                    .clip_rounded(theme::CUSTOMIZE_SQUARE_RADIUS)
+                    .continuous_corners()
+                    .fill(pure)
+                    .child(layer("reference-whites").linear_gradient(
+                        FRAC_PI_2,
+                        [(0.0, Color::WHITE), (1.0, Color::WHITE.alpha(0.0))],
+                    ))
+                    .child(
+                        layer("reference-blacks").gradient(Color::BLACK.alpha(0.0), Color::BLACK),
+                    );
+                el().key("customize-square")
+                    .size(80.0, 80.0)
+                    .absolute(20.0, 20.0)
+                    .child(gradient)
+            }
+        };
+        el().size(120.0, 120.0).fill(background).child(square)
+    }
+
+    fn render_square(sample: Sample, scale: f32) -> (Vec<u8>, u32) {
+        let mut runtime = Runtime::new(
+            sample,
+            sample_view,
+            (120.0, 120.0),
+            Env::new(sample.dark(), scale),
+        );
+        runtime.frame(0.0);
+        let side = (120.0 * scale).round() as u32;
+        let mut pixels = vec![0; (side * side * 4) as usize];
+        let scene = Scene::new(
+            &runtime.instances,
+            &runtime.text.atlas,
+            &runtime.images,
+            (side, side),
+            runtime.clear_color(),
+        );
+        CpuPainter::new(1)
+            .paint(&scene, &mut Target::new(&mut pixels, side, side))
+            .expect("CPU renderer paints the colour square");
+        (pixels, side)
+    }
+
+    fn rgb_at(pixels: &[u8], width: u32, x: u32, y: u32) -> [u8; 3] {
+        let offset = ((y * width + x) * 4) as usize;
+        [pixels[offset + 2], pixels[offset + 1], pixels[offset]]
+    }
+
+    #[test]
+    fn colour_square_corners_match_one_rounded_gradient_mask() {
+        for dark in [false, true] {
+            for scale in [1.0, 1.25, 1.5, 2.0] {
+                let (actual, width) = render_square(Sample::Picker { dark }, scale);
+                let (reference, _) = render_square(Sample::Reference { dark }, scale);
+                let origin = (20.0 * scale).round() as u32;
+                let size = (80.0 * scale).round() as u32;
+                let edge = (theme::CUSTOMIZE_SQUARE_RADIUS * scale).ceil() as u32 + 2;
+
+                for y_distance in 0..=edge {
+                    for x_distance in 0..=edge {
+                        for (x, y) in [
+                            (origin + x_distance, origin + y_distance),
+                            (origin + size - 1 - x_distance, origin + y_distance),
+                            (origin + x_distance, origin + size - 1 - y_distance),
+                            (
+                                origin + size - 1 - x_distance,
+                                origin + size - 1 - y_distance,
+                            ),
+                        ] {
+                            let got = rgb_at(&actual, width, x, y);
+                            let want = rgb_at(&reference, width, x, y);
+                            for channel in 0..3 {
+                                assert!(
+                                    got[channel].abs_diff(want[channel]) <= 1,
+                                    "appearance dark={dark}, scale={scale}, pixel=({x},{y}), channel={channel}: got {got:?}, expected {want:?}"
+                                );
+                            }
+                        }
+                    }
+                }
+
+                let black_edge_y = origin + size - 1;
+                let black_edge_x = origin + edge;
+                for x in [black_edge_x, origin + size - 1 - edge] {
+                    let pixel = rgb_at(&actual, width, x, black_edge_y);
+                    assert!(
+                        pixel.iter().all(|channel| *channel <= 24),
+                        "near-black gradient corner leaked a pale pixel: dark={dark}, scale={scale}, pixel=({x},{black_edge_y})={pixel:?}"
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn glass_and_colour_edits_apply_together() {
