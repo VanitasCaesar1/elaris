@@ -224,7 +224,13 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
         &theme,
         reduced_motion,
     ));
-    overlays.extend(tab_switcher::view(state, &theme, height, reduced_motion));
+    overlays.extend(tab_switcher::view(
+        state,
+        cx,
+        &theme,
+        height,
+        reduced_motion,
+    ));
     overlays.extend(toast::view(
         &state.toasts,
         &theme,

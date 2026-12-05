@@ -2,13 +2,17 @@
 
 use elaris_ui::tok::{radius, space, type_};
 use elaris_ui::{
-    El, Key, KeyEvent, MotionSource, PhysicalInput, ScrollSpec, Spring, Transition, Tx, col, el,
-    icon, row, text,
+    Cx, El, Key, KeyEvent, MotionSource, PhysicalInput, ScrollSpec, Spring, Transition, Tx, col,
+    el, icon, row, text,
 };
 
 use crate::app::AppState;
 use crate::tab::{Tab, TabId};
-use crate::ui::{VIEWPORT, icons, theme::Theme};
+use crate::ui::components::frosted::Frosted;
+use crate::ui::{
+    VIEWPORT, icons,
+    theme::{self, Theme},
+};
 use elaris_core::internal::{InternalPage, InternalRoute};
 
 const PANEL: &str = "quick-tab-switcher";
@@ -167,7 +171,13 @@ fn entry_key(id: TabId) -> String {
     format!("quick-tab-{}", id.raw())
 }
 
-pub(crate) fn view(state: &AppState, theme: &Theme, height: f32, _reduced: bool) -> Option<El> {
+pub(crate) fn view(
+    state: &AppState,
+    cx: &mut Cx<AppState>,
+    theme: &Theme,
+    height: f32,
+    _reduced: bool,
+) -> Option<El> {
     let switcher = state.tab_switcher.as_ref()?;
     let index = switcher
         .candidates
@@ -193,8 +203,14 @@ pub(crate) fn view(state: &AppState, theme: &Theme, height: f32, _reduced: bool)
     let list_height = (switcher.candidates.len().min(VISIBLE_ROWS) as f32 * ROW)
         .min((height - 3.0 * space::S6).max(0.0));
 
+    let native_glass = theme::glass(&state.settings) && !cx.system_reduced_transparency();
     let panel = tab_panel(PANEL, theme)
         .shadow(8.0, 26.0, theme.overlay_shadow)
+        .liquid_glass(
+            native_glass,
+            theme.overlay_glass,
+            theme::OMNIBOX_BACKDROP_BLUR,
+        )
         .focusable(true)
         .role("listbox")
         .label("Recently used tabs")
@@ -217,6 +233,13 @@ pub(crate) fn view(state: &AppState, theme: &Theme, height: f32, _reduced: bool)
                 })
                 .child(items),
         );
+
+    #[cfg(target_os = "macos")]
+    let panel = if native_glass {
+        cx.native_glass(PANEL, radius::LG.round() as u32, panel)
+    } else {
+        panel
+    };
 
     Some(
         col()
@@ -618,5 +641,36 @@ mod tests {
                 .iter()
                 .any(|node| node.key.as_deref() == Some(PANEL))
         );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn glass_respects_reduced_transparency() {
+        let (mut glass, _) = runtime();
+        glass.state.settings.glass_enabled = true;
+        cycle(&mut glass, false);
+        let panel = glass
+            .elements()
+            .iter()
+            .find(|node| node.key.as_deref() == Some(PANEL))
+            .unwrap()
+            .rect;
+        assert!(glass.system_materials().iter().any(|material| {
+            material.material == elaris_ui::SystemMaterial::Glass && material.rect == panel
+        }));
+
+        let (mut opaque, _) = runtime();
+        opaque.state.settings.glass_enabled = true;
+        opaque.set_system_reduced_transparency(true);
+        cycle(&mut opaque, false);
+        let panel = opaque
+            .elements()
+            .iter()
+            .find(|node| node.key.as_deref() == Some(PANEL))
+            .unwrap()
+            .rect;
+        assert!(!opaque.system_materials().iter().any(|material| {
+            material.material == elaris_ui::SystemMaterial::Glass && material.rect == panel
+        }));
     }
 }
