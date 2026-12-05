@@ -637,7 +637,10 @@ mod tests {
         tab.update(favicon(vec![255, 0, 0, 90]));
         let grey = tab.sleeping_favourite_favicon().unwrap();
         assert_eq!(grey.rgba(), [54, 54, 54, 90]);
-        assert!(std::ptr::eq(grey, tab.sleeping_favourite_favicon().unwrap()));
+        assert!(std::ptr::eq(
+            grey,
+            tab.sleeping_favourite_favicon().unwrap()
+        ));
 
         tab.asleep = false;
         assert!(tab.sleeping_favourite_favicon().is_none());
