@@ -12,9 +12,9 @@
 #endif
 
 #include <AK/ByteString.h>
+#include <AK/HashMap.h>
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
-#include <AK/HashMap.h>
 #include <AK/LexicalPath.h>
 #include <AK/OwnPtr.h>
 #include <AK/String.h>
@@ -2538,8 +2538,7 @@ extern "C" int32_t elaris_ladybird_set_force_dark(ElarisLadybird* bridge, int32_
     return succeed();
 }
 
-extern "C" int32_t elaris_ladybird_set_private_force_dark(ElarisLadybird* bridge, int32_t enabled,
-                                                           char const* json) {
+extern "C" int32_t elaris_ladybird_set_private_force_dark(ElarisLadybird* bridge, int32_t enabled, char const* json) {
     if (!bridge || !s_application || !on_owner_thread(bridge) || !json)
         return fail("private force dark requires the bridge owner thread");
     auto overrides = parse_force_dark_overrides(json);
@@ -2548,8 +2547,7 @@ extern "C" int32_t elaris_ladybird_set_private_force_dark(ElarisLadybird* bridge
     bridge->private_force_dark_overrides = overrides.release_value();
     for (auto* handle : bridge->views) {
         if (handle->view->is_private() == WebView::IsPrivate::Yes)
-            handle->view->set_private_force_dark_settings(enabled != 0,
-                                                          bridge->private_force_dark_overrides);
+            handle->view->set_private_force_dark_settings(enabled != 0, bridge->private_force_dark_overrides);
     }
     return succeed();
 }
