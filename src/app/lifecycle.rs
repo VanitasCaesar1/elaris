@@ -72,6 +72,7 @@ fn start_engine(state: &mut AppState) {
         );
         return;
     };
+    crate::startup_perf::mark_once("ladybird_connection_requested");
     match Engine::start_shared(
         std::sync::Arc::new(crate::engine::wake_all_windows),
         profile_dir,
@@ -87,6 +88,7 @@ fn start_engine(state: &mut AppState) {
                 }
             }
             state.browser.connect(engine);
+            crate::startup_perf::mark_once("browser_connected_to_engine");
             state.sync_engine_autoplay();
             // The engine starts from its own saved settings, so hand it the configured ones.
             state.sync_engine_content_blocking();

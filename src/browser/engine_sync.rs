@@ -319,6 +319,9 @@ impl Browser {
         for id in self.visible_tabs().into_iter().flatten() {
             if let Some(tab) = self.tab_mut(id) {
                 let frames = tab.surface.frames();
+                if frames > 0 && tab.engine.frames == 0 {
+                    crate::startup_perf::mark_once("first_usable_webview_frame");
+                }
                 polled.animating |= std::mem::replace(&mut tab.engine.frames, frames) != frames;
             }
         }

@@ -77,6 +77,7 @@ mod performance_inspector;
 mod search_engines;
 mod session;
 mod settings_actions;
+mod startup;
 mod tabs;
 mod task_manager;
 pub(crate) mod termination;

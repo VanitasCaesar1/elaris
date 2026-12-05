@@ -163,6 +163,138 @@ fn restored_split_opens_both_visible_views_and_defers_other_tabs() {
 }
 
 #[test]
+fn connection_applies_accessibility_enabled_before_engine_start() {
+    let mut browser = Browser::default();
+    let tab = browser.open_tab("example.com").unwrap();
+    browser.set_accessibility(true);
+    let (engine, fake) = Engine::fake();
+
+    browser.connect(engine);
+
+    assert_eq!(
+        sent(&fake),
+        [
+            Command::Open(tab, surface(&browser, tab), false, 60.0.into()),
+            Command::View(tab, ViewCommand::SetAccessibility(true)),
+        ],
+        "a view opened during connection must inherit the current accessibility setting"
+    );
+}
+
+#[test]
+fn a_deferred_tab_uses_current_settings_when_its_view_is_created() {
+    let mut browser = Browser::default();
+    browser.open_tab("active.example").unwrap();
+    let deferred = browser
+        .restore_tab("deferred.example", "Deferred", true)
+        .unwrap();
+    browser.set_zoom_preferences(125, &Default::default());
+    browser.set_accessibility(true);
+    lay_out(&mut browser, [100.0, 50.0], 1.0, false);
+    let (engine, fake) = Engine::fake();
+
+    browser.connect(engine);
+    sent(&fake);
+    browser.activate_tab(deferred);
+
+    let commands = sent(&fake);
+    assert!(commands.contains(&Command::Open(
+        deferred,
+        surface(&browser, deferred),
+        false,
+        60.0.into(),
+    )));
+    assert!(commands.contains(&Command::View(deferred, ViewCommand::SetZoom(125),)));
+    assert!(commands.contains(&Command::View(
+        deferred,
+        ViewCommand::SetAccessibility(true),
+    )));
+    assert!(commands.iter().any(|command| matches!(
+        command,
+        Command::View(id, ViewCommand::Load(url))
+            if *id == deferred && url == "https://deferred.example"
+    )));
+}
+
+#[test]
+fn a_deferred_tab_survives_engine_restart_until_it_is_selected() {
+    let (mut browser, fake) = ready();
+    browser.open_tab("active.example").unwrap();
+    let deferred = browser
+        .restore_tab("deferred.example", "Deferred", true)
+        .unwrap();
+    browser.poll();
+    sent(&fake);
+
+    browser.engine.as_ref().unwrap().fake_restart();
+    assert!(browser.poll().engine_restarted);
+    let tab = browser.tab(deferred).unwrap();
+    assert!(tab.asleep);
+    assert_eq!(tab.engine.pending_load.as_deref(), Some(tab.url.as_str()));
+    assert!(sent(&fake).iter().all(|command| !matches!(
+        command,
+        Command::Open(id, ..) if *id == deferred
+    )));
+
+    browser.activate_tab(deferred);
+    let commands = sent(&fake);
+    assert!(commands.iter().any(|command| matches!(
+        command,
+        Command::Open(id, ..) if *id == deferred
+    )));
+    assert!(commands.iter().any(|command| matches!(
+        command,
+        Command::View(id, ViewCommand::Load(url))
+            if *id == deferred && url == "https://deferred.example"
+    )));
+}
+
+#[test]
+fn transferring_a_deferred_tab_opens_its_own_surface_in_the_destination() {
+    let (engine, fake) = Engine::fake();
+    let mut source = Browser::default();
+    let mut destination = Browser::default();
+    source.open_tab("source.example").unwrap();
+    let deferred = source
+        .restore_tab("deferred.example", "Deferred", true)
+        .unwrap();
+    destination.open_tab("destination.example").unwrap();
+    source.connect(engine.clone());
+    destination.connect(engine);
+    lay_out(&mut source, [100.0, 50.0], 1.0, false);
+    lay_out(&mut destination, [100.0, 50.0], 1.0, false);
+    source.poll();
+    destination.poll();
+    sent(&fake);
+
+    let page_surface = surface(&source, deferred);
+    source
+        .transfer_tab(
+            &mut destination,
+            deferred,
+            crate::tab::TabSection::Regular,
+            0,
+        )
+        .unwrap();
+
+    assert!(source.tab(deferred).is_none());
+    assert_eq!(surface(&destination, deferred), page_surface);
+    let commands = sent(&fake);
+    assert!(commands.iter().any(|command| matches!(
+        command,
+        Command::Open(id, opened_surface, false, _) if *id == deferred && *opened_surface == page_surface
+    )));
+    assert!(
+        commands.iter().any(|command| matches!(
+            command,
+            Command::View(id, ViewCommand::Load(url))
+                if *id == deferred && url == "https://deferred.example"
+        )),
+        "transferred page commands: {commands:#?}"
+    );
+}
+
+#[test]
 fn a_known_color_scheme_reaches_the_engine_before_views_open() {
     let mut browser = Browser::default();
     browser.open_tab("example.com").unwrap();

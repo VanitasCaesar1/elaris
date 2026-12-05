@@ -35,6 +35,12 @@ impl AppState {
     }
 
     pub(super) fn build(start: Option<&str>, restore: bool) -> Self {
+        crate::startup_perf::measure_once("application_state_construction", || {
+            Self::build_inner(start, restore)
+        })
+    }
+
+    fn build_inner(start: Option<&str>, restore: bool) -> Self {
         #[cfg(test)]
         let (storage, _profile_dir, config_file, config_load, sessions, _storage_error) = (
             None,
@@ -46,11 +52,13 @@ impl AppState {
         );
         #[cfg(not(test))]
         let (storage, _profile_dir, config_file, config_load, sessions, _storage_error) =
-            match resolve_paths() {
+            match crate::startup_perf::measure_once("profile_path_resolution", resolve_paths) {
                 Ok(paths) => {
                     let profile_dir = Some(paths.profile_dir.clone());
                     let config_file = Some(paths.config_file.clone());
-                    match Storage::open_shared(paths) {
+                    match crate::startup_perf::measure_once("storage_initialization", || {
+                        Storage::open_shared(paths)
+                    }) {
                         Ok(storage) => {
                             let sessions = if restore {
                                 storage.take_sessions().unwrap_or_default()
