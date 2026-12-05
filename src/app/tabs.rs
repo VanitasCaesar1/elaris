@@ -25,8 +25,11 @@ pub(super) enum CloseAction {
         sleep: bool,
         switch: bool,
     },
-    /// Puts a tab to sleep on the page it is on, as the user asked.
-    Sleep,
+    /// Puts a tab to sleep on the page it is on, as the user asked, and with `switch` shows the
+    /// next tab in its place, even one that is asleep.
+    Sleep {
+        switch: bool,
+    },
     /// Closes the window, or approves this window's part of an app quit.
     Window {
         #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -184,7 +187,7 @@ impl super::AppState {
         } else if behaviour.resets() {
             self.reset_pinned_page(tab, behaviour.sleeps(), behaviour.switches());
         } else if behaviour.sleeps() {
-            self.begin_close(vec![tab], CloseAction::Sleep);
+            self.begin_close(vec![tab], CloseAction::Sleep { switch: true });
         }
     }
 
@@ -408,8 +411,7 @@ impl super::AppState {
             CloseAction::Reset { sleep, switch } => {
                 for tab in close.targets {
                     if switch {
-                        // The page's unload prompt may have brought the tab back on screen.
-                        self.move_off_screen(tab);
+                        self.switch_away_from(tab);
                     }
                     if self.find_tab == Some(tab) {
                         // The fresh page has no matches, so the bar starts over on it.
@@ -420,9 +422,12 @@ impl super::AppState {
                 self.sync_find_tab();
                 return false;
             }
-            CloseAction::Sleep => {
-                // The page's unload prompt may have brought the tab back on screen.
+            CloseAction::Sleep { switch } => {
                 for tab in close.targets {
+                    if switch {
+                        self.switch_away_from(tab);
+                    }
+                    // The page's unload prompt may have brought the tab back on screen.
                     self.force_sleep_off_screen(tab);
                 }
                 return false;

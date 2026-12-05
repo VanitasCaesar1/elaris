@@ -77,7 +77,7 @@ impl AppState {
         if !self.browser.engine_ready() || self.browser.private || self.is_mini() {
             return;
         }
-        self.begin_close(vec![id], CloseAction::Sleep);
+        self.begin_close(vec![id], CloseAction::Sleep { switch: false });
     }
 
     /// Sleeps a tab the user asked to sleep once its page agreed, moving off it first.

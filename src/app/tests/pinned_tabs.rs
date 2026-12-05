@@ -256,6 +256,28 @@ fn closing_a_pinned_tab_in_a_split_leaves_the_other_pane() {
 }
 
 #[test]
+fn every_switching_close_lands_on_a_sleeping_neighbour() {
+    for behaviour in [
+        PinnedClose::ResetSleepSwitch,
+        PinnedClose::ResetSwitch,
+        PinnedClose::SleepSwitch,
+    ] {
+        let (mut state, fake, pinned, regular) = window(true);
+        let fake = fake.unwrap();
+        state.browser.tab_mut(pinned).unwrap().engine.pending_load = None;
+        state.browser.tab_mut(regular).unwrap().asleep = true;
+        state.settings.pinned_close = behaviour;
+        state.close(pinned);
+        approve_close(&mut state, &fake, pinned);
+        assert_eq!(
+            state.browser.active_tab().map(Tab::id),
+            Some(regular),
+            "{behaviour:?}"
+        );
+    }
+}
+
+#[test]
 fn a_pinned_tab_whose_page_stays_keeps_its_split() {
     let (mut state, fake, pinned, _) = window(true);
     let fake = fake.unwrap();
