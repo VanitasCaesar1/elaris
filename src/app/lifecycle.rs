@@ -325,7 +325,7 @@ pub(crate) fn on_reopen(_: &mut AppState, has_visible_windows: bool, _: &mut Tx)
     if has_visible_windows {
         return false;
     }
-    // A deliberately closed final macOS window was removed from Elaris's registries. Create a
+    // A deliberately closed final macOS window was removed from the window registry. Create a
     // fresh Rune window on Dock activation; Rune then skips reopening its retained closed host.
     super::reopen_or_create_window();
     true
@@ -366,7 +366,7 @@ pub(crate) fn window_closed(state: &mut AppState, _: &mut Tx) {
         if others_remain {
             super::remove_window_session(state.window_id, storage);
         } else {
-            super::save_closed_final_session(storage);
+            super::save_closed_final_session(state.window_id, storage);
         }
     }
     state.window_was_closed = true;

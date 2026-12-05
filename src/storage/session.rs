@@ -63,6 +63,15 @@ pub(crate) struct SessionFavicon {
 }
 
 impl Session {
+    /// Whether this snapshot holds something worth restoring: at least one tab with a real
+    /// address. Empty and `about:blank` tabs, such as the automatic start-page tab of a fresh
+    /// window, do not count.
+    pub(crate) fn has_restorable_tabs(&self) -> bool {
+        self.tabs
+            .iter()
+            .any(|tab| !tab.url.is_empty() && tab.url != "about:blank")
+    }
+
     #[cfg(test)]
     pub(crate) fn new(tabs: Vec<SessionTab>, active_tab: usize) -> Self {
         Self::new_with_sections(tabs, active_tab, Vec::new())
