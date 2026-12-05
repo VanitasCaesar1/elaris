@@ -84,7 +84,6 @@ pub(crate) struct State {
     pub(crate) input: TextEdit,
     pub(crate) selected: usize,
     pub(crate) selection_moved: bool,
-    pub(crate) search_engine_menu_open: bool,
     /// How many bytes of the input were typed, before any completion.
     typed_len: usize,
     /// The site completing what was typed, its rest selected after the caret.
@@ -115,7 +114,6 @@ impl State {
 
     pub(crate) fn close(&mut self) {
         self.open = false;
-        self.search_engine_menu_open = false;
         self.completion = None;
         self.accepted = None;
         self.completion_pending = false;
@@ -133,7 +131,6 @@ impl State {
         self.scope = scope;
         self.selected = 0;
         self.selection_moved = false;
-        self.search_engine_menu_open = false;
     }
 
     /// Whether Enter opens the selected result: once something is typed or the selection moved.
