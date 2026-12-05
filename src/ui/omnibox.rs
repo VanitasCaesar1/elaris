@@ -505,6 +505,7 @@ pub(in crate::ui) fn address_bar(
                 .help(state.status().or(address).unwrap_or("Search or type a URL"))
                 .focusable(true)
                 .shortcut_hint("cmd+l")
+                .press_scale(theme::PRESS_SCALE)
                 .on_press_tx(app::open_from_launcher)
                 .child(
                     text(label)
