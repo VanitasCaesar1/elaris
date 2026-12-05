@@ -537,6 +537,14 @@ impl Hosts {
             rt.repaint_hosted_glass(Vec::new());
             return;
         }
+        // Hosted glass must stay clear of GPU siblings (`Cx::native_glass`), and a page's layer is
+        // one: over it the panels use the regular parent-pass material instead.
+        if !rt.surfaces.is_empty() {
+            self.by_key.clear();
+            self.sync_native_view_hierarchy(window, rt);
+            rt.repaint_hosted_glass(Vec::new());
+            return;
+        }
         let declarations = rt.native_glass().to_vec();
         let mut ready = Vec::with_capacity(declarations.len());
         let mut seen = HashSet::with_capacity(declarations.len());
