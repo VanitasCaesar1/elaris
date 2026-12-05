@@ -308,9 +308,12 @@ fn menu_highlight_stays_inside_the_panel_over_settings() {
 
 #[test]
 fn private_site_controls_use_the_view_without_changing_saved_site_settings() {
-    use crate::engine::{Command, Engine, PrivatePermissionChange, TabUpdate};
+    use crate::engine::{
+        Command, Engine, PrivateForceDarkChange, PrivatePermissionChange, TabUpdate,
+    };
     use crate::site_controls::SiteControlPresentation;
     use elaris_core::permissions::{AutoplayPolicy, PermissionKind, PermissionState};
+    use elaris_core::settings::SiteForceDark;
 
     let mut state = AppState::new(Some("https://example.com"));
     state.browser.private = true;
@@ -328,7 +331,12 @@ fn private_site_controls_use_the_view_without_changing_saved_site_settings() {
     state
         .permission_store
         .set_autoplay(origin, Some(AutoplayPolicy::Block));
+    state
+        .settings
+        .site_force_dark
+        .insert("example.com".into(), SiteForceDark::ForceOn);
     let saved = state.permission_store.clone();
+    let saved_force_dark = state.settings.site_force_dark.clone();
     let (engine, fake) = Engine::fake();
     state.browser.connect(engine);
     fake.commands.try_iter().for_each(drop);
@@ -338,16 +346,20 @@ fn private_site_controls_use_the_view_without_changing_saved_site_settings() {
     assert!(before.private);
     assert!(!before.permissions_ready);
     assert_eq!(before.autoplay, None);
+    assert_eq!(before.force_dark, SiteForceDark::FollowGlobal);
 
     state.set_site_permission(kind, PermissionState::Allow);
     state.set_site_permission(PermissionKind::Camera, PermissionState::Allow);
+    state.set_site_force_dark(SiteForceDark::ForceOff);
     state.set_site_autoplay(Some(AutoplayPolicy::Allow));
     state.reset_site_permissions();
     assert_eq!(state.permission_store, saved);
+    assert_eq!(state.settings.site_force_dark, saved_force_dark);
     assert_eq!(
         fake.commands.try_iter().collect::<Vec<_>>(),
         [
             Command::PrivateSitePermissions(tab, origin.into(), PrivatePermissionChange::Read),
+            Command::PrivateSiteForceDark(tab, origin.into(), PrivateForceDarkChange::Read),
             Command::PrivateSitePermissions(
                 tab,
                 origin.into(),
@@ -358,7 +370,17 @@ fn private_site_controls_use_the_view_without_changing_saved_site_settings() {
                 origin.into(),
                 PrivatePermissionChange::Set(PermissionKind::Camera, PermissionState::Allow),
             ),
+            Command::PrivateSiteForceDark(
+                tab,
+                origin.into(),
+                PrivateForceDarkChange::Set(SiteForceDark::ForceOff),
+            ),
             Command::PrivateSitePermissions(tab, origin.into(), PrivatePermissionChange::Reset),
+            Command::PrivateSiteForceDark(
+                tab,
+                origin.into(),
+                PrivateForceDarkChange::Set(SiteForceDark::FollowGlobal),
+            ),
         ]
     );
 
@@ -373,14 +395,66 @@ fn private_site_controls_use_the_view_without_changing_saved_site_settings() {
         origin.into(),
         permissions
     )));
+    assert!(!view.update(TabUpdate::PrivateSiteForceDark(
+        "https://another.example".into(),
+        SiteForceDark::ForceOff,
+    )));
+    assert!(view.update(TabUpdate::PrivateSiteForceDark(
+        origin.into(),
+        SiteForceDark::ForceOff,
+    )));
     let after = SiteControlPresentation::from_state(&state);
     assert!(after.permissions_ready);
     assert_eq!(after.permissions[kind.index()].1, PermissionState::Allow);
+    assert_eq!(after.force_dark, SiteForceDark::ForceOff);
 
     state.browser.private = false;
     let regular = SiteControlPresentation::from_state(&state);
     assert_eq!(regular.permissions[kind.index()].1, PermissionState::Block);
     assert_eq!(regular.autoplay, Some(AutoplayPolicy::Block));
+    assert_eq!(regular.force_dark, SiteForceDark::ForceOn);
+}
+
+#[test]
+fn site_force_dark_persists_by_host_and_keeps_other_overrides() {
+    use crate::engine::{Command, Engine, TabUpdate};
+    use elaris_core::settings::SiteForceDark;
+
+    let mut state = AppState::new(Some("https://example.com/path"));
+    let origin = "https://example.com";
+    let tab = state.browser.active_tab().unwrap().id();
+    state
+        .browser
+        .tab_mut(tab)
+        .unwrap()
+        .update(TabUpdate::NavigationCommitted(origin.into()));
+    state
+        .settings
+        .site_force_dark
+        .insert("other.test".into(), SiteForceDark::ForceOff);
+    let (engine, fake) = Engine::fake();
+    state.browser.connect(engine);
+    fake.commands.try_iter().for_each(drop);
+
+    state.set_site_force_dark(SiteForceDark::ForceOn);
+    assert_eq!(
+        state.settings.site_force_dark["example.com"],
+        SiteForceDark::ForceOn
+    );
+    assert_eq!(
+        fake.commands.try_iter().collect::<Vec<_>>(),
+        [Command::SetForceDark(
+            false,
+            vec![("example.com".into(), true), ("other.test".into(), false)],
+        )]
+    );
+
+    state.set_site_force_dark(SiteForceDark::FollowGlobal);
+    assert!(!state.settings.site_force_dark.contains_key("example.com"));
+    assert_eq!(
+        state.settings.site_force_dark["other.test"],
+        SiteForceDark::ForceOff
+    );
 }
 
 #[test]

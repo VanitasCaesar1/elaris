@@ -4,17 +4,15 @@
 
 use crate::ui::components::controls;
 use crate::ui::components::frosted::Frosted;
-use crate::ui::components::menu::{Menu, MenuItem};
 use elaris_ui::tok::type_;
 use elaris_ui::{
-    Cx, El, MotionSource, ScrollSpec, SelectionStyle, Transition, Tx, col, el, icon, row, text,
+    Cx, El, MotionSource, ScrollSpec, SelectionStyle, Transition, col, el, icon, row, text,
     text_input,
 };
 
 use crate::app::{self, AppState};
 use crate::omnibox::{Action, Glyph, Scope, Section, Suggestion};
 use crate::ui::theme::{self, Theme};
-use elaris_core::address::SearchEngine;
 
 pub(crate) fn view(
     state: &AppState,
@@ -22,7 +20,6 @@ pub(crate) fn view(
     theme: &Theme,
     height: f32,
     reduced_motion: bool,
-    overlays: &mut Vec<El>,
 ) -> Option<El> {
     if !state.omnibox.open {
         return None;
@@ -36,7 +33,7 @@ pub(crate) fn view(
         .px(theme::ROW_PADDING)
         .gap(theme::ROW_GAP + 4.0)
         .center_y()
-        .child(leading(state, theme, reduced_motion, overlays))
+        .children(leading(state, theme, reduced_motion))
         .child(editor(state, &suggestions, theme));
 
     let bookmarks = state.omnibox.scope == Scope::Bookmarks;
@@ -213,45 +210,45 @@ fn scrim_color(theme: &Theme, dim_factor: f32) -> elaris_ui::Color {
         .alpha(theme.overlay_scrim.a * dim_factor.clamp(0.0, 1.0))
 }
 
-/// What leads the input: the search engine picker, or in the bookmarks scope a chip naming it,
-/// which pops in where the picker was.
-fn leading(state: &AppState, theme: &Theme, reduced: bool, overlays: &mut Vec<El>) -> El {
+/// In the bookmarks scope, a chip names the current scope and pops in before the input.
+fn leading(state: &AppState, theme: &Theme, reduced: bool) -> Option<El> {
     if state.omnibox.scope == Scope::All {
-        return search_engine_selector(state, theme, overlays)
-            .transition(scope_transition(reduced));
+        return None;
     }
     let height = if state.toolbar_address_bar() {
         theme::CLOSE_BUTTON
     } else {
         theme::OMNIBOX_SEARCH_BUTTON_HEIGHT
     };
-    row()
-        .key("omnibox-scope-bookmarks")
-        .h(height)
-        .px(theme::OMNIBOX_SEARCH_BUTTON_PADDING)
-        .gap(theme::OMNIBOX_SEARCH_BUTTON_GAP)
-        .center_y()
-        .radius(height / 2.0)
-        .fill(theme.overlay_well)
-        .hover(theme.hover)
-        .press(theme.press)
-        .role("button")
-        .label("Searching bookmarks. Click to search everything.")
-        .help("Search everything (Tab)")
-        .focusable(true)
-        .on_press_tx(|state: &mut AppState, tx| {
-            state.omnibox.set_scope(Scope::All);
-            tx.animated();
-            tx.focus("omnibox-input", false);
-        })
-        .transition(scope_transition(reduced))
-        .child(icon(&super::icons::STAR, theme::OMNIBOX_SEARCH_ICON).color(theme.icon))
-        .child(
-            text("Bookmarks")
-                .font(type_::LABEL)
-                .color(theme.text)
-                .single_line(),
-        )
+    Some(
+        row()
+            .key("omnibox-scope-bookmarks")
+            .h(height)
+            .px(theme::OMNIBOX_SEARCH_BUTTON_PADDING)
+            .gap(theme::OMNIBOX_SEARCH_BUTTON_GAP)
+            .center_y()
+            .radius(height / 2.0)
+            .fill(theme.overlay_well)
+            .hover(theme.hover)
+            .press(theme.press)
+            .role("button")
+            .label("Searching bookmarks. Click to search everything.")
+            .help("Search everything (Tab)")
+            .focusable(true)
+            .on_press_tx(|state: &mut AppState, tx| {
+                state.omnibox.set_scope(Scope::All);
+                tx.animated();
+                tx.focus("omnibox-input", false);
+            })
+            .transition(scope_transition(reduced))
+            .child(icon(&super::icons::STAR, theme::OMNIBOX_SEARCH_ICON).color(theme.icon))
+            .child(
+                text("Bookmarks")
+                    .font(type_::LABEL)
+                    .color(theme.text)
+                    .single_line(),
+            ),
+    )
 }
 
 fn scope_transition(reduced: bool) -> Transition {
@@ -408,10 +405,9 @@ pub(in crate::ui) fn address_bar(
     }
     if editing {
         let suggestions = state.suggestions();
-        let mut engine_menu = Vec::new();
-        bar = bar
-            .child(leading(state, theme, reduced, &mut engine_menu))
-            .child(editor(state, &suggestions, theme));
+        bar =
+            bar.children(leading(state, theme, reduced))
+                .child(editor(state, &suggestions, theme));
         if let Some([x, y, width, height]) = cx.window_layout("horizontal-address-bar") {
             let top = y + height + theme::NAV_GAP;
             overlays.push(
@@ -480,8 +476,6 @@ pub(in crate::ui) fn address_bar(
                 }
             }
         }
-        // The picker must receive presses before the suggestions and their dismissal surface.
-        overlays.extend(engine_menu);
     } else {
         let label = address
             .map(elaris_core::address::compact_address)
@@ -511,6 +505,7 @@ pub(in crate::ui) fn address_bar(
                 .help(state.status().or(address).unwrap_or("Search or type a URL"))
                 .focusable(true)
                 .shortcut_hint("cmd+l")
+                .press_scale(theme::PRESS_SCALE)
                 .on_press_tx(app::open_from_launcher)
                 .child(
                     text(label)
@@ -543,64 +538,6 @@ pub(in crate::ui) fn address_bar(
         }));
     }
     bar
-}
-
-fn search_engine_selector(state: &AppState, theme: &Theme, overlays: &mut Vec<El>) -> El {
-    let settings = &state.settings;
-    let engine = settings.search_engine;
-    let label = format!("Search engine: {}", settings.search_engine_label(engine));
-    let height = if state.toolbar_address_bar() {
-        theme::CLOSE_BUTTON
-    } else {
-        theme::OMNIBOX_SEARCH_BUTTON_HEIGHT
-    };
-    let trigger = row()
-        .key("search-engine-button")
-        .h(height)
-        .px(theme::OMNIBOX_SEARCH_BUTTON_PADDING)
-        .gap(theme::OMNIBOX_SEARCH_BUTTON_GAP)
-        .center_y()
-        .radius(height / 2.0)
-        .fill(theme.overlay_well)
-        .hover(theme.hover)
-        .press(theme.press)
-        .press_scale(if state.toolbar_address_bar() {
-            1.0
-        } else {
-            theme::PRESS_SCALE
-        })
-        .label(label.clone())
-        .help(format!("{label}. Click to change."))
-        .role("button")
-        .focusable(true)
-        .on_press(|state: &mut AppState| {
-            state.omnibox.search_engine_menu_open = !state.omnibox.search_engine_menu_open;
-        })
-        .child(super::icons::search_engine(
-            engine,
-            theme::OMNIBOX_SEARCH_ICON,
-            theme.icon,
-        ))
-        .child(icon(&super::icons::CHEVRON_DOWN, theme::OMNIBOX_SEARCH_CHEVRON).color(theme.icon));
-    let mut menu = Menu::new("search-engine-menu")
-        .trigger(trigger)
-        .group_label("Search with");
-    for option in SearchEngine::all(&settings.custom_search_engines) {
-        menu = menu.item(
-            MenuItem::new(settings.search_engine_label(option))
-                .lead(super::icons::search_engine(option, theme::ICON, theme.icon))
-                .checked(option == engine)
-                .on_select_tx(move |state: &mut AppState, tx: &mut Tx| {
-                    state.set_search_engine(option);
-                    state.omnibox.search_engine_menu_open = false;
-                    tx.focus("omnibox-input", false);
-                }),
-        );
-    }
-    let menu = menu
-        .open(state.omnibox.search_engine_menu_open)
-        .on_close(|state: &mut AppState| state.omnibox.search_engine_menu_open = false);
-    menu.build(state, theme, overlays)
 }
 
 fn result_row(

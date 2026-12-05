@@ -12,6 +12,7 @@
 #endif
 
 #include <AK/ByteString.h>
+#include <AK/HashMap.h>
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
 #include <AK/LexicalPath.h>
@@ -408,10 +409,20 @@ class ElarisWebView final : public WebView::HeadlessWebView {
         set_owner_view(owner);
     }
 
+    void set_private_force_dark_settings(bool enabled, AK::HashMap<AK::String, bool> overrides) {
+        if (is_private() != WebView::IsPrivate::Yes)
+            return;
+        m_private_force_dark_enabled = enabled;
+        m_private_force_dark_overrides = AK::move(overrides);
+        page().async_set_force_dark_settings(m_private_force_dark_enabled, m_private_force_dark_overrides);
+    }
+
     // A page that starts after the display is set paces its frames to it, as Ladybird's Hub view does.
     void prepare_page_for_navigable(WebView::WebContentPage& page) override {
         HeadlessWebView::prepare_page_for_navigable(page);
         update_compositor_display_metadata(page);
+        if (is_private() == WebView::IsPrivate::Yes)
+            page.async_set_force_dark_settings(m_private_force_dark_enabled, m_private_force_dark_overrides);
     }
 
     void did_request_context_menu(WebView::ContextMenuRequest request) override {
@@ -427,6 +438,9 @@ class ElarisWebView final : public WebView::HeadlessWebView {
     Function<void()> on_discard_requested;
 
   private:
+    bool m_private_force_dark_enabled{};
+    AK::HashMap<AK::String, bool> m_private_force_dark_overrides;
+
     void did_change_state() override {
         if (on_navigation_state_change)
             on_navigation_state_change();
@@ -515,6 +529,8 @@ struct ElarisLadybird {
     // Elaris's browser defaults. Ladybird only prompts when a site has no decision, so a blocked default
     // turns that prompt into a silent refusal and leaves explicit site exceptions in charge.
     std::set<Web::Permissions::PermissionName> blocked_by_default;
+    // Temporary host choices applied only to private views, never to Ladybird's profile settings.
+    AK::HashMap<AK::String, bool> private_force_dark_overrides;
     // The view with system focus, which receives application-level error notices.
     ElarisLadybirdView* focused_view{};
 #if defined(AK_OS_MACOS)
@@ -1726,6 +1742,7 @@ extern "C" int32_t elaris_ladybird_create(char const* resource_dir, char const* 
         .next_picker_request = 0,
         .permissions_initialized = false,
         .blocked_by_default = {},
+        .private_force_dark_overrides = {},
         .focused_view = nullptr,
 #if defined(AK_OS_MACOS)
         .media_link = nullptr,
@@ -1866,6 +1883,11 @@ static int32_t create_view(ElarisLadybird* bridge, uint64_t view_id, WebView::Is
     auto* handle = new ElarisLadybirdView{bridge, view_id, AK::move(view),   {}, 0,  0,  {},   {},
                                           {},     {},      FormPicker::None, 0,  {}, {}, false};
     bridge->views.push_back(handle);
+    if (mode == WebView::IsPrivate::Yes) {
+        auto const& content_settings = WebView::Application::settings().content_settings();
+        handle->view->set_private_force_dark_settings(content_settings.enable_force_dark,
+                                                      bridge->private_force_dark_overrides);
+    }
     // The callbacks live in the view, which the handle owns, so they never outlive it.
     if (s_dev_options & ELARIS_LADYBIRD_DEV_MICROPHONE_DENIED) {
         using Authorization = WebView::MicrophoneAuthorization;
@@ -2480,14 +2502,55 @@ extern "C" int32_t elaris_ladybird_set_autoplay(ElarisLadybird* bridge, int32_t 
     return succeed();
 }
 
-extern "C" int32_t elaris_ladybird_set_force_dark(ElarisLadybird* bridge, int32_t enabled) {
-    if (!bridge || !s_application || !on_owner_thread(bridge))
+static Optional<AK::HashMap<AK::String, bool>> parse_force_dark_overrides(char const* json) {
+    if (!json)
+        return {};
+    auto rows = JsonValue::from_string(AK::StringView{json, strlen(json)});
+    if (rows.is_error() || !rows.value().is_array())
+        return {};
+    AK::HashMap<AK::String, bool> overrides;
+    for (auto const& row : rows.value().as_array().values()) {
+        if (!row.is_array() || row.as_array().size() != 2 || !row.as_array().at(0).is_string() ||
+            !row.as_array().at(1).is_bool() || row.as_array().at(0).as_string().is_empty())
+            return {};
+        overrides.set(row.as_array().at(0).as_string(), row.as_array().at(1).as_bool());
+    }
+    return overrides;
+}
+
+extern "C" int32_t elaris_ladybird_set_force_dark(ElarisLadybird* bridge, int32_t enabled, char const* json) {
+    if (!bridge || !s_application || !on_owner_thread(bridge) || !json)
         return fail("force dark requires the bridge owner thread");
+    auto overrides = parse_force_dark_overrides(json);
+    if (!overrides.has_value())
+        return fail("invalid force-dark site overrides");
     auto& settings = WebView::Application::settings();
     auto content_settings = settings.content_settings();
-    if (content_settings.enable_force_dark != (enabled != 0)) {
+    auto next_overrides = overrides.release_value();
+    bool changed = content_settings.enable_force_dark != (enabled != 0) ||
+                   content_settings.force_dark_per_host.size() != next_overrides.size();
+    for (auto const& [host, value] : next_overrides) {
+        if (content_settings.force_dark_per_host.get(host) != value)
+            changed = true;
+    }
+    if (changed) {
         content_settings.enable_force_dark = enabled != 0;
+        content_settings.force_dark_per_host = move(next_overrides);
         settings.set_content_settings(move(content_settings));
+    }
+    return succeed();
+}
+
+extern "C" int32_t elaris_ladybird_set_private_force_dark(ElarisLadybird* bridge, int32_t enabled, char const* json) {
+    if (!bridge || !s_application || !on_owner_thread(bridge) || !json)
+        return fail("private force dark requires the bridge owner thread");
+    auto overrides = parse_force_dark_overrides(json);
+    if (!overrides.has_value())
+        return fail("invalid private force-dark site overrides");
+    bridge->private_force_dark_overrides = overrides.release_value();
+    for (auto* handle : bridge->views) {
+        if (handle->view->is_private() == WebView::IsPrivate::Yes)
+            handle->view->set_private_force_dark_settings(enabled != 0, bridge->private_force_dark_overrides);
     }
     return succeed();
 }
@@ -2508,6 +2571,8 @@ extern "C" int32_t elaris_ladybird_set_content_blocking(ElarisLadybird* bridge, 
     auto& settings = WebView::Application::settings();
     bool enabling_list = false;
     for (auto const& list : Vector<WebView::ContentBlockerList>(settings.content_blocker_lists())) {
+        if (!list.built_in)
+            continue;
         auto should_enable = selected.contains(list.identifier);
         enabling_list = enabling_list || (should_enable && !list.enabled);
         if (should_enable != list.enabled)
@@ -2530,6 +2595,90 @@ extern "C" int32_t elaris_ladybird_set_content_blocking(ElarisLadybird* bridge, 
     return succeed();
 }
 
+extern "C" int32_t elaris_ladybird_add_content_blocker_subscription(ElarisLadybird* bridge, char const* raw_url) {
+    if (!bridge || !s_application || !on_owner_thread(bridge) || !raw_url)
+        return fail("content blocker subscriptions require the bridge owner thread");
+    auto url_string = String::from_utf8(StringView{raw_url, strlen(raw_url)});
+    if (url_string.is_error())
+        return fail("filter subscription URL is not valid UTF-8");
+    auto url = URL::Parser::basic_parse(url_string.value());
+    if (!url.has_value() || !url->scheme().is_one_of("http"sv, "https"sv))
+        return fail("filter subscriptions must use HTTP or HTTPS");
+
+    auto& settings = WebView::Application::settings();
+    for (auto const& list : settings.content_blocker_lists()) {
+        if (!list.built_in && list.url == url)
+            return succeed();
+    }
+    auto identifier = settings.add_content_blocker_list(url->serialize(), url);
+    s_application->request_content_blocker_list_download(identifier);
+    return succeed();
+}
+
+extern "C" int32_t elaris_ladybird_content_blocker_lists(ElarisLadybird* bridge, char** out_json) {
+    if (!bridge || !s_application || !on_owner_thread(bridge) || !out_json)
+        return fail("content blocker lists require the bridge owner thread");
+
+    AK::JsonArray lists;
+    for (auto const& list : WebView::Application::settings().content_blocker_lists()) {
+        if (list.built_in)
+            continue;
+        AK::JsonObject item;
+        item.set("identifier"sv, list.identifier);
+        item.set("name"sv, list.name);
+        if (list.url.has_value())
+            item.set("url"sv, list.url->serialize());
+        MUST(lists.append(move(item)));
+    }
+    *out_json = strdup(lists.serialized().to_byte_string().characters());
+    return *out_json ? succeed() : fail("out of memory");
+}
+
+extern "C" int32_t elaris_ladybird_remove_content_blocker_list(ElarisLadybird* bridge, char const* raw_identifier) {
+    if (!bridge || !s_application || !on_owner_thread(bridge) || !raw_identifier)
+        return fail("removing a content blocker list requires the bridge owner thread");
+    auto identifier = String::from_utf8(StringView{raw_identifier, strlen(raw_identifier)});
+    if (identifier.is_error() || identifier.value().is_empty())
+        return fail("content blocker list identifier must be valid UTF-8");
+
+    auto& settings = WebView::Application::settings();
+    auto list = settings.content_blocker_list(identifier.value());
+    if (!list.has_value() || list->built_in)
+        return fail("custom content blocker list was not found");
+    if (!settings.remove_content_blocker_list(identifier.value()))
+        return fail("custom content blocker list could not be removed");
+
+    auto path = LexicalPath::join(WebView::Application::profile().paths().data,
+                                  ByteString::formatted("ContentBlocking/Lists/{}.txt", identifier.value()))
+                    .string();
+    (void)FileSystem::remove(path, FileSystem::RecursionMode::Disallowed);
+    return succeed();
+}
+
+extern "C" int32_t elaris_ladybird_import_content_blocker_list(ElarisLadybird* bridge, char const* raw_name,
+                                                               char const* raw_contents) {
+    if (!bridge || !s_application || !on_owner_thread(bridge) || !raw_name || !raw_contents)
+        return fail("content blocker imports require the bridge owner thread");
+    auto name = String::from_utf8(StringView{raw_name, strlen(raw_name)});
+    auto contents = String::from_utf8(StringView{raw_contents, strlen(raw_contents)});
+    if (name.is_error() || name.value().is_empty() || contents.is_error())
+        return fail("filter list name and contents must be valid UTF-8");
+    auto result = s_application->import_local_content_blocker_list(name.release_value(), contents.release_value());
+    if (result.is_error())
+        return fail("Ladybird could not import the filter list");
+    return succeed();
+}
+
+extern "C" int32_t elaris_ladybird_set_custom_content_blocker_filters(ElarisLadybird* bridge, char const* raw_filters) {
+    if (!bridge || !s_application || !on_owner_thread(bridge) || !raw_filters)
+        return fail("custom content filters require the bridge owner thread");
+    auto filters = String::from_utf8(StringView{raw_filters, strlen(raw_filters)});
+    if (filters.is_error() || filters.value().bytes().size() > 4 * MiB)
+        return fail("custom content filters must be valid UTF-8 and no larger than 4 MiB");
+    WebView::Application::settings().set_custom_content_blocker_filters(filters.release_value());
+    return succeed();
+}
+
 extern "C" int32_t elaris_ladybird_create_private_view(ElarisLadybird* bridge, uint64_t view_id,
                                                        ElarisLadybirdView** out_view) {
     return create_view(bridge, view_id, WebView::IsPrivate::Yes, out_view);
@@ -2543,6 +2692,7 @@ extern "C" int32_t elaris_ladybird_reset_private_session(ElarisLadybird* bridge)
             return fail("close all private views before resetting the session");
     }
     s_application->reset_private_browsing_session();
+    bridge->private_force_dark_overrides.clear();
     return succeed();
 }
 

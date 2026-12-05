@@ -234,11 +234,41 @@ unsafe extern "C" {
         default_policy: i32,
         json: *const c_char,
     ) -> i32;
-    pub(super) fn elaris_ladybird_set_force_dark(bridge: *mut RawBridge, enabled: i32) -> i32;
+    pub(super) fn elaris_ladybird_set_force_dark(
+        bridge: *mut RawBridge,
+        enabled: i32,
+        site_overrides_json: *const c_char,
+    ) -> i32;
+    pub(super) fn elaris_ladybird_set_private_force_dark(
+        bridge: *mut RawBridge,
+        enabled: i32,
+        site_overrides_json: *const c_char,
+    ) -> i32;
     pub(super) fn elaris_ladybird_set_content_blocking(
         bridge: *mut RawBridge,
         enabled: i32,
         json: *const c_char,
+    ) -> i32;
+    pub(super) fn elaris_ladybird_add_content_blocker_subscription(
+        bridge: *mut RawBridge,
+        url: *const c_char,
+    ) -> i32;
+    pub(super) fn elaris_ladybird_content_blocker_lists(
+        bridge: *mut RawBridge,
+        out_json: *mut *mut c_char,
+    ) -> i32;
+    pub(super) fn elaris_ladybird_remove_content_blocker_list(
+        bridge: *mut RawBridge,
+        identifier: *const c_char,
+    ) -> i32;
+    pub(super) fn elaris_ladybird_import_content_blocker_list(
+        bridge: *mut RawBridge,
+        name: *const c_char,
+        contents: *const c_char,
+    ) -> i32;
+    pub(super) fn elaris_ladybird_set_custom_content_blocker_filters(
+        bridge: *mut RawBridge,
+        filters: *const c_char,
     ) -> i32;
     pub(super) fn elaris_ladybird_processes(
         bridge: *mut RawBridge,

@@ -13,8 +13,9 @@ use crate::appearance::{AccentColor, BackgroundColor, GlassStyle};
 use crate::keybindings::{Chord, KeyBindings};
 use crate::permissions::{AutoplayPolicy, PermissionKind, PermissionState, PermissionStore};
 use crate::settings::{
-    AddressBarPosition, BrowsingDataKind, ContentBlockList, DownloadDirectory, NewTabPosition,
-    PageStyle, PinnedClose, Settings, SidebarSide, StartupMode, TabLayout, WindowDecorations,
+    AddressBarPosition, BrowsingDataKind, ContentBlockList, DownloadDirectory,
+    MAX_CUSTOM_CONTENT_BLOCKER_FILTERS_BYTES, NewTabPosition, PageStyle, PinnedClose, Settings,
+    SidebarSide, SiteForceDark, StartupMode, TabLayout, WindowDecorations,
 };
 use elaris_memory_saver::MemorySaver;
 
@@ -57,6 +58,12 @@ pub fn parse(contents: &str) -> Result<ConfigLoad, String> {
     let mut settings = defaults.clone();
     let mut issues = Vec::new();
 
+    if let Some(value) = bool_value(&document, "updates", "automatic_checks", &mut issues) {
+        settings.automatic_update_checks = value;
+    }
+    if let Some(value) = bool_value(&document, "updates", "automatic_downloads", &mut issues) {
+        settings.automatic_update_downloads = value;
+    }
     if let Some(value) = bool_value(&document, "general", "confirm_quit", &mut issues) {
         settings.confirm_quit = value;
     }
@@ -311,6 +318,26 @@ pub fn parse(contents: &str) -> Result<ConfigLoad, String> {
             issues.push("[site_zoom] must be a TOML table".to_owned());
         }
     }
+    if let Some(item) = document.get("site_force_dark") {
+        if let Some(table) = item.as_table() {
+            for (host, value) in table.iter() {
+                let candidate = format!("https://{host}");
+                match (
+                    PermissionStore::host(&candidate),
+                    value.as_str().and_then(SiteForceDark::from_key),
+                ) {
+                    (Some(canonical), Some(choice)) if canonical == host => {
+                        settings.site_force_dark.insert(host.to_owned(), choice);
+                    }
+                    _ => issues.push(format!(
+                        "Invalid [site_force_dark] entry {host:?}; expected a canonical host and on or off"
+                    )),
+                }
+            }
+        } else {
+            issues.push("[site_force_dark] must be a TOML table".to_owned());
+        }
+    }
     if let Some(value) = string_value(&document, "pages", "autoplay", &mut issues) {
         settings.autoplay = AutoplayPolicy::from_key(&value).unwrap_or_else(|| {
             issues.push(format!(
@@ -395,6 +422,15 @@ pub fn parse(contents: &str) -> Result<ConfigLoad, String> {
             } else {
                 settings.content_blocking.lists.remove(&list);
             }
+        }
+    }
+    if let Some(filters) =
+        string_value(&document, "content_blocking", "custom_filters", &mut issues)
+    {
+        if filters.len() <= MAX_CUSTOM_CONTENT_BLOCKER_FILTERS_BYTES {
+            settings.content_blocking.custom_filters = filters;
+        } else {
+            issues.push("[content_blocking].custom_filters must not exceed 4 MiB".to_owned());
         }
     }
     settings.custom_search_engines = parse_search_engines(&document, &mut issues);

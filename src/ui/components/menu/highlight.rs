@@ -17,8 +17,6 @@ pub(crate) fn scope(state: &AppState) -> &'static str {
         "sidebar-context-menu-item"
     } else if state.page_menu.open() {
         "page-context-menu-item"
-    } else if state.omnibox.search_engine_menu_open {
-        "search-engine-menu-item"
     } else if state.bookmarks.sidebar_menu {
         "bookmarks-sidebar-menu-item"
     } else if !state.bookmarks.open_folders.is_empty() {

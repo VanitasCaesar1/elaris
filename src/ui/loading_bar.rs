@@ -33,6 +33,40 @@ pub(in crate::ui) fn loading_bar(
         theme::LOADING_CREEP
     };
     let tip = theme.accent.mix(Color::WHITE, theme::LOADING_TIP_WHITE);
+    // Let the whole progress trace spill softly into the glass, so the light doesn't live only
+    // at the leading edge.
+    let trail = el()
+        .pin(Some(0.0), None, Some(0.0), Some(0.0))
+        .h(theme::LOADING_LINE_HEIGHT)
+        .frame_motion(motion)
+        .fill(theme.accent.alpha(theme::LOADING_TRAIL_ALPHA))
+        .blur(theme::LOADING_TRAIL_BLUR);
+    // A faint, softened streak above the line gives the glass a reflected edge to catch.
+    let reflection = el()
+        .pin(
+            Some(0.0),
+            None,
+            Some(0.0),
+            Some(theme::LOADING_LINE_HEIGHT + 2.0),
+        )
+        .h(theme::LOADING_REFLECTION_HEIGHT)
+        .frame_motion(motion)
+        .linear_gradient(
+            FRAC_PI_2,
+            [
+                (0.0, theme.accent.alpha(0.0)),
+                (
+                    0.55,
+                    theme.accent.alpha(theme::LOADING_REFLECTION_ALPHA * 0.35),
+                ),
+                (
+                    theme::LOADING_TIP_START,
+                    theme.accent.alpha(theme::LOADING_REFLECTION_ALPHA),
+                ),
+                (1.0, tip.alpha(theme::LOADING_REFLECTION_ALPHA * 1.5)),
+            ],
+        )
+        .blur(theme::LOADING_REFLECTION_BLUR);
     let line = el()
         .pin(Some(0.0), None, Some(0.0), Some(0.0))
         .h(theme::LOADING_LINE_HEIGHT)
@@ -45,7 +79,7 @@ pub(in crate::ui) fn loading_bar(
                 (1.0, tip),
             ],
         );
-    let mut glow = el()
+    let mut bloom = el()
         .pin(None, None, Some(-theme::LOADING_GLOW_RADIUS[0]), Some(0.0))
         .w(2.0 * theme::LOADING_GLOW_RADIUS[0])
         .h(theme::LOADING_GLOW_RADIUS[1])
@@ -58,13 +92,28 @@ pub(in crate::ui) fn loading_bar(
                 (1.0, theme.accent.alpha(0.0)),
             ],
         );
+    let mut core = el()
+        .pin(None, None, Some(-theme::LOADING_CORE_RADIUS[0]), Some(0.0))
+        .w(2.0 * theme::LOADING_CORE_RADIUS[0])
+        .h(theme::LOADING_CORE_RADIUS[1])
+        .frame_motion(motion)
+        .radial_gradient(
+            [0.5, 1.0],
+            theme::LOADING_CORE_RADIUS,
+            [
+                (0.0, tip.alpha(theme::LOADING_CORE_ALPHA)),
+                (1.0, tip.alpha(0.0)),
+            ],
+        );
     if !reduced && !progress.done() {
-        glow = glow.looping(LoopSpec::opacity(
+        let pulse = LoopSpec::opacity(
             theme::LOADING_PULSE_PERIOD,
             0.0,
             theme::LOADING_PULSE_LOW,
             1.0,
-        ));
+        );
+        bloom = bloom.looping(pulse);
+        core = core.looping(pulse);
     }
 
     // One fill per tab: a new load draws it empty for a frame, then it grows from there.
@@ -84,7 +133,10 @@ pub(in crate::ui) fn loading_bar(
         } else {
             Anim::INSTANT
         })
-        .child(glow)
+        .child(trail)
+        .child(reflection)
+        .child(bloom)
+        .child(core)
         .child(line);
     Some(
         el().key(format!("{scope}-loading"))

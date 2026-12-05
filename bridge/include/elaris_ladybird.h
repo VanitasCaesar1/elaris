@@ -368,11 +368,22 @@ void elaris_ladybird_free_string(char*);
  * json is an array of [origin, policy] rows. */
 int32_t elaris_ladybird_set_autoplay(ElarisLadybird*, int32_t default_policy, char const* json);
 /* Turns force dark mode on or off: pages without a dark theme of their own are darkened. */
-int32_t elaris_ladybird_set_force_dark(ElarisLadybird*, int32_t enabled);
+int32_t elaris_ladybird_set_force_dark(ElarisLadybird*, int32_t enabled, char const* site_overrides_json);
+int32_t elaris_ladybird_set_private_force_dark(ElarisLadybird*, int32_t enabled, char const* site_overrides_json);
 /* Turns the content blocker on or off. Filter lists refresh while it is on, so turning it on fetches them. json is an
- * array of the built-in list identifiers to enable; the others are disabled. Enabling a list while the blocker is on
- * fetches it straight away. */
+ * array of built-in list identifiers to enable; other built-in lists are disabled. Custom subscriptions keep their
+ * enabled state. Enabling a list while the blocker is on fetches it straight away. */
 int32_t elaris_ladybird_set_content_blocking(ElarisLadybird*, int32_t enabled, char const* json);
+/* Adds and immediately downloads an HTTP(S) filter subscription. */
+int32_t elaris_ladybird_add_content_blocker_subscription(ElarisLadybird*, char const* url);
+/* Reads user-added filter list identifiers, names, and subscription URLs as a JSON array. */
+int32_t elaris_ladybird_content_blocker_lists(ElarisLadybird*, char** out_json);
+/* Removes a user-added subscription or local list and its managed list file. */
+int32_t elaris_ladybird_remove_content_blocker_list(ElarisLadybird*, char const* identifier);
+/* Imports a local filter list into Ladybird's managed profile storage. */
+int32_t elaris_ladybird_import_content_blocker_list(ElarisLadybird*, char const* name, char const* contents);
+/* Replaces the custom adblock rules applied to every page. */
+int32_t elaris_ladybird_set_custom_content_blocker_filters(ElarisLadybird*, char const* filters);
 /* Starts a fresh private session. Fails while any private view is open. */
 int32_t elaris_ladybird_reset_private_session(ElarisLadybird*);
 /* Sets the maximum frame rate reported to pages and used by Ladybird's compositor. */

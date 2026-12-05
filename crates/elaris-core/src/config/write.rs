@@ -13,7 +13,9 @@ use crate::address::CustomSearchEngine;
 use crate::appearance::BackgroundColor;
 use crate::keybindings::KeyBindings;
 use crate::permissions::{AutoplayPolicy, PermissionKind, PermissionState, PermissionStore};
-use crate::settings::{DownloadDirectory, SettingsChange, StartupMode};
+use crate::settings::{
+    DownloadDirectory, MAX_CUSTOM_CONTENT_BLOCKER_FILTERS_BYTES, SettingsChange, StartupMode,
+};
 
 use super::{AUTOPLAY_KEY, DEFAULT_CONFIG};
 
@@ -39,8 +41,8 @@ pub fn write_autoplay(
     write_site_setting(path, origin, AUTOPLAY_KEY, policy.map(AutoplayPolicy::key))
 }
 
-/// Restores every setting to its default, keeping the user's site permissions and their own
-/// search providers, which are data rather than preferences.
+/// Restores preferences to their defaults, keeping the user's permissions, custom search
+/// providers and custom content filters, which are data rather than preferences.
 pub fn reset_settings(path: &Path) -> Result<(), String> {
     let mut document = DEFAULT_CONFIG
         .parse::<DocumentMut>()
@@ -57,6 +59,17 @@ pub fn reset_settings(path: &Path) -> Result<(), String> {
             && let Some(search) = document["search"].as_table_mut()
         {
             search.insert("engines", engines.clone());
+        }
+        if let Some(filters) = previous
+            .get("content_blocking")
+            .and_then(|blocking| blocking.get("custom_filters"))
+        {
+            if document.get("content_blocking").is_none() {
+                document["content_blocking"] = Item::Table(Table::new());
+            }
+            if let Some(blocking) = document["content_blocking"].as_table_mut() {
+                blocking.insert("custom_filters", filters.clone());
+            }
         }
     }
     save(path, &document)
@@ -124,6 +137,27 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
             .map_err(|error| format!("cannot parse built-in configuration: {error}"))?,
         Err(error) => return Err(format!("cannot read configuration: {error}")),
     };
+    if let SettingsChange::SiteForceDark(host, choice) = change {
+        let candidate = format!("https://{host}");
+        if PermissionStore::host(&candidate).as_deref() != Some(host.as_str()) {
+            return Err("invalid site force-dark host".to_owned());
+        }
+        if let Some(key) = choice.key() {
+            return put(path, document, "site_force_dark", host, Value::from(key));
+        }
+        let Some(item) = document.get_mut("site_force_dark") else {
+            return Ok(());
+        };
+        let table = item
+            .as_table_mut()
+            .ok_or_else(|| "[site_force_dark] must be a TOML table".to_owned())?;
+        table.remove(host);
+        if table.is_empty() {
+            document.as_table_mut().remove("site_force_dark");
+        }
+        return write_atomic(path, document.to_string().as_bytes())
+            .map_err(|error| format!("cannot save site force-dark setting: {error}"));
+    }
     if let SettingsChange::SiteZoom(origin, zoom) = change {
         if PermissionStore::origin(origin).as_deref() != Some(origin.as_str())
             || zoom.is_some_and(|zoom| !(30..=500).contains(&zoom))
@@ -154,6 +188,14 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
     }
     if let SettingsChange::KeyBindings(bindings) = change {
         return write_keybindings(path, document, bindings);
+    }
+    if let SettingsChange::AutomaticUpdate { checks, enabled } = change {
+        let key = if *checks {
+            "automatic_checks"
+        } else {
+            "automatic_downloads"
+        };
+        return put(path, document, "updates", key, Value::from(*enabled));
     }
     if let SettingsChange::ConfirmQuit(enabled) = change {
         return put(
@@ -187,12 +229,27 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
             Value::Array(sites),
         );
     }
+    if let SettingsChange::ContentBlockingCustomFilters(filters) = change {
+        if filters.len() > MAX_CUSTOM_CONTENT_BLOCKER_FILTERS_BYTES {
+            return Err("custom content filters must not exceed 4 MiB".to_owned());
+        }
+        return put(
+            path,
+            document,
+            "content_blocking",
+            "custom_filters",
+            Value::from(filters.as_str()),
+        );
+    }
     let (section, key, value) = match change {
-        SettingsChange::ConfirmQuit(_)
+        SettingsChange::AutomaticUpdate { .. }
+        | SettingsChange::ConfirmQuit(_)
         | SettingsChange::ClearOnQuit(_)
         | SettingsChange::KeepAwakeSites(_)
+        | SettingsChange::ContentBlockingCustomFilters(_)
         | SettingsChange::SearchEngines(_)
         | SettingsChange::SiteZoom(..)
+        | SettingsChange::SiteForceDark(..)
         | SettingsChange::KeyBindings(_) => unreachable!("lists and tables are saved above"),
         SettingsChange::PageZoom(value) => ("pages", "zoom", value.to_string()),
         SettingsChange::Autoplay(value) => ("pages", "autoplay", value.key().to_owned()),

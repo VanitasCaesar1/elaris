@@ -364,6 +364,29 @@ mod tests {
     }
 
     #[test]
+    fn sleeping_tabs_do_not_show_hover_previews() {
+        let (mut runtime, [_, second, _]) = runtime(true);
+        runtime.update(|state, _| state.browser.tab_mut(second).unwrap().asleep = true);
+
+        hover(&mut runtime, second, "tab", 0.0);
+        runtime.frame(0.45);
+        assert!(preview(&runtime).is_none());
+        assert_eq!(hover::displayed(&runtime.state), None);
+
+        runtime.update(|state, _| state.browser.tab_mut(second).unwrap().asleep = false);
+        runtime.pointer_move(700.0, 300.0);
+        runtime.frame(0.0);
+        hover(&mut runtime, second, "tab", 0.0);
+        runtime.frame(0.45);
+        assert!(preview(&runtime).is_some());
+
+        runtime.update(|state, _| state.browser.tab_mut(second).unwrap().asleep = true);
+        runtime.frame(0.01);
+        assert!(preview(&runtime).is_none());
+        assert_eq!(hover::displayed(&runtime.state), None);
+    }
+
+    #[test]
     fn resized_preview_stays_beside_the_tab_and_reduced_motion_is_instant() {
         let (mut runtime, [_, second, _]) = runtime(true);
         hover(&mut runtime, second, "tab", 0.01);

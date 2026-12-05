@@ -3,6 +3,50 @@
 //! The browser's single typed set of user preferences.
 
 use std::collections::{BTreeMap, BTreeSet};
+
+/// A site's force-dark choice relative to the browser-wide setting.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SiteForceDark {
+    /// Use the global Force Dark Mode setting.
+    #[default]
+    FollowGlobal,
+    /// Force dark rendering for the site.
+    ForceOn,
+    /// Keep the site's rendering light even when the global setting is on.
+    ForceOff,
+}
+
+impl SiteForceDark {
+    /// Available choices in the order shown by site controls.
+    pub const ALL: [Self; 3] = [Self::FollowGlobal, Self::ForceOn, Self::ForceOff];
+
+    /// Returns the TOML key for an explicit override, or `None` when it follows the global setting.
+    pub fn key(self) -> Option<&'static str> {
+        match self {
+            Self::FollowGlobal => None,
+            Self::ForceOn => Some("on"),
+            Self::ForceOff => Some("off"),
+        }
+    }
+
+    /// Returns the engine override, or `None` when the site follows the global setting.
+    pub fn enabled(self) -> Option<bool> {
+        match self {
+            Self::FollowGlobal => None,
+            Self::ForceOn => Some(true),
+            Self::ForceOff => Some(false),
+        }
+    }
+
+    /// Parses a persisted explicit override.
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key {
+            "on" => Some(Self::ForceOn),
+            "off" => Some(Self::ForceOff),
+            _ => None,
+        }
+    }
+}
 use std::path::PathBuf;
 
 use crate::address::{CustomSearchEngine, SearchEngine};
@@ -351,6 +395,33 @@ impl DownloadDirectory {
     }
 }
 
+/// Maximum size of user-authored filter rules sent to the content blocker.
+pub const MAX_CUSTOM_CONTENT_BLOCKER_FILTERS_BYTES: usize = 4 * 1024 * 1024;
+/// Maximum size of a local filter list imported into the content blocker.
+pub const MAX_CONTENT_BLOCKER_LIST_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Validates filter rules with the same Adblock parser version bundled by Ladybird.
+pub fn validate_content_blocker_rules(rules: &str) -> Result<(), String> {
+    for (index, line) in rules.lines().enumerate() {
+        let line = line.trim().trim_start_matches('\u{feff}').trim();
+        if line.is_empty()
+            || line.starts_with('!')
+            || line.starts_with("[Adblock")
+            || line.starts_with("# ")
+            || line.starts_with("#\t")
+        {
+            continue;
+        }
+
+        if let Err(error) =
+            adblock::lists::parse_filter(line, false, adblock::lists::ParseOptions::default())
+        {
+            return Err(format!("Line {}: {error}", index + 1));
+        }
+    }
+    Ok(())
+}
+
 /// A built-in filter list that the content blocker can use. The identifiers are the engine's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ContentBlockList {
@@ -405,11 +476,13 @@ impl ContentBlockList {
     }
 }
 
-/// Whether the content blocker is on, and which built-in filter lists it uses while it is.
+/// Whether the content blocker is on, which built-in lists it uses, and any user-authored rules.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ContentBlocking {
     pub enabled: bool,
     pub lists: BTreeSet<ContentBlockList>,
+    /// User-authored filter rules in the engine's adblock syntax.
+    pub custom_filters: String,
 }
 
 impl Default for ContentBlocking {
@@ -417,6 +490,7 @@ impl Default for ContentBlocking {
         Self {
             enabled: true,
             lists: BTreeSet::from([ContentBlockList::EasyList, ContentBlockList::EasyPrivacy]),
+            custom_filters: String::new(),
         }
     }
 }
@@ -467,9 +541,13 @@ impl BrowsingDataKind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub confirm_quit: bool,
+    pub automatic_update_checks: bool,
+    pub automatic_update_downloads: bool,
     pub clear_on_quit: BTreeSet<BrowsingDataKind>,
     pub page_zoom: u16,
     pub site_zoom: BTreeMap<String, u16>,
+    /// Explicit force-dark choices keyed by canonical host; absent hosts follow `force_dark`.
+    pub site_force_dark: BTreeMap<String, SiteForceDark>,
     pub autoplay: crate::permissions::AutoplayPolicy,
     /// Darkens pages that don't provide a dark theme of their own.
     pub force_dark: bool,
@@ -547,9 +625,12 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             confirm_quit: true,
+            automatic_update_checks: true,
+            automatic_update_downloads: true,
             clear_on_quit: BTreeSet::new(),
             page_zoom: 100,
             site_zoom: BTreeMap::new(),
+            site_force_dark: BTreeMap::new(),
             autoplay: crate::permissions::AutoplayPolicy::Allow,
             force_dark: false,
             tab_layout: TabLayout::default(),
@@ -739,6 +820,10 @@ impl Settings {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SettingsChange {
     ConfirmQuit(bool),
+    AutomaticUpdate {
+        checks: bool,
+        enabled: bool,
+    },
     ClearOnQuit(BTreeSet<BrowsingDataKind>),
     PageZoom(u16),
     SiteZoom(String, Option<u16>),
@@ -783,12 +868,15 @@ pub enum SettingsChange {
     Grain(u8),
     ReduceMotion(bool),
     ForceDark(bool),
+    /// Adds or removes one host's force-dark override.
+    SiteForceDark(String, SiteForceDark),
     MemorySaver(elaris_memory_saver::MemorySaver),
     KeepAwakeSites(Vec<String>),
     SplitViewLimit(usize),
     SplitTabMarkers(bool),
     ContentBlocking(bool),
     ContentBlockingList(ContentBlockList, bool),
+    ContentBlockingCustomFilters(String),
 }
 
 #[cfg(test)]
@@ -840,5 +928,19 @@ mod tests {
             DownloadDirectory::custom(PathBuf::from("/tmp/downloads")),
             Ok(DownloadDirectory::Custom(PathBuf::from("/tmp/downloads")))
         );
+    }
+
+    #[test]
+    fn content_blocker_validation_accepts_supported_rules_and_comments() {
+        let rules = "! personal rules\n[Adblock Plus 2.0]\n||ads.example^\n@@||safe.example^\nexample.com##.advert\n";
+        assert_eq!(validate_content_blocker_rules(rules), Ok(()));
+    }
+
+    #[test]
+    fn content_blocker_validation_reports_unsupported_line_without_applying_it() {
+        let error =
+            validate_content_blocker_rules("||ads.example^\n||broken.example^$unknownoption")
+                .unwrap_err();
+        assert!(error.starts_with("Line 2:"), "{error}");
     }
 }

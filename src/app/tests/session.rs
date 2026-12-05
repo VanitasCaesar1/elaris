@@ -146,6 +146,71 @@ fn concurrent_window_churn_keeps_the_final_session_snapshot_complete() {
     drop(restore_storage);
     std::fs::remove_dir_all(root).expect("remove isolated stress profile");
 }
+
+#[test]
+fn normal_quit_restores_tabs_but_quitting_after_closing_the_final_window_does_not() {
+    fn storage_paths(label: &str) -> (std::path::PathBuf, Paths) {
+        let id = NEXT_STORAGE_STRESS.fetch_add(1, Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!(
+            "elaris-session-lifecycle-{label}-{}-{id}",
+            std::process::id()
+        ));
+        let paths = Paths {
+            application_dir: root.clone(),
+            profile_dir: root.join("profile"),
+            history_file: root.join("history.sqlite"),
+            session_file: root.join("session.json"),
+            download_history_file: root.join("downloads.json"),
+            bookmarks_file: root.join("bookmarks.toml"),
+            passport_file: root.join("passport.json"),
+            config_file: root.join("config.toml"),
+        };
+        (root, paths)
+    }
+
+    fn state_with_tabs(storage: &Arc<Storage>) -> (AppState, Session) {
+        let mut state = AppState::new(Some("https://first.example/"));
+        state.storage = Some(Arc::clone(storage));
+        let first = state.browser.active_tab().expect("first tab exists").id();
+        state
+            .browser
+            .open_tab("https://second.example/")
+            .expect("open second tab");
+        state
+            .browser
+            .open_tab("https://third.example/")
+            .expect("open third tab");
+        state.activate(first);
+        let expected = state.session_snapshot();
+        (state, expected)
+    }
+
+    let (normal_root, normal_paths) = storage_paths("quit");
+    let normal_storage = Arc::new(Storage::open(normal_paths.clone()).expect("open storage"));
+    let (mut normal_state, expected) = state_with_tabs(&normal_storage);
+    crate::app::shut_down(&mut normal_state, &mut Tx::default());
+    drop(normal_state);
+    drop(normal_storage);
+
+    let restored_storage = Storage::open(normal_paths).expect("reopen storage after quit");
+    assert_eq!(restored_storage.take_sessions(), Some(vec![expected]));
+    drop(restored_storage);
+    std::fs::remove_dir_all(normal_root).expect("remove normal quit profile");
+
+    let (closed_root, closed_paths) = storage_paths("closed");
+    let closed_storage = Arc::new(Storage::open(closed_paths.clone()).expect("open storage"));
+    let (mut closed_state, _) = state_with_tabs(&closed_storage);
+    crate::app::window_closed(&mut closed_state, &mut Tx::default());
+    crate::app::shut_down(&mut closed_state, &mut Tx::default());
+    drop(closed_state);
+    drop(closed_storage);
+
+    let reopened_storage = Storage::open(closed_paths).expect("reopen storage after final close");
+    assert_eq!(reopened_storage.take_sessions(), None);
+    drop(reopened_storage);
+    std::fs::remove_dir_all(closed_root).expect("remove closed window profile");
+}
+
 #[test]
 fn split_session_restores_placement_ratio_and_focused_tab() {
     let mut state = AppState::new(Some("one.example"));

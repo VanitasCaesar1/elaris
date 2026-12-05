@@ -14,7 +14,40 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         tx.quit();
     }
     state.report_incomplete_quit_cleanup(tx);
+    let startup_data_changed = state.poll_startup_data();
+    let filter_file_import_changed = state.poll_filter_file_import(tx);
     let idle_changed = state.poll_idle(tx);
+    #[cfg(any(
+        all(feature = "update-preview", debug_assertions),
+        all(target_os = "linux", feature = "linux-updates"),
+        all(target_os = "macos", feature = "sparkle")
+    ))]
+    let idle_changed = idle_changed | {
+        let revision = crate::ui::updates::revision();
+        let changed = state.update_revision != revision;
+        if changed {
+            state.update_revision = revision;
+            crate::ui::updates::sync_outline(&state.update_outline_trim);
+            #[cfg(all(
+                target_os = "macos",
+                feature = "sparkle",
+                not(all(feature = "update-preview", debug_assertions))
+            ))]
+            elaris_updater::sparkle::install(true);
+            #[cfg(all(
+                target_os = "linux",
+                feature = "linux-updates",
+                not(all(feature = "update-preview", debug_assertions))
+            ))]
+            if super::super::linux_updates::request_restart() {
+                if state.update_can_restart(tx) {
+                    super::super::linux_updates::preflight_restart();
+                }
+            }
+            tx.animated();
+        }
+        changed
+    };
     #[cfg(target_os = "macos")]
     let deactivated_drag = super::super::transfer::in_progress()
         && !crate::platform::macos::window::application_active()
@@ -73,6 +106,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     );
     let load_before = state.browser.load_progress();
     let mut polled = state.browser.poll();
+    let content_blocking_changed = state.poll_content_blocker_results(&polled, tx);
     // A page's fullscreen takes the whole window, not just the page area, and gives it back.
     let page_full_screen = state.browser.fullscreen_tab().is_some();
     if page_full_screen != state.page_took_window_full_screen {
@@ -149,12 +183,15 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         || crate::ui::displayed_tab_preview(state)
             .is_some_and(|id| polled.thumbnails_ready.contains(&id));
     let changed = deactivated_drag
+        || startup_data_changed
+        || filter_file_import_changed
         || mini_changed
         || native_preview_changed
         || customize_changed
         || incoming_drag
         || transferred
         || polled.changed
+        || content_blocking_changed
         || guards_changed
         || peek_changed
         || shelf_settled

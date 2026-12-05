@@ -14,7 +14,41 @@ pub(crate) use poll::poll;
 /// Connect worker notifications once Rune can schedule a poll.
 pub(crate) fn start_workers(state: &mut AppState, waker: elaris_ui::Waker) {
     crate::engine::register_window_waker(state.window_id, waker.clone());
+    #[cfg(all(feature = "update-preview", debug_assertions))]
+    crate::ui::updates::start_preview();
+    #[cfg(all(
+        target_os = "macos",
+        feature = "sparkle",
+        not(all(feature = "update-preview", debug_assertions))
+    ))]
+    if !elaris_ui::is_headless() {
+        elaris_updater::sparkle::start(
+            env!("ELARIS_BUILD_VERSION"),
+            env!("ELARIS_CHANNEL"),
+            crate::engine::wake_all_windows,
+        );
+        let (checks, downloads) = elaris_updater::sparkle::preferences();
+        if checks != state.settings.automatic_update_checks {
+            elaris_updater::sparkle::toggle(true);
+        }
+        if downloads != state.settings.automatic_update_downloads {
+            elaris_updater::sparkle::toggle(false);
+        }
+    }
+    #[cfg(all(
+        target_os = "linux",
+        feature = "linux-updates",
+        not(all(feature = "update-preview", debug_assertions))
+    ))]
+    if !elaris_ui::is_headless() {
+        super::linux_updates::start(
+            state.settings.automatic_update_checks,
+            state.settings.automatic_update_downloads,
+        );
+    }
     state.images = elaris_ui::ImageCache::new(waker.clone());
+    state.filter_file_import.set_waker(waker.clone());
+    state.custom_filter_validation.set_waker(waker.clone());
     // Rune's real-time replays call both the headless setup and the native ready hook.
     if std::mem::replace(&mut state.workers_started, true) {
         return;
@@ -40,6 +74,7 @@ fn start_engine(state: &mut AppState) {
         );
         return;
     };
+    crate::startup_perf::mark_once("ladybird_connection_requested");
     match Engine::start_shared(
         std::sync::Arc::new(crate::engine::wake_all_windows),
         profile_dir,
@@ -54,7 +89,11 @@ fn start_engine(state: &mut AppState) {
                     engine.send(crate::engine::Command::SetPermissionDefault(kind, true));
                 }
             }
+            if let Some(tab) = state.browser.active_tab().map(|tab| tab.id()) {
+                engine.send(crate::engine::Command::GetContentBlockerLists(tab));
+            }
             state.browser.connect(engine);
+            crate::startup_perf::mark_once("browser_connected_to_engine");
             state.sync_engine_autoplay();
             // The engine starts from its own saved settings, so hand it the configured ones.
             state.sync_engine_content_blocking();
@@ -254,11 +293,14 @@ pub(super) fn cancel_deactivated_drag(state: &mut AppState, tx: &mut Tx) -> bool
 }
 
 pub(crate) fn shut_down(state: &mut AppState, _: &mut Tx) {
+    state.filter_file_import.cancel();
     #[cfg(target_os = "macos")]
     crate::platform::macos::drag_overlay::hide(state.window_id);
     super::detach::closing(state);
     super::cross_window_drag::clear(state.window_id);
     state.closing_tab_transfer();
+    #[cfg(all(target_os = "linux", feature = "linux-updates"))]
+    super::linux_updates::unregister_window(state.window_id);
     super::unregister_window(state.window_id);
     crate::engine::unregister_window_waker(state.window_id);
     if let Some(storage) = &state.storage {
@@ -275,6 +317,8 @@ pub(crate) fn shut_down(state: &mut AppState, _: &mut Tx) {
         && let Err(error) = storage.flush_on_close()
     {
         eprintln!("Elaris: {error}");
+        #[cfg(all(target_os = "linux", feature = "linux-updates"))]
+        super::linux_updates::cancel_install();
     }
 }
 
@@ -294,12 +338,15 @@ pub(crate) fn window_closed(state: &mut AppState, _: &mut Tx) {
     if elaris_ui::quitting() {
         return;
     }
+    state.filter_file_import.cancel();
     #[cfg(target_os = "macos")]
     crate::platform::macos::drag_overlay::hide(state.window_id);
     super::detach::closing(state);
     let others_remain = super::open_window_count() > 1;
     super::cross_window_drag::clear(state.window_id);
     state.closing_tab_transfer();
+    #[cfg(all(target_os = "linux", feature = "linux-updates"))]
+    super::linux_updates::unregister_window(state.window_id);
     super::unregister_window(state.window_id);
     crate::engine::unregister_window_waker(state.window_id);
     if state.browser.private && super::private_window_count() == 0 {
@@ -326,7 +373,7 @@ pub(crate) fn window_closed(state: &mut AppState, _: &mut Tx) {
     }
     state.window_was_closed = true;
     if let Some(storage) = &state.storage
-        && let Err(error) = storage.flush_on_close()
+        && let Err(error) = storage.queue_close_flush()
     {
         eprintln!("Elaris: {error}");
     }

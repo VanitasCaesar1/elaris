@@ -89,9 +89,19 @@ jobs:
             version="canary-$(date -u +%Y%m%d)-${GITHUB_SHA::7}"
           else
             version="${GITHUB_REF_NAME:-dev}"
+            version="${version#v}"
             version="${version//[^a-zA-Z0-9._-]/-}"
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Require production updater configuration for public channels
+        if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-alpha.') && inputs.channel != 'canary'
+        env:
+          ENABLE_PUBLIC_UPDATES: ${{ vars.ELARIS_ENABLE_PUBLIC_UPDATES }}
+        run: |
+          if [ "$ENABLE_PUBLIC_UPDATES" != approved ]; then
+            echo "Beta and stable release tags require approved update configuration; see docs/update-publication.md." >&2
+            exit 1
+          fi
       - uses: useblacksmith/checkout@v1
         with:
           submodules: recursive
@@ -234,6 +244,40 @@ jobs:
         with:
           key: release-macos
           cache-on-failure: true
+
+      - name: Cache the pinned Sparkle SDK
+        if: startsWith(github.ref, 'refs/tags/v') && inputs.channel != 'canary' && vars.ELARIS_ENABLE_PUBLIC_UPDATES == 'approved' && !contains(github.ref_name, '-alpha.')
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/elaris-sparkle-sdk
+          key: sparkle-2.10.1-${{ hashFiles('packaging/macos/sparkle.py') }}
+
+      - name: Configure Sparkle for public beta or stable
+        if: startsWith(github.ref, 'refs/tags/v') && inputs.channel != 'canary' && vars.ELARIS_ENABLE_PUBLIC_UPDATES == 'approved' && !contains(github.ref_name, '-alpha.')
+        env:
+          TAG: ${{ github.ref_name }}
+          BETA_KEY: ${{ vars.ELARIS_SPARKLE_BETA_PUBLIC_KEY }}
+          STABLE_KEY: ${{ vars.ELARIS_SPARKLE_STABLE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          if [[ "$version" == *-beta.* ]]; then
+            channel=beta
+            key="$BETA_KEY"
+          else
+            [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+            channel=stable
+            key="$STABLE_KEY"
+          fi
+          test -n "$key"
+          [[ "$key" =~ ^[A-Za-z0-9+/]+=*$ ]]
+          feed="https://elarisbrowser.github.io/elaris/updates/macos/arm64/$channel/appcast.xml"
+          sdk="$RUNNER_TEMP/elaris-sparkle-sdk"
+          if [ ! -d "$sdk" ]; then
+            python3 packaging/macos/sparkle.py fetch "$sdk"
+          fi
+          printf 'ELARIS_SPARKLE_SDK=%s\nELARIS_SPARKLE_FEED_URL=%s\nELARIS_SPARKLE_PUBLIC_KEY=%s\n' \
+            "$sdk" "$feed" "$key" >> "$GITHUB_ENV"
 
       - name: Build and bundle Elaris
         id: bundle
@@ -548,20 +592,31 @@ jobs:
       - name: Require a notarized macOS release package
         run: python3 packaging/macos/verify_release_artifacts.py --directory dist/macos
 
-      - name: Create a draft pre-release with the artifacts
+      - name: Create a draft release with the artifacts
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.verify.outputs.version }}
           TAG: ${{ github.ref_name }}
         shell: bash
         run: |
+          set -euo pipefail
           verified="$(python3 tools/release_assets.py dist "$VERSION")"
           mapfile -t assets <<< "$verified"
-          # Drafts stay private until someone checks the artifacts and publishes them by hand.
+          release_flags=(--draft)
+          if [[ "$VERSION" == *-alpha.* ]]; then
+            release_flags+=(--prerelease)
+            title="Elaris $TAG (experimental alpha)"
+            notes="Experimental alpha builds. These are distributed manually and do not use automatic updates. Verify the .sha256 checksum before running."
+          elif [[ "$VERSION" == *-beta.* ]]; then
+            release_flags+=(--prerelease)
+            title="Elaris $TAG (public beta)"
+            notes="Public beta builds of Elaris. See each platform's BUILD-INFO.txt for the exact Elaris and Ladybird revisions, and verify the .sha256 checksum before running."
+          else
+            title="Elaris $TAG"
+            notes="Stable release of Elaris. See each platform's BUILD-INFO.txt for the exact Elaris and Ladybird revisions, and verify the .sha256 checksum before running."
+          fi
           gh release create "$TAG" "${assets[@]}" \
-            --draft --prerelease \
-            --title "Elaris ${TAG} (experimental alpha)" \
-            --notes "Experimental alpha builds of Elaris. Each archive ships Ladybird's engine; see the platform's BUILD-INFO.txt file for the exact Elaris and Ladybird revisions and verify the .sha256 checksum before running."
+            "${release_flags[@]}" --title "$title" --notes "$notes"
 
   publish-canary:
     name: Publish rolling canary pre-release

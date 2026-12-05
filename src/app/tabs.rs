@@ -290,9 +290,27 @@ impl super::AppState {
     }
 
     /// Asks this window's pages to unload as part of quitting the app.
-    #[cfg(target_os = "macos")]
+    #[cfg(any(
+        target_os = "macos",
+        all(target_os = "linux", feature = "linux-updates")
+    ))]
     pub(crate) fn request_quit_close(&mut self, tx: &mut Tx) {
         self.request_window_unload(true, tx);
+    }
+
+    #[cfg(all(target_os = "linux", feature = "linux-updates"))]
+    pub(crate) fn update_can_restart(&mut self, tx: &mut Tx) -> bool {
+        if self
+            .browser
+            .all_downloads()
+            .iter()
+            .any(|download| download.status.is_active())
+        {
+            self.toasts
+                .show(tx, "Finish active downloads before restarting to update");
+            return false;
+        }
+        true
     }
 
     #[cfg(target_os = "linux")]
@@ -310,8 +328,23 @@ impl super::AppState {
         }
     }
 
-    #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
-    fn close_window_approved(&self, quit: bool, tx: &mut Tx) {
+    #[cfg_attr(
+        not(any(
+            target_os = "macos",
+            all(target_os = "linux", feature = "linux-updates")
+        )),
+        allow(unused_variables)
+    )]
+    fn close_window_approved(&mut self, quit: bool, tx: &mut Tx) {
+        #[cfg(all(target_os = "linux", feature = "linux-updates"))]
+        if quit {
+            if self.update_can_restart(tx) {
+                super::linux_updates::window_approved(self.window_id, tx);
+            } else {
+                super::linux_updates::cancel_preflight();
+            }
+            return;
+        }
         #[cfg(target_os = "macos")]
         if quit {
             crate::platform::macos::menu::quit_window_approved(self.window_id, tx);
@@ -322,6 +355,10 @@ impl super::AppState {
 
     #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
     fn close_window_cancelled(&self, quit: bool) {
+        #[cfg(all(target_os = "linux", feature = "linux-updates"))]
+        if quit {
+            super::linux_updates::cancel_preflight();
+        }
         #[cfg(target_os = "macos")]
         if quit {
             crate::platform::macos::menu::quit_cancelled();

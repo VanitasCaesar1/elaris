@@ -141,6 +141,9 @@ pub(super) fn favourite_tile(
     if split::marked(state, id) {
         tile = tile.child(split::marker(id, active, true, theme));
     }
+    if tab.asleep {
+        tile = tile.description_static("Sleeping");
+    }
     tile = dim_if_asleep(tile, tab);
     if hidden {
         tile = tile.opacity(0.0).opacity_motion(elaris_ui::Anim::INSTANT);

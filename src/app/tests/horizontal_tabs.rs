@@ -396,7 +396,9 @@ fn url_bar_edits_in_place_and_anchors_results_below_the_toolbar() {
     window.pointer_move(x, y);
     window.pointer_down(x, y);
     window.frame(0.05);
-    assert_eq!(rect(&window, "omnibox-launcher"), launcher);
+    let pressed_launcher = rect(&window, "omnibox-launcher");
+    assert!(pressed_launcher[2] < launcher[2] && pressed_launcher[3] < launcher[3]);
+    assert_eq!(center(pressed_launcher), center(launcher));
     assert_eq!(rect(&window, "horizontal-address-bar"), bar);
     window.pointer_up(x, y);
     window.frame(1.0 / 60.0);
@@ -419,27 +421,9 @@ fn url_bar_edits_in_place_and_anchors_results_below_the_toolbar() {
     assert!(window.presented("omnibox-panel").is_none());
 
     assert!(window.presented("site-controls").is_none());
-    let engine = rect(&window, "search-engine-button");
+    assert!(window.presented("search-engine-button").is_none());
     let editor = rect(&window, "omnibox-input");
-    assert!(engine[0] + engine[2] <= editor[0]);
-
-    let [x, y] = center(engine);
-    window.pointer_move(x, y);
-    window.pointer_down(x, y);
-    window.pointer_up(x, y);
-    settle(&mut window);
-    assert!(window.state.omnibox.search_engine_menu_open);
-
-    let [x, y] = center(rect(&window, "search-engine-menu-item1"));
-    window.pointer_move(x, y);
-    window.pointer_down(x, y);
-    window.pointer_up(x, y);
-    settle(&mut window);
-    assert_eq!(
-        window.state.settings.search_engine,
-        elaris_core::address::SearchEngine::Google
-    );
-    assert!(!window.state.omnibox.search_engine_menu_open);
+    assert_eq!(editor[0], bar[0] + theme::ROW_PADDING);
     assert_eq!(window.state.omnibox.input.text, "example.org");
     window.update(|_, tx| assert_eq!(tx.focused(), Some("omnibox-input")));
 
@@ -941,10 +925,10 @@ fn compact_tabs_fold_the_toolbar_into_the_tab_strip() {
     // The address bar leads at its full width, and the tabs follow it.
     assert_eq!(address[2], theme::COMPACT_ADDRESS_WIDTH);
     assert!(address[0] + address[2] <= rect(&runtime, "horizontal-tab-sections")[0]);
-    // The page begins directly below the compact strip.
+    // The page keeps the same gap below the toolbar as between the tab and toolbar rows.
     assert_eq!(
         crate::ui::viewport::page_origin(&runtime.state)[1],
-        theme::HORIZONTAL_STRIP_HEIGHT + theme::HORIZONTAL_VIEWPORT_TOP_INSET
+        theme::HORIZONTAL_STRIP_HEIGHT + theme::HORIZONTAL_VIEWPORT_INSET
     );
 }
 
@@ -975,7 +959,7 @@ fn an_empty_horizontal_window_keeps_only_the_toolbar_until_a_tab_arrives() {
     );
     assert_eq!(
         crate::ui::viewport::page_origin(&window.state)[1],
-        theme::HORIZONTAL_STRIP_HEIGHT + theme::HORIZONTAL_VIEWPORT_TOP_INSET
+        theme::HORIZONTAL_STRIP_HEIGHT + theme::HORIZONTAL_VIEWPORT_INSET
     );
     assert_eq!(
         rect(&window, "viewport-container")[1],
@@ -1001,7 +985,7 @@ fn an_empty_horizontal_window_keeps_only_the_toolbar_until_a_tab_arrives() {
     assert!(tab_strip_window.presented("horizontal-tab-strip").is_some());
     assert_eq!(
         crate::ui::viewport::page_origin(&tab_strip_window.state)[1],
-        theme::HORIZONTAL_CHROME_HEIGHT + theme::HORIZONTAL_VIEWPORT_TOP_INSET
+        theme::HORIZONTAL_CHROME_HEIGHT + theme::HORIZONTAL_VIEWPORT_INSET
     );
 
     window.pointer_down(address_x + address_width / 2.0, address_y + 4.0);

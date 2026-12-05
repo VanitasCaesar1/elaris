@@ -447,8 +447,15 @@ pub(crate) const DOWNLOAD_PROGRESS_MOTION: Spring = Spring::new(0.4, 0.0);
 /// The page-load bar inside the address field: its line, the glow around its tip, how its
 /// gradient brightens toward the tip, and how it moves and fades once the load is done.
 pub(crate) const LOADING_LINE_HEIGHT: f32 = 2.0;
-pub(crate) const LOADING_GLOW_RADIUS: [f32; 2] = [28.0, 12.0];
-pub(crate) const LOADING_GLOW_ALPHA: f32 = 0.55;
+pub(crate) const LOADING_GLOW_RADIUS: [f32; 2] = [36.0, 16.0];
+pub(crate) const LOADING_GLOW_ALPHA: f32 = 0.25;
+pub(crate) const LOADING_CORE_RADIUS: [f32; 2] = [15.0, 7.0];
+pub(crate) const LOADING_CORE_ALPHA: f32 = 0.38;
+pub(crate) const LOADING_TRAIL_ALPHA: f32 = 0.34;
+pub(crate) const LOADING_TRAIL_BLUR: f32 = 3.0;
+pub(crate) const LOADING_REFLECTION_HEIGHT: f32 = 1.0;
+pub(crate) const LOADING_REFLECTION_ALPHA: f32 = 0.14;
+pub(crate) const LOADING_REFLECTION_BLUR: f32 = 1.5;
 pub(crate) const LOADING_TAIL_ALPHA: f32 = 0.35;
 pub(crate) const LOADING_TIP_START: f32 = 0.85;
 pub(crate) const LOADING_TIP_WHITE: f32 = 0.6;
@@ -718,7 +725,6 @@ pub(crate) const OMNIBOX_SHADOW_BLUR: f32 = 22.0;
 pub(crate) const OMNIBOX_BACKDROP_BLUR: f32 = 24.0;
 const OVERLAY_GLASS_ALPHA: f32 = 0.45;
 pub(crate) const OMNIBOX_SEARCH_ICON: f32 = 16.0;
-pub(crate) const OMNIBOX_SEARCH_CHEVRON: f32 = 12.0;
 pub(crate) const OMNIBOX_SEARCH_BUTTON_HEIGHT: f32 = 28.0;
 pub(crate) const OMNIBOX_SEARCH_BUTTON_PADDING: f32 = 6.0;
 pub(crate) const OMNIBOX_SEARCH_BUTTON_GAP: f32 = 4.0;
@@ -888,8 +894,8 @@ pub(crate) const FAVOURITE_ICON: f32 = 20.0;
 pub(crate) const VIEWPORT_INSET: f32 = space::S1 + space::S1 / 2.0;
 /// The horizontal layout keeps a small breathing room around the webview.
 pub(crate) const HORIZONTAL_VIEWPORT_INSET: f32 = 4.0;
-/// The horizontal-layout page begins directly below the toolbar.
-pub(crate) const HORIZONTAL_VIEWPORT_TOP_INSET: f32 = 0.0;
+/// The horizontal-layout page keeps the same gap below the toolbar as between its rows.
+pub(crate) const HORIZONTAL_VIEWPORT_TOP_INSET: f32 = HORIZONTAL_VIEWPORT_INSET;
 // Keep the page's corners concentric with the window's rounded edge: an inset surface
 // needs the outer radius minus its inset, or its curve will look oversized at the edge.
 pub(crate) const WINDOW_RADIUS: f32 = 20.0;

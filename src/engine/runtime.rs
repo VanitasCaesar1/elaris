@@ -21,7 +21,9 @@ use downloads::configure_download_directory;
 use presentation::{RETAINED_HIDDEN_FRAMES, Timing, evict_frame, eviction_enabled, show_frame};
 #[cfg(test)]
 mod tests;
-use super::{Command, FindResult, Surface, TabUpdate, Thumbnail, Update, ViewCommand};
+use super::{
+    Command, FindResult, PrivateForceDarkChange, Surface, TabUpdate, Thumbnail, Update, ViewCommand,
+};
 use crate::tab::TabId;
 use elaris_core::perf::{self, Stage};
 
@@ -72,6 +74,10 @@ pub(super) struct Runtime {
     /// The force-dark setting and whether pages see a dark scheme. Force dark only applies while
     /// the scheme is dark, so pages follow a light interface even with the setting on.
     force_dark: bool,
+    /// Host overrides from the regular profile.
+    force_dark_sites: Vec<(String, bool)>,
+    /// Temporary choices shared by private views and cleared with their session.
+    private_force_dark_overrides: HashMap<String, bool>,
     dark: bool,
     /// Wakes the engine thread when Rune's GPU finishes a frame.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -80,9 +86,30 @@ pub(super) struct Runtime {
 
 impl Runtime {
     fn apply_force_dark(&mut self) -> Option<String> {
+        let sites = self.force_dark_engine_sites();
+        let private_sites = self.private_force_dark_engine_sites();
         self.ladybird
-            .set_force_dark(self.force_dark && self.dark)
+            .set_force_dark(self.force_dark && self.dark, &sites)
             .err()
+            .or_else(|| {
+                self.ladybird
+                    .set_private_force_dark(self.force_dark && self.dark, &private_sites)
+                    .err()
+            })
+    }
+
+    fn force_dark_engine_sites(&self) -> Vec<(String, bool)> {
+        self.force_dark_sites
+            .iter()
+            .map(|(host, enabled)| (host.clone(), *enabled && self.dark))
+            .collect()
+    }
+
+    fn private_force_dark_engine_sites(&self) -> Vec<(String, bool)> {
+        self.private_force_dark_overrides
+            .iter()
+            .map(|(host, enabled)| (host.clone(), *enabled && self.dark))
+            .collect()
     }
 
     pub(super) fn start(
@@ -130,6 +157,8 @@ impl Runtime {
                 .then(Vec::new),
                 hidden_frames_dirty: false,
                 force_dark: false,
+                force_dark_sites: Vec::new(),
+                private_force_dark_overrides: HashMap::new(),
                 dark: false,
                 #[cfg(any(target_os = "macos", target_os = "linux"))]
                 gpu_waker: None,
@@ -183,8 +212,9 @@ impl Runtime {
                 .set_selection_colors(light, dark)
                 .err()
                 .map(Update::Failed),
-            Command::SetForceDark(enabled) => {
+            Command::SetForceDark(enabled, sites) => {
                 self.force_dark = enabled;
+                self.force_dark_sites = sites;
                 self.apply_force_dark().map(Update::Failed)
             }
             Command::SetContentBlocking(enabled, lists) => self
@@ -192,6 +222,66 @@ impl Runtime {
                 .set_content_blocking(enabled, &lists)
                 .err()
                 .map(Update::Failed),
+            Command::AddContentBlockerSubscription { tab, url } => {
+                let result = self
+                    .ladybird
+                    .add_content_blocker_subscription(&url)
+                    .and_then(|()| self.ladybird.content_blocker_lists());
+                Some(Update::ContentBlockerLists(
+                    super::CustomContentBlockerListsUpdate {
+                        tab,
+                        action: Some(super::ContentBlockerListAction::SubscriptionAdded),
+                        result,
+                    },
+                ))
+            }
+            Command::ImportContentBlockerList {
+                tab,
+                name,
+                contents,
+            } => {
+                let result = self
+                    .ladybird
+                    .import_content_blocker_list(&name, &contents)
+                    .and_then(|()| self.ladybird.content_blocker_lists());
+                Some(Update::ContentBlockerLists(
+                    super::CustomContentBlockerListsUpdate {
+                        tab,
+                        action: Some(super::ContentBlockerListAction::FileImported),
+                        result,
+                    },
+                ))
+            }
+            Command::RemoveContentBlockerList { tab, identifier } => {
+                let result = self
+                    .ladybird
+                    .remove_content_blocker_list(&identifier)
+                    .and_then(|()| self.ladybird.content_blocker_lists());
+                Some(Update::ContentBlockerLists(
+                    super::CustomContentBlockerListsUpdate {
+                        tab,
+                        action: Some(super::ContentBlockerListAction::ListRemoved),
+                        result,
+                    },
+                ))
+            }
+            Command::GetContentBlockerLists(tab) => Some(Update::ContentBlockerLists(
+                super::CustomContentBlockerListsUpdate {
+                    tab,
+                    action: None,
+                    result: self.ladybird.content_blocker_lists(),
+                },
+            )),
+            Command::SetCustomContentBlockerFilters(filters) => {
+                match elaris_core::settings::validate_content_blocker_rules(&filters) {
+                    Ok(()) => self
+                        .ladybird
+                        .set_custom_content_blocker_filters(&filters)
+                        .err()
+                        .map(Update::ContentBlockerRulesRejected),
+                    Err(error) => Some(Update::ContentBlockerRulesRejected(error)),
+                }
+            }
             Command::ClearBrowsingData(since, data) => self
                 .ladybird
                 .clear_browsing_data(since, data, 0)
@@ -250,6 +340,48 @@ impl Runtime {
                 Some(Update::Tab(
                     tab,
                     TabUpdate::PrivateSitePermissions(origin, permissions),
+                ))
+            }
+            Command::PrivateSiteForceDark(tab, origin, change) => {
+                if !self.views.get(&tab).is_some_and(|view| view.private) {
+                    return None;
+                }
+                let host = elaris_core::permissions::PermissionStore::host(&origin)?;
+                if let PrivateForceDarkChange::Set(choice) = change {
+                    match choice.enabled() {
+                        Some(enabled) => {
+                            self.private_force_dark_overrides
+                                .insert(host.clone(), enabled);
+                        }
+                        None => {
+                            self.private_force_dark_overrides.remove(&host);
+                        }
+                    }
+                    let sites = self.private_force_dark_engine_sites();
+                    if let Err(error) = self
+                        .ladybird
+                        .set_private_force_dark(self.force_dark && self.dark, &sites)
+                    {
+                        return Some(Update::Tab(tab, TabUpdate::Error(error)));
+                    }
+                }
+                let choice = self
+                    .private_force_dark_overrides
+                    .get(&host)
+                    .copied()
+                    .map_or(
+                        elaris_core::settings::SiteForceDark::FollowGlobal,
+                        |enabled| {
+                            if enabled {
+                                elaris_core::settings::SiteForceDark::ForceOn
+                            } else {
+                                elaris_core::settings::SiteForceDark::ForceOff
+                            }
+                        },
+                    );
+                Some(Update::Tab(
+                    tab,
+                    TabUpdate::PrivateSiteForceDark(origin, choice),
                 ))
             }
             Command::Processes(tab) => Some(Update::Processes(tab, self.ladybird.processes())),
@@ -352,6 +484,7 @@ impl Runtime {
                 let closed_private = self.views.remove(&tab).is_some_and(|view| view.private);
                 if closed_private && !self.views.values().any(|view| view.private) {
                     // The last private view is gone; the next private window starts empty.
+                    self.private_force_dark_overrides.clear();
                     if let Err(error) = self.ladybird.reset_private_session() {
                         eprintln!("Elaris: could not reset the private session: {error}");
                     }
@@ -409,13 +542,19 @@ impl Runtime {
             | Command::ClearOnQuit(..)
             | Command::SetAutoplay(..)
             | Command::SetContentBlocking(..)
-            | Command::SetForceDark(_)
+            | Command::AddContentBlockerSubscription { .. }
+            | Command::ImportContentBlockerList { .. }
+            | Command::RemoveContentBlockerList { .. }
+            | Command::GetContentBlockerLists(_)
+            | Command::SetCustomContentBlockerFilters(..)
+            | Command::SetForceDark(..)
             | Command::SelectionColors { .. }
             | Command::SetDisplay(..)
             | Command::SetPermissionDefault(..)
             | Command::SetPermissions(_)
             | Command::SetPermission(..)
             | Command::PrivateSitePermissions(..)
+            | Command::PrivateSiteForceDark(..)
             | Command::Processes(_)
             | Command::EndProcess(..) => {
                 return None;
@@ -449,6 +588,11 @@ impl Runtime {
         surface: Surface,
         private: bool,
     ) -> Result<(), String> {
+        if private {
+            let sites = self.private_force_dark_engine_sites();
+            self.ladybird
+                .set_private_force_dark(self.force_dark && self.dark, &sites)?;
+        }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         if let Some(gpu) = &surface.gpu {
             view.set_gpu_frames(true)?;

@@ -35,6 +35,12 @@ impl AppState {
     }
 
     pub(super) fn build(start: Option<&str>, restore: bool) -> Self {
+        crate::startup_perf::measure_once("application_state_construction", || {
+            Self::build_inner(start, restore)
+        })
+    }
+
+    fn build_inner(start: Option<&str>, restore: bool) -> Self {
         #[cfg(test)]
         let (storage, _profile_dir, config_file, config_load, sessions, _storage_error) = (
             None,
@@ -46,11 +52,13 @@ impl AppState {
         );
         #[cfg(not(test))]
         let (storage, _profile_dir, config_file, config_load, sessions, _storage_error) =
-            match storage::Paths::resolve() {
+            match crate::startup_perf::measure_once("profile_path_resolution", resolve_paths) {
                 Ok(paths) => {
                     let profile_dir = Some(paths.profile_dir.clone());
                     let config_file = Some(paths.config_file.clone());
-                    match Storage::open_shared(paths) {
+                    match crate::startup_perf::measure_once("storage_initialization", || {
+                        Storage::open_shared(paths)
+                    }) {
                         Ok(storage) => {
                             let sessions = if restore {
                                 storage.take_sessions().unwrap_or_default()
@@ -142,6 +150,13 @@ impl AppState {
             clear_data: None,
             clear_data_status: None,
             clear_data_pending: false,
+            content_blocking_dialog: None,
+            content_blocking_error: None,
+            filter_file_import: elaris_ui::Latest::default(),
+            content_blocking_url: TextEdit::default(),
+            custom_content_blocker_filters: TextEdit::default(),
+            custom_content_blocker_lists: Vec::new(),
+            custom_filter_validation: elaris_ui::Latest::default(),
             find_open: false,
             tab_switcher: None,
             find_input: TextEdit::default(),
@@ -206,6 +221,13 @@ impl AppState {
             titlebar: LinuxTitlebar::default(),
             storage,
             workers_started: false,
+            #[cfg(any(
+                all(feature = "update-preview", debug_assertions),
+                all(target_os = "linux", feature = "linux-updates"),
+                all(target_os = "macos", feature = "sparkle")
+            ))]
+            update_revision: 0,
+            update_outline_trim: elaris_ui::Live::new([0.0, 0.0]),
             window_was_closed: false,
             pending_detach: false,
             merged_away: false,
@@ -373,4 +395,36 @@ impl AppState {
             self.open_omnibox(omnibox::Mode::New);
         }
     }
+}
+
+#[cfg(not(test))]
+fn resolve_paths() -> std::io::Result<storage::Paths> {
+    #[cfg(all(target_os = "macos", feature = "sparkle-test-feed"))]
+    {
+        let executable = std::env::current_exe()?;
+        let install_dir = executable.ancestors().nth(4).ok_or_else(|| {
+            std::io::Error::other("Sparkle fixture requires an application bundle")
+        })?;
+        if executable
+            .ancestors()
+            .nth(3)
+            .and_then(std::path::Path::file_name)
+            != Some(std::ffi::OsStr::new("Elaris Sparkle Fixture.app"))
+        {
+            return Err(std::io::Error::other(
+                "Sparkle fixture requires an isolated application bundle",
+            ));
+        }
+        storage::Paths::resolve_with(
+            elaris_core::paths::Platform::MacOs,
+            Some(&install_dir.join("profile")),
+            None,
+            None,
+            None,
+            None,
+            true,
+        )
+    }
+    #[cfg(not(all(target_os = "macos", feature = "sparkle-test-feed")))]
+    storage::Paths::resolve()
 }

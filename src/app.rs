@@ -3,6 +3,9 @@
 //! Application state and the hooks Rune calls: starting the engine, each frame's poll, window
 //! focus and shutdown. What the interface does with tabs goes through the [`crate::browser::Browser`].
 
+#[cfg(all(target_os = "linux", feature = "linux-updates"))]
+pub(crate) mod linux_updates;
+
 mod construction;
 mod history;
 mod idle;
@@ -56,6 +59,8 @@ use window_sessions::{
 
 mod clear_data;
 pub(crate) use clear_data::{ClearDataDialog, ClearRange};
+mod content_blocking;
+pub(crate) use content_blocking::Dialog as ContentBlockingDialog;
 mod bookmarks;
 pub(crate) mod cross_window_drag;
 pub(crate) mod detach;
@@ -72,6 +77,7 @@ mod performance_inspector;
 mod search_engines;
 mod session;
 mod settings_actions;
+mod startup;
 mod tabs;
 mod task_manager;
 pub(crate) mod termination;

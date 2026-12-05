@@ -2,7 +2,9 @@
 
 use std::path::PathBuf;
 
-use crate::engine::{Command, PRIVATE_PERMISSION_KINDS, PrivatePermissionChange};
+use crate::engine::{
+    Command, PRIVATE_PERMISSION_KINDS, PrivateForceDarkChange, PrivatePermissionChange,
+};
 use crate::tab::TabId;
 use elaris_core::address::SearchEngine;
 use elaris_core::appearance::{AccentColor, GlassStyle};
@@ -15,8 +17,8 @@ use elaris_core::permissions::{
 use elaris_core::settings::WindowDecorations;
 use elaris_core::settings::{
     AddressBarPosition, ContentBlockList, DownloadDirectory, LAYOUT_PRESETS, LayoutPresetId,
-    NewTabPosition, PageStyle, PinnedClose, Settings, SettingsChange, SidebarSide, StartupMode,
-    TabLayout,
+    NewTabPosition, PageStyle, PinnedClose, Settings, SettingsChange, SidebarSide, SiteForceDark,
+    StartupMode, TabLayout,
 };
 
 impl super::AppState {
@@ -25,6 +27,19 @@ impl super::AppState {
             self.settings.confirm_quit = enabled;
             self.save_setting(SettingsChange::ConfirmQuit(enabled));
         }
+    }
+
+    #[cfg(any(
+        all(target_os = "linux", feature = "linux-updates"),
+        all(target_os = "macos", feature = "sparkle")
+    ))]
+    pub(crate) fn save_automatic_update(&mut self, checks: bool, enabled: bool) {
+        if checks {
+            self.settings.automatic_update_checks = enabled;
+        } else {
+            self.settings.automatic_update_downloads = enabled;
+        }
+        self.save_setting(SettingsChange::AutomaticUpdate { checks, enabled });
     }
 
     pub(crate) fn horizontal_tabs(&self) -> bool {
@@ -635,10 +650,56 @@ impl super::AppState {
     }
 
     pub(crate) fn sync_engine_force_dark(&self) {
+        let sites = self
+            .settings
+            .site_force_dark
+            .iter()
+            .filter_map(|(host, choice)| choice.enabled().map(|enabled| (host.clone(), enabled)))
+            .collect();
         self.browser
-            .send_engine(crate::engine::Command::SetForceDark(
-                self.settings.force_dark,
+            .send_engine(Command::SetForceDark(self.settings.force_dark, sites));
+    }
+
+    pub(crate) fn set_site_force_dark(&mut self, choice: SiteForceDark) {
+        let Some(origin) = self.current_permission_origin() else {
+            return;
+        };
+        if self.browser.private {
+            let Some(tab_id) = self.browser.active_tab().map(|tab| tab.id()) else {
+                return;
+            };
+            if let Some(tab) = self.browser.tab_mut(tab_id) {
+                tab.private_site_force_dark = choice;
+            }
+            self.browser.send_engine(Command::PrivateSiteForceDark(
+                tab_id,
+                origin,
+                PrivateForceDarkChange::Set(choice),
             ));
+            return;
+        }
+        let Some(host) = PermissionStore::host(&origin) else {
+            return;
+        };
+        let previous = self
+            .settings
+            .site_force_dark
+            .get(&host)
+            .copied()
+            .unwrap_or(SiteForceDark::FollowGlobal);
+        if previous == choice {
+            return;
+        }
+        match choice {
+            SiteForceDark::FollowGlobal => {
+                self.settings.site_force_dark.remove(&host);
+            }
+            SiteForceDark::ForceOn | SiteForceDark::ForceOff => {
+                self.settings.site_force_dark.insert(host.clone(), choice);
+            }
+        }
+        self.sync_engine_force_dark();
+        self.save_setting(SettingsChange::SiteForceDark(host, choice));
     }
 
     /// Turns content blocking on or off, and sends the engine its state.
@@ -678,6 +739,10 @@ impl super::AppState {
             .send_engine(crate::engine::Command::SetContentBlocking(
                 blocking.enabled,
                 lists,
+            ));
+        self.browser
+            .send_engine(crate::engine::Command::SetCustomContentBlockerFilters(
+                blocking.custom_filters.clone(),
             ));
     }
 
@@ -842,8 +907,10 @@ impl super::AppState {
             && let Some(tab) = self.browser.tab_mut(id)
         {
             tab.private_site_permissions = None;
+            tab.private_site_force_dark = SiteForceDark::FollowGlobal;
         }
         self.send_private_site_permissions(PrivatePermissionChange::Read);
+        self.send_private_site_force_dark(PrivateForceDarkChange::Read);
     }
 
     fn send_private_site_permissions(&self, change: PrivatePermissionChange) {
@@ -852,6 +919,15 @@ impl super::AppState {
         {
             self.browser
                 .send_engine(Command::PrivateSitePermissions(tab.id(), origin, change));
+        }
+    }
+
+    fn send_private_site_force_dark(&self, change: PrivateForceDarkChange) {
+        if let (Some(tab), Some(origin)) =
+            (self.browser.active_tab(), self.current_permission_origin())
+        {
+            self.browser
+                .send_engine(Command::PrivateSiteForceDark(tab.id(), origin, change));
         }
     }
 
@@ -896,6 +972,7 @@ impl super::AppState {
     pub(crate) fn reset_site_permissions(&mut self) {
         if self.browser.private {
             self.send_private_site_permissions(PrivatePermissionChange::Reset);
+            self.set_site_force_dark(SiteForceDark::FollowGlobal);
             return;
         }
         let Some(origin) = self.current_permission_origin() else {
@@ -926,6 +1003,7 @@ impl super::AppState {
                 self.configuration_issue = Some(error);
             }
         }
+        self.set_site_force_dark(SiteForceDark::FollowGlobal);
     }
 }
 

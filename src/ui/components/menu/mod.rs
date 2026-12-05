@@ -444,8 +444,6 @@ pub(crate) fn escape(state: &mut AppState) -> bool {
         state.close_bookmark_editor();
     } else if state.sidebar.overflow_menu_open {
         state.sidebar.overflow_menu_open = false;
-    } else if state.omnibox.search_engine_menu_open {
-        state.omnibox.search_engine_menu_open = false;
     } else if state.downloads_open {
         state.downloads_open = false;
     } else if state.startup_picker_open {

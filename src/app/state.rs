@@ -59,6 +59,20 @@ pub(crate) struct AppState {
     pub(crate) clear_data_status: Option<String>,
     /// Whether the history store still needs to confirm a Clear Browsing Data request.
     pub(crate) clear_data_pending: bool,
+    /// The content-blocking dialog currently open in Settings.
+    pub(crate) content_blocking_dialog: Option<super::ContentBlockingDialog>,
+    /// Validation or import error shown in the content-blocking dialog.
+    pub(crate) content_blocking_error: Option<String>,
+    /// A selected filter list being read away from the UI thread.
+    pub(crate) filter_file_import: elaris_ui::Latest<Result<(String, String), String>>,
+    /// Draft URL for a custom filter subscription.
+    pub(crate) content_blocking_url: TextEdit,
+    /// Draft custom content-blocking rules.
+    pub(crate) custom_content_blocker_filters: TextEdit,
+    /// Custom subscriptions and imported lists saved in Ladybird's profile.
+    pub(crate) custom_content_blocker_lists: Vec<crate::engine::CustomContentBlockerList>,
+    /// Parses a proposed ruleset with Ladybird's bundled parser off the UI thread.
+    pub(crate) custom_filter_validation: elaris_ui::Latest<(String, Result<(), String>)>,
     /// Clock guards for website permission prompts and fullscreen.
     pub(crate) page_guards: crate::ui::permission_prompt::Guards,
     /// Whether a page's fullscreen request put the window itself full screen, so leaving it
@@ -162,6 +176,13 @@ pub(crate) struct AppState {
     pub(crate) titlebar: LinuxTitlebar,
     pub(super) storage: Option<std::sync::Arc<Storage>>,
     pub(super) workers_started: bool,
+    #[cfg(any(
+        all(feature = "update-preview", debug_assertions),
+        all(target_os = "linux", feature = "linux-updates"),
+        all(target_os = "macos", feature = "sparkle")
+    ))]
+    pub(super) update_revision: u64,
+    pub(crate) update_outline_trim: elaris_ui::Live<[f32; 2]>,
     /// Whether this window was closed before the application shut down.
     pub(super) window_was_closed: bool,
     pub(super) pending_detach: bool,
