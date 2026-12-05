@@ -988,3 +988,38 @@ fn a_committed_reorder_is_saved_in_order_without_changing_the_active_tab() {
     );
     assert_eq!(session.active_tab, 0);
 }
+
+#[test]
+fn a_private_window_does_not_stop_the_last_normal_window_from_restoring() {
+    let _registry = super::session_registry_guard();
+    let (root, paths, storage) = closed_window_storage("private-remains");
+    let mut normal = window_with_tabs(&storage, "private-remains");
+    let mut private = AppState::new_private_window_with_url("https://secret.example/");
+    private.storage = Some(Arc::clone(&storage));
+    register_test_window(normal.window_id);
+    register_test_window(private.window_id);
+
+    crate::app::window_closed(&mut normal, &mut Tx::default());
+    storage.flush_on_close().expect("flush session writes");
+    let (restore, urls) = restored_urls(&paths);
+    assert!(restore);
+    assert!(urls.contains(&"https://private-remains-a.example/".to_owned()));
+    assert!(urls.contains(&"https://private-remains-b.example/".to_owned()));
+    let after_normal = std::fs::read_to_string(&paths.session_file).expect("read session file");
+    let writes = storage.queue_metrics().session_writes;
+
+    crate::app::window_closed(&mut private, &mut Tx::default());
+    storage.flush_on_close().expect("flush session writes");
+    assert_eq!(
+        storage.queue_metrics().session_writes,
+        writes,
+        "closing a private window writes no session"
+    );
+    let after_private = std::fs::read_to_string(&paths.session_file).expect("read session file");
+    assert_eq!(after_private, after_normal);
+    assert!(!after_private.contains("secret.example"));
+
+    forget_registered(normal.window_id);
+    drop(storage);
+    std::fs::remove_dir_all(root).expect("remove profile");
+}
