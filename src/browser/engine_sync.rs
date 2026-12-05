@@ -304,6 +304,14 @@ impl Browser {
                     polled.download_directory_error = Some(error);
                     polled.changed = true;
                 }
+                Update::ContentBlockerLists(update) => {
+                    polled.content_blocker_lists.push(update);
+                    polled.changed = true;
+                }
+                Update::ContentBlockerRulesRejected(error) => {
+                    polled.content_blocker_rules_errors.push(error);
+                    polled.changed = true;
+                }
                 Update::Processes(id, processes) => {
                     polled.processes = Some((id, processes));
                     polled.changed = true;

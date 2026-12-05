@@ -8,7 +8,7 @@ use elaris_ui_kit::SegmentedControl;
 use elaris_ui_kit::{Button, ButtonVariant, Dialog};
 
 use crate::app::AppState;
-use crate::ui::components::widgets::{setting, switch_kit};
+use crate::ui::components::widgets::{setting, setting_with, switch_kit};
 use crate::ui::internal::PageContext;
 use crate::ui::theme;
 use elaris_core::permissions::AutoplayPolicy;
@@ -96,6 +96,38 @@ fn content_blocking(cx: &mut PageContext) -> El {
         master,
     ))
     .chain(lists)
+    .chain(if cx.state.custom_content_blocker_lists.is_empty() {
+        Some(
+            text("No custom filter lists added.")
+                .font(type_::BODY)
+                .color(cx.theme.text_muted)
+                .wrap(),
+        )
+    } else {
+        None
+    })
+    .chain(cx.state.custom_content_blocker_lists.iter().map(|list| {
+        let title = if list.url.is_some() {
+            "Filter subscription"
+        } else {
+            list.name.as_str()
+        };
+        let detail_text = list.url.as_deref().unwrap_or("Imported local filter list");
+        let detail = text(detail_text.to_owned())
+            .font(type_::BODY)
+            .color(cx.theme.text_muted)
+            .single_line()
+            .truncate();
+        let identifier = list.identifier.clone();
+        let remove = Button::new("Remove")
+            .variant(ButtonVariant::Danger)
+            .on_press_tx(move |state: &mut AppState, tx| {
+                state.remove_custom_content_blocker_list(identifier.clone(), tx)
+            })
+            .build(&cx.kit);
+        setting_with(cx, title, detail, remove)
+            .key(format!("custom-filter-list-{}", list.identifier))
+    }))
     .chain([
         setting(
             cx,
@@ -117,9 +149,9 @@ fn content_blocking(cx: &mut PageContext) -> El {
         ),
         setting(
             cx,
-            "Custom filters",
-            "Write your own content-blocking rules, one per line.",
-            Button::new("Edit…")
+            "Custom rules",
+            "Edit individual rules, one per line. Unsupported syntax is reported before saving.",
+            Button::new("Edit rules…")
                 .variant(ButtonVariant::Neutral)
                 .on_press(|state: &mut AppState| state.open_custom_content_blocker_rules())
                 .build(&cx.kit),
@@ -216,6 +248,7 @@ fn subscription_dialog(cx: &mut PageContext) {
 
 fn custom_rules_dialog(cx: &mut PageContext) {
     let theme = cx.theme;
+    let validating = cx.state.custom_filter_validation.is_pending();
     let input = text_input(&cx.state.custom_content_blocker_filters, type_::BODY)
         .key("custom-content-blocker-rules")
         .w_full()
@@ -225,6 +258,7 @@ fn custom_rules_dialog(cx: &mut PageContext) {
         .placeholder("||ads.example^", theme.text_muted)
         .label("Custom content-blocking rules")
         .on_edit(|state: &mut AppState| {
+            state.custom_filter_validation.cancel();
             state.content_blocking_error = None;
             &mut state.custom_content_blocker_filters
         })
@@ -248,8 +282,9 @@ fn custom_rules_dialog(cx: &mut PageContext) {
     });
     let actions = dialog_actions(
         cx,
-        Button::new("Save")
+        Button::new(if validating { "Checking…" } else { "Save" })
             .variant(ButtonVariant::Submit)
+            .disabled(validating)
             .on_press_tx(|state: &mut AppState, tx| state.save_custom_content_blocker_rules(tx))
             .build(&cx.kit),
     );
@@ -266,7 +301,7 @@ fn custom_rules_dialog(cx: &mut PageContext) {
                 .pb(theme::PAGE_SECTION_GAP)
                 .gap(theme::PAGE_ROW_GAP)
                 .child(
-                    text("Use Ladybird's adblock filter syntax, with one rule per line.")
+                    text("Use supported Adblock-compatible rules, one per line. Elaris reports unsupported or invalid rules without replacing the current filters.")
                         .font(type_::BODY)
                         .color(theme.text_muted)
                         .wrap(),

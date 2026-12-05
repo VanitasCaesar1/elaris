@@ -244,6 +244,14 @@ unsafe extern "C" {
         bridge: *mut RawBridge,
         url: *const c_char,
     ) -> i32;
+    pub(super) fn elaris_ladybird_content_blocker_lists(
+        bridge: *mut RawBridge,
+        out_json: *mut *mut c_char,
+    ) -> i32;
+    pub(super) fn elaris_ladybird_remove_content_blocker_list(
+        bridge: *mut RawBridge,
+        identifier: *const c_char,
+    ) -> i32;
     pub(super) fn elaris_ladybird_import_content_blocker_list(
         bridge: *mut RawBridge,
         name: *const c_char,

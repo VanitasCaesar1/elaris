@@ -192,21 +192,66 @@ impl Runtime {
                 .set_content_blocking(enabled, &lists)
                 .err()
                 .map(Update::Failed),
-            Command::AddContentBlockerSubscription(url) => self
-                .ladybird
-                .add_content_blocker_subscription(&url)
-                .err()
-                .map(Update::Failed),
-            Command::ImportContentBlockerList { name, contents } => self
-                .ladybird
-                .import_content_blocker_list(&name, &contents)
-                .err()
-                .map(Update::Failed),
-            Command::SetCustomContentBlockerFilters(filters) => self
-                .ladybird
-                .set_custom_content_blocker_filters(&filters)
-                .err()
-                .map(Update::Failed),
+            Command::AddContentBlockerSubscription { tab, url } => {
+                let result = self
+                    .ladybird
+                    .add_content_blocker_subscription(&url)
+                    .and_then(|()| self.ladybird.content_blocker_lists());
+                Some(Update::ContentBlockerLists(
+                    super::CustomContentBlockerListsUpdate {
+                        tab,
+                        action: Some(super::ContentBlockerListAction::SubscriptionAdded),
+                        result,
+                    },
+                ))
+            }
+            Command::ImportContentBlockerList {
+                tab,
+                name,
+                contents,
+            } => {
+                let result = self
+                    .ladybird
+                    .import_content_blocker_list(&name, &contents)
+                    .and_then(|()| self.ladybird.content_blocker_lists());
+                Some(Update::ContentBlockerLists(
+                    super::CustomContentBlockerListsUpdate {
+                        tab,
+                        action: Some(super::ContentBlockerListAction::FileImported),
+                        result,
+                    },
+                ))
+            }
+            Command::RemoveContentBlockerList { tab, identifier } => {
+                let result = self
+                    .ladybird
+                    .remove_content_blocker_list(&identifier)
+                    .and_then(|()| self.ladybird.content_blocker_lists());
+                Some(Update::ContentBlockerLists(
+                    super::CustomContentBlockerListsUpdate {
+                        tab,
+                        action: Some(super::ContentBlockerListAction::ListRemoved),
+                        result,
+                    },
+                ))
+            }
+            Command::GetContentBlockerLists(tab) => Some(Update::ContentBlockerLists(
+                super::CustomContentBlockerListsUpdate {
+                    tab,
+                    action: None,
+                    result: self.ladybird.content_blocker_lists(),
+                },
+            )),
+            Command::SetCustomContentBlockerFilters(filters) => {
+                match elaris_core::settings::validate_content_blocker_rules(&filters) {
+                    Ok(()) => self
+                        .ladybird
+                        .set_custom_content_blocker_filters(&filters)
+                        .err()
+                        .map(Update::ContentBlockerRulesRejected),
+                    Err(error) => Some(Update::ContentBlockerRulesRejected(error)),
+                }
+            }
             Command::ClearBrowsingData(since, data) => self
                 .ladybird
                 .clear_browsing_data(since, data, 0)
@@ -424,8 +469,10 @@ impl Runtime {
             | Command::ClearOnQuit(..)
             | Command::SetAutoplay(..)
             | Command::SetContentBlocking(..)
-            | Command::AddContentBlockerSubscription(..)
+            | Command::AddContentBlockerSubscription { .. }
             | Command::ImportContentBlockerList { .. }
+            | Command::RemoveContentBlockerList { .. }
+            | Command::GetContentBlockerLists(_)
             | Command::SetCustomContentBlockerFilters(..)
             | Command::SetForceDark(_)
             | Command::SelectionColors { .. }

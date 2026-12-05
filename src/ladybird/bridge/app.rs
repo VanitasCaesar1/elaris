@@ -238,6 +238,36 @@ impl Ladybird {
         })
     }
 
+    /// Reads user-added filter lists from Ladybird's persisted profile settings.
+    pub(crate) fn content_blocker_lists(
+        &mut self,
+    ) -> Result<Vec<crate::engine::CustomContentBlockerList>, String> {
+        let mut json = std::ptr::null_mut();
+        // SAFETY: The bridge is live on its owner thread and writes an owned string on success.
+        status_result(unsafe {
+            elaris_ladybird_content_blocker_lists(self.owner.raw.as_ptr(), &mut json)
+        })?;
+        // SAFETY: The bridge returned a NUL-terminated string that stays valid until it is freed.
+        let text = unsafe { std::ffi::CStr::from_ptr(json) }
+            .to_string_lossy()
+            .into_owned();
+        // SAFETY: The string came from the bridge, which frees it, and is not used after.
+        unsafe { elaris_ladybird_free_string(json) };
+        serde_json::from_str(&text).map_err(|error| error.to_string())
+    }
+
+    /// Removes a user-added subscription or local filter list.
+    pub(crate) fn remove_content_blocker_list(&mut self, identifier: &str) -> Result<(), String> {
+        let identifier = CString::new(identifier).map_err(|error| error.to_string())?;
+        // SAFETY: The bridge is live on its owner thread and borrows the identifier for this call.
+        status_result(unsafe {
+            elaris_ladybird_remove_content_blocker_list(
+                self.owner.raw.as_ptr(),
+                identifier.as_ptr(),
+            )
+        })
+    }
+
     /// Copies a local content-blocker list into Ladybird's managed profile storage.
     pub fn import_content_blocker_list(
         &mut self,

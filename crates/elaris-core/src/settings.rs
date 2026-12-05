@@ -296,6 +296,28 @@ pub const MAX_CUSTOM_CONTENT_BLOCKER_FILTERS_BYTES: usize = 4 * 1024 * 1024;
 /// Maximum size of a local filter list imported into the content blocker.
 pub const MAX_CONTENT_BLOCKER_LIST_BYTES: u64 = 64 * 1024 * 1024;
 
+/// Validates filter rules with the same Adblock parser version bundled by Ladybird.
+pub fn validate_content_blocker_rules(rules: &str) -> Result<(), String> {
+    for (index, line) in rules.lines().enumerate() {
+        let line = line.trim().trim_start_matches('\u{feff}').trim();
+        if line.is_empty()
+            || line.starts_with('!')
+            || line.starts_with("[Adblock")
+            || line.starts_with("# ")
+            || line.starts_with("#\t")
+        {
+            continue;
+        }
+
+        if let Err(error) =
+            adblock::lists::parse_filter(line, false, adblock::lists::ParseOptions::default())
+        {
+            return Err(format!("Line {}: {error}", index + 1));
+        }
+    }
+    Ok(())
+}
+
 /// A built-in filter list that the content blocker can use. The identifiers are the engine's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ContentBlockList {
@@ -781,5 +803,19 @@ mod tests {
             DownloadDirectory::custom(PathBuf::from("/tmp/downloads")),
             Ok(DownloadDirectory::Custom(PathBuf::from("/tmp/downloads")))
         );
+    }
+
+    #[test]
+    fn content_blocker_validation_accepts_supported_rules_and_comments() {
+        let rules = "! personal rules\n[Adblock Plus 2.0]\n||ads.example^\n@@||safe.example^\nexample.com##.advert\n";
+        assert_eq!(validate_content_blocker_rules(rules), Ok(()));
+    }
+
+    #[test]
+    fn content_blocker_validation_reports_unsupported_line_without_applying_it() {
+        let error =
+            validate_content_blocker_rules("||ads.example^\n||broken.example^$unknownoption")
+                .unwrap_err();
+        assert!(error.starts_with("Line 2:"), "{error}");
     }
 }

@@ -67,6 +67,10 @@ pub(crate) struct AppState {
     pub(crate) content_blocking_url: TextEdit,
     /// Draft custom content-blocking rules.
     pub(crate) custom_content_blocker_filters: TextEdit,
+    /// Custom subscriptions and imported lists saved in Ladybird's profile.
+    pub(crate) custom_content_blocker_lists: Vec<crate::engine::CustomContentBlockerList>,
+    /// Parses a proposed ruleset with Ladybird's bundled parser off the UI thread.
+    pub(crate) custom_filter_validation: elaris_ui::Latest<(String, Result<(), String>)>,
     /// Clock guards for website permission prompts and fullscreen.
     pub(crate) page_guards: crate::ui::permission_prompt::Guards,
     /// Whether a page's fullscreen request put the window itself full screen, so leaving it
