@@ -368,7 +368,8 @@ void elaris_ladybird_free_string(char*);
  * json is an array of [origin, policy] rows. */
 int32_t elaris_ladybird_set_autoplay(ElarisLadybird*, int32_t default_policy, char const* json);
 /* Turns force dark mode on or off: pages without a dark theme of their own are darkened. */
-int32_t elaris_ladybird_set_force_dark(ElarisLadybird*, int32_t enabled);
+int32_t elaris_ladybird_set_force_dark(ElarisLadybird*, int32_t enabled, char const* site_overrides_json);
+int32_t elaris_ladybird_set_private_force_dark(ElarisLadybird*, int32_t enabled, char const* site_overrides_json);
 /* Turns the content blocker on or off. Filter lists refresh while it is on, so turning it on fetches them. json is an
  * array of built-in list identifiers to enable; other built-in lists are disabled. Custom subscriptions keep their
  * enabled state. Enabling a list while the blocker is on fetches it straight away. */

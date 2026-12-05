@@ -210,6 +210,18 @@ impl PermissionStore {
         Some(format!("{scheme}://{authority}"))
     }
 
+    /// Returns the canonical host from an HTTP(S) URL, matching host-scoped engine settings.
+    pub fn host(url: &str) -> Option<String> {
+        let origin = Self::origin(url)?;
+        let (_, authority) = origin.split_once("://")?;
+        if authority.starts_with('[') {
+            let end = authority.find(']')?;
+            Some(authority[..=end].to_owned())
+        } else {
+            Some(authority.split(':').next()?.to_owned())
+        }
+    }
+
     pub fn state(&self, origin: &str, kind: PermissionKind) -> PermissionState {
         self.sites
             .get(origin)
@@ -260,6 +272,18 @@ mod tests {
         );
         assert_eq!(PermissionStore::origin("elaris://settings"), None);
         assert_eq!(PermissionStore::origin("file:///tmp/page"), None);
+    }
+
+    #[test]
+    fn host_matches_engine_host_settings_without_ports() {
+        assert_eq!(
+            PermissionStore::host("https://Example.COM:8443/path"),
+            Some("example.com".to_owned())
+        );
+        assert_eq!(
+            PermissionStore::host("http://[2001:db8::1]:8080/path"),
+            Some("[2001:db8::1]".to_owned())
+        );
     }
 
     #[test]

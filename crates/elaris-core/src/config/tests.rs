@@ -12,7 +12,7 @@ use crate::keybindings::Chord;
 use crate::permissions::{AutoplayPolicy, PermissionKind, PermissionState, PermissionStore};
 use crate::settings::{
     AddressBarPosition, ContentBlockList, DownloadDirectory, NewTabPosition, PageStyle, Settings,
-    SettingsChange, SidebarSide, StartupMode, TabLayout, WindowDecorations,
+    SettingsChange, SidebarSide, SiteForceDark, StartupMode, TabLayout, WindowDecorations,
 };
 
 use super::write::NEXT_TEMP_FILE;
@@ -814,6 +814,57 @@ fn site_zoom_rejects_invalid_entries_without_discarding_valid_ones() {
     assert_eq!(loaded.settings.site_zoom.len(), 1);
     assert_eq!(loaded.settings.site_zoom["https://example.test"], 120);
     assert_eq!(loaded.issues.len(), 2);
+}
+
+#[test]
+fn site_force_dark_round_trips_and_follow_global_removes_only_that_host() {
+    let path = std::env::temp_dir().join(format!(
+        "elaris-config-site-force-dark-{}-{}.toml",
+        std::process::id(),
+        NEXT_TEMP_FILE.fetch_add(1, Ordering::Relaxed)
+    ));
+    fs::write(&path, "[site_force_dark]\n'other.test' = \"off\" # keep\n").unwrap();
+
+    write_change(
+        &path,
+        &SettingsChange::SiteForceDark("example.test".to_owned(), SiteForceDark::ForceOn),
+    )
+    .unwrap();
+    let loaded = load_or_create(&path).unwrap();
+    assert!(loaded.issues.is_empty());
+    assert_eq!(
+        loaded.settings.site_force_dark["example.test"],
+        SiteForceDark::ForceOn
+    );
+    assert_eq!(
+        loaded.settings.site_force_dark["other.test"],
+        SiteForceDark::ForceOff
+    );
+
+    write_change(
+        &path,
+        &SettingsChange::SiteForceDark("example.test".to_owned(), SiteForceDark::FollowGlobal),
+    )
+    .unwrap();
+    let contents = fs::read_to_string(&path).unwrap();
+    assert!(contents.contains("# keep"));
+    let loaded = parse(&contents).unwrap();
+    assert!(!loaded.settings.site_force_dark.contains_key("example.test"));
+    assert_eq!(
+        loaded.settings.site_force_dark["other.test"],
+        SiteForceDark::ForceOff
+    );
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn site_force_dark_rejects_noncanonical_hosts_and_values() {
+    let loaded = parse(
+        "[site_force_dark]\n'Example.test' = \"on\"\n'example.test/path' = \"off\"\n'other.test' = true\n",
+    )
+    .unwrap();
+    assert!(loaded.settings.site_force_dark.is_empty());
+    assert_eq!(loaded.issues.len(), 3);
 }
 
 #[test]
