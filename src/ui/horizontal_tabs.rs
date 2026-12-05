@@ -299,14 +299,21 @@ pub(super) fn view(
         .count();
     let divider_width = dividers as f32 * theme::HORIZONTAL_DIVIDER_SPACE;
     // Icon tabs, each followed by a gap, and the dividers keep their width as the strip narrows.
-    let compact_width = state
-        .browser
-        .tabs()
+    // An empty section still takes its spot.
+    let compact_width = sections
         .iter()
-        .filter(|tab| !full_tab(state, tab.section()))
-        .map(|tab| icon_tab_width(state, tab, tab.section()) + theme::TAB_GAP)
+        .filter(|(section, _)| !full_tab(state, *section))
+        .map(|(section, _)| {
+            state
+                .browser
+                .tabs()
+                .iter()
+                .filter(|tab| tab.section() == *section)
+                .map(|tab| icon_tab_width(state, tab, *section) + theme::TAB_GAP)
+                .sum::<f32>()
+                .max(theme::HORIZONTAL_EMPTY_SECTION)
+        })
         .sum::<f32>()
-        .max(theme::HORIZONTAL_EMPTY_SECTION)
         + divider_width;
     let min_regular = regular_section_width(regular, theme::HORIZONTAL_TAB_MIN)
         + full_pinned as f32 * theme::HORIZONTAL_TAB_MIN
@@ -765,6 +772,7 @@ fn tab_view(state: &AppState, tab: &Tab, theme: &Theme) -> El {
             if active { theme.text } else { theme.text_muted },
             theme,
         )
+        .hover_group()
         .children(end_button(state, tab, section, active, theme))
     } else if icon_tab_widens(state, tab, section)
         && let Some(button) = end_button(state, tab, section, true, theme)
