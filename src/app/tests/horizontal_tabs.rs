@@ -419,27 +419,9 @@ fn url_bar_edits_in_place_and_anchors_results_below_the_toolbar() {
     assert!(window.presented("omnibox-panel").is_none());
 
     assert!(window.presented("site-controls").is_none());
-    let engine = rect(&window, "search-engine-button");
+    assert!(window.presented("search-engine-button").is_none());
     let editor = rect(&window, "omnibox-input");
-    assert!(engine[0] + engine[2] <= editor[0]);
-
-    let [x, y] = center(engine);
-    window.pointer_move(x, y);
-    window.pointer_down(x, y);
-    window.pointer_up(x, y);
-    settle(&mut window);
-    assert!(window.state.omnibox.search_engine_menu_open);
-
-    let [x, y] = center(rect(&window, "search-engine-menu-item1"));
-    window.pointer_move(x, y);
-    window.pointer_down(x, y);
-    window.pointer_up(x, y);
-    settle(&mut window);
-    assert_eq!(
-        window.state.settings.search_engine,
-        elaris_core::address::SearchEngine::Google
-    );
-    assert!(!window.state.omnibox.search_engine_menu_open);
+    assert_eq!(editor[0], bar[0] + theme::ROW_PADDING);
     assert_eq!(window.state.omnibox.input.text, "example.org");
     window.update(|_, tx| assert_eq!(tx.focused(), Some("omnibox-input")));
 
