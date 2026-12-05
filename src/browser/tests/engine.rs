@@ -24,6 +24,145 @@ fn a_tab_opened_before_the_engine_opens_once_it_connects() {
 }
 
 #[test]
+fn restored_background_tabs_open_their_views_only_when_selected() {
+    let mut browser = Browser::default();
+    let active = browser.open_tab("active.example").unwrap();
+    let first_background = browser.restore_tab("first.example", "First", true).unwrap();
+    let second_background = browser
+        .restore_tab("second.example", "Second", true)
+        .unwrap();
+    let closed_background = browser
+        .restore_tab("closed.example", "Closed", true)
+        .unwrap();
+    let (engine, fake) = Engine::fake();
+
+    browser.connect(engine);
+
+    let opened = |commands: &[Command]| {
+        commands
+            .iter()
+            .filter_map(|command| match command {
+                Command::Open(id, _, _, _) => Some(*id),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        opened(&sent(&fake)),
+        [active],
+        "connecting a restored window opens only its selected page"
+    );
+
+    browser.close_tab(closed_background);
+    assert!(
+        sent(&fake).iter().all(|command| !matches!(
+            command,
+            Command::Close(id) if *id == closed_background
+        )),
+        "closing an unopened restored tab sends no engine close command"
+    );
+
+    lay_out(&mut browser, [100.0, 50.0], 1.0, false);
+    browser.poll();
+    assert!(sent(&fake).iter().any(|command| matches!(
+        command,
+        Command::View(id, ViewCommand::Load(url))
+            if *id == active && url == "https://active.example"
+    )));
+
+    browser.activate_tab(first_background);
+    let first_commands = sent(&fake);
+    assert_eq!(opened(&first_commands), [first_background]);
+    assert!(
+        first_commands.iter().any(|command| matches!(
+            command,
+            Command::View(id, ViewCommand::Load(url))
+                if *id == first_background && url == "https://first.example"
+        )),
+        "the selected page loads into its own view"
+    );
+
+    browser.activate_tab(second_background);
+    let second_commands = sent(&fake);
+    assert_eq!(
+        opened(&second_commands),
+        [second_background],
+        "switching to another restored tab creates only that view"
+    );
+    assert!(
+        second_commands.iter().any(|command| matches!(
+            command,
+            Command::View(id, ViewCommand::Load(url))
+                if *id == second_background && url == "https://second.example"
+        )),
+        "switching tabs keeps each page associated with its tab"
+    );
+}
+
+#[test]
+fn restored_view_open_count_stays_at_the_visible_tab_count() {
+    for tab_count in [1, 5, 10, 25, 50] {
+        let mut browser = Browser::default();
+        let active = browser.open_tab("active.example").unwrap();
+        for index in 1..tab_count {
+            browser
+                .restore_tab(&format!("background-{index}.example"), "Background", true)
+                .unwrap();
+        }
+        let (engine, fake) = Engine::fake();
+
+        browser.connect(engine);
+
+        let opened: Vec<_> = sent(&fake)
+            .into_iter()
+            .filter_map(|command| match command {
+                Command::Open(id, _, _, _) => Some(id),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            opened,
+            [active],
+            "a restored {tab_count}-tab window opens only its selected page"
+        );
+    }
+}
+
+#[test]
+fn restored_split_opens_both_visible_views_and_defers_other_tabs() {
+    let mut browser = Browser::default();
+    let left = browser.open_tab("left.example").unwrap();
+    let right = browser.restore_tab("right.example", "Right", true).unwrap();
+    let background = browser
+        .restore_tab("background.example", "Background", true)
+        .unwrap();
+    let mut panes = [None; crate::browser::split::MAX_PANES];
+    panes[0] = Some(left);
+    panes[1] = Some(right);
+    browser.split = Some(crate::browser::split::Split {
+        panes,
+        pane_count: 2,
+        ratio: 0.5,
+    });
+    let (engine, fake) = Engine::fake();
+
+    browser.connect(engine);
+
+    let opened: Vec<_> = sent(&fake)
+        .into_iter()
+        .filter_map(|command| match command {
+            Command::Open(id, _, _, _) => Some(id),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(opened, [left, right]);
+    assert!(
+        browser.tab(background).unwrap().engine.deferred_load,
+        "a page outside the restored split remains deferred"
+    );
+}
+
+#[test]
 fn a_known_color_scheme_reaches_the_engine_before_views_open() {
     let mut browser = Browser::default();
     browser.open_tab("example.com").unwrap();
