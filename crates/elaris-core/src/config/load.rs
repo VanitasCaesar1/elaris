@@ -57,6 +57,12 @@ pub fn parse(contents: &str) -> Result<ConfigLoad, String> {
     let mut settings = defaults.clone();
     let mut issues = Vec::new();
 
+    if let Some(value) = bool_value(&document, "updates", "automatic_checks", &mut issues) {
+        settings.automatic_update_checks = value;
+    }
+    if let Some(value) = bool_value(&document, "updates", "automatic_downloads", &mut issues) {
+        settings.automatic_update_downloads = value;
+    }
     if let Some(value) = bool_value(&document, "general", "confirm_quit", &mut issues) {
         settings.confirm_quit = value;
     }

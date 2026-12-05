@@ -15,6 +15,37 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     }
     state.report_incomplete_quit_cleanup(tx);
     let idle_changed = state.poll_idle(tx);
+    #[cfg(any(
+        all(feature = "update-preview", debug_assertions),
+        all(target_os = "linux", feature = "linux-updates"),
+        all(target_os = "macos", feature = "sparkle")
+    ))]
+    let idle_changed = idle_changed | {
+        let revision = crate::ui::updates::revision();
+        let changed = state.update_revision != revision;
+        if changed {
+            state.update_revision = revision;
+            crate::ui::updates::sync_outline(&state.update_outline_trim);
+            #[cfg(all(
+                target_os = "macos",
+                feature = "sparkle",
+                not(all(feature = "update-preview", debug_assertions))
+            ))]
+            elaris_updater::sparkle::install(true);
+            #[cfg(all(
+                target_os = "linux",
+                feature = "linux-updates",
+                not(all(feature = "update-preview", debug_assertions))
+            ))]
+            if super::super::linux_updates::request_restart() {
+                if state.update_can_restart(tx) {
+                    super::super::linux_updates::preflight_restart();
+                }
+            }
+            tx.animated();
+        }
+        changed
+    };
     #[cfg(target_os = "macos")]
     let deactivated_drag = super::super::transfer::in_progress()
         && !crate::platform::macos::window::application_active()

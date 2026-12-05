@@ -25,6 +25,17 @@ use platform::macos::{drag_overlay, menu};
 use platform::macos::{titlebar, window};
 
 fn main() {
+    #[cfg(all(target_os = "macos", feature = "sparkle-test-feed", not(test)))]
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--sparkle-fixture-probe")
+    {
+        let accepted = elaris_updater::sparkle::fixture_probe(
+            env!("ELARIS_BUILD_VERSION"),
+            env!("ELARIS_CHANNEL"),
+        );
+        std::process::exit(if accepted { 0 } else { 1 });
+    }
     // Matches the desktop entry's id, so Linux desktops show Elaris's name and icon for its windows.
     #[cfg(target_os = "linux")]
     elaris_ui::set_app_id("org.elarisbrowser.Elaris");
@@ -54,6 +65,8 @@ fn main() {
         app::termination::install(move || wake_handle.wake());
     });
     app.run();
+    #[cfg(all(target_os = "linux", feature = "linux-updates"))]
+    app::linux_updates::finish();
 }
 
 fn app_spec(init: fn() -> app::AppState, mini: bool) -> AppSpec<app::AppState> {
@@ -160,7 +173,11 @@ fn start_window_workers(handle: elaris_ui::AppHandle<app::AppState>) {
     let waker: elaris_ui::Waker = Arc::new(move || wake_handle.wake());
     #[cfg(target_os = "macos")]
     let menu_handle = handle.clone();
+    #[cfg(all(target_os = "linux", feature = "linux-updates"))]
+    let update_handle = handle.clone();
     handle.update(move |state, _| {
+        #[cfg(all(target_os = "linux", feature = "linux-updates"))]
+        app::linux_updates::register_window(state.window_id, update_handle);
         app::register_performance_handle(state.window_id, performance_handle);
         app::start_workers(state, waker);
         let restored = state.take_restored_windows();

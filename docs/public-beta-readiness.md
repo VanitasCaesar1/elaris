@@ -99,7 +99,7 @@ made; implementation needs owner approval.
   clipboard isolation test was run. Linux/macOS release sandbox state and local-file subresource boundaries also remain
   unverified.
 - The update process is now documented in [Ladybird security maintenance](ladybird-security-maintenance.md) and
-  [release.md](release.md). Signed automatic updates are not implemented, and actual release artifact installation,
+  [release.md](release.md). The opt-in macOS Sparkle path has callback tests and signed localhost fixtures. Actual release artifact installation,
   signature, notarization, checksum and clean-profile checks remain open.
 
 Material blockers are the IPC trust limitation, incomplete browser-level certificate and OS permission validation,
@@ -124,7 +124,7 @@ a public beta on the current engine pin.
 | --- | --- | --- |
 | Signed and notarized macOS installer | Open | Verify the exact public DMG signature, notarization ticket, checksum, clean install, first launch, and uninstall/reinstall behavior on a clean supported Mac. Packaging procedure: [release](release.md) and [macOS signing](macos-signing.md). |
 | Linux runtime | Open | Keep Linux out of public downloads until the exact packages pass runtime checks on supported real Wayland and X11 desktops, including GPU and media behavior. Xvfb packaging smoke tests are insufficient. |
-| Updates and security releases | Manual process documented; artifact verification open | [Release instructions](release.md) document checksum and macOS signature checks, while [the maintenance policy](ladybird-security-maintenance.md) records engine review, triage and emergency release steps. Signed automatic updates with separate channels ([#331](https://github.com/elarisbrowser/elaris/issues/331)) are not implemented; verify the exact signed/notarized public artifact before release. |
+| Updates and security releases | Partial; production activation blocked | Private alpha builds omit production updater feeds and publication. Beta/stable distribution uses versioned GitHub Releases assets and a serialized GitHub Pages metadata snapshot; Sparkle appcasts are signed, Linux target names map only to authenticated release tags, and TUF metadata retains versioned roles and root history. Publication is gated by `ELARIS_ENABLE_PUBLIC_UPDATES=approved`; no production keys or feed were created. The disposable-key publication suite now covers TUF generation bounds and Sparkle signing-key/public-key matching. The latest native Linux x86_64 and ARM64 CI runs passed; final review changes are being revalidated. Exact Sparkle-configured/notarized DMG validation and genuine Type 2 AppImage FUSE replacement/relaunch on native x86_64 and ARM64 remain open. |
 | First-launch onboarding | Open | Complete and verify the public-beta onboarding flow ([#351](https://github.com/elarisbrowser/elaris/issues/351)). |
 | Default-browser setup | Open | Verify setup, success, cancellation, and recovery on macOS and Linux ([#323](https://github.com/elarisbrowser/elaris/issues/323)). |
 | Bookmark import and export | Open | Verify HTML import/export, folders, duplicate handling, and malformed input ([#326](https://github.com/elarisbrowser/elaris/issues/326)). |
