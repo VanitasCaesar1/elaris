@@ -210,6 +210,7 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     #[cfg(not(elaris_ui = "macos"))]
     customize::view(state, &theme, &mut overlays, window_size, reduced_motion);
     sidebar::header::history_menu(state, &theme, &mut overlays, window_size[1]);
+    sidebar::header::reload_menu(state, &theme, &mut overlays, window_size[1]);
     #[cfg(elaris_ui = "linux")]
     if !horizontal && state.titlebar.reveals_on_hover() {
         overlays.push(sidebar::header::hover_zone());

@@ -258,6 +258,8 @@ pub(crate) enum Command {
     SetCustomContentBlockerFilters(String),
     /// Clears engine data last used at or after the Unix millisecond time, or for all time.
     ClearBrowsingData(Option<i64>, elaris::ladybird::BrowsingData),
+    /// Clears the HTTP cache and reloads the tab without cached resources when it completes.
+    ClearCacheAndReload(TabId),
     #[cfg(feature = "ladybird-bridge")]
     ClearOnQuit(elaris::ladybird::BrowsingData, QuitCleanupReply),
     #[cfg(feature = "ladybird-bridge")]

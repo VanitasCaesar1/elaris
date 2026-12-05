@@ -415,6 +415,15 @@ pub(in crate::ui) fn history_menu(
     menu.build(state, theme, layer);
 }
 
+pub(in crate::ui) fn reload_menu(
+    state: &AppState,
+    theme: &Theme,
+    layer: &mut Vec<El>,
+    window_height: f32,
+) {
+    reload::menu(state, theme, layer, window_height);
+}
+
 #[cfg(elaris_ui = "linux")]
 pub(in crate::ui) fn linux_window_controls(state: &AppState, theme: &Theme) -> Vec<El> {
     let mut controls = Vec::new();
