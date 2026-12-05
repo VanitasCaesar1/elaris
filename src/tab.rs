@@ -135,6 +135,7 @@ pub(crate) struct Tab {
     pub(crate) permissions_in_use: [bool; PermissionKind::ALL.len()],
     pub(crate) awaiting_close: bool,
     pub(crate) favicon: Option<Pixels>,
+    greyscale_favicon: OnceLock<Pixels>,
     pub(crate) favicon_data: Option<std::sync::Arc<crate::storage::SessionFavicon>>,
     pub(crate) error: Option<String>,
     pub(crate) internal: Option<InternalRoute>,
@@ -211,6 +212,7 @@ impl Tab {
             permissions_in_use: [false; PermissionKind::ALL.len()],
             awaiting_close: false,
             favicon: None,
+            greyscale_favicon: OnceLock::new(),
             favicon_data: None,
             error: None,
             internal: None,
@@ -264,6 +266,7 @@ impl Tab {
             permissions_in_use: [false; PermissionKind::ALL.len()],
             awaiting_close: false,
             favicon: None,
+            greyscale_favicon: OnceLock::new(),
             favicon_data: None,
             error: None,
             internal: Some(route),
@@ -288,6 +291,24 @@ impl Tab {
 
     pub(crate) fn section(&self) -> TabSection {
         self.section
+    }
+
+    /// Cache the greyscale icon on first use without changing the original or saved favicon.
+    pub(crate) fn sleeping_favourite_favicon(&self) -> Option<&Pixels> {
+        if !self.asleep || self.section() != TabSection::Favourite {
+            return None;
+        }
+        let favicon = self.favicon_data.as_ref()?;
+        Some(self.greyscale_favicon.get_or_init(|| {
+            let mut rgba = favicon.rgba.clone();
+            for pixel in rgba.chunks_exact_mut(4) {
+                let [r, g, b] = [pixel[0], pixel[1], pixel[2]].map(u16::from);
+                // Rec. 709 luma, with integer weights that sum to 256. Leave alpha untouched.
+                let grey = ((54 * r + 183 * g + 19 * b + 128) / 256) as u8;
+                pixel[..3].fill(grey);
+            }
+            Pixels::from_rgba(favicon.width, favicon.height, rgba)
+        }))
     }
 
     /// What the sidebar calls the tab: its title, or its address until it has one.
@@ -421,6 +442,7 @@ impl Tab {
                 self.loading = loading;
             }
             TabUpdate::Favicon(favicon) => {
+                self.greyscale_favicon.take();
                 self.load_progress.reach(LoadProgress::DECORATED);
                 self.favicon_data = favicon.as_ref().map(|favicon| {
                     std::sync::Arc::new(crate::storage::SessionFavicon {
@@ -596,6 +618,42 @@ mod tests {
         assert_eq!(tab.label(), "https://example.com/");
         tab.update(TabUpdate::Title("Example".into()));
         assert_eq!(tab.label(), "Example");
+    }
+
+    #[test]
+    fn a_sleeping_favourite_keeps_its_favicon_in_greyscale() {
+        let mut tab = tab("https://example.com/");
+        tab.section = TabSection::Favourite;
+        tab.asleep = true;
+        assert!(tab.sleeping_favourite_favicon().is_none());
+
+        let favicon = |rgba| {
+            TabUpdate::Favicon(Some(elaris::ladybird::Favicon {
+                width: 1,
+                height: 1,
+                rgba,
+            }))
+        };
+        tab.update(favicon(vec![255, 0, 0, 90]));
+        let grey = tab.sleeping_favourite_favicon().unwrap();
+        assert_eq!(grey.rgba(), [54, 54, 54, 90]);
+        assert!(std::ptr::eq(grey, tab.sleeping_favourite_favicon().unwrap()));
+
+        tab.asleep = false;
+        assert!(tab.sleeping_favourite_favicon().is_none());
+        assert_eq!(tab.favicon.as_ref().unwrap().rgba(), [255, 0, 0, 90]);
+
+        tab.asleep = true;
+        tab.update(favicon(vec![0, 255, 0, 128]));
+        assert_eq!(
+            tab.sleeping_favourite_favicon().unwrap().rgba(),
+            [182, 182, 182, 128],
+        );
+        tab.section = TabSection::Regular;
+        assert!(tab.sleeping_favourite_favicon().is_none());
+        tab.section = TabSection::Favourite;
+        tab.update(TabUpdate::Favicon(None));
+        assert!(tab.sleeping_favourite_favicon().is_none());
     }
 
     #[test]
