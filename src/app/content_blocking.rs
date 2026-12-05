@@ -61,26 +61,31 @@ impl AppState {
         };
         tx.open_file(options, |state: &mut AppState, result, tx| match result {
             Ok(Some(path)) => {
-                match read_filter_file(&path) {
-                    Ok(contents) => {
-                        let name = path
-                            .file_name()
-                            .map(|name| name.to_string_lossy().into_owned())
-                            .filter(|name| !name.is_empty())
-                            .unwrap_or_else(|| "Custom filter list".to_owned());
-                        state.browser.send_engine(
-                            crate::engine::Command::ImportContentBlockerList { name, contents },
-                        );
-                        state.toasts.show(tx, "Filter list imported");
-                    }
-                    Err(error) => state.toasts.show(tx, error),
-                }
+                state.filter_file_import.request(path, load_filter_file);
             }
             Ok(None) => {}
             Err(error) => state
                 .toasts
                 .show(tx, format!("Could not open the filter list: {error}")),
         });
+    }
+
+    pub(crate) fn poll_filter_file_import(&mut self, tx: &mut Tx) -> bool {
+        let Some(result) = self.filter_file_import.take() else {
+            return false;
+        };
+        match result {
+            Ok((name, contents)) => {
+                self.browser
+                    .send_engine(crate::engine::Command::ImportContentBlockerList {
+                        name,
+                        contents,
+                    });
+                self.toasts.show(tx, "Filter list imported");
+            }
+            Err(error) => self.toasts.show(tx, error),
+        }
+        true
     }
 
     pub(crate) fn save_custom_content_blocker_rules(&mut self, tx: &mut Tx) {
@@ -129,4 +134,55 @@ fn read_filter_file(path: &Path) -> Result<String, String> {
         return Err("Filter lists cannot contain a NUL character".to_owned());
     }
     Ok(contents)
+}
+
+fn load_filter_file(path: std::path::PathBuf) -> Result<(String, String), String> {
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "Custom filter list".to_owned());
+    read_filter_file(&path).map(|contents| (name, contents))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    use super::*;
+
+    static NEXT_TEST_FILE: AtomicU64 = AtomicU64::new(0);
+
+    fn test_file(contents: &[u8]) -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "elaris-filter-{}-{}.txt",
+            std::process::id(),
+            NEXT_TEST_FILE.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::write(&path, contents).expect("write filter fixture");
+        path
+    }
+
+    #[test]
+    fn filter_file_load_preserves_name_and_contents() {
+        let path = test_file(b"||ads.example^");
+        let expected_name = path
+            .file_name()
+            .expect("test file name")
+            .to_string_lossy()
+            .into_owned();
+        let result = load_filter_file(path.clone()).expect("load filter fixture");
+        let _ = fs::remove_file(path);
+        assert_eq!(result.0, expected_name);
+        assert_eq!(result.1, "||ads.example^");
+    }
+
+    #[test]
+    fn filter_file_load_rejects_nul_bytes() {
+        let path = test_file(b"||ads.example^\0");
+        let result = load_filter_file(path.clone());
+        let _ = fs::remove_file(path);
+        assert!(result.is_err(), "NUL bytes must not reach the engine");
+    }
 }

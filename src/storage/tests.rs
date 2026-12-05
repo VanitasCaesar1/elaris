@@ -113,6 +113,36 @@ fn launch_data_worker_notification_handles_a_late_listener() {
 }
 
 #[test]
+fn queued_close_barrier_keeps_prior_writes_ordered_for_shutdown_flush() {
+    let temp = TempDir::new();
+    let paths = Paths::resolve_with(
+        Platform::MacOs,
+        Some(&temp.0),
+        None,
+        None,
+        None,
+        None,
+        false,
+    )
+    .unwrap();
+    let storage = Storage::open(paths.clone()).expect("open isolated storage");
+    storage
+        .save_download_history("[]".to_owned())
+        .expect("queue download history");
+    storage
+        .queue_close_flush()
+        .expect("queue close barrier without waiting");
+    storage
+        .flush_on_close()
+        .expect("wait for queued writes before shutdown");
+
+    assert_eq!(
+        fs::read_to_string(paths.download_history_file).expect("read saved download history"),
+        "[]"
+    );
+}
+
+#[test]
 fn clearing_download_history_before_launch_data_is_applied_stays_cleared() {
     let temp = TempDir::new();
     let paths = Paths::resolve_with(

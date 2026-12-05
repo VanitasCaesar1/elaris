@@ -52,6 +52,7 @@ pub(super) enum Command {
     ReloadConfig,
     ClearOnQuit(bool, bool, Sender<Result<(), String>>),
     Flush(Sender<()>),
+    FlushBarrier,
     Shutdown,
 }
 
@@ -408,6 +409,7 @@ pub(super) fn run_worker(
             Command::Flush(finished) => {
                 let _ = finished.send(());
             }
+            Command::FlushBarrier => {}
             Command::Shutdown => break,
         }
     }
