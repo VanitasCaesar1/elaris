@@ -99,8 +99,8 @@ fn closing_a_pinned_tab_switches_away_and_resets_it_asleep() {
     let fake = fake.unwrap();
     state.browser.tab_mut(pinned).unwrap().engine.pending_load = None;
     state.close(pinned);
-    assert_eq!(state.browser.active_tab().map(Tab::id), Some(regular));
     approve_close(&mut state, &fake, pinned);
+    assert_eq!(state.browser.active_tab().map(Tab::id), Some(regular));
     let tab = state.browser.tab(pinned).unwrap();
     assert_eq!(tab.section(), TabSection::Pinned);
     assert!(tab.asleep);
@@ -135,7 +135,6 @@ fn reset_and_switch_keeps_the_pinned_page_loaded_in_the_background() {
     state.browser.tab_mut(pinned).unwrap().engine.pending_load = None;
     state.settings.pinned_close = PinnedClose::ResetSwitch;
     state.close(pinned);
-    assert_eq!(state.browser.active_tab().map(Tab::id), Some(regular));
     // The page's "Leave site?" dialog brings the tab back on screen.
     state.browser.activate_tab(pinned);
     approve_close(&mut state, &fake, pinned);
@@ -257,15 +256,33 @@ fn closing_a_pinned_tab_in_a_split_leaves_the_other_pane() {
 }
 
 #[test]
+fn a_pinned_tab_whose_page_stays_keeps_its_split() {
+    let (mut state, fake, pinned, _) = window(true);
+    let fake = fake.unwrap();
+    state.browser.tab_mut(pinned).unwrap().engine.pending_load = None;
+    let third = state.browser.open_tab("https://third.example/").unwrap();
+    state.browser.begin_split(third, 0);
+    state.browser.place_split(pinned, 1);
+    state.close(pinned);
+    fake.updates
+        .send(Update::CloseDecision(pinned, false))
+        .unwrap();
+    let polled = state.browser.poll();
+    state.poll_tab_close(&polled, &mut Tx::default());
+    assert!(state.browser.displayed_split().is_some());
+    assert_eq!(state.browser.tab(pinned).unwrap().url, DEEP);
+}
+
+#[test]
 fn closing_a_lone_pinned_tab_leaves_the_blank_page_and_resets_it_asleep() {
     let (mut state, fake, pinned, regular) = window(true);
     let fake = fake.unwrap();
     state.browser.close_tab(regular);
     state.browser.tab_mut(pinned).unwrap().engine.pending_load = None;
     state.close(pinned);
+    approve_close(&mut state, &fake, pinned);
     assert!(state.browser.active_tab().is_none());
     assert!(!state.omnibox.open);
-    approve_close(&mut state, &fake, pinned);
     let tab = state.browser.tab(pinned).unwrap();
     assert!(tab.asleep);
     assert_eq!(tab.url, HOME);
