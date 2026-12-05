@@ -10,6 +10,7 @@ use crate::tab::{Tab, TabId, TabSection};
 use crate::ui::viewport::focus_key;
 use elaris_core::address::{self, Destination};
 use elaris_core::internal::InternalRoute;
+use elaris_core::permissions::PermissionStore;
 use elaris_core::settings::NewTabPosition;
 use elaris_memory_saver::site_of;
 use std::rc::Rc;
@@ -302,9 +303,11 @@ impl super::AppState {
     }
 
     fn opens_beside_pinned(&self, tab: &Tab, url: &str) -> bool {
+        // `site_of` knows only named hosts, so an IP address compares as its host.
+        let site = |url: &str| site_of(url).or_else(|| PermissionStore::host(url));
         self.settings.pinned_other_sites_in_new_tab
             && tab.section() != TabSection::Regular
-            && site_of(&tab.url).is_none_or(|site| site_of(url) != Some(site))
+            && site(&tab.url).is_none_or(|tab_site| site(url) != Some(tab_site))
     }
 
     /// Opens `url` in a new tab where the New Tab setting places it, and shows it.

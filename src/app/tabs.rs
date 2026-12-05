@@ -19,9 +19,11 @@ pub(super) enum CloseAction {
     Tabs {
         keep: Option<TabId>,
     },
-    /// Puts a favourite or pinned tab back on its pinned page, asleep or loading it.
+    /// Puts a favourite or pinned tab back on its pinned page, asleep or loading it, and with
+    /// `switch` shows another tab in its place.
     Reset {
         sleep: bool,
+        switch: bool,
     },
     /// Puts a tab to sleep on the page it is on, as the user asked.
     Sleep,
@@ -178,7 +180,7 @@ impl super::AppState {
             self.switch_away_from(tab);
         }
         if behaviour.resets() {
-            self.reset_pinned_page(tab, behaviour.sleeps());
+            self.reset_pinned_page(tab, behaviour.sleeps(), behaviour.switches());
         } else if behaviour.sleeps() {
             self.begin_close(vec![tab], CloseAction::Sleep);
         }
@@ -192,13 +194,13 @@ impl super::AppState {
     /// Puts a favourite or pinned tab back on its pinned page, which loads at once, as the back
     /// arrow and the tab's menu do.
     pub(crate) fn reset_pinned(&mut self, tab: TabId) {
-        self.reset_pinned_page(tab, false);
+        self.reset_pinned_page(tab, false, false);
     }
 
     /// Resets the tab once the page agrees to unload, as closing a tab asks, so unsaved work isn't
     /// thrown away without a prompt. With `sleep` the pinned page waits until the tab is shown.
-    fn reset_pinned_page(&mut self, tab: TabId, sleep: bool) {
-        self.begin_close(vec![tab], CloseAction::Reset { sleep });
+    fn reset_pinned_page(&mut self, tab: TabId, sleep: bool, switch: bool) {
+        self.begin_close(vec![tab], CloseAction::Reset { sleep, switch });
     }
 
     /// Whether the close shortcut should close `tab` now. A pinned tab or favourite asks first when
@@ -401,14 +403,19 @@ impl super::AppState {
         let keep = match close.action {
             CloseAction::Tabs { keep } => keep,
             CloseAction::Window { .. } => return true,
-            CloseAction::Reset { sleep } => {
+            CloseAction::Reset { sleep, switch } => {
                 for tab in close.targets {
-                    if sleep {
+                    if switch {
                         // The page's unload prompt may have brought the tab back on screen.
                         self.move_off_screen(tab);
                     }
+                    if self.find_tab == Some(tab) {
+                        // The fresh page has no matches, so the bar starts over on it.
+                        self.find_tab = None;
+                    }
                     let _ = self.browser.reset_to_pinned_page(tab, sleep);
                 }
+                self.sync_find_tab();
                 return false;
             }
             CloseAction::Sleep => {

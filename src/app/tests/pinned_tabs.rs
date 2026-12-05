@@ -136,7 +136,10 @@ fn reset_and_switch_keeps_the_pinned_page_loaded_in_the_background() {
     state.settings.pinned_close = PinnedClose::ResetSwitch;
     state.close(pinned);
     assert_eq!(state.browser.active_tab().map(Tab::id), Some(regular));
+    // The page's "Leave site?" dialog brings the tab back on screen.
+    state.browser.activate_tab(pinned);
     approve_close(&mut state, &fake, pinned);
+    assert_eq!(state.browser.active_tab().map(Tab::id), Some(regular));
     let tab = state.browser.tab(pinned).unwrap();
     assert_eq!(tab.url, HOME);
     assert!(!tab.can_go_back);
@@ -317,6 +320,21 @@ fn a_reset_waits_for_the_page_to_agree_to_unload() {
 }
 
 #[test]
+fn a_reset_starts_find_over_on_the_pinned_page() {
+    let (mut state, fake, pinned, _) = window(true);
+    let fake = fake.unwrap();
+    state.browser.tab_mut(pinned).unwrap().engine.pending_load = None;
+    state.open_find(&mut Tx::default());
+    state.find_input.replace_text("alpha");
+    state.find_input_changed();
+    state.reset_pinned(pinned);
+    approve_close(&mut state, &fake, pinned);
+    assert!(state.find_open);
+    assert!(state.find_input.text.is_empty());
+    assert_eq!(state.browser.tab(pinned).unwrap().url, HOME);
+}
+
+#[test]
 fn closing_again_while_ladybird_decides_on_sleep_waits_for_its_answer() {
     let (mut state, fake, pinned, _) = window(true);
     let fake = fake.unwrap();
@@ -362,6 +380,21 @@ fn another_site_typed_into_a_pinned_tab_opens_beside_it() {
         .replace_text("https://elsewhere.example/".to_owned());
     state.submit_omnibox();
     assert_eq!(state.browser.active_tab().map(Tab::id), Some(pinned));
+
+    // An IP address is a site of its own too.
+    state.settings.pinned_other_sites_in_new_tab = true;
+    state
+        .browser
+        .navigate(pinned, "http://[::1]:8000/a")
+        .unwrap();
+    state.open_omnibox(omnibox::Mode::Current);
+    state
+        .omnibox
+        .input
+        .replace_text("http://[::1]:8000/b".to_owned());
+    state.submit_omnibox();
+    assert_eq!(state.browser.active_tab().map(Tab::id), Some(pinned));
+    assert_eq!(active_url(&state), "http://[::1]:8000/b");
 }
 
 #[test]
