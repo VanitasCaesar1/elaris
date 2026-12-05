@@ -412,3 +412,27 @@ fn tab_menu_mutes_and_unmutes_the_tab() {
         assert_eq!(runtime.state.browser.tab(tab).unwrap().muted, muted);
     }
 }
+
+#[test]
+fn a_dragged_group_lands_in_order_where_it_was_dropped() {
+    let mut state = AppState::new(Some("a.example"));
+    let a = state.browser.active_tab().unwrap().id();
+    let [b, c, d, e] = ["b.example", "c.example", "d.example", "e.example"]
+        .map(|address| state.browser.open_tab(address).unwrap());
+    let order = |state: &AppState| {
+        state
+            .browser
+            .section_tabs(TabSection::Regular)
+            .map(Tab::id)
+            .collect::<Vec<_>>()
+    };
+    // The index counts the tabs that stay: after E, then between C and D.
+    state
+        .commit_tab_move_group(&[a, b], TabSection::Regular, 3)
+        .unwrap();
+    assert_eq!(order(&state), [c, d, e, a, b]);
+    state
+        .commit_tab_move_group(&[a, b], TabSection::Regular, 1)
+        .unwrap();
+    assert_eq!(order(&state), [c, a, b, d, e]);
+}

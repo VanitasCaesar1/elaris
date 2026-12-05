@@ -608,9 +608,25 @@ impl super::AppState {
         section: TabSection,
         target_index: usize,
     ) -> Result<(), crate::browser::Error> {
-        for (offset, tab) in tabs.iter().copied().enumerate() {
-            self.browser
-                .move_tab_to(tab, section, target_index + offset)?;
+        // `target_index` counts the section without the moving tabs, so each goes in before the
+        // tab that the index names, or at the end.
+        let before = self
+            .browser
+            .section_tabs(section)
+            .map(Tab::id)
+            .filter(|id| !tabs.contains(id))
+            .nth(target_index);
+        for &tab in tabs {
+            let others: Vec<TabId> = self
+                .browser
+                .section_tabs(section)
+                .map(Tab::id)
+                .filter(|id| *id != tab)
+                .collect();
+            let index = before
+                .and_then(|before| others.iter().position(|id| *id == before))
+                .unwrap_or(others.len());
+            self.browser.move_tab_to(tab, section, index)?;
         }
         self.persist_session_if_changed();
         Ok(())
