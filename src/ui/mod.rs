@@ -184,7 +184,6 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
                 cx.layout_size("window")
                     .map_or(WINDOW_MIN_SIZE.1, |size| size[1]),
                 reduced_motion,
-                &mut overlays,
             )
         {
             window = window.child(overlay);

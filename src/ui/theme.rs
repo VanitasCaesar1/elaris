@@ -713,7 +713,6 @@ pub(crate) const OMNIBOX_SHADOW_BLUR: f32 = 22.0;
 pub(crate) const OMNIBOX_BACKDROP_BLUR: f32 = 24.0;
 const OVERLAY_GLASS_ALPHA: f32 = 0.45;
 pub(crate) const OMNIBOX_SEARCH_ICON: f32 = 16.0;
-pub(crate) const OMNIBOX_SEARCH_CHEVRON: f32 = 12.0;
 pub(crate) const OMNIBOX_SEARCH_BUTTON_HEIGHT: f32 = 28.0;
 pub(crate) const OMNIBOX_SEARCH_BUTTON_PADDING: f32 = 6.0;
 pub(crate) const OMNIBOX_SEARCH_BUTTON_GAP: f32 = 4.0;

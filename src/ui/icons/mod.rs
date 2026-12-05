@@ -69,11 +69,9 @@ pub(crate) use site_popover_arrow::SITE_POPOVER_ARROW;
 icon_module!(split_view, SPLIT_VIEW);
 icon_module!(star, STAR, STAR_FILLED);
 icon_module!(system, SYSTEM);
-mod search_engines;
 mod tick;
 icon_module!(translate, TRANSLATE);
 
-pub(crate) use search_engines::search_engine;
 pub(crate) use tick::TICK;
 
 const fn icon(name: &'static str, body: &'static str) -> Icon {
