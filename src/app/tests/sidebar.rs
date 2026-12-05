@@ -1438,7 +1438,7 @@ fn a_split_pair_stays_hidden_while_its_card_lands() {
 
 #[test]
 fn a_split_pair_lands_on_its_whole_row() {
-    let (mut runtime, _, [x, y]) = hold_split_pair_drag(0);
+    let (mut runtime, [first, _], [x, y]) = hold_split_pair_drag(0);
     runtime.pointer_move(x, y);
     runtime.frame(0.05);
     runtime.pointer_up(x, y);
@@ -1447,7 +1447,7 @@ fn a_split_pair_lands_on_its_whole_row() {
         runtime.frame(0.07 + f64::from(frame) / 60.0);
         widths.extend(element_rect(&runtime, "tab-drag-visual").map(|rect| rect[2]));
     }
-    let row = element_rect(&runtime, "split-tab-group").unwrap();
+    let row = element_rect(&runtime, &format!("split-tab-group-{}", first.raw())).unwrap();
     assert!(!widths.is_empty());
     assert!(
         widths.iter().all(|width| (width - row[2]).abs() < 0.5),
