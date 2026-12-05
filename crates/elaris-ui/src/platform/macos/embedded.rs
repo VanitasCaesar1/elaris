@@ -403,6 +403,34 @@ struct Embedded {
     pending: Option<(wgpu::SurfaceTexture, crate::runtime::SubtreeCapture)>,
 }
 
+/// Suspends Core Animation's implicit animations until dropped, so the layer jumps to its new
+/// bounds with the drawable instead of tweening a stale one.
+struct NoActions;
+
+impl NoActions {
+    fn begin() -> Self {
+        // SAFETY: CATransaction class methods on the main thread, balanced by `drop`.
+        unsafe {
+            if let Some(t) = AnyClass::get(c"CATransaction") {
+                let _: () = msg_send![t, begin];
+                let _: () = msg_send![t, setDisableActions: true];
+            }
+        }
+        Self
+    }
+}
+
+impl Drop for NoActions {
+    fn drop(&mut self) {
+        // SAFETY: closes the transaction `begin` opened.
+        unsafe {
+            if let Some(t) = AnyClass::get(c"CATransaction") {
+                let _: () = msg_send![t, commit];
+            }
+        }
+    }
+}
+
 impl Drop for Embedded {
     fn drop(&mut self) {
         // SAFETY: the window host owns this view on the AppKit main thread.
@@ -744,9 +772,15 @@ impl Hosts {
         };
         let frame = frame_in_parent(bounds, flipped, capture.origin_px, capture.size, scale);
         let geometry = (frame, scale, radius, order);
+        // A panel's frame and its drawable are resized by separate calls. Without a shared
+        // transaction one frame shows the new frame around the old-size drawable, so the
+        // content looks cut off or stretched while the panel grows or shrinks.
+        let resized = host.geometry.is_some_and(|(old, ..)| old.size != frame.size)
+            || (host.config.width, host.config.height) != capture.size;
         if host.geometry != Some(geometry) {
             // SAFETY: the host owns these live AppKit objects on the main thread.
             unsafe {
+                let _guard = NoActions::begin();
                 let _: () = msg_send![&*host.container, setFrame: frame];
                 let _: () = msg_send![&*host.layer, setContentsScale: scale];
                 let backing: Retained<AnyObject> = msg_send![&*host.container, layer];
@@ -769,6 +803,8 @@ impl Hosts {
             }
             host.config = config;
         }
+        // wgpu reads `presentsWithTransaction` when it acquires the drawable.
+        super::present_with_transaction(&host.surface, resized);
         let drawable = match host.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(frame) | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
             _ => return false,
