@@ -144,6 +144,7 @@ fn tab_drag_visual(
                     ),
             );
         }
+        let group = follow_pointer(group, visual, card_motion(reduced_motion));
         return el()
             .key(format!("tab-drag-layer-{}", visual.tab.raw()))
             .absolute(0.0, 0.0)
@@ -220,11 +221,7 @@ fn single_drag_visual(
     let favourite = visual.section == TabSection::Favourite;
     let title_visible = !favourite;
     let title_width = if favourite { 0.0 } else { 1.0 };
-    let motion = if reduced_motion {
-        Spring::NONE
-    } else {
-        theme::TAB_REORDER_MOTION
-    };
+    let motion = card_motion(reduced_motion);
     let mut row = row()
         .key("tab-drag-visual")
         .size(visual.to_size[0], visual.to_size[1])
@@ -274,12 +271,7 @@ fn single_drag_visual(
             theme.tab_active_shadow,
         );
     }
-    if visual.settling {
-        row = row.motion(motion);
-    } else {
-        row = row.instant_changes();
-    }
-    row = row.absolute(visual.to[0], visual.to[1]);
+    let row = follow_pointer(row, visual, motion).absolute(visual.to[0], visual.to[1]);
     el().key(format!("tab-drag-layer-{}", visual.tab.raw()))
         .absolute(0.0, 0.0)
         .w_full()
@@ -287,6 +279,23 @@ fn single_drag_visual(
         .inert()
         .a11y_hidden()
         .child(observe_landing(row, visual, observe))
+}
+
+fn card_motion(reduced_motion: bool) -> Spring {
+    if reduced_motion {
+        Spring::NONE
+    } else {
+        theme::TAB_REORDER_MOTION
+    }
+}
+
+/// A dragged card sticks to the pointer, then springs into its slot once it lands.
+fn follow_pointer(card: El, visual: DragVisual, motion: Spring) -> El {
+    if visual.settling {
+        card.motion(motion)
+    } else {
+        card.instant_changes()
+    }
 }
 
 fn observe_landing(row: El, visual: DragVisual, observe: bool) -> El {

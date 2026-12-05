@@ -169,6 +169,7 @@ impl TabDragState {
             let to = [rect[0], rect[1]];
             self.settling = Some(Settling {
                 tab: dragging.pressed.tab,
+                members: dragging.pressed.members.clone(),
                 source_section: dragging.pressed.source.section,
                 target_section: target.section,
                 from: current,
@@ -189,6 +190,7 @@ impl TabDragState {
 
         self.settling = Some(Settling {
             tab: dragging.pressed.tab,
+            members: dragging.pressed.members.clone(),
             source_section: dragging.pressed.source.section,
             target_section: dragging.pressed.source.section,
             from: current,
@@ -213,6 +215,7 @@ impl TabDragState {
             Gesture::Dragging(dragging) => {
                 self.settling = Some(Settling {
                     tab: dragging.pressed.tab,
+                    members: dragging.pressed.members.clone(),
                     source_section: dragging.pressed.source.section,
                     target_section: dragging.pressed.source.section,
                     from: [

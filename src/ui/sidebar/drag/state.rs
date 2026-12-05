@@ -75,6 +75,8 @@ pub(super) struct Dragging {
 
 pub(super) struct Settling {
     pub(super) tab: TabId,
+    /// Every tab the landing card stands for, kept hidden in the list until it lands.
+    pub(super) members: Vec<TabId>,
     pub(super) source_section: TabSection,
     pub(super) target_section: TabSection,
     pub(super) from: [f32; 2],
@@ -203,7 +205,7 @@ impl TabDragState {
             || self
                 .settling
                 .as_ref()
-                .is_some_and(|settling| settling.tab == tab)
+                .is_some_and(|settling| settling.members.contains(&tab))
     }
 
     pub(crate) fn set_outside(&mut self, outside: bool) -> bool {

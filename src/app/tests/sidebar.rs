@@ -1375,3 +1375,55 @@ fn dragging_a_split_pair_onto_the_pin_spot_pins_both() {
         vec![Some(TabSection::Pinned); 2]
     );
 }
+
+/// Presses the left tab of an A | B split, drags the pair by (60, 40) and returns the runtime
+/// with the pointer still held, plus both tab ids and where the press began.
+fn hold_split_pair_drag() -> (elaris_ui::Runtime<AppState>, [TabId; 2], [f32; 2]) {
+    use elaris_ui::{Env, Runtime};
+
+    let mut state = AppState::new(Some("one.example"));
+    let first = state.browser.active_tab().unwrap().id();
+    let second = state.browser.open_tab("two.example").unwrap();
+    state.browser.open_tab("three.example").unwrap();
+    state.activate(first);
+    state.place_split_tab(second, 1);
+    let mut runtime = Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::new(false, 1.0));
+    runtime.frame(0.0);
+    let [x, y, w, h] = element_rect(&runtime, &format!("tab-{}", first.raw())).unwrap();
+    let [x, y] = [x + w / 2.0, y + h / 2.0];
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.frame(0.0);
+    runtime.pointer_move(x + 30.0, y);
+    runtime.frame(0.016);
+    runtime.pointer_move(x + 60.0, y + 40.0);
+    runtime.frame(0.032);
+    (runtime, [first, second], [x, y])
+}
+
+#[test]
+fn a_dragged_split_pair_sticks_to_the_pointer() {
+    let (mut runtime, _, _) = hold_split_pair_drag();
+    let held = element_rect(&runtime, "tab-drag-visual").unwrap();
+    runtime.frame(0.5);
+    assert_eq!(element_rect(&runtime, "tab-drag-visual"), Some(held));
+}
+
+#[test]
+fn a_split_pair_stays_hidden_while_its_card_lands() {
+    let (mut runtime, [_, second], [x, y]) = hold_split_pair_drag();
+    runtime.pointer_move(x, y);
+    runtime.frame(0.05);
+    runtime.pointer_up(x, y);
+    runtime.frame(0.07);
+    assert!(element_rect(&runtime, "tab-drag-visual").is_some());
+    let opacity = |key: String| {
+        runtime
+            .elements()
+            .into_iter()
+            .find(|element| element.key.as_deref() == Some(key.as_str()) && !element.exiting)
+            .map(|element| element.opacity)
+    };
+    assert_eq!(opacity("split-tab-group".to_owned()), Some(0.0));
+    assert_eq!(opacity(format!("tab-{}", second.raw())), Some(0.0));
+}
