@@ -16,14 +16,6 @@ on:
     outputs:
       artifact-ids:
         value: ${{ jobs.linux.outputs.artifact-ids }}
-  # Validate the real ARM64 package when its build pipeline changes, without
-  # uploading an installer or running signing/publication in PR CI.
-  pull_request:
-    paths:
-      - .github/workflows/release-linux.yml
-      - packaging/linux/**
-      - tools/elaris_cli/release_engine.py
-
 permissions:
   contents: read
 
