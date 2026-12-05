@@ -44,6 +44,10 @@ pub(crate) struct Polled {
     pub(crate) find_selections: Vec<(TabId, u64, String)>,
     /// The engine could not apply the selected download directory.
     pub(crate) download_directory_error: Option<String>,
+    /// Custom content-blocker list snapshots returned for this window.
+    pub(crate) content_blocker_lists: Vec<crate::engine::CustomContentBlockerListsUpdate>,
+    /// User rules rejected by Ladybird's parser.
+    pub(crate) content_blocker_rules_errors: Vec<String>,
     /// Popups pages opened, as (opener, request, activate), for the app to give a window.
     pub(crate) popups: Vec<(TabId, u64, bool)>,
     /// What pages loaded in hidden views reported.

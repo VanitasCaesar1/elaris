@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use crate::engine::{Command, ContentBlockerListAction};
 use elaris_core::settings::SettingsChange;
 use elaris_ui::{FileDialogOptions, TextEdit, Tx};
 
@@ -20,16 +21,20 @@ impl AppState {
         self.content_blocking_url = TextEdit::default();
         self.content_blocking_error = None;
         self.content_blocking_dialog = Some(Dialog::Subscription);
+        self.refresh_custom_content_blocker_lists();
     }
 
     pub(crate) fn open_custom_content_blocker_rules(&mut self) {
+        self.custom_filter_validation.cancel();
         self.custom_content_blocker_filters =
             TextEdit::new(self.settings.content_blocking.custom_filters.clone());
         self.content_blocking_error = None;
         self.content_blocking_dialog = Some(Dialog::CustomRules);
+        self.refresh_custom_content_blocker_lists();
     }
 
     pub(crate) fn close_content_blocking_dialog(&mut self) {
+        self.custom_filter_validation.cancel();
         self.content_blocking_dialog = None;
         self.content_blocking_error = None;
     }
@@ -44,14 +49,25 @@ impl AppState {
                 Some("Enter a valid HTTP or HTTPS filter URL.".to_owned());
             return;
         }
+        if !self.browser.engine_ready() {
+            self.content_blocking_error =
+                Some("Filter lists need the bundled Ladybird engine.".to_owned());
+            return;
+        }
 
+        let Some(tab) = self.browser.active_tab().map(crate::tab::Tab::id) else {
+            self.content_blocking_error =
+                Some("Open a browser tab to add a filter list.".to_owned());
+            return;
+        };
         self.browser
-            .send_engine(crate::engine::Command::AddContentBlockerSubscription(
-                url.to_owned(),
-            ));
+            .send_engine(Command::AddContentBlockerSubscription {
+                tab,
+                url: url.to_owned(),
+            });
         self.content_blocking_dialog = None;
         self.content_blocking_error = None;
-        self.toasts.show(tx, "Filter subscription added");
+        let _ = tx;
     }
 
     pub(crate) fn open_content_blocker_file(&mut self, tx: &mut Tx) {
@@ -76,19 +92,28 @@ impl AppState {
         };
         match result {
             Ok((name, contents)) => {
-                self.browser
-                    .send_engine(crate::engine::Command::ImportContentBlockerList {
-                        name,
-                        contents,
-                    });
-                self.toasts.show(tx, "Filter list imported");
+                if !self.browser.engine_ready() {
+                    self.toasts
+                        .show(tx, "Filter lists need the bundled Ladybird engine");
+                    return true;
+                }
+                let Some(tab) = self.browser.active_tab().map(crate::tab::Tab::id) else {
+                    self.toasts
+                        .show(tx, "Open a browser tab to import a filter list");
+                    return true;
+                };
+                self.browser.send_engine(Command::ImportContentBlockerList {
+                    tab,
+                    name,
+                    contents,
+                });
             }
             Err(error) => self.toasts.show(tx, error),
         }
         true
     }
 
-    pub(crate) fn save_custom_content_blocker_rules(&mut self, tx: &mut Tx) {
+    pub(crate) fn save_custom_content_blocker_rules(&mut self, _tx: &mut Tx) {
         let filters = self.custom_content_blocker_filters.text.clone();
         if filters.len() > elaris_core::settings::MAX_CUSTOM_CONTENT_BLOCKER_FILTERS_BYTES {
             self.content_blocking_error = Some("Custom filters must not exceed 4 MiB.".to_owned());
@@ -99,6 +124,86 @@ impl AppState {
                 Some("Custom filters cannot contain a NUL character.".to_owned());
             return;
         }
+        self.custom_filter_validation.request(filters, |filters| {
+            let result = elaris_core::settings::validate_content_blocker_rules(&filters);
+            (filters, result)
+        });
+    }
+
+    pub(crate) fn remove_custom_content_blocker_list(&mut self, identifier: String, tx: &mut Tx) {
+        if !self.browser.engine_ready() {
+            self.toasts
+                .show(tx, "Filter lists need the bundled Ladybird engine");
+            return;
+        }
+        let Some(tab) = self.browser.active_tab().map(crate::tab::Tab::id) else {
+            self.toasts
+                .show(tx, "Open a browser tab to remove a filter list");
+            return;
+        };
+        self.browser
+            .send_engine(Command::RemoveContentBlockerList { tab, identifier });
+    }
+
+    fn refresh_custom_content_blocker_lists(&self) {
+        if let Some(tab) = self.browser.active_tab().map(crate::tab::Tab::id) {
+            self.browser
+                .send_engine(Command::GetContentBlockerLists(tab));
+        }
+    }
+
+    pub(crate) fn poll_content_blocker_results(
+        &mut self,
+        polled: &crate::browser::Polled,
+        tx: &mut Tx,
+    ) -> bool {
+        let mut changed = false;
+        for update in &polled.content_blocker_lists {
+            match &update.result {
+                Ok(lists) => {
+                    self.custom_content_blocker_lists = lists.clone();
+                    if let Some(action) = update.action {
+                        let message = match action {
+                            ContentBlockerListAction::SubscriptionAdded => {
+                                "Filter subscription added"
+                            }
+                            ContentBlockerListAction::FileImported => "Filter list imported",
+                            ContentBlockerListAction::ListRemoved => "Filter list removed",
+                        };
+                        self.toasts.show(tx, message);
+                    }
+                }
+                Err(error) if update.action.is_some() => {
+                    self.toasts
+                        .show(tx, format!("Could not update filter lists: {error}"));
+                }
+                Err(error) => {
+                    self.toasts
+                        .show(tx, format!("Could not read custom filter lists: {error}"));
+                }
+            }
+            changed = true;
+        }
+        for error in &polled.content_blocker_rules_errors {
+            self.toasts
+                .show(tx, format!("Custom filters were not applied: {error}"));
+            changed = true;
+        }
+        if let Some((filters, result)) = self.custom_filter_validation.take()
+            && self.content_blocking_dialog == Some(Dialog::CustomRules)
+        {
+            match result {
+                Ok(()) => self.commit_custom_content_blocker_rules(filters, tx),
+                Err(error) => {
+                    self.content_blocking_error = Some(format!("Invalid filter rule: {error}"));
+                }
+            }
+            changed = true;
+        }
+        changed
+    }
+
+    fn commit_custom_content_blocker_rules(&mut self, filters: String, tx: &mut Tx) {
         if self.settings.content_blocking.custom_filters == filters {
             self.content_blocking_dialog = None;
             self.content_blocking_error = None;
@@ -110,9 +215,7 @@ impl AppState {
             filters.clone(),
         ));
         self.browser
-            .send_engine(crate::engine::Command::SetCustomContentBlockerFilters(
-                filters,
-            ));
+            .send_engine(Command::SetCustomContentBlockerFilters(filters));
         self.content_blocking_dialog = None;
         self.content_blocking_error = None;
         self.toasts.show(tx, "Custom filters saved");
@@ -142,7 +245,10 @@ fn load_filter_file(path: std::path::PathBuf) -> Result<(String, String), String
         .map(|name| name.to_string_lossy().into_owned())
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| "Custom filter list".to_owned());
-    read_filter_file(&path).map(|contents| (name, contents))
+    let contents = read_filter_file(&path)?;
+    elaris_core::settings::validate_content_blocker_rules(&contents)
+        .map_err(|error| format!("Invalid filter list: {error}"))?;
+    Ok((name, contents))
 }
 
 #[cfg(test)]
@@ -184,5 +290,14 @@ mod tests {
         let result = load_filter_file(path.clone());
         let _ = fs::remove_file(path);
         assert!(result.is_err(), "NUL bytes must not reach the engine");
+    }
+
+    #[test]
+    fn filter_file_load_rejects_unsupported_rules() {
+        let path = test_file(b"||ads.example^\n||broken.example^$unknownoption");
+        let result = load_filter_file(path.clone());
+        let _ = fs::remove_file(path);
+        let error = result.expect_err("unsupported rules must not be imported");
+        assert!(error.starts_with("Invalid filter list: Line 2:"), "{error}");
     }
 }

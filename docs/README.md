@@ -4,6 +4,7 @@
 | --- | --- |
 | Install a build | [Install Elaris](install.md) |
 | Change settings or shortcuts | [Configuration](configuration.md) |
+| Add filters or check supported rule syntax | [Content blocking](content-blocking.md) |
 | Build or run from source | [Development setup](../SETUP.md) |
 | Contribute a change | [Contributing](../CONTRIBUTING.md) |
 | Build or test the native engine | [Ladybird bridge](../bridge/README.md) |

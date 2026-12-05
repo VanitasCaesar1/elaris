@@ -2549,6 +2549,46 @@ extern "C" int32_t elaris_ladybird_add_content_blocker_subscription(ElarisLadybi
     return succeed();
 }
 
+extern "C" int32_t elaris_ladybird_content_blocker_lists(ElarisLadybird* bridge, char** out_json) {
+    if (!bridge || !s_application || !on_owner_thread(bridge) || !out_json)
+        return fail("content blocker lists require the bridge owner thread");
+
+    AK::JsonArray lists;
+    for (auto const& list : WebView::Application::settings().content_blocker_lists()) {
+        if (list.built_in)
+            continue;
+        AK::JsonObject item;
+        item.set("identifier"sv, list.identifier);
+        item.set("name"sv, list.name);
+        if (list.url.has_value())
+            item.set("url"sv, list.url->serialize());
+        MUST(lists.append(move(item)));
+    }
+    *out_json = strdup(lists.serialized().to_byte_string().characters());
+    return *out_json ? succeed() : fail("out of memory");
+}
+
+extern "C" int32_t elaris_ladybird_remove_content_blocker_list(ElarisLadybird* bridge, char const* raw_identifier) {
+    if (!bridge || !s_application || !on_owner_thread(bridge) || !raw_identifier)
+        return fail("removing a content blocker list requires the bridge owner thread");
+    auto identifier = String::from_utf8(StringView{raw_identifier, strlen(raw_identifier)});
+    if (identifier.is_error() || identifier.value().is_empty())
+        return fail("content blocker list identifier must be valid UTF-8");
+
+    auto& settings = WebView::Application::settings();
+    auto list = settings.content_blocker_list(identifier.value());
+    if (!list.has_value() || list->built_in)
+        return fail("custom content blocker list was not found");
+    if (!settings.remove_content_blocker_list(identifier.value()))
+        return fail("custom content blocker list could not be removed");
+
+    auto path = LexicalPath::join(WebView::Application::profile().paths().data,
+                                  ByteString::formatted("ContentBlocking/Lists/{}.txt", identifier.value()))
+                    .string();
+    (void)FileSystem::remove(path, FileSystem::RecursionMode::Disallowed);
+    return succeed();
+}
+
 extern "C" int32_t elaris_ladybird_import_content_blocker_list(ElarisLadybird* bridge, char const* raw_name,
                                                                char const* raw_contents) {
     if (!bridge || !s_application || !on_owner_thread(bridge) || !raw_name || !raw_contents)

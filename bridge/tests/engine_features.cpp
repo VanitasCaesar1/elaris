@@ -167,6 +167,15 @@ bool custom_content_blocker_filters_apply(ElarisLadybird* bridge) {
         std::cerr << "the local filter list was not added to Ladybird's settings\n";
         return false;
     }
+    char* list_json = nullptr;
+    if (!check(elaris_ladybird_content_blocker_lists(bridge, &list_json), "read custom content blocker lists"))
+        return false;
+    bool listed = list_json && std::string(list_json).find("Elaris test list") != std::string::npos;
+    elaris_ladybird_free_string(list_json);
+    if (!listed) {
+        std::cerr << "the imported list was not visible to Elaris\n";
+        return false;
+    }
     if (!check(elaris_ladybird_set_content_blocking(bridge, 1, R"(["easyList","easyPrivacy"])"),
                "enable content blocking with the imported list"))
         return false;
@@ -180,6 +189,13 @@ bool custom_content_blocker_filters_apply(ElarisLadybird* bridge) {
     imported = settings.content_blocker_list(imported_identifier);
     if (!imported.has_value() || !imported->enabled) {
         std::cerr << "disabling content blocking disabled the imported list\n";
+        return false;
+    }
+    if (!check(elaris_ladybird_remove_content_blocker_list(bridge, imported_identifier.to_byte_string().characters()),
+               "remove local content blocker list"))
+        return false;
+    if (settings.content_blocker_list(imported_identifier).has_value()) {
+        std::cerr << "the imported list remained in Ladybird settings after removal\n";
         return false;
     }
     return true;

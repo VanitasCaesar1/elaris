@@ -236,12 +236,23 @@ pub(crate) enum Command {
     /// Turns the content blocker on or off, and enables the built-in filter lists named by identifier.
     SetContentBlocking(bool, Vec<&'static str>),
     /// Adds a downloadable content-blocker subscription.
-    AddContentBlockerSubscription(String),
+    AddContentBlockerSubscription {
+        tab: TabId,
+        url: String,
+    },
     /// Imports a local content-blocker list into Ladybird's profile.
     ImportContentBlockerList {
+        tab: TabId,
         name: String,
         contents: String,
     },
+    /// Removes one user-added subscription or local list.
+    RemoveContentBlockerList {
+        tab: TabId,
+        identifier: String,
+    },
+    /// Reads user-added list names and sources from Ladybird's profile.
+    GetContentBlockerLists(TabId),
     /// Replaces the user's custom content-blocker rules.
     SetCustomContentBlockerFilters(String),
     /// Clears engine data last used at or after the Unix millisecond time, or for all time.
@@ -451,6 +462,10 @@ pub(crate) enum Update {
     DownloadStartFailed(DownloadId, String),
     DownloadActionFailed(DownloadId, String),
     DownloadDirectoryFailed(String),
+    /// Current custom lists, optionally returned after a user action.
+    ContentBlockerLists(CustomContentBlockerListsUpdate),
+    /// Ladybird rejected a proposed user ruleset, leaving its active filters untouched.
+    ContentBlockerRulesRejected(String),
     PermissionSaved(
         String,
         elaris_core::permissions::PermissionKind,
@@ -462,6 +477,28 @@ pub(crate) enum Update {
     EndProcessFailed(TabId, String),
     /// The engine could not start or stopped; no tab will hear from it again.
     Failed(String),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(feature = "ladybird-bridge"), allow(dead_code))]
+pub(crate) enum ContentBlockerListAction {
+    SubscriptionAdded,
+    FileImported,
+    ListRemoved,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
+pub(crate) struct CustomContentBlockerList {
+    pub(crate) identifier: String,
+    pub(crate) name: String,
+    pub(crate) url: Option<String>,
+}
+
+#[derive(Debug)]
+pub(crate) struct CustomContentBlockerListsUpdate {
+    pub(crate) tab: TabId,
+    pub(crate) action: Option<ContentBlockerListAction>,
+    pub(crate) result: Result<Vec<CustomContentBlockerList>, String>,
 }
 
 /// Identifies both an engine surface and the UI navigation requests sent to it.
@@ -707,6 +744,7 @@ fn update_tab(update: &Update) -> Option<TabId> {
         | Update::FormPicker(id, _)
         | Update::Processes(id, _)
         | Update::EndProcessFailed(id, _) => Some(*id),
+        Update::ContentBlockerLists(update) => Some(update.tab),
         _ => None,
     }
 }

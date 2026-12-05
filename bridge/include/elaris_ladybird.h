@@ -375,6 +375,10 @@ int32_t elaris_ladybird_set_force_dark(ElarisLadybird*, int32_t enabled);
 int32_t elaris_ladybird_set_content_blocking(ElarisLadybird*, int32_t enabled, char const* json);
 /* Adds and immediately downloads an HTTP(S) filter subscription. */
 int32_t elaris_ladybird_add_content_blocker_subscription(ElarisLadybird*, char const* url);
+/* Reads user-added filter list identifiers, names, and subscription URLs as a JSON array. */
+int32_t elaris_ladybird_content_blocker_lists(ElarisLadybird*, char** out_json);
+/* Removes a user-added subscription or local list and its managed list file. */
+int32_t elaris_ladybird_remove_content_blocker_list(ElarisLadybird*, char const* identifier);
 /* Imports a local filter list into Ladybird's managed profile storage. */
 int32_t elaris_ladybird_import_content_blocker_list(ElarisLadybird*, char const* name, char const* contents);
 /* Replaces the custom adblock rules applied to every page. */

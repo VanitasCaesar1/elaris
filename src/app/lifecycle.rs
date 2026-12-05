@@ -48,6 +48,7 @@ pub(crate) fn start_workers(state: &mut AppState, waker: elaris_ui::Waker) {
     }
     state.images = elaris_ui::ImageCache::new(waker.clone());
     state.filter_file_import.set_waker(waker.clone());
+    state.custom_filter_validation.set_waker(waker.clone());
     // Rune's real-time replays call both the headless setup and the native ready hook.
     if std::mem::replace(&mut state.workers_started, true) {
         return;
@@ -93,6 +94,9 @@ fn start_engine(state: &mut AppState) {
             state.sync_engine_autoplay();
             // The engine starts from its own saved settings, so hand it the configured ones.
             state.sync_engine_content_blocking();
+            if let Some(tab) = state.browser.active_tab().map(Tab::id) {
+                engine.send(crate::engine::Command::GetContentBlockerLists(tab));
+            }
             state.sync_engine_force_dark();
         }
         Err(error) => state.browser.fail(error),
