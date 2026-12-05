@@ -401,6 +401,8 @@ struct Embedded {
     geometry: Option<(NSRect, f64, u32, usize)>,
     group: Option<String>,
     pending: Option<(wgpu::SurfaceTexture, crate::runtime::SubtreeCapture)>,
+    /// Drawn this frame; presented by [`Hosts::present_drawn`] inside the window's transaction.
+    drawn: Option<wgpu::SurfaceTexture>,
 }
 
 /// Suspends Core Animation's implicit animations until dropped, so the layer jumps to its new
@@ -484,7 +486,7 @@ impl Embedded {
         unsafe {
             let _: () = msg_send![&*parent, addSubview: &*container, positioned: 1isize, relativeTo: std::ptr::null::<AnyObject>()];
         }
-        Some(Self { surface, config, container, content, layer, device, srgb, geometry: None, group: None, pending: None })
+        Some(Self { surface, config, container, content, layer, device, srgb, geometry: None, group: None, pending: None, drawn: None })
     }
 }
 
@@ -530,6 +532,14 @@ impl Hosts {
             return;
         }
         if rt.native_glass().is_empty() {
+            self.by_key.clear();
+            self.sync_native_view_hierarchy(window, rt);
+            rt.repaint_hosted_glass(Vec::new());
+            return;
+        }
+        // Hosted glass must stay clear of GPU siblings (`Cx::native_glass`), and a page's layer is
+        // one: over it the panels use the regular parent-pass material instead.
+        if !rt.surfaces.is_empty() {
             self.by_key.clear();
             self.sync_native_view_hierarchy(window, rt);
             rt.repaint_hosted_glass(Vec::new());
@@ -772,11 +782,6 @@ impl Hosts {
         };
         let frame = frame_in_parent(bounds, flipped, capture.origin_px, capture.size, scale);
         let geometry = (frame, scale, radius, order);
-        // A panel's frame and its drawable are resized by separate calls. Without a shared
-        // transaction one frame shows the new frame around the old-size drawable, so the
-        // content looks cut off or stretched while the panel grows or shrinks.
-        let resized = host.geometry.is_some_and(|(old, ..)| old.size != frame.size)
-            || (host.config.width, host.config.height) != capture.size;
         if host.geometry != Some(geometry) {
             // SAFETY: the host owns these live AppKit objects on the main thread.
             unsafe {
@@ -803,8 +808,9 @@ impl Hosts {
             }
             host.config = config;
         }
-        // wgpu reads `presentsWithTransaction` when it acquires the drawable.
-        super::present_with_transaction(&host.surface, resized);
+        // Presented with the window's own drawable (`present_drawn`), in one transaction with the
+        // page layers and the main frame; wgpu reads this flag when it acquires the drawable.
+        super::present_with_transaction(&host.surface, true);
         let drawable = match host.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(frame) | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
             _ => return false,
@@ -828,7 +834,18 @@ impl Hosts {
             renderer.draw_subtree(&gpu.device, &gpu.queue, &mut rt.images, &mut rt.text.atlas, &capture, format, &target, &mut encoder);
             renderer.submit(&gpu.queue, encoder);
             if gpu.is_lost() { return; }
-            gpu.queue.present(drawable);
+            host.drawn = Some(drawable);
+        }
+    }
+
+    /// Presents what `draw_pending` drew. Call it inside the window's present transaction so the
+    /// glass lands on screen on the same frame as the main layer and any page layers.
+    pub(crate) fn present_drawn(&mut self, gpu: &Gpu) {
+        for host in self.by_key.values_mut() {
+            if let Some(drawable) = host.drawn.take() {
+                if gpu.is_lost() { return; }
+                gpu.queue.present(drawable);
+            }
         }
     }
 }
