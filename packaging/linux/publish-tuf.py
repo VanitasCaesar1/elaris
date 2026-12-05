@@ -123,6 +123,9 @@ def verify_generation(repository, root_path, arch, channel):
         raise ValueError("An update feed must contain an authenticated release")
 
     files = {}
+    for path in sorted(directory.glob("*.root.json")):
+        if ROOT_NAME.fullmatch(path.name):
+            files[f"metadata/{path.name}"] = path
     versions = {}
     missing = {}
     for name, target in targets.targets.items():
@@ -157,7 +160,7 @@ def verify_generation(repository, root_path, arch, channel):
                 raise ValueError("Artifact architecture does not match its metadata")
         versions[name] = (target.length, target.hashes["sha256"])
 
-    for path in (directory / root_name, snapshot_path, targets_path):
+    for path in (snapshot_path, targets_path):
         files[f"metadata/{path.name}"] = path
     return root, timestamp, timestamp_path, files, versions, missing
 
@@ -312,7 +315,7 @@ def publish(site, repository, root_path, arch, channel, verify_release):
         old_root_version, old_root, old_timestamp, old_snapshot, old_targets = previous
         if old_root_version != old_root.signed.version:
             raise ValueError("Published root version is inconsistent")
-        verify_live_root_transition(metadata, old_root, root)
+        verify_live_root_transition(repository / "metadata", old_root, root)
         if timestamp.version <= old_timestamp.version:
             raise ValueError("Refusing to overwrite newer or equal live metadata")
         if (timestamp.snapshot_meta.version <= old_snapshot.version
