@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/elaris-core",
+    "crates/elaris-updater",
     "crates/elaris-memory-saver",
     "crates/procwatch",
     "crates/elaris-ui",
@@ -113,6 +114,10 @@ features = ["accessibility", "embedded-fonts", "frame-profile", "metal-backend",
 [dependencies.elaris-ui-kit]
 path = "crates/elaris-ui-kit"
 
+[dependencies.elaris-updater]
+path = "crates/elaris-updater"
+
+
 [dependencies.elaris-core]
 path = "crates/elaris-core"
 
@@ -195,6 +200,11 @@ features = [
 ]
 
 [features]
+update-preview = []
+sparkle = ["elaris-updater/sparkle"]
+sparkle-test-feed = ["sparkle", "elaris-updater/sparkle-test-feed"]
+linux-updates = ["elaris-updater/linux-updates"]
+linux-updates-test-feed = ["linux-updates", "elaris-updater/linux-updates-test-feed"]
 # Experimental macOS SwiftUI hosting; the bridge links SwiftUI.framework.
 native-swiftui = ["elaris-ui/native-swiftui"]
 hot = ["elaris-ui/hot"]

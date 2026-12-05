@@ -46,7 +46,7 @@ impl AppState {
         );
         #[cfg(not(test))]
         let (storage, _profile_dir, config_file, config_load, sessions, _storage_error) =
-            match storage::Paths::resolve() {
+            match resolve_paths() {
                 Ok(paths) => {
                     let profile_dir = Some(paths.profile_dir.clone());
                     let config_file = Some(paths.config_file.clone());
@@ -205,6 +205,13 @@ impl AppState {
             titlebar: LinuxTitlebar::default(),
             storage,
             workers_started: false,
+            #[cfg(any(
+                all(feature = "update-preview", debug_assertions),
+                all(target_os = "linux", feature = "linux-updates"),
+                all(target_os = "macos", feature = "sparkle")
+            ))]
+            update_revision: 0,
+            update_outline_trim: elaris_ui::Live::new([0.0, 0.0]),
             window_was_closed: false,
             pending_detach: false,
             merged_away: false,
@@ -371,4 +378,36 @@ impl AppState {
             self.open_omnibox(omnibox::Mode::New);
         }
     }
+}
+
+#[cfg(not(test))]
+fn resolve_paths() -> std::io::Result<storage::Paths> {
+    #[cfg(all(target_os = "macos", feature = "sparkle-test-feed"))]
+    {
+        let executable = std::env::current_exe()?;
+        let install_dir = executable.ancestors().nth(4).ok_or_else(|| {
+            std::io::Error::other("Sparkle fixture requires an application bundle")
+        })?;
+        if executable
+            .ancestors()
+            .nth(3)
+            .and_then(std::path::Path::file_name)
+            != Some(std::ffi::OsStr::new("Elaris Sparkle Fixture.app"))
+        {
+            return Err(std::io::Error::other(
+                "Sparkle fixture requires an isolated application bundle",
+            ));
+        }
+        storage::Paths::resolve_with(
+            elaris_core::paths::Platform::MacOs,
+            Some(&install_dir.join("profile")),
+            None,
+            None,
+            None,
+            None,
+            true,
+        )
+    }
+    #[cfg(not(all(target_os = "macos", feature = "sparkle-test-feed")))]
+    storage::Paths::resolve()
 }

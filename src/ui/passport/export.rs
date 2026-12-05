@@ -90,7 +90,7 @@ mod tests {
     #[ignore = "needs a GPU adapter"]
     fn passport_export_draws_the_card_at_high_resolution() {
         const YEAR: u64 = 365 * 86_400;
-        let mut passport = Passport::new(PassportId::generate(), 0, env!("CARGO_PKG_VERSION"));
+        let mut passport = Passport::new(PassportId::generate(), 0, env!("ELARIS_BUILD_VERSION"));
         passport.set_display_name("Wolfeschlegelsteinhausen Bergerdorff", 1);
         passport.award_anniversaries(
             YEAR,

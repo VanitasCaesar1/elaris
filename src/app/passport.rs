@@ -61,7 +61,7 @@ fn unsaved_passport() -> Passport {
     Passport::new(
         elaris_core::passport::PassportId::generate(),
         elaris_core::passport::now(),
-        env!("CARGO_PKG_VERSION"),
+        env!("ELARIS_BUILD_VERSION"),
     )
 }
 
