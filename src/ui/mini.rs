@@ -55,6 +55,7 @@ pub(super) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     window = window.child(peek::layer(state, &theme, reduced_motion));
     viewport::menu::view(state, &theme, &mut overlays, window_size[1]);
     header::history_menu(state, &theme, &mut overlays, window_size[1]);
+    header::reload_menu(state, &theme, &mut overlays, window_size[1]);
     overlays.extend(permission_prompt::view(
         state,
         &theme,

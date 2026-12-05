@@ -25,6 +25,8 @@ pub(crate) struct MenuItem {
     disabled: bool,
     /// The keys that do the same, shown at the trailing edge, such as "⌘D".
     shortcut: Option<String>,
+    /// The same binding as an AppKit key equivalent on native context menus.
+    key_equivalent: Option<elaris_ui::Shortcut>,
     select: Option<Select>,
 }
 
@@ -38,6 +40,7 @@ impl MenuItem {
             checked: None,
             disabled: false,
             shortcut: None,
+            key_equivalent: None,
             select: None,
         }
     }
@@ -46,6 +49,7 @@ impl MenuItem {
     /// Shows the chord that runs `shortcut` now, if it has one.
     pub(crate) fn shortcut_of(mut self, shortcut: crate::shortcuts::Shortcut) -> Self {
         self.shortcut = shortcut.hint();
+        self.key_equivalent = shortcut.key_equivalent();
         self
     }
 
@@ -93,9 +97,13 @@ impl MenuItem {
 
     /// The row as a platform menu shows it, under `id`.
     pub(super) fn popup_item(&self, id: String) -> PopupItem {
-        PopupItem::new(id, self.label.clone())
+        let item = PopupItem::new(id, self.label.clone())
             .enabled(!self.disabled)
-            .checked(self.checked == Some(true))
+            .checked(self.checked == Some(true));
+        match self.key_equivalent.clone() {
+            Some(shortcut) => item.key_equivalent(shortcut),
+            None => item,
+        }
     }
 
     /// What choosing the row does, unless it is disabled.

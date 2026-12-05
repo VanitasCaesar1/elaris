@@ -413,6 +413,7 @@ fn peek_held(state: &AppState) -> bool {
         || state.omnibox.open
         || state.site_permissions_open
         || state.navigation_menu.is_some()
+        || state.reload_menu.is_some()
         || state.zoom_menu.is_some()
 }
 
