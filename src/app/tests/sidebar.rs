@@ -1416,7 +1416,7 @@ fn a_dragged_split_pair_sticks_to_the_pointer() {
 
 #[test]
 fn a_split_pair_stays_hidden_while_its_card_lands() {
-    let (mut runtime, [_, second], [x, y]) = hold_split_pair_drag(0);
+    let (mut runtime, [first, second], [x, y]) = hold_split_pair_drag(0);
     runtime.pointer_move(x, y);
     runtime.frame(0.05);
     runtime.pointer_up(x, y);
@@ -1429,7 +1429,10 @@ fn a_split_pair_stays_hidden_while_its_card_lands() {
             .find(|element| element.key.as_deref() == Some(key.as_str()) && !element.exiting)
             .map(|element| element.opacity)
     };
-    assert_eq!(opacity("split-tab-group".to_owned()), Some(0.0));
+    assert_eq!(
+        opacity(format!("split-tab-group-{}", first.raw())),
+        Some(0.0)
+    );
     assert_eq!(opacity(format!("tab-{}", second.raw())), Some(0.0));
 }
 
