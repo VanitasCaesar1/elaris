@@ -496,12 +496,7 @@ pub(crate) enum ContentBlockerListAction {
     ListRemoved,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
-pub(crate) struct CustomContentBlockerList {
-    pub(crate) identifier: String,
-    pub(crate) name: String,
-    pub(crate) url: Option<String>,
-}
+pub(crate) type CustomContentBlockerList = elaris::ladybird::CustomContentBlockerList;
 
 #[derive(Debug)]
 pub(crate) struct CustomContentBlockerListsUpdate {

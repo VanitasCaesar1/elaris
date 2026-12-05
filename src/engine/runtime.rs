@@ -554,6 +554,7 @@ impl Runtime {
             | Command::SetPermissions(_)
             | Command::SetPermission(..)
             | Command::PrivateSitePermissions(..)
+            | Command::PrivateSiteForceDark(..)
             | Command::Processes(_)
             | Command::EndProcess(..) => {
                 return None;

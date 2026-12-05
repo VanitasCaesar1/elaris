@@ -87,6 +87,14 @@ pub struct BrowsingData {
     pub download_history: bool,
 }
 
+/// A user-added filter list saved in Ladybird's browser profile.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
+pub struct CustomContentBlockerList {
+    pub identifier: String,
+    pub name: String,
+    pub url: Option<String>,
+}
+
 /// A request to open a link in another application, or a notice that it could not be opened.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExternalUrl {
