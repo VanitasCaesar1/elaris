@@ -1376,9 +1376,9 @@ fn dragging_a_split_pair_onto_the_pin_spot_pins_both() {
     );
 }
 
-/// Presses the left tab of an A | B split, drags the pair by (60, 40) and returns the runtime
-/// with the pointer still held, plus both tab ids and where the press began.
-fn hold_split_pair_drag() -> (elaris_ui::Runtime<AppState>, [TabId; 2], [f32; 2]) {
+/// Presses one tab of an A | B split (0 is A, 1 is B), drags the pair by (60, 40) and returns
+/// the runtime with the pointer still held, plus both tab ids and where the press began.
+fn hold_split_pair_drag(pressed: usize) -> (elaris_ui::Runtime<AppState>, [TabId; 2], [f32; 2]) {
     use elaris_ui::{Env, Runtime};
 
     let mut state = AppState::new(Some("one.example"));
@@ -1389,7 +1389,8 @@ fn hold_split_pair_drag() -> (elaris_ui::Runtime<AppState>, [TabId; 2], [f32; 2]
     state.place_split_tab(second, 1);
     let mut runtime = Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::new(false, 1.0));
     runtime.frame(0.0);
-    let [x, y, w, h] = element_rect(&runtime, &format!("tab-{}", first.raw())).unwrap();
+    let press = [first, second][pressed];
+    let [x, y, w, h] = element_rect(&runtime, &format!("tab-{}", press.raw())).unwrap();
     let [x, y] = [x + w / 2.0, y + h / 2.0];
     runtime.pointer_move(x, y);
     runtime.pointer_down(x, y);
@@ -1403,7 +1404,7 @@ fn hold_split_pair_drag() -> (elaris_ui::Runtime<AppState>, [TabId; 2], [f32; 2]
 
 #[test]
 fn a_dragged_split_pair_sticks_to_the_pointer() {
-    let (mut runtime, _, _) = hold_split_pair_drag();
+    let (mut runtime, _, _) = hold_split_pair_drag(0);
     let held = element_rect(&runtime, "tab-drag-visual").unwrap();
     runtime.frame(0.5);
     assert_eq!(element_rect(&runtime, "tab-drag-visual"), Some(held));
@@ -1411,7 +1412,7 @@ fn a_dragged_split_pair_sticks_to_the_pointer() {
 
 #[test]
 fn a_split_pair_stays_hidden_while_its_card_lands() {
-    let (mut runtime, [_, second], [x, y]) = hold_split_pair_drag();
+    let (mut runtime, [_, second], [x, y]) = hold_split_pair_drag(0);
     runtime.pointer_move(x, y);
     runtime.frame(0.05);
     runtime.pointer_up(x, y);
@@ -1430,7 +1431,7 @@ fn a_split_pair_stays_hidden_while_its_card_lands() {
 
 #[test]
 fn a_split_pair_lands_on_its_whole_row() {
-    let (mut runtime, _, [x, y]) = hold_split_pair_drag();
+    let (mut runtime, _, [x, y]) = hold_split_pair_drag(0);
     runtime.pointer_move(x, y);
     runtime.frame(0.05);
     runtime.pointer_up(x, y);
@@ -1446,4 +1447,30 @@ fn a_split_pair_lands_on_its_whole_row() {
         "the card keeps the row's width {} while it lands: {widths:?}",
         row[2]
     );
+}
+
+#[test]
+fn a_dragged_split_pair_keeps_its_order() {
+    for pressed in [0, 1] {
+        let (runtime, [first, second], _) = hold_split_pair_drag(pressed);
+        let layer = runtime
+            .elements()
+            .into_iter()
+            .find(|element| element.key.as_deref() == Some("tab-drag-visual"))
+            .unwrap()
+            .path;
+        let mut labels: Vec<_> = runtime
+            .elements()
+            .into_iter()
+            .filter(|element| element.path.starts_with(&layer) && element.text.is_some())
+            .map(|element| (element.rect[0], element.text.unwrap()))
+            .collect();
+        labels.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let label = |id: TabId| runtime.state.browser.tab(id).unwrap().label().to_owned();
+        assert_eq!(
+            labels.into_iter().map(|(_, text)| text).collect::<Vec<_>>(),
+            vec![label(first), label(second)],
+            "pressing tab {pressed} keeps A | B"
+        );
+    }
 }

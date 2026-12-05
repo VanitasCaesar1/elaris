@@ -115,7 +115,19 @@ fn tab_drag_visual(
                 theme::TAB_DRAG_SHADOW_BLUR,
                 theme.tab_active_shadow,
             );
-        for member in [tab, peer] {
+        // Keep the pair in its panes' order, whichever of the two was pressed.
+        let pane = |id: TabId| {
+            state
+                .browser
+                .split
+                .and_then(|split| split.panes.iter().position(|pane| *pane == Some(id)))
+        };
+        let members = if pane(peer.id()) < pane(tab.id()) {
+            [peer, tab]
+        } else {
+            [tab, peer]
+        };
+        for member in members {
             let member_active = active_tab == Some(member.id());
             group = group.child(
                 row()
