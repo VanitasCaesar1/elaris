@@ -145,22 +145,40 @@ impl TabDragState {
         tab: TabId,
         rect: [f32; 4],
     ) -> bool {
-        if valid_rect(rect) {
-            self.tab_rects.insert(tab, rect);
-            if let Some(settling) = self.settling.as_mut()
-                && settling.tab == tab
-                && settling.target_section == section
-                && (settling.start_pending
-                    || settling.to != [rect[0], rect[1]]
-                    || settling.to_size != [rect[2], rect[3]])
-            {
-                settling.to = [rect[0], rect[1]];
-                settling.to_size = [rect[2], rect[3]];
-                settling.start_pending = false;
-                return true;
-            }
+        if !valid_rect(rect) {
+            return false;
         }
-        false
+        self.tab_rects.insert(tab, rect);
+        self.land(section, &[tab], rect)
+    }
+
+    /// A split pair's joined row: the card dragged as the pair lands on the whole row.
+    pub(crate) fn record_group_rect(
+        &mut self,
+        section: TabSection,
+        members: [TabId; 2],
+        rect: [f32; 4],
+    ) -> bool {
+        valid_rect(rect) && self.land(section, &members, rect)
+    }
+
+    /// Points the landing card at `rect` once the tabs it stands for show there.
+    fn land(&mut self, section: TabSection, members: &[TabId], rect: [f32; 4]) -> bool {
+        let Some(settling) = self.settling.as_mut() else {
+            return false;
+        };
+        if settling.members != members
+            || settling.target_section != section
+            || !(settling.start_pending
+                || settling.to != [rect[0], rect[1]]
+                || settling.to_size != [rect[2], rect[3]])
+        {
+            return false;
+        }
+        settling.to = [rect[0], rect[1]];
+        settling.to_size = [rect[2], rect[3]];
+        settling.start_pending = false;
+        true
     }
 
     pub(crate) fn tab_rect(&self, tab: TabId) -> Option<[f32; 4]> {

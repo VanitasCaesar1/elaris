@@ -1427,3 +1427,23 @@ fn a_split_pair_stays_hidden_while_its_card_lands() {
     assert_eq!(opacity("split-tab-group".to_owned()), Some(0.0));
     assert_eq!(opacity(format!("tab-{}", second.raw())), Some(0.0));
 }
+
+#[test]
+fn a_split_pair_lands_on_its_whole_row() {
+    let (mut runtime, _, [x, y]) = hold_split_pair_drag();
+    runtime.pointer_move(x, y);
+    runtime.frame(0.05);
+    runtime.pointer_up(x, y);
+    let mut widths = Vec::new();
+    for frame in 0..40 {
+        runtime.frame(0.07 + f64::from(frame) / 60.0);
+        widths.extend(element_rect(&runtime, "tab-drag-visual").map(|rect| rect[2]));
+    }
+    let row = element_rect(&runtime, "split-tab-group").unwrap();
+    assert!(!widths.is_empty());
+    assert!(
+        widths.iter().all(|width| (width - row[2]).abs() < 0.5),
+        "the card keeps the row's width {} while it lands: {widths:?}",
+        row[2]
+    );
+}

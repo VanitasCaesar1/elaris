@@ -55,6 +55,15 @@ pub(super) fn view(
             theme.tab_active
         } else {
             theme.address_field
+        })
+        .on_layout_tx(move |state: &mut AppState, rect, tx| {
+            if state.tab_drag.record_group_rect(section, members, rect) {
+                tx.animated();
+                tx.motion(theme::TAB_REORDER_MOTION);
+                tx.wake_after(std::time::Duration::ZERO);
+            } else {
+                tx.live_only();
+            }
         });
     if selected {
         group = group.shadow(
