@@ -301,7 +301,7 @@ impl Tab {
         let favicon = self.favicon_data.as_ref()?;
         Some(self.greyscale_favicon.get_or_init(|| {
             let mut rgba = favicon.rgba.clone();
-            for pixel in rgba.chunks_exact_mut(4) {
+            for pixel in rgba.as_chunks_mut::<4>().0 {
                 let [r, g, b] = [pixel[0], pixel[1], pixel[2]].map(u16::from);
                 // Rec. 709 luma, with integer weights that sum to 256. Leave alpha untouched.
                 let grey = ((54 * r + 183 * g + 19 * b + 128) / 256) as u8;
