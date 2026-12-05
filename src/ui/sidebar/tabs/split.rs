@@ -35,6 +35,11 @@ pub(super) fn members(state: &AppState, section: TabSection, id: TabId) -> Optio
     })
 }
 
+/// Keys a split pair's row by its first tab, so each pair keeps its own place in the tree.
+pub(super) fn group_key(first: TabId) -> String {
+    format!("split-tab-group-{}", first.raw())
+}
+
 pub(super) fn view(
     state: &AppState,
     section: TabSection,
@@ -46,7 +51,7 @@ pub(super) fn view(
     let active = state.browser.active_tab().map(|tab| tab.id());
     let selected = active.is_some_and(|active| members.contains(&active));
     let mut group = row()
-        .key(format!("split-tab-group-{}", members[0].raw()))
+        .key(group_key(members[0]))
         .w_full()
         .h(theme::ROW_HEIGHT)
         .gap(2.0)

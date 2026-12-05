@@ -1332,7 +1332,7 @@ fn drag_split_pair_to_pinned(with_pinned: bool) -> Vec<Option<TabSection>> {
     state.place_split_tab(second, 1);
     let mut runtime = Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::new(false, 1.0));
     runtime.frame(0.0);
-    assert!(element_rect(&runtime, "split-tab-group").is_some());
+    assert!(element_rect(&runtime, &format!("split-tab-group-{}", first.raw())).is_some());
 
     let [x, y, w, h] = element_rect(&runtime, &format!("tab-{}", first.raw())).unwrap();
     let [x, y] = [x + w / 2.0, y + h / 2.0];
