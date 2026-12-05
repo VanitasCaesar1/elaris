@@ -406,9 +406,9 @@ pub(in crate::ui) fn address_bar(
     }
     if editing {
         let suggestions = state.suggestions();
-        bar = bar
-            .children(leading(state, theme, reduced))
-            .child(editor(state, &suggestions, theme));
+        bar =
+            bar.children(leading(state, theme, reduced))
+                .child(editor(state, &suggestions, theme));
         if let Some([x, y, width, height]) = cx.window_layout("horizontal-address-bar") {
             let top = y + height + theme::NAV_GAP;
             overlays.push(
