@@ -9,6 +9,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 static NEXT_STORAGE_STRESS: AtomicU64 = AtomicU64::new(1);
+/// Serializes tests that read or write the process-wide session registry.
+static SESSION_REGISTRY_TEST: Mutex<()> = Mutex::new(());
 
 #[test]
 fn restored_sessions_keep_internal_pages_in_their_tab_positions() {
@@ -145,6 +147,9 @@ fn concurrent_window_churn_keeps_the_final_session_snapshot_complete() {
 
 #[test]
 fn normal_quit_restores_tabs_but_quitting_after_closing_the_final_window_does_not() {
+    let _registry = SESSION_REGISTRY_TEST
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     fn storage_paths(label: &str) -> (std::path::PathBuf, Paths) {
         let id = NEXT_STORAGE_STRESS.fetch_add(1, Ordering::Relaxed);
         let root = std::env::temp_dir().join(format!(
@@ -205,6 +210,133 @@ fn normal_quit_restores_tabs_but_quitting_after_closing_the_final_window_does_no
     assert_eq!(reopened_storage.take_sessions(), None);
     drop(reopened_storage);
     std::fs::remove_dir_all(closed_root).expect("remove closed window profile");
+}
+
+fn closed_window_storage(label: &str) -> (std::path::PathBuf, Paths, Arc<Storage>) {
+    let id = NEXT_STORAGE_STRESS.fetch_add(1, Ordering::Relaxed);
+    let root = std::env::temp_dir().join(format!(
+        "elaris-closed-poll-{label}-{}-{id}",
+        std::process::id()
+    ));
+    let paths = Paths {
+        application_dir: root.clone(),
+        profile_dir: root.join("profile"),
+        history_file: root.join("history.sqlite"),
+        session_file: root.join("session.json"),
+        download_history_file: root.join("downloads.json"),
+        bookmarks_file: root.join("bookmarks.toml"),
+        passport_file: root.join("passport.json"),
+        config_file: root.join("config.toml"),
+    };
+    let storage = Arc::new(Storage::open(paths.clone()).expect("open storage"));
+    (root, paths, storage)
+}
+
+fn window_with_tabs(storage: &Arc<Storage>, prefix: &str) -> AppState {
+    let mut state = AppState::new(Some(&format!("https://{prefix}-a.example/")));
+    state.storage = Some(Arc::clone(storage));
+    state
+        .browser
+        .open_tab(&format!("https://{prefix}-b.example/"))
+        .expect("open second tab");
+    state.persist_session_if_changed();
+    state
+}
+
+fn registered_session_is_empty(id: u64) -> Option<bool> {
+    let registry = SESSION_REGISTRY.get()?.lock().ok()?;
+    registry.get(&id).map(|session| session.tabs.is_empty())
+}
+
+fn assert_no_zero_tab_window(file: &serde_json::Value, raw: &str) {
+    let windows = file["windows"].as_array().expect("windows array");
+    assert!(
+        windows
+            .iter()
+            .all(|w| !w["tabs"].as_array().expect("tabs array").is_empty()),
+        "{raw}"
+    );
+}
+
+/// Registers `id` as an open window, the way `queue_browser_window` does for a real one.
+fn register_test_window(id: u64) {
+    let app = elaris_ui::App::new(crate::app_spec(AppState::new_window, false))
+        .init(AppState::new_window);
+    let window = elaris_ui::open_window(elaris_ui::WindowSpec::from_app(
+        format!("session-test-{id}"),
+        app,
+    ));
+    crate::app::register_window(id, window);
+}
+
+#[test]
+fn polling_a_closed_final_window_does_not_overwrite_the_closed_session() {
+    let _registry = SESSION_REGISTRY_TEST
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (root, paths, storage) = closed_window_storage("final");
+    let mut state = window_with_tabs(&storage, "final-poll");
+    crate::app::window_closed(&mut state, &mut Tx::default());
+    // Pin the final-window branch so a parallel test's open windows cannot change it.
+    crate::app::save_closed_final_session(&storage);
+    // A hidden macOS host keeps polling after close, so the poll path runs on a closed window.
+    state.persist_session_if_changed();
+    storage.flush_on_close().expect("flush session writes");
+
+    assert_ne!(registered_session_is_empty(state.window_id), Some(true));
+    let raw = std::fs::read_to_string(&paths.session_file).expect("read session file");
+    let file: serde_json::Value = serde_json::from_str(&raw).expect("parse session file");
+    assert_eq!(file["restore_on_launch"], false, "{raw}");
+    assert_no_zero_tab_window(&file, &raw);
+
+    crate::app::remove_window_session(state.window_id, &storage);
+    drop(state);
+    drop(storage);
+    std::fs::remove_dir_all(root).expect("remove closed poll profile");
+}
+
+#[test]
+fn polling_a_closed_window_keeps_it_out_of_a_multi_window_session() {
+    let _registry = SESSION_REGISTRY_TEST
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (root, paths, storage) = closed_window_storage("multi");
+    let mut kept = window_with_tabs(&storage, "kept-poll");
+    let mut closed = window_with_tabs(&storage, "closed-poll");
+    register_test_window(kept.window_id);
+    register_test_window(closed.window_id);
+    crate::app::window_closed(&mut closed, &mut Tx::default());
+    assert_eq!(
+        registered_session_is_empty(closed.window_id),
+        None,
+        "closing one of several windows removes its session"
+    );
+    closed.persist_session_if_changed();
+    kept.persist_session();
+    storage.flush_on_close().expect("flush session writes");
+
+    assert_eq!(registered_session_is_empty(closed.window_id), None);
+    let raw = std::fs::read_to_string(&paths.session_file).expect("read session file");
+    let file: serde_json::Value = serde_json::from_str(&raw).expect("parse session file");
+    let urls: Vec<&str> = file["windows"]
+        .as_array()
+        .expect("windows array")
+        .iter()
+        .flat_map(|window| window["tabs"].as_array().expect("tabs array"))
+        .map(|tab| tab["url"].as_str().expect("tab url"))
+        .collect();
+    assert!(urls.contains(&"https://kept-poll-a.example/"), "{raw}");
+    assert!(urls.contains(&"https://kept-poll-b.example/"), "{raw}");
+    assert!(!urls.iter().any(|url| url.contains("closed-poll")), "{raw}");
+    assert_eq!(file["restore_on_launch"], true, "{raw}");
+    assert_no_zero_tab_window(&file, &raw);
+
+    crate::app::unregister_window(kept.window_id);
+    crate::app::remove_window_session(kept.window_id, &storage);
+    drop(kept);
+    drop(closed);
+    drop(storage);
+    std::fs::remove_dir_all(root).expect("remove closed poll profile");
 }
 
 #[test]
