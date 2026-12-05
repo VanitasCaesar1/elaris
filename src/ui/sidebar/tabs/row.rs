@@ -142,7 +142,7 @@ pub(super) fn favourite_tile(
         tile = tile.child(split::marker(id, active, true, theme));
     }
     if tab.asleep {
-        tile = tile.description_static("Sleeping");
+        tile = tile.description_static("Hibernated");
     }
     tile = dim_if_asleep(tile, tab);
     if hidden {
