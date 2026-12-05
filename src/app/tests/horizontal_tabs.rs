@@ -396,7 +396,9 @@ fn url_bar_edits_in_place_and_anchors_results_below_the_toolbar() {
     window.pointer_move(x, y);
     window.pointer_down(x, y);
     window.frame(0.05);
-    assert_eq!(rect(&window, "omnibox-launcher"), launcher);
+    let pressed_launcher = rect(&window, "omnibox-launcher");
+    assert!(pressed_launcher[2] < launcher[2] && pressed_launcher[3] < launcher[3]);
+    assert_eq!(center(pressed_launcher), center(launcher));
     assert_eq!(rect(&window, "horizontal-address-bar"), bar);
     window.pointer_up(x, y);
     window.frame(1.0 / 60.0);
