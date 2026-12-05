@@ -15,7 +15,7 @@ use crate::permissions::{AutoplayPolicy, PermissionKind, PermissionState, Permis
 use crate::settings::{
     AddressBarPosition, BrowsingDataKind, ContentBlockList, DownloadDirectory,
     MAX_CUSTOM_CONTENT_BLOCKER_FILTERS_BYTES, NewTabPosition, PageStyle, Settings, SidebarSide,
-    StartupMode, TabLayout, WindowDecorations,
+    SiteForceDark, StartupMode, TabLayout, WindowDecorations,
 };
 use elaris_memory_saver::MemorySaver;
 
@@ -285,6 +285,26 @@ pub fn parse(contents: &str) -> Result<ConfigLoad, String> {
             }
         } else {
             issues.push("[site_zoom] must be a TOML table".to_owned());
+        }
+    }
+    if let Some(item) = document.get("site_force_dark") {
+        if let Some(table) = item.as_table() {
+            for (host, value) in table.iter() {
+                let candidate = format!("https://{host}");
+                match (
+                    PermissionStore::host(&candidate),
+                    value.as_str().and_then(SiteForceDark::from_key),
+                ) {
+                    (Some(canonical), Some(choice)) if canonical == host => {
+                        settings.site_force_dark.insert(host.to_owned(), choice);
+                    }
+                    _ => issues.push(format!(
+                        "Invalid [site_force_dark] entry {host:?}; expected a canonical host and on or off"
+                    )),
+                }
+            }
+        } else {
+            issues.push("[site_force_dark] must be a TOML table".to_owned());
         }
     }
     if let Some(value) = string_value(&document, "pages", "autoplay", &mut issues) {

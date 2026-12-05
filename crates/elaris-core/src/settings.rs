@@ -3,6 +3,50 @@
 //! The browser's single typed set of user preferences.
 
 use std::collections::{BTreeMap, BTreeSet};
+
+/// A site's force-dark choice relative to the browser-wide setting.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SiteForceDark {
+    /// Use the global Force Dark Mode setting.
+    #[default]
+    FollowGlobal,
+    /// Force dark rendering for the site.
+    ForceOn,
+    /// Keep the site's rendering light even when the global setting is on.
+    ForceOff,
+}
+
+impl SiteForceDark {
+    /// Available choices in the order shown by site controls.
+    pub const ALL: [Self; 3] = [Self::FollowGlobal, Self::ForceOn, Self::ForceOff];
+
+    /// Returns the TOML key for an explicit override, or `None` when it follows the global setting.
+    pub fn key(self) -> Option<&'static str> {
+        match self {
+            Self::FollowGlobal => None,
+            Self::ForceOn => Some("on"),
+            Self::ForceOff => Some("off"),
+        }
+    }
+
+    /// Returns the engine override, or `None` when the site follows the global setting.
+    pub fn enabled(self) -> Option<bool> {
+        match self {
+            Self::FollowGlobal => None,
+            Self::ForceOn => Some(true),
+            Self::ForceOff => Some(false),
+        }
+    }
+
+    /// Parses a persisted explicit override.
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key {
+            "on" => Some(Self::ForceOn),
+            "off" => Some(Self::ForceOff),
+            _ => None,
+        }
+    }
+}
 use std::path::PathBuf;
 
 use crate::address::{CustomSearchEngine, SearchEngine};
@@ -442,6 +486,8 @@ pub struct Settings {
     pub clear_on_quit: BTreeSet<BrowsingDataKind>,
     pub page_zoom: u16,
     pub site_zoom: BTreeMap<String, u16>,
+    /// Explicit force-dark choices keyed by canonical host; absent hosts follow `force_dark`.
+    pub site_force_dark: BTreeMap<String, SiteForceDark>,
     pub autoplay: crate::permissions::AutoplayPolicy,
     /// Darkens pages that don't provide a dark theme of their own.
     pub force_dark: bool,
@@ -516,6 +562,7 @@ impl Default for Settings {
             clear_on_quit: BTreeSet::new(),
             page_zoom: 100,
             site_zoom: BTreeMap::new(),
+            site_force_dark: BTreeMap::new(),
             autoplay: crate::permissions::AutoplayPolicy::Allow,
             force_dark: false,
             tab_layout: TabLayout::default(),
@@ -745,6 +792,8 @@ pub enum SettingsChange {
     Grain(u8),
     ReduceMotion(bool),
     ForceDark(bool),
+    /// Adds or removes one host's force-dark override.
+    SiteForceDark(String, SiteForceDark),
     MemorySaver(elaris_memory_saver::MemorySaver),
     KeepAwakeSites(Vec<String>),
     SplitViewLimit(usize),

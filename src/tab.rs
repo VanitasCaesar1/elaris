@@ -6,6 +6,7 @@
 use crate::engine::{FindResult, Surface, TabUpdate, Thumbnail};
 use elaris_core::internal::InternalRoute;
 use elaris_core::permissions::{PermissionKind, PermissionState, PermissionStore};
+use elaris_core::settings::SiteForceDark;
 use elaris_ui::Pixels;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -111,6 +112,8 @@ pub(crate) struct Tab {
     pub(crate) permission_prompt: Option<elaris::ladybird::PermissionPrompt>,
     /// Read-back for the open private Site Control Centre, never written to storage.
     pub(crate) private_site_permissions: Option<[PermissionState; PermissionKind::ALL.len()]>,
+    /// Read-back for the private site's temporary force-dark choice.
+    pub(crate) private_site_force_dark: SiteForceDark,
     pub(crate) external_url: Option<elaris::ladybird::ExternalUrl>,
     /// Accessibility reports not yet applied; the browser applies them with the page zoom.
     pub(crate) accessibility_events: Vec<elaris::ladybird::AccessibilityEvent>,
@@ -199,6 +202,7 @@ impl Tab {
             page_dialog: None,
             permission_prompt: None,
             private_site_permissions: None,
+            private_site_force_dark: SiteForceDark::FollowGlobal,
             external_url: None,
             accessibility_events: Vec::new(),
             accessibility: Default::default(),
@@ -253,6 +257,7 @@ impl Tab {
             page_dialog: None,
             permission_prompt: None,
             private_site_permissions: None,
+            private_site_force_dark: SiteForceDark::FollowGlobal,
             external_url: None,
             accessibility_events: Vec::new(),
             accessibility: Default::default(),
@@ -374,6 +379,13 @@ impl Tab {
                 }
                 self.private_site_permissions = Some(permissions);
             }
+            TabUpdate::PrivateSiteForceDark(origin, choice) => {
+                if PermissionStore::origin(&self.committed_url).as_deref() != Some(origin.as_str())
+                {
+                    return false;
+                }
+                self.private_site_force_dark = choice;
+            }
             TabUpdate::ExternalUrl(request) => self.external_url = request,
             TabUpdate::Accessibility(event) => self.accessibility_events.push(event),
             TabUpdate::PermissionUse(kind, visible) => {
@@ -429,6 +441,7 @@ impl Tab {
                 self.committed_url = url;
                 self.load_progress.reach(LoadProgress::COMMITTED);
                 self.private_site_permissions = None;
+                self.private_site_force_dark = SiteForceDark::FollowGlobal;
                 self.error = None;
             }
             TabUpdate::Title(title) => {

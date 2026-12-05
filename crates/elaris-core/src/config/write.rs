@@ -137,6 +137,27 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
             .map_err(|error| format!("cannot parse built-in configuration: {error}"))?,
         Err(error) => return Err(format!("cannot read configuration: {error}")),
     };
+    if let SettingsChange::SiteForceDark(host, choice) = change {
+        let candidate = format!("https://{host}");
+        if PermissionStore::host(&candidate).as_deref() != Some(host.as_str()) {
+            return Err("invalid site force-dark host".to_owned());
+        }
+        if let Some(key) = choice.key() {
+            return put(path, document, "site_force_dark", host, Value::from(key));
+        }
+        let Some(item) = document.get_mut("site_force_dark") else {
+            return Ok(());
+        };
+        let table = item
+            .as_table_mut()
+            .ok_or_else(|| "[site_force_dark] must be a TOML table".to_owned())?;
+        table.remove(host);
+        if table.is_empty() {
+            document.as_table_mut().remove("site_force_dark");
+        }
+        return write_atomic(path, document.to_string().as_bytes())
+            .map_err(|error| format!("cannot save site force-dark setting: {error}"));
+    }
     if let SettingsChange::SiteZoom(origin, zoom) = change {
         if PermissionStore::origin(origin).as_deref() != Some(origin.as_str())
             || zoom.is_some_and(|zoom| !(30..=500).contains(&zoom))
@@ -225,6 +246,7 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
         | SettingsChange::ContentBlockingCustomFilters(_)
         | SettingsChange::SearchEngines(_)
         | SettingsChange::SiteZoom(..)
+        | SettingsChange::SiteForceDark(..)
         | SettingsChange::KeyBindings(_) => unreachable!("lists and tables are saved above"),
         SettingsChange::PageZoom(value) => ("pages", "zoom", value.to_string()),
         SettingsChange::Autoplay(value) => ("pages", "autoplay", value.key().to_owned()),

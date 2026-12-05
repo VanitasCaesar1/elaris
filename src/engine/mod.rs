@@ -32,6 +32,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use elaris::ladybird::{Favicon, KeyEvent, MediaAction, MouseEvent};
 use elaris_core::downloads::{DownloadId, Request as DownloadRequest, Update as DownloadUpdate};
 use elaris_core::permissions::{PermissionKind, PermissionState};
+use elaris_core::settings::SiteForceDark;
 use elaris_ui::Pixels;
 
 use crate::tab::TabId;
@@ -231,8 +232,8 @@ pub(crate) enum Command {
         elaris_core::permissions::AutoplayPolicy,
         Vec<(String, elaris_core::permissions::AutoplayPolicy)>,
     ),
-    /// Turns force dark mode on or off for pages without a dark theme of their own.
-    SetForceDark(bool),
+    /// Replaces the global force-dark setting and the saved host overrides.
+    SetForceDark(bool, Vec<(String, bool)>),
     /// Turns the content blocker on or off, and enables the built-in filter lists named by identifier.
     SetContentBlocking(bool, Vec<&'static str>),
     /// Adds a downloadable content-blocker subscription.
@@ -269,6 +270,8 @@ pub(crate) enum Command {
     ),
     /// Reads or changes site permissions in the private session of this tab.
     PrivateSitePermissions(TabId, String, PrivatePermissionChange),
+    /// Reads or changes a temporary force-dark choice in the shared private session.
+    PrivateSiteForceDark(TabId, String, PrivateForceDarkChange),
     /// Describes every engine process for the Task Manager in this tab.
     Processes(TabId),
     /// Ends the engine process with this Ladybird child ID, for the Task Manager in this tab.
@@ -290,6 +293,12 @@ pub(crate) enum PrivatePermissionChange {
     Read,
     Set(PermissionKind, PermissionState),
     Reset,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PrivateForceDarkChange {
+    Read,
+    Set(SiteForceDark),
 }
 
 /// An operation applied to a download on the engine thread.
@@ -558,6 +567,7 @@ pub(crate) enum TabUpdate {
     PageDialog(Option<elaris::ladybird::PageDialog>),
     PermissionPrompt(Option<elaris::ladybird::PermissionPrompt>),
     PrivateSitePermissions(String, [PermissionState; PermissionKind::ALL.len()]),
+    PrivateSiteForceDark(String, SiteForceDark),
     ExternalUrl(Option<elaris::ladybird::ExternalUrl>),
     Accessibility(elaris::ladybird::AccessibilityEvent),
     WebFullscreen(bool),

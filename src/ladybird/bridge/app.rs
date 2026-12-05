@@ -207,11 +207,35 @@ impl Ladybird {
         })
     }
 
-    /// Turns force dark mode on or off for every page without a per-site choice.
-    pub fn set_force_dark(&mut self, enabled: bool) -> Result<(), String> {
+    /// Replaces the force-dark default and its host overrides.
+    pub fn set_force_dark(&mut self, enabled: bool, sites: &[(&str, bool)]) -> Result<(), String> {
+        let json = serde_json::to_string(sites).map_err(|error| error.to_string())?;
+        let json = CString::new(json).map_err(|error| error.to_string())?;
         // SAFETY: The bridge is live on its owner thread.
         status_result(unsafe {
-            elaris_ladybird_set_force_dark(self.owner.raw.as_ptr(), i32::from(enabled))
+            elaris_ladybird_set_force_dark(
+                self.owner.raw.as_ptr(),
+                i32::from(enabled),
+                json.as_ptr(),
+            )
+        })
+    }
+
+    /// Applies temporary host overrides to private views without changing profile settings.
+    pub fn set_private_force_dark(
+        &mut self,
+        enabled: bool,
+        sites: &[(&str, bool)],
+    ) -> Result<(), String> {
+        let json = serde_json::to_string(sites).map_err(|error| error.to_string())?;
+        let json = CString::new(json).map_err(|error| error.to_string())?;
+        // SAFETY: The bridge is live on its owner thread and borrows the string for this call.
+        status_result(unsafe {
+            elaris_ladybird_set_private_force_dark(
+                self.owner.raw.as_ptr(),
+                i32::from(enabled),
+                json.as_ptr(),
+            )
         })
     }
 
