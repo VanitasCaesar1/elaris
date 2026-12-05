@@ -12,7 +12,7 @@ use elaris_ui::{FileDialogOptions, Key, KeyEvent, Tx};
 
 use crate::app::{self, AppState};
 use crate::browser::Browser;
-use crate::tab::{Tab, TabId};
+use crate::tab::{Tab, TabId, TabSection};
 use crate::ui;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,6 +25,12 @@ pub(crate) enum Shortcut {
     Close,
     /// Puts the active tab to sleep, showing another awake tab or the blank page.
     SleepTab,
+    /// Puts the active pinned tab or favourite back on its pinned page, as its back arrow does.
+    BackToPinnedPage,
+    /// Closes the active tab for good in one press, whatever the pinned close setting says.
+    ClosePinnedTab,
+    /// Pins the active tab, or unpins it when it is pinned.
+    TogglePin,
     /// Open the omnibox with the active page address selected.
     FocusOmnibox,
     /// Copy the active page's address, and confirm with a toast.
@@ -98,6 +104,9 @@ const DEFAULTS: &[Binding] = &[
         shortcut: Shortcut::SleepTab,
         chord: Chord::new('s', false, true),
     },
+    bind(Shortcut::BackToPinnedPage, 'h', true),
+    bind(Shortcut::ClosePinnedTab, 'w', true),
+    bind(Shortcut::TogglePin, 'p', true),
     bind(Shortcut::FocusOmnibox, 'l', false),
     bind(Shortcut::CopyAddress, 'c', true),
     bind(Shortcut::Find, 'f', false),
@@ -179,6 +188,9 @@ const GROUPS: &[(&str, &[(Shortcut, &str)])] = &[
             (Shortcut::ReopenClosedTab, "Reopen closed tab"),
             (Shortcut::Close, "Close tab"),
             (Shortcut::SleepTab, "Hibernate tab"),
+            (Shortcut::BackToPinnedPage, "Back to pinned page"),
+            (Shortcut::ClosePinnedTab, "Close pinned tab for good"),
+            (Shortcut::TogglePin, "Pin or unpin tab"),
             (Shortcut::PreviousTab, "Previous tab"),
             (Shortcut::NextTab, "Next tab"),
             (Shortcut::SelectLastTab, "Last tab"),
@@ -248,6 +260,9 @@ const NAMES: &[(Shortcut, &str)] = &[
     (Shortcut::ReopenClosedTab, "reopen_closed_tab"),
     (Shortcut::Close, "close_tab"),
     (Shortcut::SleepTab, "hibernate_tab"),
+    (Shortcut::BackToPinnedPage, "back_to_pinned_page"),
+    (Shortcut::ClosePinnedTab, "close_pinned_tab"),
+    (Shortcut::TogglePin, "toggle_pin"),
     (Shortcut::FocusOmnibox, "focus_address_bar"),
     (Shortcut::CopyAddress, "copy_address"),
     (Shortcut::Find, "find"),
@@ -518,7 +533,12 @@ pub(crate) fn on_key(state: &mut AppState, event: &KeyEvent, tx: &mut Tx) -> boo
 
 /// Runs a browser shortcut from either Rune's key hook or a native menu action.
 pub(crate) fn dispatch(state: &mut AppState, shortcut: Shortcut, tx: &mut Tx) {
-    if ui::peek::dismiss(state, tx) && matches!(shortcut, Shortcut::Close | Shortcut::SleepTab) {
+    if ui::peek::dismiss(state, tx)
+        && matches!(
+            shortcut,
+            Shortcut::Close | Shortcut::ClosePinnedTab | Shortcut::SleepTab
+        )
+    {
         return;
     }
     crate::ui::tab_switcher::finish(state, None, tx);
@@ -536,18 +556,21 @@ pub(crate) fn dispatch(state: &mut AppState, shortcut: Shortcut, tx: &mut Tx) {
                 tx.focus(ui::viewport::focus_key(&state.browser), false);
             }
         }
-        Shortcut::Close => {
+        Shortcut::Close | Shortcut::ClosePinnedTab => {
             if state.omnibox.open {
                 state.omnibox.close();
                 tx.focus(ui::viewport::focus_key(&state.browser), false);
             } else if let Some(tab) = state.browser.active_tab().map(Tab::id) {
-                if state.confirm_close(tab, tx) {
+                if shortcut == Shortcut::ClosePinnedTab {
+                    state.forget_close_prompt();
+                    state.close_now(tab);
+                } else if state.confirm_close(tab, tx) {
                     state.close(tab);
                 }
                 if state.browser.active_tab().is_some() {
                     tx.focus(ui::viewport::focus_key(&state.browser), false);
                 }
-            } else {
+            } else if shortcut == Shortcut::Close {
                 tx.close_window();
             }
         }
@@ -560,6 +583,28 @@ pub(crate) fn dispatch(state: &mut AppState, shortcut: Shortcut, tx: &mut Tx) {
                 if state.browser.active_tab().map(Tab::id) != Some(tab) {
                     tx.focus(ui::viewport::focus_key(&state.browser), false);
                 }
+            }
+        }
+        Shortcut::BackToPinnedPage => {
+            if let Some(tab) = state
+                .browser
+                .active_tab()
+                .filter(|tab| tab.pinned_page().is_some())
+                .map(Tab::id)
+            {
+                state.reset_pinned(tab);
+                tx.focus(ui::viewport::focus_key(&state.browser), false);
+            }
+        }
+        // Private windows keep no pinned tabs, and a held key would pin and unpin in turn.
+        Shortcut::TogglePin if state.browser.private || tx.key_repeat() => {}
+        Shortcut::TogglePin => {
+            if let Some(tab) = state.browser.active_tab() {
+                let section = match tab.section() {
+                    TabSection::Pinned => TabSection::Regular,
+                    TabSection::Favourite | TabSection::Regular => TabSection::Pinned,
+                };
+                state.move_tab_to_section_animated(tab.id(), section, tx);
             }
         }
         // Command-Y is Redo while the omnibox is being typed in, as Control-Y is in every field.
@@ -754,6 +799,9 @@ mod tests {
         assert_eq!(press('t', true), Some(Shortcut::ReopenClosedTab));
         assert_eq!(press('T', true), Some(Shortcut::ReopenClosedTab));
         assert_eq!(press('w', false), Some(Shortcut::Close));
+        assert_eq!(press('W', true), Some(Shortcut::ClosePinnedTab));
+        assert_eq!(press('H', true), Some(Shortcut::BackToPinnedPage));
+        assert_eq!(press('P', true), Some(Shortcut::TogglePin));
         assert_eq!(press('l', false), Some(Shortcut::FocusOmnibox));
         assert_eq!(press('c', true), Some(Shortcut::CopyAddress));
         assert_eq!(press('r', false), Some(Shortcut::Reload));

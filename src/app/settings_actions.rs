@@ -348,7 +348,7 @@ impl super::AppState {
     }
 
     /// Takes away the close shortcut's toast, which names what the old close setting would do.
-    fn forget_close_prompt(&mut self) {
+    pub(crate) fn forget_close_prompt(&mut self) {
         if let Some((_, toast)) = self.close_prompt.take() {
             self.toasts.dismiss(toast);
         }

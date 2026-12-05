@@ -171,7 +171,7 @@ impl super::AppState {
         };
         let behaviour = self.settings.pinned_close;
         if section == TabSection::Regular || behaviour == PinnedClose::Close {
-            self.begin_close(vec![tab], CloseAction::Tabs { keep: None });
+            self.close_now(tab);
             return;
         }
         if behaviour.switches() {
@@ -182,6 +182,11 @@ impl super::AppState {
         } else if behaviour.sleeps() {
             self.begin_close(vec![tab], CloseAction::Sleep);
         }
+    }
+
+    /// Closes the tab for good, whatever the pinned close setting says.
+    pub(crate) fn close_now(&mut self, tab: TabId) {
+        self.begin_close(vec![tab], CloseAction::Tabs { keep: None });
     }
 
     /// Puts a favourite or pinned tab back on its pinned page, which loads at once, as the back

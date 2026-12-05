@@ -495,3 +495,58 @@ fn the_close_shortcut_asks_again_once_the_prompt_leaves() {
     assert!(state.browser.tab(pinned).is_some());
     assert_eq!(state.toasts.shown.len(), 1);
 }
+
+#[test]
+fn the_back_shortcut_puts_a_pinned_tab_on_its_pinned_page() {
+    let (mut state, _, pinned, regular) = window(false);
+    let mut tx = Tx::default();
+    dispatch(&mut state, Shortcut::BackToPinnedPage, &mut tx);
+    assert_eq!(state.browser.active_tab().map(Tab::id), Some(pinned));
+    assert_eq!(active_url(&state), HOME);
+
+    state.activate(regular);
+    dispatch(&mut state, Shortcut::BackToPinnedPage, &mut tx);
+    assert_eq!(
+        active_url(&state),
+        "https://other.example/",
+        "a regular tab has no pinned page"
+    );
+}
+
+#[test]
+fn the_close_for_good_shortcut_closes_a_pinned_tab_in_one_press() {
+    let (mut state, _, pinned, regular) = window(false);
+    let mut tx = Tx::default();
+    dispatch(&mut state, Shortcut::Close, &mut tx);
+    assert_eq!(state.toasts.shown.len(), 1);
+
+    dispatch(&mut state, Shortcut::ClosePinnedTab, &mut tx);
+    assert!(state.browser.tab(pinned).is_none());
+    assert!(
+        state.toasts.shown.is_empty() && state.close_prompt.is_none(),
+        "closing takes the prompt away"
+    );
+    assert_eq!(state.browser.active_tab().map(Tab::id), Some(regular));
+}
+
+#[test]
+fn the_pin_shortcut_pins_and_unpins_the_active_tab() {
+    let (mut state, _, pinned, regular) = window(false);
+    let section = |state: &AppState, tab| state.browser.tab(tab).unwrap().section();
+    let mut tx = Tx::default();
+    dispatch(&mut state, Shortcut::TogglePin, &mut tx);
+    assert_eq!(section(&state, pinned), TabSection::Regular);
+
+    state.activate(regular);
+    dispatch(&mut state, Shortcut::TogglePin, &mut tx);
+    assert_eq!(section(&state, regular), TabSection::Pinned);
+
+    state.browser.private = true;
+    state.activate(pinned);
+    dispatch(&mut state, Shortcut::TogglePin, &mut tx);
+    assert_eq!(
+        section(&state, pinned),
+        TabSection::Regular,
+        "private windows keep no pinned tabs"
+    );
+}
