@@ -89,14 +89,14 @@ fn start_engine(state: &mut AppState) {
                     engine.send(crate::engine::Command::SetPermissionDefault(kind, true));
                 }
             }
+            if let Some(tab) = state.browser.active_tab().map(|tab| tab.id()) {
+                engine.send(crate::engine::Command::GetContentBlockerLists(tab));
+            }
             state.browser.connect(engine);
             crate::startup_perf::mark_once("browser_connected_to_engine");
             state.sync_engine_autoplay();
             // The engine starts from its own saved settings, so hand it the configured ones.
             state.sync_engine_content_blocking();
-            if let Some(tab) = state.browser.active_tab().map(Tab::id) {
-                engine.send(crate::engine::Command::GetContentBlockerLists(tab));
-            }
             state.sync_engine_force_dark();
         }
         Err(error) => state.browser.fail(error),

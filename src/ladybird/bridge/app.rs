@@ -208,7 +208,11 @@ impl Ladybird {
     }
 
     /// Replaces the force-dark default and its host overrides.
-    pub fn set_force_dark(&mut self, enabled: bool, sites: &[(&str, bool)]) -> Result<(), String> {
+    pub fn set_force_dark(
+        &mut self,
+        enabled: bool,
+        sites: &[(String, bool)],
+    ) -> Result<(), String> {
         let json = serde_json::to_string(sites).map_err(|error| error.to_string())?;
         let json = CString::new(json).map_err(|error| error.to_string())?;
         // SAFETY: The bridge is live on its owner thread.
@@ -225,7 +229,7 @@ impl Ladybird {
     pub fn set_private_force_dark(
         &mut self,
         enabled: bool,
-        sites: &[(&str, bool)],
+        sites: &[(String, bool)],
     ) -> Result<(), String> {
         let json = serde_json::to_string(sites).map_err(|error| error.to_string())?;
         let json = CString::new(json).map_err(|error| error.to_string())?;
@@ -263,9 +267,13 @@ impl Ladybird {
     }
 
     /// Reads user-added filter lists from Ladybird's persisted profile settings.
-    pub(crate) fn content_blocker_lists(
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the bridge call or its JSON response is invalid.
+    pub fn content_blocker_lists(
         &mut self,
-    ) -> Result<Vec<crate::engine::CustomContentBlockerList>, String> {
+    ) -> Result<Vec<crate::ladybird::CustomContentBlockerList>, String> {
         let mut json = std::ptr::null_mut();
         // SAFETY: The bridge is live on its owner thread and writes an owned string on success.
         status_result(unsafe {
@@ -281,7 +289,11 @@ impl Ladybird {
     }
 
     /// Removes a user-added subscription or local filter list.
-    pub(crate) fn remove_content_blocker_list(&mut self, identifier: &str) -> Result<(), String> {
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when Ladybird cannot remove the named list.
+    pub fn remove_content_blocker_list(&mut self, identifier: &str) -> Result<(), String> {
         let identifier = CString::new(identifier).map_err(|error| error.to_string())?;
         // SAFETY: The bridge is live on its owner thread and borrows the identifier for this call.
         status_result(unsafe {
