@@ -47,10 +47,11 @@ Release data lives in the native application-data directory:
 | Platform | Release data directory |
 |---|---|
 | macOS | `~/Library/Application Support/Elaris/` |
-| Linux | `$XDG_DATA_HOME/Elaris/`, or `~/.local/share/Elaris/` when `XDG_DATA_HOME` is unset or relative |
+| Linux | `$XDG_DATA_HOME/elaris/`, or `~/.local/share/elaris/` when `XDG_DATA_HOME` is unset or relative |
 
 The user-editable `config.toml` lives at `~/Library/Application Support/Elaris/config.toml` on macOS
 and `$XDG_CONFIG_HOME/elaris/config.toml` on Linux, falling back to `~/.config/elaris/config.toml`.
+Existing Linux profiles in the uppercase `Elaris/` directory continue to use it without migration.
 Debug builds place each profile under its own `development/` directory. `ELARIS_DATA_DIR` is an
 explicit test/development override and places the config beside the selected data root.
 
