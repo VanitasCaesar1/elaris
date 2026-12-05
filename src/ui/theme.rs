@@ -442,8 +442,15 @@ pub(crate) const DOWNLOAD_PROGRESS_MOTION: Spring = Spring::new(0.4, 0.0);
 /// The page-load bar inside the address field: its line, the glow around its tip, how its
 /// gradient brightens toward the tip, and how it moves and fades once the load is done.
 pub(crate) const LOADING_LINE_HEIGHT: f32 = 2.0;
-pub(crate) const LOADING_GLOW_RADIUS: [f32; 2] = [28.0, 12.0];
-pub(crate) const LOADING_GLOW_ALPHA: f32 = 0.55;
+pub(crate) const LOADING_GLOW_RADIUS: [f32; 2] = [36.0, 16.0];
+pub(crate) const LOADING_GLOW_ALPHA: f32 = 0.25;
+pub(crate) const LOADING_CORE_RADIUS: [f32; 2] = [15.0, 7.0];
+pub(crate) const LOADING_CORE_ALPHA: f32 = 0.38;
+pub(crate) const LOADING_TRAIL_ALPHA: f32 = 0.34;
+pub(crate) const LOADING_TRAIL_BLUR: f32 = 3.0;
+pub(crate) const LOADING_REFLECTION_HEIGHT: f32 = 1.0;
+pub(crate) const LOADING_REFLECTION_ALPHA: f32 = 0.14;
+pub(crate) const LOADING_REFLECTION_BLUR: f32 = 1.5;
 pub(crate) const LOADING_TAIL_ALPHA: f32 = 0.35;
 pub(crate) const LOADING_TIP_START: f32 = 0.85;
 pub(crate) const LOADING_TIP_WHITE: f32 = 0.6;
