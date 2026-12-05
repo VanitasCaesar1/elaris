@@ -61,6 +61,8 @@ pub(crate) struct AppState {
     pub(crate) content_blocking_dialog: Option<super::ContentBlockingDialog>,
     /// Validation or import error shown in the content-blocking dialog.
     pub(crate) content_blocking_error: Option<String>,
+    /// A selected filter list being read away from the UI thread.
+    pub(crate) filter_file_import: elaris_ui::Latest<Result<(String, String), String>>,
     /// Draft URL for a custom filter subscription.
     pub(crate) content_blocking_url: TextEdit,
     /// Draft custom content-blocking rules.

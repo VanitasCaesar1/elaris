@@ -1,6 +1,6 @@
 # Alpha.5 performance pass
 
-Updated on 2026-12-05. The prior pass measured and fixed eager Ladybird views for restored background tabs. This follow-up moves nonessential profile reads off the startup thread and adds opt-in phase timing. No native startup or frame-time comparison was run during this pass.
+Updated on 2026-12-05. The prior pass measured and fixed eager Ladybird views for restored background tabs. This follow-up moves nonessential profile reads off the startup thread, adds opt-in phase timing, and removes blocking work from two UI callbacks. No before/after native startup or frame-time comparison was run during this pass.
 
 ## Measurement conditions
 
@@ -50,7 +50,9 @@ Set `ELARIS_STARTUP_PERF=1` and `ELARIS_STARTUP_PERF_FILE=/path/to/startup.csv` 
 
 These source and lifecycle changes establish which work moved, but this pass did not collect native before/after timings. The expected benefit is that bookmark, download-history and Passport file reads no longer delay first-window construction; their contribution and the total startup change remain unmeasured. The trace is provided to quantify each phase on the owner machine.
 
-The callback audit found history search and page queries already use the storage worker, and session writes are queued. Explicit bookmark saves and reloads still synchronously wait for storage-worker completion so the live bookmark list changes only after storage accepts the edit. They are user-triggered and were left unchanged to preserve the existing conflict and error behavior; a slow worker can still delay that specific action.
+One owner-supplied debug launch of `target/debug/elaris` with isolated profile-directory overrides reported a 1,140 ms first frame: 975 ms setup, 19 ms init, 4 ms first view and 142 ms window/GPU. It is one unaggregated sample; cache state, exact workload and display refresh were not reported, and the phase CSV was unavailable. It does not establish a before/after improvement or identify which setup phase dominated. The same output reported one update closure blocked for 10 ms with 0 ms CPU; its call site was not identified by the diagnostic.
+
+The callback audit found history search and page queries already use the storage worker, and session writes are queued. Custom filter-list import now reads and validates the selected file on the existing `Latest` worker pool; closing or quitting cancels its pending result. The non-quitting window-close hook had a blocking storage-worker wait, matching the kind of callback stall in the supplied log; it now queues an ordered barrier without waiting on the UI thread. Application shutdown still waits for the final barrier before exit. The supplied diagnostic did not identify whether that was the reported 10 ms callback. Explicit bookmark saves and reloads still synchronously wait for storage-worker completion so the live bookmark list changes only after storage accepts the edit. They are user-triggered and were left unchanged to preserve the existing conflict and error behavior; a slow worker can still delay that specific action.
 
 ## Deferred-view lifecycle review
 
@@ -113,10 +115,11 @@ Replace `120` with the actual display refresh rate. Do not treat that UI-only ca
 ## Validation
 
 - `cargo test --locked --bin elaris browser::tests`: passed, 82 tests.
-- `cargo test --locked`: passed, including 514 browser/application tests; one GPU-backed Passport export test remains ignored.
+- `cargo test --locked`: passed, including 517 browser/application tests; one GPU-backed Passport export test remains ignored.
 - `cargo check --locked`: passed.
 - `cargo fmt --check`: passed.
 - `cargo clippy --locked -- -D warnings`: passed.
 - `swiftc -typecheck benchmarks/startup-compare.swift`: passed.
+- Linux x86_64 cross-check did not reach Elaris compilation: the host lacks `x86_64-linux-gnu-gcc`. Linux ARM64 cross-compilation and runtime were not tested.
 
 All validation was headless. No native windows or release builds were run. Interactive timing still requires owner-side measurement with the native browser and the existing Ladybird build.

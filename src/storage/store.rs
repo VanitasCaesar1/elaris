@@ -396,6 +396,13 @@ impl Storage {
             .map_err(|error| format!("waiting for pending storage writes: {error}"))
     }
 
+    /// Queues a write-ordering barrier without waiting for the storage worker.
+    pub(crate) fn queue_close_flush(&self) -> Result<(), String> {
+        self.metrics
+            .enqueue(&self.commands, Command::FlushBarrier)
+            .map_err(|_| "storage worker has stopped".to_owned())
+    }
+
     pub(crate) fn previous_quit_cleanup_incomplete(&self) -> bool {
         self.previous_quit_cleanup_incomplete
     }

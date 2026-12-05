@@ -152,6 +152,7 @@ impl AppState {
             clear_data_pending: false,
             content_blocking_dialog: None,
             content_blocking_error: None,
+            filter_file_import: elaris_ui::Latest::default(),
             content_blocking_url: TextEdit::default(),
             custom_content_blocker_filters: TextEdit::default(),
             find_open: false,
