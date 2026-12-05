@@ -427,7 +427,7 @@ impl Browser {
             // Keep audible pages visible to Ladybird while they play. It uses page visibility
             // to decide whether to advance video frames, so hiding the page freezes video while
             // audio continues. PlayingAudio already keeps these tabs awake for memory saving.
-            let visible = on_screen || tab.playing_audio;
+            let visible = on_screen || (tab.playing_audio && !tab.engine.sleep_forced);
             if on_screen {
                 tab.last_seen = now;
                 tab.kept_awake.clear();

@@ -72,15 +72,40 @@ fn a_forced_sleep_leaves_nothing_the_page_was_doing() {
     let tab = browser.tab_mut(busy).unwrap();
     tab.update(crate::engine::TabUpdate::PlayingAudio(true));
     tab.update(crate::engine::TabUpdate::WebFullscreen(true));
+    tab.update(crate::engine::TabUpdate::ExternalUrl(Some(
+        elaris::ladybird::ExternalUrl {
+            request_id: 1,
+            url: "mailto:someone@example.org".into(),
+            origin: "https://example.org".into(),
+            application: "Mail".into(),
+            unavailable: false,
+        },
+    )));
     browser.activate_tab(browser.tabs()[0].id());
     browser.poll();
     sent(&fake);
 
+    // Ladybird won't discard a visible page, and an audible one stays visible off screen.
     browser.force_sleep_tab(busy);
+    browser.poll();
+    assert_eq!(
+        sent(&fake),
+        [
+            view(busy, ViewCommand::Visible(false)),
+            view(
+                busy,
+                ViewCommand::Sleep {
+                    memory_pressure: true,
+                    force: true
+                }
+            )
+        ]
+    );
     answer(&mut browser, &fake, busy, true);
     let tab = browser.tab(busy).unwrap();
     assert!(tab.asleep);
     assert!(!tab.playing_audio && !tab.web_fullscreen);
+    assert!(tab.external_url.is_none());
 }
 
 #[test]

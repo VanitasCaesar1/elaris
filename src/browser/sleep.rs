@@ -9,7 +9,7 @@
 use std::time::Instant;
 
 use super::Browser;
-use crate::engine::{Command, ViewCommand};
+use crate::engine::{Command, Engine, ViewCommand};
 use crate::tab::{Applied, Tab, TabId, TabSection};
 use elaris_memory_saver::{AwakeReason, Candidate};
 
@@ -90,14 +90,7 @@ impl Browser {
         else {
             return false;
         };
-        tab.engine.sleep_requested = true;
-        engine.send(Command::View(
-            id,
-            ViewCommand::Sleep {
-                memory_pressure,
-                force,
-            },
-        ));
+        request_sleep(&engine, tab, memory_pressure, force);
         true
     }
 
@@ -115,16 +108,11 @@ impl Browser {
         };
         if std::mem::take(&mut tab.engine.force_sleep) && !kept && !visible {
             // The user asked while Memory Saver's request was out, so ask again, forced.
-            engine.send(Command::View(
-                id,
-                ViewCommand::Sleep {
-                    memory_pressure: true,
-                    force: true,
-                },
-            ));
+            request_sleep(&engine, tab, true, true);
             return false;
         }
         tab.engine.sleep_requested = false;
+        tab.engine.sleep_forced = false;
         if visible || !kept {
             if kept {
                 engine.send(Command::ForgetSleep(id));
@@ -168,6 +156,27 @@ impl Browser {
     }
 }
 
+/// Sends the tab's sleep request. A forced one hides the view first, which an audible page off
+/// screen otherwise keeps visible, as Ladybird refuses to discard a visible page.
+fn request_sleep(engine: &Engine, tab: &mut Tab, memory_pressure: bool, force: bool) {
+    let id = tab.id();
+    tab.engine.sleep_requested = true;
+    if force {
+        tab.engine.sleep_forced = true;
+        if !tab.engine.hidden {
+            tab.engine.hidden = true;
+            engine.send(Command::View(id, ViewCommand::Visible(false)));
+        }
+    }
+    engine.send(Command::View(
+        id,
+        ViewCommand::Sleep {
+            memory_pressure,
+            force,
+        },
+    ));
+}
+
 impl Tab {
     /// Forgets the view the engine had for this tab, which is closed or gone, so the page loads
     /// again when the tab is next shown, from Ladybird's kept history if `restore`.
@@ -186,6 +195,7 @@ impl Tab {
         self.playing_audio = false;
         self.page_dialog = None;
         self.permission_prompt = None;
+        self.external_url = None;
         self.permissions_in_use = Default::default();
         self.engine = Applied {
             pending_load: Some(self.url.clone()),

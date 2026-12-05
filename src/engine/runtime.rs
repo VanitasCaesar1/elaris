@@ -504,7 +504,19 @@ impl Runtime {
                     ViewCommand::Visible(visible) if view.visible != visible => Some(visible),
                     _ => None,
                 };
+                let sleep = matches!(command, ViewCommand::Sleep { .. });
                 let result = apply_to_view(view, command, &mut self.timing);
+                if sleep && let Err(error) = &result {
+                    // Ladybird won't answer a request it failed, so the browser stops waiting.
+                    eprintln!("Elaris: could not put a tab to sleep: {error}");
+                    return Some(Update::Tab(
+                        tab,
+                        TabUpdate::Slept {
+                            kept: false,
+                            blockers: 0,
+                        },
+                    ));
+                }
                 if result.is_ok()
                     && let Some(visible) = visibility
                     && let Some(order) = &mut self.hidden_order
