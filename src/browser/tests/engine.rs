@@ -217,6 +217,54 @@ fn a_deferred_tab_uses_current_settings_when_its_view_is_created() {
 }
 
 #[test]
+fn navigating_a_deferred_tab_before_selection_loads_its_latest_url() {
+    let mut browser = Browser::default();
+    browser.open_tab("active.example").unwrap();
+    let deferred = browser.restore_tab("old.example", "Old", true).unwrap();
+    let (engine, fake) = Engine::fake();
+
+    browser.connect(engine);
+    lay_out(&mut browser, [100.0, 50.0], 1.0, false);
+    browser.poll();
+    sent(&fake);
+
+    browser
+        .navigate(deferred, "new.example/path")
+        .expect("deferred tab can navigate before it has a view");
+    assert!(sent(&fake).iter().all(|command| !matches!(
+        command,
+        Command::Open(id, ..) | Command::View(id, _) if *id == deferred
+    )));
+    assert_eq!(
+        browser
+            .tab(deferred)
+            .unwrap()
+            .engine
+            .pending_load
+            .as_deref(),
+        Some("https://new.example/path")
+    );
+
+    browser.activate_tab(deferred);
+
+    let commands = sent(&fake);
+    assert!(commands.iter().any(|command| matches!(
+        command,
+        Command::Open(id, ..) if *id == deferred
+    )));
+    assert!(commands.iter().any(|command| matches!(
+        command,
+        Command::View(id, ViewCommand::Load(url))
+            if *id == deferred && url == "https://new.example/path"
+    )));
+    assert!(commands.iter().all(|command| !matches!(
+        command,
+        Command::View(id, ViewCommand::Load(url))
+            if *id == deferred && url == "https://old.example"
+    )));
+}
+
+#[test]
 fn a_deferred_tab_survives_engine_restart_until_it_is_selected() {
     let (mut browser, fake) = ready();
     browser.open_tab("active.example").unwrap();

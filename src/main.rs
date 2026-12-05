@@ -31,6 +31,9 @@ static FIRST_UI_FRAME_DRAWN: AtomicBool = AtomicBool::new(false);
 
 fn main() {
     startup_perf::start();
+    // The normal UI exit path terminates before `app.run()` returns, so save the opt-in trace in
+    // the final fast-exit hook as well as below for orderly exits.
+    elaris_ui::fast_exit(startup_perf::write_report);
     #[cfg(all(target_os = "macos", feature = "sparkle-test-feed", not(test)))]
     if std::env::args_os()
         .nth(1)

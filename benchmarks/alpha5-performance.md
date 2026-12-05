@@ -35,7 +35,7 @@ The fake-engine tests cover deferred creation at 1, 5, 10, 25, and 50 tabs, spli
 
 ## Startup critical path
 
-Set `ELARIS_STARTUP_PERF=1` and `ELARIS_STARTUP_PERF_FILE=/path/to/startup.csv` to collect phase timestamps. Samples are kept in memory and written after the app exits; normal runs do not write a trace. `start_ms` is relative to Rust `main`; phases also include their duration. The probes cover:
+Set `ELARIS_STARTUP_PERF=1` and `ELARIS_STARTUP_PERF_FILE=/path/to/startup.csv` to collect phase timestamps. Samples stay in memory during startup. On the normal fast-exit path, Elaris UI calls the registered final-exit hook; the writer flushes and syncs the CSV before process termination. Orderly exits write it after `app.run()` returns. Normal runs without the opt-in variable do not write a trace. A forced termination, crash, or startup/display failure that bypasses normal exit hooks is not covered. `start_ms` is relative to Rust `main`; phases also include their duration. The probes cover:
 
 | Area | Trace events |
 |---|---|
@@ -48,7 +48,7 @@ Set `ELARIS_STARTUP_PERF=1` and `ELARIS_STARTUP_PERF_FILE=/path/to/startup.csv` 
 
 `AppState::build` still reads configuration and the saved session synchronously. Configuration determines startup mode and browser settings; session data determines the tabs and window layout that must be presented. Directory creation happens before the profile files are opened. `Storage::open_shared` now starts the existing storage worker before returning; that worker loads bookmarks, download history and Passport data, then opens the history database and runs its migrations. The UI consumes the launch-data bundle through the existing worker notification and poll path. Bookmark and Passport controls show a loading state until their data arrives, edits are gated while loading, and a download-history clear requested during loading filters the pending data so cleared entries cannot reappear.
 
-These source and lifecycle changes establish which work moved, but this pass did not collect native before/after timings. The expected benefit is that bookmark, download-history and Passport file reads no longer delay first-window construction; their contribution and the total startup change remain unmeasured. The trace is provided to quantify each phase on the owner machine.
+These source and lifecycle changes establish which work moved, but this pass did not collect native before/after timings. The expected benefit is that bookmark, download-history and Passport file reads no longer delay first-window construction; their contribution and the total startup change remain unmeasured. The trace is provided to quantify each phase on the owner machine. Regression tests cover report serialization and verify that the CSV is readable after the writer flushes and syncs it; the app registers this writer with the UI framework's existing normal fast-exit hook.
 
 One owner-supplied debug launch of `target/debug/elaris` with isolated profile-directory overrides reported a 1,140 ms first frame: 975 ms setup, 19 ms init, 4 ms first view and 142 ms window/GPU. It is one unaggregated sample; cache state, exact workload and display refresh were not reported, and the phase CSV was unavailable. It does not establish a before/after improvement or identify which setup phase dominated. The same output reported one update closure blocked for 10 ms with 0 ms CPU; its call site was not identified by the diagnostic.
 
@@ -63,6 +63,31 @@ Coverage now includes current zoom and accessibility settings being applied when
 The helper measures first visible window time and summarizes startup phase timestamps and durations with median and nearest-rank p95. It alternates the `main` and performance executables and uses isolated Elaris, Ladybird, home and downloads directories for each run. `fresh` creates a new profile per launch; `warm` performs an unmeasured seed launch per build, then reuses that build's isolated profile. OS caches remain shared and warm naturally.
 
 Compile the helper once, then run it against matching debug or release browser executables built from separate worktrees. Pass the display's measured refresh rate. For an engine-backed run, link both builds against the same existing Ladybird bridge and runtime libraries; this does not rebuild Ladybird.
+
+After building this revision as `target/release/elaris`, use this command for one optimized release-build trace. It creates an isolated profile, launches the browser, and prints the phase CSV after the browser exits normally. For `first_usable_webview`, the executable must already have the Ladybird bridge/runtime configured. The command does not build or package Elaris or Ladybird.
+
+```sh
+profile_dir="$(mktemp -d "${TMPDIR:-/tmp}/elaris-startup.XXXXXX")" &&
+mkdir -p "$profile_dir/home" "$profile_dir/data" "$profile_dir/ladybird" "$profile_dir/downloads" &&
+{
+  HOME="$profile_dir/home" \
+  ELARIS_DATA_DIR="$profile_dir/data" \
+  ELARIS_LADYBIRD_PROFILE_DIR="$profile_dir/ladybird" \
+  ELARIS_DOWNLOAD_DIR="$profile_dir/downloads" \
+  ELARIS_STARTUP_PERF=1 \
+  ELARIS_STARTUP_PERF_FILE="$profile_dir/startup.csv" \
+  ./target/release/elaris
+  status=$?
+  if [ -f "$profile_dir/startup.csv" ]; then
+    cat "$profile_dir/startup.csv"
+  else
+    echo "Startup trace was not written; confirm the browser exited normally." >&2
+  fi
+  exit "$status"
+}
+```
+
+For equivalent main-versus-PR measurement, use the repeated-run helper below with release executables from each revision and identical Ladybird libraries. This single-launch command is for owner-side phase diagnosis; one run is not a median or p95 result.
 
 ```sh
 xcrun swiftc benchmarks/startup-compare.swift -o /tmp/elaris-startup-compare
@@ -96,7 +121,7 @@ export DYLD_LIBRARY_PATH="$ELARIS_LADYBIRD_LIB_DIR:/absolute/path/to/existing/la
 system_profiler SPHardwareDataType SPDisplaysDataType
 ```
 
-The helper prints machine model, OS, build mode, refresh rate, workload and repetition count to stderr, and CSV rows plus median/p95 summaries to stdout. Use the same Rust profile, Ladybird libraries, display mode, local workload and repetition count for both executables. The commands above build debug browser binaries while reusing the existing pinned Ladybird bridge; release measurements require corresponding release binaries, and no release build was run for this pass.
+The helper prints machine model, OS, build mode, refresh rate, workload and repetition count to stderr, and CSV rows plus median/p95 summaries to stdout. Use the same Rust profile, Ladybird libraries, display mode, local workload and repetition count for both executables. The commands above build debug browser binaries while reusing the existing pinned Ladybird bridge; release measurements require corresponding release binaries. No native graphical release comparison was run for this pass.
 
 The existing [macOS startup results](startup-macos.md) are historical: they record a 0.304 s Elaris median on 2026-11-30 at revision `410495e3`, from ten process-cold launches with warm OS/filesystem caches. They are not an alpha.5 before/after comparison.
 
@@ -114,12 +139,12 @@ Replace `120` with the actual display refresh rate. Do not treat that UI-only ca
 
 ## Validation
 
-- `cargo test --locked --bin elaris browser::tests`: passed, 82 tests.
-- `cargo test --locked`: passed, including 517 browser/application tests; one GPU-backed Passport export test remains ignored.
-- `cargo check --locked`: passed.
 - `cargo fmt --check`: passed.
+- `cargo check --locked`: passed.
 - `cargo clippy --locked -- -D warnings`: passed.
+- `cargo test --locked`: passed: 520 Elaris application tests, 1 bridge parser test, 120 core tests, and 11 memory-saver tests; one GPU-backed Passport export test remains ignored.
+- Optimized release tests passed: both startup trace writer tests and all 26 `browser::tests::engine` lifecycle tests, including navigation before first view creation, restored split panes, engine restart, and deferred-tab transfer.
 - `swiftc -typecheck benchmarks/startup-compare.swift`: passed.
 - Linux x86_64 cross-check did not reach Elaris compilation: the host lacks `x86_64-linux-gnu-gcc`. Linux ARM64 cross-compilation and runtime were not tested.
 
-All validation was headless. No native windows or release builds were run. Interactive timing still requires owner-side measurement with the native browser and the existing Ladybird build.
+All validation was headless. No native windows or optimized app launch timings were collected. Interactive timing still requires owner-side measurement with the optimized native browser and the existing Ladybird build.
