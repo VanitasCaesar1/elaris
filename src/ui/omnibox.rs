@@ -6,7 +6,7 @@ use crate::ui::components::controls;
 use crate::ui::components::frosted::Frosted;
 use elaris_ui::tok::type_;
 use elaris_ui::{
-    Cx, El, MotionSource, ScrollSpec, SelectionStyle, Transition, Tx, col, el, icon, row, text,
+    Cx, El, MotionSource, ScrollSpec, SelectionStyle, Transition, col, el, icon, row, text,
     text_input,
 };
 
@@ -20,7 +20,6 @@ pub(crate) fn view(
     theme: &Theme,
     height: f32,
     reduced_motion: bool,
-    overlays: &mut Vec<El>,
 ) -> Option<El> {
     if !state.omnibox.open {
         return None;
@@ -477,8 +476,6 @@ pub(in crate::ui) fn address_bar(
                 }
             }
         }
-        // The picker must receive presses before the suggestions and their dismissal surface.
-        overlays.extend(engine_menu);
     } else {
         let label = address
             .map(elaris_core::address::compact_address)
