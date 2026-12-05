@@ -170,8 +170,10 @@ fn rejects_missing_tabs_and_out_of_range_positions() {
 
 #[test]
 fn private_windows_keep_no_favourites_or_pinned_tabs() {
-    let mut browser = Browser::default();
-    browser.private = true;
+    let mut browser = Browser {
+        private: true,
+        ..Default::default()
+    };
     let tab = browser.open_tab("a.example").unwrap();
     for section in [TabSection::Favourite, TabSection::Pinned] {
         assert_eq!(
