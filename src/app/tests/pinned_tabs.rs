@@ -828,3 +828,48 @@ fn a_window_close_held_up_by_a_prompt_closes_peek_to_show_it() {
     assert!(state.browser.peek.is_none());
     assert_eq!(state.browser.active_tab().map(Tab::id), Some(asking));
 }
+
+#[test]
+fn a_leave_prompt_dims_only_its_page_and_comes_back_with_its_tab() {
+    use elaris_ui::{ElementInfo, Env, Runtime};
+
+    fn find(runtime: &Runtime<AppState>, key: &str) -> Option<ElementInfo> {
+        runtime
+            .elements()
+            .into_iter()
+            .find(|element| !element.exiting && element.key.as_deref() == Some(key))
+    }
+    fn click_row(runtime: &mut Runtime<AppState>, tab: TabId) {
+        let [x, y, _, h] = find(runtime, &format!("tab-{}", tab.raw())).unwrap().rect;
+        let (x, y) = (x + 24.0, y + h / 2.0);
+        runtime.pointer_move(x, y);
+        runtime.pointer_down(x, y);
+        runtime.frame(0.0);
+        runtime.pointer_up(x, y);
+        for step in 1..30 {
+            runtime.frame(f64::from(step) / 60.0);
+        }
+    }
+
+    let (mut state, fake, asking, other) = one_tab_checking();
+    show_leave_prompt(&mut state, &fake, asking);
+    assert_eq!(state.browser.active_tab().map(Tab::id), Some(asking));
+    let mut runtime = Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::new(false, 1.0));
+    runtime.frame(0.0);
+    runtime.frame(0.016);
+    let prompt = format!("page-dialog-{}", asking.raw());
+    let scrim = find(&runtime, &format!("{prompt}-scrim")).expect("the prompt shows");
+    let page = find(&runtime, &format!("web-pane-{}", asking.raw())).unwrap();
+    assert_eq!(scrim.rect, page.rect, "the dimming covers the page only");
+
+    click_row(&mut runtime, other);
+    assert_eq!(runtime.state.browser.active_tab().map(Tab::id), Some(other));
+    assert!(find(&runtime, &format!("{prompt}-dialog")).is_none());
+
+    click_row(&mut runtime, asking);
+    assert_eq!(
+        runtime.state.browser.active_tab().map(Tab::id),
+        Some(asking)
+    );
+    assert!(find(&runtime, &format!("{prompt}-dialog")).is_some());
+}
