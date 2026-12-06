@@ -14,9 +14,8 @@ use elaris_core::settings::Settings;
 
 /// The hue every neutral leans toward, a cool grey.
 const HUE: f32 = 265.0;
-/// The most a glass window's tint covers, at full blur: nearly opaque, with the blur still
-/// showing through.
-const GLASS_MAX_TINT: f32 = 0.9;
+/// The most a glass window's tint covers, at full blur: the glass stays visible through it.
+const GLASS_MAX_TINT: f32 = 0.55;
 /// The most opaque the selected tab and the address field get over glass, at full blur.
 const GLASS_MAX_CHROME_ALPHA: f32 = 0.7;
 const GLASS_MAX_FIELD_ALPHA: f32 = 0.55;
@@ -189,11 +188,7 @@ pub(crate) fn window_alpha(settings: &Settings) -> f32 {
         return 1.0;
     }
     let tint = f32::from(settings.tint_opacity.min(100)) / 100.0;
-    if frosts(settings) {
-        tint * GLASS_MAX_TINT
-    } else {
-        tint
-    }
+    tint * GLASS_MAX_TINT
 }
 
 /// Whether a frosted layer thickens Liquid Glass as the tint rises, so the glass blurs more the
