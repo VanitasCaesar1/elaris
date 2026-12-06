@@ -353,6 +353,7 @@ impl InTransit {
     ) -> Result<(), String> {
         let active = destination.browser.active_tab().map(crate::tab::Tab::id);
         let split = destination.browser.split;
+        let parked = destination.browser.parked_splits.clone();
         self.browser
             .transfer_tab(&mut destination.browser, tab, section, index)
             .map_err(|error| error.to_string())?;
@@ -364,7 +365,9 @@ impl InTransit {
             {
                 eprintln!("Elaris: could not put a tab back after a failed transfer: {error:?}");
             }
+            // Removing the tab can show and park other splits, so both go back as they were.
             destination.browser.split = split;
+            destination.browser.parked_splits = parked;
             destination.browser.mark_session_changed();
             if let Some(id) = active {
                 destination.browser.activate_tab(id);
@@ -486,6 +489,63 @@ mod tests {
         assert!(source.browser.split.is_none());
         assert_eq!(split_tabs(&source.browser.parked_splits), [vec![a, b, c]]);
         assert_eq!(source.browser.active_tab().unwrap().id(), other);
+    }
+
+    #[test]
+    fn failed_merge_save_keeps_the_destination_splits() {
+        let mut source = AppState::new(Some("one.example"));
+        let moved = source.browser.active_tab().unwrap().id();
+        let mut destination = AppState::new(Some("two.example"));
+        destination.workers_started = true;
+        let browser = &mut destination.browser;
+        let [a, b, c, d] = ["a.example", "b.example", "c.example", "d.example"]
+            .map(|url| browser.open_tab(url).unwrap());
+        browser.activate_tab(c);
+        browser.place_split(d, 1);
+        browser.activate_tab(a);
+        browser.place_split(b, 1);
+        let before = section_index(&destination, c);
+        let data =
+            std::env::temp_dir().join(format!("elaris-failed-merge-splits-{}", std::process::id()));
+        let session_file = data.join("session.json");
+        let storage = crate::storage::Storage::open(crate::storage::Paths {
+            application_dir: data.clone(),
+            profile_dir: data.join("profile"),
+            history_file: data.join("history.sqlite"),
+            session_file: session_file.clone(),
+            download_history_file: data.join("downloads.json"),
+            bookmarks_file: data.join("bookmarks.toml"),
+            passport_file: data.join("passport.json"),
+            config_file: data.join("config.toml"),
+        })
+        .unwrap();
+        // An existing directory prevents the worker from atomically replacing the session file.
+        std::fs::create_dir(&session_file).unwrap();
+        destination.storage = Some(std::sync::Arc::new(storage));
+        request(&source, &destination, moved, before);
+
+        let tx = &mut Tx::default();
+        assert!(destination.advance_tab_transfer(tx));
+        assert!(source.advance_tab_transfer(tx));
+        assert!(destination.advance_tab_transfer(tx));
+        assert!(source.advance_tab_transfer(tx));
+        assert!(destination.browser.tab(moved).is_none());
+        assert_eq!(
+            split_tabs(destination.browser.split.as_slice()),
+            [vec![a, b]]
+        );
+        assert_eq!(split_tabs(&destination.browser.parked_splits), [vec![c, d]]);
+        assert_eq!(destination.browser.active_tab().unwrap().id(), b);
+        drop(destination);
+        std::fs::remove_dir_all(data).unwrap();
+    }
+
+    fn section_index(state: &AppState, tab: TabId) -> usize {
+        state
+            .browser
+            .section_tabs(TabSection::Regular)
+            .position(|candidate| candidate.id() == tab)
+            .unwrap()
     }
 
     #[test]
