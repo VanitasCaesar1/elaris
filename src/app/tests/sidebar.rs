@@ -1796,3 +1796,27 @@ fn the_back_badge_on_a_folded_pinned_pane_goes_back() {
             .left_pinned_page()
     );
 }
+
+#[test]
+fn dragging_a_split_carries_a_card_with_every_pane() {
+    use elaris_core::settings::SplitTabs;
+
+    let (mut runtime, tabs, _) = split_runtime(3, SplitTabs::Expanded);
+    let [x, y, _, h] = element_rect(&runtime, &format!("tab-{}", tabs[1].raw())).unwrap();
+    let (x, y) = (x + 8.0, y + h / 2.0);
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.frame(0.0);
+    runtime.pointer_move(x, y + 3.0 * crate::ui::theme::ROW_HEIGHT);
+    runtime.frame(1.0 / 60.0);
+
+    assert!(runtime.state.tab_drag.is_dragging());
+    let card = element_rect(&runtime, "tab-drag-visual").expect("the split is dragged as a card");
+    for index in 0..tabs.len() {
+        let pane = element_rect(&runtime, &format!("tab-drag-pane-{index}")).unwrap();
+        assert!(pane[0] >= card[0] && pane[0] + pane[2] <= card[0] + card[2] + 0.5);
+    }
+    assert!(element_rect(&runtime, "tab-drag-pane-3").is_none());
+    runtime.pointer_up(x, y + 3.0 * crate::ui::theme::ROW_HEIGHT);
+    settle(&mut runtime);
+}
