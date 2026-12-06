@@ -1677,11 +1677,7 @@ fn each_split_tabs_setting_folds_the_sidebar_row() {
     assert_eq!(folded[2], crate::ui::theme::SPLIT_FOLDED_PANE);
     runtime.update(|state, _| state.activate(other));
     settle(&mut runtime);
-    // Off screen it rests as icons until the pointer wakes it.
-    assert_eq!(titles(&runtime, &tabs), [false, false]);
-    let [x, y, w, h] = element_rect(&runtime, &format!("tab-{}", tabs[1].raw())).unwrap();
-    runtime.pointer_move(x + w / 2.0, y + h / 2.0);
-    settle(&mut runtime);
+    // Off screen it keeps the focused pane's title, so the row never sits empty.
     assert_eq!(titles(&runtime, &tabs), [true, false]);
 
     // Auto folds only by width in the sidebar, on screen or off.

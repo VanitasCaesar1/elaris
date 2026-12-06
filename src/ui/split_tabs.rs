@@ -154,7 +154,7 @@ impl Fold {
 }
 
 /// How a split folds under `setting`. `width` is the room its item has. Auto and Collapsed rest
-/// a split that is off screen unless `awake`, as when the pointer is on it.
+/// a split that is off screen to bare icons unless `awake`, as in the sidebar, which has room.
 pub(crate) fn fold(setting: SplitTabs, shown: bool, awake: bool, width: f32, panes: usize) -> Fold {
     let folds = match setting {
         SplitTabs::Expanded | SplitTabs::Compact => return Fold::Open,
@@ -454,7 +454,7 @@ mod tests {
         assert_eq!(fold(Collapsed, true, false, 400.0, 2), Folded);
         assert_eq!(fold(Auto, true, false, 400.0, 2), Open);
         assert_eq!(fold(Auto, true, false, 180.0, 2), Folded);
-        // Off screen, Auto and Collapsed rest until the pointer wakes the split.
+        // Off screen, Auto and Collapsed rest unless the split is awake, as in the sidebar.
         assert_eq!(fold(Auto, false, false, 400.0, 2), Resting);
         assert_eq!(fold(Collapsed, false, false, 400.0, 2), Resting);
         assert_eq!(fold(Auto, false, true, 400.0, 2), Open);

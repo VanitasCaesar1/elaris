@@ -63,14 +63,8 @@ pub(super) fn view(
         - crate::ui::sidebar::trailing_padding(state)
         - 2.0 * theme::SPLIT_INSET
         - (n - 1) as f32 * theme::SPLIT_PANE_GAP;
-    // The sidebar has room for titles, so only Collapsed rests a split that is off screen.
-    let fold = split_tabs::fold(
-        state.settings.split_tabs,
-        item.shown,
-        item.hovered(state) || state.settings.split_tabs == SplitTabs::Auto,
-        width,
-        n,
-    );
+    // The sidebar has room for titles, so a split off screen never rests to bare icons.
+    let fold = split_tabs::fold(state.settings.split_tabs, item.shown, true, width, n);
     let reorder = split_tabs::motion(state, theme::TAB_REORDER_MOTION);
     let active = state.browser.active_tab().map(|tab| tab.id());
     let mut group = row()
@@ -144,7 +138,7 @@ pub(super) fn view(
         previous = Some(id);
         group = group.child(pane);
     }
-    split_tabs::track_hover(group, item.panes[0])
+    group
 }
 
 /// Whether the optional marker should appear on a tab of the split on screen that sits apart
