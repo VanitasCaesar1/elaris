@@ -179,17 +179,10 @@ pub(crate) fn context_menu(
                     .on_select_tx(move |state: &mut AppState, tx| {
                         state.dismiss_context_menu();
                         state.dismiss_find();
-                        if state.browser.split.is_some_and(|split| {
-                            split
-                                .panes(state.browser.split_view_limit)
-                                .iter()
-                                .all(Option::is_some)
-                        }) {
-                            state.split_tab_to_edge(tab, side == 0);
-                            tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
-                        } else {
-                            state.begin_split_picker(tab, side);
+                        if state.split_to_side(tab, side == 0) {
                             tx.focus(crate::ui::viewport::PICKER, false);
+                        } else {
+                            tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
                         }
                         tx.animated();
                         tx.motion(theme::TAB_REORDER_MOTION);
