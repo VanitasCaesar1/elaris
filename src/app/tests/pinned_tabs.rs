@@ -873,3 +873,45 @@ fn a_leave_prompt_dims_only_its_page_and_comes_back_with_its_tab() {
     );
     assert!(find(&runtime, &format!("{prompt}-dialog")).is_some());
 }
+
+#[test]
+fn a_long_page_message_keeps_its_buttons_inside_a_short_page() {
+    use elaris_ui::{Env, Runtime};
+
+    let (mut state, fake, _, tab) = window(true);
+    let fake = fake.unwrap();
+    state.activate(tab);
+    fake.updates
+        .send(Update::Tab(
+            tab,
+            TabUpdate::PageDialog(Some(elaris::ladybird::PageDialog {
+                request_id: 1,
+                kind: elaris::ladybird::PageDialogKind::Alert,
+                message: "A long message from the page. ".repeat(60),
+                default_text: String::new(),
+            })),
+        ))
+        .unwrap();
+    state.browser.poll();
+    let mut runtime = Runtime::new(state, crate::ui::view, (960.0, 320.0), Env::new(false, 1.0));
+    runtime.frame(0.0);
+    runtime.frame(0.016);
+    let elements = runtime.elements();
+    let rect = |key: &str| {
+        elements
+            .iter()
+            .find(|element| element.key.as_deref() == Some(key))
+            .unwrap_or_else(|| panic!("{key} missing"))
+            .rect
+    };
+    let page = rect(&format!("web-pane-{}", tab.raw()));
+    let ok = elements
+        .iter()
+        .find(|element| element.role == "button" && element.label.as_deref() == Some("OK"))
+        .expect("the OK button shows")
+        .rect;
+    assert!(
+        ok[1] >= page[1] && ok[1] + ok[3] <= page[1] + page[3],
+        "OK {ok:?} sits inside the page {page:?}"
+    );
+}

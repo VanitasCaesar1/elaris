@@ -2,7 +2,7 @@
 
 use elaris::ladybird::PageDialogKind;
 use elaris_ui::tok::{space, type_};
-use elaris_ui::{El, col, row, text, text_input};
+use elaris_ui::{El, ScrollSpec, col, row, text, text_input};
 use elaris_ui_kit::{Button, ButtonVariant, Dialog};
 
 use crate::app::AppState;
@@ -47,11 +47,12 @@ fn build(tab: &Tab, theme: &Theme, scope: Option<&str>, layer: &mut Vec<El>) {
         )
     };
     let kit = theme.kit(theme.overlay_panel);
-    let mut body = col()
+    // A long message scrolls, so the buttons stay on screen in a short page.
+    let message = col()
         .w_full()
-        .px(space::S3)
-        .pb(space::S3)
-        .gap(space::S3)
+        .shrink()
+        .min_h(0.0)
+        .scroll(ScrollSpec::default())
         .child(
             text(if before_unload {
                 "Changes you made may not be saved."
@@ -62,6 +63,14 @@ fn build(tab: &Tab, theme: &Theme, scope: Option<&str>, layer: &mut Vec<El>) {
             .color(theme.text)
             .wrap(),
         );
+    let mut body = col()
+        .w_full()
+        .shrink()
+        .min_h(0.0)
+        .px(space::S3)
+        .pb(space::S3)
+        .gap(space::S3)
+        .child(message);
     if prompt {
         body = body.child(
             text_input(&dialog.response, type_::BODY)
