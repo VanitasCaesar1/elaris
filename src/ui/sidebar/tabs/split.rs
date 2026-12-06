@@ -63,10 +63,11 @@ pub(super) fn view(
         - crate::ui::sidebar::trailing_padding(state)
         - 2.0 * theme::SPLIT_INSET
         - (n - 1) as f32 * theme::SPLIT_PANE_GAP;
+    // The sidebar has room for titles, so only Collapsed rests a split that is off screen.
     let fold = split_tabs::fold(
         state.settings.split_tabs,
         item.shown,
-        item.hovered(state),
+        item.hovered(state) || state.settings.split_tabs == SplitTabs::Auto,
         width,
         n,
     );

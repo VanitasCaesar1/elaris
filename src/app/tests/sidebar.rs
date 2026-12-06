@@ -1684,13 +1684,17 @@ fn each_split_tabs_setting_folds_the_sidebar_row() {
     settle(&mut runtime);
     assert_eq!(titles(&runtime, &tabs), [true, false]);
 
-    let (runtime, tabs, _) = split_runtime(2, SplitTabs::Auto);
+    // Auto folds only by width in the sidebar, on screen or off.
+    let (mut runtime, tabs, other) = split_runtime(2, SplitTabs::Auto);
+    assert_eq!(titles(&runtime, &tabs), [true, true]);
+    runtime.update(|state, _| state.activate(other));
+    settle(&mut runtime);
     assert_eq!(titles(&runtime, &tabs), [true, true]);
     let (mut runtime, tabs, other) = split_runtime(3, SplitTabs::Auto);
     assert_eq!(titles(&runtime, &tabs), [true, false, false]);
     runtime.update(|state, _| state.activate(other));
     settle(&mut runtime);
-    assert_eq!(titles(&runtime, &tabs), [false, false, false]);
+    assert_eq!(titles(&runtime, &tabs), [true, false, false]);
 }
 
 #[test]

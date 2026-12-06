@@ -153,8 +153,8 @@ impl Fold {
     }
 }
 
-/// How a split folds under `setting`. `width` is the room its item has, `awake` that the pointer
-/// wakes it. Auto and Collapsed rest a split that is off screen until it wakes.
+/// How a split folds under `setting`. `width` is the room its item has. Auto and Collapsed rest
+/// a split that is off screen unless `awake`, as when the pointer is on it.
 pub(crate) fn fold(setting: SplitTabs, shown: bool, awake: bool, width: f32, panes: usize) -> Fold {
     let folds = match setting {
         SplitTabs::Expanded | SplitTabs::Compact => return Fold::Open,
