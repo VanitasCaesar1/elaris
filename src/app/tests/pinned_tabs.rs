@@ -747,6 +747,32 @@ fn the_tab_close_others_keeps_can_go_home_but_not_close_while_a_page_asks() {
     assert_eq!(state.browser.active_tab().map(Tab::id), Some(pinned));
 }
 
+#[test]
+fn the_tab_close_others_keeps_stays_asleep_when_put_to_sleep_while_a_page_asks() {
+    let (mut state, fake, _, kept) = window(true);
+    let fake = fake.unwrap();
+    let other = state.browser.open_tab("https://third.example/").unwrap();
+    for tab in [kept, other] {
+        state.browser.tab_mut(tab).unwrap().engine.pending_load = None;
+    }
+    state.close_others(kept);
+    state.sleep_now(kept);
+    approve_close(&mut state, &fake, kept);
+    assert!(state.browser.tab(kept).unwrap().engine.sleep_requested);
+
+    fake.updates
+        .send(Update::CloseDecision(other, true))
+        .unwrap();
+    let polled = state.browser.poll();
+    state.poll_tab_close(&polled, &mut Tx::default());
+    assert!(state.browser.tab(other).is_none());
+    assert_ne!(
+        state.browser.active_tab().map(Tab::id),
+        Some(kept),
+        "closing the others does not wake it"
+    );
+}
+
 /// The page in `tab` answers its unload check with a "Leave site?" prompt.
 fn show_leave_prompt(state: &mut AppState, fake: &FakeEngine, tab: TabId) {
     fake.updates

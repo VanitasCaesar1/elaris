@@ -495,7 +495,9 @@ impl super::AppState {
                 self.browser.close_tab(tab);
             }
         }
-        if let Some(keep) = keep {
+        // A kept tab put to sleep since stays asleep: the later action wins.
+        let awake = |tab: &Tab| !tab.asleep && !tab.engine.sleep_requested;
+        if let Some(keep) = keep.filter(|&keep| self.browser.tab(keep).is_some_and(awake)) {
             self.browser.exit_split(None);
             self.activate(keep);
         }
