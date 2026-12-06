@@ -436,3 +436,27 @@ fn a_dragged_group_lands_in_order_where_it_was_dropped() {
         .unwrap();
     assert_eq!(order(&state), [c, a, b, d, e]);
 }
+
+#[test]
+fn an_engine_restart_while_a_page_decides_on_leaving_keeps_the_tab() {
+    use crate::engine::{Command, Engine};
+
+    let mut state = AppState::new(Some("first.example"));
+    let tab = state.browser.open_tab("second.example").unwrap();
+    let (engine, fake) = Engine::fake();
+    state.browser.connect(engine.clone());
+    state.browser.tab_mut(tab).unwrap().engine.pending_load = None;
+    state.close(tab);
+    assert!(
+        fake.commands
+            .try_iter()
+            .any(|command| command == Command::PreflightClose(tab))
+    );
+
+    // The restart ends the page that was asked, so nothing will answer and nothing is showing.
+    engine.fake_restart();
+    let polled = state.browser.poll();
+    state.poll_tab_close(&polled, &mut Tx::default());
+    assert!(!state.browser.tab(tab).unwrap().awaiting_close);
+    assert!(state.closing_tabs.is_none());
+}
