@@ -434,6 +434,23 @@ fn another_site_typed_into_a_pinned_tab_opens_beside_it() {
     state.submit_omnibox();
     assert_eq!(state.browser.active_tab().map(Tab::id), Some(pinned));
     assert_eq!(active_url(&state), "http://[::1]:8000/b");
+
+    // A backslash ends the host, so a pinned site named after it is someone else's address.
+    state
+        .browser
+        .navigate(pinned, "https://home.example/")
+        .unwrap();
+    state.open_omnibox(omnibox::Mode::Current);
+    state
+        .omnibox
+        .input
+        .replace_text("http://[::1]\\x@home.example/".to_owned());
+    state.submit_omnibox();
+    assert_ne!(state.browser.active_tab().map(Tab::id), Some(pinned));
+    assert_eq!(
+        state.browser.tab(pinned).unwrap().url,
+        "https://home.example/"
+    );
 }
 
 #[test]
