@@ -746,3 +746,25 @@ fn the_tab_close_others_keeps_can_go_home_but_not_close_while_a_page_asks() {
     assert!(state.browser.tab(regular).is_none());
     assert_eq!(state.browser.active_tab().map(Tab::id), Some(pinned));
 }
+
+#[test]
+fn a_window_close_held_up_by_a_prompt_shows_that_prompt() {
+    let (mut state, fake, asking, other) = one_tab_checking();
+    fake.updates
+        .send(Update::Tab(
+            asking,
+            TabUpdate::PageDialog(Some(elaris::ladybird::PageDialog {
+                request_id: 1,
+                kind: elaris::ladybird::PageDialogKind::BeforeUnload,
+                message: String::new(),
+                default_text: String::new(),
+            })),
+        ))
+        .unwrap();
+    let polled = state.browser.poll();
+    state.poll_tab_close(&polled, &mut Tx::default());
+    state.activate(other);
+
+    assert!(!state.close_requested(&mut Tx::default()));
+    assert_eq!(state.browser.active_tab().map(Tab::id), Some(asking));
+}

@@ -304,6 +304,7 @@ impl super::AppState {
             return false;
         }
         if !self.closing_tabs.is_empty() {
+            self.show_unload_prompt();
             return false;
         }
         let targets = self.browser.tabs().iter().map(Tab::id).collect();
@@ -343,9 +344,28 @@ impl super::AppState {
     fn request_window_unload(&mut self, quit: bool, tx: &mut Tx) {
         let targets = self.browser.tabs().iter().map(Tab::id).collect();
         if !self.closing_tabs.is_empty() {
+            self.show_unload_prompt();
             self.close_window_cancelled(quit);
         } else if self.begin_close(targets, CloseAction::Window { quit }) {
             self.close_window_approved(quit, tx);
+        }
+    }
+
+    /// Shows a page still asking whether it may unload, so a window close it holds up says why.
+    /// Two prompts arriving together leave only the newest on screen.
+    fn show_unload_prompt(&mut self) {
+        let asking = |tab: &Tab| tab.page_dialog.is_some() && tab.awaiting_close;
+        if self.browser.active_tab().is_some_and(asking) {
+            return;
+        }
+        let tab = self
+            .closing_tabs
+            .iter()
+            .map(ClosingTabs::checking)
+            .find(|&tab| self.browser.tab(tab).is_some_and(asking));
+        if let Some(tab) = tab {
+            self.browser.dismiss_peek();
+            self.activate(tab);
         }
     }
 
