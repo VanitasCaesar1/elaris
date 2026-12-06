@@ -1231,3 +1231,32 @@ fn compact_tabs_show_a_split_as_one_chip() {
     click(&mut window, &format!("split-chip-icon-{}", second.raw()));
     assert_eq!(window.state.browser.active_tab().unwrap().id(), second);
 }
+
+#[test]
+fn split_panes_sit_on_whole_pixels_at_odd_sizes() {
+    for count in [2, 3] {
+        let mut state = AppState::new(Some("zero.example"));
+        let mut tabs = vec![state.browser.active_tab().unwrap().id()];
+        state.browser.split_view_limit = 4;
+        for side in 1..count {
+            let tab = state.browser.open_tab("other.example").unwrap();
+            state.place_split_tab(tab, side);
+            tabs.push(tab);
+        }
+        let mut window = Runtime::new(state, crate::ui::view, (961.0, 641.0), Env::new(false, 1.0));
+        window.poll = Some(crate::app::poll);
+        window.frame(0.0);
+        window.update(|state, _| {
+            state
+                .browser
+                .resize_split(state.browser.content_width() * 0.37);
+        });
+        window.frame(1.0);
+        let split = window.state.browser.displayed_split().unwrap();
+        for (side, tab) in tabs.iter().enumerate() {
+            let pane = rect(&window, &format!("web-pane-{}", tab.raw()));
+            assert!(pane.iter().all(|edge| edge.fract() == 0.0), "{pane:?}");
+            assert_eq!(pane, split.pane_rect(window.state.split_rect, side));
+        }
+    }
+}

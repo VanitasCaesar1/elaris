@@ -132,8 +132,21 @@ impl Split {
     }
 
     /// Pane `index`'s rect within `rect`. Rows share the height evenly, and every row with
-    /// more than one pane gives its first pane the ratio's share.
+    /// more than one pane gives its first pane the ratio's share. Edges sit on whole pixels from
+    /// `rect`'s origin, since a page drawn off the pixel grid is resampled and blurs.
     pub(crate) fn pane_rect(&self, rect: [f32; 4], index: usize) -> [f32; 4] {
+        let [x, y, width, height] = self.exact_rect(rect, index);
+        let left = (x - rect[0]).round();
+        let top = (y - rect[1]).round();
+        [
+            rect[0] + left,
+            rect[1] + top,
+            (x + width - rect[0]).round() - left,
+            (y + height - rect[1]).round() - top,
+        ]
+    }
+
+    fn exact_rect(&self, rect: [f32; 4], index: usize) -> [f32; 4] {
         let [x, y, width, height] = rect;
         let ranges = self.row_ranges();
         let Some(row) = ranges.iter().position(|range| range.contains(&index)) else {

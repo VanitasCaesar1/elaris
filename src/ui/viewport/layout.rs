@@ -173,9 +173,19 @@ pub(crate) fn view(
     arrange::card(state, theme, overlays);
     let arranging = arrange::preview(state, &split, theme, radius, reduced_motion);
     let rows = split.row_ranges();
+    // Flex weights that reproduce the panes' whole-pixel rects, so page and engine agree.
+    let rects: Vec<_> = (0..panes.len())
+        .map(|side| split.pane_rect(state.split_rect, side))
+        .collect();
+    let share = |sizes: &mut dyn Iterator<Item = f32>, size: f32, count: usize| {
+        let total: f32 = sizes.sum();
+        if total > 0.0 {
+            size / total
+        } else {
+            1.0 / count as f32
+        }
+    };
     if rows.len() == 1 && split.pane_count == 2 {
-        let pane_widths = split::widths(state.browser.content_width(), split.ratio);
-        let available = pane_widths.iter().sum::<f32>();
         let mut layout = layout;
         for (side, id) in panes.into_iter().enumerate() {
             let child = if id.is_some() {
@@ -183,11 +193,7 @@ pub(crate) fn view(
             } else {
                 picker::view(state, theme, side)
             };
-            let weight = if available > 0.0 {
-                pane_widths[side] / available
-            } else {
-                0.5
-            };
+            let weight = share(&mut rects.iter().map(|rect| rect[2]), rects[side][2], 2);
             if side == 1 {
                 layout = layout.child(divider(true, theme));
             }
@@ -209,15 +215,22 @@ pub(crate) fn view(
         .h_full()
         .min_h(0.0)
         .gap(split::DIVIDER);
+    let row_count = rows.len();
+    let row_heights: Vec<_> = rows.iter().map(|range| rects[range.start][3]).collect();
     for (row_index, range) in rows.into_iter().enumerate() {
         let start = range.start;
+        let row_rects = &rects[range.clone()];
         let row_panes = &panes[range];
         let mut grid_row = elaris_ui::row()
             .key(format!("split-grid-row-{row_index}"))
             .w_full()
             .h(0.0)
             .min_h(0.0)
-            .grow(1.0);
+            .grow(share(
+                &mut row_heights.iter().copied(),
+                row_heights[row_index],
+                row_count,
+            ));
         for (column, id) in row_panes.iter().copied().enumerate() {
             let side = start + column;
             let child = if id.is_some() {
@@ -236,12 +249,11 @@ pub(crate) fn view(
                 child
             };
             let count = row_panes.len();
-            let first = split::grid_first_share(count, split.ratio);
-            let weight = match (count, column) {
-                (1, _) => 1.0,
-                (_, 0) => first,
-                _ => (1.0 - first) / (count - 1) as f32,
-            };
+            let weight = share(
+                &mut row_rects.iter().map(|rect| rect[2]),
+                row_rects[column][2],
+                count,
+            );
             if column == 1 {
                 grid_row = grid_row.child(grid_divider(row_index, count, theme));
             } else if column > 1 {
