@@ -149,7 +149,10 @@ impl Browser {
         self.bump_tabs_revision();
         self.mark_session_changed();
         match destination {
-            Destination::Tab => self.exit_split(Some(id)),
+            Destination::Tab => {
+                self.park_split();
+                self.activate_tab(id);
+            }
             Destination::Split => {
                 // If the split picker was on the left, keep the existing right page on the left.
                 if self.split.is_some_and(|split| split.panes[0].is_none()) {
@@ -380,5 +383,28 @@ mod tests {
             Some("Offline")
         );
         assert!(browser.active_tab().unwrap().error.is_none());
+    }
+
+    fn split_pair(browser: &mut Browser, source: TabId) -> TabId {
+        let other = browser.open_tab("https://other.example/").unwrap();
+        browser.place_split(other, 1);
+        browser.activate_tab(source);
+        assert_eq!(browser.visible_tabs(), [Some(source), Some(other)]);
+        other
+    }
+
+    #[test]
+    fn opening_in_a_new_tab_keeps_the_split_for_later() {
+        for from_right in [false, true] {
+            let (mut browser, fake, source) = browser();
+            let other = split_pair(&mut browser, source);
+            let from = if from_right { other } else { source };
+            browser.activate_tab(from);
+            let preview = open(&mut browser, &fake, from, 1);
+            assert_eq!(browser.promote_peek(Destination::Tab), Some(preview));
+            assert_eq!(browser.visible_tabs(), [Some(preview), None]);
+            browser.activate_tab(from);
+            assert_eq!(browser.visible_tabs(), [Some(source), Some(other)]);
+        }
     }
 }
