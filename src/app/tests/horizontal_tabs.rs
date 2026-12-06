@@ -1117,3 +1117,42 @@ fn the_load_bar_grows_from_empty_and_glides_between_milestones() {
         "{widths:?}"
     );
 }
+
+#[test]
+fn dragging_one_split_member_into_pinned_moves_the_whole_split() {
+    let mut state = AppState::new(Some("https://pinned.example/"));
+    let pinned = state.browser.active_tab().unwrap().id();
+    let first = state.browser.open_tab("https://one.example/").unwrap();
+    let second = state.browser.open_tab("https://two.example/").unwrap();
+    state
+        .browser
+        .move_tab_to(pinned, TabSection::Pinned, 0)
+        .unwrap();
+    state.browser.activate_tab(first);
+    state.place_split_tab(second, 1);
+    state.set_tab_layout(TabLayout::Horizontal);
+    let mut window = runtime(state, 960.0);
+    let section = |window: &Runtime<AppState>, id| window.state.browser.tab(id).unwrap().section();
+
+    start_drag(&mut window, first);
+    let end = center(rect(&window, &horizontal_tabs::key(pinned)));
+    window.pointer_move(end[0], end[1]);
+    window.frame(1.0 / 60.0);
+    release(&mut window, end);
+    assert_eq!(section(&window, first), TabSection::Pinned);
+    assert_eq!(section(&window, second), TabSection::Pinned);
+
+    let regular = window
+        .state
+        .browser
+        .open_tab("https://three.example/")
+        .unwrap();
+    settle(&mut window);
+    start_drag(&mut window, second);
+    let end = center(rect(&window, &horizontal_tabs::key(regular)));
+    window.pointer_move(end[0], end[1]);
+    window.frame(1.0 / 60.0);
+    release(&mut window, end);
+    assert_eq!(section(&window, first), TabSection::Regular);
+    assert_eq!(section(&window, second), TabSection::Regular);
+}

@@ -637,6 +637,27 @@ impl super::AppState {
         section: TabSection,
         target_index: usize,
     ) -> Result<(), crate::browser::Error> {
+        // A split's tabs move as one between pinned and regular tabs, whichever was dragged. A
+        // favourite is a tile of its own.
+        let mut moving: Vec<TabId> = Vec::new();
+        for &tab in tabs {
+            let from = self.browser.tab(tab).map(Tab::section);
+            let group = if section == TabSection::Favourite || from == Some(section) {
+                vec![tab]
+            } else {
+                self.browser
+                    .split_members(tab)
+                    .into_iter()
+                    .filter(|member| self.browser.tab(*member).map(Tab::section) == from)
+                    .collect()
+            };
+            for member in group {
+                if !moving.contains(&member) {
+                    moving.push(member);
+                }
+            }
+        }
+        let tabs = moving.as_slice();
         // `target_index` counts the section without the moving tabs, so each goes in before the
         // tab that the index names, or at the end.
         let before = self
