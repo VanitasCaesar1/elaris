@@ -264,19 +264,7 @@ impl Browser {
         self.bump_tabs_revision();
         self.mark_session_changed();
         self.recent.retain(|&tab| tab != id);
-        self.release_parked(id);
-        if let Some(split) = self.split
-            && split.panes(self.split_view_limit).contains(&Some(id))
-        {
-            self.exit_split(
-                split
-                    .panes(self.split_view_limit)
-                    .iter()
-                    .flatten()
-                    .copied()
-                    .find(|pane| *pane != id),
-            );
-        }
+        self.remove_from_split(id);
         if self.active == Some(id) {
             self.active = None;
             if let Some(next) = self

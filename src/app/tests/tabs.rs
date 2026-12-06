@@ -543,3 +543,44 @@ fn split_left_and_right_replace_an_edge_only_at_the_limit() {
     );
     assert!(state.browser.tab(second).is_some());
 }
+
+/// Tabs A, B, C and D with A, B and C split on screen, three panes allowed.
+fn three_pane_split() -> (AppState, [TabId; 4]) {
+    let mut state = AppState::new(Some("a.example"));
+    state.browser.split_view_limit = 3;
+    let a = state.browser.active_tab().unwrap().id();
+    let [b, c, d] = ["b.example", "c.example", "d.example"]
+        .map(|address| state.browser.open_tab(address).unwrap());
+    state.activate(a);
+    state.place_split_tab(b, 1);
+    state.split_tab_to_edge(c, false);
+    assert_eq!(state.browser.visible_tabs(), [Some(a), Some(b), Some(c)]);
+    (state, [a, b, c, d])
+}
+
+#[test]
+fn closing_a_pane_past_a_lowered_limit_leaves_the_split() {
+    let (mut state, [a, b, c, _]) = three_pane_split();
+    state.activate(a);
+    state.browser.split_view_limit = 2;
+    state.close(c);
+    state.browser.split_view_limit = 3;
+    assert_eq!(state.browser.visible_tabs(), [Some(a), Some(b)]);
+    assert_eq!(
+        state.browser.split.unwrap().tabs().collect::<Vec<_>>(),
+        [a, b]
+    );
+}
+
+#[test]
+fn closing_a_background_split_member_keeps_the_active_tab() {
+    let mut state = AppState::new(Some("a.example"));
+    let a = state.browser.active_tab().unwrap().id();
+    let b = state.browser.open_tab("b.example").unwrap();
+    let c = state.browser.open_tab("c.example").unwrap();
+    state.activate(a);
+    state.place_split_tab(b, 1);
+    state.activate(c);
+    state.close(a);
+    assert_eq!(state.browser.active_tab().map(Tab::id), Some(c));
+}

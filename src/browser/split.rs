@@ -314,6 +314,39 @@ impl Browser {
         }
     }
 
+    /// Takes `id` out of the split holding it, panes past the Maximum panes limit included. The
+    /// split stays while two tabs remain. When `id` was the active page of the split on screen,
+    /// the pane that takes its place becomes active; otherwise the active tab is kept.
+    pub(crate) fn remove_from_split(&mut self, id: TabId) {
+        self.release_parked(id);
+        let Some(mut split) = self.split.filter(|split| split.contains(id)) else {
+            return;
+        };
+        let shown = self.active == Some(id) && self.displayed_split().is_some();
+        let count = split.pane_count.min(MAX_PANES);
+        let at = split.panes[..count]
+            .iter()
+            .position(|pane| *pane == Some(id))
+            .unwrap_or(0);
+        split.panes.copy_within(at + 1..count, at);
+        split.pane_count = count - 1;
+        split.panes[split.pane_count] = None;
+        let remaining = split.tabs().count();
+        self.split = (remaining >= 2).then_some(split);
+        self.mark_session_changed();
+        if shown {
+            let visible = split.panes(self.split_view_limit);
+            let next = visible
+                .get(at.min(visible.len().saturating_sub(1)))
+                .copied()
+                .flatten()
+                .or_else(|| split.tabs().next());
+            if let Some(next) = next {
+                self.activate_tab(next);
+            }
+        }
+    }
+
     pub(crate) fn exit_split(&mut self, keep: Option<TabId>) {
         if self.split.take().is_some() {
             self.mark_session_changed();
