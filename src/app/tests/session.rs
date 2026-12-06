@@ -713,3 +713,34 @@ fn an_open_add_pane_picker_keeps_the_split_in_the_session() {
     assert_eq!((split.left, split.right), (0, 1));
     assert!(split.additional.is_empty());
 }
+
+#[test]
+fn resizing_a_split_grid_marks_the_session_changed() {
+    use elaris_ui::{Env, Runtime};
+
+    let mut state = AppState::new(Some("one.example"));
+    let one = state.browser.active_tab().unwrap().id();
+    let two = state.browser.open_tab("two.example").unwrap();
+    let three = state.browser.open_tab("three.example").unwrap();
+    state.set_split_view_limit(3);
+    state.browser.place_split(one, 0);
+    state.browser.place_split(two, 1);
+    state.browser.place_split(three, 2);
+    let mut runtime = Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::new(false, 1.0));
+    runtime.frame(0.0);
+    let [x, y, w, h] = runtime
+        .elements()
+        .into_iter()
+        .find(|element| element.key.as_deref() == Some("split-grid-divider-0"))
+        .unwrap()
+        .rect;
+    let [x, y] = [x + w / 2.0, y + h / 2.0];
+    let revision = runtime.state.browser.session_revision();
+    runtime.pointer_down(x, y);
+    runtime.pointer_move(x + 60.0, y);
+    runtime.frame(1.0 / 60.0);
+    runtime.pointer_up(x + 60.0, y);
+    runtime.frame(2.0 / 60.0);
+    assert_ne!(runtime.state.browser.split.unwrap().ratio, 0.5);
+    assert_ne!(runtime.state.browser.session_revision(), revision);
+}
