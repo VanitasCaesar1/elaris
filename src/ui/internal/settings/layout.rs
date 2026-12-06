@@ -13,7 +13,7 @@ use crate::ui::components::widgets::{setting, switch_kit};
 use crate::ui::internal::PageContext;
 use crate::ui::theme::{self, Theme};
 use elaris_core::settings::{
-    AddressBarPosition, NewTabPosition, PageStyle, PinnedClose, SidebarSide, TabLayout,
+    AddressBarPosition, NewTabPosition, PageStyle, PinnedClose, SidebarSide, SplitTabs, TabLayout,
 };
 
 use super::section;
@@ -324,6 +324,15 @@ fn split_view(cx: &mut PageContext) -> El {
         .label("Maximum split panes")
         .on_pick(|state: &mut AppState, index, _| state.set_split_view_limit(OPTIONS[index]))
         .build(&cx.kit);
+    let tabs = SegmentedControl::new(
+        &SplitTabs::ALL.map(SplitTabs::label),
+        SplitTabs::ALL
+            .iter()
+            .position(|tabs| *tabs == cx.state.settings.split_tabs),
+    )
+    .label("Split tabs")
+    .on_pick(|state: &mut AppState, index, _| state.set_split_tabs(SplitTabs::ALL[index]))
+    .build(&cx.kit);
     let markers = elaris_ui_kit::Switch::new(cx.state.settings.split_tab_markers)
         .standard()
         .label("Show split-tab markers")
@@ -341,6 +350,12 @@ fn split_view(cx: &mut PageContext) -> El {
                 "Maximum panes",
                 "Choose how many pages can appear in the split view grid. Higher limits are available in config.toml.",
                 control,
+            ),
+            setting(
+                cx,
+                "Split tabs",
+                "Auto folds a split to icons when its tabs get narrow. Collapsed keeps only the focused tab's title. Compact shows one chip.",
+                tabs,
             ),
             setting(
                 cx,

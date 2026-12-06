@@ -310,6 +310,7 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
         }
         SettingsChange::RuneCompositor(value) => ("linux", "rune_compositor", value.to_string()),
         SettingsChange::ShowDockTag(value) => ("macos", "show_dock_tag", value.to_string()),
+        SettingsChange::SplitTabs(value) => ("split_view", "tabs", value.config_key().to_owned()),
         SettingsChange::SplitTabMarkers(value) => {
             ("split_view", "show_tab_markers", value.to_string())
         }

@@ -249,6 +249,42 @@ impl NewTabPosition {
     }
 }
 
+/// How the tab bars draw a split's panes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SplitTabs {
+    /// Folds a split to icons when its panes get too narrow for titles.
+    #[default]
+    Auto,
+    /// Every pane keeps its title.
+    Expanded,
+    /// Only the focused pane keeps its title.
+    Collapsed,
+    /// One chip with stacked favicons and the focused pane's title.
+    Compact,
+}
+
+impl SplitTabs {
+    pub const ALL: [Self; 4] = [Self::Auto, Self::Expanded, Self::Collapsed, Self::Compact];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Auto => "Auto",
+            Self::Expanded => "Expanded",
+            Self::Collapsed => "Collapsed",
+            Self::Compact => "Compact",
+        }
+    }
+
+    pub fn config_key(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Expanded => "expanded",
+            Self::Collapsed => "collapsed",
+            Self::Compact => "compact",
+        }
+    }
+}
+
 /// What closing a pinned or favourite tab does. Only `Close` removes it; the rest keep it in place.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PinnedClose {
@@ -589,6 +625,7 @@ pub struct Settings {
     /// Whether development and alpha builds show their channel tag on the macOS Dock icon.
     pub show_dock_tag: bool,
     pub split_view_limit: usize,
+    pub split_tabs: SplitTabs,
     /// Marks split tabs that sit outside the joined sidebar row.
     pub split_tab_markers: bool,
     pub accent_color: AccentColor,
@@ -655,6 +692,7 @@ impl Default for Settings {
             rune_compositor: false,
             show_dock_tag: true,
             split_view_limit: 2,
+            split_tabs: SplitTabs::Auto,
             split_tab_markers: false,
             accent_color: AccentColor::Blue,
             search_engine: SearchEngine::Google,
@@ -873,6 +911,7 @@ pub enum SettingsChange {
     MemorySaver(elaris_memory_saver::MemorySaver),
     KeepAwakeSites(Vec<String>),
     SplitViewLimit(usize),
+    SplitTabs(SplitTabs),
     SplitTabMarkers(bool),
     ContentBlocking(bool),
     ContentBlockingList(ContentBlockList, bool),
