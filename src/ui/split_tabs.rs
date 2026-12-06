@@ -11,6 +11,7 @@ use crate::app::AppState;
 use crate::tab::{Tab, TabId, TabSection};
 use crate::ui::components::controls::icon_button_style;
 use crate::ui::icons;
+use crate::ui::sidebar::drag::PreviewItem;
 use crate::ui::sidebar::tabs::{activate_pressed, close_pressed, tab_drag_handler, tab_icon};
 use crate::ui::theme::{self, Theme};
 
@@ -56,6 +57,38 @@ impl SplitItem {
     pub(crate) fn hovered(&self, state: &AppState) -> bool {
         state.sidebar.split_hover == Some(self.panes[0])
     }
+}
+
+/// One entry in a tab list: a tab or a drop slot, or a split shown whole.
+pub(crate) enum Unit {
+    Item(PreviewItem),
+    Split(SplitItem),
+}
+
+/// Joins each split whose tabs all show in `section` into one unit, where its first tab is.
+pub(crate) fn units(state: &AppState, section: TabSection, items: &[PreviewItem]) -> Vec<Unit> {
+    let mut units = Vec::new();
+    let mut joined = Vec::new();
+    for item in items.iter().copied() {
+        let split = match item {
+            PreviewItem::Tab(id) => SplitItem::find(state, section, id).filter(|split| {
+                split
+                    .panes
+                    .iter()
+                    .all(|id| items.contains(&PreviewItem::Tab(*id)))
+            }),
+            PreviewItem::SourceSlot(_) | PreviewItem::DropSlot(_, _) => None,
+        };
+        match split {
+            Some(split) if joined.contains(&split.panes[0]) => {}
+            Some(split) => {
+                joined.push(split.panes[0]);
+                units.push(Unit::Split(split));
+            }
+            None => units.push(Unit::Item(item)),
+        }
+    }
+    units
 }
 
 /// The tabs of the split holding `id`, in pane order, when every one of them sits in `section`.

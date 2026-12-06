@@ -14,10 +14,11 @@ use super::theme::{self, Theme};
 use super::{downloads, icons};
 use crate::app::{self, AppState};
 use crate::tab::{Tab, TabId, TabSection};
-use crate::ui::components::controls::{icon_button, row_button};
+use crate::ui::components::controls::{icon_button, row_button, row_button_titled, row_title};
 use crate::ui::components::hover_highlight;
 use crate::ui::components::rule::HAIRLINE;
-use elaris_core::settings::PinnedClose;
+use crate::ui::split_tabs::{self, SplitItem, Unit, units};
+use elaris_core::settings::{PinnedClose, SplitTabs};
 
 pub(crate) const SCROLL: &str = "horizontal-tabs-scroll";
 
@@ -49,7 +50,7 @@ pub(crate) fn reveal_active(state: &mut AppState, tx: &mut Tx) {
             state.sidebar.revealed_tab = active;
             if let Some((id, _, _)) = active {
                 tx.color_motion(theme::SELECTION_MOTION);
-                tx.scroll_into_view_in(SCROLL, key(id));
+                tx.scroll_into_view_in(SCROLL, item_key(state, id));
             }
         }
     }
@@ -283,6 +284,7 @@ pub(super) fn view(
             .count()
     };
     let regular = count(TabSection::Regular);
+    let joined = joined(state);
     // Full pinned tabs size like regular tabs, each followed by a gap.
     let full_pinned = if state.settings.horizontal_full_pinned_tabs {
         count(TabSection::Pinned)
@@ -312,8 +314,20 @@ pub(super) fn view(
         })
         .sum::<f32>()
         + divider_width;
-    let min_regular = regular_section_width(regular, theme::HORIZONTAL_TAB_MIN)
-        + full_pinned as f32 * theme::HORIZONTAL_TAB_MIN
+    // A folded pane, or one stacked in a chip, keeps its width as the strip narrows.
+    let min_width = |section| {
+        state
+            .browser
+            .tabs()
+            .iter()
+            .filter(|tab| tab.section() == section && full_tab(state, section))
+            .map(|tab| fixed_width(joined.get(&tab.id())).unwrap_or(theme::HORIZONTAL_TAB_MIN))
+            .sum::<f32>()
+    };
+    let min_regular = (min_width(TabSection::Regular)
+        + regular.saturating_sub(1) as f32 * theme::TAB_GAP)
+        .max(theme::HORIZONTAL_EMPTY_SECTION)
+        + min_width(TabSection::Pinned)
         + pinned_gaps;
     let overflow = compact_width + min_regular > viewport_width + 0.5;
     let reserve = if overflow {
@@ -323,6 +337,7 @@ pub(super) fn view(
     };
     let widths = regular_widths(
         state,
+        &joined,
         viewport_width - reserve - compact_width - min_regular,
     );
     let width_of = |section, items: &[PreviewItem]| {
@@ -526,7 +541,7 @@ fn overflow_menu(state: &AppState, cx: &Cx<AppState>, theme: &Theme, overlays: &
         for tab in state.browser.tabs() {
             let id = tab.id();
             if cx
-                .window_layout(&key(id))
+                .window_layout(&item_key(state, id))
                 .is_some_and(|rect| rect[0] >= left - 0.5 && rect[0] + rect[2] <= right + 0.5)
             {
                 continue;
@@ -547,12 +562,96 @@ fn overflow_menu(state: &AppState, cx: &Cx<AppState>, theme: &Theme, overlays: &
     menu.build(state, theme, overlays)
 }
 
-fn regular_section_width(count: usize, tab_width: f32) -> f32 {
-    (count as f32 * tab_width + count.saturating_sub(1) as f32 * theme::TAB_GAP)
-        .max(theme::HORIZONTAL_EMPTY_SECTION)
+/// How a tab of a split joined into one item draws in the strip. Icon sections hold a split as a
+/// capsule of icons; full tabs as a row of segments, or a chip in the compact bar or when Split
+/// tabs is Compact.
+#[derive(Clone, Copy)]
+enum Joined {
+    Capsule,
+    Segment { folded: bool },
+    ChipLead,
+    ChipPane,
 }
 
-fn regular_widths(state: &AppState, spare: f32) -> HashMap<TabId, f32> {
+fn joined(state: &AppState) -> HashMap<TabId, Joined> {
+    let chips = state.compact_tabs() || state.settings.split_tabs == SplitTabs::Compact;
+    let mut joined = HashMap::new();
+    for split in state.browser.splits() {
+        let Some(section) = split
+            .tabs()
+            .next()
+            .and_then(|id| state.browser.tab(id))
+            .map(Tab::section)
+        else {
+            continue;
+        };
+        let Some(item) = split
+            .tabs()
+            .next()
+            .and_then(|id| SplitItem::find(state, section, id))
+        else {
+            continue;
+        };
+        let fold = strip_fold(state, &item);
+        for (index, id) in item.panes.iter().copied().enumerate() {
+            let layout = if !full_tab(state, section) {
+                Joined::Capsule
+            } else if !chips {
+                Joined::Segment {
+                    folded: fold.folds(id, item.focus),
+                }
+            } else if index == 0 {
+                Joined::ChipLead
+            } else {
+                Joined::ChipPane
+            };
+            joined.insert(id, layout);
+        }
+    }
+    joined
+}
+
+/// How a split's segments fold in the strip: the pointer never wakes a resting split there, only
+/// a click on it does.
+fn strip_fold(state: &AppState, item: &SplitItem) -> split_tabs::Fold {
+    split_tabs::fold(
+        state.settings.split_tabs,
+        item.shown,
+        false,
+        f32::INFINITY,
+        item.panes.len(),
+    )
+}
+
+/// The width a joined tab keeps however wide the strip is. With the gap after it, a chip's
+/// stacked pane adds one overlapped favicon to the chip.
+fn fixed_width(joined: Option<&Joined>) -> Option<f32> {
+    match joined? {
+        Joined::Segment { folded: true } => Some(theme::SPLIT_FOLDED_PANE),
+        Joined::ChipPane => {
+            Some(theme::SPLIT_CHIP_ICON + theme::SPLIT_CHIP_OVERLAP - theme::TAB_GAP)
+        }
+        Joined::Capsule | Joined::Segment { folded: false } | Joined::ChipLead => None,
+    }
+}
+
+/// The key of the element that shows `id` in the strip: its own, or its split's chip.
+fn item_key(state: &AppState, id: TabId) -> String {
+    match joined(state).get(&id) {
+        Some(Joined::ChipLead | Joined::ChipPane) => state
+            .browser
+            .tab(id)
+            .and_then(|tab| split_tabs::members(state, tab.section(), id))
+            .map_or_else(|| key(id), |panes| split_tabs::group_key(panes[0])),
+        _ => key(id),
+    }
+}
+
+fn regular_widths(
+    state: &AppState,
+    joined: &HashMap<TabId, Joined>,
+    spare: f32,
+) -> HashMap<TabId, f32> {
     let tabs = state.browser.tabs();
     let mut preferred = state.sidebar.preferred_tab_widths.borrow_mut();
     let freeze = state.tab_drag.has_preview();
@@ -570,7 +669,7 @@ fn regular_widths(state: &AppState, spare: f32) -> HashMap<TabId, f32> {
         };
         preferred.insert(id, width);
         widths.insert(id, width);
-        if full_tab(state, tab.section()) {
+        if full_tab(state, tab.section()) && fixed_width(joined.get(&id)).is_none() {
             extra += width - theme::HORIZONTAL_TAB_MIN;
         }
     }
@@ -580,8 +679,9 @@ fn regular_widths(state: &AppState, spare: f32) -> HashMap<TabId, f32> {
     } else {
         0.0
     };
-    for width in widths.values_mut() {
-        *width = theme::HORIZONTAL_TAB_MIN + (*width - theme::HORIZONTAL_TAB_MIN) * fraction;
+    for (id, width) in &mut widths {
+        *width = fixed_width(joined.get(id))
+            .unwrap_or(theme::HORIZONTAL_TAB_MIN + (*width - theme::HORIZONTAL_TAB_MIN) * fraction);
     }
     widths
 }
@@ -612,11 +712,12 @@ fn full_tab(state: &AppState, section: TabSection) -> bool {
 
 /// Whether `tab`, shown as its icon in `section`, grows to hold a button: a pinned tab away from
 /// its pinned page holds its back arrow, and a hovered one holds its close button when closing it
-/// really closes it.
+/// really closes it. A split's capsule holds neither: its back badge sits on the icon.
 fn icon_tab_widens(state: &AppState, tab: &Tab, section: TabSection) -> bool {
-    section == TabSection::Pinned && tab.left_pinned_page()
+    (section == TabSection::Pinned && tab.left_pinned_page()
         || state.settings.pinned_close == PinnedClose::Close
-            && hover_highlight::hovered(state, &key(tab.id()))
+            && hover_highlight::hovered(state, &key(tab.id())))
+        && split_tabs::members(state, section, tab.id()).is_none()
 }
 
 fn icon_tab_width(state: &AppState, tab: &Tab, section: TabSection) -> f32 {
@@ -634,7 +735,19 @@ fn item_width(
     widths: &HashMap<TabId, f32>,
 ) -> f32 {
     let id = match item {
-        PreviewItem::Tab(id) | PreviewItem::SourceSlot(id) | PreviewItem::DropSlot(id, _) => id,
+        PreviewItem::Tab(id) => id,
+        PreviewItem::SourceSlot(id) | PreviewItem::DropSlot(id, _) => {
+            // A dragged split's slot keeps the room of all its panes.
+            let members = state.tab_drag.members(id);
+            if members.len() > 1 {
+                return members
+                    .iter()
+                    .map(|member| item_width(state, section, PreviewItem::Tab(*member), widths))
+                    .sum::<f32>()
+                    + (members.len() - 1) as f32 * theme::TAB_GAP;
+            }
+            id
+        }
     };
     if full_tab(state, section) {
         return widths
@@ -709,48 +822,227 @@ fn section_view(
                 .a11y_hidden(),
         );
     }
-    for (index, item) in items.iter().copied().enumerate() {
-        let element = match item {
-            PreviewItem::Tab(id) => {
-                let Some(tab) = state.browser.tab(id) else {
-                    continue;
-                };
-                tab_view(state, tab, theme)
+    let units = units(state, section, items);
+    for (index, unit) in units.iter().enumerate() {
+        let (element, width) = match unit {
+            Unit::Split(item) => {
+                let width = item
+                    .panes
+                    .iter()
+                    .map(|id| item_width(state, section, PreviewItem::Tab(*id), widths))
+                    .sum::<f32>()
+                    + (item.panes.len() - 1) as f32 * theme::TAB_GAP;
+                (split_view(state, section, item, theme), width)
             }
-            PreviewItem::SourceSlot(id) => tab_drag_handler(el().key(key(id)), id, vec![id]),
-            PreviewItem::DropSlot(id, same_section) => {
-                let slot = el()
-                    .key(if same_section {
-                        key(id)
-                    } else {
-                        format!("{}-drop", key(id))
-                    })
-                    .radius(theme::ROW_RADIUS)
-                    .fill(theme.tab_drop_indicator)
-                    .opacity(0.38)
-                    .on_layout_tx(move |state: &mut AppState, rect, tx| {
-                        state.tab_drag.record_placeholder(section, rect);
-                        tx.live_only();
-                    });
-                if same_section {
-                    tab_drag_handler(slot, id, vec![id])
-                } else {
-                    slot
-                }
-            }
+            Unit::Item(item) => (
+                item_view(state, section, *item, theme),
+                item_width(state, section, *item, widths),
+            ),
+        };
+        let Some(element) = element else {
+            continue;
         };
         group = group.child(
             element
-                .size(
-                    item_width(state, section, item, widths),
-                    theme::HORIZONTAL_TAB_HEIGHT,
-                )
-                .position_in_set(index + 1, items.len())
+                .size(width, theme::HORIZONTAL_TAB_HEIGHT)
+                .position_in_set(index + 1, units.len())
                 .motion(motion)
                 .animate_layout(),
         );
     }
     group
+}
+
+fn item_view(
+    state: &AppState,
+    section: TabSection,
+    item: PreviewItem,
+    theme: &Theme,
+) -> Option<El> {
+    Some(match item {
+        PreviewItem::Tab(id) => tab_view(state, state.browser.tab(id)?, theme),
+        PreviewItem::SourceSlot(id) => held_slot(state, el().key(key(id)), id),
+        PreviewItem::DropSlot(id, same_section) => {
+            let slot = el()
+                .key(if same_section {
+                    key(id)
+                } else {
+                    format!("{}-drop", key(id))
+                })
+                .radius(theme::ROW_RADIUS)
+                .fill(theme.tab_drop_indicator)
+                .opacity(0.38)
+                .on_layout_tx(move |state: &mut AppState, rect, tx| {
+                    state.tab_drag.record_placeholder(section, rect);
+                    tx.live_only();
+                });
+            if same_section {
+                held_slot(state, slot, id)
+            } else {
+                slot
+            }
+        }
+    })
+}
+
+/// The slot of the dragged tab, which keeps holding the press. A dragged split's slot stays under
+/// its group's key, so the press keeps its path when the split stops being drawn as one item.
+fn held_slot(state: &AppState, slot: El, id: TabId) -> El {
+    let members = state.tab_drag.members(id);
+    let group = (members.len() > 1).then(|| split_tabs::group_key(members[0]));
+    let slot = tab_drag_handler(slot.w_full().h_full(), id, members);
+    match group {
+        Some(key) => row().key(key).child(slot),
+        None => slot,
+    }
+}
+
+/// A split joined into one item: a capsule of icons, a row of segments, or a chip.
+fn split_view(
+    state: &AppState,
+    section: TabSection,
+    item: &SplitItem,
+    theme: &Theme,
+) -> Option<El> {
+    let panes = item.panes.clone();
+    let record = move |state: &mut AppState, rect, tx: &mut Tx| {
+        if state.tab_drag.record_group_rect(section, &panes, rect) {
+            tx.animated();
+            tx.motion(theme::TAB_REORDER_MOTION);
+            tx.wake_after(std::time::Duration::ZERO);
+        } else {
+            tx.live_only();
+        }
+    };
+    let joined = joined(state);
+    let layout = joined.get(&item.panes[0]).copied()?;
+    if matches!(layout, Joined::ChipLead | Joined::ChipPane) {
+        let panes = item.panes.clone();
+        return Some(
+            split_tabs::chip(
+                state,
+                item,
+                theme::HORIZONTAL_TAB_HEIGHT,
+                theme::HORIZONTAL_TAB_RADIUS,
+                theme,
+            )
+            .role("tab")
+            .checked(item.shown)
+            .on_layout_tx(move |state: &mut AppState, rect, tx| {
+                // Each pane stands where the chip does, so drops land before or after all of it.
+                for id in &panes {
+                    state.tab_drag.record_tab_rect(section, *id, rect);
+                }
+                record(state, rect, tx);
+            }),
+        );
+    }
+    let capsule = matches!(layout, Joined::Capsule);
+    let inset = if capsule { 2.0 } else { theme::SPLIT_INSET };
+    let mut group = row()
+        .key(item.key())
+        .h(theme::HORIZONTAL_TAB_HEIGHT)
+        .px(inset)
+        .gap(if capsule { 1.0 } else { theme::SPLIT_PANE_GAP })
+        .center_y()
+        .radius(theme::HORIZONTAL_TAB_RADIUS)
+        .continuous_corners()
+        .fill(if item.shown {
+            theme.tab_active
+        } else {
+            theme.address_field
+        })
+        .on_layout_tx(record);
+    if item.shown {
+        group = group.shadow(
+            theme::ACTIVE_SHADOW_Y,
+            theme::ACTIVE_SHADOW_BLUR,
+            theme.tab_active_shadow,
+        );
+    }
+    if item.panes.iter().all(|id| state.tab_drag.is_hidden(*id)) {
+        group = group.opacity(0.0).opacity_motion(elaris_ui::Anim::INSTANT);
+    }
+    let reorder = split_tabs::motion(state, theme::TAB_REORDER_MOTION);
+    let lit = |id: TabId| id == item.focus || hover_highlight::hovered(state, &key(id));
+    let mut previous = None;
+    for id in item.panes.iter().copied() {
+        let Some(tab) = state.browser.tab(id) else {
+            continue;
+        };
+        let active = state.browser.active_tab().is_some_and(|tab| tab.id() == id);
+        let folded = match joined.get(&id) {
+            Some(Joined::Segment { folded }) => *folded,
+            _ => true,
+        };
+        let color = if active { theme.text } else { theme.text_muted };
+        let mut pane = if capsule {
+            el().key(key(id)).center().child(split_tabs::badged_icon(
+                state,
+                tab,
+                active,
+                theme::ICON,
+                theme,
+            ))
+        } else {
+            let icon = if folded {
+                split_tabs::badged_icon(state, tab, active, theme::ICON, theme)
+            } else {
+                tab_icon(state, tab, active, theme::ICON, theme)
+            };
+            let title = row_title(tab.label(), color)
+                .opacity(if folded { 0.0 } else { 1.0 })
+                .opacity_motion(split_tabs::motion(state, theme::TAB_PRESENCE_MOTION));
+            let end = if folded {
+                split_tabs::folded_close(state, tab, theme)
+            } else {
+                end_button(state, tab, section, active, theme)
+            };
+            row_button_titled(
+                &key(id),
+                with_audio(icon, tab, active, theme),
+                tab.label(),
+                title,
+                theme,
+            )
+            .hover_group()
+            .children(end)
+        };
+        pane = pane
+            .h(theme::HORIZONTAL_TAB_HEIGHT - 2.0 * inset)
+            .radius(theme::HORIZONTAL_TAB_RADIUS - inset)
+            .continuous_corners()
+            .min_w(0.0)
+            .motion(reorder)
+            .animate_layout();
+        pane = if folded && !capsule {
+            pane.w(theme::SPLIT_FOLDED_PANE)
+                .min_w(theme::SPLIT_FOLDED_PANE)
+                .grow(0.0)
+        } else {
+            pane.w(0.0).grow(1.0)
+        };
+        if item.shown && id == item.focus {
+            pane = pane.fill(theme.address_field);
+        }
+        if let Some(previous) = previous {
+            pane = pane.child(split_tabs::separator(
+                state,
+                !lit(previous) && !lit(id),
+                5.0,
+                theme,
+            ));
+        }
+        previous = Some(id);
+        group = group.child(tab_actions(
+            dim_if_asleep(pane, tab),
+            state,
+            tab,
+            active,
+            item.panes.clone(),
+        ));
+    }
+    Some(group)
 }
 
 fn tab_view(state: &AppState, tab: &Tab, theme: &Theme) -> El {
@@ -806,9 +1098,7 @@ fn tab_view(state: &AppState, tab: &Tab, theme: &Theme) -> El {
     } else if section == TabSection::Favourite {
         tile = tile.fill(theme.address_field);
     }
-    if state.browser.displayed_split().is_some_and(|split| {
-        split.panes().iter().all(Option::is_some) && split.panes.contains(&Some(id))
-    }) {
+    if split_tabs::scattered(state, id) {
         tile = tile.child(
             row()
                 .pin(
@@ -832,11 +1122,20 @@ fn tab_view(state: &AppState, tab: &Tab, theme: &Theme) -> El {
                 ),
         );
     }
+    tab_actions(tile, state, tab, active, vec![id])
+}
+
+/// What every tab in the strip answers to: its label and role, presses, its place for drops,
+/// dragging `members` with it, and the hover preview.
+fn tab_actions(tile: El, state: &AppState, tab: &Tab, active: bool, members: Vec<TabId>) -> El {
+    let id = tab.id();
+    let section = tab.section();
+    let mut tile = tile;
     if state.tab_drag.is_hidden(id) {
         tile = tile.opacity(0.0).opacity_motion(elaris_ui::Anim::INSTANT);
     }
     let tile = tile
-        .label(label)
+        .label(tab.label())
         .role("tab")
         .checked(active)
         .focusable(true)
@@ -859,5 +1158,5 @@ fn tab_view(state: &AppState, tab: &Tab, theme: &Theme) -> El {
                 tx.live_only();
             }
         });
-    hover::attach(tab_drag_handler(tile, id, vec![id]), id)
+    hover::attach(tab_drag_handler(tile, id, members), id)
 }

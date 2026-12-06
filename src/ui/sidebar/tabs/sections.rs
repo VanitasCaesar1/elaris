@@ -17,7 +17,7 @@ use crate::ui::icons;
 use crate::ui::sidebar::drag::{
     PreviewItem, favourite_columns, favourite_row_ranges, favourite_tile_width,
 };
-use crate::ui::split_tabs::SplitItem;
+use crate::ui::split_tabs::{Unit, units};
 use crate::ui::theme::{self, Theme};
 
 pub(super) fn favourites(
@@ -122,38 +122,6 @@ pub(super) fn favourites(
         })
         .child(grid)
         .diagnostic_animation_source(MotionSource::Favourites)
-}
-
-/// One entry in a tab list: a tab or a drop slot, or a split shown whole.
-enum Unit {
-    Item(PreviewItem),
-    Split(SplitItem),
-}
-
-/// Joins each split whose tabs all show in `section` into one unit, where its first tab is.
-fn units(state: &AppState, section: TabSection, items: &[PreviewItem]) -> Vec<Unit> {
-    let mut units = Vec::new();
-    let mut joined = Vec::new();
-    for item in items.iter().copied() {
-        let split = match item {
-            PreviewItem::Tab(id) => SplitItem::find(state, section, id).filter(|split| {
-                split
-                    .panes
-                    .iter()
-                    .all(|id| items.contains(&PreviewItem::Tab(*id)))
-            }),
-            PreviewItem::SourceSlot(_) | PreviewItem::DropSlot(_, _) => None,
-        };
-        match split {
-            Some(split) if joined.contains(&split.panes[0]) => {}
-            Some(split) => {
-                joined.push(split.panes[0]);
-                units.push(Unit::Split(split));
-            }
-            None => units.push(Unit::Item(item)),
-        }
-    }
-    units
 }
 
 /// The spring a tab stack's rows open and close their space on.
