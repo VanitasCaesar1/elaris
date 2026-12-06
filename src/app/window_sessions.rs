@@ -74,6 +74,11 @@ fn remove_window_session_from(
     send_session_registry_snapshot(&registry, storage, true);
 }
 
+/// Whether the next launch reopens the windows after the final one is closed. Only macOS keeps
+/// running with no windows, so a deliberate close there starts fresh. Elsewhere closing the last
+/// window quits the app, which must keep the session so it can be recovered.
+const RESTORE_AFTER_FINAL_CLOSE: bool = !cfg!(target_os = "macos");
+
 pub(crate) fn save_closed_final_session(storage: &Storage) {
-    save_registered_sessions(storage, false);
+    save_registered_sessions(storage, RESTORE_AFTER_FINAL_CLOSE);
 }
