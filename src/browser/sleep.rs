@@ -90,6 +90,11 @@ impl Browser {
         else {
             return false;
         };
+        if !tab.engine.opened {
+            // With no view there is nothing to free and nothing to answer the request.
+            tab.close_view(false);
+            return true;
+        }
         request_sleep(&engine, tab, memory_pressure, force);
         true
     }
