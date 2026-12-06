@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use super::{Browser, Polled, peek, split};
+use super::{Browser, Polled, peek};
 use crate::engine::{Command, Engine, Update, ViewCommand};
 use crate::input;
 use crate::tab::{Tab, TabId};
@@ -384,7 +384,7 @@ impl Browser {
         let window = &self.window;
         let scale = window.scale.get();
         let panes = self.visible_tabs();
-        let split_ratio = self.displayed_split().map(|split| split.ratio);
+        let split = self.displayed_split();
         let input_page = self.input_page();
         let peek_id = self.peek.as_ref().map(|peek| peek.page.id());
         let hosted_pages_allowed = self.hosted_pages_allowed;
@@ -441,25 +441,12 @@ impl Browser {
             let applied = &mut tab.engine;
             let size = if is_peek {
                 peek::geometry(window.viewport).page_size()
-            } else if let (Some(side), Some(ratio)) = (side, split_ratio)
-                && panes.len() == 2
-            {
-                [
-                    split::widths(window.viewport[0], ratio)[side],
-                    window.viewport[1],
-                ]
             } else {
-                side.zip(split_ratio)
-                    .map_or(window.viewport, |(side, ratio)| {
-                        let [width, height] = window.viewport;
-                        let [_, _, width, height] = split::grid_cell_rect(
-                            [0.0, 0.0, width, height],
-                            panes.len(),
-                            side,
-                            ratio,
-                        );
-                        [width, height]
-                    })
+                side.zip(split).map_or(window.viewport, |(side, split)| {
+                    let [width, height] = window.viewport;
+                    let [_, _, width, height] = split.pane_rect([0.0, 0.0, width, height], side);
+                    [width, height]
+                })
             };
             let [width, height] = size.map(|points| input::device(points, scale));
             let viewport = (width > 0 && height > 0).then_some((width, height, f64::from(scale)));

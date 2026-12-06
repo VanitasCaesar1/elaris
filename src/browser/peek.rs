@@ -2,7 +2,7 @@
 
 //! Owns the temporary page and transfers its existing view into the tab strip on promotion.
 
-use super::{Browser, Command, Tab, TabId, ViewCommand, split};
+use super::{Browser, Command, Tab, TabId, ViewCommand};
 
 pub(crate) const OUTSET: f32 = 4.0;
 pub(crate) const ACTION_SIZE: f32 = 32.0;
@@ -182,25 +182,11 @@ impl Browser {
         } else if let Some(split) = self.split
             && let Some(index) = split.panes().iter().position(|pane| *pane == Some(id))
         {
-            let count = split.pane_count;
-            if count == 2 {
-                [
-                    if index == 1 {
-                        split::widths(self.window.viewport[0], split.ratio)[0] + split::DIVIDER
-                    } else {
-                        0.0
-                    },
-                    0.0,
-                ]
-            } else {
-                let rect = split::grid_cell_rect(
-                    [0.0, 0.0, self.window.viewport[0], self.window.viewport[1]],
-                    count,
-                    index,
-                    split.ratio,
-                );
-                [rect[0], rect[1]]
-            }
+            let [x, y, _, _] = split.pane_rect(
+                [0.0, 0.0, self.window.viewport[0], self.window.viewport[1]],
+                index,
+            );
+            [x, y]
         } else {
             [0.0; 2]
         };

@@ -136,14 +136,7 @@ fn restored_split_opens_both_visible_views_and_defers_other_tabs() {
     let background = browser
         .restore_tab("background.example", "Background", true)
         .unwrap();
-    let mut panes = [None; crate::browser::split::MAX_PANES];
-    panes[0] = Some(left);
-    panes[1] = Some(right);
-    browser.split = Some(crate::browser::split::Split {
-        panes,
-        pane_count: 2,
-        ratio: 0.5,
-    });
+    browser.split = crate::browser::split::Split::of(&[left, right], 0.5);
     let (engine, fake) = Engine::fake();
 
     browser.connect(engine);

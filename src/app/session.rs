@@ -14,10 +14,20 @@ fn restore_split(saved: &storage::SessionSplit, restored: &[Option<TabId>]) -> O
     for (pane, index) in panes.iter_mut().zip(indices) {
         *pane = restored.get(index).copied().flatten();
     }
+    let rows = (!saved.rows.is_empty()).then(|| {
+        let mut rows = [0; MAX_PANES];
+        let lengths = saved.rows.iter().enumerate();
+        let numbers = lengths.flat_map(|(row, length)| std::iter::repeat_n(row, *length));
+        for (pane, row) in rows.iter_mut().zip(numbers) {
+            *pane = u8::try_from(row).unwrap_or(u8::MAX);
+        }
+        rows
+    });
     Split {
         panes,
         pane_count: (saved.additional.len() + 2).min(MAX_PANES),
         ratio: f32::from(saved.ratio) / 10_000.0,
+        rows,
     }
     .compacted(None)
 }
@@ -232,6 +242,12 @@ impl super::AppState {
                 .tabs()
                 .filter_map(|id| self.browser.tabs().iter().position(|tab| tab.id() == id))
                 .collect();
+            // Saved splits hold no empty panes, so their rows only count the tabs.
+            let rows = split
+                .compacted(None)
+                .filter(|split| split.rows.is_some() && split.pane_count == indices.len())
+                .map(|split| split.row_ranges().iter().map(|range| range.len()).collect())
+                .unwrap_or_default();
             let [left, right, additional @ ..] = indices.as_slice() else {
                 return None;
             };
@@ -240,6 +256,7 @@ impl super::AppState {
                 right: *right,
                 additional: additional.to_vec(),
                 ratio: (split.ratio * 10_000.0).round() as u16,
+                rows,
             })
         };
         session.split = self.browser.split.as_ref().and_then(save_split);

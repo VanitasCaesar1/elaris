@@ -71,7 +71,7 @@ pub(crate) fn view(
     };
     let panes = state.browser.visible_tabs();
     let preview = state.split_preview;
-    let ratio = state.browser.displayed_split().map(|split| split.ratio);
+    let split = state.browser.displayed_split();
     let layout = elaris_ui::row()
         .key("page-layout")
         .w_full()
@@ -106,7 +106,7 @@ pub(crate) fn view(
             .map(|tab| &tab.surface);
         let (mut pane, continuous) = pane_content(pane, child, surface, radius, theme);
         if !horizontal
-            && ratio.is_some()
+            && split.is_some()
             && id.is_some()
             && id == state.browser.active_tab().map(crate::tab::Tab::id)
         {
@@ -138,7 +138,7 @@ pub(crate) fn view(
             .absolute(0.0, 0.0)
             .size(width, height)
     });
-    if ratio.is_none() {
+    let Some(split) = split else {
         let page = wrap(
             panes[0],
             0,
@@ -157,23 +157,21 @@ pub(crate) fn view(
             _ => layout.child(page),
         };
         return viewport.child(layout.children(page_preview));
-    }
+    };
     let append_preview = (preview_side == Some(panes.len())).then(|| {
         let [_, _, width, height] = state.split_rect;
-        let [x, y, w, h] = split::grid_cell_rect(
-            [0.0, 0.0, width, height],
-            panes.len() + 1,
-            panes.len(),
-            ratio.unwrap_or(0.5),
-        );
+        let [x, y, w, h] = split
+            .grown()
+            .pane_rect([0.0, 0.0, width, height], panes.len());
         indicator(theme, radius)
             .key("split-add-preview")
             .absolute(x, y)
             .size(w, h)
             .border(2.0, theme.focus)
     });
-    if panes.len() == 2 {
-        let pane_widths = split::widths(state.browser.content_width(), ratio.unwrap_or(0.5));
+    let rows = split.row_ranges();
+    if rows.len() == 1 && split.pane_count == 2 {
+        let pane_widths = split::widths(state.browser.content_width(), split.ratio);
         let available = pane_widths.iter().sum::<f32>();
         let mut layout = layout;
         for (side, id) in panes.into_iter().enumerate() {
@@ -197,14 +195,15 @@ pub(crate) fn view(
         }
         return viewport.child(layout.children(append_preview).children(page_preview));
     }
-    let columns = (panes.len() as f32).sqrt().ceil() as usize;
     let mut grid = elaris_ui::col()
         .key("split-grid")
         .w_full()
         .h_full()
         .min_h(0.0)
         .gap(split::DIVIDER);
-    for (row_index, row_panes) in panes.chunks(columns.max(1)).enumerate() {
+    for (row_index, range) in rows.into_iter().enumerate() {
+        let start = range.start;
+        let row_panes = &panes[range];
         let mut grid_row = elaris_ui::row()
             .key(format!("split-grid-row-{row_index}"))
             .w_full()
@@ -212,7 +211,7 @@ pub(crate) fn view(
             .min_h(0.0)
             .grow(1.0);
         for (column, id) in row_panes.iter().copied().enumerate() {
-            let side = row_index * columns + column;
+            let side = start + column;
             let child = if id.is_some() {
                 page(state, theme, overlays, reduced_motion, side)
             } else {
@@ -229,7 +228,7 @@ pub(crate) fn view(
                 child
             };
             let count = row_panes.len();
-            let first = split::grid_first_share(count, ratio.unwrap_or(0.5));
+            let first = split::grid_first_share(count, split.ratio);
             let weight = match (count, column) {
                 (1, _) => 1.0,
                 (_, 0) => first,

@@ -11,6 +11,38 @@ pub(crate) struct Split {
     pub(crate) panes: [Option<TabId>; MAX_PANES],
     pub(crate) pane_count: usize,
     pub(crate) ratio: f32,
+    /// The row each pane sits in, never decreasing along `panes`, once panes were moved by
+    /// hand. `None` lays them out as an even grid.
+    pub(crate) rows: Option<[u8; MAX_PANES]>,
+}
+
+/// Where a pane dragged over another lands: in its place, beside it in its row, or in a new row
+/// above or below that row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PaneDrop {
+    Swap,
+    Before,
+    After,
+    Above,
+    Below,
+}
+
+impl PaneDrop {
+    /// The drop for `point` as fractions of the pane under it: the nearest edge within a quarter
+    /// of the pane, else the middle.
+    pub(crate) fn at(point: [f32; 2]) -> Self {
+        let [x, y] = point;
+        [
+            (x, Self::Before),
+            (1.0 - x, Self::After),
+            (y, Self::Above),
+            (1.0 - y, Self::Below),
+        ]
+        .into_iter()
+        .filter(|(distance, _)| *distance < 0.25)
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map_or(Self::Swap, |(_, drop)| drop)
+    }
 }
 
 impl Split {
@@ -46,10 +78,13 @@ impl Split {
     /// The split's tabs in order without `drop` or empty panes, while at least two remain.
     pub(crate) fn compacted(&self, drop: Option<TabId>) -> Option<Self> {
         let mut panes = [None; MAX_PANES];
+        let mut rows = [0; MAX_PANES];
         let mut pane_count = 0;
-        for tab in self.tabs().filter(|tab| Some(*tab) != drop) {
-            if !panes[..pane_count].contains(&Some(tab)) {
+        for (index, pane) in self.panes().iter().enumerate() {
+            let Some(tab) = *pane else { continue };
+            if Some(tab) != drop && !panes[..pane_count].contains(&Some(tab)) {
                 panes[pane_count] = Some(tab);
+                rows[pane_count] = self.rows.map_or(0, |rows| rows[index]);
                 pane_count += 1;
             }
         }
@@ -57,7 +92,167 @@ impl Split {
             panes,
             pane_count,
             ratio: self.ratio,
+            rows: self.rows.map(|_| rows),
         })
+    }
+
+    /// A split of `tabs` in this order, laid out as an even grid.
+    pub(crate) fn of(tabs: &[TabId], ratio: f32) -> Option<Self> {
+        let mut panes = [None; MAX_PANES];
+        for (pane, tab) in panes.iter_mut().zip(tabs) {
+            *pane = Some(*tab);
+        }
+        Self {
+            panes,
+            pane_count: tabs.len().min(MAX_PANES),
+            ratio,
+            rows: None,
+        }
+        .compacted(None)
+    }
+
+    /// The panes of each row, in order.
+    pub(crate) fn row_ranges(&self) -> Vec<std::ops::Range<usize>> {
+        let count = self.panes().len();
+        let Some(rows) = self.rows else {
+            let columns = (count as f32).sqrt().ceil().max(1.0) as usize;
+            return (0..count)
+                .step_by(columns)
+                .map(|start| start..(start + columns).min(count))
+                .collect();
+        };
+        let mut ranges: Vec<std::ops::Range<usize>> = Vec::new();
+        for index in 0..count {
+            match ranges.last_mut() {
+                Some(range) if rows[range.start] == rows[index] => range.end = index + 1,
+                _ => ranges.push(index..index + 1),
+            }
+        }
+        ranges
+    }
+
+    /// Pane `index`'s rect within `rect`. Rows share the height evenly, and every row with
+    /// more than one pane gives its first pane the ratio's share.
+    pub(crate) fn pane_rect(&self, rect: [f32; 4], index: usize) -> [f32; 4] {
+        let [x, y, width, height] = rect;
+        let ranges = self.row_ranges();
+        let Some(row) = ranges.iter().position(|range| range.contains(&index)) else {
+            return [x, y, 0.0, 0.0];
+        };
+        let rows = ranges.len();
+        let cell_height = (height - DIVIDER * (rows - 1) as f32).max(0.0) / rows as f32;
+        let top = y + row as f32 * (cell_height + DIVIDER);
+        let columns = ranges[row].len();
+        let column = index - ranges[row].start;
+        if columns == 1 {
+            return [x, top, width, cell_height];
+        }
+        if rows == 1 && columns == 2 {
+            let [left, right] = widths(width, self.ratio);
+            return if column == 0 {
+                [x, top, left, cell_height]
+            } else {
+                [x + left + DIVIDER, top, right, cell_height]
+            };
+        }
+        let available = (width - DIVIDER * (columns - 1) as f32).max(0.0);
+        let first = available * grid_first_share(columns, self.ratio);
+        let rest = (available - first) / (columns - 1) as f32;
+        if column == 0 {
+            [x, top, first, cell_height]
+        } else {
+            let left = first + DIVIDER + (column - 1) as f32 * (rest + DIVIDER);
+            [x + left, top, rest, cell_height]
+        }
+    }
+
+    /// The pane under `point`, outside the gaps between panes.
+    pub(crate) fn pane_at(&self, rect: [f32; 4], point: [f32; 2]) -> Option<usize> {
+        (0..self.panes().len()).find(|index| {
+            let [x, y, width, height] = self.pane_rect(rect, *index);
+            point[0] >= x && point[0] < x + width && point[1] >= y && point[1] < y + height
+        })
+    }
+
+    /// This split with one more empty pane, at the end of the last row.
+    pub(crate) fn grown(&self) -> Self {
+        let mut split = *self;
+        if split.pane_count < MAX_PANES {
+            if let (Some(rows), Some(last)) = (&mut split.rows, split.pane_count.checked_sub(1)) {
+                rows[split.pane_count] = rows[last];
+            }
+            split.panes[split.pane_count] = None;
+            split.pane_count += 1;
+        }
+        split
+    }
+
+    /// Takes out pane `index`; the panes after it move up, keeping their rows.
+    fn remove_pane(&mut self, index: usize) {
+        let count = self.pane_count.min(MAX_PANES);
+        if index >= count {
+            return;
+        }
+        self.panes.copy_within(index + 1..count, index);
+        if let Some(rows) = &mut self.rows {
+            rows.copy_within(index + 1..count, index);
+        }
+        self.pane_count = count - 1;
+        self.panes[self.pane_count] = None;
+    }
+
+    /// This split with pane `from` dropped on pane `to`, or `None` when that changes nothing.
+    pub(crate) fn moved(&self, from: usize, to: usize, drop: PaneDrop) -> Option<Self> {
+        let count = self.panes().len();
+        if from == to || from >= count || to >= count {
+            return None;
+        }
+        let mut split = *self;
+        if drop == PaneDrop::Swap {
+            split.panes.swap(from, to);
+            return Some(split);
+        }
+        // Rows are numbered with gaps, so a new row fits between two others.
+        let mut row = vec![0; count];
+        for (index, range) in self.row_ranges().into_iter().enumerate() {
+            row[range].fill(index * 2 + 1);
+        }
+        let mut panes: Vec<_> = self.panes().iter().copied().zip(row).collect();
+        let target = panes[to];
+        let (pane, _) = panes.remove(from);
+        let to = if from < to { to - 1 } else { to };
+        let (index, row) = match drop {
+            PaneDrop::Before => (to, target.1),
+            PaneDrop::After => (to + 1, target.1),
+            PaneDrop::Above => (
+                panes
+                    .iter()
+                    .position(|entry| entry.1 == target.1)
+                    .unwrap_or(to),
+                target.1 - 1,
+            ),
+            PaneDrop::Below => (
+                panes
+                    .iter()
+                    .rposition(|entry| entry.1 == target.1)
+                    .unwrap_or(to)
+                    + 1,
+                target.1 + 1,
+            ),
+            PaneDrop::Swap => unreachable!(),
+        };
+        panes.insert(index, (pane, row));
+        let mut rows = [0; MAX_PANES];
+        let mut number = 0;
+        for (index, (pane, row)) in panes.iter().enumerate() {
+            if index > 0 && *row != panes[index - 1].1 {
+                number += 1;
+            }
+            split.panes[index] = *pane;
+            rows[index] = number;
+        }
+        split.rows = Some(rows);
+        (split.panes() != self.panes() || split.row_ranges() != self.row_ranges()).then_some(split)
     }
 }
 
@@ -68,48 +263,10 @@ pub(crate) fn widths(width: f32, ratio: f32) -> [f32; 2] {
     [left, available - left]
 }
 
-pub(crate) fn grid_cell_rect(rect: [f32; 4], count: usize, index: usize, ratio: f32) -> [f32; 4] {
-    let columns = (count as f32).sqrt().ceil().max(1.0) as usize;
-    let rows = count.div_ceil(columns).max(1);
-    let [x, y, width, height] = rect;
-    let row = index / columns;
-    let row_columns = (count - row * columns).min(columns);
-    let column = index % columns;
-    let available = (width - DIVIDER * (row_columns - 1) as f32).max(0.0);
-    let first = if row_columns == 1 {
-        available
-    } else {
-        available * grid_first_share(row_columns, ratio)
-    };
-    let rest = (available - first) / row_columns.saturating_sub(1).max(1) as f32;
-    let (offset, cell_width) = if column == 0 {
-        (0.0, first)
-    } else {
-        (
-            first + DIVIDER + (column - 1) as f32 * (rest + DIVIDER),
-            rest,
-        )
-    };
-    let cell_height = (height - DIVIDER * (rows.saturating_sub(1) as f32)) / rows as f32;
-    [
-        x + offset,
-        y + row as f32 * (cell_height + DIVIDER),
-        cell_width,
-        cell_height,
-    ]
-}
-
 // Keep the default ratio at equal widths for any number of columns.
 pub(crate) fn grid_first_share(columns: usize, ratio: f32) -> f32 {
     let equal = 1.0 / columns as f32;
     (equal + ratio - 0.5).clamp(equal * 0.5, 1.0 - equal * 0.5)
-}
-
-pub(crate) fn target(rect: [f32; 4], point: [f32; 2], count: usize, ratio: f32) -> Option<usize> {
-    (0..count).find(|index| {
-        let [x, y, width, height] = grid_cell_rect(rect, count, *index, ratio);
-        point[0] >= x && point[0] < x + width && point[1] >= y && point[1] < y + height
-    })
 }
 
 impl Browser {
@@ -224,6 +381,7 @@ impl Browser {
             panes,
             pane_count,
             ratio: 0.5,
+            rows: None,
         });
         self.mark_session_changed();
         self.activate_tab(id);
@@ -241,8 +399,8 @@ impl Browser {
             self.begin_split(partner, usize::from(side == 0));
         }
         if let Some(split) = &mut self.split {
-            if side >= split.pane_count && side < self.split_view_limit.min(MAX_PANES) {
-                split.pane_count = side + 1;
+            while side >= split.pane_count && side < self.split_view_limit.min(MAX_PANES) {
+                *split = split.grown();
             }
             let side = side.min(split.pane_count.saturating_sub(1));
             if let Some(existing) = split.panes.iter().position(|pane| *pane == Some(id)) {
@@ -265,27 +423,35 @@ impl Browser {
             self.place_split(id, usize::from(!left));
             return;
         };
-        let mut tabs: Vec<_> = split.tabs().filter(|tab| *tab != id).collect();
-        if tabs.len() >= limit {
+        // A pane added at an edge joins the first or last row of a split arranged by hand.
+        let mut panes: Vec<_> = (0..split.panes().len())
+            .filter_map(|index| {
+                let tab = split.panes[index].filter(|tab| *tab != id)?;
+                Some((tab, split.rows.map_or(0, |rows| rows[index])))
+            })
+            .collect();
+        if panes.len() >= limit {
             if left {
-                tabs.remove(0);
+                panes.remove(0);
             } else {
-                tabs.pop();
+                panes.pop();
             }
         }
         if left {
-            tabs.insert(0, id);
+            panes.insert(0, (id, panes.first().map_or(0, |pane| pane.1)));
         } else {
-            tabs.push(id);
+            panes.push((id, panes.last().map_or(0, |pane| pane.1)));
         }
-        let mut panes = [None; MAX_PANES];
-        for (pane, tab) in panes.iter_mut().zip(&tabs) {
-            *pane = Some(*tab);
-        }
-        self.split = Some(Split {
-            panes,
-            pane_count: tabs.len().min(MAX_PANES),
-            ratio: split.ratio,
+        let tabs: Vec<_> = panes.iter().map(|pane| pane.0).collect();
+        self.split = Split::of(&tabs, split.ratio).map(|mut new| {
+            if split.rows.is_some() {
+                let mut rows = [0; MAX_PANES];
+                for (row, pane) in rows.iter_mut().zip(&panes) {
+                    *row = pane.1;
+                }
+                new.rows = Some(rows);
+            }
+            new
         });
         self.release_parked(id);
         self.mark_session_changed();
@@ -357,7 +523,7 @@ impl Browser {
         if split.pane_count >= self.split_view_limit.min(MAX_PANES) {
             return false;
         }
-        split.pane_count += 1;
+        *split = split.grown();
         self.mark_session_changed();
         true
     }
@@ -371,9 +537,7 @@ impl Browser {
         if count == 2 {
             self.exit_split(None);
         } else {
-            split.panes.copy_within(side + 1..split.pane_count, side);
-            split.pane_count -= 1;
-            split.panes[split.pane_count] = None;
+            split.remove_pane(side);
             self.mark_session_changed();
         }
     }
@@ -397,6 +561,19 @@ impl Browser {
         };
         split.panes.swap(0, 1);
         self.mark_session_changed();
+    }
+
+    /// Drops pane `from` of the split on screen on pane `to`. True when the layout changed.
+    pub(crate) fn move_pane(&mut self, from: usize, to: usize, drop: PaneDrop) -> bool {
+        let Some(moved) = self
+            .displayed_split()
+            .and_then(|split| split.moved(from, to, drop))
+        else {
+            return false;
+        };
+        self.split = Some(moved);
+        self.mark_session_changed();
+        true
     }
 
     /// Ends the split holding `id`, on screen or put away.
@@ -427,9 +604,7 @@ impl Browser {
             .iter()
             .position(|pane| *pane == Some(id))
             .unwrap_or(0);
-        split.panes.copy_within(at + 1..count, at);
-        split.pane_count = count - 1;
-        split.panes[split.pane_count] = None;
+        split.remove_pane(at);
         let remaining = split.tabs().count();
         self.split = (remaining >= 2).then_some(split);
         self.mark_session_changed();
@@ -537,11 +712,12 @@ mod tests {
 
     #[test]
     fn hit_testing_checks_bounds_and_the_actual_divider() {
+        let split = Split::of(&[TabId::from_raw(1), TabId::from_raw(2)], 0.5).unwrap();
         let rect = [100.0, 10.0, 800.0, 400.0];
-        assert_eq!(target(rect, [99.0, 10.0], 2, 0.5), None);
-        assert_eq!(target(rect, [200.0, 200.0], 2, 0.5), Some(0));
-        assert_eq!(target(rect, [700.0, 200.0], 2, 0.5), Some(1));
-        assert_eq!(target(rect, [899.0, 410.0], 2, 0.5), None);
+        assert_eq!(split.pane_at(rect, [99.0, 10.0]), None);
+        assert_eq!(split.pane_at(rect, [200.0, 200.0]), Some(0));
+        assert_eq!(split.pane_at(rect, [700.0, 200.0]), Some(1));
+        assert_eq!(split.pane_at(rect, [899.0, 410.0]), None);
     }
 
     #[test]
@@ -801,11 +977,114 @@ mod tests {
 
     #[test]
     fn grid_hit_testing_finds_each_cell_and_ignores_gaps() {
+        let split = Split::of(
+            &[
+                TabId::from_raw(1),
+                TabId::from_raw(2),
+                TabId::from_raw(3),
+                TabId::from_raw(4),
+            ],
+            0.5,
+        )
+        .unwrap();
         let rect = [0.0, 0.0, 408.0, 408.0];
-        assert_eq!(target(rect, [100.0, 100.0], 4, 0.5), Some(0));
-        assert_eq!(target(rect, [300.0, 100.0], 4, 0.5), Some(1));
-        assert_eq!(target(rect, [100.0, 300.0], 4, 0.5), Some(2));
-        assert_eq!(target(rect, [300.0, 300.0], 4, 0.5), Some(3));
-        assert_eq!(target(rect, [204.0, 100.0], 4, 0.5), None);
+        assert_eq!(split.pane_at(rect, [100.0, 100.0]), Some(0));
+        assert_eq!(split.pane_at(rect, [300.0, 100.0]), Some(1));
+        assert_eq!(split.pane_at(rect, [100.0, 300.0]), Some(2));
+        assert_eq!(split.pane_at(rect, [300.0, 300.0]), Some(3));
+        assert_eq!(split.pane_at(rect, [204.0, 100.0]), None);
+    }
+
+    fn tabs(count: u64) -> Vec<TabId> {
+        (1..=count).map(TabId::from_raw).collect()
+    }
+
+    #[test]
+    fn dropping_panes_beside_each_other_turns_a_grid_into_one_row() {
+        let grid = Split::of(&tabs(4), 0.5).unwrap();
+        assert_eq!(grid.row_ranges(), [0..2, 2..4]);
+        let row = grid
+            .moved(2, 1, PaneDrop::After)
+            .and_then(|split| split.moved(3, 2, PaneDrop::After))
+            .unwrap();
+        assert_eq!(row.row_ranges(), vec![0..4]);
+        assert_eq!(row.panes(), grid.panes());
+        assert_eq!(
+            row.pane_rect([0.0, 0.0, 1032.0, 600.0], 3),
+            [780.0, 0.0, 252.0, 600.0]
+        );
+    }
+
+    #[test]
+    fn dropping_on_a_top_or_bottom_edge_starts_a_new_row() {
+        let pair = Split::of(&tabs(2), 0.5).unwrap();
+        let below = pair.moved(1, 0, PaneDrop::Below).unwrap();
+        assert_eq!(below.panes(), pair.panes());
+        assert_eq!(below.row_ranges(), [0..1, 1..2]);
+        assert_eq!(
+            below.pane_rect([0.0, 0.0, 800.0, 608.0], 1),
+            [0.0, 308.0, 800.0, 300.0]
+        );
+        let above = pair.moved(1, 0, PaneDrop::Above).unwrap();
+        assert_eq!(above.panes()[0], pair.panes()[1]);
+        assert_eq!(above.row_ranges(), [0..1, 1..2]);
+
+        let column = Split::of(&tabs(3), 0.5)
+            .and_then(|split| split.moved(0, 2, PaneDrop::Above))
+            .unwrap();
+        assert_eq!(column.row_ranges(), [0..1, 1..2, 2..3]);
+        assert_eq!(
+            column.panes(),
+            [2, 1, 3].map(|id| Some(TabId::from_raw(id)))
+        );
+    }
+
+    #[test]
+    fn swapping_keeps_the_layout_and_a_drop_in_place_changes_nothing() {
+        let grid = Split::of(&tabs(4), 0.5).unwrap();
+        let swapped = grid.moved(0, 3, PaneDrop::Swap).unwrap();
+        assert_eq!(
+            swapped.panes(),
+            [4, 2, 3, 1].map(|id| Some(TabId::from_raw(id)))
+        );
+        assert!(swapped.rows.is_none());
+        assert!(grid.moved(0, 0, PaneDrop::Swap).is_none());
+        assert!(grid.moved(0, 1, PaneDrop::Before).is_none());
+        assert!(grid.moved(1, 0, PaneDrop::After).is_none());
+    }
+
+    #[test]
+    fn a_drop_lands_on_the_nearest_edge_or_swaps_in_the_middle() {
+        assert_eq!(PaneDrop::at([0.5, 0.5]), PaneDrop::Swap);
+        assert_eq!(PaneDrop::at([0.1, 0.5]), PaneDrop::Before);
+        assert_eq!(PaneDrop::at([0.9, 0.5]), PaneDrop::After);
+        assert_eq!(PaneDrop::at([0.5, 0.05]), PaneDrop::Above);
+        assert_eq!(PaneDrop::at([0.2, 0.95]), PaneDrop::Below);
+    }
+
+    #[test]
+    fn panes_arranged_by_hand_keep_their_rows_as_tabs_come_and_go() {
+        let mut browser = Browser {
+            split_view_limit: 5,
+            ..Browser::default()
+        };
+        let [a, b, c, d, e] = ["a", "b", "c", "d", "e"]
+            .map(|host| browser.open_tab(&format!("{host}.example")).unwrap());
+        browser.split = Split::of(&[a, b, c], 0.5);
+        browser.activate_tab(a);
+        assert!(browser.move_pane(1, 0, PaneDrop::Below));
+        let rows = |browser: &Browser| browser.split.unwrap().row_ranges();
+        assert_eq!(rows(&browser), [0..1, 1..2, 2..3]);
+
+        browser.split_to_edge(d, false);
+        assert_eq!(rows(&browser), [0..1, 1..2, 2..4]);
+        browser.split_to_edge(e, true);
+        assert_eq!(browser.visible_tabs()[..2], [Some(e), Some(a)]);
+        assert_eq!(rows(&browser), [0..2, 2..3, 3..5]);
+
+        browser.remove_from_split(b);
+        assert_eq!(rows(&browser), [0..2, 2..4]);
+        assert!(browser.add_split_pane());
+        assert_eq!(rows(&browser), [0..2, 2..5]);
     }
 }

@@ -41,6 +41,9 @@ pub(crate) struct SessionSplit {
     pub(crate) additional: Vec<usize>,
     /// Left pane share in ten-thousandths. The active tab may be outside this group.
     pub(crate) ratio: u16,
+    /// How many panes each row holds, once arranged by hand; empty for an even grid.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) rows: Vec<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -143,6 +146,9 @@ impl SessionSplit {
             && self.additional.iter().all(|index| *index < tabs)
             && !self.additional.contains(&self.left)
             && !self.additional.contains(&self.right)
+            && (self.rows.is_empty()
+                || (!self.rows.contains(&0)
+                    && self.rows.iter().sum::<usize>() == self.additional.len() + 2))
     }
 }
 

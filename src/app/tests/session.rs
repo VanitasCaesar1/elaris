@@ -320,6 +320,39 @@ fn every_split_and_a_blank_page_survive_a_restart() {
 }
 
 #[test]
+fn a_split_arranged_by_hand_keeps_its_rows_across_a_restart() {
+    use crate::browser::split::{PaneDrop, Split};
+
+    let mut state = AppState::new(Some("one.example"));
+    let one = state.browser.active_tab().unwrap().id();
+    let two = state.browser.open_tab("two.example").unwrap();
+    let three = state.browser.open_tab("three.example").unwrap();
+    state.browser.split = Split::of(&[one, two, three], 0.5);
+    state.activate(one);
+    assert!(state.browser.move_pane(2, 0, PaneDrop::Above));
+
+    let session = state.session_snapshot();
+    assert_eq!(session.split.as_ref().unwrap().rows, [1, 2]);
+    let mut restored = AppState::new(None);
+    restored.browser.split_view_limit = 3;
+    restored.restore_session(&session);
+    let split = restored.browser.split.unwrap();
+    assert_eq!(split.row_ranges(), [0..1, 1..3]);
+    let urls: Vec<_> = split
+        .tabs()
+        .map(|id| restored.browser.tab(id).unwrap().url.clone())
+        .collect();
+    assert_eq!(
+        urls,
+        [
+            "https://three.example",
+            "https://one.example",
+            "https://two.example"
+        ]
+    );
+}
+
+#[test]
 fn split_picker_can_cancel_and_select_an_existing_tab_by_keyboard() {
     use elaris_ui::{Env, Runtime};
 
