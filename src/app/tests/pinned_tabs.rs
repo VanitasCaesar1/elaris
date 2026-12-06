@@ -665,3 +665,65 @@ fn memory_savers_sleep_waits_while_the_user_asks_the_page_to_sleep() {
     answer_sleep(&mut state, &fake, regular, true);
     assert!(state.browser.tab(regular).unwrap().asleep);
 }
+
+/// A window with two loaded regular tabs, the first asking whether its page may close.
+fn one_tab_checking() -> (AppState, FakeEngine, TabId, TabId) {
+    let (mut state, fake, _, asking) = window(true);
+    let fake = fake.unwrap();
+    let other = state.browser.open_tab("https://third.example/").unwrap();
+    for tab in [asking, other] {
+        state.browser.tab_mut(tab).unwrap().engine.pending_load = None;
+    }
+    state.close_now(asking);
+    (state, fake, asking, other)
+}
+
+#[test]
+fn closing_a_tab_goes_ahead_while_another_page_asks_and_leaves_that_page_to_decide() {
+    let (mut state, fake, asking, other) = one_tab_checking();
+    state.close_now(other);
+    approve_close(&mut state, &fake, other);
+    assert!(state.browser.tab(other).is_none());
+    assert_eq!(state.closing_tabs.len(), 1, "the first page still decides");
+
+    fake.updates
+        .send(Update::CloseDecision(asking, false))
+        .unwrap();
+    let polled = state.browser.poll();
+    state.poll_tab_close(&polled, &mut Tx::default());
+    assert!(state.browser.tab(asking).is_some());
+    assert!(state.closing_tabs.is_empty());
+}
+
+#[test]
+fn sleeping_a_tab_goes_ahead_while_another_page_asks() {
+    let (mut state, fake, asking, other) = one_tab_checking();
+    state.sleep_now(other);
+    approve_close(&mut state, &fake, other);
+    assert!(fake.commands.try_iter().any(|command| command
+        == Command::View(
+            other,
+            ViewCommand::Sleep {
+                memory_pressure: true,
+                force: true
+            }
+        )));
+    assert!(state.browser.tab(asking).is_some());
+}
+
+#[test]
+fn a_second_action_on_a_tab_being_checked_is_ignored() {
+    let (mut state, fake, asking, _) = one_tab_checking();
+    fake.commands.try_iter().count();
+    state.sleep_now(asking);
+    state.close_now(asking);
+    assert!(fake.commands.try_iter().next().is_none());
+    assert_eq!(state.closing_tabs.len(), 1);
+
+    fake.updates
+        .send(Update::CloseDecision(asking, true))
+        .unwrap();
+    let polled = state.browser.poll();
+    state.poll_tab_close(&polled, &mut Tx::default());
+    assert!(state.browser.tab(asking).is_none(), "the first action wins");
+}
