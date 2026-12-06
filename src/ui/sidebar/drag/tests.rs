@@ -504,6 +504,7 @@ fn incoming_drop_settles_from_pointer_into_laid_out_favourite_tile() {
             settling: false,
         },
         target,
+        vec![id],
     );
 
     assert!(state.is_incoming_settle(id));
