@@ -676,7 +676,7 @@ fn a_committed_reorder_is_saved_in_order_without_changing_the_active_tab() {
 }
 
 #[test]
-fn lowering_the_pane_limit_keeps_every_saved_split_member() {
+fn a_saved_split_over_the_pane_limit_restores_its_last_panes_as_normal_tabs() {
     let mut state = AppState::new(Some("one.example"));
     let one = state.browser.active_tab().unwrap().id();
     let two = state.browser.open_tab("two.example").unwrap();
@@ -685,26 +685,28 @@ fn lowering_the_pane_limit_keeps_every_saved_split_member() {
     state.browser.place_split(one, 0);
     state.browser.place_split(two, 1);
     state.browser.place_split(three, 2);
-    state.set_split_view_limit(2);
-
+    state.activate(two);
     let session = state.session_snapshot();
+    assert_eq!(session.split.as_ref().unwrap().additional, [2]);
+
     let mut restored = AppState::new(None);
+    restored.set_split_view_limit(2);
     restored.restore_session(&session);
-    restored.set_split_view_limit(3);
-    let urls: Vec<_> = restored
-        .browser
-        .split
-        .unwrap()
-        .tabs()
-        .map(|id| restored.browser.tab(id).unwrap().url.clone())
-        .collect();
+    let url = |id: TabId| restored.browser.tab(id).unwrap().url.clone();
+    let split = restored.browser.split.unwrap();
     assert_eq!(
-        urls,
-        [
-            "https://one.example",
-            "https://two.example",
-            "https://three.example"
-        ]
+        split.tabs().map(url).collect::<Vec<_>>(),
+        ["https://one.example", "https://two.example"]
+    );
+    assert_eq!(restored.browser.tabs().len(), 3);
+    assert_eq!(restored.browser.tabs()[2].url, "https://three.example");
+    assert!(
+        restored
+            .session_snapshot()
+            .split
+            .unwrap()
+            .additional
+            .is_empty()
     );
 }
 

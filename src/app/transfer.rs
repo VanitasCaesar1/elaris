@@ -423,6 +423,7 @@ impl InTransit {
                     destination.browser.mark_session_changed();
                     let shown = self.active.filter(|tab| group.contains(*tab));
                     destination.browser.activate_tab(shown.unwrap_or(tabs[0]));
+                    destination.browser.trim_splits();
                 }
                 destination.persist_transfer(source, &self.source_session)
             });
@@ -601,6 +602,38 @@ mod tests {
                 .all(|tab| source.browser.tab(*tab).is_none())
         );
         assert_eq!(source.browser.tabs().len(), 1);
+    }
+
+    #[test]
+    fn panes_past_the_destination_limit_arrive_as_normal_tabs() {
+        let mut source = AppState::new(Some("keep.example"));
+        let mut destination = AppState::new(Some("two.example"));
+        destination.workers_started = true;
+        let other = destination.browser.active_tab().unwrap().id();
+        let [a, b, c] = three_pane_split(&mut source.browser);
+        request(
+            &source,
+            &destination,
+            &moving_tabs(&source.browser, b, true),
+            0,
+        );
+
+        let tx = &mut Tx::default();
+        assert!(destination.advance_tab_transfer(tx));
+        assert!(source.advance_tab_transfer(tx));
+        assert!(destination.advance_tab_transfer(tx));
+        assert_eq!(destination.browser.visible_tabs(), [Some(a), Some(b)]);
+        assert_eq!(destination.browser.active_tab().unwrap().id(), b);
+        assert!(!destination.browser.splits().any(|split| split.contains(c)));
+        assert_eq!(
+            destination
+                .browser
+                .tabs()
+                .iter()
+                .map(Tab::id)
+                .collect::<Vec<_>>(),
+            [a, b, c, other]
+        );
     }
 
     #[test]

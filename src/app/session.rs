@@ -6,7 +6,6 @@ use crate::storage::{self, PinnedPage, Session, SessionTab};
 use crate::tab::{TabId, TabSection};
 
 /// Rebuilds a saved split from the tabs `restored` by session index, dropping missing ones.
-/// Every saved pane comes back, even past the Maximum panes limit.
 fn restore_split(saved: &storage::SessionSplit, restored: &[Option<TabId>]) -> Option<Split> {
     let mut panes = [None; MAX_PANES];
     let indices = [saved.left, saved.right]
@@ -71,6 +70,7 @@ impl super::AppState {
             .as_ref()
             .and_then(|saved| restore_split(saved, &restored));
         self.restore_parked_splits(session.parked_splits.iter(), &restored);
+        self.browser.trim_splits();
         if session.blank {
             self.browser.show_no_tab();
             return;
@@ -104,6 +104,7 @@ impl super::AppState {
             session.split.iter().chain(&session.parked_splits),
             &restored,
         );
+        self.browser.trim_splits();
     }
 
     /// Parks each saved split among its `restored` tabs, by session index.
@@ -226,8 +227,6 @@ impl super::AppState {
             .unwrap_or_default();
         let mut session = Session::new_with_sections(tabs, active_tab, favourites, pinned);
         session.blank = self.browser.active_tab().is_none() && !session.tabs.is_empty();
-        // Every occupied pane is saved, past the Maximum panes limit too: the limit only
-        // decides how many show.
         let save_split = |split: &Split| {
             let indices: Vec<_> = split
                 .tabs()
