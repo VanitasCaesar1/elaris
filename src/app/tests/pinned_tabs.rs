@@ -639,3 +639,29 @@ fn the_pin_shortcut_pins_and_unpins_the_active_tab() {
         "private windows keep no pinned tabs"
     );
 }
+
+#[test]
+fn memory_savers_sleep_waits_while_the_user_asks_the_page_to_sleep() {
+    let (mut state, fake, _, regular) = window(true);
+    let fake = fake.unwrap();
+    state.browser.tab_mut(regular).unwrap().engine.pending_load = None;
+    assert!(state.browser.sleep_tab(regular, false, false));
+    state.sleep_now(regular);
+    assert!(state.browser.tab(regular).unwrap().awaiting_close);
+
+    // Memory Saver's answer arrives first: the page's leave prompt still needs its answer.
+    answer_sleep(&mut state, &fake, regular, true);
+    assert!(!state.browser.tab(regular).unwrap().asleep);
+
+    approve_close(&mut state, &fake, regular);
+    assert!(fake.commands.try_iter().any(|command| command
+        == Command::View(
+            regular,
+            ViewCommand::Sleep {
+                memory_pressure: true,
+                force: true
+            }
+        )));
+    answer_sleep(&mut state, &fake, regular, true);
+    assert!(state.browser.tab(regular).unwrap().asleep);
+}

@@ -95,9 +95,9 @@ impl Browser {
     }
 
     /// Takes in Ladybird's answer to [`Self::sleep_tab`]. Once it has kept what the tab holds, its
-    /// history and sessionStorage among them, the view closes. A tab Ladybird kept loaded, or that
-    /// the user came back to meanwhile, stays awake and counts as just seen, so it isn't asked
-    /// about again until it has been idle as long once more.
+    /// history and sessionStorage among them, the view closes. A tab Ladybird kept loaded, that the
+    /// user came back to meanwhile, or whose page is asking whether it may leave, stays awake and
+    /// counts as just seen, so it isn't asked about again until it has been idle as long once more.
     pub(super) fn finish_sleep(&mut self, id: TabId, kept: bool, blockers: u32) -> bool {
         let Some(engine) = self.engine.clone() else {
             return false;
@@ -106,6 +106,7 @@ impl Browser {
         let Some(tab) = self.tab_mut(id).filter(|tab| tab.engine.sleep_requested) else {
             return false;
         };
+        let visible = visible || tab.awaiting_close;
         if std::mem::take(&mut tab.engine.force_sleep) && !kept && !visible {
             // The user asked while Memory Saver's request was out, so ask again, forced.
             request_sleep(&engine, tab, true, true);
