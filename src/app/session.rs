@@ -5,6 +5,24 @@ use crate::browser::split::{MAX_PANES, Split};
 use crate::storage::{self, PinnedPage, Session, SessionTab};
 use crate::tab::{TabId, TabSection};
 
+/// Rebuilds a saved split from the tabs `restored` by session index, dropping missing ones.
+/// Every saved pane comes back, even past the Maximum panes limit.
+fn restore_split(saved: &storage::SessionSplit, restored: &[Option<TabId>]) -> Option<Split> {
+    let mut panes = [None; MAX_PANES];
+    let indices = [saved.left, saved.right]
+        .into_iter()
+        .chain(saved.additional.iter().copied());
+    for (pane, index) in panes.iter_mut().zip(indices) {
+        *pane = restored.get(index).copied().flatten();
+    }
+    Split {
+        panes,
+        pane_count: (saved.additional.len() + 2).min(MAX_PANES),
+        ratio: f32::from(saved.ratio) / 10_000.0,
+    }
+    .compacted(None)
+}
+
 impl super::AppState {
     /// Runs `operation` on the active tab, if there is one.
     pub(crate) fn with_active_tab(&mut self, operation: impl FnOnce(&mut Browser, TabId)) {
@@ -48,31 +66,11 @@ impl super::AppState {
             .copied()
             .flatten()
             .or_else(|| restored.iter().find_map(|tab| *tab));
-        let restore_split = |saved: &storage::SessionSplit| {
-            let mut panes = [None; MAX_PANES];
-            let indices = [saved.left, saved.right]
-                .into_iter()
-                .chain(saved.additional.iter().copied());
-            for (pane, index) in panes.iter_mut().zip(indices) {
-                *pane = restored.get(index).copied().flatten();
-            }
-            Split {
-                panes,
-                pane_count: (saved.additional.len() + 2).min(MAX_PANES),
-                ratio: f32::from(saved.ratio) / 10_000.0,
-            }
-            .compacted(None)
-        };
-        self.browser.split = session.split.as_ref().and_then(restore_split);
-        for split in session.parked_splits.iter().filter_map(restore_split) {
-            // A tab belongs to one split; a session that says otherwise keeps the first.
-            if !split
-                .tabs()
-                .any(|tab| self.browser.splits().any(|kept| kept.contains(tab)))
-            {
-                self.browser.parked_splits.push(split);
-            }
-        }
+        self.browser.split = session
+            .split
+            .as_ref()
+            .and_then(|saved| restore_split(saved, &restored));
+        self.restore_parked_splits(session.parked_splits.iter(), &restored);
         if session.blank {
             self.browser.show_no_tab();
             return;
@@ -89,13 +87,40 @@ impl super::AppState {
     }
 
     fn restore_persistent_tabs_inner(&mut self, session: &Session) {
-        for (index, tab) in session.tabs.iter().enumerate() {
-            let section = session.section_at(index);
-            if section != TabSection::Regular {
-                self.restore_tab(tab, true, section);
+        let restored: Vec<_> = session
+            .tabs
+            .iter()
+            .enumerate()
+            .map(|(index, tab)| {
+                let section = session.section_at(index);
+                (section != TabSection::Regular)
+                    .then(|| self.restore_tab(tab, true, section))
+                    .flatten()
+            })
+            .collect();
+        self.browser.clear_active_tab();
+        // A blank window shows no tab, so even the split that was on screen waits parked.
+        self.restore_parked_splits(
+            session.split.iter().chain(&session.parked_splits),
+            &restored,
+        );
+    }
+
+    /// Parks each saved split among its `restored` tabs, by session index.
+    fn restore_parked_splits<'a>(
+        &mut self,
+        saved: impl Iterator<Item = &'a storage::SessionSplit>,
+        restored: &[Option<TabId>],
+    ) {
+        for split in saved.filter_map(|saved| restore_split(saved, restored)) {
+            // A tab belongs to one split; a session that says otherwise keeps the first.
+            if !split
+                .tabs()
+                .any(|tab| self.browser.splits().any(|kept| kept.contains(tab)))
+            {
+                self.browser.parked_splits.push(split);
             }
         }
-        self.browser.clear_active_tab();
     }
 
     /// Restores a saved tab into `section`. Favourites and pinned tabs keep their pinned page,
