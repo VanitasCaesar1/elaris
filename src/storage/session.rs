@@ -171,7 +171,10 @@ pub(super) fn load_sessions(path: &Path) -> io::Result<Option<Vec<Session>>> {
     let sessions = if value.get("windows").is_some() {
         let collection: SessionCollection = serde_json::from_value(value)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-        if collection.format != 1 || !collection.restore_on_launch {
+        // Builds before the #402 fix wrote `restore_on_launch: false` after the final window
+        // closed, with that window's tabs still in the file. Closing the final window now
+        // restores it, so those files restore too. The flag is still written for older builds.
+        if collection.format != 1 {
             return Ok(None);
         }
         collection.windows

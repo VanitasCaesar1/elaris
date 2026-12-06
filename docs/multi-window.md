@@ -14,6 +14,8 @@ leaves the collection marked for restoration, so quitting afterwards restores th
 next launch. That "last closed" snapshot is dropped once a later window saves a snapshot with tabs;
 a later window that never saves tabs, one holding only the automatic `about:blank` tab, and a
 final window that closes without tabs do not evict it.
+Session files from older builds, which marked the collection not to restore after the final
+window closed, restore that window as well.
 Dock activation creates a fresh window in the still-running process. Quitting with windows open
 marks the collection for normal startup restoration. Private and mini windows never count toward
 "several": closing the last normal window takes the final-window path even while a private window
