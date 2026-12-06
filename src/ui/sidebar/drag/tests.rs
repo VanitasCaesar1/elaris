@@ -552,3 +552,41 @@ fn favourite_settle_rejects_stale_landings_and_cancels_when_the_tab_closes() {
     assert!(state.cancel_missing_settle(&[]));
     assert!(state.visual().is_none());
 }
+
+#[test]
+fn a_split_pair_dropped_into_favourites_lands_on_the_pressed_tile() {
+    let tabs = tabs(2);
+    let mut state = TabDragState::default();
+    state.set_section_rect(TabSection::Regular, [12.0, 120.0, 196.0, 100.0]);
+    state.set_section_rect(TabSection::Favourite, [12.0, 64.0, 196.0, 48.0]);
+    state.set_favourite_grid([12.0, 64.0, 196.0, 48.0]);
+    for tab in &tabs {
+        state.record_tab_rect(TabSection::Regular, tab.id(), [12.0, 120.0, 196.0, 34.0]);
+    }
+    state.press_members(
+        tabs[1].id(),
+        vec![tabs[0].id(), tabs[1].id()],
+        &tabs,
+        [32.0, 137.0],
+        [12.0, 17.0],
+        [196.0, 34.0],
+    );
+    state.move_to(&tabs, [32.0, 92.0]);
+    state.record_placeholder(TabSection::Favourite, [12.0, 64.0, 196.0, 48.0]);
+
+    let (_, drop) = state.end(&tabs, false);
+    let drop = drop.unwrap();
+    assert_eq!(drop.target.section, TabSection::Favourite);
+    assert_eq!(drop.tabs, [tabs[0].id(), tabs[1].id()]);
+    // Favourites show each tab as its own tile, so only the pressed one waits for the card.
+    assert!(!state.is_hidden(tabs[0].id()));
+
+    assert!(state.record_tab_rect(
+        TabSection::Favourite,
+        tabs[1].id(),
+        [110.0, 64.0, 98.0, 48.0],
+    ));
+    let settled = state.visual().unwrap();
+    assert_eq!(settled.section, TabSection::Favourite);
+    assert_eq!(settled.to, [110.0, 64.0]);
+}
