@@ -386,24 +386,11 @@ impl InTransit {
         {
             eprintln!("Elaris: could not restore a tab after a failed transfer: {error:?}");
         }
-        if let Some(split) = self.split
-            && split
-                .panes
-                .into_iter()
-                .flatten()
-                .all(|id| source.browser.tab(id).is_some())
-        {
-            source.browser.split = Some(split);
-            source.browser.mark_session_changed();
+        if let Some(split) = self.split.filter(|split| split.contains(id)) {
+            put_back(&mut source.browser, split, id, true);
         }
-        if let Some(parked) = self.parked
-            && parked.tabs().all(|id| {
-                source.browser.tab(id).is_some()
-                    && !source.browser.splits().any(|split| split.contains(id))
-            })
-        {
-            source.browser.parked_splits.push(parked);
-            source.browser.mark_session_changed();
+        if let Some(parked) = self.parked {
+            put_back(&mut source.browser, parked, id, false);
         }
         if let Some(active) = self.active {
             source.browser.activate_tab(active);
@@ -414,6 +401,40 @@ impl InTransit {
             tab.engine.deferred_load = self.deferred_load;
         }
     }
+}
+
+/// Puts back the split `saved` that tab `id` left, as the current split or a parked one. It
+/// replaces what is left of that split, wherever it went meanwhile, and leaves out tabs that
+/// closed or joined another split.
+fn put_back(browser: &mut Browser, saved: Split, id: TabId, current: bool) {
+    let remainder = |split: &Split| split.tabs().any(|tab| tab != id && saved.contains(tab));
+    let left = if browser.split.as_ref().is_some_and(remainder) {
+        browser.split.take()
+    } else {
+        browser
+            .parked_splits
+            .iter()
+            .position(remainder)
+            .map(|index| browser.parked_splits.remove(index))
+    };
+    if current {
+        browser.park_split();
+    }
+    let mut original = saved;
+    for pane in &mut original.panes {
+        if pane.is_some_and(|tab| {
+            browser.tab(tab).is_none() || browser.splits().any(|split| split.contains(tab))
+        }) {
+            *pane = None;
+        }
+    }
+    let restored = original.compacted(None).or(left);
+    if current {
+        browser.split = restored;
+    } else {
+        browser.parked_splits.extend(restored);
+    }
+    browser.mark_session_changed();
 }
 
 #[cfg(test)]
@@ -435,6 +456,36 @@ mod tests {
                 },
             });
         });
+    }
+
+    fn split_tabs(splits: &[Split]) -> Vec<Vec<TabId>> {
+        splits.iter().map(|split| split.tabs().collect()).collect()
+    }
+
+    #[test]
+    fn cancelled_handoff_puts_a_whole_parked_split_back() {
+        let mut source = AppState::new(Some("one.example"));
+        let mut destination = AppState::new(Some("two.example"));
+        destination.workers_started = true;
+        let browser = &mut source.browser;
+        browser.split_view_limit = 3;
+        let [a, b, c, other] = ["a.example", "b.example", "c.example", "d.example"]
+            .map(|url| browser.open_tab(url).unwrap());
+        browser.place_split(a, 0);
+        browser.place_split(b, 1);
+        assert!(browser.add_split_pane());
+        browser.place_split(c, 2);
+        browser.park_split();
+        browser.activate_tab(other);
+        request(&source, &destination, a, 1);
+
+        let tx = &mut Tx::default();
+        assert!(destination.advance_tab_transfer(tx));
+        assert!(source.advance_tab_transfer(tx));
+        assert!(source.cancel_tab_transfer());
+        assert!(source.browser.split.is_none());
+        assert_eq!(split_tabs(&source.browser.parked_splits), [vec![a, b, c]]);
+        assert_eq!(source.browser.active_tab().unwrap().id(), other);
     }
 
     #[test]
