@@ -2,6 +2,7 @@
 
 //! Rounded webpage panes and their pointer, wheel, and keyboard input.
 
+mod arrange;
 mod crash;
 mod divider;
 mod input;
@@ -12,6 +13,7 @@ mod page;
 mod panes;
 mod picker;
 
+pub(crate) use arrange::PaneDrag;
 pub(crate) use input::ime;
 pub(crate) use input::paste;
 #[cfg(target_os = "macos")]

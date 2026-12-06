@@ -788,3 +788,103 @@ fn resizing_a_split_grid_marks_the_session_changed() {
     assert_ne!(runtime.state.browser.split.unwrap().ratio, 0.5);
     assert_ne!(runtime.state.browser.session_revision(), revision);
 }
+
+#[test]
+fn dragging_a_pane_by_its_grip_rearranges_the_split_and_escape_cancels() {
+    use crate::browser::split::Split;
+    use elaris_ui::{Env, Key, KeyEvent, Runtime};
+
+    let mut state = AppState::new(Some("one.example"));
+    let one = state.browser.active_tab().unwrap().id();
+    let two = state.browser.open_tab("two.example").unwrap();
+    let three = state.browser.open_tab("three.example").unwrap();
+    let four = state.browser.open_tab("four.example").unwrap();
+    state.set_split_view_limit(4);
+    state.browser.split = Split::of(&[one, two, three, four], 0.5);
+    state.browser.activate_tab(one);
+    let mut runtime = Runtime::new(
+        state,
+        crate::ui::view,
+        (1040.0, 640.0),
+        Env::new(false, 1.0),
+    );
+    runtime.frame(0.0);
+    let pane = |runtime: &Runtime<AppState>, id: crate::tab::TabId| {
+        runtime
+            .elements()
+            .into_iter()
+            .find(|element| element.key.as_deref() == Some(&format!("web-pane-{}", id.raw())))
+            .unwrap()
+            .rect
+    };
+    let split = |runtime: &Runtime<AppState>| runtime.state.browser.split.unwrap();
+    assert_eq!(split(&runtime).row_ranges(), [0..2, 2..4]);
+
+    // A press beside the grip still reaches the page.
+    let [x, y, _, _] = pane(&runtime, two);
+    runtime.pointer_move(x + 20.0, y + 15.0);
+    runtime.pointer_down(x + 20.0, y + 15.0);
+    runtime.pointer_up(x + 20.0, y + 15.0);
+    runtime.frame(0.5 / 60.0);
+    assert_eq!(
+        runtime.state.browser.active_tab().map(|tab| tab.id()),
+        Some(two)
+    );
+    assert_eq!(runtime.state.pane_drag, None);
+
+    // The grip shows once the pointer nears the top of pane three, and drags it beside two.
+    let [x, y, w, _] = pane(&runtime, three);
+    let grip = [x + w / 2.0, y + 15.0];
+    runtime.pointer_move(grip[0], grip[1]);
+    runtime.frame(1.0 / 60.0);
+    assert_eq!(runtime.state.pane_grip, Some(2));
+    runtime.pointer_down(grip[0], grip[1]);
+    runtime.frame(2.0 / 60.0);
+    let [x, y, w, h] = pane(&runtime, two);
+    let edge = [x + w - 8.0, y + h / 2.0];
+    runtime.pointer_move(edge[0], edge[1]);
+    runtime.frame(3.0 / 60.0);
+    assert_eq!(
+        runtime.state.pane_drag.and_then(|drag| drag.target),
+        Some((1, crate::browser::split::PaneDrop::After))
+    );
+    runtime.pointer_up(edge[0], edge[1]);
+    runtime.frame(4.0 / 60.0);
+    assert_eq!(runtime.state.pane_drag, None);
+    assert_eq!(split(&runtime).row_ranges(), [0..3, 3..4]);
+    assert_eq!(
+        runtime.state.browser.visible_tabs(),
+        [Some(one), Some(two), Some(three), Some(four)]
+    );
+
+    // Escape puts a pane back where it was.
+    for step in 5..60 {
+        runtime.frame(f64::from(step) / 60.0);
+    }
+    let [x, y, w, _] = pane(&runtime, four);
+    let grip = [x + w / 2.0, y + 15.0];
+    runtime.pointer_move(grip[0], grip[1]);
+    runtime.frame(1.0);
+    runtime.pointer_down(grip[0], grip[1]);
+    runtime.frame(1.0 + 1.0 / 60.0);
+    let [x, y, w, h] = pane(&runtime, one);
+    let middle = [x + w / 2.0, y + h / 2.0];
+    runtime.pointer_move(middle[0], middle[1]);
+    runtime.frame(1.0 + 2.0 / 60.0);
+    assert_eq!(
+        runtime.state.pane_drag.and_then(|drag| drag.target),
+        Some((0, crate::browser::split::PaneDrop::Swap))
+    );
+    runtime.key(KeyEvent {
+        key: Key::Escape,
+        mods: Mods::default(),
+    });
+    runtime.pointer_up(middle[0], middle[1]);
+    runtime.frame(1.0 + 3.0 / 60.0);
+    assert_eq!(runtime.state.pane_drag, None);
+    assert_eq!(split(&runtime).row_ranges(), [0..3, 3..4]);
+    assert_eq!(
+        runtime.state.browser.visible_tabs(),
+        [Some(one), Some(two), Some(three), Some(four)]
+    );
+}

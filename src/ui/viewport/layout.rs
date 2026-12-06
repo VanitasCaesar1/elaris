@@ -2,6 +2,7 @@
 
 //! Lays out the viewport's panes: one page, two side by side, or a grid, with the add-pane button.
 
+use super::arrange;
 use super::divider::{divider, grid_divider};
 use super::overlay::{header_above_page, indicator};
 use super::page::{page, page_surface};
@@ -169,6 +170,8 @@ pub(crate) fn view(
             .size(w, h)
             .border(2.0, theme.focus)
     });
+    arrange::card(state, theme, overlays);
+    let arranging = arrange::preview(state, &split, theme, radius, reduced_motion);
     let rows = split.row_ranges();
     if rows.len() == 1 && split.pane_count == 2 {
         let pane_widths = split::widths(state.browser.content_width(), split.ratio);
@@ -193,7 +196,12 @@ pub(crate) fn view(
         if let Some(button) = add_split_pane_button(state, theme) {
             layout = layout.child(button);
         }
-        return viewport.child(layout.children(append_preview).children(page_preview));
+        return viewport.child(
+            layout
+                .children(arranging)
+                .children(append_preview)
+                .children(page_preview),
+        );
     }
     let mut grid = elaris_ui::col()
         .key("split-grid")
@@ -247,7 +255,12 @@ pub(crate) fn view(
     if let Some(button) = add_split_pane_button(state, theme) {
         layout = layout.child(button);
     }
-    viewport.child(layout.children(append_preview).children(page_preview))
+    viewport.child(
+        layout
+            .children(arranging)
+            .children(append_preview)
+            .children(page_preview),
+    )
 }
 
 #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]

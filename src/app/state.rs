@@ -149,6 +149,11 @@ pub(crate) struct AppState {
     pub(crate) split_rect: [f32; 4],
     pub(crate) peek_presentation: crate::ui::peek::Presentation,
     pub(crate) split_preview: Option<crate::ui::viewport::DropPreview>,
+    /// The split pane whose Move grip shows, the pointer being near its top.
+    pub(crate) pane_grip: Option<usize>,
+    pub(crate) pane_drag: Option<crate::ui::viewport::PaneDrag>,
+    /// Where the card of a dragged pane sits in the window, moved without rebuilding the view.
+    pub(crate) pane_drag_card: elaris_ui::Live<[f32; 2]>,
     pub(crate) split_selection: usize,
     /// Tabs picked with Ctrl-click (Cmd-click on macOS), cleared by the next plain activation.
     pub(crate) tab_selection: Vec<TabId>,

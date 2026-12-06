@@ -32,6 +32,7 @@ icon_module!(forward, FORWARD);
 icon_module!(gear, SETTINGS);
 icon_module!(glass, GLASS);
 icon_module!(grain, GRAIN);
+icon_module!(grip, GRIP);
 icon_module!(history, HISTORY);
 icon_module!(info, INFO);
 icon_module!(keyboard, KEYBOARD);
