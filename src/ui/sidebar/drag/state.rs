@@ -19,6 +19,7 @@ pub(crate) struct TabDragState {
     pub(super) incoming_visual: Option<DragVisual>,
     pub(super) settling: Option<Settling>,
     pub(super) tab_rects: HashMap<TabId, [f32; 4]>,
+    group_rects: HashMap<TabId, [f32; 4]>,
     pub(super) section_rects: [Option<[f32; 4]>; TabSection::ORDER.len()],
     pub(super) favourite_grid: Option<[f32; 4]>,
     pub(super) empty_favourite_area: Option<[f32; 4]>,
@@ -39,6 +40,7 @@ impl Default for TabDragState {
             incoming_visual: None,
             settling: None,
             tab_rects: HashMap::new(),
+            group_rects: HashMap::new(),
             section_rects: [None; TabSection::ORDER.len()],
             favourite_grid: None,
             empty_favourite_area: None,
@@ -152,14 +154,26 @@ impl TabDragState {
         self.land(section, &[tab], rect)
     }
 
-    /// A split pair's joined row: the card dragged as the pair lands on the whole row.
+    /// A split's joined item: the card dragged as the split lands on the whole item.
     pub(crate) fn record_group_rect(
         &mut self,
         section: TabSection,
-        members: [TabId; 2],
+        members: &[TabId],
         rect: [f32; 4],
     ) -> bool {
-        valid_rect(rect) && self.land(section, &members, rect)
+        let Some(first) = members.first() else {
+            return false;
+        };
+        if !valid_rect(rect) {
+            return false;
+        }
+        self.group_rects.insert(*first, rect);
+        self.land(section, members, rect)
+    }
+
+    /// Where the split item led by `first` last laid out.
+    pub(crate) fn group_rect(&self, first: TabId) -> Option<[f32; 4]> {
+        self.group_rects.get(&first).copied()
     }
 
     /// Points the landing card at `rect` once the tabs it stands for show there.

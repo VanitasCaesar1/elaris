@@ -7,12 +7,13 @@ use elaris_ui::{El, Spring, el};
 
 use super::drag_handler::tab_drag_handler;
 use super::icon::{dim_if_asleep, tab_icon, with_audio};
-use super::split::{self, TabRowStyle, members as split_group_members};
+use super::split::{self, TabRowStyle};
 use crate::app::AppState;
 use crate::tab::{Tab, TabId, TabSection};
 use crate::ui::components::controls::{icon_button_style, row_button_titled, row_title};
 use crate::ui::icons;
 use crate::ui::sidebar::hover;
+use crate::ui::split_tabs;
 use crate::ui::theme::{self, Theme};
 
 /// Shows the pressed tab, or toggles it in the selection under Ctrl (Cmd on macOS). The
@@ -166,16 +167,27 @@ pub(super) fn tab_row(
     let label = tab.label();
     let hidden = state.tab_drag.is_hidden(id);
     let color = if active { theme.text } else { theme.text_muted };
-    let leading = with_audio(
-        tab_icon(state, tab, active, theme::ICON, theme),
-        tab,
-        active,
-        theme,
-    );
-    let title = row_title(label, color);
+    let folded = matches!(style, TabRowStyle::Grouped { folded: true, .. });
+    let icon = if folded {
+        split_tabs::badged_icon(state, tab, active, theme::ICON, theme)
+    } else {
+        tab_icon(state, tab, active, theme::ICON, theme)
+    };
+    let leading = with_audio(icon, tab, active, theme);
+    let mut title = row_title(label, color);
+    if let TabRowStyle::Grouped { folded, .. } = style {
+        title = title
+            .opacity(if folded { 0.0 } else { 1.0 })
+            .opacity_motion(split_tabs::motion(state, theme::TAB_PRESENCE_MOTION));
+    }
+    let end = if folded {
+        split_tabs::folded_close(state, tab, theme)
+    } else {
+        end_button(state, tab, section, active, theme)
+    };
     let mut row = row_button_titled(&format!("tab-{}", id.raw()), leading, label, title, theme)
         .hover_group()
-        .children(end_button(state, tab, section, active, theme))
+        .children(end)
         .position_in_set(index + 1, count);
     row = row
         .on_press_tx(move |state: &mut AppState, tx| activate_pressed(state, id, tx))
@@ -188,14 +200,18 @@ pub(super) fn tab_row(
         TabRowStyle::Standalone if state.tab_drag.is_hidden(id) || state.tab_selected(id) => {
             row = row.fill(theme.tab_drag);
         }
-        TabRowStyle::Grouped { selected } => {
-            row = row.fill(if selected {
+        TabRowStyle::Grouped {
+            shown,
+            focused: true,
+            ..
+        } => {
+            row = row.fill(if shown {
                 theme.address_field
             } else {
                 theme.tab_drag
             });
         }
-        TabRowStyle::Standalone => {}
+        TabRowStyle::Standalone | TabRowStyle::Grouped { .. } => {}
     }
     if active && matches!(style, TabRowStyle::Standalone) {
         row = row.shadow(
@@ -211,8 +227,7 @@ pub(super) fn tab_row(
     if hidden {
         row = row.opacity(0.0).opacity_motion(elaris_ui::Anim::INSTANT);
     }
-    let drag_members =
-        split_group_members(state, section, id).map_or_else(|| vec![id], |pair| pair.to_vec());
+    let drag_members = split_tabs::members(state, section, id).unwrap_or_else(|| vec![id]);
     row = tab_drag_handler(row, id, drag_members);
     let row = row.on_layout_tx(move |state: &mut AppState, rect, tx| {
         let target_ready = state.tab_drag.record_tab_rect(section, id, rect);

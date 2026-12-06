@@ -6,9 +6,9 @@ use elaris_ui::tok::type_;
 use elaris_ui::{El, Spring, el, row, text};
 
 use super::drag_handler::tab_drag_handler;
-use super::split::group_key;
 use crate::app::AppState;
 use crate::tab::{TabId, TabSection};
+use crate::ui::split_tabs::group_key;
 use crate::ui::theme::{self, Theme};
 
 #[allow(clippy::too_many_arguments)]

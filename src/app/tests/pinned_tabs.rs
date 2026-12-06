@@ -718,8 +718,9 @@ fn dragging_a_parked_pinned_split_shows_both_tabs_in_the_card() {
             .find(|element| element.key.as_deref() == Some(key))
             .map(|element| element.rect)
     };
-    let [x, y, w, h] = rect(&runtime, &format!("tab-{}", pinned.raw())).unwrap();
-    let [x, y] = [x + w / 2.0, y + h / 2.0];
+    // The pane's edge, clear of the back badge on its icon.
+    let [x, y, _, h] = rect(&runtime, &format!("tab-{}", pinned.raw())).unwrap();
+    let [x, y] = [x + 4.0, y + h / 2.0];
     runtime.pointer_move(x, y);
     runtime.pointer_down(x, y);
     runtime.frame(0.0);

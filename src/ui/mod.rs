@@ -32,6 +32,7 @@ pub(crate) use sidebar::hover::{
 };
 pub(crate) mod site_control_style;
 pub(crate) mod site_permissions;
+pub(crate) mod split_tabs;
 pub(crate) mod tab_switcher;
 pub(crate) mod theme;
 pub(crate) mod viewport;

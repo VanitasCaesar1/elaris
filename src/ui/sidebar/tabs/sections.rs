@@ -7,7 +7,7 @@ use elaris_ui::{El, GrowthSpec, MotionSource, Spring, col, el, icon, row, text};
 
 use super::placeholder::{drop_placeholder, pin_spot, source_placeholder};
 use super::row::{favourite_tile, tab_row};
-use super::split::{TabRowStyle, members as split_group_members, view as split_tab_group};
+use super::split::{TabRowStyle, view as split_tab_group};
 use crate::app;
 use crate::app::AppState;
 use crate::tab::{TabId, TabSection};
@@ -17,6 +17,7 @@ use crate::ui::icons;
 use crate::ui::sidebar::drag::{
     PreviewItem, favourite_columns, favourite_row_ranges, favourite_tile_width,
 };
+use crate::ui::split_tabs::SplitItem;
 use crate::ui::theme::{self, Theme};
 
 pub(super) fn favourites(
@@ -221,18 +222,22 @@ pub(super) fn section_rows(
     }
     let mut split_groups_added = Vec::new();
     for (index, item) in items.iter().copied().enumerate() {
-        let split_pair = match item {
-            PreviewItem::Tab(id) => split_group_members(state, section, id)
-                .filter(|pair| pair.iter().all(|id| items.contains(&PreviewItem::Tab(*id)))),
+        let split = match item {
+            PreviewItem::Tab(id) => SplitItem::find(state, section, id).filter(|split| {
+                split
+                    .panes
+                    .iter()
+                    .all(|id| items.contains(&PreviewItem::Tab(*id)))
+            }),
             PreviewItem::SourceSlot(_) | PreviewItem::DropSlot(_, _) => None,
         };
-        if let Some(pair) = split_pair {
-            if !split_groups_added.contains(&pair) {
+        if let Some(split) = split {
+            if !split_groups_added.contains(&split.panes[0]) {
                 rows = rows.child(
-                    split_tab_group(state, section, pair, index, items.len(), theme)
+                    split_tab_group(state, section, &split, index, items.len(), theme)
                         .arrives_whole(),
                 );
-                split_groups_added.push(pair);
+                split_groups_added.push(split.panes[0]);
             }
             continue;
         }

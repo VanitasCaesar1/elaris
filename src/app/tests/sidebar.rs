@@ -1589,3 +1589,181 @@ fn dropping_a_split_row_on_the_page_shows_that_split() {
     );
     assert_eq!(browser.active_tab().unwrap().id(), a);
 }
+
+/// A window whose first `panes` tabs form one split, with one more tab outside it.
+fn split_runtime(
+    panes: usize,
+    setting: elaris_core::settings::SplitTabs,
+) -> (elaris_ui::Runtime<AppState>, Vec<TabId>, TabId) {
+    let mut state = AppState::new(Some("pane-0.example"));
+    let mut tabs = vec![state.browser.active_tab().unwrap().id()];
+    for index in 1..panes {
+        tabs.push(
+            state
+                .browser
+                .open_tab(&format!("pane-{index}.example"))
+                .unwrap(),
+        );
+    }
+    let other = state.browser.open_tab("other.example").unwrap();
+    state.browser.split_view_limit = 4;
+    state.settings.split_tabs = setting;
+    state.activate(tabs[0]);
+    state.place_split_tab(tabs[1], 1);
+    for (cell, tab) in tabs.iter().enumerate().skip(2) {
+        assert!(state.browser.add_split_pane());
+        state.browser.place_split(*tab, cell);
+    }
+    state.activate(tabs[0]);
+    let mut runtime = elaris_ui::Runtime::new(
+        state,
+        crate::ui::view,
+        (960.0, 640.0),
+        elaris_ui::Env::new(false, 1.0),
+    );
+    settle(&mut runtime);
+    (runtime, tabs, other)
+}
+
+fn settle(runtime: &mut elaris_ui::Runtime<AppState>) {
+    runtime.frame(0.0);
+    runtime.frame(1.0);
+    runtime.frame(0.0);
+}
+
+/// Whether the pane row for `id` shows its title, not just its icon.
+fn titled(runtime: &elaris_ui::Runtime<AppState>, id: TabId) -> bool {
+    let label = runtime.state.browser.tab(id).unwrap().label().to_owned();
+    let [x, y, w, h] = element_rect(runtime, &format!("tab-{}", id.raw())).unwrap();
+    runtime.elements().iter().any(|element| {
+        let [ex, ey, ..] = element.rect;
+        element.text.as_deref() == Some(label.as_str())
+            && element.opacity > 0.5
+            && ex >= x
+            && ex < x + w
+            && ey >= y
+            && ey < y + h
+    })
+}
+
+fn click(runtime: &mut elaris_ui::Runtime<AppState>, key: &str) {
+    let [x, y, w, h] = element_rect(runtime, key).unwrap_or_else(|| panic!("no {key}"));
+    let [x, y] = [x + w / 2.0, y + h / 2.0];
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(runtime);
+}
+
+#[test]
+fn each_split_tabs_setting_folds_the_sidebar_row() {
+    use elaris_core::settings::SplitTabs;
+
+    let titles = |runtime: &elaris_ui::Runtime<AppState>, tabs: &[TabId]| {
+        tabs.iter()
+            .map(|id| titled(runtime, *id))
+            .collect::<Vec<_>>()
+    };
+    let (mut runtime, tabs, other) = split_runtime(2, SplitTabs::Expanded);
+    assert_eq!(titles(&runtime, &tabs), [true, true]);
+    runtime.update(|state, _| state.activate(other));
+    settle(&mut runtime);
+    assert_eq!(titles(&runtime, &tabs), [true, true]);
+
+    let (mut runtime, tabs, other) = split_runtime(2, SplitTabs::Collapsed);
+    assert_eq!(titles(&runtime, &tabs), [true, false]);
+    // A folded pane keeps its icon where the row's padding puts it.
+    let folded = element_rect(&runtime, &format!("tab-{}", tabs[1].raw())).unwrap();
+    assert_eq!(folded[2], crate::ui::theme::SPLIT_FOLDED_PANE);
+    runtime.update(|state, _| state.activate(other));
+    settle(&mut runtime);
+    // Off screen it rests as icons until the pointer wakes it.
+    assert_eq!(titles(&runtime, &tabs), [false, false]);
+    let [x, y, w, h] = element_rect(&runtime, &format!("tab-{}", tabs[1].raw())).unwrap();
+    runtime.pointer_move(x + w / 2.0, y + h / 2.0);
+    settle(&mut runtime);
+    assert_eq!(titles(&runtime, &tabs), [true, false]);
+
+    let (runtime, tabs, _) = split_runtime(2, SplitTabs::Auto);
+    assert_eq!(titles(&runtime, &tabs), [true, true]);
+    let (mut runtime, tabs, other) = split_runtime(3, SplitTabs::Auto);
+    assert_eq!(titles(&runtime, &tabs), [true, false, false]);
+    runtime.update(|state, _| state.activate(other));
+    settle(&mut runtime);
+    assert_eq!(titles(&runtime, &tabs), [false, false, false]);
+}
+
+#[test]
+fn three_and_four_pane_splits_draw_every_pane_in_one_row() {
+    use elaris_core::settings::SplitTabs;
+
+    for panes in [3, 4] {
+        let (runtime, tabs, _) = split_runtime(panes, SplitTabs::Expanded);
+        let group = element_rect(&runtime, &crate::ui::split_tabs::group_key(tabs[0])).unwrap();
+        let mut left = group[0];
+        for id in &tabs {
+            let [x, y, w, h] = element_rect(&runtime, &format!("tab-{}", id.raw())).unwrap();
+            assert!(x >= left && w > 0.0, "pane {id:?} of {panes} out of order");
+            assert!(y >= group[1] && y + h <= group[1] + group[3]);
+            left = x + w;
+        }
+        assert!(left <= group[0] + group[2]);
+    }
+}
+
+#[test]
+fn clicking_a_split_segment_shows_that_pane() {
+    use elaris_core::settings::SplitTabs;
+
+    let (mut runtime, tabs, other) = split_runtime(3, SplitTabs::Collapsed);
+    runtime.update(|state, _| state.activate(other));
+    settle(&mut runtime);
+    click(&mut runtime, &format!("tab-{}", tabs[2].raw()));
+    assert_eq!(runtime.state.browser.active_tab().unwrap().id(), tabs[2]);
+}
+
+#[test]
+fn clicking_a_split_chip_icon_shows_that_pane() {
+    use elaris_core::settings::SplitTabs;
+
+    let (mut runtime, tabs, other) = split_runtime(3, SplitTabs::Compact);
+    runtime.update(|state, _| state.activate(other));
+    settle(&mut runtime);
+    assert!(element_rect(&runtime, &format!("tab-{}", tabs[0].raw())).is_none());
+    click(&mut runtime, &format!("split-chip-icon-{}", tabs[1].raw()));
+    assert_eq!(runtime.state.browser.active_tab().unwrap().id(), tabs[1]);
+}
+
+#[test]
+fn the_back_badge_on_a_folded_pinned_pane_goes_back() {
+    use elaris_core::settings::SplitTabs;
+
+    let (mut runtime, tabs, _) = split_runtime(2, SplitTabs::Collapsed);
+    runtime.update(|state, _| {
+        for id in &tabs {
+            state
+                .browser
+                .move_tab_to(*id, TabSection::Pinned, 0)
+                .unwrap();
+        }
+        state.browser.tab_mut(tabs[1]).unwrap().url = "https://deep.example/page".to_owned();
+    });
+    settle(&mut runtime);
+    assert!(
+        runtime
+            .state
+            .browser
+            .tab(tabs[1])
+            .unwrap()
+            .left_pinned_page()
+    );
+    click(&mut runtime, &format!("pinned-back-{}", tabs[1].raw()));
+    assert!(
+        !runtime
+            .state
+            .browser
+            .tab(tabs[1])
+            .unwrap()
+            .left_pinned_page()
+    );
+}

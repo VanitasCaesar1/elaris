@@ -16,24 +16,31 @@ pub(in crate::ui) fn tab_drag_handler(row: El, id: TabId, members: Vec<TabId>) -
     row.on_drag(move |state: &mut AppState, drag, tx| match drag.phase {
         elaris_ui::Phase::Down => {
             hover::dismiss(state);
-            let group_offset = if grouped && members.get(1).is_some_and(|member| *member == id) {
-                drag.w + 2.0
-            } else {
-                0.0
+            // A split drags as one card the size of its item, held where the pointer pressed it.
+            let group = grouped
+                .then(|| {
+                    let item = state.tab_drag.group_rect(members[0])?;
+                    let own = state.tab_drag.tab_rect(id)?;
+                    Some((item, own))
+                })
+                .flatten();
+            let (grab, size) = match group {
+                Some((item, own)) => (
+                    [
+                        drag.start_x + own[0] - item[0],
+                        drag.start_y + own[1] - item[1],
+                    ],
+                    [item[2], item[3]],
+                ),
+                None => ([drag.start_x, drag.start_y], [drag.w, drag.h]),
             };
             state.tab_drag.press_members(
                 id,
                 members.clone(),
                 state.browser.tabs(),
                 drag.window_point(),
-                [
-                    drag.start_x + group_offset,
-                    drag.start_y + if grouped { 3.0 } else { 0.0 },
-                ],
-                [
-                    if grouped { drag.w * 2.0 + 8.0 } else { drag.w },
-                    if grouped { drag.h + 6.0 } else { drag.h },
-                ],
+                grab,
+                size,
             );
         }
         elaris_ui::Phase::Move => {
