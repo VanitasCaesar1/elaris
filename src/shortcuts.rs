@@ -1048,6 +1048,7 @@ mod tests {
         let active = state.browser.active_tab().unwrap().id();
         state.browser.peek = Some(PeekState {
             page: Tab::new(TabId::next(), "https://example.org/".into()),
+            source: active,
             origin: [0.0, 0.0],
         });
         dispatch(&mut state, Shortcut::SleepTab, &mut Tx::default());
