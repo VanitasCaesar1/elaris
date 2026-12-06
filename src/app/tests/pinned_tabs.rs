@@ -747,12 +747,11 @@ fn the_tab_close_others_keeps_can_go_home_but_not_close_while_a_page_asks() {
     assert_eq!(state.browser.active_tab().map(Tab::id), Some(pinned));
 }
 
-#[test]
-fn a_window_close_held_up_by_a_prompt_shows_that_prompt() {
-    let (mut state, fake, asking, other) = one_tab_checking();
+/// The page in `tab` answers its unload check with a "Leave site?" prompt.
+fn show_leave_prompt(state: &mut AppState, fake: &FakeEngine, tab: TabId) {
     fake.updates
         .send(Update::Tab(
-            asking,
+            tab,
             TabUpdate::PageDialog(Some(elaris::ladybird::PageDialog {
                 request_id: 1,
                 kind: elaris::ladybird::PageDialogKind::BeforeUnload,
@@ -763,8 +762,29 @@ fn a_window_close_held_up_by_a_prompt_shows_that_prompt() {
         .unwrap();
     let polled = state.browser.poll();
     state.poll_tab_close(&polled, &mut Tx::default());
+}
+
+#[test]
+fn a_window_close_held_up_by_a_prompt_shows_that_prompt() {
+    let (mut state, fake, asking, other) = one_tab_checking();
+    show_leave_prompt(&mut state, &fake, asking);
     state.activate(other);
 
     assert!(!state.close_requested(&mut Tx::default()));
+    assert_eq!(state.browser.active_tab().map(Tab::id), Some(asking));
+}
+
+#[test]
+fn a_window_close_held_up_by_a_prompt_closes_peek_to_show_it() {
+    let (mut state, fake, asking, _) = one_tab_checking();
+    show_leave_prompt(&mut state, &fake, asking);
+    fake.updates
+        .send(Update::Peek(asking, "https://target.example/".into(), 9))
+        .unwrap();
+    state.browser.poll();
+    assert!(state.browser.peek.is_some());
+
+    assert!(!state.close_requested(&mut Tx::default()));
+    assert!(state.browser.peek.is_none());
     assert_eq!(state.browser.active_tab().map(Tab::id), Some(asking));
 }

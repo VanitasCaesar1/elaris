@@ -355,17 +355,26 @@ impl super::AppState {
     /// Two prompts arriving together leave only the newest on screen.
     fn show_unload_prompt(&mut self) {
         let asking = |tab: &Tab| tab.page_dialog.is_some() && tab.awaiting_close;
-        if self.browser.active_tab().is_some_and(asking) {
+        let active = self
+            .browser
+            .active_tab()
+            .filter(|tab| asking(tab))
+            .map(Tab::id);
+        let Some(tab) = active.or_else(|| {
+            self.closing_tabs
+                .iter()
+                .map(ClosingTabs::checking)
+                .find(|&tab| self.browser.tab(tab).is_some_and(asking))
+        }) else {
             return;
-        }
-        let tab = self
-            .closing_tabs
-            .iter()
-            .map(ClosingTabs::checking)
-            .find(|&tab| self.browser.tab(tab).is_some_and(asking));
-        if let Some(tab) = tab {
-            self.browser.dismiss_peek();
+        };
+        self.browser.dismiss_peek();
+        if active.is_none() {
             self.activate(tab);
+        }
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        if let Some(window) = crate::app::native_window(self.window_id) {
+            window.focus();
         }
     }
 
