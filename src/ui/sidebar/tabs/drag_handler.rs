@@ -16,6 +16,8 @@ pub(in crate::ui) fn tab_drag_handler(row: El, id: TabId, members: Vec<TabId>) -
     row.on_drag(move |state: &mut AppState, drag, tx| match drag.phase {
         elaris_ui::Phase::Down => {
             hover::dismiss(state);
+            let favourite_splits = crate::ui::split_tabs::favourite_splits(state);
+            state.tab_drag.set_favourite_splits(favourite_splits);
             // A split drags as one card the size of its item, held where the pointer pressed it.
             let group = grouped
                 .then(|| {

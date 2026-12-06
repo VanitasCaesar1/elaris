@@ -6,7 +6,7 @@ use elaris_ui::tok::type_;
 use elaris_ui::{El, GrowthSpec, MotionSource, Spring, col, el, icon, row, text};
 
 use super::placeholder::{drop_placeholder, pin_spot, source_placeholder};
-use super::row::{favourite_tile, tab_row};
+use super::row::{favourite_split_tile, favourite_tile, tab_row};
 use super::split::{TabRowStyle, view as split_tab_group};
 use crate::app;
 use crate::app::AppState;
@@ -37,7 +37,8 @@ pub(super) fn favourites(
         - crate::ui::sidebar::trailing_padding(state))
     .max(0.0);
     let columns = favourite_columns(content_width);
-    let ranges = favourite_row_ranges(items.len(), columns);
+    let units = units(state, TabSection::Favourite, items);
+    let ranges = favourite_row_ranges(units.len(), columns);
     let mut grid = col()
         .key("favourites-grid")
         .w_full()
@@ -60,7 +61,21 @@ pub(super) fn favourites(
             .motion(motion)
             .animate_layout();
         for index in range.clone() {
-            let item = items[index];
+            let item = match &units[index] {
+                Unit::Split(split) => {
+                    tile_row = tile_row.child(favourite_split_tile(
+                        state,
+                        split,
+                        index,
+                        units.len(),
+                        width,
+                        motion,
+                        theme,
+                    ));
+                    continue;
+                }
+                Unit::Item(item) => *item,
+            };
             let tile = match item {
                 PreviewItem::Tab(id) => state.browser.tab(id).map_or_else(el, |tab| {
                     favourite_tile(
@@ -68,7 +83,7 @@ pub(super) fn favourites(
                         tab,
                         Some(id) == active,
                         index,
-                        items.len(),
+                        units.len(),
                         width,
                         motion,
                         theme,
@@ -79,7 +94,7 @@ pub(super) fn favourites(
                     state.tab_drag.members(id),
                     TabSection::Favourite,
                     index,
-                    items.len(),
+                    units.len(),
                     width,
                 ),
                 PreviewItem::DropSlot(id, same_section) => drop_placeholder(
@@ -88,7 +103,7 @@ pub(super) fn favourites(
                     same_section,
                     TabSection::Favourite,
                     index,
-                    items.len(),
+                    units.len(),
                     width,
                     motion,
                     theme,
@@ -107,6 +122,38 @@ pub(super) fn favourites(
         })
         .child(grid)
         .diagnostic_animation_source(MotionSource::Favourites)
+}
+
+/// One entry in a tab list: a tab or a drop slot, or a split shown whole.
+enum Unit {
+    Item(PreviewItem),
+    Split(SplitItem),
+}
+
+/// Joins each split whose tabs all show in `section` into one unit, where its first tab is.
+fn units(state: &AppState, section: TabSection, items: &[PreviewItem]) -> Vec<Unit> {
+    let mut units = Vec::new();
+    let mut joined = Vec::new();
+    for item in items.iter().copied() {
+        let split = match item {
+            PreviewItem::Tab(id) => SplitItem::find(state, section, id).filter(|split| {
+                split
+                    .panes
+                    .iter()
+                    .all(|id| items.contains(&PreviewItem::Tab(*id)))
+            }),
+            PreviewItem::SourceSlot(_) | PreviewItem::DropSlot(_, _) => None,
+        };
+        match split {
+            Some(split) if joined.contains(&split.panes[0]) => {}
+            Some(split) => {
+                joined.push(split.panes[0]);
+                units.push(Unit::Split(split));
+            }
+            None => units.push(Unit::Item(item)),
+        }
+    }
+    units
 }
 
 /// The spring a tab stack's rows open and close their space on.
@@ -220,27 +267,18 @@ pub(super) fn section_rows(
             })
             .child(rows.child(pin_spot(targeted, motion, theme).arrives_whole()));
     }
-    let mut split_groups_added = Vec::new();
-    for (index, item) in items.iter().copied().enumerate() {
-        let split = match item {
-            PreviewItem::Tab(id) => SplitItem::find(state, section, id).filter(|split| {
-                split
-                    .panes
-                    .iter()
-                    .all(|id| items.contains(&PreviewItem::Tab(*id)))
-            }),
-            PreviewItem::SourceSlot(_) | PreviewItem::DropSlot(_, _) => None,
-        };
-        if let Some(split) = split {
-            if !split_groups_added.contains(&split.panes[0]) {
+    let units = units(state, section, &items);
+    for (index, unit) in units.iter().enumerate() {
+        let item = match unit {
+            Unit::Split(split) => {
                 rows = rows.child(
-                    split_tab_group(state, section, &split, index, items.len(), theme)
+                    split_tab_group(state, section, split, index, units.len(), theme)
                         .arrives_whole(),
                 );
-                split_groups_added.push(split.panes[0]);
+                continue;
             }
-            continue;
-        }
+            Unit::Item(item) => *item,
+        };
         let element = match item {
             PreviewItem::Tab(id) => state.browser.tab(id).map_or_else(el, |tab| {
                 tab_row(
@@ -249,7 +287,7 @@ pub(super) fn section_rows(
                     section,
                     Some(id) == active,
                     index,
-                    items.len(),
+                    units.len(),
                     theme,
                     TabRowStyle::Standalone,
                 )
@@ -259,7 +297,7 @@ pub(super) fn section_rows(
                 state.tab_drag.members(id),
                 section,
                 index,
-                items.len(),
+                units.len(),
                 0.0,
             ),
             PreviewItem::DropSlot(id, same_section) => drop_placeholder(
@@ -268,7 +306,7 @@ pub(super) fn section_rows(
                 same_section,
                 section,
                 index,
-                items.len(),
+                units.len(),
                 0.0,
                 motion,
                 theme,

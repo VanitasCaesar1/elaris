@@ -71,6 +71,15 @@ pub(crate) fn members(state: &AppState, section: TabSection, id: TabId) -> Optio
     (panes.len() >= 2 && in_section).then_some(panes)
 }
 
+/// Every split whose tabs are all favourites, each in pane order: the grid shows each as one tile.
+pub(crate) fn favourite_splits(state: &AppState) -> Vec<Vec<TabId>> {
+    state
+        .browser
+        .splits()
+        .filter_map(|split| members(state, TabSection::Favourite, split.tabs().next()?))
+        .collect()
+}
+
 /// Whether `id` is a tab of the split on screen that no joined item shows, because its panes sit
 /// in different sections.
 pub(crate) fn scattered(state: &AppState, id: TabId) -> bool {

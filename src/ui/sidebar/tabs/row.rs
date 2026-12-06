@@ -3,7 +3,7 @@
 //! Tab rows and favourite tiles: the rendered element for one tab in either section.
 
 use elaris_core::settings::PinnedClose;
-use elaris_ui::{El, Spring, el};
+use elaris_ui::{El, Spring, el, row};
 
 use super::drag_handler::tab_drag_handler;
 use super::icon::{dim_if_asleep, tab_icon, with_audio};
@@ -13,7 +13,7 @@ use crate::tab::{Tab, TabId, TabSection};
 use crate::ui::components::controls::{icon_button_style, row_button_titled, row_title};
 use crate::ui::icons;
 use crate::ui::sidebar::hover;
-use crate::ui::split_tabs;
+use crate::ui::split_tabs::{self, SplitItem};
 use crate::ui::theme::{self, Theme};
 
 /// Shows the pressed tab, or toggles it in the selection under Ctrl (Cmd on macOS). The
@@ -150,6 +150,99 @@ pub(super) fn favourite_tile(
         tile = tile.opacity(0.0).opacity_motion(elaris_ui::Anim::INSTANT);
     }
     hover::attach(tile, id)
+}
+
+/// A favourite split: one tile holding each pane's icon, any of which shows that pane.
+pub(super) fn favourite_split_tile(
+    state: &AppState,
+    item: &SplitItem,
+    index: usize,
+    count: usize,
+    width: f32,
+    motion: Spring,
+    theme: &Theme,
+) -> El {
+    let panes = item.panes.clone();
+    let mut tile = row()
+        .key(item.key())
+        .w(width)
+        .h(theme::FAVOURITE_TILE_HEIGHT)
+        .center()
+        .gap(theme::SPLIT_TILE_GAP)
+        .radius(theme::FAVOURITE_TILE_RADIUS)
+        .continuous_corners()
+        .motion(motion)
+        .position_in_set(index + 1, count)
+        .fill(if item.shown {
+            theme.tab_active
+        } else {
+            theme.address_field
+        })
+        .on_layout_tx(move |state: &mut AppState, rect, tx| {
+            if state
+                .tab_drag
+                .record_group_rect(TabSection::Favourite, &panes, rect)
+            {
+                tx.animated();
+                tx.motion(theme::TAB_REORDER_MOTION);
+                tx.wake_after(std::time::Duration::ZERO);
+            } else {
+                tx.live_only();
+            }
+        });
+    if item.shown {
+        tile = tile.shadow(
+            theme::ACTIVE_SHADOW_Y,
+            theme::ACTIVE_SHADOW_BLUR,
+            theme.tab_active_shadow,
+        );
+    }
+    if item.panes.iter().all(|id| state.tab_drag.is_hidden(*id)) {
+        tile = tile.opacity(0.0).opacity_motion(elaris_ui::Anim::INSTANT);
+    }
+    let active = state.browser.active_tab().map(|tab| tab.id());
+    for id in item.panes.iter().copied() {
+        let Some(tab) = state.browser.tab(id) else {
+            continue;
+        };
+        let mut pane = el()
+            .key(format!("favourite-{}", id.raw()))
+            .size(theme::SPLIT_TILE_PANE, theme::SPLIT_TILE_PANE)
+            .center()
+            .radius(theme::SPLIT_TILE_PANE_RADIUS)
+            .press_scale(theme::PRESS_SCALE)
+            .label(tab.label())
+            .child(
+                split_tabs::badged_icon(
+                    state,
+                    tab,
+                    Some(id) == active,
+                    theme::FAVOURITE_ICON,
+                    theme,
+                )
+                .key(format!("favourite-icon-{}", id.raw())),
+            )
+            .on_press_tx(move |state: &mut AppState, tx| activate_pressed(state, id, tx))
+            .on_middle_press(move |state: &mut AppState, tx| close_pressed(state, id, tx))
+            .on_secondary_press(move |state: &mut AppState, press, _| {
+                state.open_context_menu(Some(id), press);
+            })
+            .on_layout_tx(move |state: &mut AppState, rect, tx| {
+                state
+                    .tab_drag
+                    .record_tab_rect(TabSection::Favourite, id, rect);
+                tx.live_only();
+            });
+        if item.shown && id == item.focus {
+            pane = pane.fill(theme.address_field);
+        }
+        if tab.asleep {
+            pane = pane.description_static("Hibernated");
+        }
+        pane = tab_drag_handler(dim_if_asleep(pane, tab), id, item.panes.clone());
+        tile = tile.child(hover::attach(pane, id));
+    }
+    split_tabs::track_hover(tile, item.panes[0])
 }
 
 #[allow(clippy::too_many_arguments)]

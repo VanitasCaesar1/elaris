@@ -258,11 +258,11 @@ fn favourite_destination_rect_uses_partial_row_width_and_index() {
         .collect();
     let target = state.target_rect(
         &existing,
+        &[existing[4].id()],
         TabDropTarget {
             section: TabSection::Favourite,
             index: 4,
         },
-        TabSection::Regular,
     );
     assert_eq!(target, [10.0, 76.0, 200.0, 48.0]);
 }
@@ -372,11 +372,11 @@ fn empty_favourite_anchor_matches_the_grid_position_after_it_appears() {
     assert_eq!(state.favourite_grid, Some([12.0, 150.0, 196.0, 0.0]));
     let target = state.target_rect(
         &tabs,
+        &[tabs[0].id()],
         TabDropTarget {
             section: TabSection::Favourite,
             index: 0,
         },
-        TabSection::Regular,
     );
     assert_eq!(target, [12.0, 150.0, 196.0, 48.0]);
 }
@@ -555,7 +555,7 @@ fn favourite_settle_rejects_stale_landings_and_cancels_when_the_tab_closes() {
 }
 
 #[test]
-fn a_split_pair_dropped_into_favourites_lands_on_the_pressed_tile() {
+fn a_split_pair_dropped_into_favourites_lands_on_one_tile() {
     let tabs = tabs(2);
     let mut state = TabDragState::default();
     state.set_section_rect(TabSection::Regular, [12.0, 120.0, 196.0, 100.0]);
@@ -579,12 +579,18 @@ fn a_split_pair_dropped_into_favourites_lands_on_the_pressed_tile() {
     let drop = drop.unwrap();
     assert_eq!(drop.target.section, TabSection::Favourite);
     assert_eq!(drop.tabs, [tabs[0].id(), tabs[1].id()]);
-    // Favourites show each tab as its own tile, so only the pressed one waits for the card.
-    assert!(!state.is_hidden(tabs[0].id()));
+    // The split lands as one tile, so both tabs wait for the card.
+    assert!(state.is_hidden(tabs[0].id()));
+    assert!(state.is_hidden(tabs[1].id()));
 
-    assert!(state.record_tab_rect(
+    assert!(!state.record_tab_rect(
         TabSection::Favourite,
         tabs[1].id(),
+        [140.0, 70.0, 26.0, 26.0],
+    ));
+    assert!(state.record_group_rect(
+        TabSection::Favourite,
+        &[tabs[0].id(), tabs[1].id()],
         [110.0, 64.0, 98.0, 48.0],
     ));
     let settled = state.visual().unwrap();

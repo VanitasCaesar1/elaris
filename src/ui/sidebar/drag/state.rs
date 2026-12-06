@@ -20,6 +20,8 @@ pub(crate) struct TabDragState {
     pub(super) settling: Option<Settling>,
     pub(super) tab_rects: HashMap<TabId, [f32; 4]>,
     group_rects: HashMap<TabId, [f32; 4]>,
+    /// Splits the favourites grid shows as one tile each.
+    pub(super) favourite_splits: Vec<Vec<TabId>>,
     pub(super) section_rects: [Option<[f32; 4]>; TabSection::ORDER.len()],
     pub(super) favourite_grid: Option<[f32; 4]>,
     pub(super) empty_favourite_area: Option<[f32; 4]>,
@@ -41,6 +43,7 @@ impl Default for TabDragState {
             settling: None,
             tab_rects: HashMap::new(),
             group_rects: HashMap::new(),
+            favourite_splits: Vec::new(),
             section_rects: [None; TabSection::ORDER.len()],
             favourite_grid: None,
             empty_favourite_area: None,
@@ -115,6 +118,10 @@ impl TabDragState {
     /// Stops `section`'s last recorded place from taking drops, once the section is gone.
     pub(crate) fn forget_section_rect(&mut self, section: TabSection) {
         self.section_rects[section_index(section)] = None;
+    }
+
+    pub(crate) fn set_favourite_splits(&mut self, splits: Vec<Vec<TabId>>) {
+        self.favourite_splits = splits;
     }
 
     pub(crate) fn set_favourite_grid(&mut self, rect: [f32; 4]) {

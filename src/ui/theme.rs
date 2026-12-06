@@ -908,6 +908,10 @@ pub(crate) const SPLIT_CHIP_OVERLAP: f32 = -4.0;
 pub(crate) const SPLIT_CHIP_FAN: f32 = 3.0;
 /// How far a split chip's hovered favicon lifts.
 pub(crate) const SPLIT_CHIP_LIFT: f32 = 2.0;
+/// One pane's cell in a favourite tile that holds a split, and the space between cells.
+pub(crate) const SPLIT_TILE_PANE: f32 = FAVOURITE_ICON + 4.0;
+pub(crate) const SPLIT_TILE_GAP: f32 = 4.0;
+pub(crate) const SPLIT_TILE_PANE_RADIUS: f32 = 7.0;
 
 /// The web page's container: how far it sits in from the window's edges, and its corners.
 pub(crate) const VIEWPORT_INSET: f32 = space::S1 + space::S1 / 2.0;

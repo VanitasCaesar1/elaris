@@ -1735,6 +1735,35 @@ fn clicking_a_split_chip_icon_shows_that_pane() {
 }
 
 #[test]
+fn a_favourite_split_is_one_tile_whose_icons_show_each_pane() {
+    use elaris_core::settings::SplitTabs;
+
+    let (mut runtime, tabs, other) = split_runtime(3, SplitTabs::Auto);
+    runtime.update(|state, _| {
+        for id in &tabs {
+            state
+                .browser
+                .move_tab_to(*id, TabSection::Favourite, 0)
+                .unwrap();
+        }
+        state.activate(other);
+    });
+    settle(&mut runtime);
+    let tile = element_rect(&runtime, &crate::ui::split_tabs::group_key(tabs[0]))
+        .expect("the split shows as one tile");
+    for id in &tabs {
+        let [x, y, w, h] = element_rect(&runtime, &format!("favourite-{}", id.raw())).unwrap();
+        assert!(
+            x >= tile[0] && x + w <= tile[0] + tile[2],
+            "pane {id:?} sits in the tile"
+        );
+        assert!(y >= tile[1] && y + h <= tile[1] + tile[3]);
+    }
+    click(&mut runtime, &format!("favourite-{}", tabs[2].raw()));
+    assert_eq!(runtime.state.browser.active_tab().unwrap().id(), tabs[2]);
+}
+
+#[test]
 fn the_back_badge_on_a_folded_pinned_pane_goes_back() {
     use elaris_core::settings::SplitTabs;
 
