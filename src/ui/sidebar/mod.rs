@@ -507,7 +507,7 @@ fn body(
                 .truncate(),
         );
     }
-    body.child(tabs::view(state, theme, overlays, reduced_motion))
+    body.child(tabs::view(state, theme, reduced_motion))
         .children(super::downloads::strip(state, theme, reduced_motion))
         .children(super::updates::indicator(
             theme,

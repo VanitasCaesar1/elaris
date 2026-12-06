@@ -8,9 +8,7 @@ use crate::ui::components::menu::{Menu, MenuItem};
 use elaris_ui::{Align, Cx, El, Side, Spring, Transition, Tx, col, el, row};
 
 use super::sidebar::drag::PreviewItem;
-use super::sidebar::tabs::{
-    dim_if_asleep, drag_overlay, end_button, tab_drag_handler, tab_icon, with_audio,
-};
+use super::sidebar::tabs::{dim_if_asleep, end_button, tab_drag_handler, tab_icon, with_audio};
 use super::sidebar::{header, hover};
 use super::theme::{self, Theme};
 use super::{downloads, icons};
@@ -208,7 +206,6 @@ pub(super) fn view(
             }
             top_row = top_row.child(address);
         }
-        drag_overlay(state, theme, overlays, reduced);
         return col()
             .key("horizontal-chrome")
             .w_full()
@@ -419,8 +416,6 @@ pub(super) fn view(
     {
         strip = strip.children(window_controls);
     }
-
-    drag_overlay(state, theme, overlays, reduced);
 
     let chrome = col()
         .key("horizontal-chrome")

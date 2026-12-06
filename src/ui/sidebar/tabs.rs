@@ -29,12 +29,7 @@ use sections::{
     divider, favourites, new_tab_button, presence_motion, section_rows, shows_pin_spot,
 };
 
-pub(super) fn view(
-    state: &AppState,
-    theme: &Theme,
-    overlays: &mut Vec<El>,
-    reduced_motion: bool,
-) -> El {
+pub(super) fn view(state: &AppState, theme: &Theme, reduced_motion: bool) -> El {
     let active = state.browser.active_tab().map(Tab::id);
     let favourite_items = state
         .tab_drag
@@ -147,7 +142,5 @@ pub(super) fn view(
             .gap(theme::SIDEBAR_GAP);
     }
     sidebar_tabs = sidebar_tabs.child(scroll);
-
-    drag_overlay(state, theme, overlays, reduced_motion);
     sidebar_tabs.diagnostic_animation_source(MotionSource::Tabs)
 }

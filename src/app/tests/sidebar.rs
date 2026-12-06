@@ -1481,3 +1481,41 @@ fn a_dragged_split_pair_keeps_its_order() {
         );
     }
 }
+
+/// The floating sidebar closes while the docked one draws the tab list again, and a dragged pair's
+/// card must not be drawn by both: the UI would rename the second copy `#dupN`.
+#[test]
+fn dragging_a_split_pair_out_of_the_floating_sidebar_draws_one_card() {
+    let mut state = AppState::new(Some("one.example"));
+    let first = state.browser.active_tab().unwrap().id();
+    let second = state.browser.open_tab("two.example").unwrap();
+    state.browser.open_tab("three.example").unwrap();
+    state.activate(first);
+    state.place_split_tab(second, 1);
+    state.sidebar.collapsed = true;
+    let mut runtime = peeking_runtime(state);
+    let [x, y, w, h] = element_rect(&runtime, &format!("tab-{}", first.raw())).unwrap();
+    let [x, y] = [x + w / 2.0, y + h / 2.0];
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.frame(0.0);
+    let steps = |runtime: &mut elaris_ui::Runtime<AppState>, frames: usize| {
+        for _ in 0..frames {
+            runtime.frame(1.0 / 60.0);
+            runtime.update_if(|state, tx| crate::ui::settle_sidebar_peek(state, tx.clock(), tx));
+            let layers: Vec<_> = runtime
+                .elements()
+                .into_iter()
+                .filter_map(|element| element.key)
+                .filter(|key| key.starts_with("tab-drag-layer-"))
+                .collect();
+            assert!(layers.len() <= 1, "{layers:?}");
+        }
+    };
+    runtime.pointer_move(x + 30.0, y + 60.0);
+    steps(&mut runtime, 30);
+    runtime.pointer_move(700.0, 320.0);
+    steps(&mut runtime, 30);
+    runtime.pointer_up(700.0, 320.0);
+    steps(&mut runtime, 90);
+}

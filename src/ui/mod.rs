@@ -167,6 +167,10 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
             window = window.child(sidebar::resize::handle(state, window_width));
         }
     }
+    // Once per frame: the docked and the floating sidebar both draw the tab list while it closes.
+    if !fullscreen {
+        sidebar::tabs::drag_overlay(state, &theme, &mut overlays, reduced_motion);
+    }
     if state.browser.peek.is_some() {
         window = window.child(peek::backdrop());
     }
