@@ -218,6 +218,17 @@ impl TabDragState {
         }
     }
 
+    /// The tabs the floating card stands for, in pane order, while it is dragged or lands.
+    pub(crate) fn card_members(&self) -> &[TabId] {
+        match &self.gesture {
+            Some(Gesture::Dragging(dragging)) => &dragging.pressed.members,
+            _ => self
+                .settling
+                .as_ref()
+                .map_or(&[], |settling| &settling.members),
+        }
+    }
+
     pub(crate) fn is_hidden(&self, tab: TabId) -> bool {
         matches!(&self.gesture, Some(Gesture::Dragging(dragging)) if dragging.pressed.members.contains(&tab))
             || self

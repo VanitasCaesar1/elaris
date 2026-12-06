@@ -40,19 +40,13 @@ pub(in crate::ui) fn drag_overlay(
         && let Some(visual) = state.tab_drag.visual()
         && let Some(tab) = state.browser.tab(visual.tab)
     {
-        let peer = state.browser.split.and_then(|split| {
-            if !state.horizontal_tabs() && split.panes.contains(&Some(visual.tab)) {
-                split
-                    .panes
-                    .into_iter()
-                    .flatten()
-                    .find(|id| *id != visual.tab)
-                    .and_then(|id| state.browser.tab(id))
-                    .filter(|peer| peer.section() == visual.section)
-            } else {
-                None
-            }
-        });
+        let peer = state
+            .tab_drag
+            .card_members()
+            .iter()
+            .find(|id| **id != visual.tab)
+            .and_then(|id| state.browser.tab(*id))
+            .filter(|peer| peer.section() == visual.section);
         if state.tab_drag.is_incoming_settle(visual.tab) {
             let icon_size = if visual.section == TabSection::Favourite {
                 theme::FAVOURITE_ICON
@@ -115,14 +109,10 @@ fn tab_drag_visual(
                 theme::TAB_DRAG_SHADOW_BLUR,
                 theme.tab_active_shadow,
             );
-        // Keep the pair in its panes' order, whichever of the two was pressed.
-        let pane = |id: TabId| {
-            state
-                .browser
-                .split
-                .and_then(|split| split.panes.iter().position(|pane| *pane == Some(id)))
-        };
-        let members = if pane(peer.id()) < pane(tab.id()) {
+        // The drag lists the pair in its panes' order, whichever of the two was pressed.
+        let order = state.tab_drag.card_members();
+        let at = |id: TabId| order.iter().position(|member| *member == id);
+        let members = if at(peer.id()) < at(tab.id()) {
             [peer, tab]
         } else {
             [tab, peer]
