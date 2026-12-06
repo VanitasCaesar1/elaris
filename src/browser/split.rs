@@ -413,8 +413,9 @@ impl Browser {
         }
     }
 
-    /// Takes `id` out of the split holding it. The split stays while two tabs remain. When `id` was the active page of the split on screen,
-    /// the pane that takes its place becomes active; otherwise the active tab is kept.
+    /// Takes `id` out of the split holding it. The split stays while two tabs remain. When `id`
+    /// was the active page of the split on screen, the pane that takes its place becomes active;
+    /// otherwise the active tab is kept.
     pub(crate) fn remove_from_split(&mut self, id: TabId) {
         self.release_parked(id);
         let Some(mut split) = self.split.filter(|split| split.contains(id)) else {
