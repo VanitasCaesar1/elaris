@@ -324,15 +324,17 @@ fn split_view(cx: &mut PageContext) -> El {
         .label("Maximum split panes")
         .on_pick(|state: &mut AppState, index, _| state.set_split_view_limit(OPTIONS[index]))
         .build(&cx.kit);
-    let tabs = SegmentedControl::new(
-        &SplitTabs::ALL.map(SplitTabs::label),
-        SplitTabs::ALL
-            .iter()
-            .position(|tabs| *tabs == cx.state.settings.split_tabs),
-    )
-    .label("Split tabs")
-    .on_pick(|state: &mut AppState, index, _| state.set_split_tabs(SplitTabs::ALL[index]))
-    .build(&cx.kit);
+    let tabs = Dropdown::new("settings-split-tabs", "Split tabs")
+        .options(SplitTabs::ALL.map(|option| (option, option.label())))
+        .current(cx.state.settings.split_tabs)
+        .open(cx.state.split_tabs_picker_open)
+        .on_toggle(|state, _| state.split_tabs_picker_open = !state.split_tabs_picker_open)
+        .on_close(|state| state.split_tabs_picker_open = false)
+        .on_choose(|state, tabs| {
+            state.set_split_tabs(tabs);
+            state.split_tabs_picker_open = false;
+        })
+        .build(cx.state, cx.theme, cx.overlays);
     let markers = elaris_ui_kit::Switch::new(cx.state.settings.split_tab_markers)
         .standard()
         .label("Show split-tab markers")
