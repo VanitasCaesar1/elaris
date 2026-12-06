@@ -14,8 +14,10 @@ pub(crate) struct Split {
 }
 
 impl Split {
-    pub(crate) fn panes(&self, limit: usize) -> &[Option<TabId>] {
-        &self.panes[..self.pane_count.min(limit).min(MAX_PANES)]
+    /// The split's panes, empty ones included. A split never holds more than the Maximum panes
+    /// limit: [`Browser::trim_splits`] turns the rest into normal tabs.
+    pub(crate) fn panes(&self) -> &[Option<TabId>] {
+        &self.panes[..self.pane_count.min(MAX_PANES)]
     }
 
     /// This split cut to its first `limit` tabs, without empty panes, and the tabs past them.
@@ -34,10 +36,7 @@ impl Split {
     }
 
     pub(crate) fn tabs(&self) -> impl Iterator<Item = TabId> + '_ {
-        self.panes[..self.pane_count.min(MAX_PANES)]
-            .iter()
-            .flatten()
-            .copied()
+        self.panes().iter().flatten().copied()
     }
 
     pub(crate) fn contains(&self, id: TabId) -> bool {
@@ -184,12 +183,7 @@ impl Browser {
 
     pub(crate) fn focused_side(&self) -> usize {
         self.displayed_split()
-            .and_then(|split| {
-                split
-                    .panes(self.split_view_limit)
-                    .iter()
-                    .position(|pane| *pane == self.active)
-            })
+            .and_then(|split| split.panes().iter().position(|pane| *pane == self.active))
             .unwrap_or(0)
     }
 
@@ -197,7 +191,7 @@ impl Browser {
         self.displayed_split().map_or_else(
             || vec![self.active, None],
             |split| {
-                let visible = split.panes(self.split_view_limit);
+                let visible = split.panes();
                 if visible.contains(&None) || visible.contains(&self.active) {
                     visible.to_vec()
                 } else {
@@ -212,7 +206,7 @@ impl Browser {
             if self.fullscreen_tab().is_some() {
                 return false;
             }
-            let panes = split.panes(self.split_view_limit);
+            let panes = split.panes();
             panes.contains(&None) || panes.contains(&self.active)
         })
     }
@@ -271,16 +265,7 @@ impl Browser {
             self.place_split(id, usize::from(!left));
             return;
         };
-        let shown = split.panes(limit).len();
-        let others = |panes: &[Option<TabId>]| -> Vec<TabId> {
-            panes
-                .iter()
-                .flatten()
-                .copied()
-                .filter(|tab| *tab != id)
-                .collect()
-        };
-        let mut tabs = others(split.panes(limit));
+        let mut tabs: Vec<_> = split.tabs().filter(|tab| *tab != id).collect();
         if tabs.len() >= limit {
             if left {
                 tabs.remove(0);
@@ -293,8 +278,6 @@ impl Browser {
         } else {
             tabs.push(id);
         }
-        // Panes past a lowered limit stay in the split, after the ones on screen.
-        tabs.extend(others(&split.panes[shown..split.pane_count.min(MAX_PANES)]));
         let mut panes = [None; MAX_PANES];
         for (pane, tab) in panes.iter_mut().zip(&tabs) {
             *pane = Some(*tab);
@@ -329,10 +312,9 @@ impl Browser {
         {
             return None;
         }
-        let limit = self.split_view_limit.min(MAX_PANES);
         let in_split = self
             .displayed_split()
-            .is_some_and(|split| split.panes(limit).contains(&Some(source)));
+            .is_some_and(|split| split.contains(source));
         if !in_split {
             self.begin_split(source, 0);
         }
@@ -352,7 +334,7 @@ impl Browser {
     pub(crate) fn link_side(&self, source: TabId) -> usize {
         let limit = self.split_view_limit.min(MAX_PANES);
         self.displayed_split().map_or(1, |split| {
-            let panes = split.panes(limit);
+            let panes = split.panes();
             let at = panes.iter().position(|pane| *pane == Some(source));
             if let Some(empty) = panes.iter().position(Option::is_none) {
                 empty
@@ -382,8 +364,8 @@ impl Browser {
 
     pub(crate) fn cancel_split_picker(&mut self, side: usize) {
         let Some(split) = &mut self.split else { return };
-        let count = split.panes(self.split_view_limit).len();
-        if split.panes(self.split_view_limit).get(side) != Some(&None) {
+        let count = split.panes().len();
+        if split.panes().get(side) != Some(&None) {
             return;
         }
         if count == 2 {
@@ -431,8 +413,7 @@ impl Browser {
         }
     }
 
-    /// Takes `id` out of the split holding it, panes past the Maximum panes limit included. The
-    /// split stays while two tabs remain. When `id` was the active page of the split on screen,
+    /// Takes `id` out of the split holding it. The split stays while two tabs remain. When `id` was the active page of the split on screen,
     /// the pane that takes its place becomes active; otherwise the active tab is kept.
     pub(crate) fn remove_from_split(&mut self, id: TabId) {
         self.release_parked(id);
@@ -452,7 +433,7 @@ impl Browser {
         self.split = (remaining >= 2).then_some(split);
         self.mark_session_changed();
         if shown {
-            let visible = split.panes(self.split_view_limit);
+            let visible = split.panes();
             let next = visible
                 .get(at.min(visible.len().saturating_sub(1)))
                 .copied()

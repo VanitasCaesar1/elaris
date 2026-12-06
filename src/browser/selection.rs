@@ -86,19 +86,14 @@ impl Browser {
         }
         let picking = self
             .split
-            .is_some_and(|split| split.panes(self.split_view_limit).contains(&None));
+            .is_some_and(|split| split.panes().contains(&None));
         // The split picker takes the tab, even out of a parked split.
         if !picking {
             self.restore_parked_split(id);
         }
         let split_destination = self.split.as_ref().and_then(|split| {
-            (!split.panes(self.split_view_limit).contains(&Some(id)))
-                .then(|| {
-                    split
-                        .panes(self.split_view_limit)
-                        .iter()
-                        .position(Option::is_none)
-                })
+            (!split.panes().contains(&Some(id)))
+                .then(|| split.panes().iter().position(Option::is_none))
                 .flatten()
         });
         let placed_in_split =

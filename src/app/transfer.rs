@@ -528,6 +528,8 @@ fn put_back(browser: &mut Browser, saved: Split, moved: &[TabId], current: bool)
     } else {
         browser.parked_splits.extend(restored);
     }
+    // The limit can drop while the tabs are away.
+    browser.trim_splits();
     browser.mark_session_changed();
 }
 

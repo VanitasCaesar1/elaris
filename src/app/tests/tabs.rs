@@ -559,20 +559,6 @@ fn three_pane_split() -> (AppState, [TabId; 4]) {
 }
 
 #[test]
-fn closing_a_pane_past_a_lowered_limit_leaves_the_split() {
-    let (mut state, [a, b, c, _]) = three_pane_split();
-    state.activate(a);
-    state.browser.split_view_limit = 2;
-    state.close(c);
-    state.browser.split_view_limit = 3;
-    assert_eq!(state.browser.visible_tabs(), [Some(a), Some(b)]);
-    assert_eq!(
-        state.browser.split.unwrap().tabs().collect::<Vec<_>>(),
-        [a, b]
-    );
-}
-
-#[test]
 fn closing_or_removing_a_middle_pane_keeps_the_split() {
     let (mut state, [a, b, c, _]) = three_pane_split();
     state.close(b);

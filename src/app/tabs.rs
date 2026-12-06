@@ -136,12 +136,10 @@ impl super::AppState {
     /// Split Left and Split Right from a menu: moves `tab` to that edge of a full split on
     /// screen, or opens the split picker on the other side. True when the picker opened.
     pub(crate) fn split_to_side(&mut self, tab: TabId, left: bool) -> bool {
-        let full = self.browser.split.is_some_and(|split| {
-            split
-                .panes(self.browser.split_view_limit)
-                .iter()
-                .all(Option::is_some)
-        });
+        let full = self
+            .browser
+            .split
+            .is_some_and(|split| split.panes().iter().all(Option::is_some));
         if full {
             self.split_tab_to_edge(tab, left);
         } else {
@@ -604,11 +602,7 @@ impl super::AppState {
     }
 
     pub(crate) fn split_picker_side(&self) -> Option<usize> {
-        self.browser
-            .split?
-            .panes(self.browser.split_view_limit)
-            .iter()
-            .position(Option::is_none)
+        self.browser.split?.panes().iter().position(Option::is_none)
     }
 
     pub(crate) fn cancel_tab_drag(&mut self) -> bool {

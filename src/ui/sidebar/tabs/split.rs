@@ -112,7 +112,7 @@ pub(super) fn marked(state: &AppState, id: TabId) -> bool {
         return false;
     }
     let in_split = state.browser.displayed_split().is_some_and(|split| {
-        let panes = split.panes(state.browser.split_view_limit);
+        let panes = split.panes();
         panes.iter().all(Option::is_some) && panes.contains(&Some(id))
     });
     in_split && members(state, TabSection::Regular, id).is_none()
