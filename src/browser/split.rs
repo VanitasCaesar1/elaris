@@ -179,6 +179,53 @@ impl Browser {
         self.activate_tab(id);
     }
 
+    /// Split Left and Split Right on a split that is full on screen: moves `id` to its first or
+    /// last pane, adding a pane below the Maximum panes limit and replacing that edge's page at it.
+    /// Without a split on screen, `id` pairs with the page there as [`Self::place_split`] does.
+    pub(crate) fn split_to_edge(&mut self, id: TabId, left: bool) {
+        let limit = self.split_view_limit.min(MAX_PANES);
+        let Some(split) = self.displayed_split() else {
+            self.place_split(id, usize::from(!left));
+            return;
+        };
+        let shown = split.panes(limit).len();
+        let others = |panes: &[Option<TabId>]| -> Vec<TabId> {
+            panes
+                .iter()
+                .flatten()
+                .copied()
+                .filter(|tab| *tab != id)
+                .collect()
+        };
+        let mut tabs = others(split.panes(limit));
+        if tabs.len() >= limit {
+            if left {
+                tabs.remove(0);
+            } else {
+                tabs.pop();
+            }
+        }
+        if left {
+            tabs.insert(0, id);
+        } else {
+            tabs.push(id);
+        }
+        // Panes past a lowered limit stay in the split, after the ones on screen.
+        tabs.extend(others(&split.panes[shown..split.pane_count.min(MAX_PANES)]));
+        let mut panes = [None; MAX_PANES];
+        for (pane, tab) in panes.iter_mut().zip(&tabs) {
+            *pane = Some(*tab);
+        }
+        self.split = Some(Split {
+            panes,
+            pane_count: tabs.len().min(MAX_PANES),
+            ratio: split.ratio,
+        });
+        self.release_parked(id);
+        self.mark_session_changed();
+        self.activate_tab(id);
+    }
+
     /// The tab a new split pairs with `id`: the page on screen, or the last one used when `id`
     /// is that page.
     pub(crate) fn split_partner(&self, id: TabId) -> Option<TabId> {

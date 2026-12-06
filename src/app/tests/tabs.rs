@@ -460,3 +460,86 @@ fn an_engine_restart_while_a_page_decides_on_leaving_keeps_the_tab() {
     assert!(!state.browser.tab(tab).unwrap().awaiting_close);
     assert!(state.closing_tabs.is_none());
 }
+
+/// Picks `label` from the context menu of tab `tab`'s sidebar row.
+fn pick_tab_menu_item(runtime: &mut elaris_ui::Runtime<AppState>, tab: TabId, label: &str) {
+    let center = |runtime: &elaris_ui::Runtime<AppState>,
+                  pick: &dyn Fn(&elaris_ui::ElementInfo) -> bool| {
+        let [x, y, w, h] = runtime.elements().into_iter().find(pick).unwrap().rect;
+        [x + w / 2.0, y + h / 2.0]
+    };
+    let key = format!("tab-{}", tab.raw());
+    let [x, y] = center(runtime, &|node| node.key.as_deref() == Some(key.as_str()));
+    runtime.secondary_down(x, y);
+    runtime.secondary_up(x, y);
+    for frame in 1..30 {
+        runtime.frame(frame as f64 * 0.016);
+    }
+    let [x, y] = center(runtime, &|node| node.label.as_deref() == Some(label));
+    runtime.pointer_move(x, y);
+    runtime.frame(0.5);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    runtime.frame(0.52);
+}
+
+#[test]
+fn split_left_and_right_add_a_pane_below_the_limit() {
+    let mut state = AppState::new(Some("one.example"));
+    state.browser.split_view_limit = 4;
+    let first = state.browser.active_tab().unwrap().id();
+    let second = state.browser.open_tab("two.example").unwrap();
+    let third = state.browser.open_tab("three.example").unwrap();
+    let fourth = state.browser.open_tab("four.example").unwrap();
+    state.activate(first);
+    state.place_split_tab(second, 1);
+    let mut runtime = elaris_ui::Runtime::new(
+        state,
+        crate::ui::view,
+        (1040.0, 640.0),
+        elaris_ui::Env::new(false, 1.0),
+    );
+    runtime.frame(0.0);
+
+    pick_tab_menu_item(&mut runtime, third, "Split Right");
+    assert_eq!(
+        runtime.state.browser.visible_tabs(),
+        [Some(first), Some(second), Some(third)]
+    );
+    pick_tab_menu_item(&mut runtime, fourth, "Split Left");
+    assert_eq!(
+        runtime.state.browser.visible_tabs(),
+        [Some(fourth), Some(first), Some(second), Some(third)]
+    );
+}
+
+#[test]
+fn split_left_and_right_replace_an_edge_only_at_the_limit() {
+    let mut state = AppState::new(Some("one.example"));
+    state.browser.split_view_limit = 3;
+    let first = state.browser.active_tab().unwrap().id();
+    let second = state.browser.open_tab("two.example").unwrap();
+    let third = state.browser.open_tab("three.example").unwrap();
+    let fourth = state.browser.open_tab("four.example").unwrap();
+    state.activate(first);
+    state.place_split_tab(second, 1);
+    state.split_tab_to_edge(third, false);
+    assert_eq!(
+        state.browser.visible_tabs(),
+        [Some(first), Some(second), Some(third)]
+    );
+
+    // A tab already in the split moves to that edge without growing it.
+    state.split_tab_to_edge(third, true);
+    assert_eq!(
+        state.browser.visible_tabs(),
+        [Some(third), Some(first), Some(second)]
+    );
+
+    state.split_tab_to_edge(fourth, false);
+    assert_eq!(
+        state.browser.visible_tabs(),
+        [Some(third), Some(first), Some(fourth)]
+    );
+    assert!(state.browser.tab(second).is_some());
+}

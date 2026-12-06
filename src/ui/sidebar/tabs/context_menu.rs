@@ -185,7 +185,7 @@ pub(crate) fn context_menu(
                                 .iter()
                                 .all(Option::is_some)
                         }) {
-                            state.place_split_tab(tab, side);
+                            state.split_tab_to_edge(tab, side == 0);
                             tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
                         } else {
                             state.begin_split_picker(tab, side);

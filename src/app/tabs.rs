@@ -127,6 +127,12 @@ impl super::AppState {
         self.refresh_active_page();
     }
 
+    /// Split Left or Split Right with every pane in use: see [`crate::browser::Browser::split_to_edge`].
+    pub(crate) fn split_tab_to_edge(&mut self, tab: TabId, left: bool) {
+        self.browser.split_to_edge(tab, left);
+        self.refresh_active_page();
+    }
+
     /// Opens the link a page menu was opened on in tab `source` beside it in split view.
     pub(crate) fn split_context_link(&mut self, source: TabId, url: String, request: u64) {
         if self
