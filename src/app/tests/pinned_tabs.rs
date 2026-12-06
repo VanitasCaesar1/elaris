@@ -773,6 +773,20 @@ fn the_tab_close_others_keeps_stays_asleep_when_put_to_sleep_while_a_page_asks()
     );
 }
 
+#[test]
+fn close_others_on_a_tab_already_asleep_still_shows_it() {
+    let (mut state, fake, _, kept) = window(true);
+    let fake = fake.unwrap();
+    let other = state.browser.open_tab("https://third.example/").unwrap();
+    state.browser.tab_mut(other).unwrap().engine.pending_load = None;
+    state.browser.tab_mut(kept).unwrap().asleep = true;
+    state.close_others(kept);
+
+    approve_close(&mut state, &fake, other);
+    assert!(state.browser.tab(other).is_none());
+    assert_eq!(state.browser.active_tab().map(Tab::id), Some(kept));
+}
+
 /// The page in `tab` answers its unload check with a "Leave site?" prompt.
 fn show_leave_prompt(state: &mut AppState, fake: &FakeEngine, tab: TabId) {
     fake.updates

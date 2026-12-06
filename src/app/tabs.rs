@@ -429,6 +429,19 @@ impl super::AppState {
         }) {
             return false;
         }
+        if matches!(
+            action,
+            CloseAction::Sleep { .. } | CloseAction::Reset { sleep: true, .. }
+        ) {
+            // Sleeping the tab a pending close others keeps wins over showing it at the end.
+            for close in &mut self.closing_tabs {
+                if let CloseAction::Tabs { keep } = &mut close.action
+                    && keep.is_some_and(|tab| targets.contains(&tab))
+                {
+                    *keep = None;
+                }
+            }
+        }
         self.cancel_tab_drag();
         self.advance_close(ClosingTabs {
             targets,
@@ -495,9 +508,7 @@ impl super::AppState {
                 self.browser.close_tab(tab);
             }
         }
-        // A kept tab put to sleep since stays asleep: the later action wins.
-        let awake = |tab: &Tab| !tab.asleep && !tab.engine.sleep_requested;
-        if let Some(keep) = keep.filter(|&keep| self.browser.tab(keep).is_some_and(awake)) {
+        if let Some(keep) = keep {
             self.browser.exit_split(None);
             self.activate(keep);
         }
