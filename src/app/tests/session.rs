@@ -665,3 +665,51 @@ fn a_committed_reorder_is_saved_in_order_without_changing_the_active_tab() {
     );
     assert_eq!(session.active_tab, 0);
 }
+
+#[test]
+fn lowering_the_pane_limit_keeps_every_saved_split_member() {
+    let mut state = AppState::new(Some("one.example"));
+    let one = state.browser.active_tab().unwrap().id();
+    let two = state.browser.open_tab("two.example").unwrap();
+    let three = state.browser.open_tab("three.example").unwrap();
+    state.set_split_view_limit(3);
+    state.browser.place_split(one, 0);
+    state.browser.place_split(two, 1);
+    state.browser.place_split(three, 2);
+    state.set_split_view_limit(2);
+
+    let session = state.session_snapshot();
+    let mut restored = AppState::new(None);
+    restored.restore_session(&session);
+    restored.set_split_view_limit(3);
+    let urls: Vec<_> = restored
+        .browser
+        .split
+        .unwrap()
+        .tabs()
+        .map(|id| restored.browser.tab(id).unwrap().url.clone())
+        .collect();
+    assert_eq!(
+        urls,
+        [
+            "https://one.example",
+            "https://two.example",
+            "https://three.example"
+        ]
+    );
+}
+
+#[test]
+fn an_open_add_pane_picker_keeps_the_split_in_the_session() {
+    let mut state = AppState::new(Some("one.example"));
+    let one = state.browser.active_tab().unwrap().id();
+    let two = state.browser.open_tab("two.example").unwrap();
+    state.set_split_view_limit(3);
+    state.browser.place_split(one, 0);
+    state.browser.place_split(two, 1);
+    assert!(state.browser.add_split_pane());
+
+    let split = state.session_snapshot().split.unwrap();
+    assert_eq!((split.left, split.right), (0, 1));
+    assert!(split.additional.is_empty());
+}

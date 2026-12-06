@@ -201,16 +201,13 @@ impl super::AppState {
             .unwrap_or_default();
         let mut session = Session::new_with_sections(tabs, active_tab, favourites, pinned);
         session.blank = self.browser.active_tab().is_none() && !session.tabs.is_empty();
-        let limit = self.browser.split_view_limit;
+        // Every occupied pane is saved, past the Maximum panes limit too: the limit only
+        // decides how many show.
         let save_split = |split: &Split| {
-            let panes = split.panes(limit);
-            let indices = panes
-                .iter()
-                .map(|pane| {
-                    let id = (*pane)?;
-                    self.browser.tabs().iter().position(|tab| tab.id() == id)
-                })
-                .collect::<Option<Vec<_>>>()?;
+            let indices: Vec<_> = split
+                .tabs()
+                .filter_map(|id| self.browser.tabs().iter().position(|tab| tab.id() == id))
+                .collect();
             let [left, right, additional @ ..] = indices.as_slice() else {
                 return None;
             };
