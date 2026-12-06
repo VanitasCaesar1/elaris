@@ -314,6 +314,34 @@ impl Browser {
         }
     }
 
+    /// Swaps the first two panes of the split holding `id`, on screen or put away.
+    pub(crate) fn swap_split_of(&mut self, id: TabId) {
+        let Some(split) = self
+            .split
+            .iter_mut()
+            .chain(&mut self.parked_splits)
+            .find(|split| split.contains(id))
+        else {
+            return;
+        };
+        split.panes.swap(0, 1);
+        self.mark_session_changed();
+    }
+
+    /// Ends the split holding `id`, on screen or put away.
+    pub(crate) fn exit_split_of(&mut self, id: TabId) {
+        if self.split.is_some_and(|split| split.contains(id)) {
+            self.exit_split(None);
+        } else if let Some(index) = self
+            .parked_splits
+            .iter()
+            .position(|split| split.contains(id))
+        {
+            self.parked_splits.remove(index);
+            self.mark_session_changed();
+        }
+    }
+
     /// Takes `id` out of the split holding it, panes past the Maximum panes limit included. The
     /// split stays while two tabs remain. When `id` was the active page of the split on screen,
     /// the pane that takes its place becomes active; otherwise the active tab is kept.

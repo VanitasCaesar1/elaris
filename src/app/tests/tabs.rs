@@ -573,6 +573,25 @@ fn closing_a_pane_past_a_lowered_limit_leaves_the_split() {
 }
 
 #[test]
+fn closing_or_removing_a_middle_pane_keeps_the_split() {
+    let (mut state, [a, b, c, _]) = three_pane_split();
+    state.close(b);
+    assert_eq!(state.browser.visible_tabs(), [Some(a), Some(c)]);
+
+    let (state, [a, b, c, _]) = three_pane_split();
+    let mut runtime = elaris_ui::Runtime::new(
+        state,
+        crate::ui::view,
+        (1040.0, 640.0),
+        elaris_ui::Env::new(false, 1.0),
+    );
+    runtime.frame(0.0);
+    pick_tab_menu_item(&mut runtime, b, "Remove Pane");
+    assert_eq!(runtime.state.browser.visible_tabs(), [Some(a), Some(c)]);
+    assert!(runtime.state.browser.tab(b).is_some());
+}
+
+#[test]
 fn closing_a_background_split_member_keeps_the_active_tab() {
     let mut state = AppState::new(Some("a.example"));
     let a = state.browser.active_tab().unwrap().id();
@@ -583,4 +602,48 @@ fn closing_a_background_split_member_keeps_the_active_tab() {
     state.activate(c);
     state.close(a);
     assert_eq!(state.browser.active_tab().map(Tab::id), Some(c));
+}
+
+#[test]
+fn the_tab_menu_acts_on_the_clicked_tabs_own_split() {
+    let mut state = AppState::new(Some("a.example"));
+    let a = state.browser.active_tab().unwrap().id();
+    let b = state.browser.open_tab("b.example").unwrap();
+    let c = state.browser.open_tab("c.example").unwrap();
+    state.activate(a);
+    state.place_split_tab(b, 1);
+    state.activate(c);
+    let mut runtime = elaris_ui::Runtime::new(
+        state,
+        crate::ui::view,
+        (1040.0, 640.0),
+        elaris_ui::Env::new(false, 1.0),
+    );
+    runtime.frame(0.0);
+
+    pick_tab_menu_item(&mut runtime, a, "Swap Panes");
+    assert_eq!(runtime.state.browser.split_members(a), [b, a]);
+    assert_eq!(runtime.state.browser.active_tab().map(Tab::id), Some(c));
+
+    let key = format!("tab-{}", c.raw());
+    let [x, y, w, h] = runtime
+        .elements()
+        .into_iter()
+        .find(|node| node.key.as_deref() == Some(key.as_str()))
+        .unwrap()
+        .rect;
+    runtime.secondary_down(x + w / 2.0, y + h / 2.0);
+    runtime.secondary_up(x + w / 2.0, y + h / 2.0);
+    for frame in 1..30 {
+        runtime.frame(frame as f64 * 0.016);
+    }
+    let labels = runtime
+        .elements()
+        .into_iter()
+        .filter_map(|node| node.label)
+        .collect::<Vec<_>>();
+    assert!(labels.iter().any(|label| label == "Close Tab"));
+    for item in ["Swap Panes", "Remove Pane", "Exit Split View"] {
+        assert!(!labels.iter().any(|label| label == item), "{item}");
+    }
 }

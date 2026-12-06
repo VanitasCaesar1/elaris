@@ -133,6 +133,12 @@ impl super::AppState {
         self.refresh_active_page();
     }
 
+    /// Remove Pane: see [`crate::browser::Browser::remove_from_split`].
+    pub(crate) fn remove_split_pane(&mut self, tab: TabId) {
+        self.browser.remove_from_split(tab);
+        self.refresh_active_page();
+    }
+
     /// Opens the link a page menu was opened on in tab `source` beside it in split view.
     pub(crate) fn split_context_link(&mut self, source: TabId, url: String, request: u64) {
         if self

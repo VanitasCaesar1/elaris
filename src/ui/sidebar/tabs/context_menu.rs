@@ -196,47 +196,38 @@ pub(crate) fn context_menu(
                     }),
             );
         }
-        if let Some(split) = state.browser.split {
-            menu = menu.item(
-                MenuItem::new("Swap Panes")
-                    .animated(&animated_icon::SPLIT)
-                    .on_select_tx(|state: &mut AppState, tx| {
-                        state.dismiss_context_menu();
-                        state.browser.swap_split();
-                        tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
-                        tx.animated();
-                    }),
-            );
-            if split.panes.contains(&Some(tab))
-                && let Some(other) = split
-                    .panes(state.browser.split_view_limit)
-                    .iter()
-                    .flatten()
-                    .copied()
-                    .find(|id| *id != tab)
-            {
-                menu = menu.item(
+        if state.browser.splits().any(|split| split.contains(tab)) {
+            menu = menu
+                .item(
+                    MenuItem::new("Swap Panes")
+                        .animated(&animated_icon::SPLIT)
+                        .on_select_tx(move |state: &mut AppState, tx| {
+                            state.dismiss_context_menu();
+                            state.browser.swap_split_of(tab);
+                            tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
+                            tx.animated();
+                        }),
+                )
+                .item(
                     MenuItem::new("Remove Pane")
                         .animated(&animated_icon::CLOSE)
                         .on_select_tx(move |state: &mut AppState, tx| {
                             state.dismiss_context_menu();
-                            state.browser.exit_split(Some(other));
-                            state.activate(other);
+                            state.remove_split_pane(tab);
+                            tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
+                            tx.animated();
+                        }),
+                )
+                .item(
+                    MenuItem::new("Exit Split View")
+                        .animated(&animated_icon::SPLIT)
+                        .on_select_tx(move |state: &mut AppState, tx| {
+                            state.dismiss_context_menu();
+                            state.browser.exit_split_of(tab);
                             tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
                             tx.animated();
                         }),
                 );
-            }
-            menu = menu.item(
-                MenuItem::new("Exit Split View")
-                    .animated(&animated_icon::SPLIT)
-                    .on_select_tx(|state: &mut AppState, tx| {
-                        state.dismiss_context_menu();
-                        state.browser.exit_split(None);
-                        tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
-                        tx.animated();
-                    }),
-            );
         }
         menu = menu
             .separator()
