@@ -197,7 +197,14 @@ impl super::AppState {
         // Reset and sleep move off the tab once its page agrees to unload, so a cancelled prompt
         // leaves the window, split included, as it was.
         if behaviour == PinnedClose::Switch {
-            self.switch_away_from(tab);
+            // Like every other close, it waits while an earlier action on the tab is asking.
+            if !self
+                .closing_tabs
+                .iter()
+                .any(|close| close.targets.contains(&tab))
+            {
+                self.switch_away_from(tab);
+            }
         } else if behaviour.resets() {
             self.reset_pinned_page(tab, behaviour.sleeps(), behaviour.switches());
         } else if behaviour.sleeps() {

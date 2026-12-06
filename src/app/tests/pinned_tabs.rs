@@ -915,3 +915,24 @@ fn a_long_page_message_keeps_its_buttons_inside_a_short_page() {
         "OK {ok:?} sits inside the page {page:?}"
     );
 }
+
+#[test]
+fn a_switching_close_waits_for_the_pinned_tab_a_reset_is_asking_about() {
+    let (mut state, fake, pinned, _) = window(true);
+    let fake = fake.unwrap();
+    state.settings.pinned_close = PinnedClose::Switch;
+    state.browser.tab_mut(pinned).unwrap().engine.pending_load = None;
+    state.reset_pinned(pinned);
+    assert!(
+        fake.commands
+            .try_iter()
+            .any(|command| command == Command::PreflightClose(pinned))
+    );
+
+    state.close(pinned);
+    assert_eq!(
+        state.browser.active_tab().map(Tab::id),
+        Some(pinned),
+        "the first action is still asking"
+    );
+}
