@@ -187,7 +187,7 @@ impl super::AppState {
         }
     }
 
-    pub(super) fn refresh_active_page(&mut self) {
+    pub(crate) fn refresh_active_page(&mut self) {
         self.site_permissions_open = false;
         self.page_menu = Default::default();
         self.navigation_menu = None;

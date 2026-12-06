@@ -1519,3 +1519,43 @@ fn dragging_a_split_pair_out_of_the_floating_sidebar_draws_one_card() {
     runtime.pointer_up(700.0, 320.0);
     steps(&mut runtime, 90);
 }
+
+#[test]
+fn dropping_a_split_row_on_the_page_shows_that_split() {
+    use elaris_ui::{Env, Runtime};
+
+    let mut state = AppState::new(Some("a.example"));
+    let a = state.browser.active_tab().unwrap().id();
+    let b = state.browser.open_tab("b.example").unwrap();
+    let c = state.browser.open_tab("c.example").unwrap();
+    let d = state.browser.open_tab("d.example").unwrap();
+    state.activate(a);
+    state.place_split_tab(b, 1);
+    state.activate(c);
+    state.place_split_tab(d, 1);
+    let mut runtime = Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::new(false, 1.0));
+    runtime.frame(0.0);
+    let [x, y, w, h] = element_rect(&runtime, &format!("tab-{}", a.raw())).unwrap();
+    let [x, y] = [x + w / 2.0, y + h / 2.0];
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.frame(0.0);
+    runtime.pointer_move(x + 30.0, y);
+    runtime.frame(0.016);
+    let page = [700.0, 320.0];
+    runtime.pointer_move(page[0], page[1]);
+    runtime.frame(0.032);
+    assert!(crate::ui::viewport::drop_side(&runtime.state, a, page).is_some());
+    runtime.pointer_up(page[0], page[1]);
+    for frame in 3..60 {
+        runtime.frame(f64::from(frame) / 60.0);
+    }
+    let browser = &runtime.state.browser;
+    let tabs = |split: &crate::browser::split::Split| split.tabs().collect::<Vec<_>>();
+    assert_eq!(browser.split.as_ref().map(tabs), Some(vec![a, b]));
+    assert_eq!(
+        browser.parked_splits.iter().map(tabs).collect::<Vec<_>>(),
+        [vec![c, d]]
+    );
+    assert_eq!(browser.active_tab().unwrap().id(), a);
+}

@@ -107,7 +107,13 @@ pub(in crate::ui) fn tab_drag_handler(row: El, id: TabId, members: Vec<TabId>) -
                     // animating the floating card back over the newly opened pane.
                     state.tab_drag.cancel();
                 }
-                state.place_split_tab(id, side);
+                if members.len() > 1 {
+                    // A whole split dropped on the page comes on screen as it is.
+                    state.browser.activate_tab(id);
+                    state.refresh_active_page();
+                } else {
+                    state.place_split_tab(id, side);
+                }
                 haptics::play(Haptic::Snap);
                 tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
             }
