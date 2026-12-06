@@ -727,3 +727,25 @@ fn a_second_action_on_a_tab_being_checked_is_ignored() {
     state.poll_tab_close(&polled, &mut Tx::default());
     assert!(state.browser.tab(asking).is_none(), "the first action wins");
 }
+
+#[test]
+fn closing_the_tab_close_others_keeps_waits_for_that_close() {
+    let (mut state, fake, _, closing) = window(true);
+    let fake = fake.unwrap();
+    let kept = state.browser.open_tab("https://third.example/").unwrap();
+    for tab in [closing, kept] {
+        state.browser.tab_mut(tab).unwrap().engine.pending_load = None;
+    }
+    state.close_others(kept);
+    fake.commands.try_iter().count();
+    state.close_now(kept);
+    assert!(fake.commands.try_iter().next().is_none());
+
+    fake.updates
+        .send(Update::CloseDecision(closing, true))
+        .unwrap();
+    let polled = state.browser.poll();
+    state.poll_tab_close(&polled, &mut Tx::default());
+    assert!(state.browser.tab(closing).is_none());
+    assert_eq!(state.browser.active_tab().map(Tab::id), Some(kept));
+}

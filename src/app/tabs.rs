@@ -48,6 +48,14 @@ pub(super) struct ClosingTabs {
     pub(super) asked: Instant,
 }
 
+impl ClosingTabs {
+    /// Whether this request closes or keeps `tab`, so another request on it must wait.
+    fn holds(&self, tab: TabId) -> bool {
+        self.targets.contains(&tab)
+            || matches!(self.action, CloseAction::Tabs { keep: Some(keep) } if keep == tab)
+    }
+}
+
 impl super::AppState {
     #[cfg(target_os = "macos")]
     #[cfg_attr(elaris_ui = "linux", allow(dead_code))]
@@ -372,13 +380,17 @@ impl super::AppState {
         }
     }
 
-    /// Starts asking each target's page whether it may unload. A tab that another request is
-    /// already checking ignores the new one.
+    /// Starts asking each target's page whether it may unload. A request on a tab that another
+    /// request already closes or keeps is ignored.
     pub(super) fn begin_close(&mut self, targets: Vec<TabId>, action: CloseAction) -> bool {
+        let keep = match action {
+            CloseAction::Tabs { keep } => keep,
+            _ => None,
+        };
         if self
             .closing_tabs
             .iter()
-            .any(|close| close.targets.iter().any(|tab| targets.contains(tab)))
+            .any(|close| targets.iter().chain(&keep).any(|&tab| close.holds(tab)))
         {
             return false;
         }
