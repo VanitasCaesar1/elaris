@@ -85,10 +85,13 @@ impl AwakeReason {
 /// becomes `example.com`. `None` when it names no site.
 pub fn site_of(input: &str) -> Option<String> {
     let input = input.trim().to_ascii_lowercase();
-    let rest = input
-        .split_once("://")
-        .map_or(input.as_str(), |(_, rest)| rest);
-    // A backslash ends the host as a slash does, as URL parsing treats it on web addresses.
+    let rest = match input.split_once("://") {
+        // On web addresses a backslash counts as a slash: any run of them before the host is
+        // skipped, and the next one ends it.
+        Some(("http" | "https", rest)) => rest.trim_start_matches(['/', '\\']),
+        Some((_, rest)) => rest,
+        None => input.as_str(),
+    };
     let host = rest.split(['/', '\\', '?', '#']).next()?;
     let host = host.rsplit('@').next()?.split(':').next()?;
     let host = host.strip_prefix("www.").unwrap_or(host);
@@ -131,6 +134,10 @@ mod tests {
         assert_eq!(
             site_of("https://evil.example\\@home.example/"),
             Some("evil.example".into())
+        );
+        assert_eq!(
+            site_of("https://\\user@home.example/"),
+            Some("home.example".into())
         );
         for invalid in ["", "example", "exa mple.com", ".com", "https://"] {
             assert_eq!(site_of(invalid), None, "{invalid:?}");

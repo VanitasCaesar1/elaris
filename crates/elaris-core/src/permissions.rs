@@ -192,7 +192,9 @@ impl PermissionStore {
         if scheme != "http" && scheme != "https" {
             return None;
         }
-        // A backslash ends the authority as a slash does on web addresses.
+        // On web addresses a backslash counts as a slash: any run of them before the host is
+        // skipped, and the next one ends it.
+        let rest = rest.trim_start_matches(['/', '\\']);
         let authority = rest.split(['/', '\\', '?', '#']).next()?;
         let authority = authority.rsplit('@').next()?;
         if authority.is_empty() {
@@ -289,6 +291,11 @@ mod tests {
         assert_eq!(
             PermissionStore::host("http://[::1]\\x@home.example/"),
             Some("[::1]".to_owned())
+        );
+        // Slashes and backslashes right after the scheme come before the host.
+        assert_eq!(
+            PermissionStore::host("https://\\user@home.example/"),
+            Some("home.example".to_owned())
         );
     }
 
