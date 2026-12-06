@@ -48,7 +48,7 @@ pub(in crate::ui) fn tab_drag_handler(row: El, id: TabId, members: Vec<TabId>) -
                 crate::app::cross_window_drag::clear(state.window_id);
             }
             let preview = (active && !external)
-                .then(|| crate::ui::viewport::drop_side(state, id, drag.window_point()))
+                .then(|| crate::ui::viewport::drop_preview(state, id, grouped, drag.window_point()))
                 .flatten();
             if state.split_preview != preview {
                 state.split_preview = preview;
@@ -89,26 +89,29 @@ pub(in crate::ui) fn tab_drag_handler(row: El, id: TabId, members: Vec<TabId>) -
             }
             let detached = !external && active && crate::app::detach::release(state, id, grouped);
             state.tab_drag.set_outside(external);
-            let side = (active && !external && !detached)
-                .then(|| crate::ui::viewport::drop_side(state, id, drag.window_point()))
+            let target = (active && !external && !detached)
+                .then(|| crate::ui::viewport::drop_preview(state, id, grouped, drag.window_point()))
                 .flatten();
             state.split_preview = None;
             let (was_dragging, drop) = state.tab_drag.end(
                 state.browser.tabs(),
-                drag.cancelled() || external || detached || side.is_some(),
+                drag.cancelled() || external || detached || target.is_some(),
             );
-            if let Some(side) = side {
+            if let Some(target) = target {
                 if state.horizontal_tabs() {
                     // The page owns the drop. Reveal the strip tab immediately instead of
                     // animating the floating card back over the newly opened pane.
                     state.tab_drag.cancel();
                 }
-                if grouped {
+                match target {
+                    crate::ui::viewport::DropPreview::Side(side) => {
+                        state.place_split_tab(id, side);
+                    }
                     // A whole split dropped on the page comes on screen as it is.
-                    state.browser.activate_tab(id);
-                    state.refresh_active_page();
-                } else {
-                    state.place_split_tab(id, side);
+                    crate::ui::viewport::DropPreview::Page => {
+                        state.browser.activate_tab(id);
+                        state.refresh_active_page();
+                    }
                 }
                 haptics::play(Haptic::Snap);
                 tx.focus(crate::ui::viewport::focus_key(&state.browser), false);

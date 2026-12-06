@@ -849,7 +849,10 @@ fn dropping_tabs_into_the_next_tile_adds_panes_until_the_limit() {
         let end = [x + width * 0.75, y + height * 0.72];
         window.pointer_move(end[0], end[1]);
         window.frame(1.0 / 60.0);
-        assert_eq!(window.state.split_preview, Some(index + 2));
+        assert_eq!(
+            window.state.split_preview,
+            Some(crate::ui::viewport::DropPreview::Side(index + 2))
+        );
         assert!(window.presented("split-add-preview").is_some());
         release(&mut window, end);
         assert_eq!(window.state.browser.visible_tabs().len(), index + 3);
@@ -867,12 +870,13 @@ fn dropping_tabs_into_the_next_tile_adds_panes_until_the_limit() {
     }
 
     let [x, y, width, height] = rect(&window, "page-layout");
-    let target = crate::ui::viewport::drop_side(
+    let target = crate::ui::viewport::drop_preview(
         &window.state,
         tabs[3],
+        false,
         [x + width * 0.4, y + height - 20.0],
     );
-    assert!(target.is_some_and(|side| side < 4));
+    assert!(matches!(target, Some(crate::ui::viewport::DropPreview::Side(side)) if side < 4));
     let divider = center(rect(&window, "split-grid-divider-0"));
     let first_key = format!("web-pane-{}", first.raw());
     let before = rect(&window, &first_key)[2];

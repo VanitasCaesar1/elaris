@@ -406,7 +406,10 @@ fn dragging_the_current_tab_splits_it_with_the_last_used_tab_and_escape_cancels_
     runtime.frame(0.0);
     runtime.pointer_move(target[0], target[1]);
     runtime.frame(1.0 / 60.0);
-    assert_eq!(runtime.state.split_preview, Some(1));
+    assert_eq!(
+        runtime.state.split_preview,
+        Some(crate::ui::viewport::DropPreview::Side(1))
+    );
     runtime.key(KeyEvent {
         key: Key::Escape,
         mods: Mods::default(),
@@ -469,7 +472,10 @@ fn sidebar_drag_retargets_the_preview_and_commits_without_reordering() {
     runtime.frame(0.0);
     runtime.pointer_move(left[0], left[1]);
     runtime.frame(1.0 / 60.0);
-    assert_eq!(runtime.state.split_preview, Some(0));
+    assert_eq!(
+        runtime.state.split_preview,
+        Some(crate::ui::viewport::DropPreview::Side(0))
+    );
     assert!(runtime.state.browser.split.is_none());
     let source = node(&runtime, &format!("web-pane-{}", first.raw()));
     assert!(
@@ -481,7 +487,10 @@ fn sidebar_drag_retargets_the_preview_and_commits_without_reordering() {
 
     runtime.pointer_move(right[0], right[1]);
     runtime.frame(2.0 / 60.0);
-    assert_eq!(runtime.state.split_preview, Some(1));
+    assert_eq!(
+        runtime.state.split_preview,
+        Some(crate::ui::viewport::DropPreview::Side(1))
+    );
     runtime.pointer_up(right[0], right[1]);
     runtime.frame(3.0 / 60.0);
     assert_eq!(

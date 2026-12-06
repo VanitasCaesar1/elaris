@@ -148,7 +148,7 @@ pub(crate) struct AppState {
     pub(crate) context_menu_focus: Option<String>,
     pub(crate) split_rect: [f32; 4],
     pub(crate) peek_presentation: crate::ui::peek::Presentation,
-    pub(crate) split_preview: Option<usize>,
+    pub(crate) split_preview: Option<crate::ui::viewport::DropPreview>,
     pub(crate) split_selection: usize,
     /// Tabs picked with Ctrl-click (Cmd-click on macOS), cleared by the next plain activation.
     pub(crate) tab_selection: Vec<TabId>,

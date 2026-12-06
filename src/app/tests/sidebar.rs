@@ -747,7 +747,7 @@ fn a_floating_sidebar_takes_no_split_drop() {
     let panel = element_rect(&runtime, "sidebar-peek").unwrap();
     let on_panel = [panel[0] + panel[2] - 4.0, 320.0];
     assert_eq!(
-        crate::ui::viewport::drop_side(&runtime.state, third, on_panel),
+        crate::ui::viewport::drop_preview(&runtime.state, third, false, on_panel),
         None
     );
 
@@ -755,8 +755,8 @@ fn a_floating_sidebar_takes_no_split_drop() {
     settle_peek(&mut runtime, 0.0);
     settle_peek(&mut runtime, 0.2);
     assert_eq!(
-        crate::ui::viewport::drop_side(&runtime.state, third, on_panel),
-        Some(0),
+        crate::ui::viewport::drop_preview(&runtime.state, third, false, on_panel),
+        Some(crate::ui::viewport::DropPreview::Side(0)),
         "the same point takes the drop once the sidebar leaves"
     );
 }
@@ -1521,6 +1521,37 @@ fn dragging_a_split_pair_out_of_the_floating_sidebar_draws_one_card() {
 }
 
 #[test]
+fn a_split_row_over_the_page_lights_the_whole_page() {
+    use crate::ui::viewport::DropPreview;
+    use elaris_ui::{Env, Runtime};
+
+    let mut state = AppState::new(Some("a.example"));
+    let a = state.browser.active_tab().unwrap().id();
+    let b = state.browser.open_tab("b.example").unwrap();
+    let c = state.browser.open_tab("c.example").unwrap();
+    state.activate(a);
+    state.place_split_tab(b, 1);
+    state.activate(c);
+    let mut runtime = Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::new(false, 1.0));
+    runtime.frame(0.0);
+    let [x, y, w, h] = element_rect(&runtime, &format!("tab-{}", a.raw())).unwrap();
+    let [x, y] = [x + w / 2.0, y + h / 2.0];
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.frame(0.0);
+    runtime.pointer_move(x + 30.0, y);
+    runtime.frame(0.016);
+    // The right half, where a single tab would light only the right pane.
+    runtime.pointer_move(800.0, 320.0);
+    runtime.frame(0.032);
+    assert_eq!(runtime.state.split_preview, Some(DropPreview::Page));
+    let page = element_rect(&runtime, "page-layout").unwrap();
+    let preview = element_rect(&runtime, "page-drop-preview").unwrap();
+    assert_eq!(preview, page);
+    assert!(element_rect(&runtime, "empty-web-pane-1").is_none());
+}
+
+#[test]
 fn dropping_a_split_row_on_the_page_shows_that_split() {
     use elaris_ui::{Env, Runtime};
 
@@ -1545,7 +1576,6 @@ fn dropping_a_split_row_on_the_page_shows_that_split() {
     let page = [700.0, 320.0];
     runtime.pointer_move(page[0], page[1]);
     runtime.frame(0.032);
-    assert!(crate::ui::viewport::drop_side(&runtime.state, a, page).is_some());
     runtime.pointer_up(page[0], page[1]);
     for frame in 3..60 {
         runtime.frame(f64::from(frame) / 60.0);
