@@ -316,11 +316,29 @@ fn session_round_trips_order_and_active_tab() {
         1,
     );
     let bytes = serde_json::to_vec(&session).unwrap();
+    let encoded: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(encoded["tabs"][1]["favicon"]["rgba"], "01020304");
     let restored: Session = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(restored.tabs[0].url, "https://one.example/");
     assert_eq!(restored.tabs[2].url, "https://three.example/");
     assert_eq!(restored.tabs[1].favicon, session.tabs[1].favicon);
     assert_eq!(restored.active_tab, 1);
+
+    let legacy = serde_json::json!({
+        "version": 4,
+        "tabs": [{
+            "url": "https://legacy.example/",
+            "title": "Legacy",
+            "favicon": {"width": 1, "height": 1, "rgba": [1, 2, 3, 4]}
+        }],
+        "active_tab": 0,
+        "favourites": []
+    });
+    let restored: Session = serde_json::from_value(legacy).unwrap();
+    assert_eq!(
+        restored.tabs[0].favicon.as_ref().unwrap().rgba,
+        [1, 2, 3, 4]
+    );
 }
 
 #[test]
