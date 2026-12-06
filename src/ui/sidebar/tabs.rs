@@ -48,7 +48,7 @@ pub(super) fn view(
     } else {
         theme::TAB_REORDER_MOTION
     };
-    let new_tab_top = state.settings.new_tab_position == NewTabPosition::Top;
+    let new_tab_position = state.settings.new_tab_position;
     let mut scroll_content = col()
         .key("tabs-scroll-content")
         .w_full()
@@ -62,12 +62,12 @@ pub(super) fn view(
         scroll_content =
             scroll_content.child(divider("regular-tabs-divider", true, theme).arrives_whole());
     }
-    if new_tab_top {
+    if new_tab_position == NewTabPosition::Top {
         scroll_content = scroll_content.child(new_tab_button(theme).arrives_whole());
     }
     scroll_content =
         scroll_content.child(regular_rows(state, active, theme, reduced_motion).arrives_whole());
-    if !new_tab_top {
+    if new_tab_position == NewTabPosition::Bottom {
         scroll_content = scroll_content.child(new_tab_button(theme).arrives_whole());
     }
 

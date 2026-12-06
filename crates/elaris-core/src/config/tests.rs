@@ -371,7 +371,11 @@ fn new_tab_position_defaults_to_top_and_round_trips() {
         parse("").unwrap().settings.new_tab_position,
         NewTabPosition::Top
     );
-    for position in [NewTabPosition::Bottom, NewTabPosition::Top] {
+    for position in [
+        NewTabPosition::Bottom,
+        NewTabPosition::Top,
+        NewTabPosition::None,
+    ] {
         write_change(&path, &SettingsChange::NewTabPosition(position)).unwrap();
         assert_eq!(
             parse(&fs::read_to_string(&path).unwrap())
