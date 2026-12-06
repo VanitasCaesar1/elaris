@@ -92,7 +92,9 @@ pub(super) fn view(state: &AppState, theme: &Theme, overlays: &mut Vec<El>) {
         .on_press(move |state: &mut AppState| answer(state, id, request_id, true))
         .build(&kit);
     actions = actions.child(if alert { accept.autofocus() } else { accept });
-    Dialog::new("page-dialog", title)
+    // Keyed by tab, so a press held on one tab's button never lands on another tab's prompt
+    // that replaces it.
+    Dialog::new(format!("page-dialog-{}", id.raw()), title)
         .open(true)
         .fit()
         .width(440.0)
