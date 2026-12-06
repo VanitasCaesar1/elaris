@@ -729,23 +729,20 @@ fn a_second_action_on_a_tab_being_checked_is_ignored() {
 }
 
 #[test]
-fn closing_the_tab_close_others_keeps_waits_for_that_close() {
-    let (mut state, fake, _, closing) = window(true);
+fn the_tab_close_others_keeps_can_go_home_but_not_close_while_a_page_asks() {
+    let (mut state, fake, pinned, regular) = window(true);
     let fake = fake.unwrap();
-    let kept = state.browser.open_tab("https://third.example/").unwrap();
-    for tab in [closing, kept] {
-        state.browser.tab_mut(tab).unwrap().engine.pending_load = None;
-    }
-    state.close_others(kept);
-    fake.commands.try_iter().count();
-    state.close_now(kept);
-    assert!(fake.commands.try_iter().next().is_none());
+    state.browser.tab_mut(regular).unwrap().engine.pending_load = None;
+    state.close_others(pinned);
+    state.close_now(pinned);
+    assert!(
+        state.browser.tab(pinned).is_some(),
+        "closing the kept tab waits"
+    );
+    state.reset_pinned(pinned);
+    assert_eq!(state.browser.tab(pinned).unwrap().url, HOME);
 
-    fake.updates
-        .send(Update::CloseDecision(closing, true))
-        .unwrap();
-    let polled = state.browser.poll();
-    state.poll_tab_close(&polled, &mut Tx::default());
-    assert!(state.browser.tab(closing).is_none());
-    assert_eq!(state.browser.active_tab().map(Tab::id), Some(kept));
+    approve_close(&mut state, &fake, regular);
+    assert!(state.browser.tab(regular).is_none());
+    assert_eq!(state.browser.active_tab().map(Tab::id), Some(pinned));
 }

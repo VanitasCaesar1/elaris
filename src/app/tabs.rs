@@ -49,10 +49,16 @@ pub(super) struct ClosingTabs {
 }
 
 impl ClosingTabs {
-    /// Whether this request closes or keeps `tab`, so another request on it must wait.
-    fn holds(&self, tab: TabId) -> bool {
+    /// Whether a new request on `tab` must wait for this one: this one is checking or closing
+    /// the tab, or keeps it and the new request would close it.
+    fn blocks(&self, tab: TabId, closes: bool) -> bool {
         self.targets.contains(&tab)
-            || matches!(self.action, CloseAction::Tabs { keep: Some(keep) } if keep == tab)
+            || closes
+                && matches!(self.action, CloseAction::Tabs { keep: Some(keep) } if keep == tab)
+    }
+
+    fn checking(&self) -> TabId {
+        self.targets[self.checking]
     }
 }
 
@@ -380,18 +386,18 @@ impl super::AppState {
         }
     }
 
-    /// Starts asking each target's page whether it may unload. A request on a tab that another
-    /// request already closes or keeps is ignored.
+    /// Starts asking each target's page whether it may unload. A request is ignored when another
+    /// one is already checking or closing one of its tabs, or would lose a tab it closes or keeps.
     pub(super) fn begin_close(&mut self, targets: Vec<TabId>, action: CloseAction) -> bool {
-        let keep = match action {
-            CloseAction::Tabs { keep } => keep,
-            _ => None,
+        let (closes, keep) = match action {
+            CloseAction::Tabs { keep } => (true, keep),
+            CloseAction::Window { .. } => (true, None),
+            CloseAction::Reset { .. } | CloseAction::Sleep { .. } => (false, None),
         };
-        if self
-            .closing_tabs
-            .iter()
-            .any(|close| targets.iter().chain(&keep).any(|&tab| close.holds(tab)))
-        {
+        if self.closing_tabs.iter().any(|close| {
+            targets.iter().any(|&tab| close.blocks(tab, closes))
+                || keep.is_some_and(|tab| close.targets.contains(&tab))
+        }) {
             return false;
         }
         self.cancel_tab_drag();
@@ -478,7 +484,7 @@ impl super::AppState {
     }
 
     fn poll_close(&mut self, mut close: ClosingTabs, polled: &crate::browser::Polled, tx: &mut Tx) {
-        let checking = close.targets[close.checking];
+        let checking = close.checking();
         close.cancelled |= close
             .targets
             .iter()
