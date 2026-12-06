@@ -215,12 +215,19 @@ pub(crate) fn surface(theme: &Theme) -> El {
 /// A [`group`] of padded rows divided by inset hairlines. The group's height eases as rows come
 /// and go, so a row that a setting shows or hides resizes the surface around it.
 pub(crate) fn rows(theme: &Theme, rows: impl IntoIterator<Item = El>) -> El {
-    let mut group = group(theme).growth(GrowthSpec::default());
+    group(theme)
+        .growth(GrowthSpec::default())
+        .children(padded_rows(theme, rows))
+}
+
+/// The padded rows and hairlines between them that [`rows`] holds, for a group built another way.
+pub(crate) fn padded_rows(theme: &Theme, rows: impl IntoIterator<Item = El>) -> Vec<El> {
+    let mut out = Vec::new();
     for (index, content) in rows.into_iter().enumerate() {
         if index > 0 {
-            group = group.child(separator(theme));
+            out.push(separator(theme));
         }
-        group = group.child(
+        out.push(
             col()
                 .w_full()
                 .min_h(theme::PAGE_ROW_MIN_HEIGHT)
@@ -230,7 +237,7 @@ pub(crate) fn rows(theme: &Theme, rows: impl IntoIterator<Item = El>) -> El {
                 .child(content),
         );
     }
-    group
+    out
 }
 
 /// A hairline between rows of a [`group`], inset to line up with the rows' content.

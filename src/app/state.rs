@@ -166,6 +166,10 @@ pub(crate) struct AppState {
     pub(crate) startup_picker_open: bool,
     pub(crate) pinned_close_picker_open: bool,
     pub(crate) split_tabs_picker_open: bool,
+    /// Whether the Sidebar and Split View settings sections fold their previews shut. Kept only
+    /// until the browser quits.
+    pub(crate) sidebar_preview_shut: bool,
+    pub(crate) split_preview_shut: bool,
     /// The interface font picker: open, its search text, and the installed families it lists,
     /// read from the system the first time it opens.
     pub(crate) font_picker_open: bool,

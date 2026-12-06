@@ -16,7 +16,7 @@ use elaris_core::settings::{
     AddressBarPosition, NewTabPosition, PageStyle, PinnedClose, SidebarSide, SplitTabs, TabLayout,
 };
 
-use super::section;
+use super::{previewed_section, section, sketch};
 
 /// Each choice takes an equal share of the control column.
 const PAGE_STYLE_WIDTH: f32 = (theme::PAGE_CONTROL_WIDTH - PAGE_STYLE_GAP) / 2.0;
@@ -297,7 +297,16 @@ fn sidebar(cx: &mut PageContext) -> El {
             );
         }
     }
-    section("Sidebar", cx.theme, rows)
+    let state = cx.state;
+    let theme = cx.theme;
+    previewed_section(
+        "Sidebar",
+        theme,
+        state.sidebar_preview_shut,
+        |state| state.sidebar_preview_shut = !state.sidebar_preview_shut,
+        || sketch::sidebar(state, theme),
+        rows,
+    )
 }
 
 fn page(cx: &mut PageContext) -> El {
@@ -343,9 +352,14 @@ fn split_view(cx: &mut PageContext) -> El {
             state.set_split_tab_markers(!state.settings.split_tab_markers);
         })
         .build(&switch_kit(&cx.kit));
-    section(
+    let state = cx.state;
+    let theme = cx.theme;
+    previewed_section(
         "Split View",
-        cx.theme,
+        theme,
+        state.split_preview_shut,
+        |state| state.split_preview_shut = !state.split_preview_shut,
+        || sketch::split(state, theme),
         [
             setting(
                 cx,

@@ -215,6 +215,8 @@ impl AppState {
             startup_picker_open: false,
             pinned_close_picker_open: false,
             split_tabs_picker_open: false,
+            sidebar_preview_shut: false,
+            split_preview_shut: false,
             #[cfg(elaris_ui = "linux")]
             decorations_picker_open: false,
             #[cfg(elaris_ui = "linux")]
