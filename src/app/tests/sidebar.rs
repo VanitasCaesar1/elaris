@@ -686,10 +686,14 @@ fn split_markers_only_appear_when_enabled() {
     runtime.frame(0.0);
     let marker = |id: crate::tab::TabId| format!("split-tab-marker-{}", id.raw());
     let shown = |runtime: &Runtime<AppState>, key: &str| {
-        runtime
-            .elements()
-            .iter()
-            .any(|element| element.key.as_deref() == Some(key))
+        runtime.elements().iter().any(|element| {
+            element.key.as_deref().is_some_and(|shown| {
+                shown == key
+                    || shown
+                        .strip_prefix(key)
+                        .is_some_and(|id| id.starts_with('-'))
+            })
+        })
     };
     assert!(!shown(&runtime, "split-tab-group"));
     assert!(!shown(&runtime, &marker(favourite)));
@@ -1433,7 +1437,7 @@ fn drag_split_pair_to_pinned(with_pinned: bool) -> Vec<Option<TabSection>> {
     state.place_split_tab(second, 1);
     let mut runtime = Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::new(false, 1.0));
     runtime.frame(0.0);
-    assert!(element_rect(&runtime, "split-tab-group").is_some());
+    assert!(element_rect(&runtime, &format!("split-tab-group-{}", first.raw())).is_some());
 
     let [x, y, w, h] = element_rect(&runtime, &format!("tab-{}", first.raw())).unwrap();
     let [x, y] = [x + w / 2.0, y + h / 2.0];
@@ -1517,7 +1521,7 @@ fn a_dragged_split_pair_sticks_to_the_pointer() {
 
 #[test]
 fn a_split_pair_stays_hidden_while_its_card_lands() {
-    let (mut runtime, [_, second], [x, y]) = hold_split_pair_drag(0);
+    let (mut runtime, [first, second], [x, y]) = hold_split_pair_drag(0);
     runtime.pointer_move(x, y);
     runtime.frame(0.05);
     runtime.pointer_up(x, y);
@@ -1530,13 +1534,16 @@ fn a_split_pair_stays_hidden_while_its_card_lands() {
             .find(|element| element.key.as_deref() == Some(key.as_str()) && !element.exiting)
             .map(|element| element.opacity)
     };
-    assert_eq!(opacity("split-tab-group".to_owned()), Some(0.0));
+    assert_eq!(
+        opacity(format!("split-tab-group-{}", first.raw())),
+        Some(0.0)
+    );
     assert_eq!(opacity(format!("tab-{}", second.raw())), Some(0.0));
 }
 
 #[test]
 fn a_split_pair_lands_on_its_whole_row() {
-    let (mut runtime, _, [x, y]) = hold_split_pair_drag(0);
+    let (mut runtime, [first, _], [x, y]) = hold_split_pair_drag(0);
     runtime.pointer_move(x, y);
     runtime.frame(0.05);
     runtime.pointer_up(x, y);
@@ -1545,7 +1552,7 @@ fn a_split_pair_lands_on_its_whole_row() {
         runtime.frame(0.07 + f64::from(frame) / 60.0);
         widths.extend(element_rect(&runtime, "tab-drag-visual").map(|rect| rect[2]));
     }
-    let row = element_rect(&runtime, "split-tab-group").unwrap();
+    let row = element_rect(&runtime, &format!("split-tab-group-{}", first.raw())).unwrap();
     assert!(!widths.is_empty());
     assert!(
         widths.iter().all(|width| (width - row[2]).abs() < 0.5),

@@ -224,9 +224,10 @@ impl super::AppState {
     }
 
     /// Puts a favourite or pinned tab back on its pinned page, which loads at once, as the back
-    /// arrow and the tab's menu do.
+    /// arrow and the tab's menu do. A split it is in on screen is put away, as closing does.
     pub(crate) fn reset_pinned(&mut self, tab: TabId) {
-        self.reset_pinned_page(tab, false, false);
+        let split = self.browser.split_members(tab).len() > 1;
+        self.reset_pinned_page(tab, false, split);
     }
 
     /// Resets the tab once the page agrees to unload, as closing a tab asks, so unsaved work isn't
@@ -273,28 +274,20 @@ impl super::AppState {
         false
     }
 
-    /// Shows an awake neighbour in place of a visible tab: in a split the other pane, as when a
-    /// split tab closes. With no awake neighbour, shows the blank page.
+    /// Shows an awake neighbour in place of a visible tab, or the blank page when it has none. A
+    /// split it is in is put away whole, to come back when one of its tabs is shown again.
     fn switch_away_from(&mut self, tab: TabId) {
-        let visible = self.browser.visible_tabs();
-        if !visible.contains(&Some(tab)) {
+        if !self.browser.visible_tabs().contains(&Some(tab)) {
             return;
         }
-        let pane = visible.iter().flatten().copied().find(|&pane| {
-            pane != tab
-                && self
-                    .browser
-                    .tab(pane)
-                    .is_some_and(|candidate| !candidate.asleep && !candidate.engine.sleep_requested)
-        });
-        let neighbour = pane.or_else(|| self.browser.awake_neighbour(tab));
+        let neighbour = self.browser.awake_neighbour(tab);
+        self.browser.park_split();
         let Some(next) = neighbour else {
             self.browser.show_no_tab();
             self.sync_find_tab();
             self.refresh_active_page();
             return;
         };
-        self.browser.exit_split(None);
         self.activate(next);
     }
 
@@ -754,10 +747,44 @@ impl super::AppState {
                 self.tab_drag.transition(tab, source_section, section, from);
             }
         }
+        // A split's tabs move as one between pinned and regular tabs, as dragging the joined row
+        // does. A favourite is a tile of its own, going in or out.
+        let partners: Vec<_> = if section == TabSection::Favourite
+            || source_section == TabSection::Favourite
+            || source_section == section
+        {
+            Vec::new()
+        } else {
+            self.browser
+                .split_members(tab)
+                .into_iter()
+                .filter(|partner| {
+                    *partner != tab
+                        && self
+                            .browser
+                            .tab(*partner)
+                            .is_some_and(|partner| partner.section() == source_section)
+                })
+                .collect()
+        };
         if let Err(error) = self.browser.move_tab_to(tab, section, target_index) {
             self.tab_drag.cancel();
             eprintln!("Elaris: {error}");
             return;
+        }
+        for (offset, partner) in partners.into_iter().enumerate() {
+            if let Some(from) = self.tab_drag.tab_rect(partner) {
+                self.tab_drag
+                    .transition(partner, source_section, section, from);
+            }
+            let after = self
+                .browser
+                .section_tabs(section)
+                .count()
+                .min(target_index + 1 + offset);
+            if let Err(error) = self.browser.move_tab_to(partner, section, after) {
+                eprintln!("Elaris: {error}");
+            }
         }
         self.persist_session_if_changed();
         tx.animated();

@@ -6,6 +6,7 @@ use elaris_ui::tok::type_;
 use elaris_ui::{El, Spring, el, row, text};
 
 use super::drag_handler::tab_drag_handler;
+use super::split::group_key;
 use crate::app::AppState;
 use crate::tab::{TabId, TabSection};
 use crate::ui::theme::{self, Theme};
@@ -129,11 +130,10 @@ pub(super) fn source_placeholder(
 /// The slot that takes over the pressed row's drag. A split pair's slot stays inside the group's
 /// key, so the held press keeps its place in the tree and the drag goes on.
 fn held_slot(slot: El, tab: TabId, members: Vec<TabId>) -> El {
-    let grouped = members.len() > 1;
+    let group = (members.len() > 1).then(|| group_key(members[0]));
     let slot = tab_drag_handler(slot, tab, members);
-    if grouped {
-        row().key("split-tab-group").w_full().child(slot)
-    } else {
-        slot
+    match group {
+        Some(key) => row().key(key).w_full().child(slot),
+        None => slot,
     }
 }
