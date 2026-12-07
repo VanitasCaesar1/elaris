@@ -34,6 +34,7 @@ pub(super) fn view(code: &QrCode) -> El {
         shape
     })
     .size(theme::PASSKEY_QR_SIDE, theme::PASSKEY_QR_SIDE)
-    .radius(elaris_ui::tok::radius::SM)
+    .radius(elaris_ui::tok::radius::MD)
+    .clip_rounded(elaris_ui::tok::radius::MD)
     .label("QR code to scan with your phone")
 }

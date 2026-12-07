@@ -805,6 +805,8 @@ pub(crate) const ZOOM_CHIP_WIDTH: f32 = 48.0;
 pub(crate) const FIND_RADIUS: f32 = radius::LG;
 /// Square icon tile at the head of a permission request.
 pub(crate) const ICON_TILE: f32 = 36.0;
+/// The inset of a prompt card's content from its edge.
+pub(crate) const PROMPT_PADDING: f32 = 16.0;
 pub(crate) const FIND_MOTION: Spring = Spring::new(0.22, 0.0);
 pub(crate) const FIND_BUTTON: f32 = 26.0;
 pub(crate) const FIND_PADDING: f32 = 6.0;
