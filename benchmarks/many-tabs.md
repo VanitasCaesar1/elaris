@@ -1,7 +1,7 @@
 # Many real tabs
 
 How much memory and CPU Elaris uses with a window full of real developer sites, before and after
-two changes:
+three changes:
 
 - **Hidden frames are evicted by default.** The UI used to keep a full-size copy of the last frame
   of every hidden tab. It now keeps the two most recently hidden ones and shrinks the rest to a
@@ -9,6 +9,10 @@ two changes:
 - **The frame copy is vectorized.** When frames arrive as shared bitmaps, the engine thread copies
   each one into the UI's buffer and swaps its color channels. That loop ran one pixel at a time.
   It now copies several pixels per instruction.
+- **Audible tabs behind another tab skip frame copies.** A tab playing sound stays visible to
+  Ladybird when it is not on screen, so its video keeps advancing. Elaris used to copy each of its
+  frames anyway, 60 times a second for a 60 fps video nobody could see. It now leaves them in
+  Ladybird and copies the current one when the tab comes back on screen.
 
 ## Method
 
@@ -31,78 +35,86 @@ two changes:
    | settle | Nothing, right after loading | 180 s |
    | idle | Nothing | 60 s |
    | switch | Next tab once a second, cycling through all loaded tabs | 60 s |
+   | first frame | Next tab ten times, timing how long each page takes to appear | 15 s |
    | scroll | Page Down and Page Up four times a second on a long GitHub pull request diff | 30 s |
    | sidebar | Toggle the sidebar once a second | 20 s |
    | video | The YouTube tab plays Big Buck Bunny at 60 fps, after 20 s to start | 30 s |
+   | video behind | Tab 1 on screen while the video keeps playing, then back to the video | 30 s |
 
 CPU is read from `/proc` tick counts once a second, so it is real use during the phase. 100% is
 one full core. Memory is RSS and PSS from `smaps_rollup` at the end of each phase. PSS divides
 shared pages between the processes that map them, so the total does not double count them.
 
+First frame screenshots the window as fast as `grim` allows for 1.5 seconds after each switch. The
+time is that of the first screenshot that matches the last one, so it is only as fine as one
+screenshot, about 50 ms at this window size.
+
 The run stops itself if available memory falls under 2 GB. With all 52 sites it stopped at 30
 loaded tabs on the test machine, so the comparison uses 24 tabs: 23 loaded sites plus the video
-tab. That gives 66 processes: the UI, 25 renderers, 22 network processes, one GPU process and
-media helpers.
+tab. That gives about 66 processes: the UI, 25 renderers, 22 network processes, one GPU process
+and media helpers.
+
+Run it on an otherwise idle machine. A build or test run alongside it pushes renderer pages into
+swap, which lowers their RSS by gigabytes and slows tab switches, and the comparison is then
+meaningless.
 
 Both builds ran on the same machine, one after the other: an AMD Ryzen 9 6900HX laptop with 15 GB
 of RAM, a 2558x1408 window, Hyprland 0.57. On this machine Ladybird falls back from GPU frames to
-shared bitmaps, which is the path the frame copy is on.
+shared bitmaps, which is the path all three changes are on.
 
 ```sh
 python3 benchmarks/many-tabs.py --binary target/release/elaris \
-  --library-path "$LADYBIRD_LIBS" --out /tmp/many-tabs-run --tabs 24 --memory-saver off
+  --library-path "$LADYBIRD_LIBS" --out /tmp/many-tabs-run --tabs 24 --memory-saver balanced
 ```
 
-`--library-path` is the `LD_LIBRARY_PATH` the engine needs. `--out` must not exist yet. Results go
-to `summary.json` and `samples.csv` in it, with screenshots of the loaded, returned and video
-states.
+`--library-path` is the `LD_LIBRARY_PATH` the engine needs, including the directory of the
+matching `libelaris_ladybird.so`. `--out` must not exist yet. Results go to `summary.json` and
+`samples.csv` in it, with screenshots of the loaded, returned and video states.
 
 ## Results
 
-Memory Saver off. Before is the tip of the stack this branch is on; after adds both changes.
+Memory Saver balanced, the default. Before is the tip of the stack this branch is on; after adds
+all three changes.
 
 | Phase | CPU before | CPU after | RSS before | RSS after | PSS before | PSS after |
 |---|---|---|---|---|---|---|
-| settle | 8.3% | 8.4% | 10902 MB | 10331 MB | 6984 MB | 6403 MB |
-| idle | 7.9% | 7.8% | 10903 MB | 10335 MB | 6982 MB | 6407 MB |
-| switch | 56.3% | 56.7% | 11329 MB | 10761 MB | 7280 MB | 6707 MB |
-| scroll | 11.5% | 12.1% | 11066 MB | 10449 MB | 7143 MB | 6522 MB |
-| sidebar | 23.2% | 23.3% | 11095 MB | 10410 MB | 7185 MB | 6493 MB |
-| video | 122.3% | 96.4% | 11563 MB | 10933 MB | 7620 MB | 6984 MB |
+| settle | 9.1% | 9.7% | 10292 MB | 10856 MB | 6361 MB | 6971 MB |
+| idle | 8.7% | 8.5% | 10099 MB | 10858 MB | 6167 MB | 6971 MB |
+| switch | 56.9% | 61.3% | 10687 MB | 11278 MB | 6646 MB | 7272 MB |
+| scroll | 11.7% | 11.8% | 10462 MB | 10853 MB | 6525 MB | 6972 MB |
+| sidebar | 24.0% | 26.6% | 10504 MB | 10869 MB | 6580 MB | 6999 MB |
+| video | 114.7% | 102.4% | 11047 MB | 11584 MB | 7087 MB | 7539 MB |
+| video behind | 95.2% | 72.9% | 10908 MB | 11529 MB | 6952 MB | 7478 MB |
 
-The UI process alone, where both changes land:
-
-| Phase | CPU before | CPU after | RSS before | RSS after | PSS before | PSS after |
-|---|---|---|---|---|---|---|
-| idle | 0.2% | 0.2% | 725 MB | 478 MB | 527 MB | 280 MB |
-| switch | 9.4% | 8.8% | 848 MB | 619 MB | 595 MB | 365 MB |
-| scroll | 1.3% | 1.3% | 739 MB | 509 MB | 540 MB | 311 MB |
-| sidebar | 6.3% | 6.3% | 727 MB | 498 MB | 534 MB | 306 MB |
-| video | 50.5% | 23.8% | 762 MB | 524 MB | 557 MB | 319 MB |
-
-Memory Saver balanced, the default:
+The UI process alone, where all three changes land:
 
 | Phase | CPU before | CPU after | RSS before | RSS after | PSS before | PSS after |
 |---|---|---|---|---|---|---|
-| settle | 8.6% | 8.4% | 10917 MB | 10585 MB | 6995 MB | 6788 MB |
-| idle | 8.0% | 7.8% | 10917 MB | 10586 MB | 6994 MB | 6788 MB |
-| switch | 56.4% | 53.6% | 11354 MB | 10986 MB | 7302 MB | 7081 MB |
-| scroll | 11.8% | 11.0% | 11075 MB | 10726 MB | 7157 MB | 6929 MB |
-| sidebar | 23.6% | 24.3% | 11109 MB | 10740 MB | 7201 MB | 6958 MB |
-| video | 103.8% | 89.3% | 11549 MB | 11349 MB | 7606 MB | 7390 MB |
+| idle | 0.3% | 0.2% | 716 MB | 467 MB | 517 MB | 270 MB |
+| switch | 9.1% | 9.5% | 856 MB | 613 MB | 603 MB | 360 MB |
+| scroll | 1.3% | 1.4% | 734 MB | 476 MB | 535 MB | 278 MB |
+| sidebar | 6.6% | 6.9% | 749 MB | 478 MB | 557 MB | 286 MB |
+| video | 35.1% | 20.9% | 791 MB | 519 MB | 585 MB | 314 MB |
+| video behind | 20.2% | 1.1% | 740 MB | 486 MB | 534 MB | 279 MB |
 
-| UI process | CPU before | CPU after | RSS before | RSS after | PSS before | PSS after |
-|---|---|---|---|---|---|---|
-| idle | 0.2% | 0.2% | 728 MB | 496 MB | 529 MB | 298 MB |
-| switch | 8.9% | 8.6% | 864 MB | 624 MB | 604 MB | 371 MB |
-| video | 26.3% | 20.5% | 768 MB | 516 MB | 563 MB | 311 MB |
+The engine thread, which copies frames:
 
-The UI's video CPU in the first "before" run, 50.5%, is an outlier. It held near 50% for the whole
-phase, while the same binary used 26.3% in the balanced run, and the screenshots of both look the
-same. Compare video CPU with the balanced pair and the single-tab runs below, not with that row.
+| Phase | Before | After |
+|---|---|---|
+| video | 21.8% | 8.9% |
+| video behind | 20.2% | 0.9% |
 
-The frame copy was also measured on its own, with one tab playing the same video for 30 seconds,
-the same Elaris binary, and only the bridge library swapped. Two runs each:
+First frame after a switch, ten switches each:
+
+| | Median | Slowest |
+|---|---|---|
+| Before | 225 ms | 237 ms |
+| After | 224 ms | 235 ms |
+
+### Each change on its own
+
+**Frame copy.** One tab playing the same video for 30 seconds, the same Elaris binary, only the
+bridge library swapped. Two runs each:
 
 | Bridge | `elaris-engine` thread CPU | UI thread CPU |
 |---|---|---|
@@ -112,33 +124,58 @@ the same Elaris binary, and only the bridge library swapped. Two runs each:
 A standalone copy of the loop takes 2.4 ms per 2558x1408 frame before and 1.1 ms after, with
 byte-identical output for both pixel formats.
 
+**Audible tabs behind another tab.** Three tabs, the same bridge, the build before this change
+against the build with it:
+
+| Phase | UI process CPU before | After | Engine thread before | After | UI RSS before | After |
+|---|---|---|---|---|---|---|
+| video | 20.3% | 20.6% | 9.6% | 9.8% | 249 MB | 249 MB |
+| video behind | 9.1% | 0.4% | 9.0% | under 0.1% | 260 MB | 236 MB |
+
+Switching back to the video showed it playing at full size, later in the film than before the
+switch, so it kept advancing while hidden.
+
+**Hidden-frame eviction.** An earlier pair of runs had only the first two changes, with Memory
+Saver off. The UI process went from 725 MB to 478 MB RSS at idle, and from 527 MB to 280 MB PSS.
+The whole browser went from 10903 MB to 10335 MB RSS.
+
 ## Reading the numbers
 
-- **The UI process drops about 230 to 250 MB of RSS** with 22 hidden tabs, a third of its size. That
+- **The UI process drops about 250 MB of RSS** with 22 hidden tabs, a third of its size. That
   matches 20 hidden frames of about 13 MB each. The saving grows with tab count and window size.
-- **Video costs less CPU in the UI process,** because the engine thread copies each 60 fps frame
-  in half the time. With one tab, the engine thread drops from about 17% to 10% of a core. With 24
-  tabs and Memory Saver balanced, the UI process drops from 26% to 21% and the whole browser from
-  104% to 89%.
-- **Renderers dominate.** About 7.2 GB of the 10.3 GB RSS is the 25 renderer processes, about one
-  per site. Renderer memory moved by up to 350 MB between runs because real sites serve different
-  pages and ads each time; neither change touches the renderers.
-- **Idle, switching, scrolling and the sidebar cost the same CPU before and after.** Their CPU is
-  in the renderers and the GPU process.
+- **Video costs less CPU in the UI process,** 35% to 21% of a core, because the engine thread
+  copies each 60 fps frame in half the time.
+- **A video playing behind another tab costs the UI almost nothing,** 20% to 1%. The whole browser
+  drops from 95% to 73%. Ladybird still decodes and draws the video, so the sound and the picture
+  stay in step when the tab comes back.
+- **Switching stays as fast.** The first frame after a switch took a median 225 ms before and
+  224 ms after. Every switch back drew the page at full resolution, not the small fallback.
+- **Renderers dominate, and their memory moves between runs.** About 7 GB of the 11 GB RSS is
+  Ladybird's renderers. The after run happened to start a 26th renderer and used about 1 GB more in
+  them; real sites serve different pages and ads each time. That is why the whole-browser rows
+  above show more memory after. No change here touches the renderers.
+- **Idle, switching, scrolling and the sidebar cost about the same CPU.** Their CPU is in the
+  renderers and the GPU process. The UI process and engine thread are within 0.5% of a core in
+  every one of these phases.
 - **Memory Saver made no difference in these runs.** Its balanced limit unloads a tab after 30
   minutes hidden, and no tab was hidden that long.
-
-Switching back to tab 1 after about three minutes hidden drew the full-resolution page in the first
-screenshot, 0.2 seconds after the switch, not the small fallback.
 
 ## What did not help or was left out
 
 - **Reusing frame buffers** instead of allocating one per frame. glibc already hands back the same
   freed block, so the engine thread took no page faults before or after, and its CPU did not
   change.
-- **Fewer network processes.** The 22 per-site network processes take 778 MB RSS, 252 MB PSS.
-  Ladybird can cap them, but the per-site processes isolate sites from each other. Not changed.
+- **Dropping the UI's view of hidden tabs' shared bitmaps.** After eviction, about 300 MB of the
+  UI's 470 MB RSS is one shared bitmap per tab, about 12 MB each. Ladybird's compositor maps the
+  same memory, so the UI letting go of its view frees nothing. Freeing it needs a Ladybird change.
+- **Cheaper fallbacks on eviction.** Sampling the small fallback takes about 1.5 ms per evicted
+  frame, under 0.2% of a core at one switch a second. Not worth the code.
+- **Fewer network processes.** The 22 per-site network processes take about 780 MB RSS, 250 MB
+  PSS. Ladybird can cap them, but the per-site processes isolate sites from each other. Not
+  changed.
 - **Shorter Memory Saver limits** would free renderer memory sooner, but change when tabs reload.
   Not changed.
+- **Idle CPU.** About 6.7% of the 8.6% at idle is renderers running the pages' own scripts and
+  timers. Elaris cannot cut that without unloading or freezing pages.
 - **Frame pacing** was not measured. The pacing counters (`ELARIS_PERF`) are only in development
   builds, and these runs used release builds.
