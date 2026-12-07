@@ -418,14 +418,12 @@ fn row_menu(
                 }),
         )
         .separator()
-        .item(
-            MenuItem::new("Delete")
-                .animated(&crate::ui::components::animated_icon::CLOSE)
-                .on_select_tx(move |state: &mut AppState, tx| {
-                    close(state);
-                    state.remove_bookmark_with_toast(id, tx);
-                }),
-        );
+        .item(MenuItem::new("Delete").icon(&icons::CLOSE).on_select_tx(
+            move |state: &mut AppState, tx| {
+                close(state);
+                state.remove_bookmark_with_toast(id, tx);
+            },
+        ));
     menu.build(state, theme, overlays)
 }
 

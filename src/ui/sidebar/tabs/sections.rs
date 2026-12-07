@@ -133,13 +133,14 @@ pub(super) fn presence_motion(reduced_motion: bool) -> Spring {
     }
 }
 
-/// A hairline between sidebar sections. Its spacing comes from `SIDEBAR_DIVIDER_PADDING` alone.
+/// A hairline between sidebar sections, from the rows' icon column to their trailing icon. Its
+/// vertical spacing comes from `SIDEBAR_DIVIDER_PADDING` alone.
 /// With `clear`, the hairline ends in a button that closes every regular tab.
 pub(super) fn divider(key: &'static str, clear: bool, theme: &Theme) -> El {
     row()
         .key(key)
         .w_full()
-        .px(theme::SIDEBAR_PADDING)
+        .px(theme::ROW_PADDING)
         .py(theme::SIDEBAR_DIVIDER_PADDING)
         .gap(theme::ROW_GAP)
         .center_y()

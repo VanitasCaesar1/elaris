@@ -5,7 +5,6 @@ use elaris_ui::{El, Tx, el};
 
 use crate::app::{self, AppState};
 use crate::tab::{Tab, TabSection};
-use crate::ui::components::animated_icon;
 use crate::ui::icons;
 use crate::ui::theme::{self, Theme};
 
@@ -48,14 +47,12 @@ pub(crate) fn context_menu(
                     state.reload(tab);
                 },
             ))
-            .item(
-                MenuItem::new("Duplicate")
-                    .animated(&animated_icon::COPY)
-                    .on_select(move |state: &mut AppState| {
-                        state.dismiss_context_menu();
-                        state.duplicate(tab);
-                    }),
-            );
+            .item(MenuItem::new("Duplicate").icon(&icons::COPY).on_select(
+                move |state: &mut AppState| {
+                    state.dismiss_context_menu();
+                    state.duplicate(tab);
+                },
+            ));
         if let Some(muted) = state
             .browser
             .tab(tab)
@@ -120,7 +117,7 @@ pub(crate) fn context_menu(
         if !state.browser.private {
             menu = menu.item(
                 MenuItem::new(section_action.0)
-                    .animated(&animated_icon::HEART)
+                    .icon(&icons::HEART)
                     .on_select_tx(move |state: &mut AppState, tx: &mut Tx| {
                         state.dismiss_context_menu();
                         state.move_tab_to_section_animated(tab, section_action.1, tx);
@@ -162,7 +159,7 @@ pub(crate) fn context_menu(
         {
             menu = menu.item(
                 MenuItem::new("Split Tabs")
-                    .animated(&animated_icon::SPLIT)
+                    .icon(&icons::SPLIT_VIEW)
                     .on_select_tx(|state: &mut AppState, tx| {
                         state.dismiss_context_menu();
                         state.split_selected_tabs();
@@ -173,27 +170,25 @@ pub(crate) fn context_menu(
             );
         }
         for (side, label) in ["Split Left", "Split Right"].into_iter().enumerate() {
-            menu = menu.item(
-                MenuItem::new(label)
-                    .animated(&animated_icon::SPLIT)
-                    .on_select_tx(move |state: &mut AppState, tx| {
-                        state.dismiss_context_menu();
-                        state.dismiss_find();
-                        if state.split_to_side(tab, side == 0) {
-                            tx.focus(crate::ui::viewport::PICKER, false);
-                        } else {
-                            tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
-                        }
-                        tx.animated();
-                        tx.motion(theme::TAB_REORDER_MOTION);
-                    }),
-            );
+            menu = menu.item(MenuItem::new(label).icon(&icons::SPLIT_VIEW).on_select_tx(
+                move |state: &mut AppState, tx| {
+                    state.dismiss_context_menu();
+                    state.dismiss_find();
+                    if state.split_to_side(tab, side == 0) {
+                        tx.focus(crate::ui::viewport::PICKER, false);
+                    } else {
+                        tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
+                    }
+                    tx.animated();
+                    tx.motion(theme::TAB_REORDER_MOTION);
+                },
+            ));
         }
         if state.browser.splits().any(|split| split.contains(tab)) {
             menu = menu
                 .item(
                     MenuItem::new("Swap Panes")
-                        .animated(&animated_icon::SPLIT)
+                        .icon(&icons::SPLIT_VIEW)
                         .on_select_tx(move |state: &mut AppState, tx| {
                             state.dismiss_context_menu();
                             state.browser.swap_split_of(tab);
@@ -203,7 +198,7 @@ pub(crate) fn context_menu(
                 )
                 .item(
                     MenuItem::new("Remove Pane")
-                        .animated(&animated_icon::CLOSE)
+                        .icon(&icons::CLOSE)
                         .on_select_tx(move |state: &mut AppState, tx| {
                             state.dismiss_context_menu();
                             state.remove_split_pane(tab);
@@ -213,7 +208,7 @@ pub(crate) fn context_menu(
                 )
                 .item(
                     MenuItem::new("Exit Split View")
-                        .animated(&animated_icon::SPLIT)
+                        .icon(&icons::SPLIT_VIEW)
                         .on_select_tx(move |state: &mut AppState, tx| {
                             state.dismiss_context_menu();
                             state.browser.exit_split_of(tab);
@@ -224,36 +219,32 @@ pub(crate) fn context_menu(
         }
         menu = menu
             .separator()
-            .item(
-                MenuItem::new("Close Tab")
-                    .animated(&animated_icon::CLOSE)
-                    .on_select(move |state: &mut AppState| {
-                        state.dismiss_context_menu();
-                        state.close(tab);
-                    }),
-            )
+            .item(MenuItem::new("Close Tab").icon(&icons::CLOSE).on_select(
+                move |state: &mut AppState| {
+                    state.dismiss_context_menu();
+                    state.close(tab);
+                },
+            ))
             .item(
                 MenuItem::new("Close Other Tabs")
-                    .animated(&animated_icon::CLOSE_OTHERS)
+                    .icon(&icons::CLOSE_OTHERS)
                     .on_select(move |state: &mut AppState| {
                         state.dismiss_context_menu();
                         state.close_others(tab);
                     }),
             );
     } else {
-        menu = menu.item(
-            MenuItem::new("New Tab")
-                .animated(&animated_icon::PLUS)
-                .on_select_tx(|state: &mut AppState, tx: &mut Tx| {
-                    state.dismiss_context_menu();
-                    app::new_tab(state, tx);
-                }),
-        );
+        menu = menu.item(MenuItem::new("New Tab").icon(&icons::PLUS).on_select_tx(
+            |state: &mut AppState, tx: &mut Tx| {
+                state.dismiss_context_menu();
+                app::new_tab(state, tx);
+            },
+        ));
     }
     menu = sidebar_side_item(state, menu.separator())
         .item(
             MenuItem::new("Open File…")
-                .animated(&animated_icon::FOLDER)
+                .icon(&icons::FOLDER)
                 .on_select_tx(|state: &mut AppState, tx: &mut Tx| {
                     state.dismiss_context_menu();
                     crate::shortcuts::open_file(tx);
@@ -286,7 +277,7 @@ pub(crate) fn context_menu(
         ))
         .item(
             MenuItem::new("Settings")
-                .animated(&animated_icon::SETTINGS)
+                .icon(&icons::SETTINGS)
                 .on_select_tx(|state: &mut AppState, tx: &mut Tx| {
                     state.dismiss_context_menu();
                     app::open_settings(state, tx);

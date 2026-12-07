@@ -84,8 +84,8 @@ impl super::AppState {
         let query = if use_active_url {
             self.browser
                 .active_tab()
-                .map(|tab| tab.url.clone())
-                .filter(|url| url != "about:blank")
+                .and_then(Tab::display_address)
+                .map(str::to_owned)
                 .unwrap_or_default()
         } else {
             String::new()

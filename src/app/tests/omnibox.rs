@@ -5,6 +5,7 @@ use crate::omnibox;
 use crate::omnibox::Action;
 use crate::omnibox::Suggestion;
 use elaris_core::bookmarks::BookmarkId;
+use elaris_core::internal::InternalPage;
 use elaris_ui::Mods;
 
 #[test]
@@ -34,6 +35,17 @@ fn two_suggestions_fit_a_compact_panel() {
         panel.target[3]
     );
 }
+#[test]
+fn the_omnibox_opens_empty_on_a_page_that_hides_its_address() {
+    let mut state = AppState::new(Some(InternalPage::NewTab.address()));
+    state.open_omnibox(omnibox::Mode::Current);
+    assert_eq!(state.omnibox.input.text, "");
+
+    let mut state = AppState::new(Some(InternalPage::Settings.address()));
+    state.open_omnibox(omnibox::Mode::Current);
+    assert_eq!(state.omnibox.input.text, InternalPage::Settings.address());
+}
+
 #[test]
 fn startup_omnibox_accepts_typing_and_opens_the_first_tab_on_enter() {
     let mut state = AppState::new(None);

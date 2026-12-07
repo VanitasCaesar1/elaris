@@ -10,7 +10,6 @@ use elaris_ui::{El, Icon, PopupItem, Side, Tx, el, icon, row, text};
 use super::highlight;
 use super::surface::item_transition;
 use crate::app::AppState;
-use crate::ui::components::animated_icon::{self, AnimatedIcon};
 use crate::ui::theme::{self, Theme};
 
 /// What choosing a row does. Shared so a native menu can run it after the platform reports the pick.
@@ -19,7 +18,6 @@ pub(crate) type Select = Rc<dyn Fn(&mut AppState, &mut Tx)>;
 pub(crate) struct MenuItem {
     label: String,
     icon: Option<&'static Icon>,
-    animated: Option<&'static AnimatedIcon>,
     lead: Option<El>,
     checked: Option<bool>,
     disabled: bool,
@@ -35,7 +33,6 @@ impl MenuItem {
         Self {
             label: label.into(),
             icon: None,
-            animated: None,
             lead: None,
             checked: None,
             disabled: false,
@@ -56,12 +53,6 @@ impl MenuItem {
     /// A static icon before the label.
     pub(crate) fn icon(mut self, icon: &'static Icon) -> Self {
         self.icon = Some(icon);
-        self
-    }
-
-    /// An icon that plays its motion while the row is hovered.
-    pub(crate) fn animated(mut self, icon: &'static AnimatedIcon) -> Self {
-        self.animated = Some(icon);
         self
     }
 
@@ -112,7 +103,7 @@ impl MenuItem {
     }
 
     pub(super) fn has_icon(&self) -> bool {
-        self.icon.is_some() || self.animated.is_some() || self.lead.is_some()
+        self.icon.is_some() || self.lead.is_some()
     }
 
     pub(super) fn build(
@@ -151,19 +142,10 @@ impl MenuItem {
         if disabled {
             entry = entry.opacity(theme.disabled_opacity);
         }
-        let icon_hover = self
-            .animated
-            .map(|animated| animated_icon::hover_change(owner.clone(), animated));
         let row = owner.clone();
         entry = entry.on_hover_change(move |state: &mut AppState, inside, tx| {
             highlight::hover_row(state, &row, inside, tx);
-            if let Some(icon_hover) = &icon_hover {
-                icon_hover(state, inside, tx);
-            }
         });
-        if self.animated.is_some() && !disabled {
-            entry = entry.on_drag(animated_icon::press_change(owner.clone()));
-        }
 
         let ink = if disabled {
             theme.text_muted
@@ -171,21 +153,12 @@ impl MenuItem {
             theme.text
         };
         if self.has_icon() {
-            let glyph = match (self.lead, self.animated, self.icon) {
-                (Some(lead), _, _) => Some(lead),
-                (None, Some(animated), _) => Some(animated_icon::glyph(
-                    state,
-                    animated,
-                    &owner,
-                    &format!("{key}-{index}-glyph"),
-                    theme::MENU_ICON,
-                    theme.icon,
-                    reduced,
-                )),
-                (None, None, Some(icon_glyph)) => {
+            let glyph = match (self.lead, self.icon) {
+                (Some(lead), _) => Some(lead),
+                (None, Some(icon_glyph)) => {
                     Some(icon(icon_glyph, theme::MENU_ICON).color(theme.icon))
                 }
-                (None, None, None) => None,
+                (None, None) => None,
             };
             entry = entry.child(
                 el().key(format!("{key}-{index}-slot"))
