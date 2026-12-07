@@ -499,14 +499,32 @@ fn background_media_keeps_video_frames_advancing_until_audio_stops() {
 
     browser.suspend_window();
     browser.poll();
-    assert!(
-        sent(&fake).is_empty(),
-        "audible media stays visible to Ladybird"
+    assert_eq!(
+        sent(&fake),
+        [view(tab, ViewCommand::Offscreen(true))],
+        "audible media stays visible to Ladybird, but its frames go unseen"
     );
 
+    browser.resume_window();
+    browser.poll();
+    assert_eq!(sent(&fake), [view(tab, ViewCommand::Offscreen(false))]);
+
+    browser.suspend_window();
+    browser.poll();
+    sent(&fake);
     browser.tab_mut(tab).unwrap().playing_audio = false;
     browser.poll();
     assert_eq!(sent(&fake), [view(tab, ViewCommand::Visible(false))]);
+
+    browser.resume_window();
+    browser.poll();
+    assert_eq!(
+        sent(&fake),
+        [
+            view(tab, ViewCommand::Visible(true)),
+            view(tab, ViewCommand::Offscreen(false)),
+        ]
+    );
 }
 
 #[test]

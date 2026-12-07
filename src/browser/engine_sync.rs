@@ -472,6 +472,11 @@ impl Browser {
                 applied.hidden = !visible;
                 send(ViewCommand::Visible(visible));
             }
+            // Only a visible view's frames are copied, so a hidden one keeps its last flag.
+            if visible && applied.offscreen == on_screen {
+                applied.offscreen = !on_screen;
+                send(ViewCommand::Offscreen(!on_screen));
+            }
             if applied.hosted != hosted {
                 applied.hosted = hosted;
                 send(ViewCommand::HostLayer(hosted));

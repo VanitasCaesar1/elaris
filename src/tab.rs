@@ -175,6 +175,8 @@ pub(crate) struct Applied {
     pub(crate) focused: bool,
     /// Views start visible.
     pub(crate) hidden: bool,
+    /// Visible to Ladybird but not on screen (`ViewCommand::Offscreen`).
+    pub(crate) offscreen: bool,
     /// The Compositor shows the view's frames in a layer of its own (`ViewCommand::HostLayer`).
     pub(crate) hosted: bool,
     /// The surface's frame count at the last poll.
