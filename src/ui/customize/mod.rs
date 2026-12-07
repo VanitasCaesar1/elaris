@@ -600,9 +600,8 @@ mod tests {
                         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                         .a11y_hidden()
                 };
+                // Keep the overlays in one raster, then apply the rounded mask to that composite.
                 let gradient = layer("reference-gradient")
-                    .clip_rounded(theme::CUSTOMIZE_SQUARE_RADIUS)
-                    .continuous_corners()
                     .fill(pure)
                     .child(layer("reference-whites").linear_gradient(
                         FRAC_PI_2,
@@ -610,10 +609,13 @@ mod tests {
                     ))
                     .child(
                         layer("reference-blacks").gradient(Color::BLACK.alpha(0.0), Color::BLACK),
-                    );
+                    )
+                    .cache();
                 el().key("customize-square")
                     .size(80.0, 80.0)
                     .absolute(20.0, 20.0)
+                    .clip_rounded(theme::CUSTOMIZE_SQUARE_RADIUS)
+                    .continuous_corners()
                     .child(gradient)
             }
         };
