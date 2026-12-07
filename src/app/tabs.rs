@@ -158,7 +158,7 @@ impl super::AppState {
     pub(crate) fn split_to_side(&mut self, tab: TabId, left: bool) -> bool {
         let full = self
             .browser
-            .split
+            .displayed_split()
             .is_some_and(|split| split.panes().iter().all(Option::is_some));
         if full {
             self.split_tab_to_edge(tab, left);
