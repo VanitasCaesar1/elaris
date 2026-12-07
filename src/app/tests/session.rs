@@ -1293,6 +1293,65 @@ fn dragging_a_pane_by_its_grip_rearranges_the_split_and_escape_cancels() {
 }
 
 #[test]
+fn a_dragged_pane_never_shows_the_tab_that_slides_into_its_place() {
+    use crate::browser::split::Split;
+    use elaris_ui::{Env, Runtime};
+
+    let mut state = AppState::new(Some("one.example"));
+    let one = state.browser.active_tab().unwrap().id();
+    let two = state.browser.open_tab("two.example").unwrap();
+    let three = state.browser.open_tab("three.example").unwrap();
+    state.set_split_view_limit(3);
+    state.browser.split = Split::of(&[one, two, three], 0.5);
+    state.browser.activate_tab(two);
+    let mut runtime = Runtime::new(
+        state,
+        crate::ui::view,
+        (1040.0, 640.0),
+        Env::new(false, 1.0),
+    );
+    runtime.frame(0.0);
+    let [x, y, w, h] = runtime
+        .elements()
+        .into_iter()
+        .find(|element| element.key.as_deref() == Some(&format!("web-pane-{}", two.raw())))
+        .unwrap()
+        .rect;
+    let grip = [x + w / 2.0, y + 15.0];
+    runtime.pointer_move(grip[0], grip[1]);
+    runtime.frame(1.0 / 60.0);
+    runtime.pointer_down(grip[0], grip[1]);
+    runtime.frame(2.0 / 60.0);
+    runtime.pointer_move(grip[0] + 20.0, y + h / 2.0);
+    runtime.frame(3.0 / 60.0);
+    assert!(runtime.state.pane_drag.is_some());
+
+    // Closing the pane before it shifts two into its slot and three into two's.
+    runtime.state.browser.close_tab(one);
+    runtime.invalidate();
+    let label = runtime.state.browser.tab(three).unwrap().label().to_owned();
+    for frame in 4..8 {
+        runtime.frame(f64::from(frame) / 60.0);
+        let card = runtime
+            .elements()
+            .into_iter()
+            .find(|element| element.key.as_deref() == Some("pane-drag-card"));
+        let shows_three = card.is_some_and(|card| {
+            runtime.elements().into_iter().any(|element| {
+                element.path.starts_with(&card.path) && element.text.as_deref() == Some(&label)
+            })
+        });
+        assert!(!shows_three, "the card shows three in frame {frame}");
+        assert!(
+            runtime.elements().iter().all(
+                |element| element.exiting || element.key.as_deref() != Some("pane-drag-source")
+            ),
+            "the preview dims three's pane in frame {frame}"
+        );
+    }
+}
+
+#[test]
 fn keyboard_focus_follows_the_page_a_swap_moves() {
     use crate::browser::split::Split;
     use elaris_ui::{Env, Runtime};

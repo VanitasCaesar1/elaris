@@ -163,7 +163,11 @@ pub(super) fn preview(
     radius: f32,
     reduced: bool,
 ) -> Vec<El> {
-    let Some(drag) = state.pane_drag.filter(|drag| drag.from < split.pane_count) else {
+    // A pane closing mid-drag can slide another tab into the dragged slot.
+    let Some(drag) = state
+        .pane_drag
+        .filter(|drag| split.panes().get(drag.from) == Some(&Some(drag.tab)))
+    else {
         return Vec::new();
     };
     let [_, _, width, height] = state.split_rect;
@@ -221,9 +225,8 @@ pub(super) fn preview(
 pub(super) fn card(state: &AppState, theme: &Theme, overlays: &mut Vec<El>) {
     let Some(tab) = state
         .pane_drag
-        .and_then(|drag| state.browser.visible_tabs().get(drag.from).copied())
-        .flatten()
-        .and_then(|id| state.browser.tab(id))
+        .filter(|drag| state.browser.visible_tabs().get(drag.from) == Some(&Some(drag.tab)))
+        .and_then(|drag| state.browser.tab(drag.tab))
     else {
         return;
     };
