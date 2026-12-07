@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-use elaris_ui::tok::{space, type_};
-use elaris_ui::{El, Icon, Tx, col, row, text};
+use elaris_ui::tok::space;
+use elaris_ui::{El, Icon, Tx, col, row};
 use elaris_ui_kit::{Button, ButtonVariant};
 
 use crate::app::AppState;
@@ -9,6 +9,8 @@ use crate::engine::ViewCommand;
 use crate::tab::{Tab, TabId};
 use crate::toast::Toast;
 use crate::ui::icons;
+use crate::ui::passkey_prompt;
+use crate::ui::prompt_card::{Mark, PromptCard};
 use crate::ui::theme::{self, Theme};
 use elaris_core::permissions::PermissionKind;
 
@@ -24,7 +26,7 @@ pub(crate) struct Guards {
 }
 
 impl Guards {
-    fn armed(&self, tab: TabId, request_id: u64) -> bool {
+    pub(super) fn armed(&self, tab: TabId, request_id: u64) -> bool {
         self.prompt_armed
             && self
                 .prompt
@@ -42,12 +44,18 @@ fn prompt_tab(state: &AppState) -> Option<&Tab> {
         .filter(|tab| shown_request(tab).is_some())
 }
 
-/// The request id of the prompt the tab shows: a permission question first, then an external link.
+/// The request id of the prompt the tab shows: a permission question first, then an external
+/// link, then a passkey step.
 fn shown_request(tab: &Tab) -> Option<u64> {
     tab.permission_prompt
         .as_ref()
         .map(|prompt| prompt.request_id)
         .or_else(|| tab.external_url.as_ref().map(|request| request.request_id))
+        .or_else(|| {
+            tab.passkey
+                .as_ref()
+                .map(|passkey| passkey.prompt.request_id)
+        })
 }
 
 /// Advances the guards on Rune's frame clock; returns whether the interface must rebuild.
@@ -56,11 +64,13 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let fullscreen = state.browser.fullscreen_tab().map(Tab::id);
     let guards = &mut state.page_guards;
     let mut changed = false;
+    let mut new_prompt = false;
     if prompt != guards.prompt.map(|(tab, request, _)| (tab, request)) {
         guards.prompt = prompt
             .map(|(tab, request)| (tab, request, clock + theme::PERMISSION_PROMPT_ARM_SECONDS));
         guards.prompt_armed = false;
         changed = true;
+        new_prompt = true;
     } else if let Some((_, _, armed_at)) = guards.prompt
         && !guards.prompt_armed
         && clock >= armed_at
@@ -80,13 +90,17 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
             );
         }
     }
+    if new_prompt && let Some(tab) = prompt_tab(state) {
+        passkey_prompt::take_keyboard(tab, tx);
+    }
     changed
 }
 
 pub(super) fn view(state: &AppState, theme: &Theme, origin: [f32; 2]) -> Option<El> {
     let tab = prompt_tab(state)?;
     let Some(prompt) = tab.permission_prompt.as_ref() else {
-        return external_url(state, tab, theme, origin);
+        return external_url(state, tab, theme, origin)
+            .or_else(|| passkey_prompt::view(state, tab, theme, origin));
     };
     let kind = PermissionKind::from_key(&prompt.key)?;
     let id = tab.id();
@@ -110,16 +124,17 @@ pub(super) fn view(state: &AppState, theme: &Theme, origin: [f32; 2]) -> Option<
                 .on_press(move |state| answer(state, None))
                 .build(&kit),
         );
-        return Some(panel(
-            "website-permission",
-            "Website permission",
-            Some(permission_glyph(kind)),
-            format!("System settings block {}", kind.label().to_lowercase()),
-            site,
-            actions,
-            theme,
-            origin,
-        ));
+        return Some(
+            PromptCard::new("website-permission", "Website permission", theme, origin)
+                .mark(Mark::Glyph(permission_glyph(kind)))
+                .title(format!(
+                    "System settings block {}",
+                    kind.label().to_lowercase()
+                ))
+                .detail(site)
+                .child(actions)
+                .build(),
+        );
     }
     let (allow_label, block_label) = if state.browser.private {
         (
@@ -142,70 +157,14 @@ pub(super) fn view(state: &AppState, theme: &Theme, origin: [f32; 2]) -> Option<
         .gap(space::S1)
         .child(col().w_full().child(allow))
         .child(col().w_full().child(block));
-    Some(prompt_card(
-        "website-permission",
-        "Website permission",
-        permission_glyph(kind),
-        format!("{site} wants to {}", request_phrase(kind)),
-        "Your system may then ask you to let Elaris use this.".to_owned(),
-        actions,
-        theme,
-        origin,
-    ))
-}
-
-/// The permission request card: an icon tile, a bold request line, a muted hint and stacked actions.
-#[allow(clippy::too_many_arguments)]
-fn prompt_card(
-    key: &'static str,
-    label: &'static str,
-    glyph: &'static Icon,
-    title: String,
-    detail: String,
-    actions: El,
-    theme: &Theme,
-    origin: [f32; 2],
-) -> El {
-    let tile = col()
-        .center_y()
-        .w(theme::ICON_TILE)
-        .h(theme::ICON_TILE)
-        .radius(theme::FIND_RADIUS)
-        .fill(theme.overlay_control)
-        .child(elaris_ui::icon(glyph, theme::ICON).color(theme.accent));
-    let heading = text(title)
-        .font(type_::BODY)
-        .color(theme.text)
-        .wrap()
-        .grow(1.0)
-        .min_w(0.0);
-    col()
-        .key(key)
-        .absolute(origin[0] + theme::FIND_INSET, origin[1] + theme::FIND_INSET)
-        .max_w(theme::FIND_WIDTH)
-        .px(space::S3)
-        .py(space::S3)
-        .gap(space::S2)
-        .radius(theme::FIND_RADIUS)
-        .fill(theme.overlay_panel)
-        .border(theme::OMNIBOX_BORDER_WIDTH, theme.overlay_border)
-        .role("group")
-        .label(label)
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .gap(space::S2)
-                .child(tile)
-                .child(heading),
-        )
-        .child(
-            text(detail)
-                .font(type_::LABEL)
-                .color(theme.text_muted)
-                .wrap(),
-        )
-        .child(actions)
+    Some(
+        PromptCard::new("website-permission", "Website permission", theme, origin)
+            .mark(Mark::Tile(permission_glyph(kind)))
+            .title(format!("{site} wants to {}", request_phrase(kind)))
+            .detail("Your system may then ask you to let Elaris use this.")
+            .child(actions)
+            .build(),
+    )
 }
 
 fn external_url(state: &AppState, tab: &Tab, theme: &Theme, origin: [f32; 2]) -> Option<El> {
@@ -252,16 +211,18 @@ fn external_url(state: &AppState, tab: &Tab, theme: &Theme, origin: [f32; 2]) ->
             format!("{site} wants to open {}", request.url),
         )
     };
-    Some(panel(
-        "external-link",
-        "Open in another application",
-        None,
-        title,
-        detail,
-        actions,
-        theme,
-        origin,
-    ))
+    Some(
+        PromptCard::new(
+            "external-link",
+            "Open in another application",
+            theme,
+            origin,
+        )
+        .title(title)
+        .detail(detail)
+        .child(actions)
+        .build(),
+    )
 }
 
 fn request_phrase(kind: PermissionKind) -> &'static str {
@@ -280,54 +241,6 @@ fn permission_glyph(kind: PermissionKind) -> &'static Icon {
         PermissionKind::Location => &icons::LOCATION,
         PermissionKind::Notifications => &icons::NOTIFICATIONS,
     }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn panel(
-    key: &'static str,
-    label: &'static str,
-    glyph: Option<&'static Icon>,
-    title: String,
-    detail: String,
-    actions: El,
-    theme: &Theme,
-    origin: [f32; 2],
-) -> El {
-    let heading = text(title)
-        .font(type_::BODY)
-        .color(theme.text)
-        .wrap()
-        .grow(1.0)
-        .min_w(0.0);
-    let heading = match glyph {
-        Some(glyph) => row()
-            .w_full()
-            .center_y()
-            .gap(space::S2)
-            .child(elaris_ui::icon(glyph, theme::ICON).color(theme.text_muted))
-            .child(heading),
-        None => row().w_full().child(heading),
-    };
-    col()
-        .key(key)
-        .absolute(origin[0] + theme::FIND_INSET, origin[1] + theme::FIND_INSET)
-        .max_w(theme::FIND_WIDTH)
-        .px(space::S3)
-        .py(space::S3)
-        .gap(space::S2)
-        .radius(theme::FIND_RADIUS)
-        .fill(theme.overlay_panel)
-        .border(theme::OMNIBOX_BORDER_WIDTH, theme.overlay_border)
-        .role("group")
-        .label(label)
-        .child(heading)
-        .child(
-            text(detail)
-                .font(type_::LABEL)
-                .color(theme.text_muted)
-                .wrap(),
-        )
-        .child(actions)
 }
 
 /// Icon-only marks in the address bar for permissions the active page is using now.

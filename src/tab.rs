@@ -115,6 +115,8 @@ pub(crate) struct Tab {
     /// Read-back for the private site's temporary force-dark choice.
     pub(crate) private_site_force_dark: SiteForceDark,
     pub(crate) external_url: Option<elaris::ladybird::ExternalUrl>,
+    /// The step of a site's passkey ceremony that waits for the user.
+    pub(crate) passkey: Option<crate::passkey::PasskeyState>,
     /// Accessibility reports not yet applied; the browser applies them with the page zoom.
     pub(crate) accessibility_events: Vec<elaris::ladybird::AccessibilityEvent>,
     pub(crate) accessibility: crate::page_accessibility::PageAccessibility,
@@ -204,6 +206,7 @@ impl Tab {
             private_site_permissions: None,
             private_site_force_dark: SiteForceDark::FollowGlobal,
             external_url: None,
+            passkey: None,
             accessibility_events: Vec::new(),
             accessibility: Default::default(),
             web_fullscreen: false,
@@ -259,6 +262,7 @@ impl Tab {
             private_site_permissions: None,
             private_site_force_dark: SiteForceDark::FollowGlobal,
             external_url: None,
+            passkey: None,
             accessibility_events: Vec::new(),
             accessibility: Default::default(),
             web_fullscreen: false,
@@ -387,6 +391,9 @@ impl Tab {
                 self.private_site_force_dark = choice;
             }
             TabUpdate::ExternalUrl(request) => self.external_url = request,
+            TabUpdate::Passkey(prompt) => {
+                crate::passkey::PasskeyState::apply(&mut self.passkey, prompt)
+            }
             TabUpdate::Accessibility(event) => self.accessibility_events.push(event),
             TabUpdate::PermissionUse(kind, visible) => {
                 self.permissions_in_use[kind.index()] = visible

@@ -148,4 +148,12 @@ impl Browser {
     pub(crate) fn tab_mut(&mut self, id: TabId) -> Option<&mut Tab> {
         self.tabs.iter_mut().find(|tab| tab.id() == id)
     }
+
+    /// The tab, or the peek page, with this id: whichever shows a page.
+    pub(crate) fn page_mut(&mut self, id: TabId) -> Option<&mut Tab> {
+        if self.peek.as_ref().is_some_and(|peek| peek.page.id() == id) {
+            return self.peek.as_mut().map(|peek| &mut peek.page);
+        }
+        self.tab_mut(id)
+    }
 }

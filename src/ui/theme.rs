@@ -788,6 +788,16 @@ pub(crate) const CPU_NOTICE_WIDTH: f32 = 420.0;
 pub(crate) const CPU_NOTICE_INSET: f32 = 16.0;
 /// How long a website permission prompt ignores clicks, so a page cannot time one under the pointer.
 pub(crate) const PERMISSION_PROMPT_ARM_SECONDS: f64 = 0.6;
+/// The passkey prompt's QR code: its side, the modules' quiet border around it, and the colours a
+/// phone's camera needs (dark on light, whatever the theme).
+pub(crate) const PASSKEY_QR_SIDE: f32 = 184.0;
+pub(crate) const PASSKEY_QR_QUIET_MODULES: f32 = 4.0;
+pub(crate) const PASSKEY_QR_DARK: Color = Color::BLACK;
+pub(crate) const PASSKEY_QR_LIGHT: Color = Color::WHITE;
+/// The security key drawn while the prompt waits for a touch.
+pub(crate) const PASSKEY_TOUCH_ICON: f32 = 32.0;
+/// How tall the list of passkeys grows before it scrolls.
+pub(crate) const PASSKEY_LIST_MAX_HEIGHT: f32 = 208.0;
 /// How long the page-zoom chip stays up after a zoom change, in seconds.
 pub(crate) const ZOOM_CHIP_SECONDS: f64 = 2.0;
 /// The page-zoom chip's fixed width, so a change in its number does not resize it.
