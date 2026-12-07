@@ -322,14 +322,13 @@ impl Browser {
             for &tab in &leaving {
                 let section = self.tab(tab).map(|tab| tab.section());
                 // The last tab of the split in this tab's section: kept, or one placed already.
+                // With none, the tab stays where it is and the next ones follow it.
                 let anchor = split
                     .tabs()
                     .filter(|other| !leaving.contains(other) || placed.contains(other))
                     .filter(|other| self.tab(*other).map(|tab| tab.section()) == section)
                     .max_by_key(|other| self.tabs.iter().position(|tab| tab.id() == *other));
-                if let Some(after) = anchor
-                    && self.place_after(tab, after)
-                {
+                if anchor.is_none_or(|after| self.place_after(tab, after)) {
                     placed.push(tab);
                 }
             }
@@ -1022,6 +1021,39 @@ mod tests {
                 .map(|tab| tab.id())
                 .collect::<Vec<_>>(),
             [p, q]
+        );
+    }
+
+    #[test]
+    fn panes_past_the_limit_keep_their_order_without_a_kept_tab_to_follow() {
+        use crate::tab::TabSection;
+
+        let mut browser = Browser {
+            split_view_limit: 4,
+            ..Browser::default()
+        };
+        let [a, b, c, d, x] = [
+            "a.example",
+            "b.example",
+            "c.example",
+            "d.example",
+            "x.example",
+        ]
+        .map(|url| browser.open_tab(url).unwrap());
+        browser.move_tab_to(d, TabSection::Pinned, 0).unwrap();
+        browser.move_tab_to(x, TabSection::Pinned, 1).unwrap();
+        browser.move_tab_to(c, TabSection::Pinned, 2).unwrap();
+        browser.split = Split::of(&[a, b, c, d], 0.5);
+        browser.activate_tab(a);
+
+        browser.set_split_view_limit(2);
+        assert_eq!(browser.visible_tabs(), [Some(a), Some(b)]);
+        assert_eq!(
+            browser
+                .section_tabs(TabSection::Pinned)
+                .map(|tab| tab.id())
+                .collect::<Vec<_>>(),
+            [x, c, d]
         );
     }
 
