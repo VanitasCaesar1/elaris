@@ -13,7 +13,7 @@ three changes:
   Ladybird when it is not on screen, so its video keeps advancing. When frames arrive as shared
   bitmaps, Elaris used to copy each of them anyway, 60 times a second for a 60 fps video nobody
   could see. It now leaves them in Ladybird and copies the current one when the tab comes back on
-  screen. GPU frames are never copied, so this change does nothing for them.
+  screen. GPU frames take a different path, so this change does nothing for them.
 
 ## Method
 
@@ -70,7 +70,7 @@ meaningless.
 Both builds ran on the same machine, one after the other: an AMD Ryzen 9 6900HX laptop with 15 GB
 of RAM, a 2558x1408 window, Hyprland 0.57. On this machine Ladybird falls back from GPU frames to
 shared bitmaps, which is the path the frame copy and offscreen changes are on. A machine that shows
-GPU frames copies no frames, so only compare runs that took the same path.
+GPU frames skips the shared-bitmap copy entirely, so only compare runs that took the same path.
 
 ```sh
 python3 benchmarks/many-tabs.py --binary target/release/elaris \
