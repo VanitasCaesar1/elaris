@@ -1170,8 +1170,8 @@ mod tests {
             let (mut source, tabs) = window(4);
             source.browser.split_view_limit = 3;
             source.browser.begin_split(tabs[0], 0);
-            for side in 1..members {
-                source.browser.place_split(tabs[side], side);
+            for (side, &tab) in tabs.iter().enumerate().take(members).skip(1) {
+                source.browser.place_split(tab, side);
             }
             source.activate(tabs[3]);
             source.browser.park_split();
