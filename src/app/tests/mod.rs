@@ -12,6 +12,7 @@ mod find;
 mod history;
 mod horizontal_split_drag;
 mod horizontal_tabs;
+mod split_drag_card;
 mod memory_saver;
 mod omnibox;
 mod omnibox_cache;
