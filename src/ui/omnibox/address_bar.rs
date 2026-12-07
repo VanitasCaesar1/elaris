@@ -76,9 +76,7 @@ pub(in crate::ui) fn address_bar(
 /// The idle bar: the page's address and the controls that sit in it.
 fn launcher(bar: El, state: &AppState, theme: &Theme, reduced: bool, overlays: &mut Vec<El>) -> El {
     let tab = state.browser.active_tab();
-    let address = tab
-        .map(|tab| tab.url.as_str())
-        .filter(|url| !url.is_empty() && *url != "about:blank");
+    let address = super::display_address(tab);
     let label = address
         .map(elaris_core::address::compact_address)
         .unwrap_or("Search or type a URL");
