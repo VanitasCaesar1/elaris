@@ -195,18 +195,30 @@ mod tests {
     }
 }
 
-/// A passive hit target that sits at the window's top edge while the toolbar is closed.
+/// Observe the window's top edge without putting a hit target above page controls.
 #[cfg(elaris_ui = "linux")]
-pub(crate) fn hover_zone() -> El {
-    el().key("linux-titlebar-hover-zone")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h(theme::TITLEBAR_HOT_ZONE)
+pub(crate) fn observe_top_edge(window: El) -> El {
+    window
+        .on_pointer_move_local(|state: &mut AppState, point, tx| {
+            let in_reveal_strip = (0.0..theme::TITLEBAR_HOT_ZONE).contains(&point.y);
+            update_top_hover(state, in_reveal_strip, tx);
+        })
         .on_hover_change(|state: &mut AppState, inside, tx| {
-            if state.titlebar.set_top_hovered(inside) {
-                titlebar_visibility_changed(tx);
+            if inside {
+                tx.live_only();
+            } else {
+                update_top_hover(state, false, tx);
             }
         })
+}
+
+#[cfg(elaris_ui = "linux")]
+fn update_top_hover(state: &mut AppState, hovered: bool, tx: &mut elaris_ui::Tx) {
+    if state.titlebar.set_top_hovered(hovered) {
+        titlebar_visibility_changed(tx);
+    } else {
+        tx.live_only();
+    }
 }
 
 #[cfg(elaris_ui = "linux")]

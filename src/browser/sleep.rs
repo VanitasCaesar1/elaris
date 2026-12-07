@@ -31,7 +31,8 @@ impl Tab {
                 self.awaiting_close
                     || self.page_dialog.is_some()
                     || self.permission_prompt.is_some()
-                    || self.external_url.is_some(),
+                    || self.external_url.is_some()
+                    || self.passkey.is_some(),
                 AwakeReason::Dialog,
             ),
             // Shown again, a page ended for its memory would grow back to the limit.

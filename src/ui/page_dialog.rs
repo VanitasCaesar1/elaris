@@ -7,7 +7,7 @@ use elaris_ui_kit::{Button, ButtonVariant, Dialog};
 
 use crate::app::AppState;
 use crate::engine::ViewCommand;
-use crate::tab::{Tab, TabId};
+use crate::tab::TabId;
 use crate::ui::theme::Theme;
 
 /// The Peek page's prompt, over the whole window as Peek is. A tab's own prompt sits in its
@@ -81,7 +81,9 @@ fn build(tab: &Tab, theme: &Theme, scope: Option<&str>, layer: &mut Vec<El>) {
                 .single_line()
                 .autofocus()
                 .on_edit(move |state: &mut AppState| {
-                    &mut dialog_tab(state, id)
+                    &mut state
+                        .browser
+                        .page_mut(id)
                         .expect("displayed dialog tab must exist")
                         .page_dialog
                         .as_mut()
@@ -127,20 +129,8 @@ fn build(tab: &Tab, theme: &Theme, scope: Option<&str>, layer: &mut Vec<El>) {
         .build(&kit, layer);
 }
 
-fn dialog_tab(state: &mut AppState, id: TabId) -> Option<&mut Tab> {
-    let browser = &mut state.browser;
-    if browser
-        .peek
-        .as_ref()
-        .is_some_and(|peek| peek.page.id() == id)
-    {
-        return browser.peek.as_mut().map(|peek| &mut peek.page);
-    }
-    browser.tab_mut(id)
-}
-
 fn answer(state: &mut AppState, id: TabId, request_id: u64, accepted: bool) {
-    let Some(tab) = dialog_tab(state, id) else {
+    let Some(tab) = state.browser.page_mut(id) else {
         return;
     };
     if tab

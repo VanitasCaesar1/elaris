@@ -6,6 +6,7 @@ mod engine;
 mod input;
 mod omnibox;
 mod page_accessibility;
+mod passkey;
 mod platform;
 mod shortcuts;
 mod site_controls;

@@ -1,11 +1,11 @@
 //! The page-load progress bar along the bottom edge of the address field: an accent fill,
 //! glowing brightest at its leading tip and clipped to the field's shape. It grows in from
-//! zero, creeps toward each next milestone (quickly, then slower as it nears), breathes at the
-//! tip while it waits, and on completion sprints to the end before fading away.
+//! zero, creeps toward each next milestone (quickly, then slower as it nears), sweeps a soft
+//! pulse across the field while loading, and on completion sprints to the end before fading away.
 
 use std::f32::consts::FRAC_PI_2;
 
-use elaris_ui::{Anim, AnimExt, Color, El, LoopSpec, MotionSource, el};
+use elaris_ui::{Anim, AnimExt, Color, Easing, El, LoopSpec, MotionSource, el};
 
 use crate::tab::Tab;
 use crate::ui::theme::{self, Theme};
@@ -79,7 +79,7 @@ pub(in crate::ui) fn loading_bar(
                 (1.0, tip),
             ],
         );
-    let mut bloom = el()
+    let bloom = el()
         .pin(None, None, Some(-theme::LOADING_GLOW_RADIUS[0]), Some(0.0))
         .w(2.0 * theme::LOADING_GLOW_RADIUS[0])
         .h(theme::LOADING_GLOW_RADIUS[1])
@@ -92,7 +92,7 @@ pub(in crate::ui) fn loading_bar(
                 (1.0, theme.accent.alpha(0.0)),
             ],
         );
-    let mut core = el()
+    let core = el()
         .pin(None, None, Some(-theme::LOADING_CORE_RADIUS[0]), Some(0.0))
         .w(2.0 * theme::LOADING_CORE_RADIUS[0])
         .h(theme::LOADING_CORE_RADIUS[1])
@@ -105,16 +105,36 @@ pub(in crate::ui) fn loading_bar(
                 (1.0, tip.alpha(0.0)),
             ],
         );
-    if !reduced && !progress.done() {
-        let pulse = LoopSpec::opacity(
-            theme::LOADING_PULSE_PERIOD,
-            0.0,
-            theme::LOADING_PULSE_LOW,
-            1.0,
-        );
-        bloom = bloom.looping(pulse);
-        core = core.looping(pulse);
-    }
+    let sweep = (!reduced && !progress.done()).then(|| {
+        let pulse = el()
+            .pin(Some(0.0), None, Some(0.0), Some(0.0))
+            .h(theme::LOADING_LINE_HEIGHT)
+            .linear_gradient(
+                FRAC_PI_2,
+                [
+                    (0.0, tip.alpha(0.0)),
+                    (0.5, tip.alpha(theme::LOADING_SWEEP_ALPHA)),
+                    (1.0, tip.alpha(0.0)),
+                ],
+            )
+            .blur(theme::LOADING_SWEEP_BLUR)
+            .looping(LoopSpec::opacity(
+                theme::LOADING_SWEEP_PERIOD,
+                0.0,
+                theme::LOADING_PULSE_LOW,
+                1.0,
+            ));
+
+        el().key(format!("{scope}-sweep-{:?}", tab.id()))
+            .pin(Some(0.0), None, None, Some(0.0))
+            .w_frac(theme::LOADING_SWEEP_WIDTH)
+            .h(theme::LOADING_GLOW_RADIUS[1])
+            .looping(
+                LoopSpec::slide(theme::LOADING_SWEEP_PERIOD, [-1.0, 0.0], [3.0, 0.0])
+                    .easing(Easing::LINEAR),
+            )
+            .child(pulse)
+    });
 
     // One fill per tab: a new load draws it empty for a frame, then it grows from there.
     let fill = el()
@@ -145,6 +165,7 @@ pub(in crate::ui) fn loading_bar(
             .continuous_corners()
             .a11y_hidden()
             .child(fill)
+            .children(sweep)
             .diagnostic_animation_source(MotionSource::Loading),
     )
 }

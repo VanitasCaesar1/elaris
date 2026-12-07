@@ -159,7 +159,7 @@ pub(crate) fn open_settings(state: &mut AppState, tx: &mut Tx) {
     state.omnibox.close();
     state.address_error = None;
     let tab = state.settings_tab();
-    state.activate(tab);
+    state.activate_internal_tab(tab, tx);
     tx.focus(focus_key(&state.browser), false);
 }
 
@@ -175,7 +175,7 @@ pub(crate) fn open_history(state: &mut AppState, tx: &mut Tx) {
                 .open_tab(InternalPage::History.address())
                 .expect("valid built-in History route")
         });
-    state.activate(tab);
+    state.activate_internal_tab(tab, tx);
     tx.focus(crate::ui::HISTORY_SEARCH, false);
 }
 
@@ -191,7 +191,7 @@ pub(crate) fn open_privacy_notice(state: &mut AppState, tx: &mut Tx) {
                 .open_tab(InternalPage::Privacy.address())
                 .expect("valid built-in Privacy route")
         });
-    state.activate(tab);
+    state.activate_internal_tab(tab, tx);
     tx.focus(focus_key(&state.browser), false);
 }
 
@@ -221,9 +221,9 @@ pub(crate) fn omnibox_input_key(state: &mut AppState, event: &KeyEvent, tx: &mut
             tx.animated();
             true
         }
-        // Deleting past the start of an empty query leaves the bookmarks scope.
+        // Deleting past the start of an empty query leaves the bookmarks or command scope.
         Key::Backspace
-            if state.omnibox.scope == omnibox::Scope::Bookmarks
+            if state.omnibox.scope != omnibox::Scope::All
                 && state.omnibox.input.text.is_empty() =>
         {
             state.omnibox.set_scope(omnibox::Scope::All);

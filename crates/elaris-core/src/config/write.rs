@@ -17,7 +17,7 @@ use crate::settings::{
     DownloadDirectory, MAX_CUSTOM_CONTENT_BLOCKER_FILTERS_BYTES, SettingsChange, StartupMode,
 };
 
-use super::{AUTOPLAY_KEY, DEFAULT_CONFIG};
+use super::{AUTOPLAY_KEY, DEFAULT_CONFIG, editable_document};
 
 pub(super) static NEXT_TEMP_FILE: AtomicU64 = AtomicU64::new(1);
 
@@ -44,12 +44,8 @@ pub fn write_autoplay(
 /// Restores preferences to their defaults, keeping the user's permissions, custom search
 /// providers and custom content filters, which are data rather than preferences.
 pub fn reset_settings(path: &Path) -> Result<(), String> {
-    let mut document = DEFAULT_CONFIG
-        .parse::<DocumentMut>()
-        .map_err(|error| format!("cannot parse built-in configuration: {error}"))?;
-    if let Ok(contents) = fs::read_to_string(path)
-        && let Ok(previous) = contents.parse::<DocumentMut>()
-    {
+    let mut document = editable_document(DEFAULT_CONFIG)?;
+    if let Some(previous) = read_document(path)? {
         if let Some(permissions) = previous.get("permissions") {
             document["permissions"] = permissions.clone();
         }
@@ -75,6 +71,21 @@ pub fn reset_settings(path: &Path) -> Result<(), String> {
     save(path, &document)
 }
 
+fn read_document(path: &Path) -> Result<Option<DocumentMut>, String> {
+    match fs::read_to_string(path) {
+        Ok(contents) => editable_document(&contents).map(Some),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("cannot read configuration: {error}")),
+    }
+}
+
+fn read_or_default_document(path: &Path) -> Result<DocumentMut, String> {
+    match read_document(path)? {
+        Some(document) => Ok(document),
+        None => editable_document(DEFAULT_CONFIG),
+    }
+}
+
 fn write_site_setting(
     path: &Path,
     origin: &str,
@@ -83,15 +94,7 @@ fn write_site_setting(
 ) -> Result<(), String> {
     let origin = PermissionStore::origin(origin)
         .ok_or_else(|| "website permissions require an HTTP or HTTPS origin".to_owned())?;
-    let mut document = match fs::read_to_string(path) {
-        Ok(contents) => contents
-            .parse::<DocumentMut>()
-            .map_err(|error| format!("cannot update malformed TOML: {error}"))?,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => DEFAULT_CONFIG
-            .parse::<DocumentMut>()
-            .map_err(|error| format!("cannot parse built-in configuration: {error}"))?,
-        Err(error) => return Err(format!("cannot read configuration: {error}")),
-    };
+    let mut document = read_or_default_document(path)?;
     if document.get("permissions").is_none() {
         document["permissions"] = Item::Table(Table::new());
     }
@@ -128,15 +131,7 @@ fn write_site_setting(
 
 /// Updates one known setting while preserving unrelated keys, comments and formatting.
 pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> {
-    let mut document = match fs::read_to_string(path) {
-        Ok(contents) => contents
-            .parse::<DocumentMut>()
-            .map_err(|error| format!("cannot update malformed TOML: {error}"))?,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => DEFAULT_CONFIG
-            .parse::<DocumentMut>()
-            .map_err(|error| format!("cannot parse built-in configuration: {error}"))?,
-        Err(error) => return Err(format!("cannot read configuration: {error}")),
-    };
+    let mut document = read_or_default_document(path)?;
     if let SettingsChange::SiteForceDark(host, choice) = change {
         let candidate = format!("https://{host}");
         if PermissionStore::host(&candidate).as_deref() != Some(host.as_str()) {

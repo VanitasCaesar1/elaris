@@ -87,6 +87,7 @@
 #include <vector>
 
 #include "external_url_handler.h"
+#include "passkey/passkey_prompter.h"
 #include "peek_disposition.h"
 
 #if defined(AK_OS_MACOS)
@@ -612,6 +613,8 @@ struct ElarisLadybirdView {
     bool discard_for_memory_pressure{};
     // The user asked for this sleep, so only a visible tab stays loaded.
     bool discard_forced{};
+    // Declared last so it is destroyed first, while the view it unhooks from is still alive.
+    std::unique_ptr<Elaris::PasskeyPrompter> passkeys{};
 };
 
 // Answers elaris_ladybird_discard; a tab kept loaded carries Ladybird's reasons in request_id.
@@ -937,6 +940,30 @@ extern "C" int32_t elaris_ladybird_reply_to_external_url(ElarisLadybirdView* han
     emit_external_url(*handle);
     if (reply)
         reply(open == 1);
+    return succeed();
+}
+
+extern "C" int32_t elaris_ladybird_reply_to_passkey(ElarisLadybirdView* handle, uint64_t request_id, int32_t choice) {
+    if (!handle || !on_owner_thread(handle->bridge))
+        return fail("passkey replies require the view owner thread");
+    // A reply to a step that is gone, or of another kind, is stale: the ceremony has moved on.
+    if (choice < 0)
+        handle->passkeys->cancel(request_id);
+    else
+        handle->passkeys->choose(request_id, static_cast<size_t>(choice));
+    return succeed();
+}
+
+extern "C" int32_t elaris_ladybird_reply_to_passkey_pin(ElarisLadybirdView* handle, uint64_t request_id,
+                                                        char const* pin) {
+    if (!handle || !on_owner_thread(handle->bridge))
+        return fail("passkey replies require the view owner thread");
+    if (!pin)
+        handle->passkeys->cancel(request_id);
+    else if (auto text = String::from_utf8(StringView{pin, strlen(pin)}); !text.is_error())
+        handle->passkeys->submit_pin(request_id, text.release_value());
+    else
+        handle->passkeys->cancel(request_id);
     return succeed();
 }
 
@@ -1894,6 +1921,10 @@ static int32_t create_view(ElarisLadybird* bridge, uint64_t view_id, WebView::Is
         handle->view->set_microphone_authorization_for_testing(Authorization::Denied, Authorization::Denied, false);
     }
     install_form_pickers(*handle);
+    handle->passkeys =
+        std::make_unique<Elaris::PasskeyPrompter>(*handle->view, [handle](uint64_t id, std::string const& json) {
+            emit(handle, ELARIS_LADYBIRD_PASSKEY, json, !json.empty(), id);
+        });
     handle->view->on_request_permission = [handle](auto const& request, auto reply) {
         if (!permission_supported_by_elaris(request.name) || request.is_file || request.top_level_origin.is_opaque() ||
             !handle->bridge->callback || handle->bridge->blocked_by_default.contains(request.name)) {
@@ -1971,6 +2002,7 @@ static int32_t create_view(ElarisLadybird* bridge, uint64_t view_id, WebView::Is
     if (popup) {
         handle->view->on_close = [handle] {
             handle->popup_closed = true;
+            handle->passkeys->abandon();
             cancel_permissions(*handle);
             cancel_external_url(*handle);
             emit(handle, ELARIS_LADYBIRD_POPUP_CLOSED);
@@ -2077,6 +2109,7 @@ static int32_t create_view(ElarisLadybird* bridge, uint64_t view_id, WebView::Is
     handle->view->on_web_content_crashed = [handle](auto) {
         set_web_fullscreen(*handle, false);
         handle->menu_image.clear();
+        handle->passkeys->abandon();
         cancel_permissions(*handle);
         cancel_external_url(*handle);
         emit(handle, ELARIS_LADYBIRD_PERMISSION_USE, "location", false);
@@ -3780,6 +3813,7 @@ extern "C" void elaris_ladybird_destroy_view(ElarisLadybirdView* handle) {
     }
     // The host has already committed to removing this view. Keep its page alive just long
     // enough to run Ladybird's close path without raising a dialog for a removed tab.
+    handle->passkeys->abandon();
     cancel_permissions(*handle);
     cancel_external_url(*handle);
     if (handle->bridge->focused_view == handle)
