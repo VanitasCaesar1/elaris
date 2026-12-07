@@ -541,6 +541,26 @@ fn the_palette_lists_every_command_and_narrows_by_typing() {
 }
 
 #[test]
+fn submitting_an_unmatched_command_keeps_the_palette_open() {
+    let mut state = AppState::new(Some("example.org"));
+    let url = active_url(&state).to_owned();
+    open_palette(&mut state);
+    state
+        .omnibox
+        .input
+        .replace_text("unknown command".to_owned());
+    state.omnibox_edited();
+    assert!(state.suggestions().is_empty());
+
+    submit_omnibox(&mut state, &mut Tx::default());
+
+    assert_eq!(state.browser.tabs().len(), 1);
+    assert_eq!(active_url(&state), url);
+    assert!(state.omnibox.open);
+    assert_eq!(state.omnibox.scope, omnibox::Scope::Commands);
+}
+
+#[test]
 fn a_palette_row_shows_its_group_and_key() {
     let mut state = AppState::new(None);
     open_palette(&mut state);
