@@ -478,6 +478,13 @@ pub(crate) const DOWNLOAD_PROGRESS_MOTION: Spring = Spring::new(0.4, 0.0);
 pub(crate) const LOADING_LINE_HEIGHT: f32 = 2.0;
 pub(crate) const LOADING_GLOW_RADIUS: [f32; 2] = [36.0, 16.0];
 pub(crate) const LOADING_GLOW_ALPHA: f32 = 0.25;
+
+/// Fills and outlines of the sidebar's update button, by how much it asks for attention.
+pub(crate) const UPDATE_FILL_ALPHA: f32 = 0.12;
+pub(crate) const UPDATE_AVAILABLE_BORDER_ALPHA: f32 = 0.8;
+pub(crate) const UPDATE_IDLE_BORDER_ALPHA: f32 = 0.3;
+pub(crate) const UPDATE_FAILED_BORDER_ALPHA: f32 = 0.6;
+
 pub(crate) const LOADING_CORE_RADIUS: [f32; 2] = [15.0, 7.0];
 pub(crate) const LOADING_CORE_ALPHA: f32 = 0.38;
 pub(crate) const LOADING_TRAIL_ALPHA: f32 = 0.34;
