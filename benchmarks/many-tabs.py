@@ -2,11 +2,12 @@
 """Measure Elaris with many real tabs open, on Linux under Hyprland.
 
 The run restores a saved session of real sites into a fresh profile, loads every tab, then
-measures each phase: idle, switching tabs, scrolling a heavy page, toggling the sidebar and
-playing a video. The window opens hidden on a special workspace and keys go straight to it, so
-the screen, cursor and focus stay untouched. Hyprland sends a hidden window no frame callbacks,
-and Elaris handles input only on a frame, so for the run the window gets the `render_unfocused`
-rule and `misc:render_unfocused_fps` is raised to 60. Both are put back at the end.
+measures each phase: idle, switching tabs, scrolling a heavy page, toggling the sidebar,
+playing a video, and keeping it playing behind another tab. The window opens hidden on a
+special workspace and keys go straight to it, so the screen, cursor and focus stay untouched.
+Hyprland sends a hidden window no frame callbacks, and Elaris handles input only on a frame, so
+for the run the window gets the `render_unfocused` rule and `misc:render_unfocused_fps` is
+raised to 60. Both are put back at the end.
 
 CPU comes from /proc tick counts sampled once a second, so it is the real use during each phase,
 not ps's lifetime average. Memory is RSS and PSS from smaps_rollup at the end of each phase. PSS
@@ -205,6 +206,53 @@ class Run:
             except ProcessLookupError:
                 pass
 
+    def grab(self):
+        """The window's pixels as raw RGB bytes, sampled sparsely, or None."""
+        result = subprocess.run(
+            ["grim", "-t", "ppm", "-T", str(self.stable_id), "-"],
+            capture_output=True,
+            check=False,
+        )
+        data = result.stdout
+        if result.returncode or not data.startswith(b"P6"):
+            return None
+        # A binary PPM header is "P6", width, height and maxval, separated by whitespace.
+        header_end = 0
+        for _ in range(4):
+            while data[header_end : header_end + 1].isspace():
+                header_end += 1
+            while not data[header_end : header_end + 1].isspace():
+                header_end += 1
+        pixels = data[header_end + 1 :]
+        return [pixels[i : i + 3] for i in range(0, len(pixels) - 2, 3 * 509)]
+
+    def first_frame_ms(self, settle=1.5):
+        """Switches to the next tab and returns how long the window took to show its page.
+
+        Screenshots are taken as fast as grim allows until `settle` seconds, and the last one is
+        the page. The result is the time of the first screenshot that matches it, so it is only
+        as fine as one screenshot, about 50 ms at this window size.
+        """
+        start = time.monotonic()
+        self.next_tab()
+        shots = []
+        while time.monotonic() - start < settle:
+            frame = self.grab()
+            if frame:
+                shots.append((time.monotonic() - start, frame))
+        if not shots:
+            return None
+        final = shots[-1][1]
+        for elapsed, frame in shots:
+            differing = sum(
+                1
+                for a, b in zip(frame, final)
+                if max(abs(x - y) for x, y in zip(a, b)) > 40
+            )
+            if differing <= len(final) // 200:
+                return round(elapsed * 1000)
+        return None
+
     def shot(self, name):
         """Capture the window alone, wherever it is, as proof that pages drew."""
         subprocess.run(
@@ -369,6 +417,18 @@ class Run:
 
         self.sample("switch", args.switch, switch, every=1.0)
 
+        # Every tab but the last two shown has been hidden since the switch phase, so each of
+        # these switches shows a tab whose frame the UI may have let go.
+        self.key("1", "CTRL")
+        time.sleep(3)
+        times = [self.first_frame_ms() for _ in range(min(10, len(sites) - 2))]
+        measured = sorted(value for value in times if value is not None)
+        self.phases["first_frame_ms"] = {
+            "each": times,
+            "median": measured[len(measured) // 2] if measured else None,
+            "max": measured[-1] if measured else None,
+        }
+
         self.key("2", "CTRL")
         time.sleep(3)
         presses = 0
@@ -385,6 +445,14 @@ class Run:
         time.sleep(args.video_wait)
         self.sample("video", args.video)
         self.shot("video")
+
+        # Its sound keeps the video playing, and visible to Ladybird, behind another tab.
+        self.key("1", "CTRL")
+        time.sleep(3)
+        self.sample("video_bg", args.video)
+        self.key("9", "CTRL")
+        time.sleep(0.5)
+        self.shot("video_back")
 
     def write(self):
         with open(self.out / "samples.csv", "w", newline="") as file:
@@ -453,7 +521,7 @@ def main():
         run.set_unfocused_fps(fps)
         run.hide_windows(False)
     for phase, result in run.phases.items():
-        if isinstance(result, dict):
+        if isinstance(result, dict) and "total" in result:
             total = result["total"]
             print(
                 f"{phase:8} cpu {total['cpu_avg']:6.1f}%  rss {total['rss_mb']:6} MB  "
