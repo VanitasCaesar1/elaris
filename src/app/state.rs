@@ -244,7 +244,9 @@ pub(crate) struct AppState {
     pub(crate) reload_menu: Option<(TabId, PointerPress)>,
     pub(super) context_menu: Option<(Option<TabId>, PointerPress)>,
     pub(super) recently_closed: Vec<RecentlyClosedTab>,
-    pub(super) closing_tabs: Option<tabs::ClosingTabs>,
+    /// Pending unload checks. Each holds its own tabs, so a page asking on one tab never blocks
+    /// an action on another.
+    pub(super) closing_tabs: Vec<tabs::ClosingTabs>,
 }
 
 impl Default for AppState {

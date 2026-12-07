@@ -49,9 +49,16 @@ pub(super) struct ClosingTabs {
 }
 
 impl ClosingTabs {
-    /// Whether this request already puts `tab` to sleep.
-    pub(super) fn sleeps(&self, tab: TabId) -> bool {
-        matches!(self.action, CloseAction::Sleep { .. }) && self.targets.contains(&tab)
+    /// Whether a new request on `tab` must wait for this one: this one is checking or closing
+    /// the tab, or keeps it and the new request would close it.
+    fn blocks(&self, tab: TabId, closes: bool) -> bool {
+        self.targets.contains(&tab)
+            || closes
+                && matches!(self.action, CloseAction::Tabs { keep: Some(keep) } if keep == tab)
+    }
+
+    fn checking(&self) -> TabId {
+        self.targets[self.checking]
     }
 }
 
@@ -223,7 +230,14 @@ impl super::AppState {
         // Reset and sleep move off the tab once its page agrees to unload, so a cancelled prompt
         // leaves the window, split included, as it was.
         if behaviour == PinnedClose::Switch {
-            self.switch_away_from(tab);
+            // Like every other close, it waits while an earlier action on the tab is asking.
+            if !self
+                .closing_tabs
+                .iter()
+                .any(|close| close.targets.contains(&tab))
+            {
+                self.switch_away_from(tab);
+            }
         } else if behaviour.resets() {
             self.reset_pinned_page(tab, behaviour.sleeps(), behaviour.switches());
         } else if behaviour.sleeps() {
@@ -252,7 +266,7 @@ impl super::AppState {
     /// Whether the close shortcut should close `tab` now. A pinned tab or favourite asks first when
     /// the press would lose something: it closes for good, or it resets a tab away from its pinned
     /// page. The first press shows a toast, and a second press while it is up goes ahead.
-    pub(crate) fn confirm_close(&mut self, tab: TabId, tx: &mut Tx) -> bool {
+    pub(crate) fn confirm_close(&mut self, tab: TabId, key_repeat: bool, tx: &mut Tx) -> bool {
         let Some(tab_ref) = self.browser.tab(tab) else {
             return false;
         };
@@ -265,7 +279,7 @@ impl super::AppState {
             _ => return true,
         };
         // Holding the shortcut must not answer its own prompt.
-        if tx.key_repeat() {
+        if key_repeat {
             return false;
         }
         if let Some((asked, toast)) = self.close_prompt.take()
@@ -326,7 +340,8 @@ impl super::AppState {
         if self.quit_confirmation {
             return false;
         }
-        if self.closing_tabs.is_some() {
+        if !self.closing_tabs.is_empty() {
+            self.show_unload_prompt();
             return false;
         }
         let targets = self.browser.tabs().iter().map(Tab::id).collect();
@@ -365,10 +380,38 @@ impl super::AppState {
 
     fn request_window_unload(&mut self, quit: bool, tx: &mut Tx) {
         let targets = self.browser.tabs().iter().map(Tab::id).collect();
-        if self.closing_tabs.is_some() {
+        if !self.closing_tabs.is_empty() {
+            self.show_unload_prompt();
             self.close_window_cancelled(quit);
         } else if self.begin_close(targets, CloseAction::Window { quit }) {
             self.close_window_approved(quit, tx);
+        }
+    }
+
+    /// Shows a page still asking whether it may unload, so a window close it holds up says why.
+    /// Two prompts arriving together leave only the newest on screen.
+    fn show_unload_prompt(&mut self) {
+        let asking = |tab: &Tab| tab.page_dialog.is_some() && tab.awaiting_close;
+        let active = self
+            .browser
+            .active_tab()
+            .filter(|tab| asking(tab))
+            .map(Tab::id);
+        let Some(tab) = active.or_else(|| {
+            self.closing_tabs
+                .iter()
+                .map(ClosingTabs::checking)
+                .find(|&tab| self.browser.tab(tab).is_some_and(asking))
+        }) else {
+            return;
+        };
+        self.browser.dismiss_peek();
+        if active.is_none() {
+            self.activate(tab);
+        }
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        if let Some(window) = crate::app::native_window(self.window_id) {
+            window.focus();
         }
     }
 
@@ -409,34 +452,54 @@ impl super::AppState {
         }
     }
 
+    /// Starts asking each target's page whether it may unload. A request is ignored when another
+    /// one is already checking or closing one of its tabs, or would lose a tab it closes or keeps.
     pub(super) fn begin_close(&mut self, targets: Vec<TabId>, action: CloseAction) -> bool {
-        if self.closing_tabs.is_some() {
+        let (closes, keep) = match action {
+            CloseAction::Tabs { keep } => (true, keep),
+            CloseAction::Window { .. } => (true, None),
+            CloseAction::Reset { .. } | CloseAction::Sleep { .. } => (false, None),
+        };
+        if self.closing_tabs.iter().any(|close| {
+            targets.iter().any(|&tab| close.blocks(tab, closes))
+                || keep.is_some_and(|tab| close.targets.contains(&tab))
+        }) {
             return false;
         }
+        if matches!(
+            action,
+            CloseAction::Sleep { .. } | CloseAction::Reset { sleep: true, .. }
+        ) {
+            // Sleeping the tab a pending close others keeps wins over showing it at the end.
+            for close in &mut self.closing_tabs {
+                if let CloseAction::Tabs { keep } = &mut close.action
+                    && keep.is_some_and(|tab| targets.contains(&tab))
+                {
+                    *keep = None;
+                }
+            }
+        }
         self.cancel_tab_drag();
-        self.closing_tabs = Some(ClosingTabs {
+        self.advance_close(ClosingTabs {
             targets,
             action,
             checking: 0,
             cancelled: false,
             started: Instant::now(),
             asked: Instant::now(),
-        });
-        self.advance_close()
+        })
     }
 
-    /// Returns true when the host should close the window.
-    fn advance_close(&mut self) -> bool {
-        let Some(mut close) = self.closing_tabs.take() else {
-            return false;
-        };
+    /// Asks the next page, keeping the request while it decides, or carries the request out once
+    /// every page agreed. Returns true when the host should close the window.
+    fn advance_close(&mut self, mut close: ClosingTabs) -> bool {
         while let Some(&tab) = close.targets.get(close.checking) {
             if self.browser.tab(tab).is_none() {
                 return false;
             }
             if self.browser.preflight_close(tab) {
                 close.asked = Instant::now();
-                self.closing_tabs = Some(close);
+                self.closing_tabs.push(close);
                 return false;
             }
             close.checking += 1;
@@ -494,11 +557,13 @@ impl super::AppState {
     }
 
     pub(super) fn poll_tab_close(&mut self, polled: &crate::browser::Polled, tx: &mut Tx) {
-        let Some(close) = &mut self.closing_tabs else {
-            self.start_pending_sleep();
-            return;
-        };
-        let checking = close.targets[close.checking];
+        for close in std::mem::take(&mut self.closing_tabs) {
+            self.poll_close(close, polled, tx);
+        }
+    }
+
+    fn poll_close(&mut self, mut close: ClosingTabs, polled: &crate::browser::Polled, tx: &mut Tx) {
+        let checking = close.checking();
         close.cancelled |= close
             .targets
             .iter()
@@ -512,7 +577,6 @@ impl super::AppState {
             close.cancelled |= self.browser.tabs().len() != close.targets.len();
         }
         let quit = matches!(close.action, CloseAction::Window { quit: true });
-        let mut window_approved = false;
         let decision = polled
             .close_decisions
             .iter()
@@ -528,12 +592,9 @@ impl super::AppState {
                 // The approval arrives from the engine, not input, so the closing rows need
                 // asking to fade and close their space rather than unmount at once.
                 tx.animated();
-                if self.advance_close() {
-                    window_approved = true;
+                if self.advance_close(close) {
                     self.close_window_approved(quit, tx);
-                } else if self.closing_tabs.is_none()
-                    && self.browser.active_tab().map(Tab::id) != previous
-                {
+                } else if self.browser.active_tab().map(Tab::id) != previous {
                     let key = if self.omnibox.open {
                         "omnibox-input"
                     } else {
@@ -542,22 +603,15 @@ impl super::AppState {
                     tx.focus(key, false);
                 }
             }
-            Some(_) => {
-                self.closing_tabs = None;
-                self.close_window_cancelled(quit);
-            }
+            Some(_) => self.close_window_cancelled(quit),
             None if self
                 .browser
                 .tab(checking)
                 .is_none_or(|tab| !tab.awaiting_close) =>
             {
-                self.closing_tabs = None;
-                self.close_window_cancelled(quit);
+                self.close_window_cancelled(quit)
             }
-            None => {}
-        }
-        if !window_approved {
-            self.start_pending_sleep();
+            None => self.closing_tabs.push(close),
         }
     }
 
