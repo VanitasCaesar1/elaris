@@ -216,8 +216,9 @@ class Run:
             except ProcessLookupError:
                 pass
 
-    def grab(self):
-        """The window's pixels as raw RGB bytes, sampled sparsely, or None."""
+    def grab(self, save=None):
+        """The window's pixels as raw RGB bytes, sampled sparsely, or None. With `save`, the
+        full capture is also written to `save`.ppm."""
         result = subprocess.run(
             ["grim", "-t", "ppm", "-T", str(self.stable_id), "-"],
             capture_output=True,
@@ -226,6 +227,8 @@ class Run:
         data = result.stdout
         if result.returncode or not data.startswith(b"P6"):
             return None
+        if save:
+            (self.out / f"{save}.ppm").write_bytes(data)
         # A binary PPM header is "P6", width, height and maxval, separated by whitespace.
         header_end = 0
         for _ in range(4):
@@ -243,7 +246,7 @@ class Run:
         screenshot taken `after` seconds later. The result is the time of the first screenshot
         that matches it, so it is only as fine as one screenshot, about 50 ms at this window
         size. It is "timeout" when none does, and None when grim captured nothing. The page is
-        also saved as `name`.png, to check what each switch settled on.
+        also saved as `name`.ppm, the very capture the times are matched against.
         """
         start = time.monotonic()
         self.next_tab()
@@ -253,8 +256,7 @@ class Run:
             if frame:
                 shots.append((time.monotonic() - start, frame))
         time.sleep(after)
-        page = self.grab()
-        self.shot(name)
+        page = self.grab(save=name)
         if not shots or not page:
             return None
         for elapsed, frame in shots:

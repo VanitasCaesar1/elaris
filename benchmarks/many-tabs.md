@@ -50,7 +50,7 @@ once more a second later as the page. The time is that of the first screenshot t
 page, so it is only as fine as one screenshot, about 50 ms at this window size. A switch with no
 match within 1.5 seconds counts as a timeout, not a time. The time is to the picture the window
 settles on, not proof that the picture is the page. Each switch's page is saved as
-`switch-N.png` to check that.
+`switch-N.ppm`, the same capture the times are matched against, to check that.
 
 The video phases check that the video plays by comparing two screenshots a second apart. Back on
 the video tab after the video behind phase, they also check that it shows a later frame than when
