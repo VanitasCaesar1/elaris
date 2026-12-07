@@ -236,13 +236,14 @@ class Run:
         pixels = data[header_end + 1 :]
         return [pixels[i : i + 3] for i in range(0, len(pixels) - 2, 3 * 509)]
 
-    def first_frame_ms(self, settle=1.5, after=1.0):
+    def first_frame_ms(self, name, settle=1.5, after=1.0):
         """Switches to the next tab and returns how long the window took to show its page.
 
         Screenshots are taken as fast as grim allows until `settle` seconds. The page is the
         screenshot taken `after` seconds later. The result is the time of the first screenshot
         that matches it, so it is only as fine as one screenshot, about 50 ms at this window
-        size. It is "timeout" when none does, and None when grim captured nothing.
+        size. It is "timeout" when none does, and None when grim captured nothing. The page is
+        also saved as `name`.png, to check what each switch settled on.
         """
         start = time.monotonic()
         self.next_tab()
@@ -253,6 +254,7 @@ class Run:
                 shots.append((time.monotonic() - start, frame))
         time.sleep(after)
         page = self.grab()
+        self.shot(name)
         if not shots or not page:
             return None
         for elapsed, frame in shots:
@@ -446,7 +448,7 @@ class Run:
         # these switches shows a tab whose frame the UI may have let go.
         self.key("1", "CTRL")
         time.sleep(3)
-        times = [self.first_frame_ms() for _ in range(min(10, len(sites) - 2))]
+        times = [self.first_frame_ms(f"switch-{i}") for i in range(min(10, len(sites) - 2))]
         measured = sorted(value for value in times if isinstance(value, int))
         self.phases["first_frame_ms"] = {
             "each": times,

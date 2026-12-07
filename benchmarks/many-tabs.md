@@ -48,12 +48,14 @@ shared pages between the processes that map them, so the total does not double c
 First frame screenshots the window as fast as `grim` allows for 1.5 seconds after each switch, then
 once more a second later as the page. The time is that of the first screenshot that matches the
 page, so it is only as fine as one screenshot, about 50 ms at this window size. A switch with no
-match within 1.5 seconds counts as a timeout, not a time.
+match within 1.5 seconds counts as a timeout, not a time. The time is to the picture the window
+settles on, not proof that the picture is the page. Each switch's page is saved as
+`switch-N.png` to check that.
 
 The video phases check that the video plays by comparing two screenshots a second apart. Back on
 the video tab after the video behind phase, they also check that it shows a later frame than when
-it left. The results go in `summary.json` as `playing` and `advanced`, and the run warns when one
-fails. Whether the sound is on is not checked.
+it left. The results go in `summary.json` as `playing` and `advanced`, and the run exits with an
+error when one fails. Whether the sound is on is not checked.
 
 The run stops itself if available memory falls under 2 GB. With all 52 sites it stopped at 30
 loaded tabs on the test machine, so the comparison uses 24 tabs: 23 loaded sites plus the video
@@ -75,7 +77,8 @@ python3 benchmarks/many-tabs.py --binary target/release/elaris \
 
 `--library-path` is the `LD_LIBRARY_PATH` the engine needs, including the directory of the
 matching `libelaris_ladybird.so`. `--out` must not exist yet. Results go to `summary.json` and
-`samples.csv` in it, with screenshots of the loaded, returned and video states.
+`samples.csv` in it, with screenshots of each timed switch and of the loaded, returned and video
+states.
 
 ## Results
 
