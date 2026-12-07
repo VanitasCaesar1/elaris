@@ -109,6 +109,7 @@ impl<'a> PromptCard<'a> {
                 self.origin[0] + theme::FIND_INSET,
                 self.origin[1] + theme::FIND_INSET,
             )
+            .w(theme::FIND_WIDTH)
             .max_w(theme::FIND_WIDTH)
             .px(space::S3)
             .py(space::S3)
@@ -120,5 +121,40 @@ impl<'a> PromptCard<'a> {
             .label(self.label)
             .child(header);
         self.body.into_iter().fold(card, El::child)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use elaris_ui::{Env, Runtime, el};
+
+    #[test]
+    fn card_contains_its_children() {
+        let mut rt = Runtime::new(
+            (),
+            |_: &(), _| {
+                let theme = theme::for_settings(&Default::default(), true);
+                let theme: &'static Theme = Box::leak(Box::new(theme));
+                let card = PromptCard::new("card", "Card", theme, [0.0, 0.0])
+                    .mark(Mark::Tile(&crate::ui::icons::PASSKEY))
+                    .title("Sign in to www.passkeys.io")
+                    .detail("Scan this code with your phone's camera, or connect your security key and touch it.")
+                    .child(el().key("qr").w(184.0).h(184.0))
+                    .child(el().key("btn").w_full().h(28.0))
+                    .build();
+                el().child(card)
+            },
+            (800.0, 600.0),
+            Env::new(true, 1.0),
+        );
+        rt.frame(0.0);
+        let card = rt.presented("card").unwrap().0;
+        let qr = rt.presented("qr").unwrap().0;
+        let btn = rt.presented("btn").unwrap().0;
+        eprintln!("card {card:?} qr {qr:?} btn {btn:?}");
+        assert!(qr[1] + qr[3] <= card[1] + card[3]);
+        assert!(btn[1] + btn[3] <= card[1] + card[3]);
+        assert!(qr[0] + qr[2] <= card[0] + card[2]);
     }
 }
