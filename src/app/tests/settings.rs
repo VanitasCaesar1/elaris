@@ -499,7 +499,8 @@ fn the_font_picker_can_browse_past_eighty_families() {
 #[cfg(elaris_ui = "linux")]
 #[test]
 fn linux_toolbar_keeps_the_full_top_edge_hover_range() {
-    let state = AppState::new(Some("elaris://settings"));
+    let mut state = AppState::new(Some("elaris://settings"));
+    state.titlebar = crate::app::LinuxTitlebar::hover_for_tests();
     let mut runtime = elaris_ui::Runtime::new(
         state,
         crate::ui::view,
