@@ -572,7 +572,10 @@ fn search_field(
     star: Option<El>,
 ) -> El {
     let hosted_glass = native_address_glass && native_glass_cx.is_some();
-    let address = crate::ui::omnibox::display_address(state.browser.active_tab());
+    let address = state
+        .browser
+        .active_tab()
+        .and_then(crate::tab::Tab::display_address);
     let label = address
         .map(elaris_core::address::compact_address)
         .unwrap_or("Search or type a URL");

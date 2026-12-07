@@ -386,6 +386,16 @@ impl Tab {
         self.favicon_data = favicon;
     }
 
+    /// The address the address bar shows for this tab: none for a blank tab or an internal page
+    /// that hides its route, such as New Tab.
+    pub(crate) fn display_address(&self) -> Option<&str> {
+        let hidden = self
+            .internal
+            .as_ref()
+            .is_some_and(|route| !route.shows_address());
+        (!hidden && !self.url.is_empty() && self.url != "about:blank").then_some(self.url.as_str())
+    }
+
     /// What the sidebar calls the tab: its title, or its site until it has one.
     pub(crate) fn label(&self) -> &str {
         match (self.title.trim(), self.url.as_str()) {

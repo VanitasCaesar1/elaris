@@ -2,8 +2,8 @@
 
 //! Native Rune pages for routes owned by Elaris.
 //!
-//! To add a page: declare its route in `crates/elaris-core/src/internal.rs`, add its renderer here,
-//! and register it in [`page`]. Framed pages return a [`PageLayout`]; the New Tab page renders its
+//! To add a page: declare its route in `crates/elaris-core/src/internal.rs`, with whether the
+//! address bar shows its address, add its renderer here, and register it in [`page`]. Framed pages return a [`PageLayout`]; the New Tab page renders its
 //! pane directly. A page can also list [`PageAction`]s, which its context menu offers.
 
 mod menu;
