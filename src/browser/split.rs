@@ -340,9 +340,10 @@ impl Browser {
         self.mark_session_changed();
     }
 
-    /// Shows `split`, whose tabs just arrived from another window, with `shown` focused. It is
-    /// trimmed to the Maximum panes limit before any page is shown, so a pane that leaves keeps
-    /// sleeping as a normal tab.
+    /// Puts `split`, whose tabs just arrived from another window, on screen with `shown` focused,
+    /// without waking any page: [`Self::activate_tab`] shows it once the move is kept. It is
+    /// trimmed to the Maximum panes limit first, so a pane that leaves keeps sleeping as a
+    /// normal tab.
     pub(crate) fn receive_split(&mut self, split: Split, shown: TabId) {
         self.split = Some(split);
         self.mark_session_changed();
@@ -351,7 +352,6 @@ impl Browser {
             self.set_active(shown);
         }
         self.trim_splits();
-        self.activate_tab(shown);
     }
 
     /// Moves `id` right after `after` when both sit in the same section. True when it moved.

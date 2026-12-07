@@ -484,15 +484,35 @@ impl InTransit {
             })
             .map_err(|error| error.to_string())
             .and_then(|()| {
-                if let Some(group) = self.group.and_then(|group| group.compacted(None)) {
-                    let shown = self.focus.filter(|tab| group.contains(*tab));
-                    destination
-                        .browser
-                        .receive_split(group, shown.unwrap_or(tabs[0]));
+                let shown = self
+                    .group
+                    .and_then(|group| group.compacted(None))
+                    .map(|group| {
+                        let shown = self
+                            .focus
+                            .filter(|tab| group.contains(*tab))
+                            .unwrap_or(tabs[0]);
+                        destination.browser.receive_split(group, shown);
+                        shown
+                    });
+                destination.persist_transfer(source, &self.source_session)?;
+                // Pages wake only once the move is saved, so a failed one leaves them asleep.
+                if let Some(shown) = shown {
+                    destination.browser.activate_tab(shown);
                 }
-                destination.persist_transfer(source, &self.source_session)
+                Ok(())
             });
         if let Err(error) = result {
+            // The old selection comes back first, so taking the tabs out never shows one of
+            // them, which would wake a sleeping page.
+            destination.browser.split = split;
+            destination.browser.parked_splits = parked;
+            destination.browser.mark_session_changed();
+            if let Some(id) = active {
+                destination.browser.activate_tab(id);
+            } else {
+                destination.browser.clear_active_tab();
+            }
             for &tab in tabs {
                 if destination.browser.tab(tab).is_some()
                     && let Err(error) = move_tab(
@@ -508,15 +528,6 @@ impl InTransit {
                         "Elaris: could not put a tab back after a failed transfer: {error:?}"
                     );
                 }
-            }
-            // Removing the tabs can show and park other splits, so both go back as they were.
-            destination.browser.split = split;
-            destination.browser.parked_splits = parked;
-            destination.browser.mark_session_changed();
-            if let Some(id) = active {
-                destination.browser.activate_tab(id);
-            } else {
-                destination.browser.clear_active_tab();
             }
             return Err(error);
         }
@@ -867,6 +878,52 @@ mod tests {
             destination.browser.active_tab().unwrap().id(),
             destination_active
         );
+        drop(destination);
+        std::fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn a_failed_split_move_leaves_a_sleeping_pane_asleep() {
+        let mut source = AppState::new(Some("keep.example"));
+        let mut destination = AppState::new(Some("two.example"));
+        destination.workers_started = true;
+        destination.browser.split_view_limit = 3;
+        let (engine, _fake) = crate::engine::Engine::fake();
+        source.browser.connect(engine.clone());
+        destination.browser.connect(engine);
+        let keep = source.browser.active_tab().unwrap().id();
+        let [a, b, c] = three_pane_split(&mut source.browser);
+        source.browser.activate_tab(keep);
+        source.browser.tab_mut(c).unwrap().asleep = true;
+        let data = std::env::temp_dir().join(format!(
+            "elaris-failed-sleeping-group-move-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&data).unwrap();
+        let session_file = data.join("session.json");
+        // A session that can't be read is never overwritten, so the move can't be saved.
+        std::fs::write(&session_file, "not a session").unwrap();
+        let storage = crate::storage::Storage::open(crate::storage::Paths {
+            application_dir: data.clone(),
+            profile_dir: data.join("profile"),
+            history_file: data.join("history.sqlite"),
+            session_file,
+            download_history_file: data.join("downloads.json"),
+            bookmarks_file: data.join("bookmarks.toml"),
+            passport_file: data.join("passport.json"),
+            config_file: data.join("config.toml"),
+        })
+        .unwrap();
+        destination.storage = Some(std::sync::Arc::new(storage));
+        request(&source, &destination, &[a, b, c], 1);
+
+        let tx = &mut Tx::default();
+        assert!(destination.advance_tab_transfer(tx));
+        assert!(source.advance_tab_transfer(tx));
+        assert!(destination.advance_tab_transfer(tx));
+        assert!(source.advance_tab_transfer(tx));
+        assert_eq!(source.browser.active_tab().unwrap().id(), keep);
+        assert!(source.browser.tab(c).unwrap().asleep);
         drop(destination);
         std::fs::remove_dir_all(data).unwrap();
     }
