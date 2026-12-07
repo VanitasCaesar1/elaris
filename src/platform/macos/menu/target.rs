@@ -27,7 +27,10 @@ unsafe extern "C" fn menu_action(_: &AnyObject, _: Sel, sender: &AnyObject) {
     if let Some(handle) = handle {
         // AppKit dispatches key equivalents before the window sees them. Read repeat state
         // now; the queued update's transaction doesn't carry this event.
-        let key_repeat = action == Action::Shortcut(Shortcut::Close)
+        let key_repeat = matches!(
+            action,
+            Action::Shortcut(Shortcut::Close | Shortcut::ClosePinnedTab)
+        )
             && MainThreadMarker::new()
                 .and_then(|mtm| NSApplication::sharedApplication(mtm).currentEvent())
                 .is_some_and(|event| {
