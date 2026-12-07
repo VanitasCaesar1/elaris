@@ -497,6 +497,14 @@ def main():
     parser.add_argument("--video-wait", type=float, default=20)
     parser.add_argument("--video", type=float, default=30)
     args = parser.parse_args()
+    # Hyprland starts Elaris in its own working directory, so relative paths must not reach it.
+    if "/" in args.binary:
+        args.binary = os.path.abspath(args.binary)
+    args.out = os.path.abspath(args.out)
+    args.library_path = ":".join(
+        os.path.abspath(entry) if entry else entry
+        for entry in args.library_path.split(":")
+    )
 
     lines = [line.strip() for line in Path(args.sites).read_text().splitlines()]
     sites = [line for line in lines if line and not line.startswith("#")]
