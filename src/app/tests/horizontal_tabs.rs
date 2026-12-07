@@ -694,11 +694,11 @@ fn hovering_an_icon_tab_grows_it_to_show_close_when_closing_really_closes() {
     window.frame(1.0 / 60.0);
     let growing = rect(&window, &key)[2];
     assert!(
-        growing > theme::HORIZONTAL_COMPACT_TAB && growing < theme::HORIZONTAL_AWAY_TAB,
+        growing > theme::HORIZONTAL_COMPACT_TAB && growing < theme::HORIZONTAL_CLOSE_TAB,
         "the tab grows smoothly, not at once: {growing}"
     );
     settle(&mut window);
-    assert_eq!(rect(&window, &key)[2], theme::HORIZONTAL_AWAY_TAB);
+    assert_eq!(rect(&window, &key)[2], theme::HORIZONTAL_CLOSE_TAB);
     assert!(has(&window, &close));
     let [x, y] = center(rect(&window, &close));
     window.pointer_move(x, y);
