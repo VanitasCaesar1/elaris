@@ -809,6 +809,27 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn keycaps_list_modifiers_first_then_the_key() {
+        let chord = Chord {
+            key: 't',
+            shift: true,
+            option: true,
+        };
+        let expected: &[&str] = if cfg!(target_os = "macos") {
+            &["⌥", "⇧", "⌘", "T"]
+        } else {
+            &["Ctrl", "Shift", "Alt", "T"]
+        };
+        assert_eq!(chord_keycaps(chord), expected);
+        let plain = Chord {
+            key: 'w',
+            shift: false,
+            option: false,
+        };
+        assert_eq!(chord_keycaps(plain).len(), 2);
+    }
+
     fn press(key: char, shift: bool) -> Option<Shortcut> {
         shortcut(&KeyEvent {
             key: Key::Command(key),
