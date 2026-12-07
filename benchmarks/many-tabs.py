@@ -358,7 +358,8 @@ class Run:
                 min(0.25, max(0.0, next_action - time.monotonic())) if action else 1.0
             )
             now = time.monotonic()
-            if now - last_time < 1.0:
+            # The phase's last pass always samples, so a short phase still measures CPU.
+            if now - last_time < 1.0 and now - start < seconds:
                 continue
             current = {
                 pid: (name, ticks(pid)) for pid, name in self.processes().items()
@@ -376,11 +377,12 @@ class Run:
             last = {pid: value for pid, (_, value) in current.items()}
             last_time = now
             self.check_memory()
+        threads_after = thread_ticks(self.pid)
         elapsed = time.monotonic() - start
         self.phases[phase] = self.summarize(cpu, elapsed, busy, last_time - start)
         # A thread started during the phase counts from zero. One that exited is lost.
         busy_threads = {}
-        for tid, (name, value) in thread_ticks(self.pid).items():
+        for tid, (name, value) in threads_after.items():
             before = threads_before.get(tid, (name, 0))[1]
             busy_threads[name] = busy_threads.get(name, 0) + value - before
         threads = {
