@@ -330,6 +330,7 @@ impl super::AppState {
         let site = |url: &str| site_of(url).or_else(|| PermissionStore::host(url));
         self.settings.pinned_other_sites_in_new_tab
             && tab.section() != TabSection::Regular
+            && tab.url != url
             && site(&tab.url).is_none_or(|tab_site| site(url) != Some(tab_site))
     }
 
