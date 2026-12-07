@@ -234,6 +234,11 @@ pub(super) unsafe extern "C" fn dispatch(context: *mut c_void, raw: *const RawEv
                 request: raw.request_id,
                 cleared: raw.value != 0,
             },
+            43 => Event::Passkey(
+                (raw.value != 0)
+                    .then(|| crate::ladybird::PasskeyPrompt::parse(raw.request_id, &text))
+                    .flatten(),
+            ),
             30 => Event::ExternalUrl((raw.value != 0).then(|| crate::ladybird::ExternalUrl {
                 request_id: raw.request_id,
                 url: text,

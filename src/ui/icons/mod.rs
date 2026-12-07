@@ -55,11 +55,14 @@ icon_module!(open, OPEN);
 icon_module!(open_tab, OPEN_TAB);
 icon_module!(page, PAGE);
 icon_module!(palette, PALETTE);
+icon_module!(passkey, PASSKEY);
 icon_module!(pause, PAUSE);
+icon_module!(person, PERSON);
 icon_module!(plus, PLUS);
 icon_module!(reload, RELOAD);
 icon_module!(resume, RESUME);
 icon_module!(search, SEARCH);
+icon_module!(security_key, SECURITY_KEY);
 icon_module!(sidebar, SIDEBAR);
 icon_module!(site_controls, SITE_CONTROLS);
 #[cfg(not(elaris_ui = "macos"))]

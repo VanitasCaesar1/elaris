@@ -457,8 +457,7 @@ pub(crate) const DOWNLOAD_TILE: f32 = 32.0;
 pub(crate) const DOWNLOAD_ACTION: f32 = 26.0;
 pub(crate) const DOWNLOAD_PROGRESS_HEIGHT: f32 = 3.0;
 pub(crate) const DOWNLOAD_PROGRESS_MOTION: Spring = Spring::new(0.4, 0.0);
-/// The page-load bar inside the address field: its line, the glow around its tip, how its
-/// gradient brightens toward the tip, and how it moves and fades once the load is done.
+/// The page-load bar inside the address field: its line, glows, gradients, and motion.
 pub(crate) const LOADING_LINE_HEIGHT: f32 = 2.0;
 pub(crate) const LOADING_GLOW_RADIUS: [f32; 2] = [36.0, 16.0];
 pub(crate) const LOADING_GLOW_ALPHA: f32 = 0.25;
@@ -478,8 +477,14 @@ pub(crate) const LOADING_CREEP: Anim =
     Anim::new(Curve::tween(1.6, Easing::cubic(0.3, 0.3, 0.4, 1.0)));
 /// How the bar runs out to the end once the page is done: quick, easing out.
 pub(crate) const LOADING_FINISH: Anim = Anim::new(Curve::tween(0.3, Easing::EASE_OUT));
-/// The tip's glow breathes between full and this opacity while the page loads.
+pub(crate) const LOADING_SWEEP_WIDTH: f32 = 0.25;
+pub(crate) const LOADING_SWEEP_ALPHA: f32 = 0.6;
+pub(crate) const LOADING_SWEEP_BLUR: f32 = 4.0;
+/// Seconds for one left-to-right sweep and glow pulse.
+pub(crate) const LOADING_SWEEP_PERIOD: f64 = 1.2;
+/// Period for ambient glow pulses elsewhere in the browser chrome.
 pub(crate) const LOADING_PULSE_PERIOD: f64 = 2.2;
+/// Minimum opacity for periodic chrome glows.
 pub(crate) const LOADING_PULSE_LOW: f32 = 0.65;
 pub(crate) const LOADING_FADE: Anim = Anim::new(Curve::tween(0.45, Easing::EASE_OUT));
 /// Seconds before the bar fades: the finish run plus a short hold at full width.
@@ -509,7 +514,7 @@ pub(crate) const SIDEBAR_HOT_ZONE: f32 = 6.0;
 pub(crate) const SIDEBAR_PEEK_KEEP: f64 = 0.15;
 /// The top-edge target that reveals the Linux toolbar while it is hidden.
 #[cfg(elaris_ui = "linux")]
-pub(crate) const TITLEBAR_HOT_ZONE: f32 = 6.0;
+pub(crate) const TITLEBAR_HOT_ZONE: f32 = 10.0;
 /// The Linux toolbar and the content beneath it settle with a short, quiet spring.
 #[cfg(elaris_ui = "linux")]
 pub(crate) const TITLEBAR_REVEAL: Spring = Spring::new(0.28, 0.0);
@@ -788,6 +793,16 @@ pub(crate) const CPU_NOTICE_WIDTH: f32 = 420.0;
 pub(crate) const CPU_NOTICE_INSET: f32 = 16.0;
 /// How long a website permission prompt ignores clicks, so a page cannot time one under the pointer.
 pub(crate) const PERMISSION_PROMPT_ARM_SECONDS: f64 = 0.6;
+/// The passkey prompt's QR code: its side, the modules' quiet border around it, and the colours a
+/// phone's camera needs (dark on light, whatever the theme).
+pub(crate) const PASSKEY_QR_SIDE: f32 = 184.0;
+pub(crate) const PASSKEY_QR_QUIET_MODULES: f32 = 4.0;
+pub(crate) const PASSKEY_QR_DARK: Color = Color::BLACK;
+pub(crate) const PASSKEY_QR_LIGHT: Color = Color::WHITE;
+/// The security key drawn while the prompt waits for a touch.
+pub(crate) const PASSKEY_TOUCH_ICON: f32 = 32.0;
+/// How tall the list of passkeys grows before it scrolls.
+pub(crate) const PASSKEY_LIST_MAX_HEIGHT: f32 = 208.0;
 /// How long the page-zoom chip stays up after a zoom change, in seconds.
 pub(crate) const ZOOM_CHIP_SECONDS: f64 = 2.0;
 /// The page-zoom chip's fixed width, so a change in its number does not resize it.
@@ -795,6 +810,8 @@ pub(crate) const ZOOM_CHIP_WIDTH: f32 = 48.0;
 pub(crate) const FIND_RADIUS: f32 = radius::LG;
 /// Square icon tile at the head of a permission request.
 pub(crate) const ICON_TILE: f32 = 36.0;
+/// The inset of a prompt card's content from its edge.
+pub(crate) const PROMPT_PADDING: f32 = 16.0;
 pub(crate) const FIND_MOTION: Spring = Spring::new(0.22, 0.0);
 pub(crate) const FIND_BUTTON: f32 = 26.0;
 pub(crate) const FIND_PADDING: f32 = 6.0;

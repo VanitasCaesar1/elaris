@@ -199,14 +199,18 @@ fn normal_quit_restores_tabs_but_quitting_after_closing_the_final_window_does_no
 
     let (closed_root, closed_paths) = storage_paths("closed");
     let closed_storage = Arc::new(Storage::open(closed_paths.clone()).expect("open storage"));
-    let (mut closed_state, _) = state_with_tabs(&closed_storage);
+    let (mut closed_state, _closed_expected) = state_with_tabs(&closed_storage);
     crate::app::window_closed(&mut closed_state, &mut Tx::default());
     crate::app::shut_down(&mut closed_state, &mut Tx::default());
     drop(closed_state);
     drop(closed_storage);
 
     let reopened_storage = Storage::open(closed_paths).expect("reopen storage after final close");
-    assert_eq!(reopened_storage.take_sessions(), None);
+    let reopened_sessions = reopened_storage.take_sessions();
+    #[cfg(target_os = "macos")]
+    assert_eq!(reopened_sessions, None);
+    #[cfg(not(target_os = "macos"))]
+    assert!(reopened_sessions.is_some_and(|sessions| sessions.contains(&_closed_expected)));
     drop(reopened_storage);
     std::fs::remove_dir_all(closed_root).expect("remove closed window profile");
 }

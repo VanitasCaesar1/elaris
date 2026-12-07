@@ -32,7 +32,7 @@ pub(crate) struct Panel<'a> {
 /// `child` on the panel the Rune popover draws; a native popover draws its own.
 #[cfg(not(elaris_ui = "macos"))]
 pub(super) fn shell(theme: &Theme, reduced_motion: bool, child: El) -> El {
-    elaris_ui::col()
+    crate::ui::components::widgets::block_pointer(elaris_ui::col())
         .key("site-controls-popover")
         .w(design::WIDTH)
         .padding(design::PADDING)

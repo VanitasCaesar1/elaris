@@ -49,7 +49,9 @@ function(elaris_add_ladybird_bridge)
         endforeach()
     endif()
 
-    add_library(elaris_ladybird SHARED "${ELARIS_BRIDGE_DIR}/src/bridge.cpp")
+    add_library(elaris_ladybird SHARED
+        "${ELARIS_BRIDGE_DIR}/src/bridge.cpp"
+        "${ELARIS_BRIDGE_DIR}/src/passkey/passkey_prompter.cpp")
     if(TARGET ladybird_build_resource_files)
         # Ladybird's UI target stages the pages, templates, PDF.js viewer and fonts that the helper processes load. Build
         # that step with the bridge, so a clean build has the resources it needs.
@@ -187,6 +189,32 @@ function(elaris_add_ladybird_bridge)
             )
             set_tests_properties(elaris_ladybird_picture_in_picture PROPERTIES
                 ENVIRONMENT "DYLD_LIBRARY_PATH=${CMAKE_BINARY_DIR}/lib:${ELARIS_VCPKG_PREFIX}/lib")
+        endif()
+
+        add_executable(elaris_ladybird_passkey_prompter
+            "${ELARIS_BRIDGE_DIR}/tests/passkey_prompter.cpp"
+            "${ELARIS_BRIDGE_DIR}/src/passkey/passkey_prompter.cpp")
+        target_compile_features(elaris_ladybird_passkey_prompter PRIVATE cxx_std_20)
+        target_include_directories(elaris_ladybird_passkey_prompter SYSTEM BEFORE PRIVATE ${patched_headers})
+        target_include_directories(elaris_ladybird_passkey_prompter SYSTEM PRIVATE
+            "${LADYBIRD_SOURCE_DIR}" "${LADYBIRD_SOURCE_DIR}/Libraries" "${LADYBIRD_SOURCE_DIR}/Services"
+            "${CMAKE_BINARY_DIR}" "${CMAKE_BINARY_DIR}/Libraries" "${CMAKE_BINARY_DIR}/Services")
+        target_link_libraries(elaris_ladybird_passkey_prompter PRIVATE elaris_ladybird AK LibWebView LibWebCommon LibCore LibURL)
+        if(ELARIS_VCPKG_PREFIX)
+            set_property(TARGET elaris_ladybird_passkey_prompter APPEND PROPERTY BUILD_RPATH "${ELARIS_VCPKG_PREFIX}/lib")
+            target_link_options(elaris_ladybird_passkey_prompter PRIVATE "-Wl,-rpath,${ELARIS_VCPKG_PREFIX}/lib")
+        endif()
+        add_test(NAME elaris_ladybird_passkey_prompter
+            COMMAND elaris_ladybird_passkey_prompter
+                "${LADYBIRD_SOURCE_DIR}/Base/res"
+                "${CMAKE_BINARY_DIR}/elaris-passkey-prompter-profile"
+        )
+        if(APPLE)
+            set_tests_properties(elaris_ladybird_passkey_prompter PROPERTIES
+                ENVIRONMENT "DYLD_LIBRARY_PATH=${CMAKE_BINARY_DIR}/lib:${ELARIS_VCPKG_PREFIX}/lib")
+        elseif(UNIX)
+            set_tests_properties(elaris_ladybird_passkey_prompter PROPERTIES
+                ENVIRONMENT "LD_LIBRARY_PATH=${CMAKE_BINARY_DIR}/lib:${ELARIS_VCPKG_PREFIX}/lib")
         endif()
 
         add_executable(elaris_ladybird_engine_features "${ELARIS_BRIDGE_DIR}/tests/engine_features.cpp")

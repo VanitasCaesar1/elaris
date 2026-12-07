@@ -13,7 +13,7 @@ use elaris_core::permissions::{PermissionKind, PermissionState};
 use super::app::Owner;
 use super::ffi::*;
 use crate::ladybird::{
-    DisplayMetadata, Frame, GpuFrame, GpuPoll, Key, KeyEvent, MouseEvent, PinchEvent,
+    DisplayMetadata, Frame, GpuFrame, GpuPoll, Key, KeyEvent, MouseEvent, PasskeyAnswer, PinchEvent,
 };
 
 const NO_FRAME: i32 = 1;
@@ -101,6 +101,29 @@ impl WebView {
         // SAFETY: The view is live on its owner thread.
         status_result(unsafe {
             elaris_ladybird_reply_to_external_url(self.raw.as_ptr(), request_id, i32::from(open))
+        })
+    }
+
+    /// Answers a step of a passkey ceremony; a step the ceremony has left is ignored.
+    pub fn reply_to_passkey(
+        &mut self,
+        request_id: u64,
+        answer: PasskeyAnswer,
+    ) -> Result<(), String> {
+        let view = self.raw.as_ptr();
+        // SAFETY: The view is live on its owner thread, and the PIN's bytes outlive the call.
+        status_result(unsafe {
+            match answer {
+                PasskeyAnswer::Choose(index) => {
+                    let index = i32::try_from(index).map_err(|error| error.to_string())?;
+                    elaris_ladybird_reply_to_passkey(view, request_id, index)
+                }
+                PasskeyAnswer::Cancel => elaris_ladybird_reply_to_passkey(view, request_id, -1),
+                PasskeyAnswer::Pin(pin) => {
+                    let pin = CString::new(pin).map_err(|error| error.to_string())?;
+                    elaris_ladybird_reply_to_passkey_pin(view, request_id, pin.as_ptr())
+                }
+            }
         })
     }
 
