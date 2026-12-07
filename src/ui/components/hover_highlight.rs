@@ -113,7 +113,7 @@ pub(crate) fn view(
         Group::HorizontalTabs => (
             "horizontal-tabs-hover".into(),
             Some(crate::ui::horizontal_tabs::SCROLL),
-            theme::ROW_RADIUS,
+            theme::HORIZONTAL_TAB_RADIUS,
         ),
     };
     if let Some(clip) = clip {
