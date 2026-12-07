@@ -226,14 +226,15 @@ void PasskeyPrompter::abandon()
 
 void PasskeyPrompter::show(Step step, JsonObject payload)
 {
-    // A step that takes the place of one the user did not answer leaves that one without an answer.
-    auto answer_nothing = clear(Notify::No);
+    // A step that takes the place of one the user did not answer leaves that one without an answer, before the
+    // new one is up: the engine can answer by going on to another step, or by dismissing the prompt. Such a step
+    // that the answer starts is replaced as well.
+    while (auto answer_nothing = clear(Notify::No))
+        answer_nothing();
     step.id = ++m_next_id;
     m_step = move(step);
     m_payload = move(payload);
     publish();
-    if (answer_nothing)
-        answer_nothing();
 }
 
 void PasskeyPrompter::publish() const

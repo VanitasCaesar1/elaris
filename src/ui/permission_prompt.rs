@@ -14,23 +14,32 @@ use crate::ui::prompt_card::{Mark, PromptCard};
 use crate::ui::theme::{self, Theme};
 use elaris_core::permissions::PermissionKind;
 
+/// The kinds of page-driven prompt. Each counts its own request ids, so an id names a prompt only
+/// together with its kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PromptKind {
+    Permission,
+    ExternalUrl,
+    Passkey,
+}
+
 /// Keeps page timing from steering browser UI: prompts ignore clicks until armed, and
 /// entering fullscreen toasts who took the screen and how to leave.
 #[derive(Debug, Default)]
 pub(crate) struct Guards {
     /// The visible prompt and the clock time it accepts answers.
-    prompt: Option<(TabId, u64, f64)>,
+    prompt: Option<(TabId, PromptKind, u64, f64)>,
     prompt_armed: bool,
     /// The fullscreen tab whose entry has been announced.
     fullscreen: Option<TabId>,
 }
 
 impl Guards {
-    pub(super) fn armed(&self, tab: TabId, request_id: u64) -> bool {
+    pub(super) fn armed(&self, tab: TabId, kind: PromptKind, request_id: u64) -> bool {
         self.prompt_armed
-            && self
-                .prompt
-                .is_some_and(|(id, request, _)| id == tab && request == request_id)
+            && self.prompt.is_some_and(|(id, shown_kind, request, _)| {
+                id == tab && shown_kind == kind && request == request_id
+            })
     }
 }
 
@@ -44,34 +53,51 @@ fn prompt_tab(state: &AppState) -> Option<&Tab> {
         .filter(|tab| shown_request(tab).is_some())
 }
 
-/// The request id of the prompt the tab shows: a permission question first, then an external
-/// link, then a passkey step.
-fn shown_request(tab: &Tab) -> Option<u64> {
+/// The prompt the tab shows: a permission question first, then an external link, then a passkey
+/// step.
+fn shown_request(tab: &Tab) -> Option<(PromptKind, u64)> {
     tab.permission_prompt
         .as_ref()
-        .map(|prompt| prompt.request_id)
-        .or_else(|| tab.external_url.as_ref().map(|request| request.request_id))
+        .map(|prompt| (PromptKind::Permission, prompt.request_id))
+        .or_else(|| {
+            tab.external_url
+                .as_ref()
+                .map(|request| (PromptKind::ExternalUrl, request.request_id))
+        })
         .or_else(|| {
             tab.passkey
                 .as_ref()
-                .map(|passkey| passkey.prompt.request_id)
+                .map(|passkey| (PromptKind::Passkey, passkey.prompt.request_id))
         })
 }
 
 /// Advances the guards on Rune's frame clock; returns whether the interface must rebuild.
 pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
-    let prompt = prompt_tab(state).and_then(|tab| Some((tab.id(), shown_request(tab)?)));
+    let prompt = prompt_tab(state).and_then(|tab| {
+        let (kind, request) = shown_request(tab)?;
+        Some((tab.id(), kind, request))
+    });
     let fullscreen = state.browser.fullscreen_tab().map(Tab::id);
     let guards = &mut state.page_guards;
     let mut changed = false;
     let mut new_prompt = false;
-    if prompt != guards.prompt.map(|(tab, request, _)| (tab, request)) {
-        guards.prompt = prompt
-            .map(|(tab, request)| (tab, request, clock + theme::PERMISSION_PROMPT_ARM_SECONDS));
+    if prompt
+        != guards
+            .prompt
+            .map(|(tab, kind, request, _)| (tab, kind, request))
+    {
+        guards.prompt = prompt.map(|(tab, kind, request)| {
+            (
+                tab,
+                kind,
+                request,
+                clock + theme::PERMISSION_PROMPT_ARM_SECONDS,
+            )
+        });
         guards.prompt_armed = false;
         changed = true;
         new_prompt = true;
-    } else if let Some((_, _, armed_at)) = guards.prompt
+    } else if let Some((_, _, _, armed_at)) = guards.prompt
         && !guards.prompt_armed
         && clock >= armed_at
     {
@@ -105,7 +131,9 @@ pub(super) fn view(state: &AppState, theme: &Theme, origin: [f32; 2]) -> Option<
     let kind = PermissionKind::from_key(&prompt.key)?;
     let id = tab.id();
     let request_id = prompt.request_id;
-    let armed = state.page_guards.armed(id, request_id);
+    let armed = state
+        .page_guards
+        .armed(id, PromptKind::Permission, request_id);
     let answer = move |state: &mut AppState, choice| {
         state
             .browser
@@ -171,7 +199,9 @@ fn external_url(state: &AppState, tab: &Tab, theme: &Theme, origin: [f32; 2]) ->
     let request = tab.external_url.as_ref()?;
     let id = tab.id();
     let request_id = request.request_id;
-    let armed = state.page_guards.armed(id, request_id);
+    let armed = state
+        .page_guards
+        .armed(id, PromptKind::ExternalUrl, request_id);
     let answer = move |state: &mut AppState, open| {
         state
             .browser
@@ -267,4 +297,22 @@ pub(super) fn address_indicators(tab: &crate::tab::Tab, theme: &Theme) -> Vec<El
             .child(elaris_ui::icon(glyph, theme::ICON).color(theme.text_muted))
     })
     .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_armed_prompt_is_not_armed_for_another_kind_with_the_same_id() {
+        let tab = TabId::from_raw(1);
+        let guards = Guards {
+            prompt: Some((tab, PromptKind::Permission, 1, 0.0)),
+            prompt_armed: true,
+            fullscreen: None,
+        };
+        assert!(guards.armed(tab, PromptKind::Permission, 1));
+        assert!(!guards.armed(tab, PromptKind::Passkey, 1));
+        assert!(!guards.armed(tab, PromptKind::Permission, 2));
+    }
 }

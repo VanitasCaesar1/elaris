@@ -17,6 +17,7 @@ use crate::engine::ViewCommand;
 use crate::passkey::PasskeyState;
 use crate::tab::{Tab, TabId};
 use crate::ui::icons;
+use crate::ui::permission_prompt::PromptKind;
 use crate::ui::prompt_card::{Mark, PromptCard};
 use crate::ui::theme::{self, Theme};
 
@@ -42,7 +43,10 @@ pub(super) fn view(state: &AppState, tab: &Tab, theme: &Theme, origin: [f32; 2])
         passkey,
         theme,
         kit: theme.kit(theme.overlay_panel),
-        interactive: state.page_guards.armed(tab.id(), prompt.request_id) && !passkey.answered,
+        interactive: state
+            .page_guards
+            .armed(tab.id(), PromptKind::Passkey, prompt.request_id)
+            && !passkey.answered,
     };
     let site = prompt.rp_id.as_str();
     let card =
@@ -200,7 +204,9 @@ impl Step<'_> {
                     .label(label)
                     .width(None)
                     .invalid(copy.retry.is_some() && !again)
-                    .disabled(!self.interactive)
+                    // Typing is not a click a page could time under the pointer, so the field
+                    // takes the keyboard as soon as the step shows.
+                    .disabled(self.passkey.answered)
                     .on_edit(move |state: &mut AppState| {
                         let passkey =
                             passkey_mut(state, id).expect("a shown PIN field belongs to its step");
