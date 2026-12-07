@@ -340,9 +340,10 @@ impl Browser {
         self.mark_session_changed();
     }
 
-    /// Shows `split`, whose tabs just arrived from another window, with `shown` focused. It is
-    /// trimmed to the Maximum panes limit before any page is shown, so a pane that leaves keeps
-    /// sleeping as a normal tab.
+    /// Puts `split`, whose tabs just arrived from another window, on screen with `shown` focused,
+    /// without waking any page: [`Self::activate_tab`] shows it once the move is kept. It is
+    /// trimmed to the Maximum panes limit first, so a pane that leaves keeps sleeping as a
+    /// normal tab.
     pub(crate) fn receive_split(&mut self, split: Split, shown: TabId) {
         self.split = Some(split);
         self.mark_session_changed();
@@ -351,7 +352,6 @@ impl Browser {
             self.set_active(shown);
         }
         self.trim_splits();
-        self.activate_tab(shown);
     }
 
     /// Moves `id` right after `after` when both sit in the same section. True when it moved.
@@ -727,14 +727,14 @@ impl Browser {
             .map_or_else(|| vec![id], |split| split.tabs().collect())
     }
 
-    /// Whether `card`, the tabs a drag of `id` carries, still move as one: `id` alone, or every
-    /// tab of the split `id` is in. A config reload lowering the pane limit can break a split up.
+    /// Whether `card`, the tabs a drag of `id` carries, still move as one: `id` alone, or the
+    /// split `id` is in, pane for pane in the card's order. A config reload lowering the pane
+    /// limit can break a split up, and a pane drop can reorder it.
     pub(crate) fn carries(&self, id: TabId, card: &[TabId]) -> bool {
         if card.len() <= 1 {
             return card == [id];
         }
-        let members = self.split_members(id);
-        members.len() == card.len() && members.iter().all(|tab| card.contains(tab))
+        self.split_members(id) == card
     }
 
     /// Moves the divider to `left`, within the panes' minimum widths. True when this move

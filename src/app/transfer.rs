@@ -48,6 +48,8 @@ struct InTransit {
     parked: Option<Split>,
     /// The split a group move carries, rebuilt in the destination.
     group: Option<Split>,
+    /// The pane the group shows as focused: the active tab when it is one, else the one used last.
+    focus: Option<TabId>,
 }
 
 struct Origin {
@@ -87,6 +89,13 @@ pub(super) fn released_tabs(browser: &Browser, tab: TabId, card: &[TabId]) -> Op
         .then(|| moving_tabs(browser, tab, card.len() > 1))
 }
 
+/// Whether every one of `tabs` is an internal page, or `None` when one of them is missing.
+fn all_internal(browser: &Browser, tabs: &[TabId]) -> Option<bool> {
+    tabs.iter()
+        .map(|tab| browser.tab(*tab).map(crate::tab::Tab::is_internal))
+        .try_fold(true, |all, internal| Some(internal? && all))
+}
+
 impl AppState {
     /// Requests a transfer while the source still owns the tabs. Only one handoff is in flight.
     pub(crate) fn request_tab_transfer(
@@ -96,11 +105,7 @@ impl AppState {
         section: TabSection,
         index: usize,
     ) -> bool {
-        let Some(internal) = tabs
-            .iter()
-            .map(|tab| self.browser.tab(*tab).map(crate::tab::Tab::is_internal))
-            .try_fold(true, |all, internal| Some(all && internal?))
-        else {
+        let Some(internal) = all_internal(&self.browser, &tabs) else {
             return false;
         };
         if tabs.is_empty() || self.window_id == destination || !self.workers_started {
@@ -398,11 +403,21 @@ impl InTransit {
                     .copied()?,
             ),
         };
+        let active = source.browser.active_tab().map(crate::tab::Tab::id);
+        let focus = group.and_then(|group| {
+            active.filter(|tab| group.contains(*tab)).or_else(|| {
+                source
+                    .browser
+                    .recent_tabs()
+                    .into_iter()
+                    .find(|tab| group.contains(*tab))
+            })
+        });
         let mut moved = Self {
             browser: source.browser.transfer_buffer(),
             source_session: source.session_snapshot(),
             origins,
-            active: source.browser.active_tab().map(crate::tab::Tab::id),
+            active,
             split: source.browser.split,
             parked: source
                 .browser
@@ -411,6 +426,7 @@ impl InTransit {
                 .find(|split| tabs.iter().any(|tab| split.contains(*tab)))
                 .copied(),
             group,
+            focus,
         };
         // The active tab leaves last, so the source never shows another pane of the group.
         let mut order: Vec<_> = moved
@@ -468,15 +484,35 @@ impl InTransit {
             })
             .map_err(|error| error.to_string())
             .and_then(|()| {
-                if let Some(group) = self.group.and_then(|group| group.compacted(None)) {
-                    let shown = self.active.filter(|tab| group.contains(*tab));
-                    destination
-                        .browser
-                        .receive_split(group, shown.unwrap_or(tabs[0]));
+                let shown = self
+                    .group
+                    .and_then(|group| group.compacted(None))
+                    .map(|group| {
+                        let shown = self
+                            .focus
+                            .filter(|tab| group.contains(*tab))
+                            .unwrap_or(tabs[0]);
+                        destination.browser.receive_split(group, shown);
+                        shown
+                    });
+                destination.persist_transfer(source, &self.source_session)?;
+                // Pages wake only once the move is saved, so a failed one leaves them asleep.
+                if let Some(shown) = shown {
+                    destination.browser.activate_tab(shown);
                 }
-                destination.persist_transfer(source, &self.source_session)
+                Ok(())
             });
         if let Err(error) = result {
+            // The old selection comes back first, so taking the tabs out never shows one of
+            // them, which would wake a sleeping page.
+            destination.browser.split = split;
+            destination.browser.parked_splits = parked;
+            destination.browser.mark_session_changed();
+            if let Some(id) = active {
+                destination.browser.activate_tab(id);
+            } else {
+                destination.browser.clear_active_tab();
+            }
             for &tab in tabs {
                 if destination.browser.tab(tab).is_some()
                     && let Err(error) = move_tab(
@@ -492,15 +528,6 @@ impl InTransit {
                         "Elaris: could not put a tab back after a failed transfer: {error:?}"
                     );
                 }
-            }
-            // Removing the tabs can show and park other splits, so both go back as they were.
-            destination.browser.split = split;
-            destination.browser.parked_splits = parked;
-            destination.browser.mark_session_changed();
-            if let Some(id) = active {
-                destination.browser.activate_tab(id);
-            } else {
-                destination.browser.clear_active_tab();
             }
             return Err(error);
         }
@@ -581,14 +608,21 @@ fn put_back(browser: &mut Browser, saved: Split, current: bool) {
         browser.park_split();
     }
     let mut original = saved;
+    let mut lost = false;
     for pane in &mut original.panes {
         if pane.is_some_and(|tab| {
             browser.tab(tab).is_none() || browser.splits().any(|split| split.contains(tab))
         }) {
             *pane = None;
+            lost = true;
         }
     }
-    let restored = original.compacted(None);
+    // With every tab back, an open pane picker stays open.
+    let restored = if lost {
+        original.compacted(None)
+    } else {
+        Some(original)
+    };
     if current {
         browser.split = restored;
     } else {
@@ -640,6 +674,17 @@ mod tests {
     }
 
     #[test]
+    fn a_missing_tab_fails_the_transfer_check_after_a_web_tab() {
+        let mut browser = Browser::default();
+        let web = browser.open_tab("a.example").unwrap();
+        let settings = browser.open_tab("elaris://settings").unwrap();
+        let missing = TabId::from_raw(999);
+        assert_eq!(all_internal(&browser, &[web, missing]), None);
+        assert_eq!(all_internal(&browser, &[settings]), Some(true));
+        assert_eq!(all_internal(&browser, &[web, settings]), Some(false));
+    }
+
+    #[test]
     fn a_split_moves_to_another_window_whole_and_shown() {
         let mut source = AppState::new(Some("keep.example"));
         let mut destination = AppState::new(Some("two.example"));
@@ -670,6 +715,25 @@ mod tests {
                 .all(|tab| source.browser.tab(*tab).is_none())
         );
         assert_eq!(source.browser.tabs().len(), 1);
+    }
+
+    #[test]
+    fn a_parked_split_keeps_its_focused_pane_when_it_moves() {
+        let mut source = AppState::new(Some("keep.example"));
+        let mut destination = AppState::new(Some("two.example"));
+        destination.workers_started = true;
+        destination.browser.split_view_limit = 3;
+        let [a, b, c] = three_pane_split(&mut source.browser);
+        source.browser.park_split();
+        let other = source.browser.open_tab("d.example").unwrap();
+        source.browser.activate_tab(other);
+        request(&source, &destination, &[a, b, c], 1);
+
+        let tx = &mut Tx::default();
+        assert!(destination.advance_tab_transfer(tx));
+        assert!(source.advance_tab_transfer(tx));
+        assert!(destination.advance_tab_transfer(tx));
+        assert_eq!(destination.browser.active_tab().unwrap().id(), b);
     }
 
     #[test]
@@ -713,6 +777,14 @@ mod tests {
 
         // A config reload lowers the limit after release: c leaves the split.
         browser.set_split_view_limit(2);
+        assert_eq!(released_tabs(&browser, a, &[a, b, c]), None);
+    }
+
+    #[test]
+    fn a_released_split_whose_panes_were_reordered_stays_put() {
+        let mut browser = Browser::default();
+        let [a, b, c] = three_pane_split(&mut browser);
+        browser.swap_split_of(a);
         assert_eq!(released_tabs(&browser, a, &[a, b, c]), None);
     }
 
@@ -819,6 +891,52 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_split_move_leaves_a_sleeping_pane_asleep() {
+        let mut source = AppState::new(Some("keep.example"));
+        let mut destination = AppState::new(Some("two.example"));
+        destination.workers_started = true;
+        destination.browser.split_view_limit = 3;
+        let (engine, _fake) = crate::engine::Engine::fake();
+        source.browser.connect(engine.clone());
+        destination.browser.connect(engine);
+        let keep = source.browser.active_tab().unwrap().id();
+        let [a, b, c] = three_pane_split(&mut source.browser);
+        source.browser.activate_tab(keep);
+        source.browser.tab_mut(c).unwrap().asleep = true;
+        let data = std::env::temp_dir().join(format!(
+            "elaris-failed-sleeping-group-move-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&data).unwrap();
+        let session_file = data.join("session.json");
+        // A session that can't be read is never overwritten, so the move can't be saved.
+        std::fs::write(&session_file, "not a session").unwrap();
+        let storage = crate::storage::Storage::open(crate::storage::Paths {
+            application_dir: data.clone(),
+            profile_dir: data.join("profile"),
+            history_file: data.join("history.sqlite"),
+            session_file,
+            download_history_file: data.join("downloads.json"),
+            bookmarks_file: data.join("bookmarks.toml"),
+            passport_file: data.join("passport.json"),
+            config_file: data.join("config.toml"),
+        })
+        .unwrap();
+        destination.storage = Some(std::sync::Arc::new(storage));
+        request(&source, &destination, &[a, b, c], 1);
+
+        let tx = &mut Tx::default();
+        assert!(destination.advance_tab_transfer(tx));
+        assert!(source.advance_tab_transfer(tx));
+        assert!(destination.advance_tab_transfer(tx));
+        assert!(source.advance_tab_transfer(tx));
+        assert_eq!(source.browser.active_tab().unwrap().id(), keep);
+        assert!(source.browser.tab(c).unwrap().asleep);
+        drop(destination);
+        std::fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
     fn a_cancelled_split_move_puts_the_whole_parked_split_back() {
         let mut source = AppState::new(Some("keep.example"));
         let mut destination = AppState::new(Some("two.example"));
@@ -838,6 +956,29 @@ mod tests {
         assert_eq!(source.browser.parked_splits[0].ratio, 0.3);
         assert_eq!(source.browser.active_tab().unwrap().id(), other);
         assert!(destination.browser.tab(a).is_none());
+    }
+
+    #[test]
+    fn a_cancelled_split_move_keeps_the_open_pane_picker() {
+        let mut source = AppState::new(Some("keep.example"));
+        let mut destination = AppState::new(Some("two.example"));
+        destination.workers_started = true;
+        let browser = &mut source.browser;
+        browser.split_view_limit = 3;
+        let [a, b] = ["a.example", "b.example"].map(|url| browser.open_tab(url).unwrap());
+        browser.activate_tab(a);
+        browser.place_split(b, 1);
+        assert!(browser.add_split_pane());
+        request(&source, &destination, &[a, b], 1);
+
+        let tx = &mut Tx::default();
+        assert!(destination.advance_tab_transfer(tx));
+        assert!(source.advance_tab_transfer(tx));
+        assert!(source.cancel_tab_transfer());
+        assert_eq!(
+            source.browser.split.unwrap().panes(),
+            [Some(a), Some(b), None]
+        );
     }
 
     #[test]

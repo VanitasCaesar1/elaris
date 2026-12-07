@@ -191,14 +191,15 @@ pub(crate) fn view(
     arrange::card(state, theme, overlays);
     let arranging = arrange::preview(state, &split, theme, radius, reduced_motion);
     let rows = split.row_ranges();
-    // Flex weights that reproduce the panes' whole-pixel rects, so page and engine agree.
+    // Flex weights that reproduce the panes' whole-pixel rects, so page and engine agree. They
+    // stay raw sizes: Taffy mishandles grow factors that sum to just under one.
     let rects: Vec<_> = (0..panes.len())
         .map(|side| split.pane_rect(state.split_rect, side))
         .collect();
     let share = |sizes: &mut dyn Iterator<Item = f32>, size: f32, count: usize| {
         let total: f32 = sizes.sum();
         if total > 0.0 {
-            size / total
+            size
         } else {
             1.0 / count as f32
         }
