@@ -318,15 +318,19 @@ impl Browser {
             return;
         }
         for (split, leaving) in groups {
-            let mut anchor = split
-                .tabs()
-                .filter(|tab| !leaving.contains(tab))
-                .max_by_key(|tab| self.tabs.iter().position(|other| other.id() == *tab));
-            for tab in leaving {
+            let mut placed = Vec::new();
+            for &tab in &leaving {
+                let section = self.tab(tab).map(|tab| tab.section());
+                // The last tab of the split in this tab's section: kept, or one placed already.
+                let anchor = split
+                    .tabs()
+                    .filter(|other| !leaving.contains(other) || placed.contains(other))
+                    .filter(|other| self.tab(*other).map(|tab| tab.section()) == section)
+                    .max_by_key(|other| self.tabs.iter().position(|tab| tab.id() == *other));
                 if let Some(after) = anchor
                     && self.place_after(tab, after)
                 {
-                    anchor = Some(tab);
+                    placed.push(tab);
                 }
             }
         }
@@ -973,6 +977,32 @@ mod tests {
         browser.set_split_view_limit(4);
         assert_eq!(browser.split.unwrap().tabs().collect::<Vec<_>>(), [a, b]);
         assert!(!browser.splits().any(|split| split.contains(g)));
+    }
+
+    #[test]
+    fn a_pane_past_the_limit_lands_after_the_split_in_its_own_section() {
+        use crate::tab::TabSection;
+
+        let mut browser = Browser {
+            split_view_limit: 3,
+            ..Browser::default()
+        };
+        let [q, p, a] =
+            ["q.example", "p.example", "a.example"].map(|url| browser.open_tab(url).unwrap());
+        browser.move_tab_to(q, TabSection::Pinned, 0).unwrap();
+        browser.move_tab_to(p, TabSection::Pinned, 1).unwrap();
+        browser.split = Split::of(&[p, a, q], 0.5);
+        browser.activate_tab(p);
+
+        browser.set_split_view_limit(2);
+        assert_eq!(browser.visible_tabs(), [Some(p), Some(a)]);
+        assert_eq!(
+            browser
+                .section_tabs(TabSection::Pinned)
+                .map(|tab| tab.id())
+                .collect::<Vec<_>>(),
+            [p, q]
+        );
     }
 
     #[test]
