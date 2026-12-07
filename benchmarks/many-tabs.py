@@ -547,18 +547,25 @@ def main():
 
     run = Run(args)
     fps = run.unfocused_fps()
-    run.hide_windows(True)
-    run.set_unfocused_fps(60)
+    # Each step undoes its own setup even when a later step or cleanup fails.
     try:
-        run.run(sites)
-    except MemoryError as error:
-        run.phases["stopped"] = str(error)
-        run.phases["at_stop"] = run.summarize({}, 0)
-        print(f"stopped: {error}", file=sys.stderr)
+        run.hide_windows(True)
+        try:
+            run.set_unfocused_fps(60)
+            try:
+                try:
+                    run.run(sites)
+                except MemoryError as error:
+                    run.phases["stopped"] = str(error)
+                    run.phases["at_stop"] = run.summarize({}, 0)
+                    print(f"stopped: {error}", file=sys.stderr)
+                finally:
+                    run.stop()
+            finally:
+                run.write()
+        finally:
+            run.set_unfocused_fps(fps)
     finally:
-        run.stop()
-        run.write()
-        run.set_unfocused_fps(fps)
         run.hide_windows(False)
     for phase, result in run.phases.items():
         if isinstance(result, dict) and "total" in result:
