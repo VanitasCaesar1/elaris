@@ -209,6 +209,8 @@ pub(crate) enum Command {
     View(TabId, ViewCommand),
     /// Destroys the tab's view. Nothing more is reported for it.
     Close(TabId),
+    /// Closes the old view and reports a barrier before a reset reuses its tab identity.
+    CloseForReset(TabId, u64),
     /// Forgets what a sleeping tab had, as it closed without waking.
     ForgetSleep(TabId),
     PreflightClose(TabId),
@@ -461,6 +463,8 @@ impl ViewCommand {
 #[cfg_attr(not(feature = "ladybird-bridge"), allow(dead_code))]
 pub(crate) enum Update {
     Tab(TabId, TabUpdate),
+    /// Confirms the old page's view is gone before a reset view reports updates.
+    ViewReset(TabId, u64),
     Thumbnail(TabId, Thumbnail),
     /// Selected page text for the find bar's guarded initial query.
     FindSelection(TabId, u64, String),
@@ -743,9 +747,10 @@ impl Engine {
     }
 }
 
-fn update_tab(update: &Update) -> Option<TabId> {
+pub(crate) fn update_tab(update: &Update) -> Option<TabId> {
     match update {
         Update::Tab(id, _)
+        | Update::ViewReset(id, _)
         | Update::Thumbnail(id, _)
         | Update::FindSelection(id, _, _)
         | Update::NewTab(id, _, _, _)
