@@ -815,10 +815,8 @@ mod tests {
 
     #[test]
     fn a_released_split_that_loses_its_open_picker_stays_put() {
-        let mut browser = Browser {
-            split_view_limit: 3,
-            ..Browser::default()
-        };
+        let mut browser = Browser::default();
+        browser.split_view_limit = 3;
         let [a, b] = ["a.example", "b.example"].map(|url| browser.open_tab(url).unwrap());
         browser.activate_tab(a);
         browser.place_split(b, 1);
