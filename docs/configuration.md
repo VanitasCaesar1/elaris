@@ -4,6 +4,7 @@ Most preferences are in Settings. A few advanced ones are set only in `config.to
 [the architecture notes](architecture.md#storage-and-privacy). Settings → Edit config.toml opens it, and
 Reload config.toml applies changes without restarting. Invalid entries are reported on the Settings
 page and skipped; the rest of the file still applies.
+See [profile migrations](profile-migrations.md) for how Elaris handles older or newer config files.
 
 ## Clear browsing data on quit
 

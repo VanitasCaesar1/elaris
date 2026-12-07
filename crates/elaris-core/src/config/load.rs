@@ -20,7 +20,7 @@ use crate::settings::{
 use elaris_memory_saver::MemorySaver;
 
 use super::write::write_atomic;
-use super::{AUTOPLAY_KEY, DEFAULT_CONFIG};
+use super::{AUTOPLAY_KEY, DEFAULT_CONFIG, editable_document};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConfigLoad {
@@ -34,13 +34,14 @@ pub fn load_or_create(path: &Path) -> Result<ConfigLoad, String> {
     match fs::read_to_string(path) {
         Ok(contents) => parse(&contents),
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            write_atomic(path, DEFAULT_CONFIG.as_bytes()).map_err(|error| {
+            let contents = editable_document(DEFAULT_CONFIG)?.to_string();
+            write_atomic(path, contents.as_bytes()).map_err(|error| {
                 format!(
                     "cannot create configuration {}: {error}",
                     crate::paths::display_path(path)
                 )
             })?;
-            parse(DEFAULT_CONFIG)
+            parse(&contents)
         }
         Err(error) => Err(format!(
             "cannot read configuration {}: {error}",
@@ -51,9 +52,7 @@ pub fn load_or_create(path: &Path) -> Result<ConfigLoad, String> {
 
 /// Parses valid settings independently so one invalid value does not discard other preferences.
 pub fn parse(contents: &str) -> Result<ConfigLoad, String> {
-    let document = contents
-        .parse::<DocumentMut>()
-        .map_err(|error| format!("malformed TOML: {error}"))?;
+    let document = editable_document(contents)?;
     let defaults = Settings::default();
     let mut settings = defaults.clone();
     let mut issues = Vec::new();

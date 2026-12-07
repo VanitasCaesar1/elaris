@@ -416,7 +416,7 @@ fn configuration_reload_runs_on_storage_worker_and_returns_typed_values() {
 }
 
 #[test]
-fn malformed_and_outdated_sessions_are_ignored() {
+fn malformed_and_unsupported_sessions_fail_to_load() {
     let temp = TempDir::new();
     let path = temp.0.join("session.json");
     fs::write(&path, "not json").unwrap();
@@ -425,7 +425,10 @@ fn malformed_and_outdated_sessions_are_ignored() {
         io::ErrorKind::InvalidData
     );
     fs::write(&path, r#"{"version":9,"tabs":[],"active_tab":0}"#).unwrap();
-    assert!(load_session(&path).unwrap().is_none());
+    assert_eq!(
+        load_session(&path).unwrap_err().kind(),
+        io::ErrorKind::InvalidData
+    );
 }
 
 #[test]
@@ -820,4 +823,61 @@ fn history_search_cache_stays_bounded_when_typing_one_long_query() {
             .contains_key(&title[..HISTORY_SEARCH_CACHE_LIMIT])
     );
     assert!(snapshot.searches.contains_key(query));
+}
+
+#[test]
+fn unreadable_or_future_sessions_survive_background_and_acknowledged_saves() {
+    for contents in [
+        "{ malformed",
+        r#"{"format":2,"windows":[]}"#,
+        r#"{"format":1,"restore_on_launch":false,"windows":[{"version":5,"tabs":[],"active_tab":0}]}"#,
+    ] {
+        let temp = TempDir::new();
+        let paths = Paths::resolve_with(
+            Platform::MacOs,
+            Some(&temp.0),
+            None,
+            None,
+            None,
+            None,
+            false,
+        )
+        .unwrap();
+        paths.create_directories().unwrap();
+        fs::write(&paths.session_file, contents).unwrap();
+        let storage = Storage::open(paths.clone()).unwrap();
+        assert!(storage.save_sessions_for_launch(Vec::new(), false).is_err());
+        assert!(storage.commit_merged_session(Vec::new()).is_err());
+        storage.flush_on_close().unwrap();
+        assert_eq!(fs::read_to_string(&paths.session_file).unwrap(), contents);
+    }
+}
+
+#[test]
+fn old_multi_window_snapshot_keeps_tabs_selection_and_favicons_on_upgrade() {
+    let temp = TempDir::new();
+    let path = temp.0.join("session.json");
+    let legacy = r#"{
+        "format":1,"restore_on_launch":true,"windows":[
+            {"version":4,"active_tab":1,"favourites":[0],"tabs":[
+                {"url":"https://first.test","title":"First","favicon":{"width":1,"height":1,"rgba":[17,34,51,255]}},
+                {"url":"https://second.test","title":"Second"}]},
+            {"version":4,"active_tab":0,"tabs":[{"url":"https://other.test","title":"Other"}]}
+        ]
+    }"#;
+    fs::write(&path, legacy).unwrap();
+
+    let windows = load_sessions(&path).unwrap().unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), legacy);
+    assert_eq!(windows.len(), 2);
+    assert_eq!(windows[0].active_tab, 1);
+    assert_eq!(windows[0].favourites, vec![0]);
+    assert_eq!(windows[0].tabs[1].url, "https://second.test");
+    assert_eq!(
+        windows[0].tabs[0].favicon.as_ref().unwrap().rgba,
+        [17, 34, 51, 255]
+    );
+    assert_eq!(windows[1].tabs[0].url, "https://other.test");
+    write_sessions_atomic(&path, &windows, true).unwrap();
+    assert_eq!(load_sessions(&path).unwrap().unwrap(), windows);
 }
