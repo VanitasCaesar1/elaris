@@ -677,8 +677,11 @@ impl super::AppState {
             }
         }
         // A split's tabs move as one between pinned and regular tabs, as dragging the joined row
-        // does. A favourite is a tile of its own.
-        let partners: Vec<_> = if section == TabSection::Favourite || source_section == section {
+        // does. A favourite is a tile of its own, going in or out.
+        let partners: Vec<_> = if section == TabSection::Favourite
+            || source_section == TabSection::Favourite
+            || source_section == section
+        {
             Vec::new()
         } else {
             self.browser

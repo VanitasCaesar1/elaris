@@ -281,6 +281,9 @@ fn pinning_or_unpinning_one_tab_of_a_split_moves_the_whole_split() {
     // A favourite is a tile of its own: its split partner stays where it is.
     state.move_tab_to_section_animated(third, TabSection::Favourite, &mut Tx::default());
     assert_eq!(section(&state, regular), TabSection::Regular);
+    state.move_tab_to_section_animated(regular, TabSection::Favourite, &mut Tx::default());
+    state.move_tab_to_section_animated(third, TabSection::Regular, &mut Tx::default());
+    assert_eq!(section(&state, regular), TabSection::Favourite);
 }
 
 #[test]
