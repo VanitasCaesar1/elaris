@@ -56,6 +56,8 @@ struct Origin {
     tab: TabId,
     section: TabSection,
     index: usize,
+    /// Its place in the source's last-used order, which picks a split's lead pane.
+    recent: Option<usize>,
     deferred_load: bool,
     pinned_page: Option<PinnedPage>,
 }
@@ -386,6 +388,7 @@ impl InTransit {
                     tab: id,
                     section,
                     index,
+                    recent: source.browser.recent_index(id),
                     deferred_load: tab.engine.deferred_load,
                     pinned_page: tab.pinned_page().cloned(),
                 })
@@ -563,6 +566,17 @@ impl InTransit {
         }
         if let Some(parked) = self.parked {
             put_back(&mut source.browser, parked, false);
+        }
+        let mut used: Vec<_> = self
+            .origins
+            .iter()
+            .filter_map(|origin| Some((origin.recent?, origin.tab)))
+            .collect();
+        used.sort_by_key(|(index, _)| *index);
+        for (index, tab) in used {
+            if source.browser.tab(tab).is_some() {
+                source.browser.insert_recent(tab, index);
+            }
         }
         if let Some(active) = self.active {
             source.browser.activate_tab(active);
@@ -945,6 +959,7 @@ mod tests {
         source.browser.park_split();
         let other = source.browser.open_tab("d.example").unwrap();
         source.browser.activate_tab(other);
+        let recent = source.browser.recent_tabs();
         request(&source, &destination, &[a, b, c], 1);
 
         let tx = &mut Tx::default();
@@ -955,6 +970,8 @@ mod tests {
         assert_eq!(split_tabs(&source.browser.parked_splits), [vec![a, b, c]]);
         assert_eq!(source.browser.parked_splits[0].ratio, 0.3);
         assert_eq!(source.browser.active_tab().unwrap().id(), other);
+        // b stays the split's last-used pane, so it still leads the row.
+        assert_eq!(source.browser.recent_tabs(), recent);
         assert!(destination.browser.tab(a).is_none());
     }
 

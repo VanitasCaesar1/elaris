@@ -65,6 +65,17 @@ impl Browser {
         self.recent.insert(0, id);
     }
 
+    /// Where `id` sits in the order tabs were last used, if it was used.
+    pub(crate) fn recent_index(&self, id: TabId) -> Option<usize> {
+        self.recent.iter().position(|&tab| tab == id)
+    }
+
+    /// Puts `id` back at `index` in the last-used order without showing it.
+    pub(crate) fn insert_recent(&mut self, id: TabId, index: usize) {
+        self.recent.retain(|&tab| tab != id);
+        self.recent.insert(index.min(self.recent.len()), id);
+    }
+
     pub(crate) fn recent_tabs(&self) -> Vec<TabId> {
         let seen: std::collections::HashSet<_> = self.recent.iter().copied().collect();
         self.recent
