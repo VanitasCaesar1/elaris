@@ -70,13 +70,12 @@ impl super::AppState {
     }
 
     pub(crate) fn activate(&mut self, tab: TabId) {
-        if self.toolbar_address_bar() {
-            self.omnibox.close();
-        }
+        self.sync_omnibox_tab();
         crate::ui::dismiss_tab_preview(self);
         self.cancel_tab_drag();
         self.tab_selection.clear();
         self.browser.activate_tab(tab);
+        self.sync_omnibox_tab();
         self.refresh_active_page();
     }
 

@@ -88,6 +88,8 @@ pub(crate) struct AppState {
     pub(crate) applied_font: Option<String>,
     /// The tab whose query currently backs the floating bar.
     pub(crate) find_tab: Option<TabId>,
+    /// The tab the omnibox's state belongs to; see `sync_omnibox_tab`.
+    pub(crate) omnibox_tab: Option<TabId>,
     /// Identifies asynchronous selected-text reads so previous tabs cannot seed this query.
     pub(super) find_selection_request: u64,
     pub(crate) settings: Settings,
