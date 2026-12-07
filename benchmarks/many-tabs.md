@@ -10,9 +10,10 @@ three changes:
   each one into the UI's buffer and swaps its color channels. That loop ran one pixel at a time.
   It now copies several pixels per instruction.
 - **Audible tabs behind another tab skip frame copies.** A tab playing sound stays visible to
-  Ladybird when it is not on screen, so its video keeps advancing. Elaris used to copy each of its
-  frames anyway, 60 times a second for a 60 fps video nobody could see. It now leaves them in
-  Ladybird and copies the current one when the tab comes back on screen.
+  Ladybird when it is not on screen, so its video keeps advancing. When frames arrive as shared
+  bitmaps, Elaris used to copy each of them anyway, 60 times a second for a 60 fps video nobody
+  could see. It now leaves them in Ladybird and copies the current one when the tab comes back on
+  screen. GPU frames are never copied, so this change does nothing for them.
 
 ## Method
 
@@ -20,8 +21,8 @@ three changes:
 
 1. It writes a saved session of the sites in [`many-tabs-sites.txt`](many-tabs-sites.txt) into a
    fresh profile, so nothing from a real profile is involved.
-2. It starts Elaris hidden on a special workspace and sends keys straight to its window. The screen,
-   cursor and focus are never touched. For the run, the window gets Hyprland's `render_unfocused`
+2. It starts Elaris hidden on the `special:agent` workspace and sends keys straight to its window.
+   The screen, cursor and focus are never touched. It stops if that workspace is open on a monitor. For the run, the window gets Hyprland's `render_unfocused`
    rule and `misc:render_unfocused_fps` is raised to 60, so a hidden window still draws at 60 Hz.
    Both are put back at the end.
 3. It loads the tabs one at a time, 8 seconds each. The last tab, a 60 fps YouTube video, stays
@@ -68,7 +69,8 @@ meaningless.
 
 Both builds ran on the same machine, one after the other: an AMD Ryzen 9 6900HX laptop with 15 GB
 of RAM, a 2558x1408 window, Hyprland 0.57. On this machine Ladybird falls back from GPU frames to
-shared bitmaps, which is the path all three changes are on.
+shared bitmaps, which is the path the frame copy and offscreen changes are on. A machine that shows
+GPU frames copies no frames, so only compare runs that took the same path.
 
 ```sh
 python3 benchmarks/many-tabs.py --binary target/release/elaris \
@@ -84,6 +86,11 @@ states.
 
 Memory Saver balanced, the default. Before is the tip of the stack this branch is on; after adds
 all three changes.
+
+These runs used `many-tabs.py` as of commit 403a5c57. Later fixes changed how the first frame is
+timed, how CPU is averaged for processes and threads that come and go during a phase, and how the
+median of an even count is taken. A rerun may move the first-frame and CPU numbers slightly. The
+memory numbers are measured the same way.
 
 | Phase | CPU before | CPU after | RSS before | RSS after | PSS before | PSS after |
 |---|---|---|---|---|---|---|
