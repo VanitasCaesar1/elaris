@@ -6,7 +6,7 @@
 use elaris_ui::tok::type_;
 use elaris_ui::{Color, El, Icon, Transition, el, icon, row, text};
 
-use super::hover_highlight::{self, Group};
+use super::hover_highlight;
 use crate::ui::icons;
 use crate::ui::theme::{self, Theme};
 
@@ -18,11 +18,7 @@ pub(crate) fn icon_button(
     size: f32,
     theme: &Theme,
 ) -> El {
-    hover_highlight::attach(
-        icon_button_style(key, label, glyph, size, theme),
-        key,
-        Group::Controls,
-    )
+    hover_highlight::attach(icon_button_style(key, label, glyph, size, theme))
 }
 
 pub(crate) fn icon_button_style(
@@ -133,11 +129,12 @@ pub(crate) fn row_button_titled(
         .center_y()
         .radius(theme::ROW_RADIUS)
         .continuous_corners()
+        .hover(theme.hover)
         .press(theme.press)
         .press_scale(theme::PRESS_SCALE)
         .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)
         .label(label)
         .children(leading.into())
         .child(title.grow(1.0));
-    hover_highlight::attach(row, key, Group::Controls)
+    hover_highlight::attach(row)
 }

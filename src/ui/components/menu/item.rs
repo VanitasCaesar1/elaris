@@ -5,7 +5,7 @@
 use std::rc::Rc;
 
 use elaris_ui::tok::type_;
-use elaris_ui::{Color, El, Icon, PopupItem, Side, Tx, el, icon, row, text};
+use elaris_ui::{El, Icon, PopupItem, Side, Tx, el, icon, row, text};
 
 use super::highlight;
 use super::surface::item_transition;
@@ -127,12 +127,6 @@ impl MenuItem {
         let reduced = state.settings.reduce_motion;
         let owner = format!("{key}-item{index}");
         let disabled = self.disabled;
-        // While the panel draws its sliding highlight, rows leave their own fill transparent.
-        let highlight = if highlight::sliding_row(state, key).is_some() {
-            Color::TRANSPARENT
-        } else {
-            theme.hover
-        };
         let mut entry = row()
             .key(owner.clone())
             .role(if self.checked.is_some() {
@@ -147,8 +141,8 @@ impl MenuItem {
             .center_y()
             .radius(theme::MENU_ITEM_RADIUS)
             .continuous_corners()
-            .hover(highlight)
-            .focus_highlight(highlight)
+            .hover(theme.hover)
+            .focus_highlight(theme.hover)
             .focusable(!disabled)
             .focus_selected(self.checked == Some(true))
             .disabled(disabled)

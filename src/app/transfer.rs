@@ -302,7 +302,11 @@ impl AppState {
         progressed
     }
 
-    fn persist_transfer(&mut self, source: u64, source_session: &Session) -> Result<(), String> {
+    pub(super) fn persist_transfer(
+        &mut self,
+        source: u64,
+        source_session: &Session,
+    ) -> Result<(), String> {
         // Both windows belong to the same browsing mode. Private handoffs are memory-only.
         if self.browser.private {
             return Ok(());
@@ -316,12 +320,26 @@ impl AppState {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut updated = registry.clone();
-        if source_session.tabs.is_empty() {
+        // Tabs saved through a transfer replace the last closed window like any other save.
+        let last_closed = super::window_sessions::last_closed_other_than(source)
+            .filter(|closed| *closed != self.window_id);
+        let evicted = last_closed.filter(|_| {
+            source_session.has_restorable_tabs() || destination_session.has_restorable_tabs()
+        });
+        let keeping_last_closed = last_closed.is_some() && evicted.is_none();
+        if let Some(closed) = evicted {
+            updated.remove(&closed);
+        }
+        if source_session.tabs.is_empty() || keeping_last_closed {
             updated.remove(&source);
         } else {
             updated.insert(source, source_session.clone());
         }
-        updated.insert(self.window_id, destination_session.clone());
+        if keeping_last_closed {
+            updated.remove(&self.window_id);
+        } else {
+            updated.insert(self.window_id, destination_session.clone());
+        }
         let snapshot = updated.values().cloned().collect();
         if source_session.tabs.is_empty() {
             storage.commit_merged_session(snapshot)?;
@@ -329,6 +347,9 @@ impl AppState {
             storage.save_sessions_for_launch(snapshot, true)?;
         }
         *registry = updated;
+        if let Some(closed) = evicted {
+            super::window_sessions::clear_last_closed(closed);
+        }
         self.last_saved_session = Some(destination_session);
         self.saved_session_revision = self.browser.session_revision();
         Ok(())
@@ -822,6 +843,7 @@ mod tests {
 
     #[test]
     fn handoff_keeps_the_old_snapshot_until_both_new_owners_can_be_saved_together() {
+        let _registry = crate::app::tests::session_registry_guard();
         let mut source = AppState::new(Some("one.example"));
         let mut destination = AppState::new(Some("two.example"));
         destination.workers_started = true;
@@ -896,6 +918,7 @@ mod tests {
 
     #[test]
     fn private_tab_handoff_keeps_both_windows_out_of_the_session_registry() {
+        let _registry = crate::app::tests::session_registry_guard();
         let mut source = AppState::new(Some("https://example.com/"));
         let mut destination = AppState::new(Some("https://example.org/"));
         source.browser.private = true;
@@ -945,6 +968,7 @@ mod tests {
 
     #[test]
     fn failed_merge_save_restores_tab_and_leaves_source_open() {
+        let _registry = crate::app::tests::session_registry_guard();
         let mut source = AppState::new(Some("one.example"));
         let moved = source.browser.active_tab().unwrap().id();
         let moved_surface = source.browser.tab(moved).unwrap().surface.clone();

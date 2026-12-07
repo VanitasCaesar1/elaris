@@ -210,7 +210,6 @@ impl AppState {
             tab_selection: Vec::new(),
             tab_drag: crate::ui::TabDragState::default(),
             page_category: None,
-            page_nav_hover: None,
             settings_picker_open: false,
             startup_picker_open: false,
             pinned_close_picker_open: false,

@@ -217,12 +217,6 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     let height = cx
         .layout_size("window")
         .map_or(WINDOW_MIN_SIZE.1, |size| size[1]);
-    overlays.extend(components::hover_highlight::view(
-        state,
-        cx,
-        &theme,
-        reduced_motion,
-    ));
     overlays.extend(tab_switcher::view(
         state,
         cx,

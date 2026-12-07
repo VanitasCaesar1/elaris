@@ -6,7 +6,7 @@ use elaris_ui_kit::{Button, ButtonVariant};
 
 use crate::app::AppState;
 use crate::ui::components::controls;
-use crate::ui::components::hover_highlight::{self, Group};
+use crate::ui::components::hover_highlight;
 use crate::ui::components::menu::{Menu, MenuItem, Popover};
 use crate::ui::icons;
 use crate::ui::theme::{self, Theme};
@@ -43,7 +43,7 @@ pub(in crate::ui) fn star(state: &AppState, theme: &Theme, overlays: &mut Vec<El
         "Bookmark this page"
     })
     .shortcut_hint("cmd+d");
-    let trigger = hover_highlight::attach(frame, "bookmark-star", Group::Controls)
+    let trigger = hover_highlight::attach(frame)
         .child(icon(glyph, theme::ICON).color(theme.icon))
         .on_press_tx(move |state: &mut AppState, tx| {
             if state
