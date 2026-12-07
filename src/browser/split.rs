@@ -456,6 +456,16 @@ impl Browser {
             self.place_split(id, usize::from(!left));
             return;
         };
+        let edge = if left {
+            split.panes().first()
+        } else {
+            split.panes().last()
+        };
+        // A tab already at that edge keeps the layout, rows included.
+        if edge == Some(&Some(id)) {
+            self.activate_tab(id);
+            return;
+        }
         // A pane added at an edge joins the first or last row of a split arranged by hand.
         let mut panes: Vec<_> = (0..split.panes().len())
             .filter_map(|index| {
@@ -1109,6 +1119,27 @@ mod tests {
         // A tab alone in its row falls back to the next pane, else the one before.
         assert_eq!(browser.link_side(a), 1);
         assert_eq!(browser.link_side(d), 2);
+    }
+
+    #[test]
+    fn splitting_a_tab_to_the_edge_it_holds_keeps_the_layout() {
+        let mut browser = Browser {
+            split_view_limit: 2,
+            ..Browser::default()
+        };
+        let [a, b] = ["a.example", "b.example"].map(|url| browser.open_tab(url).unwrap());
+        let mut split = Split::of(&[a, b], 0.5).unwrap();
+        let mut rows = [0; MAX_PANES];
+        rows[1] = 1;
+        split.rows = Some(rows);
+        browser.split = Some(split);
+        browser.activate_tab(a);
+
+        browser.split_to_edge(b, false);
+        let split = browser.split.unwrap();
+        assert_eq!(split.tabs().collect::<Vec<_>>(), [a, b]);
+        assert_eq!(split.row_ranges(), [0..1, 1..2]);
+        assert_eq!(browser.active_tab().unwrap().id(), b);
     }
 
     #[test]
