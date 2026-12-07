@@ -347,7 +347,10 @@ class Run:
                 self.phases["lowest_available_mb"] = min(
                     self.check_memory(), self.phases.get("lowest_available_mb", 1 << 30)
                 )
+        # Tab 1 has been hidden the longest. The first shot shows what switching back draws at once.
         self.key("1", "CTRL")
+        time.sleep(0.2)
+        self.shot("returned")
         time.sleep(2)
         self.shot("loaded")
         self.sample("settle", args.settle)
