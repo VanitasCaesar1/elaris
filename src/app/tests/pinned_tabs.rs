@@ -281,6 +281,9 @@ fn pinning_or_unpinning_one_tab_of_a_split_moves_the_whole_split() {
     // A favourite is a tile of its own: its split partner stays where it is.
     state.move_tab_to_section_animated(third, TabSection::Favourite, &mut Tx::default());
     assert_eq!(section(&state, regular), TabSection::Regular);
+    state.move_tab_to_section_animated(regular, TabSection::Favourite, &mut Tx::default());
+    state.move_tab_to_section_animated(third, TabSection::Regular, &mut Tx::default());
+    assert_eq!(section(&state, regular), TabSection::Favourite);
 }
 
 #[test]
@@ -387,6 +390,23 @@ fn a_reset_waits_for_the_page_to_agree_to_unload() {
 }
 
 #[test]
+fn resetting_a_tab_in_a_split_puts_the_split_away() {
+    let (mut state, fake, pinned, regular) = window(true);
+    let fake = fake.unwrap();
+    state.browser.tab_mut(pinned).unwrap().engine.pending_load = None;
+    let third = state.browser.open_tab("https://third.example/").unwrap();
+    state.browser.begin_split(third, 0);
+    state.browser.place_split(pinned, 1);
+    state.reset_pinned(pinned);
+    approve_close(&mut state, &fake, pinned);
+    assert_eq!(state.browser.tab(pinned).unwrap().url, HOME);
+    assert_eq!(state.browser.active_tab().map(Tab::id), Some(regular));
+    assert!(state.browser.displayed_split().is_none());
+    state.activate(pinned);
+    assert_eq!(state.browser.visible_tabs(), [Some(third), Some(pinned)]);
+}
+
+#[test]
 fn a_reset_starts_find_over_on_the_pinned_page() {
     let (mut state, fake, pinned, _) = window(true);
     let fake = fake.unwrap();
@@ -479,6 +499,25 @@ fn another_site_typed_into_a_pinned_tab_opens_beside_it() {
         state.browser.tab(pinned).unwrap().url,
         "https://home.example/"
     );
+
+    // An internal page has no site, but its own address still stays in the pinned tab.
+    state.activate(pinned);
+    state
+        .browser
+        .navigate_internal(
+            pinned,
+            elaris_core::internal::InternalRoute::parse("elaris://settings").unwrap(),
+        )
+        .unwrap();
+    let tabs = state.browser.tabs().len();
+    state.open_omnibox(omnibox::Mode::Current);
+    state
+        .omnibox
+        .input
+        .replace_text("elaris://settings".to_owned());
+    state.submit_omnibox();
+    assert_eq!(state.browser.active_tab().map(Tab::id), Some(pinned));
+    assert_eq!(state.browser.tabs().len(), tabs);
 }
 
 #[test]

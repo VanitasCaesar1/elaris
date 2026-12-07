@@ -907,3 +907,29 @@ fn dragging_a_pane_by_its_grip_rearranges_the_split_and_escape_cancels() {
         [Some(one), Some(two), Some(three), Some(four)]
     );
 }
+
+#[test]
+fn a_parked_split_saves_and_restores_every_member() {
+    let mut state = AppState::new(Some("one.example"));
+    state.browser.split_view_limit = 4;
+    let one = state.browser.active_tab().unwrap().id();
+    state.browser.begin_split(one, 0);
+    for (side, url) in ["two.example", "three.example", "four.example"]
+        .into_iter()
+        .enumerate()
+    {
+        let tab = state.browser.open_tab(url).unwrap();
+        state.browser.place_split(tab, side + 1);
+    }
+    let other = state.browser.open_tab("five.example").unwrap();
+    state.activate(other);
+    state.browser.park_split();
+
+    let session = state.session_snapshot();
+    assert_eq!(session.parked_splits.len(), 1);
+    assert_eq!(session.parked_splits[0].additional.len(), 2);
+    let mut restored = AppState::new(None);
+    restored.browser.split_view_limit = 4;
+    restored.restore_session(&session);
+    assert_eq!(restored.browser.parked_splits[0].tabs().count(), 4);
+}

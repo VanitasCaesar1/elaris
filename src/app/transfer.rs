@@ -9,7 +9,7 @@ use elaris_ui::Tx;
 
 use super::{AppState, SESSION_REGISTRY, WINDOW_REGISTRY};
 use crate::browser::{Browser, split::Split};
-use crate::storage::Session;
+use crate::storage::{PinnedPage, Session};
 use crate::tab::{TabId, TabSection};
 
 thread_local! {
@@ -55,6 +55,7 @@ struct Origin {
     section: TabSection,
     index: usize,
     deferred_load: bool,
+    pinned_page: Option<PinnedPage>,
 }
 
 impl Transfer {
@@ -351,6 +352,7 @@ impl InTransit {
                     section,
                     index,
                     deferred_load: tab.engine.deferred_load,
+                    pinned_page: tab.pinned_page().cloned(),
                 })
             })
             .collect::<Option<Vec<_>>>()?;
@@ -475,10 +477,10 @@ impl InTransit {
             .split
             .filter(|split| tabs.iter().any(|tab| split.contains(*tab)))
         {
-            put_back(&mut source.browser, split, &tabs, true);
+            put_back(&mut source.browser, split, true);
         }
         if let Some(parked) = self.parked {
-            put_back(&mut source.browser, parked, &tabs, false);
+            put_back(&mut source.browser, parked, false);
         }
         if let Some(active) = self.active {
             source.browser.activate_tab(active);
@@ -488,29 +490,21 @@ impl InTransit {
         for origin in &self.origins {
             if let Some(tab) = source.browser.tab_mut(origin.tab) {
                 tab.engine.deferred_load = origin.deferred_load;
+                tab.set_pinned_page(origin.pinned_page.clone());
             }
         }
     }
 }
 
-/// Puts back the split `saved` that the tabs `moved` left, as the current split or a parked one.
-/// It replaces what is left of that split, wherever it went meanwhile, and leaves out tabs that
-/// closed or joined another split.
-fn put_back(browser: &mut Browser, saved: Split, moved: &[TabId], current: bool) {
-    let remainder = |split: &Split| {
-        split
-            .tabs()
-            .any(|tab| !moved.contains(&tab) && saved.contains(tab))
-    };
-    let left = if browser.split.as_ref().is_some_and(remainder) {
-        browser.split.take()
-    } else {
-        browser
-            .parked_splits
-            .iter()
-            .position(remainder)
-            .map(|index| browser.parked_splits.remove(index))
-    };
+/// Puts back the split `saved` that moved tabs left, as the current split or a parked one. It
+/// replaces the splits made only of its tabs while they were away, such as the remainder they
+/// left or a parked copy, and leaves out tabs that closed or joined an unrelated split.
+fn put_back(browser: &mut Browser, saved: Split, current: bool) {
+    let within = |split: &Split| split.tabs().all(|tab| saved.contains(tab));
+    if browser.split.as_ref().is_some_and(within) {
+        browser.split = None;
+    }
+    browser.parked_splits.retain(|split| !within(split));
     if current {
         browser.park_split();
     }
@@ -522,7 +516,7 @@ fn put_back(browser: &mut Browser, saved: Split, moved: &[TabId], current: bool)
             *pane = None;
         }
     }
-    let restored = original.compacted(None).or(left);
+    let restored = original.compacted(None);
     if current {
         browser.split = restored;
     } else {
@@ -998,6 +992,12 @@ mod tests {
         let original = source.browser.active_tab().unwrap().id();
         let moved = source.browser.open_tab("another.example").unwrap();
         source.browser.activate_tab(moved);
+        // A pinned tab away from its pinned page keeps that page when it comes back.
+        source
+            .browser
+            .move_tab_to(moved, TabSection::Pinned, 0)
+            .unwrap();
+        source.browser.tab_mut(moved).unwrap().url = "https://another.example/away".into();
         let source_before = source.session_snapshot();
         let moved_surface = source.browser.tab(moved).unwrap().surface.clone();
 
@@ -1036,6 +1036,16 @@ mod tests {
         assert_eq!(source.session_snapshot(), source_before);
         assert_eq!(source.browser.active_tab().unwrap().id(), moved);
         assert_eq!(source.browser.tab(moved).unwrap().surface, moved_surface);
+        assert_ne!(
+            source
+                .browser
+                .tab(moved)
+                .unwrap()
+                .pinned_page()
+                .unwrap()
+                .url,
+            "https://another.example/away"
+        );
         assert_eq!(destination.session_snapshot(), destination_before);
         assert_eq!(
             destination.browser.active_tab().unwrap().id(),
@@ -1117,5 +1127,74 @@ mod tests {
             assert!(source.tab_drag.visual().is_none());
             assert!(!destination.advance_tab_transfer(tx));
         }
+    }
+
+    /// A window of `count` tabs, the first open on one.example.
+    fn window(count: usize) -> (AppState, Vec<TabId>) {
+        let mut state = AppState::new(Some("one.example"));
+        let mut tabs = vec![state.browser.active_tab().unwrap().id()];
+        for index in 1..count {
+            tabs.push(
+                state
+                    .browser
+                    .open_tab(&format!("t{index}.example"))
+                    .unwrap(),
+            );
+        }
+        (state, tabs)
+    }
+
+    fn splits_holding(state: &AppState, id: TabId) -> usize {
+        state
+            .browser
+            .splits()
+            .filter(|split| split.contains(id))
+            .count()
+    }
+
+    #[test]
+    fn rollback_keeps_one_copy_of_a_split_parked_while_the_tab_was_away() {
+        let (mut source, tabs) = window(4);
+        source.browser.begin_split(tabs[0], 0);
+        source.browser.place_split(tabs[1], 1);
+        let mut moved = InTransit::extract(&mut source, &[tabs[3]]).unwrap();
+        source.browser.begin_split(tabs[2], 0);
+        moved.restore(&mut source);
+        assert_eq!(splits_holding(&source, tabs[0]), 1);
+        assert_eq!(splits_holding(&source, tabs[1]), 1);
+    }
+
+    #[test]
+    fn rollback_puts_a_tab_back_in_the_parked_split_it_left() {
+        for members in [2, 3] {
+            let (mut source, tabs) = window(4);
+            source.browser.split_view_limit = 3;
+            source.browser.begin_split(tabs[0], 0);
+            for side in 1..members {
+                source.browser.place_split(tabs[side], side);
+            }
+            source.activate(tabs[3]);
+            source.browser.park_split();
+            let mut moved = InTransit::extract(&mut source, &[tabs[0]]).unwrap();
+            moved.restore(&mut source);
+            assert_eq!(source.browser.parked_splits.len(), 1, "{members}");
+            assert_eq!(source.browser.parked_splits[0].tabs().count(), members);
+        }
+
+        // A tab of the split that joined another one meanwhile keeps that split; the rest come back.
+        let (mut source, tabs) = window(4);
+        source.browser.split_view_limit = 3;
+        source.browser.begin_split(tabs[0], 0);
+        source.browser.place_split(tabs[1], 1);
+        source.browser.place_split(tabs[2], 2);
+        source.activate(tabs[3]);
+        source.browser.park_split();
+        let mut moved = InTransit::extract(&mut source, &[tabs[0]]).unwrap();
+        source.browser.begin_split(tabs[1], 0);
+        source.browser.place_split(tabs[3], 1);
+        moved.restore(&mut source);
+        assert_eq!(splits_holding(&source, tabs[0]), 1);
+        assert_eq!(source.browser.split_members(tabs[0]), [tabs[0], tabs[2]]);
+        assert_eq!(source.browser.split_members(tabs[1]), [tabs[1], tabs[3]]);
     }
 }

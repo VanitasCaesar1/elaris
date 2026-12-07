@@ -319,6 +319,8 @@ class ElarisWebView final : public WebView::HeadlessWebView {
         return view;
     }
 
+    using WebView::ViewImplementation::browser_ui_load_url;
+
     void set_viewport(Web::DevicePixelSize size, double device_pixel_ratio) {
         m_device_pixel_ratio = device_pixel_ratio;
         reset_viewport_size(size);
@@ -643,6 +645,8 @@ static void emit_discard(ElarisLadybirdView& handle, bool kept) {
 struct DiscardedTab {
     WebView::SessionHistorySnapshot history;
     u64 state_id{};
+    // A load from the address bar that had not committed, which the history doesn't have yet.
+    Optional<URL::URL> pending_load;
 };
 #if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC diagnostic pop
@@ -2082,7 +2086,8 @@ static int32_t create_view(ElarisLadybird* bridge, uint64_t view_id, WebView::Is
             emit_discard(*handle, false);
             return;
         }
-        s_discarded_tabs[handle->id] = DiscardedTab{view.session_history_snapshot(), state_id.value_or(0)};
+        s_discarded_tabs[handle->id] =
+            DiscardedTab{view.session_history_snapshot(), state_id.value_or(0), view.browser_ui_load_url().copy()};
         emit_discard(*handle, true);
     };
     handle->view->on_remote_layer = [handle](u64 context_id) {
@@ -3035,7 +3040,11 @@ extern "C" int32_t elaris_ladybird_restore_discarded(ElarisLadybirdView* handle)
     auto tab = AK::move(discarded->second);
     s_discarded_tabs.erase(discarded);
     handle->view->restore_state_of_discarded_tab(tab.state_id);
-    return handle->view->restore_session_history_from_snapshot(AK::move(tab.history)).is_error() ? 0 : 1;
+    if (handle->view->restore_session_history_from_snapshot(AK::move(tab.history)).is_error())
+        return 0;
+    if (tab.pending_load.has_value())
+        handle->view->load_from_browser_ui(tab.pending_load.release_value());
+    return 1;
 }
 
 extern "C" void elaris_ladybird_forget_discarded(uint64_t view_id) {
