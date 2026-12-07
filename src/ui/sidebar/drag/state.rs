@@ -8,7 +8,7 @@ use elaris_ui::Live;
 
 use super::geometry::{section_index, valid_rect};
 use super::types::{DragVisual, TabDropTarget};
-use crate::tab::{TabId, TabSection};
+use crate::tab::{Tab, TabId, TabSection};
 use crate::ui::theme;
 
 pub(crate) struct TabDragState {
@@ -122,6 +122,15 @@ impl TabDragState {
 
     pub(crate) fn set_favourite_splits(&mut self, splits: Vec<Vec<TabId>>) {
         self.favourite_splits = splits;
+    }
+
+    /// Forgets the Pinned section's last place once no tab is pinned. Its layout callbacks miss
+    /// this when the list keeps its size. A drag over the window shows the pin spot, which
+    /// records its own place.
+    pub(crate) fn forget_empty_pinned(&mut self, tabs: &[Tab]) {
+        if !self.drag_over() && !tabs.iter().any(|tab| tab.section() == TabSection::Pinned) {
+            self.forget_section_rect(TabSection::Pinned);
+        }
     }
 
     pub(crate) fn set_favourite_grid(&mut self, rect: [f32; 4]) {
