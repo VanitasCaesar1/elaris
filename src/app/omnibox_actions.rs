@@ -96,6 +96,33 @@ impl super::AppState {
         self.address_error = None;
     }
 
+    /// Keeps the omnibox with the tab it belongs to. Leaving a tab, the omnibox is remembered on
+    /// it; arriving at one, the omnibox shows if that tab had it (every New Tab does) and hides
+    /// otherwise. Runs each frame and on the paths that open a tab, so the omnibox is there in the
+    /// same frame the tab is.
+    pub(crate) fn sync_omnibox_tab(&mut self) {
+        self.remember_omnibox_on_tab();
+        let active = self.browser.active_tab();
+        if self.omnibox_tab == active.map(Tab::id) {
+            return;
+        }
+        let showing = active.map(|tab| tab.omnibox_open);
+        self.omnibox_tab = active.map(Tab::id);
+        match showing {
+            Some(true) => self.open_omnibox(omnibox::Mode::New),
+            // With no tab left the omnibox stays, as the way to open one.
+            Some(false) => self.omnibox.close(),
+            None => {}
+        }
+    }
+
+    fn remember_omnibox_on_tab(&mut self) {
+        let open = self.omnibox.open;
+        if let Some(tab) = self.omnibox_tab.and_then(|id| self.browser.tab_mut(id)) {
+            tab.omnibox_open = open && tab.display_address().is_none();
+        }
+    }
+
     /// Opens the omnibox searching only bookmarks, to open one in the active tab.
     pub(crate) fn open_bookmark_search(&mut self) {
         self.open_omnibox(omnibox::Mode::Current);

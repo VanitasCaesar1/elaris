@@ -166,6 +166,7 @@ impl AppState {
             font_search: TextEdit::default(),
             installed_fonts: Vec::new(),
             find_tab: None,
+            omnibox_tab: None,
             find_selection_request: 0,
             settings,
             #[cfg(not(test))]

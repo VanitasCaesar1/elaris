@@ -37,6 +37,14 @@ artifact_guard = _load(
 )
 
 
+class BundleMetadataTests(unittest.TestCase):
+    def test_camera_usage_description_is_present(self):
+        info = plistlib.loads((ROOT / "packaging" / "macos" / "Info.plist").read_bytes())
+        description = info.get("NSCameraUsageDescription")
+        self.assertIsInstance(description, str)
+        self.assertIn("camera", description.lower())
+
+
 class SignedEntitlementTests(unittest.TestCase):
     def test_codesign_xml_stdout_is_separate_from_diagnostics(self):
         helper = Path("ladybird-render")

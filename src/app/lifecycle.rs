@@ -157,7 +157,8 @@ pub(crate) fn new_tab(state: &mut AppState, tx: &mut Tx) {
         return;
     }
     tx.animated();
-    state.open_omnibox(omnibox::Mode::New);
+    // The New Tab carries the omnibox with it, so it shows in this very call.
+    state.sync_omnibox_tab();
     tx.focus("omnibox-input", false);
 }
 

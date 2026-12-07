@@ -1105,7 +1105,7 @@ checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
 name = "elaris"
-version = "0.1.0-alpha.5"
+version = "0.1.0-alpha.6"
 dependencies = [
  "block2 0.5.1",
  "elaris-core",
@@ -1135,7 +1135,7 @@ dependencies = [
 
 [[package]]
 name = "elaris-core"
-version = "0.1.0-alpha.5"
+version = "0.1.0-alpha.6"
 dependencies = [
  "adblock",
  "elaris-memory-saver",
@@ -1148,11 +1148,11 @@ dependencies = [
 
 [[package]]
 name = "elaris-memory-saver"
-version = "0.1.0-alpha.5"
+version = "0.1.0-alpha.6"
 
 [[package]]
 name = "elaris-migrator"
-version = "0.1.0-alpha.5"
+version = "0.1.0-alpha.6"
 dependencies = [
  "rusqlite",
  "toml_edit",
@@ -1473,7 +1473,7 @@ dependencies = [
 
 [[package]]
 name = "elaris-updater"
-version = "0.1.0-alpha.5"
+version = "0.1.0-alpha.6"
 dependencies = [
  "async-trait",
  "aws-lc-rs",
