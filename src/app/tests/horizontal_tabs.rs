@@ -1118,3 +1118,60 @@ fn the_load_bar_grows_from_empty_and_glides_between_milestones() {
         "{widths:?}"
     );
 }
+
+#[test]
+fn dragging_a_pinned_tab_into_the_regular_tabs_unpins_it() {
+    for (full_pinned, other_pinned, favourite, past_end) in [
+        (false, true, false, false),
+        (false, true, true, false),
+        (false, false, true, false),
+        (false, false, false, true),
+        (false, true, true, true),
+        (true, true, true, false),
+        (true, true, true, true),
+    ] {
+        let mut state = AppState::new(Some("https://home.example/"));
+        let pinned = state.browser.active_tab().unwrap().id();
+        let _second = state.browser.open_tab("https://two.example/").unwrap();
+        let third = state.browser.open_tab("https://three.example/").unwrap();
+        state
+            .browser
+            .move_tab_to(pinned, TabSection::Pinned, 0)
+            .unwrap();
+        if other_pinned {
+            let other = state.browser.open_tab("https://other.example/").unwrap();
+            state
+                .browser
+                .move_tab_to(other, TabSection::Pinned, 1)
+                .unwrap();
+        }
+        if favourite {
+            let fav = state.browser.open_tab("https://fav.example/").unwrap();
+            state
+                .browser
+                .move_tab_to(fav, TabSection::Favourite, 0)
+                .unwrap();
+        }
+        state.settings.horizontal_full_pinned_tabs = full_pinned;
+        state.set_tab_layout(TabLayout::Horizontal);
+        let mut window = runtime(state, 960.0);
+
+        start_drag(&mut window, pinned);
+        let target = rect(&window, &horizontal_tabs::key(third));
+        let end = if past_end {
+            [target[0] + target[2] + 40.0, center(target)[1]]
+        } else {
+            [target[0] + target[2] * 0.75, center(target)[1]]
+        };
+        window.pointer_move(end[0], end[1]);
+        window.frame(1.0 / 60.0);
+        release(&mut window, end);
+
+        let section = window.state.browser.tab(pinned).unwrap().section();
+        assert_eq!(
+            section,
+            TabSection::Regular,
+            "full {full_pinned}, other pinned {other_pinned}, favourite {favourite}, past end {past_end}"
+        );
+    }
+}
