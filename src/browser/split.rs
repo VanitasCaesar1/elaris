@@ -336,6 +336,20 @@ impl Browser {
         self.mark_session_changed();
     }
 
+    /// Shows `split`, whose tabs just arrived from another window, with `shown` focused. It is
+    /// trimmed to the Maximum panes limit before any page is shown, so a pane that leaves keeps
+    /// sleeping as a normal tab.
+    pub(crate) fn receive_split(&mut self, split: Split, shown: TabId) {
+        self.split = Some(split);
+        self.mark_session_changed();
+        if self.active != Some(shown) {
+            self.reset_input();
+            self.set_active(shown);
+        }
+        self.trim_splits();
+        self.activate_tab(shown);
+    }
+
     /// Moves `id` right after `after` when both sit in the same section. True when it moved.
     fn place_after(&mut self, id: TabId, after: TabId) -> bool {
         let Some(section) = self.tab(id).map(|tab| tab.section()) else {
