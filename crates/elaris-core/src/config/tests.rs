@@ -1076,3 +1076,56 @@ fn update_preferences_have_independent_defaults_and_round_trip() {
     assert!(!second.automatic_update_downloads);
     fs::remove_dir_all(directory).unwrap();
 }
+
+#[test]
+fn legacy_config_is_only_upgraded_when_saved() {
+    let directory = std::env::temp_dir().join(format!(
+        "elaris-config-migrate-{}-{}",
+        std::process::id(),
+        NEXT_TEMP_FILE.fetch_add(1, Ordering::Relaxed)
+    ));
+    fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("config.toml");
+    let original =
+        "# my settings\n[general]\nconfirm_quit = false # my choice\n[extra]\ncustom = 'keep'\n";
+    fs::write(&path, original).unwrap();
+    let before = load_or_create(&path).unwrap();
+    assert!(!before.settings.confirm_quit);
+    assert_eq!(fs::read_to_string(&path).unwrap(), original);
+
+    write_change(&path, &SettingsChange::TabLayout(TabLayout::Horizontal)).unwrap();
+    let saved = fs::read_to_string(&path).unwrap();
+    assert!(saved.contains("[elaris_schema]\nconfig_version = 1"));
+    for line in original.lines() {
+        assert!(saved.contains(line), "missing {line:?}");
+    }
+    let after = load_or_create(&path).unwrap();
+    assert!(!after.settings.confirm_quit);
+    assert_eq!(after.settings.tab_layout, TabLayout::Horizontal);
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn malformed_and_future_config_are_not_overwritten_even_on_reset() {
+    let directory = std::env::temp_dir().join(format!(
+        "elaris-config-protect-{}-{}",
+        std::process::id(),
+        NEXT_TEMP_FILE.fetch_add(1, Ordering::Relaxed)
+    ));
+    fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("config.toml");
+    for original in [
+        "[malformed",
+        "[elaris_schema]\nconfig_version = 99\n[custom]\nkeep = true\n",
+    ] {
+        fs::write(&path, original).unwrap();
+        assert!(load_or_create(&path).is_err());
+        assert!(write_change(&path, &SettingsChange::ConfirmQuit(false)).is_err());
+        assert!(
+            write_autoplay(&path, "https://example.test", Some(AutoplayPolicy::Allow)).is_err()
+        );
+        assert!(reset_settings(&path).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
+    }
+    fs::remove_dir_all(directory).unwrap();
+}
