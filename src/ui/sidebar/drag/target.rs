@@ -101,7 +101,13 @@ impl TabDragState {
     }
 
     pub(super) fn section_at(&self, point: [f32; 2]) -> Option<TabSection> {
-        if self.horizontal && !self.viewport.is_some_and(|rect| contains(rect, point)) {
+        // The strip's row, from the tabs' left edge: room past the last tab still ends the regular
+        // tabs, so dropping there appends.
+        if self.horizontal
+            && !self.viewport.is_some_and(|[x, y, _, height]| {
+                point[0] >= x && point[1] >= y && point[1] <= y + height
+            })
+        {
             return None;
         }
         if self

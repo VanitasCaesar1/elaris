@@ -305,12 +305,7 @@ fn an_empty_new_tab_field_highlights_nothing_until_a_result_is_picked() {
         elaris_ui::Env::new(false, 1.0),
     );
     runtime.frame(0.0);
-    let highlighted = |runtime: &elaris_ui::Runtime<AppState>| {
-        runtime
-            .elements()
-            .iter()
-            .any(|el| el.key.as_deref() == Some("omnibox-result-highlight"))
-    };
+    let highlighted = |runtime: &elaris_ui::Runtime<AppState>| runtime.state.omnibox.armed();
     assert!(!highlighted(&runtime));
     runtime.key(KeyEvent {
         key: Key::Enter,

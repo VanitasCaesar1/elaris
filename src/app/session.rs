@@ -169,15 +169,19 @@ impl super::AppState {
         Some(id)
     }
 
-    pub(crate) fn persist_session_if_changed(&mut self) {
-        // A closed host can still poll after its tabs have been cleared.
-        if self.window_was_closed
-            || self.browser.private
+    /// Whether this window must not write its session. A closed window keeps polling while its
+    /// host is hidden, but its views are gone and its saved session is already final.
+    fn session_persistence_blocked(&self) -> bool {
+        self.browser.private
             || self.mini
             || self.pending_detach
             || self.merged_away
+            || self.window_was_closed
             || self.tab_transfer_blocks_session()
-        {
+    }
+
+    pub(crate) fn persist_session_if_changed(&mut self) {
+        if self.session_persistence_blocked() {
             return;
         }
         let revision = self.browser.session_revision();
@@ -193,12 +197,7 @@ impl super::AppState {
     }
 
     pub(super) fn persist_session(&mut self) {
-        if self.browser.private
-            || self.mini
-            || self.pending_detach
-            || self.merged_away
-            || self.tab_transfer_blocks_session()
-        {
+        if self.session_persistence_blocked() {
             return;
         }
         let session = self.session_snapshot();

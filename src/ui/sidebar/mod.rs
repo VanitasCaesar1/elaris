@@ -728,8 +728,6 @@ pub(super) fn copy_link(state: &AppState, url: &str, theme: &Theme, reduced: boo
                 tx.animated();
             })
             .child(glyph.size(theme::ICON, theme::ICON).absolute(inset, inset)),
-        "copy-link",
-        crate::ui::components::hover_highlight::Group::Controls,
     )
 }
 

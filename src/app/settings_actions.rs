@@ -324,7 +324,7 @@ impl super::AppState {
         }
     }
 
-    /// The corner radius of the browser's own chrome (omnibox, hover highlights, floating
+    /// The corner radius of the browser's own chrome (omnibox, hover surfaces, floating
     /// panels), which the page style does not change.
     pub(crate) fn chrome_radius(&self) -> f32 {
         if self.horizontal_tabs() {

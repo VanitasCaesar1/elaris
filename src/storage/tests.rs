@@ -710,9 +710,13 @@ fn multi_window_sessions_round_trip_and_legacy_single_sessions_still_load() {
         0,
     );
     write_sessions_atomic(&path, &[first.clone(), second.clone()], true).unwrap();
-    assert_eq!(load_sessions(&path).unwrap(), Some(vec![first, second]));
+    assert_eq!(
+        load_sessions(&path).unwrap(),
+        Some(vec![first.clone(), second])
+    );
 
-    write_sessions_atomic(&path, &[Session::new(Vec::new(), 0)], false).unwrap();
+    // A saved collection explicitly marked not to restore still stays closed.
+    write_sessions_atomic(&path, std::slice::from_ref(&first), false).unwrap();
     assert!(load_sessions(&path).unwrap().is_none());
 
     fs::write(&path, r#"{"version":4,"tabs":[],"active_tab":0}"#).unwrap();

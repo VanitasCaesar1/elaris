@@ -152,7 +152,7 @@ pub(super) fn marker(id: TabId, active: bool, tile: bool, theme: &Theme) -> El {
     } else {
         elaris_ui::col()
             .pin(Some(bar), Some(0.0), None, Some(0.0))
-            .center_y()
+            .justify_center()
             .child(mark.size(bar, theme::ICON))
     };
     lane.inert().a11y_hidden()
