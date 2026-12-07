@@ -89,6 +89,13 @@ pub(super) fn released_tabs(browser: &Browser, tab: TabId, card: &[TabId]) -> Op
         .then(|| moving_tabs(browser, tab, card.len() > 1))
 }
 
+/// Whether every one of `tabs` is an internal page, or `None` when one of them is missing.
+fn all_internal(browser: &Browser, tabs: &[TabId]) -> Option<bool> {
+    tabs.iter()
+        .map(|tab| browser.tab(*tab).map(crate::tab::Tab::is_internal))
+        .try_fold(true, |all, internal| Some(internal? && all))
+}
+
 impl AppState {
     /// Requests a transfer while the source still owns the tabs. Only one handoff is in flight.
     pub(crate) fn request_tab_transfer(
@@ -98,11 +105,7 @@ impl AppState {
         section: TabSection,
         index: usize,
     ) -> bool {
-        let Some(internal) = tabs
-            .iter()
-            .map(|tab| self.browser.tab(*tab).map(crate::tab::Tab::is_internal))
-            .try_fold(true, |all, internal| Some(all && internal?))
-        else {
+        let Some(internal) = all_internal(&self.browser, &tabs) else {
             return false;
         };
         if tabs.is_empty() || self.window_id == destination || !self.workers_started {
@@ -657,6 +660,17 @@ mod tests {
         browser.split.as_mut().unwrap().ratio = 0.3;
         browser.activate_tab(b);
         [a, b, c]
+    }
+
+    #[test]
+    fn a_missing_tab_fails_the_transfer_check_after_a_web_tab() {
+        let mut browser = Browser::default();
+        let web = browser.open_tab("a.example").unwrap();
+        let settings = browser.open_tab("elaris://settings").unwrap();
+        let missing = TabId::from_raw(999);
+        assert_eq!(all_internal(&browser, &[web, missing]), None);
+        assert_eq!(all_internal(&browser, &[settings]), Some(true));
+        assert_eq!(all_internal(&browser, &[web, settings]), Some(false));
     }
 
     #[test]
