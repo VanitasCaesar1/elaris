@@ -118,7 +118,7 @@ pub(crate) fn submit_omnibox(state: &mut AppState, tx: &mut Tx) {
     let suggestions = state.suggestions();
     if let Some(suggestion) = suggestions.get(state.omnibox.selected).cloned() {
         state.choose_suggestion(suggestion, tx);
-    } else {
+    } else if state.omnibox.scope != omnibox::Scope::Commands {
         state.submit_omnibox();
         if state.address_error.is_none() {
             state.omnibox.close();

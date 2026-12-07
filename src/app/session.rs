@@ -131,7 +131,9 @@ impl super::AppState {
     }
 
     pub(crate) fn persist_session_if_changed(&mut self) {
-        if self.browser.private
+        // A closed host can still poll after its tabs have been cleared.
+        if self.window_was_closed
+            || self.browser.private
             || self.mini
             || self.pending_detach
             || self.merged_away
