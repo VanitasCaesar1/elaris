@@ -940,10 +940,10 @@ fn compact_tabs_fold_the_toolbar_into_the_tab_strip() {
     // The address bar leads at its full width, and the tabs follow it.
     assert_eq!(address[2], theme::COMPACT_ADDRESS_WIDTH);
     assert!(address[0] + address[2] <= rect(&runtime, "horizontal-tab-sections")[0]);
-    // The webview begins directly below the compact strip.
+    // The webview begins directly below the compact strip: one row leaves no gap.
     assert_eq!(
         crate::ui::viewport::page_origin(&runtime.state)[1],
-        theme::HORIZONTAL_STRIP_HEIGHT + theme::HORIZONTAL_VIEWPORT_TOP_INSET
+        theme::HORIZONTAL_STRIP_HEIGHT
     );
 }
 
@@ -974,7 +974,7 @@ fn an_empty_horizontal_window_keeps_only_the_toolbar_until_a_tab_arrives() {
     );
     assert_eq!(
         crate::ui::viewport::page_origin(&window.state)[1],
-        theme::HORIZONTAL_STRIP_HEIGHT + theme::HORIZONTAL_VIEWPORT_TOP_INSET
+        theme::HORIZONTAL_STRIP_HEIGHT
     );
     assert_eq!(
         rect(&window, "viewport-container")[1],

@@ -48,7 +48,7 @@ pub(crate) fn view(
         .min_h(0.0)
         // With the sidebar hidden, the page sits below the header and in from the left edge too.
         .pt(if horizontal {
-            theme::HORIZONTAL_VIEWPORT_TOP_INSET
+            crate::ui::bookmarks::horizontal_page_gap(state)
         } else {
             top_padding
         })
