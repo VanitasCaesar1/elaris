@@ -508,3 +508,94 @@ fn undo_and_redo_edit_the_omnibox_text() {
     assert_eq!(text(&runtime), "abc");
     assert!(runtime.state.omnibox.open);
 }
+
+fn command_titles(state: &AppState) -> Vec<String> {
+    state
+        .suggestions()
+        .iter()
+        .map(|suggestion| suggestion.title.clone())
+        .collect()
+}
+
+#[test]
+fn the_palette_lists_every_command_and_narrows_by_typing() {
+    let mut state = AppState::new(None);
+    state.open_command_palette();
+    assert_eq!(state.omnibox.scope, omnibox::Scope::Commands);
+    let all = command_titles(&state);
+    assert!(all.contains(&"New tab".to_owned()));
+    assert!(!all.contains(&"Command palette".to_owned()));
+
+    state.omnibox.input.insert("book");
+    let narrowed = command_titles(&state);
+    assert!(narrowed.contains(&"Bookmark this page".to_owned()));
+    assert!(!narrowed.contains(&"New tab".to_owned()));
+
+    state.omnibox.input.replace_text("zzzz".to_owned());
+    assert!(command_titles(&state).is_empty());
+}
+
+#[test]
+fn a_palette_row_shows_its_group_and_key() {
+    let mut state = AppState::new(None);
+    state.open_command_palette();
+    let suggestions = state.suggestions();
+    let new_tab = suggestions
+        .iter()
+        .find(|suggestion| suggestion.title == "New tab")
+        .unwrap();
+    assert!(
+        new_tab.detail.starts_with("Windows and tabs · "),
+        "{}",
+        new_tab.detail
+    );
+    assert!(new_tab.detail.ends_with('T'), "{}", new_tab.detail);
+}
+
+#[test]
+fn choosing_a_palette_command_closes_it_and_runs_the_command() {
+    let mut state = AppState::new(None);
+    state.browser.open_tab("example.com").unwrap();
+    state.open_command_palette();
+    state.omnibox.input.insert("find in");
+    let find = state.suggestions()[0].clone();
+    assert_eq!(
+        find.action,
+        Action::RunCommand(crate::shortcuts::Shortcut::Find)
+    );
+    let mut tx = elaris_ui::Tx::default();
+    state.choose_suggestion(find, &mut tx);
+    assert!(!state.omnibox.open);
+    assert!(state.find_open);
+}
+
+#[test]
+fn typing_an_angle_bracket_first_enters_the_palette() {
+    let mut state = AppState::new(None);
+    state.open_omnibox(omnibox::Mode::New);
+    state.omnibox.input.insert(">");
+    state.omnibox_edited();
+    assert_eq!(state.omnibox.scope, omnibox::Scope::Commands);
+    assert_eq!(state.omnibox.input.text, "");
+
+    // Later in a query it is only a character.
+    state.open_omnibox(omnibox::Mode::New);
+    state.omnibox.input.insert("a>");
+    state.omnibox_edited();
+    assert_eq!(state.omnibox.scope, omnibox::Scope::All);
+}
+
+#[test]
+fn backspace_on_an_empty_palette_and_tab_leave_it() {
+    let mut state = AppState::new(None);
+    let mut tx = elaris_ui::Tx::default();
+    for key in [Key::Backspace, Key::Tab] {
+        state.open_command_palette();
+        let event = KeyEvent {
+            key,
+            mods: Mods::default(),
+        };
+        assert!(crate::app::omnibox_input_key(&mut state, &event, &mut tx));
+        assert_eq!(state.omnibox.scope, omnibox::Scope::All);
+    }
+}
