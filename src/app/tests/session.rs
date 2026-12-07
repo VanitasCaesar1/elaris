@@ -350,8 +350,20 @@ fn a_later_window_with_tabs_replaces_the_last_closed_window() {
     let mut a = window_with_tabs(&storage, "replace-a");
     crate::app::window_closed(&mut a, &mut Tx::default());
     assert!(registry_has(a.window_id));
-    let mut b = window_with_tabs(&storage, "replace-b");
-    assert!(!registry_has(a.window_id), "B's tabs evict the closed A");
+    let mut b = AppState::new_window();
+    b.storage = Some(Arc::clone(&storage));
+    b.persist_session();
+    assert!(
+        registry_has(a.window_id),
+        "B's placeholder keeps the closed A"
+    );
+    let tab = b.browser.active_tab().unwrap().id();
+    b.browser.navigate(tab, "replace-b.example").unwrap();
+    b.persist_session();
+    assert!(
+        !registry_has(a.window_id),
+        "B's real page evicts the closed A"
+    );
 
     crate::app::shut_down(&mut b, &mut Tx::default());
     drop(storage);
@@ -470,22 +482,20 @@ fn an_automatic_blank_tab_does_not_evict_the_last_closed_window() {
     let (root, paths, storage) = closed_window_storage("auto-blank");
     let mut a = window_with_tabs(&storage, "auto-blank-a");
     crate::app::window_closed(&mut a, &mut Tx::default());
-    // Horizontal tabs with open_tab_on_startup give every new window an about:blank tab.
-    let mut b = AppState::new(None);
+    let mut b = AppState::new_window();
     b.storage = Some(Arc::clone(&storage));
-    let blank = Session::new(
-        vec![SessionTab {
-            url: "about:blank".to_owned(),
-            title: String::new(),
-            pinned_page: None,
-            favicon: None,
-        }],
-        0,
+    let blank = b.session_snapshot();
+    assert_eq!(
+        blank.tabs[0].url,
+        elaris_core::internal::InternalPage::NewTab.address()
     );
     assert!(!blank.has_restorable_tabs());
     let mut pinned_blank = blank.clone();
     pinned_blank.pinned.push(0);
     assert!(pinned_blank.has_restorable_tabs());
+    let mut favourite_blank = blank.clone();
+    favourite_blank.favourites.push(0);
+    assert!(favourite_blank.has_restorable_tabs());
     let empty = Session::new(
         vec![SessionTab {
             url: String::new(),
@@ -496,7 +506,7 @@ fn an_automatic_blank_tab_does_not_evict_the_last_closed_window() {
         0,
     );
     assert!(!empty.has_restorable_tabs());
-    crate::app::store_window_session(b.window_id, blank.clone(), &storage);
+    b.persist_session();
     assert!(registry_has(a.window_id), "a blank tab keeps A");
     b.persist_transfer(u64::MAX, &blank)
         .expect("persist transfer");

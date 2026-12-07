@@ -993,13 +993,16 @@ mod tests {
         let mut state = AppState::new(Some("example.com"));
         let original = state.browser.active_tab().unwrap().id();
         dispatch(&mut state, Shortcut::NewTab, &mut Tx::default());
-        assert_eq!(state.browser.tabs().len(), 1);
+        assert_eq!(state.browser.tabs().len(), 2);
+        assert_eq!(
+            state.browser.active_tab().unwrap().url,
+            elaris_core::internal::InternalPage::NewTab.address()
+        );
         assert!(state.omnibox.open);
 
         dispatch(&mut state, Shortcut::NewTab, &mut Tx::default());
+        assert_eq!(state.browser.tabs().len(), 2);
         assert!(!state.omnibox.open);
-        dispatch(&mut state, Shortcut::NewTab, &mut Tx::default());
-        assert!(state.omnibox.open);
 
         dispatch(&mut state, Shortcut::Close, &mut Tx::default());
         assert_eq!(state.browser.tabs().len(), 1);

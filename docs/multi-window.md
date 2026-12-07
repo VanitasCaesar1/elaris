@@ -12,7 +12,7 @@ window session files load as one-window collections. Closing one of several wind
 window from the collection. Closing the final window, on every platform, keeps its last snapshot and
 leaves the collection marked for restoration, so quitting afterwards restores that window on the
 next launch. That "last closed" snapshot is dropped once a later window saves a snapshot with tabs;
-a later window that never saves tabs, one holding only the automatic `about:blank` tab, and a
+a later window that never saves tabs, one holding only an automatic New Tab, and a
 final window that closes without tabs do not evict it.
 Older snapshots explicitly marked not to restore stay closed.
 Dock activation creates a fresh window in the still-running process. Quitting with windows open

@@ -170,7 +170,7 @@ fn choosing_a_history_result_uses_the_omnibox_tab_mode() {
     assert_ne!(state.browser.active_tab().unwrap().id(), current);
 }
 #[test]
-fn new_tab_opens_empty_and_dismisses_without_creating_tabs() {
+fn new_tab_opens_one_placeholder_and_uses_it_for_navigation() {
     let mut state = AppState::new(Some("example.com"));
     let mut tx = Tx::default();
     assert!(crate::shortcuts::on_key(
@@ -184,26 +184,40 @@ fn new_tab_opens_empty_and_dismisses_without_creating_tabs() {
         },
         &mut tx,
     ));
-    for _ in 0..3 {
-        assert!(state.omnibox.open);
-        submit_omnibox(&mut state, &mut tx);
-        state.omnibox.close();
-        assert_eq!(state.browser.tabs().len(), 1);
-        assert_eq!(active_url(&state), "https://example.com");
-        new_tab(&mut state, &mut tx);
-    }
+    assert!(state.omnibox.open);
+    let placeholder = state.browser.active_tab().unwrap().id();
+    submit_omnibox(&mut state, &mut tx);
+    assert_eq!(state.browser.tabs().len(), 2);
+    assert!(omnibox_input_key(
+        &mut state,
+        &KeyEvent {
+            key: Key::Escape,
+            mods: Mods::default(),
+        },
+        &mut tx,
+    ));
+    assert!(!state.omnibox.open);
+    assert_eq!(state.browser.tabs().len(), 2);
+    assert_eq!(state.browser.active_tab().unwrap().id(), placeholder);
+    assert_eq!(
+        active_url(&state),
+        elaris_core::internal::InternalPage::NewTab.address()
+    );
+
     for (query, expected, count) in [
-        ("example.org", "https://example.org", 2),
+        ("example.org", "https://example.org", 3),
         (
             "two words",
             "https://www.google.com/search?q=two%20words",
-            3,
+            4,
         ),
     ] {
         new_tab(&mut state, &mut tx);
+        let placeholder = state.browser.active_tab().unwrap().id();
         state.omnibox.input.replace_text(query);
         submit_omnibox(&mut state, &mut tx);
         assert_eq!(state.browser.tabs().len(), count);
+        assert_eq!(state.browser.active_tab().unwrap().id(), placeholder);
         assert_eq!(active_url(&state), expected);
     }
 }
