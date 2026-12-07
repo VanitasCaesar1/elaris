@@ -14,11 +14,12 @@ use crate::ui::icons;
 use crate::ui::sidebar::hover;
 use crate::ui::theme::{self, Theme};
 
-/// Shows the pressed tab, or toggles it in the selection under Ctrl (Cmd on macOS). The
-/// commit is instant, as a shortcut's is: a press animates by default, and the new page's
-/// pane would wait for its entrance before the page appears.
+/// Shows the pressed tab, or toggles it in the selection under Ctrl (Cmd on macOS). Web pages
+/// switch instantly because their surface may not be ready; internal pages render in this frame.
 pub(in crate::ui) fn activate_pressed(state: &mut AppState, id: TabId, tx: &mut elaris_ui::Tx) {
-    tx.instant();
+    if !state.browser.tab(id).is_some_and(Tab::is_internal) {
+        tx.instant();
+    }
     tx.color_motion(theme::SELECTION_MOTION);
     state.press_tab(id, tx);
 }

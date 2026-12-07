@@ -208,6 +208,55 @@ fn adding_a_favourite_animates_existing_tile_and_favicon_during_preview() {
         "dragging a background tab must not activate it"
     );
 }
+
+#[test]
+fn activating_an_internal_tab_does_not_snap_sidebar_animations() {
+    use elaris_ui::{Env, Runtime};
+
+    let mut state = AppState::new(Some("one.example"));
+    let web = state.browser.active_tab().unwrap().id();
+    let internal = state.browser.open_tab("elaris://settings").unwrap();
+    let mut runtime = Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::new(false, 1.0));
+    runtime.frame(0.0);
+
+    let tab_key = format!("tab-{}", internal.raw());
+    let row = runtime
+        .elements()
+        .into_iter()
+        .find(|element| element.key.as_deref() == Some(&tab_key))
+        .expect("internal tab is shown in the sidebar")
+        .rect;
+    let point = (row[0] + row[2] / 2.0, row[1] + row[3] / 2.0);
+    runtime.pointer_move(point.0, point.1);
+    runtime.frame(0.0);
+    let old_close_key = format!("close-{}", web.raw());
+    let old_close = runtime
+        .elements()
+        .into_iter()
+        .find(|element| element.key.as_deref() == Some(&old_close_key))
+        .expect("the active web tab's close button is visible");
+    assert_eq!(old_close.opacity, 1.0);
+
+    runtime.pointer_down(point.0, point.1);
+    runtime.pointer_up(point.0, point.1);
+    runtime.frame(1.0 / 60.0);
+
+    assert_eq!(
+        runtime.state.browser.active_tab().map(Tab::id),
+        Some(internal)
+    );
+    let close = runtime
+        .elements()
+        .into_iter()
+        .find(|element| element.key.as_deref() == Some(&old_close_key))
+        .expect("the previous active tab's close button remains in the sidebar");
+    assert!(
+        close.opacity > 0.0 && close.opacity < 1.0,
+        "the previous tab's close button should fade out after the internal tab is activated, got {}",
+        close.opacity
+    );
+}
+
 #[test]
 fn favourite_morph_keeps_the_dragged_favicon_moving_inside_the_tile() {
     use elaris_ui::{Env, Runtime};
