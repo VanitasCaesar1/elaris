@@ -397,8 +397,10 @@ fn url_bar_edits_in_place_and_anchors_results_below_the_toolbar() {
     window.pointer_down(x, y);
     window.frame(0.05);
     let pressed_launcher = rect(&window, "omnibox-launcher");
-    assert!(pressed_launcher[2] < launcher[2] && pressed_launcher[3] < launcher[3]);
-    assert_eq!(center(pressed_launcher), center(launcher));
+    assert_eq!(
+        pressed_launcher, launcher,
+        "the toolbar field must not sink"
+    );
     assert_eq!(rect(&window, "horizontal-address-bar"), bar);
     window.pointer_up(x, y);
     window.frame(1.0 / 60.0);
@@ -941,7 +943,7 @@ fn compact_tabs_fold_the_toolbar_into_the_tab_strip() {
     // The webview begins directly below the compact strip.
     assert_eq!(
         crate::ui::viewport::page_origin(&runtime.state)[1],
-        theme::HORIZONTAL_STRIP_HEIGHT
+        theme::HORIZONTAL_STRIP_HEIGHT + theme::HORIZONTAL_VIEWPORT_TOP_INSET
     );
 }
 
@@ -972,7 +974,7 @@ fn an_empty_horizontal_window_keeps_only_the_toolbar_until_a_tab_arrives() {
     );
     assert_eq!(
         crate::ui::viewport::page_origin(&window.state)[1],
-        theme::HORIZONTAL_STRIP_HEIGHT
+        theme::HORIZONTAL_STRIP_HEIGHT + theme::HORIZONTAL_VIEWPORT_TOP_INSET
     );
     assert_eq!(
         rect(&window, "viewport-container")[1],

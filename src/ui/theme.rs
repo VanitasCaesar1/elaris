@@ -749,6 +749,8 @@ pub(crate) const OMNIBOX_INPUT_HEIGHT: f32 = OMNIBOX_SEARCH_BUTTON_HEIGHT + 2.0 
 pub(crate) const OMNIBOX_ROW_HEIGHT: f32 = 40.0;
 pub(crate) const OMNIBOX_INPUT_TEXT: elaris_ui::TextStyle = elaris_ui::TextStyle::new(18.0, 400.0);
 pub(crate) const OMNIBOX_BORDER_WIDTH: f32 = 1.0;
+/// The ring around the toolbar field while it is being edited with no suggestions below.
+pub(crate) const OMNIBOX_FOCUS_BORDER_WIDTH: f32 = 2.0;
 pub(crate) const OMNIBOX_SHADOW_Y: f32 = 16.0;
 pub(crate) const OMNIBOX_SHADOW_BLUR: f32 = 22.0;
 /// How strongly the omnibox frosts the interface behind it where there's no Liquid Glass, and
@@ -937,8 +939,8 @@ pub(crate) const FAVOURITE_ICON: f32 = 20.0;
 pub(crate) const VIEWPORT_INSET: f32 = space::S1 + space::S1 / 2.0;
 /// The horizontal layout keeps a small breathing room around the webview.
 pub(crate) const HORIZONTAL_VIEWPORT_INSET: f32 = 4.0;
-/// The horizontal-layout page begins directly below the toolbar.
-pub(crate) const HORIZONTAL_VIEWPORT_TOP_INSET: f32 = 0.0;
+/// The horizontal-layout page sits the same distance below the toolbar as it does from the sides.
+pub(crate) const HORIZONTAL_VIEWPORT_TOP_INSET: f32 = HORIZONTAL_VIEWPORT_INSET;
 // Keep the page's corners concentric with the window's rounded edge: an inset surface
 // needs the outer radius minus its inset, or its curve will look oversized at the edge.
 pub(crate) const WINDOW_RADIUS: f32 = 20.0;

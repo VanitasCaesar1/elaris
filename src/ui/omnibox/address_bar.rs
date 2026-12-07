@@ -43,15 +43,23 @@ pub(in crate::ui) fn address_bar(
         return launcher(bar, state, theme, reduced, overlays);
     }
 
-    // The field becomes the omnibox: it takes the panel's surface, and with suggestions below it
-    // squares its lower corners so the two read as one.
+    // The field becomes the omnibox: it takes the panel's surface and a focus ring while empty.
+    // With suggestions below it drops the ring and squares its lower corners, so the two read as
+    // one borderless surface.
     let suggestions = state.suggestions();
     let bounds = cx.window_layout("horizontal-address-bar");
     let hangs = bounds.is_some() && (!suggestions.is_empty() || state.address_error.is_some());
     let radius = theme::HORIZONTAL_FIELD_RADIUS;
     bar = bar
         .fill(theme.overlay_panel)
-        .border(theme::OMNIBOX_BORDER_WIDTH, theme.overlay_border)
+        .border(
+            if hangs {
+                0.0
+            } else {
+                theme::OMNIBOX_FOCUS_BORDER_WIDTH
+            },
+            theme.focus,
+        )
         .corners(if hangs {
             [radius, radius, 0.0, 0.0]
         } else {
@@ -104,7 +112,12 @@ fn launcher(bar: El, state: &AppState, theme: &Theme, reduced: bool, overlays: &
                 .help(state.status().or(address).unwrap_or("Search or type a URL"))
                 .focusable(true)
                 .shortcut_hint("cmd+l")
-                .press_scale(theme::PRESS_SCALE)
+                // The horizontal toolbar's field opens in place, so it doesn't sink on press.
+                .press_scale(if state.horizontal_tabs() {
+                    1.0
+                } else {
+                    theme::PRESS_SCALE
+                })
                 .on_press_tx(app::open_from_launcher)
                 .child(
                     text(label)
@@ -158,9 +171,8 @@ fn suggestions_panel(
     [x, y, width, height]: [f32; 4],
 ) -> El {
     let radius = theme::HORIZONTAL_FIELD_RADIUS;
-    let border = theme::OMNIBOX_BORDER_WIDTH;
-    // Overlap the field's bottom border so the two share one seam.
-    let top = y + height - border;
+    // Flush with the field, which has no border while the suggestions hang from it.
+    let top = y + height;
     let available = cx
         .layout_size("window")
         .map_or(theme::OMNIBOX_MAX_HEIGHT, |size| size[1] - top)
@@ -173,7 +185,6 @@ fn suggestions_panel(
         .corners([0.0, 0.0, radius, radius])
         .continuous_corners()
         .fill(theme.overlay_panel)
-        .border(border, theme.overlay_border)
         .shadow(
             theme::OMNIBOX_SHADOW_Y,
             theme::OMNIBOX_SHADOW_BLUR,
