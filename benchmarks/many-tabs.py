@@ -20,6 +20,7 @@ import json
 import os
 import shlex
 import signal
+import statistics
 import subprocess
 import sys
 import time
@@ -79,20 +80,20 @@ def ticks(pid):
 
 
 def thread_ticks(pid):
-    """CPU ticks per thread name, so the UI process's cost can be split by thread."""
-    totals = {}
+    """Name and CPU ticks per thread ID, so the UI process's cost can be split by thread."""
+    threads = {}
     try:
         tasks = list(Path(f"/proc/{pid}/task").iterdir())
     except OSError:
-        return totals
+        return threads
     for task in tasks:
         try:
             name = (task / "comm").read_text().strip()
             fields = (task / "stat").read_text().rsplit(")", 1)[1].split()
         except OSError:
             continue
-        totals[name] = totals.get(name, 0) + int(fields[11]) + int(fields[12])
-    return totals
+        threads[task.name] = (name, int(fields[11]) + int(fields[12]))
+    return threads
 
 
 def differs(frame, other):
@@ -253,8 +254,9 @@ class Run:
         shots = []
         while time.monotonic() - start < settle:
             frame = self.grab()
-            if frame:
-                shots.append((time.monotonic() - start, frame))
+            elapsed = time.monotonic() - start
+            if frame and elapsed < settle:
+                shots.append((elapsed, frame))
         time.sleep(after)
         page = self.grab(save=name)
         if not shots or not page:
@@ -333,9 +335,10 @@ class Run:
             now = time.monotonic()
             if now - last_time < 1.0:
                 continue
-            current = self.processes()
-            for pid, name in current.items():
-                value = ticks(pid)
+            current = {
+                pid: (name, ticks(pid)) for pid, name in self.processes().items()
+            }
+            for pid, (name, value) in current.items():
                 if value is not None and last.get(pid) is not None:
                     busy[name] = busy.get(name, 0.0) + (value - last[pid]) / TICKS
                     percent = (value - last[pid]) / TICKS / (now - last_time) * 100
@@ -345,16 +348,19 @@ class Run:
                     self.samples.append(
                         (phase, round(now - start, 1), name, pid, round(percent, 2))
                     )
-            last = {pid: ticks(pid) for pid in current}
+            last = {pid: value for pid, (_, value) in current.items()}
             last_time = now
             self.check_memory()
         elapsed = time.monotonic() - start
         self.phases[phase] = self.summarize(cpu, elapsed, busy, last_time - start)
+        # A thread started during the phase counts from zero. One that exited is lost.
+        busy_threads = {}
+        for tid, (name, value) in thread_ticks(self.pid).items():
+            before = threads_before.get(tid, (name, 0))[1]
+            busy_threads[name] = busy_threads.get(name, 0) + value - before
         threads = {
-            name: round(
-                (value - threads_before.get(name, 0)) / TICKS / elapsed * 100, 1
-            )
-            for name, value in thread_ticks(self.pid).items()
+            name: round(value / TICKS / elapsed * 100, 1)
+            for name, value in busy_threads.items()
         }
         self.phases[phase]["elaris_threads"] = {
             name: value
@@ -455,7 +461,7 @@ class Run:
         self.phases["first_frame_ms"] = {
             "each": times,
             "timeouts": times.count("timeout"),
-            "median": measured[len(measured) // 2] if measured else None,
+            "median": statistics.median(measured) if measured else None,
             "max": measured[-1] if measured else None,
         }
 
