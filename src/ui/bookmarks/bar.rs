@@ -322,17 +322,13 @@ fn entry(state: &AppState, bookmark: &Bookmark, theme: &Theme) -> MenuItem {
 /// bookmarks, and lists the Bookmarks Bar with Other Bookmarks, whose folders open within it.
 pub(in crate::ui) fn sidebar_button(state: &AppState, theme: &Theme, layer: &mut Vec<El>) -> El {
     let open = state.bookmarks.sidebar_menu;
-    let trigger = crate::ui::components::hover_highlight::attach(
-        controls::icon_button_style(
-            "bookmarks-button",
-            "Bookmarks",
-            &icons::STAR,
-            theme::ICON_BUTTON,
-            theme,
-        ),
+    let trigger = crate::ui::components::hover_highlight::attach(controls::icon_button_style(
         "bookmarks-button",
-        crate::ui::components::hover_highlight::Group::Controls,
-    )
+        "Bookmarks",
+        &icons::STAR,
+        theme::ICON_BUTTON,
+        theme,
+    ))
     .help("Bookmarks")
     .on_press(|state: &mut AppState| {
         state.bookmarks.sidebar_menu = !state.bookmarks.sidebar_menu;

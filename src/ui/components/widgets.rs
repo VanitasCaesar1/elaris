@@ -7,7 +7,7 @@
 
 use elaris_ui::tok::{space, type_};
 use elaris_ui::{
-    Align, El, GrowthSpec, Icon, Key, Spring, TextEdit, col, el, icon, row, text, text_input,
+    Align, Color, El, GrowthSpec, Icon, Key, Spring, TextEdit, col, el, icon, row, text, text_input,
 };
 use elaris_ui_kit::Kit;
 
@@ -28,8 +28,7 @@ pub(crate) struct NavItem {
 }
 
 /// Category navigation for `PageLayout::nav`, in a container
-/// like the omnibox and tab switcher: a raised highlight slides to the selected item and a
-/// hover highlight glides between items under the pointer. It is a vertical list beside the
+/// like the omnibox and tab switcher: a raised highlight slides to the selected item. It is a vertical list beside the
 /// content in wide panes and an equal-width row under the title in narrow ones. Choosing an
 /// item shows that category and returns `scroll_key` to the top.
 /// Makes a floating panel take the clicks that land on it. Elements only catch the pointer
@@ -75,17 +74,6 @@ pub(crate) fn nav(
             base.grid_cell(index).token_motion(motion)
         }
     };
-    // Over the selected item the hover highlight fades out in place rather than unmounting, so
-    // the next item it reaches still glides from where it was.
-    let hover = cx
-        .state
-        .page_nav_hover
-        .filter(|index| *index < count)
-        .map(|index| {
-            highlight("page-nav-hover", index)
-                .fill(theme.hover)
-                .opacity(if Some(index) == current { 0.0 } else { 1.0 })
-        });
     let selection = current.map(|index| {
         highlight("page-nav-selection", index)
             .fill(theme.tab_active)
@@ -112,14 +100,7 @@ pub(crate) fn nav(
             .position_in_set(index + 1, count)
             .focusable(true)
             .focus_ring(theme::FOCUS_WIDTH, 0.0, theme.focus)
-            // Only entering moves the highlight; leaving the whole list clears it, so crossing
-            // the gap between items never drops it.
-            .on_hover_change(move |state: &mut AppState, inside, tx| {
-                if inside && state.page_nav_hover != Some(index) {
-                    state.page_nav_hover = Some(index);
-                    tx.animated();
-                }
-            })
+            .hover(if on { Color::TRANSPARENT } else { theme.hover })
             .on_press_tx(move |state: &mut AppState, tx| {
                 state.page_category = Some(key);
                 tx.scroll_to_instant(scroll_key, 0.0, 0.0);
@@ -152,7 +133,6 @@ pub(crate) fn nav(
         row().w_full().equal_columns(count)
     }
     .gap(theme::PAGE_NAV_GAP)
-    .children(hover)
     .children(selection)
     .children(rows);
     col()
@@ -163,11 +143,6 @@ pub(crate) fn nav(
         .fill(theme.settings_surface)
         .radius(theme::PAGE_GROUP_RADIUS)
         .continuous_corners()
-        .on_hover_change(|state: &mut AppState, inside, tx| {
-            if !inside && state.page_nav_hover.take().is_some() {
-                tx.animated();
-            }
-        })
         .child(list)
 }
 

@@ -40,19 +40,11 @@ pub(in crate::ui) fn drag_overlay(
         && let Some(visual) = state.tab_drag.visual()
         && let Some(tab) = state.browser.tab(visual.tab)
     {
-        let peer = state.browser.split.and_then(|split| {
-            if !state.horizontal_tabs() && split.panes.contains(&Some(visual.tab)) {
-                split
-                    .panes
-                    .into_iter()
-                    .flatten()
-                    .find(|id| *id != visual.tab)
-                    .and_then(|id| state.browser.tab(id))
-                    .filter(|peer| peer.section() == visual.section)
-            } else {
-                None
-            }
-        });
+        // The pair the row shows joined, in pane order, whichever of its tabs was pressed.
+        let pair = (!state.horizontal_tabs())
+            .then(|| super::split::members(state, visual.section, visual.tab))
+            .flatten()
+            .and_then(|[left, right]| Some([state.browser.tab(left)?, state.browser.tab(right)?]));
         if state.tab_drag.is_incoming_settle(visual.tab) {
             let icon_size = if visual.section == TabSection::Favourite {
                 theme::FAVOURITE_ICON
@@ -74,7 +66,7 @@ pub(in crate::ui) fn drag_overlay(
             overlays.push(tab_drag_visual(
                 state,
                 tab,
-                peer,
+                pair,
                 active,
                 visual,
                 theme,
@@ -87,7 +79,7 @@ pub(in crate::ui) fn drag_overlay(
 fn tab_drag_visual(
     state: &AppState,
     tab: &Tab,
-    peer: Option<&Tab>,
+    pair: Option<[&Tab; 2]>,
     active_tab: Option<TabId>,
     visual: DragVisual,
     theme: &Theme,
@@ -99,7 +91,7 @@ fn tab_drag_visual(
     } else {
         theme::ICON
     };
-    if let Some(peer) = peer.filter(|_| !favourite && active_tab.is_some()) {
+    if let Some(members) = pair.filter(|_| !favourite && active_tab.is_some()) {
         let mut group = row()
             .key("tab-drag-visual")
             .size(visual.to_size[0], visual.to_size[1])
@@ -115,18 +107,6 @@ fn tab_drag_visual(
                 theme::TAB_DRAG_SHADOW_BLUR,
                 theme.tab_active_shadow,
             );
-        // Keep the pair in its panes' order, whichever of the two was pressed.
-        let pane = |id: TabId| {
-            state
-                .browser
-                .split
-                .and_then(|split| split.panes.iter().position(|pane| *pane == Some(id)))
-        };
-        let members = if pane(peer.id()) < pane(tab.id()) {
-            [peer, tab]
-        } else {
-            [tab, peer]
-        };
         for member in members {
             let member_active = active_tab == Some(member.id());
             group = group.child(

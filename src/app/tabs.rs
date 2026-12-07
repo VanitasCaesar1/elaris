@@ -680,21 +680,53 @@ impl super::AppState {
         Ok(())
     }
 
+    /// The tabs split with `tab` that travel with it into `section`. A split moves as one between
+    /// pinned and regular tabs; a favourite is a tile of its own, going in or out alone.
+    fn split_partners(&self, tab: TabId, section: TabSection) -> Vec<TabId> {
+        let Some(source) = self.browser.tab(tab).map(Tab::section) else {
+            return Vec::new();
+        };
+        if source == section || source == TabSection::Favourite || section == TabSection::Favourite
+        {
+            return Vec::new();
+        }
+        self.browser
+            .split_members(tab)
+            .into_iter()
+            .filter(|partner| {
+                *partner != tab
+                    && self
+                        .browser
+                        .tab(*partner)
+                        .is_some_and(|partner| partner.section() == source)
+            })
+            .collect()
+    }
+
     pub(crate) fn commit_tab_move_group(
         &mut self,
         tabs: &[TabId],
         section: TabSection,
         target_index: usize,
     ) -> Result<(), crate::browser::Error> {
+        // Each tab brings the partners it is split with, so a pair dragged by one tab stays whole.
+        let mut moving = Vec::with_capacity(tabs.len());
+        for &tab in tabs {
+            for id in std::iter::once(tab).chain(self.split_partners(tab, section)) {
+                if !moving.contains(&id) {
+                    moving.push(id);
+                }
+            }
+        }
         // `target_index` counts the section without the moving tabs, so each goes in before the
         // tab that the index names, or at the end.
         let before = self
             .browser
             .section_tabs(section)
             .map(Tab::id)
-            .filter(|id| !tabs.contains(id))
+            .filter(|id| !moving.contains(id))
             .nth(target_index);
-        for &tab in tabs {
+        for tab in moving {
             let others: Vec<TabId> = self
                 .browser
                 .section_tabs(section)
@@ -747,26 +779,7 @@ impl super::AppState {
                 self.tab_drag.transition(tab, source_section, section, from);
             }
         }
-        // A split's tabs move as one between pinned and regular tabs, as dragging the joined row
-        // does. A favourite is a tile of its own, going in or out.
-        let partners: Vec<_> = if section == TabSection::Favourite
-            || source_section == TabSection::Favourite
-            || source_section == section
-        {
-            Vec::new()
-        } else {
-            self.browser
-                .split_members(tab)
-                .into_iter()
-                .filter(|partner| {
-                    *partner != tab
-                        && self
-                            .browser
-                            .tab(*partner)
-                            .is_some_and(|partner| partner.section() == source_section)
-                })
-                .collect()
-        };
+        let partners = self.split_partners(tab, section);
         if let Err(error) = self.browser.move_tab_to(tab, section, target_index) {
             self.tab_drag.cancel();
             eprintln!("Elaris: {error}");

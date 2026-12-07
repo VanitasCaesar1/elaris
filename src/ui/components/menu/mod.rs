@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Menus, context menus and dropdowns. The panel is a rounded container with its rows inset
-//! inside it, as the Settings category list is, and its highlights are concentric with its
+//! inside it, as the Settings category list is, and its hover fills are concentric with its
 //! corners. Opening reveals the panel and staggers its rows from the trigger edge; an icon may play
 //! its animated glyph while its row is hovered.
 //!
@@ -12,7 +12,7 @@
 //! |---|---|
 //! | `item` | One row: icon slot, label, tick, hover and press |
 //! | `surface` | The panel, its entrance, anchoring beside a trigger and dismissal |
-//! | `highlight` | The sliding highlight inside the panel and what moves it |
+//! | `highlight` | Tracks the hovered or focused row for animated icons |
 //! | `popover`, `dropdown` | The two other surfaces built on the same panel |
 
 mod dropdown;
@@ -319,23 +319,9 @@ pub(crate) fn panel(
     } else {
         elaris_ui::StaggerFrom::First
     });
-    let highlighted = highlight::sliding_row(state, key);
     let mut rows = Vec::with_capacity(entries.len());
     let mut item_index = 0;
-    // Rows have fixed heights, so the highlight's place comes from the entries themselves rather
-    // than from last frame's layout.
-    let mut top = 0.0;
-    let mut highlight_top = None;
     for (index, entry) in entries.into_iter().enumerate() {
-        let height = match entry {
-            Entry::Separator => 1.0 + 2.0 * theme::MENU_SEPARATOR_GAP,
-            Entry::Item(_) | Entry::Label(_) => theme::MENU_ROW_HEIGHT,
-            Entry::Submenu(_, ref items) => (items.len() + 1) as f32 * theme::MENU_ROW_HEIGHT,
-        };
-        if highlighted.as_deref() == Some(format!("{key}-item{index}").as_str()) {
-            highlight_top = Some(top);
-        }
-        top += height;
         rows.push(match entry {
             Entry::Item(item) => {
                 let delay = stagger.delay(item_index, items);
@@ -365,13 +351,7 @@ pub(crate) fn panel(
             Entry::Submenu(_, _) => unreachable!("submenus are expanded before panel rendering"),
         });
     }
-    let rows = kit_popover::fit_scroll(
-        col()
-            .key("rows")
-            .items_stretch()
-            .children(highlight_top.map(|top| highlight::view(key, top, reduced, theme)))
-            .children(rows),
-    );
+    let rows = kit_popover::fit_scroll(col().key("rows").items_stretch().children(rows));
     let rows = match search {
         // A searchable list can be long, so it scrolls past a few rows.
         Some(field) => col()

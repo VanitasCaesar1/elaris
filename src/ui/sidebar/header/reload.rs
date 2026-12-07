@@ -25,7 +25,7 @@ pub(super) fn button(state: &AppState, theme: &Theme) -> El {
     };
     let frame = controls::icon_button_frame("reload", label, theme::ICON_BUTTON, theme);
     let button = if enabled {
-        hover_highlight::attach(frame, "reload", hover_highlight::Group::Controls)
+        hover_highlight::attach(frame)
             .on_press(move |state: &mut AppState| state.with_active_tab(navigate))
     } else {
         frame.disabled(true).opacity(theme.disabled_opacity)

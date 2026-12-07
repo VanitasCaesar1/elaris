@@ -708,7 +708,7 @@ fn hovering_an_icon_tab_grows_it_to_show_close_when_closing_really_closes() {
 }
 
 #[test]
-fn shared_hover_highlight_slides_between_tabs_and_snaps_with_reduced_motion() {
+fn tab_hover_paints_on_its_surface_without_a_shared_overlay() {
     let mut state = AppState::new(Some("one.example"));
     let first = state.browser.active_tab().unwrap().id();
     let second = state.browser.open_tab("two.example").unwrap();
@@ -719,22 +719,16 @@ fn shared_hover_highlight_slides_between_tabs_and_snaps_with_reduced_motion() {
 
     window.pointer_move(start[0], start[1]);
     settle(&mut window);
-    let from = rect(&window, "horizontal-tabs-hover")[0];
+    assert!(window.presented("horizontal-tabs-hover").is_none());
     window.pointer_move(end[0], end[1]);
     window.frame(1.0 / 60.0);
-    let in_motion = rect(&window, "horizontal-tabs-hover")[0];
-    let to = rect(&window, &horizontal_tabs::key(second))[0];
-    assert!(
-        (from..to).contains(&in_motion),
-        "{from} -> {in_motion} -> {to}"
-    );
+    assert!(window.presented("horizontal-tabs-hover").is_none());
+    assert!(crate::ui::components::hover_highlight::hovered(
+        &window.state,
+        &horizontal_tabs::key(second)
+    ));
     settle(&mut window);
-    assert_eq!(rect(&window, "horizontal-tabs-hover")[0], to);
-
-    window.set_system_reduced_motion(true);
-    window.pointer_move(start[0], start[1]);
-    window.frame(0.0);
-    assert_eq!(rect(&window, "horizontal-tabs-hover")[0], from);
+    assert!(window.presented("horizontal-tabs-hover").is_none());
 }
 
 #[test]
@@ -760,7 +754,7 @@ fn toolbar_controls_paint_hover_without_a_shared_background() {
 }
 
 #[test]
-fn omnibox_selection_slides_between_hovered_results() {
+fn omnibox_hover_uses_row_background_without_a_sliding_overlay() {
     let mut state = AppState::new(Some("one.example"));
     state.browser.open_tab("two.example").unwrap();
     state.set_tab_layout(TabLayout::Horizontal);
@@ -770,23 +764,17 @@ fn omnibox_selection_slides_between_hovered_results() {
     let [x, y] = center(rect(&window, "omnibox-result-0"));
     window.pointer_move(x, y);
     settle(&mut window);
-    let from = rect(&window, "omnibox-result-highlight")[1];
     let second = rect(&window, "omnibox-result-1");
     let [x, y] = center(second);
     window.pointer_move(x, y);
     window.frame(1.0 / 60.0);
-    let moving = rect(&window, "omnibox-result-highlight")[1];
-    assert!(
-        (from..second[1]).contains(&moving),
-        "{from} -> {moving} -> {}",
-        second[1]
-    );
     settle(&mut window);
-    assert_eq!(rect(&window, "omnibox-result-highlight")[1], second[1]);
+    assert!(window.presented("omnibox-result-highlight").is_none());
+    assert_eq!(window.state.omnibox.selected, 1);
 }
 
 #[test]
-fn context_menu_highlight_slides_between_items() {
+fn context_menu_hover_paints_on_rows_without_a_sliding_overlay() {
     let mut state = AppState::new(Some("one.example"));
     let tab = state.browser.active_tab().unwrap().id();
     state.set_tab_layout(TabLayout::Horizontal);
@@ -797,34 +785,36 @@ fn context_menu_highlight_slides_between_items() {
     settle(&mut window);
     let first = rect(&window, "sidebar-context-menu-item0");
     let second = rect(&window, "sidebar-context-menu-item1");
-    let indicator = "sidebar-context-menu-highlight";
-
     let [x, y] = center(first);
     window.pointer_move(x, y);
     settle(&mut window);
-    assert_eq!(rect(&window, indicator)[1], first[1]);
+    assert!(window.presented("sidebar-context-menu-highlight").is_none());
+    assert_eq!(
+        window.state.context_menu_highlight.as_deref(),
+        Some("sidebar-context-menu-item0")
+    );
 
     let [x, y] = center(second);
     window.pointer_move(x, y);
     window.frame(1.0 / 60.0);
     window.frame(1.0 / 60.0);
     window.frame(1.0 / 60.0);
-    let moving = rect(&window, indicator)[1];
-    assert!(
-        moving > first[1] && moving < second[1],
-        "{} -> {moving} -> {}",
-        first[1],
-        second[1]
-    );
     settle(&mut window);
-    assert_eq!(rect(&window, indicator)[1], second[1]);
+    assert!(window.presented("sidebar-context-menu-highlight").is_none());
+    assert_eq!(
+        window.state.context_menu_highlight.as_deref(),
+        Some("sidebar-context-menu-item1")
+    );
 
     window.key(elaris_ui::KeyEvent {
         key: elaris_ui::Key::Up,
         mods: Mods::default(),
     });
     settle(&mut window);
-    assert_eq!(rect(&window, indicator)[1], first[1]);
+    assert_eq!(
+        window.state.context_menu_highlight.as_deref(),
+        Some("sidebar-context-menu-item0")
+    );
 }
 
 #[test]

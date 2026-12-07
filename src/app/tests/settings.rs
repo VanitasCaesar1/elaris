@@ -72,7 +72,7 @@ fn settings_navigation_shows_one_category_in_narrow_and_wide_windows() {
 }
 
 #[test]
-fn settings_navigation_highlights_glide_to_the_hovered_and_chosen_items() {
+fn settings_navigation_hover_stays_in_place_while_selection_slides() {
     let state = AppState::new(Some("elaris://settings"));
     let mut runtime = elaris_ui::Runtime::new(
         state,
@@ -95,22 +95,17 @@ fn settings_navigation_highlights_glide_to_the_hovered_and_chosen_items() {
     assert!(rect(&runtime, "page-nav-hover").is_none());
     assert_eq!(rect(&runtime, "page-nav-selection").unwrap()[1], first[1]);
 
-    // The hover highlight appears under the pointer, then glides rather than jumping.
+    // Hover paints on the row itself instead of using a moving overlay.
     let (x, y) = centre(privacy);
     runtime.pointer_move(x, y);
     runtime.frame(0.0);
-    assert_eq!(rect(&runtime, "page-nav-hover").unwrap()[1], privacy[1]);
+    assert!(rect(&runtime, "page-nav-hover").is_none());
     let (x, y) = centre(setup);
     runtime.pointer_move(x, y);
     runtime.frame(0.016);
-    let gliding = rect(&runtime, "page-nav-hover").unwrap()[1];
-    assert!(gliding > privacy[1] && gliding < setup[1], "{gliding}");
-    for _ in 0..60 {
-        runtime.frame(0.016);
-    }
-    assert_eq!(rect(&runtime, "page-nav-hover").unwrap()[1], setup[1]);
+    assert!(rect(&runtime, "page-nav-hover").is_none());
 
-    // Choosing the hovered item slides the selection there; the hover highlight steps aside.
+    // Choosing an item still moves the selected-category indicator.
     runtime.pointer_down(x, y);
     runtime.pointer_up(x, y);
     runtime.frame(0.016);
@@ -121,14 +116,13 @@ fn settings_navigation_highlights_glide_to_the_hovered_and_chosen_items() {
     }
     assert_eq!(rect(&runtime, "page-nav-selection").unwrap()[1], setup[1]);
 
-    // Pausing on the selected item keeps the hover highlight, so the next move still glides.
+    // Hover continues to use the row surface after selection changes.
     let (x, y) = centre(privacy);
     runtime.pointer_move(x, y);
     runtime.frame(0.016);
-    let gliding = rect(&runtime, "page-nav-hover").unwrap()[1];
-    assert!(gliding > privacy[1] && gliding < setup[1], "{gliding}");
+    assert!(rect(&runtime, "page-nav-hover").is_none());
 
-    // Leaving the list clears it.
+    // Leaving the list does not leave a separate hover overlay behind.
     runtime.pointer_move(1.0, 790.0);
     for _ in 0..60 {
         runtime.frame(0.016);
@@ -297,12 +291,16 @@ fn menu_highlight_stays_inside_the_panel_over_settings() {
     for _ in 0..4 {
         settle(&mut runtime);
     }
-    let highlight = element(&runtime, "sidebar-context-menu-highlight");
-    assert_eq!(highlight.rect[1], row[1]);
     assert!(
-        highlight.path.contains("sidebar-context-menu-menu"),
-        "the highlight must be drawn inside the menu panel: {}",
-        highlight.path
+        runtime
+            .elements()
+            .iter()
+            .all(|element| element.key.as_deref() != Some("sidebar-context-menu-highlight")),
+        "menu hover should paint on its row without a moving overlay"
+    );
+    assert_eq!(
+        runtime.state.context_menu_highlight.as_deref(),
+        Some("sidebar-context-menu-item1")
     );
 }
 
