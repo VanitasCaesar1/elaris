@@ -416,7 +416,7 @@ fn configuration_reload_runs_on_storage_worker_and_returns_typed_values() {
 }
 
 #[test]
-fn malformed_and_outdated_sessions_are_ignored() {
+fn malformed_and_unsupported_sessions_fail_to_load() {
     let temp = TempDir::new();
     let path = temp.0.join("session.json");
     fs::write(&path, "not json").unwrap();
@@ -425,7 +425,10 @@ fn malformed_and_outdated_sessions_are_ignored() {
         io::ErrorKind::InvalidData
     );
     fs::write(&path, r#"{"version":9,"tabs":[],"active_tab":0}"#).unwrap();
-    assert!(load_session(&path).unwrap().is_none());
+    assert_eq!(
+        load_session(&path).unwrap_err().kind(),
+        io::ErrorKind::InvalidData
+    );
 }
 
 #[test]
