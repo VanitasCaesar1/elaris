@@ -42,7 +42,7 @@ pub(super) fn drop_placeholder(
                 tx.live_only();
             });
         if same_section {
-            slot = held_slot(slot, tab, members);
+            slot = held_slot(slot, tab, members, Some(width));
         }
         slot
     } else {
@@ -65,7 +65,7 @@ pub(super) fn drop_placeholder(
                 tx.live_only();
             });
         if same_section {
-            slot = held_slot(slot, tab, members);
+            slot = held_slot(slot, tab, members, None);
         }
         slot
     }
@@ -119,21 +119,25 @@ pub(super) fn source_placeholder(
         (format!("tab-{}", tab.raw()), 0.0, theme::ROW_HEIGHT)
     };
     let slot = el().key(key).h(height).position_in_set(index + 1, count);
-    let slot = if width > 0.0 {
-        slot.w(width)
-    } else {
-        slot.w_full()
+    let width = (width > 0.0).then_some(width);
+    let slot = match width {
+        Some(width) => slot.w(width),
+        None => slot.w_full(),
     };
-    held_slot(slot, tab, members)
+    held_slot(slot, tab, members, width)
 }
 
 /// The slot that takes over the pressed row's drag. A split pair's slot stays inside the group's
-/// key, so the held press keeps its place in the tree and the drag goes on.
-fn held_slot(slot: El, tab: TabId, members: Vec<TabId>) -> El {
+/// key, so the held press keeps its place in the tree and the drag goes on. That key is as wide
+/// as the slot: `width` for a favourite tile, else the full row.
+fn held_slot(slot: El, tab: TabId, members: Vec<TabId>, width: Option<f32>) -> El {
     let group = (members.len() > 1).then(|| group_key(members[0]));
     let slot = tab_drag_handler(slot, tab, members);
-    match group {
-        Some(key) => row().key(key).w_full().child(slot),
-        None => slot,
+    let Some(key) = group else { return slot };
+    let group = row().key(key);
+    match width {
+        Some(width) => group.w(width),
+        None => group.w_full(),
     }
+    .child(slot)
 }
