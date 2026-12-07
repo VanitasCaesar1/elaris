@@ -43,6 +43,21 @@ impl Browser {
             .as_ref()
             .map_or_else(Vec::new, |engine| engine.updates_for(&tab_ids));
         for update in updates {
+            if let Update::ViewReset(id, epoch) = &update {
+                if let Some(tab) = self.tab_mut(*id)
+                    && tab.pending_view_reset == Some(*epoch)
+                {
+                    tab.pending_view_reset = None;
+                    polled.changed = true;
+                }
+                continue;
+            }
+            if crate::engine::update_tab(&update).is_some_and(|id| {
+                self.tab(id)
+                    .is_some_and(|tab| tab.pending_view_reset.is_some())
+            }) {
+                continue;
+            }
             if let Update::Tab(id, tab_update) = &update
                 && self.fetch_update(*id, tab_update)
             {
@@ -320,6 +335,7 @@ impl Browser {
                     polled.processes_error = Some((id, error));
                     polled.changed = true;
                 }
+                Update::ViewReset(..) => unreachable!("view reset barriers are handled above"),
             }
         }
         polled.fetched = self.finish_fetches();

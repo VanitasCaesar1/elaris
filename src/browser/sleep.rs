@@ -157,6 +157,7 @@ impl Browser {
             if let Some(engine) = &engine {
                 engine.discard_tab_updates(tab.id());
             }
+            tab.pending_view_reset = None;
             tab.crash = None;
             // The page asked whether it may leave is gone, so the close it was asked for is off.
             tab.awaiting_close = false;

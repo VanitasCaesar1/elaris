@@ -167,7 +167,7 @@ fn tab_drag_visual(
             .child(observe_landing(
                 group.absolute(visual.to[0], visual.to[1]),
                 visual,
-                state.tab_drag.has_settle(),
+                visual.settling && state.tab_drag.has_settle(),
             ));
     }
     let active = active_tab == Some(tab.id());

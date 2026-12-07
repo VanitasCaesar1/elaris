@@ -282,6 +282,31 @@ fn sleeping_a_loaded_page_now_lets_it_ask_to_stay_first() {
 }
 
 #[test]
+fn a_second_sleep_request_for_the_tab_being_asked_is_dropped() {
+    let (mut state, fake, _) = window();
+    let active = state.browser.active_tab().unwrap().id();
+    state.browser.tab_mut(active).unwrap().engine.pending_load = None;
+    fake.commands.try_iter().count();
+
+    state.sleep_now(active);
+    state.sleep_now(active);
+    fake.updates
+        .send(Update::CloseDecision(active, false))
+        .unwrap();
+    let polled = state.browser.poll();
+    state.poll_tab_close(&polled, &mut Tx::default());
+
+    assert_eq!(
+        fake.commands
+            .try_iter()
+            .filter(|command| *command == Command::PreflightClose(active))
+            .count(),
+        1,
+        "choosing Stay does not ask again"
+    );
+}
+
+#[test]
 fn private_mini_and_internal_tabs_do_not_sleep_now() {
     let (mut state, fake, background) = window();
     fake.commands.try_iter().count();

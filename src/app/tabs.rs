@@ -250,6 +250,10 @@ impl super::AppState {
             _ if behaviour.resets() && tab_ref.left_pinned_page() => "reset",
             _ => return true,
         };
+        // Holding the shortcut must not answer its own prompt.
+        if tx.key_repeat() {
+            return false;
+        }
         if let Some((asked, toast)) = self.close_prompt.take()
             && self.toasts.dismiss(toast)
             && asked == tab
@@ -269,21 +273,21 @@ impl super::AppState {
         false
     }
 
-    /// Shows the tab's neighbour in place of a visible tab: in a split the other pane, as when a
-    /// split tab closes. With no neighbour, shows the blank page.
+    /// Shows an awake neighbour in place of a visible tab: in a split the other pane, as when a
+    /// split tab closes. With no awake neighbour, shows the blank page.
     fn switch_away_from(&mut self, tab: TabId) {
         let visible = self.browser.visible_tabs();
         if !visible.contains(&Some(tab)) {
             return;
         }
-        let pane = visible.iter().flatten().copied().find(|&pane| pane != tab);
-        let tabs = self.browser.tabs();
-        let index = tabs.iter().position(|candidate| candidate.id() == tab);
-        let neighbour = pane.or_else(|| {
-            index
-                .and_then(|index| tabs.get(index + 1).or_else(|| tabs[..index].last()))
-                .map(Tab::id)
+        let pane = visible.iter().flatten().copied().find(|&pane| {
+            pane != tab
+                && self
+                    .browser
+                    .tab(pane)
+                    .is_some_and(|candidate| !candidate.asleep && !candidate.engine.sleep_requested)
         });
+        let neighbour = pane.or_else(|| self.browser.awake_neighbour(tab));
         let Some(next) = neighbour else {
             self.browser.show_no_tab();
             self.sync_find_tab();
