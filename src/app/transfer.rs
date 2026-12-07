@@ -48,6 +48,8 @@ struct InTransit {
     parked: Option<Split>,
     /// The split a group move carries, rebuilt in the destination.
     group: Option<Split>,
+    /// The pane the group shows as focused: the active tab when it is one, else the one used last.
+    focus: Option<TabId>,
 }
 
 struct Origin {
@@ -398,11 +400,21 @@ impl InTransit {
                     .copied()?,
             ),
         };
+        let active = source.browser.active_tab().map(crate::tab::Tab::id);
+        let focus = group.and_then(|group| {
+            active.filter(|tab| group.contains(*tab)).or_else(|| {
+                source
+                    .browser
+                    .recent_tabs()
+                    .into_iter()
+                    .find(|tab| group.contains(*tab))
+            })
+        });
         let mut moved = Self {
             browser: source.browser.transfer_buffer(),
             source_session: source.session_snapshot(),
             origins,
-            active: source.browser.active_tab().map(crate::tab::Tab::id),
+            active,
             split: source.browser.split,
             parked: source
                 .browser
@@ -411,6 +423,7 @@ impl InTransit {
                 .find(|split| tabs.iter().any(|tab| split.contains(*tab)))
                 .copied(),
             group,
+            focus,
         };
         // The active tab leaves last, so the source never shows another pane of the group.
         let mut order: Vec<_> = moved
@@ -469,7 +482,7 @@ impl InTransit {
             .map_err(|error| error.to_string())
             .and_then(|()| {
                 if let Some(group) = self.group.and_then(|group| group.compacted(None)) {
-                    let shown = self.active.filter(|tab| group.contains(*tab));
+                    let shown = self.focus.filter(|tab| group.contains(*tab));
                     destination
                         .browser
                         .receive_split(group, shown.unwrap_or(tabs[0]));
@@ -670,6 +683,25 @@ mod tests {
                 .all(|tab| source.browser.tab(*tab).is_none())
         );
         assert_eq!(source.browser.tabs().len(), 1);
+    }
+
+    #[test]
+    fn a_parked_split_keeps_its_focused_pane_when_it_moves() {
+        let mut source = AppState::new(Some("keep.example"));
+        let mut destination = AppState::new(Some("two.example"));
+        destination.workers_started = true;
+        destination.browser.split_view_limit = 3;
+        let [a, b, c] = three_pane_split(&mut source.browser);
+        source.browser.park_split();
+        let other = source.browser.open_tab("d.example").unwrap();
+        source.browser.activate_tab(other);
+        request(&source, &destination, &[a, b, c], 1);
+
+        let tx = &mut Tx::default();
+        assert!(destination.advance_tab_transfer(tx));
+        assert!(source.advance_tab_transfer(tx));
+        assert!(destination.advance_tab_transfer(tx));
+        assert_eq!(destination.browser.active_tab().unwrap().id(), b);
     }
 
     #[test]
