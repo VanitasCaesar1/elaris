@@ -170,6 +170,11 @@ fn pointer_reorders_tabs_and_moves_them_between_sections_and_split() {
     let second = state.browser.open_tab("two.example").unwrap();
     let third = state.browser.open_tab("three.example").unwrap();
     let fourth = state.browser.open_tab("four.example").unwrap();
+    // Tab widths follow their labels, so titled alike they come out alike.
+    for id in [second, third, fourth] {
+        let tab = state.browser.tab_mut(id).unwrap();
+        tab.update(crate::engine::TabUpdate::Title("Same width".into()));
+    }
     state
         .browser
         .move_tab_to(first, TabSection::Favourite, 0)
