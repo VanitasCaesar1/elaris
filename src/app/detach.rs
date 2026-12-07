@@ -19,8 +19,8 @@ struct Detach {
     source: u64,
     destination: u64,
     tab: TabId,
-    /// The tabs the released card stands for: a split's row brings the whole split.
-    card: Vec<TabId>,
+    /// The pane slots the released card stands for: a split's row brings the whole split.
+    slots: Vec<Option<TabId>>,
     window: WindowHandle,
     app: AppHandle<AppState>,
     deadline: Instant,
@@ -51,10 +51,10 @@ pub(crate) fn release(source: &AppState, tab: TabId, grouped: bool) -> bool {
         source: source.window_id,
         destination: id,
         tab,
-        card: if grouped {
-            source.tab_drag.card_members().to_vec()
+        slots: if grouped {
+            super::transfer::card_slots(&source.browser, source.tab_drag.card_members())
         } else {
-            vec![tab]
+            vec![Some(tab)]
         },
         window,
         app,
@@ -93,7 +93,7 @@ pub(super) fn poll(state: &mut AppState, tx: &mut Tx) {
         }
         let (Some(tab), Some(tabs)) = (
             state.browser.tab(detach.tab),
-            super::transfer::released_tabs(&state.browser, detach.tab, &detach.card),
+            super::transfer::released_tabs(&state.browser, detach.tab, &detach.slots),
         ) else {
             if let Some(detach) = pending.take() {
                 discard(detach);
@@ -278,7 +278,7 @@ mod tests {
             source: source.window_id,
             destination: id,
             tab: card[0],
-            card: card.to_vec(),
+            slots: super::super::transfer::card_slots(&source.browser, card),
             window,
             app: handle,
             deadline,

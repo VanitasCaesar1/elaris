@@ -82,13 +82,33 @@ pub(super) fn moving_tabs(browser: &Browser, tab: TabId, grouped: bool) -> Vec<T
     }
 }
 
-/// The tabs to move for a drag released as `card`: [`moving_tabs`], in pane order, while they are
-/// still the card's tabs. None once the split changed after release, such as a config reload
-/// lowering the pane limit, so the whole move cancels instead of leaving a pane behind.
-pub(super) fn released_tabs(browser: &Browser, tab: TabId, card: &[TabId]) -> Option<Vec<TabId>> {
+/// The pane slots a released `card` stands for, open picker slots included: its split's panes
+/// while the split holds exactly the card's tabs, else the card's lone tab.
+pub(super) fn card_slots(browser: &Browser, card: &[TabId]) -> Vec<Option<TabId>> {
+    if card.len() <= 1 {
+        return card.iter().copied().map(Some).collect();
+    }
     browser
-        .carries(tab, card)
-        .then(|| moving_tabs(browser, tab, card.len() > 1))
+        .splits()
+        .find(|split| split.tabs().eq(card.iter().copied()))
+        .map_or_else(Vec::new, |split| split.panes().to_vec())
+}
+
+/// The tabs to move for a drag released as `slots`: [`moving_tabs`], in pane order, while the
+/// split still has exactly those slots. None once the split changed after release, such as a
+/// config reload lowering the pane limit, so the whole move cancels instead of leaving a pane
+/// behind or closing an open picker.
+pub(super) fn released_tabs(
+    browser: &Browser,
+    tab: TabId,
+    slots: &[Option<TabId>],
+) -> Option<Vec<TabId>> {
+    let card: Vec<TabId> = slots.iter().flatten().copied().collect();
+    let unchanged = card.len() <= 1
+        || browser
+            .splits()
+            .any(|split| split.contains(tab) && split.panes() == slots);
+    (unchanged && browser.carries(tab, &card)).then(|| moving_tabs(browser, tab, card.len() > 1))
 }
 
 /// Whether every one of `tabs` is an internal page, or `None` when one of them is missing.
@@ -787,20 +807,41 @@ mod tests {
     fn a_released_split_moves_only_while_it_still_holds_the_card() {
         let mut browser = Browser::default();
         let [a, b, c] = three_pane_split(&mut browser);
-        assert_eq!(released_tabs(&browser, b, &[a, b, c]), Some(vec![a, b, c]));
-        assert_eq!(released_tabs(&browser, c, &[c]), Some(vec![c]));
+        let slots = card_slots(&browser, &[a, b, c]);
+        assert_eq!(released_tabs(&browser, b, &slots), Some(vec![a, b, c]));
+        assert_eq!(released_tabs(&browser, c, &[Some(c)]), Some(vec![c]));
 
         // A config reload lowers the limit after release: c leaves the split.
         browser.set_split_view_limit(2);
-        assert_eq!(released_tabs(&browser, a, &[a, b, c]), None);
+        assert_eq!(released_tabs(&browser, a, &slots), None);
+    }
+
+    #[test]
+    fn a_released_split_that_loses_its_open_picker_stays_put() {
+        let mut browser = Browser {
+            split_view_limit: 3,
+            ..Browser::default()
+        };
+        let [a, b] = ["a.example", "b.example"].map(|url| browser.open_tab(url).unwrap());
+        browser.activate_tab(a);
+        browser.place_split(b, 1);
+        assert!(browser.add_split_pane());
+        let slots = card_slots(&browser, &[a, b]);
+        assert_eq!(slots, [Some(a), Some(b), None]);
+        assert_eq!(released_tabs(&browser, a, &slots), Some(vec![a, b]));
+
+        // A config reload lowers the limit after release and closes the picker.
+        browser.set_split_view_limit(2);
+        assert_eq!(released_tabs(&browser, a, &slots), None);
     }
 
     #[test]
     fn a_released_split_whose_panes_were_reordered_stays_put() {
         let mut browser = Browser::default();
         let [a, b, c] = three_pane_split(&mut browser);
+        let slots = card_slots(&browser, &[a, b, c]);
         browser.swap_split_of(a);
-        assert_eq!(released_tabs(&browser, a, &[a, b, c]), None);
+        assert_eq!(released_tabs(&browser, a, &slots), None);
     }
 
     #[test]
