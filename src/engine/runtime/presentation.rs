@@ -298,8 +298,9 @@ impl Timing {
     }
 }
 
+/// Hidden-frame eviction is on unless a development build sets `ELARIS_EVICT_HIDDEN_FRAMES=0`.
 pub(super) fn eviction_enabled(setting: Option<&OsStr>) -> bool {
-    setting.is_some_and(|value| value != "0")
+    setting.is_none_or(|value| value != "0")
 }
 
 #[cfg(test)]
@@ -308,8 +309,8 @@ mod tests {
     use std::ffi::OsStr;
 
     #[test]
-    fn hidden_frame_eviction_requires_a_nonzero_opt_in() {
-        assert!(!eviction_enabled(None));
+    fn hidden_frame_eviction_is_on_unless_set_to_zero() {
+        assert!(eviction_enabled(None));
         assert!(!eviction_enabled(Some(OsStr::new("0"))));
         assert!(eviction_enabled(Some(OsStr::new(""))));
         assert!(eviction_enabled(Some(OsStr::new("1"))));
