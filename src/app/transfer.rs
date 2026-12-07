@@ -8,7 +8,7 @@ use elaris_ui::Tx;
 
 use super::{AppState, SESSION_REGISTRY, WINDOW_REGISTRY};
 use crate::browser::{Browser, split::Split};
-use crate::storage::Session;
+use crate::storage::{PinnedPage, Session};
 use crate::tab::{TabId, TabSection};
 
 thread_local! {
@@ -43,6 +43,7 @@ struct InTransit {
     active: Option<TabId>,
     split: Option<Split>,
     deferred_load: bool,
+    pinned_page: Option<PinnedPage>,
 }
 
 impl Transfer {
@@ -318,6 +319,7 @@ impl InTransit {
         let active = source.browser.active_tab().map(crate::tab::Tab::id);
         let split = source.browser.split;
         let deferred_load = tab.engine.deferred_load;
+        let pinned_page = tab.pinned_page().cloned();
         let mut browser = source.browser.transfer_buffer();
         source
             .browser
@@ -331,6 +333,7 @@ impl InTransit {
             active,
             split,
             deferred_load,
+            pinned_page,
         })
     }
 
@@ -394,6 +397,7 @@ impl InTransit {
         }
         if let Some(tab) = source.browser.tab_mut(id) {
             tab.engine.deferred_load = self.deferred_load;
+            tab.set_pinned_page(self.pinned_page.take());
         }
     }
 }
@@ -591,6 +595,12 @@ mod tests {
         let original = source.browser.active_tab().unwrap().id();
         let moved = source.browser.open_tab("another.example").unwrap();
         source.browser.activate_tab(moved);
+        // A pinned tab away from its pinned page keeps that page when it comes back.
+        source
+            .browser
+            .move_tab_to(moved, TabSection::Pinned, 0)
+            .unwrap();
+        source.browser.tab_mut(moved).unwrap().url = "https://another.example/away".into();
         let source_before = source.session_snapshot();
         let moved_surface = source.browser.tab(moved).unwrap().surface.clone();
 
@@ -629,6 +639,16 @@ mod tests {
         assert_eq!(source.session_snapshot(), source_before);
         assert_eq!(source.browser.active_tab().unwrap().id(), moved);
         assert_eq!(source.browser.tab(moved).unwrap().surface, moved_surface);
+        assert_ne!(
+            source
+                .browser
+                .tab(moved)
+                .unwrap()
+                .pinned_page()
+                .unwrap()
+                .url,
+            "https://another.example/away"
+        );
         assert_eq!(destination.session_snapshot(), destination_before);
         assert_eq!(
             destination.browser.active_tab().unwrap().id(),
