@@ -45,9 +45,10 @@ CPU is read from `/proc` tick counts once a second, so it is real use during the
 one full core. Memory is RSS and PSS from `smaps_rollup` at the end of each phase. PSS divides
 shared pages between the processes that map them, so the total does not double count them.
 
-First frame screenshots the window as fast as `grim` allows for 1.5 seconds after each switch. The
-time is that of the first screenshot that matches the last one, so it is only as fine as one
-screenshot, about 50 ms at this window size.
+First frame screenshots the window as fast as `grim` allows for 1.5 seconds after each switch, then
+once more a second later as the page. The time is that of the first screenshot that matches the
+page, so it is only as fine as one screenshot, about 50 ms at this window size. A switch with no
+match within 1.5 seconds counts as a timeout, not a time.
 
 The run stops itself if available memory falls under 2 GB. With all 52 sites it stopped at 30
 loaded tabs on the test machine, so the comparison uses 24 tabs: 23 loaded sites plus the video

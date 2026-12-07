@@ -95,6 +95,14 @@ def thread_ticks(pid):
     return totals
 
 
+def differs(frame, other):
+    """Whether two sparse window captures from `Run.grab` show different pictures."""
+    changed = sum(
+        1 for a, b in zip(frame, other) if max(abs(x - y) for x, y in zip(a, b)) > 40
+    )
+    return changed > len(other) // 200
+
+
 def memory(pid):
     values = {}
     try:
@@ -227,12 +235,13 @@ class Run:
         pixels = data[header_end + 1 :]
         return [pixels[i : i + 3] for i in range(0, len(pixels) - 2, 3 * 509)]
 
-    def first_frame_ms(self, settle=1.5):
+    def first_frame_ms(self, settle=1.5, after=1.0):
         """Switches to the next tab and returns how long the window took to show its page.
 
-        Screenshots are taken as fast as grim allows until `settle` seconds, and the last one is
-        the page. The result is the time of the first screenshot that matches it, so it is only
-        as fine as one screenshot, about 50 ms at this window size.
+        Screenshots are taken as fast as grim allows until `settle` seconds. The page is the
+        screenshot taken `after` seconds later. The result is the time of the first screenshot
+        that matches it, so it is only as fine as one screenshot, about 50 ms at this window
+        size. It is "timeout" when none does, and None when grim captured nothing.
         """
         start = time.monotonic()
         self.next_tab()
@@ -241,18 +250,14 @@ class Run:
             frame = self.grab()
             if frame:
                 shots.append((time.monotonic() - start, frame))
-        if not shots:
+        time.sleep(after)
+        page = self.grab()
+        if not shots or not page:
             return None
-        final = shots[-1][1]
         for elapsed, frame in shots:
-            differing = sum(
-                1
-                for a, b in zip(frame, final)
-                if max(abs(x - y) for x, y in zip(a, b)) > 40
-            )
-            if differing <= len(final) // 200:
+            if not differs(frame, page):
                 return round(elapsed * 1000)
-        return None
+        return "timeout"
 
     def shot(self, name):
         """Capture the window alone, wherever it is, as proof that pages drew."""
@@ -423,9 +428,10 @@ class Run:
         self.key("1", "CTRL")
         time.sleep(3)
         times = [self.first_frame_ms() for _ in range(min(10, len(sites) - 2))]
-        measured = sorted(value for value in times if value is not None)
+        measured = sorted(value for value in times if isinstance(value, int))
         self.phases["first_frame_ms"] = {
             "each": times,
+            "timeouts": times.count("timeout"),
             "median": measured[len(measured) // 2] if measured else None,
             "max": measured[-1] if measured else None,
         }
