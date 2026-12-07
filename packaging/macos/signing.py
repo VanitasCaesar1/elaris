@@ -28,8 +28,23 @@ ROOT = Path(__file__).resolve().parents[2]
 CODE_BUNDLE_SUFFIXES = {".app", ".appex", ".bundle", ".framework", ".plugin", ".xpc"}
 ENTITLEMENTS_ALLOWED = {"com.apple.security.cs.allow-jit"}
 WEB_CONTENT_HELPER = "ladybird-render"
-CAMERA_HELPER = "ladybird-camera"
-CAMERA_ENTITLEMENT = "com.apple.security.device.camera"
+
+
+@dataclass(frozen=True)
+class DeviceGrant:
+    """The one device entitlement a helper process must have, and no other binary may."""
+
+    entitlement: str
+    subject: str
+    capability: str
+
+
+# The camera helper films for pages the user allowed. The Hub listens for the Bluetooth advert of a
+# phone that answers a passkey prompt.
+DEVICE_GRANTS = {
+    "ladybird-camera": DeviceGrant("com.apple.security.device.camera", "camera helper", "camera access"),
+    "ladybird-hub": DeviceGrant("com.apple.security.device.bluetooth", "Hub", "Bluetooth access"),
+}
 REQUIRED_CREDENTIALS = (
     "APPLE_CERTIFICATE",
     "APPLE_CERTIFICATE_PASSWORD",
@@ -269,7 +284,7 @@ def _code_bundles(app: Path, macho_files: Sequence[Path]) -> list[tuple[Path, Pa
 
 
 def _entitlement_for(
-    name: str, directory: Path | None, *, required: bool, camera_helper: bool = False,
+    name: str, directory: Path | None, *, required: bool, grant: DeviceGrant | None = None,
 ) -> Path | None:
     if directory is None:
         if required:
@@ -291,8 +306,8 @@ def _entitlement_for(
         ) if entitlements.get(key) is True
     ]
     unexpected = set(entitlements) - ENTITLEMENTS_ALLOWED
-    if camera_helper:
-        unexpected.discard(CAMERA_ENTITLEMENT)
+    if grant:
+        unexpected.discard(grant.entitlement)
     if disallowed or unexpected:
         names = ", ".join(sorted(set(disallowed) | unexpected))
         raise SigningError(f"Unsafe or unaudited release entitlements for {name}: {names}")
@@ -301,8 +316,8 @@ def _entitlement_for(
             raise SigningError(f"JIT entitlement is only permitted for the Ladybird WebContent helper: {name}")
     if name == WEB_CONTENT_HELPER and entitlements.get("com.apple.security.cs.allow-jit") is not True:
         raise SigningError("The Ladybird WebContent release entitlements must enable its required JIT execution.")
-    if camera_helper and entitlements.get(CAMERA_ENTITLEMENT) is not True:
-        raise SigningError("The Ladybird camera helper release entitlements must enable camera access.")
+    if grant and entitlements.get(grant.entitlement) is not True:
+        raise SigningError(f"The Ladybird {grant.subject} release entitlements must enable {grant.capability}.")
     return path
 
 
@@ -326,7 +341,7 @@ def signing_plan(app: Path, entitlements_dir: Path | None = None) -> list[Signin
             continue
         helper = binary.parent == app / "Contents" / "MacOS"
         entitlement = _entitlement_for(
-            binary.name, entitlements_dir, required=helper, camera_helper=helper and binary.name == CAMERA_HELPER,
+            binary.name, entitlements_dir, required=helper, grant=DEVICE_GRANTS.get(binary.name) if helper else None,
         )
         inner_targets.append(SigningTarget(binary, entitlement))
     inner_targets.sort(key=lambda target: (0 if target.path.suffix == ".dylib" else 1, str(target.path)))
@@ -688,14 +703,7 @@ def stage_release_entitlements(services_dir: Path, destination: Path) -> None:
     for source in sources:
         name = source.name.removesuffix(".release.entitlements")
         target = destination / f"{name}.entitlements"
-        if source.parent.name == "Hub" and name == "ladybird-hub":
-            entitlements = _plist(source)
-            # Elaris does not expose Ladybird's phone-as-passkey prompt. Do not
-            # grant its Bluetooth permission to the Developer ID-signed Hub.
-            entitlements.pop("com.apple.security.device.bluetooth", None)
-            target.write_bytes(plistlib.dumps(entitlements))
-        else:
-            shutil.copyfile(source, target)
+        shutil.copyfile(source, target)
 
 
 def prepare(app: Path, entitlements_dir: Path) -> list[SigningTarget]:

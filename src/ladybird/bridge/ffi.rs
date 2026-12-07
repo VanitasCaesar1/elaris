@@ -287,6 +287,16 @@ unsafe extern "C" {
         request_id: u64,
         open: i32,
     ) -> i32;
+    pub(super) fn elaris_ladybird_reply_to_passkey(
+        view: *mut RawView,
+        request_id: u64,
+        choice: i32,
+    ) -> i32;
+    pub(super) fn elaris_ladybird_reply_to_passkey_pin(
+        view: *mut RawView,
+        request_id: u64,
+        pin: *const c_char,
+    ) -> i32;
     pub(super) fn elaris_ladybird_set_accessibility(view: *mut RawView, enabled: i32) -> i32;
     pub(super) fn elaris_ladybird_accessibility_action(
         view: *mut RawView,
