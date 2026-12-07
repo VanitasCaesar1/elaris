@@ -605,6 +605,9 @@ pub(crate) const ASLEEP_OPACITY: f32 = 0.5;
 /// The bed beside a tab preview's Memory Saver status.
 pub(crate) const PREVIEW_STATUS_ICON: f32 = 12.0;
 pub(crate) const CLOSE_BUTTON: f32 = 24.0;
+/// How far in from a sidebar row's edge an icon button sits, so its icon lands on the icon column
+/// the rows' icons share: a row pads its icon by `ROW_PADDING`, a button by its own margin.
+pub(crate) const ICON_BUTTON_INSET: f32 = ROW_PADDING - (ICON_BUTTON - ICON) / 2.0;
 /// The speaker button beside a tab's icon while the tab plays sound or is muted, and its glyph.
 pub(crate) const AUDIO_BUTTON: f32 = 20.0;
 pub(crate) const AUDIO_ICON: f32 = 14.0;

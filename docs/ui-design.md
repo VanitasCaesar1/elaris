@@ -40,6 +40,7 @@ Gridline review, 21 November 2026:
 | Area | Text line | Other lines |
 |---|---:|---|
 | Vertical sidebar | The shared `SIDEBAR_PADDING` inset | Search and tab icons share a centred icon column; section labels follow the icon column plus one gap. |
+| Vertical sidebar, icons | Leading icons centre on the rows' icon column (rows' edge plus `ROW_PADDING`, then half an icon); trailing icons centre on the matching column from the other edge | Icon buttons (header navigation, bottom controls) sit `ICON_BUTTON_INSET` in so their icons land on those columns; dividers run from the leading column to the trailing icon's edge. Checked 7 December 2026 against the runtime's element rects: every icon on its column. |
 | Native page groups | The shared `PAGE_GROUP_PADDING` inset inside the group and section heading | Group controls end at the matching trailing inset. |
 | Downloads popover | 12 pt inside the popover frame | The body content receives a 4 pt inset inside the popover's 8 pt content padding to match its title. |
 | Window toolbar | Centred on the native titlebar controls | First and last controls use the frame's leading and trailing insets. |

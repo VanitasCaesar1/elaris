@@ -518,6 +518,7 @@ fn body(
             elaris_ui::row()
                 .key("sidebar-bottom-controls")
                 .w_full()
+                .px(theme::ICON_BUTTON_INSET)
                 .center_y()
                 .child(super::downloads::trigger(state, theme))
                 .child(super::bookmarks::sidebar_button(state, theme, overlays))
