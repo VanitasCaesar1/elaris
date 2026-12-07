@@ -672,9 +672,6 @@ pub(crate) const PAGE_CATEGORY_TITLE: elaris_ui::TextStyle =
 /// The title of a single row inside a grouped surface.
 pub(crate) const PAGE_ROW_TITLE: elaris_ui::TextStyle =
     elaris_ui::TextStyle::new(14.0, 500.0).lh(19.0);
-/// Quiet build details tucked into a corner of a native page, such as Settings' versions.
-pub(crate) const PAGE_FOOTNOTE: elaris_ui::TextStyle =
-    elaris_ui::TextStyle::new(11.0, 400.0).lh(14.0);
 /// The rounded surface that groups a native page's rows.
 pub(crate) const PAGE_GROUP_RADIUS: f32 = radius::LG;
 pub(crate) const PAGE_GROUP_PADDING: f32 = space::S3 + space::S1;
@@ -696,12 +693,11 @@ pub(crate) const PAGE_ROW_PADDING: f32 = space::S3;
 pub(crate) const PAGE_ROW_MIN_HEIGHT: f32 = 52.0;
 pub(crate) const PAGE_ROW_GAP: f32 = space::S3 + space::S1;
 pub(crate) const PAGE_ROW_COPY_GAP: f32 = 3.0;
-/// The icon tile that can lead a grouped row, and its corner radius.
-pub(crate) const PAGE_ROW_ICON: f32 = 32.0;
-pub(crate) const PAGE_ROW_ICON_RADIUS: f32 = radius::MD;
 /// Side navigation on pages with categories: its width, row height and inner padding, and the
 /// pane width below which it folds into a horizontal row under the title.
 pub(crate) const PAGE_NAV_WIDTH: f32 = 196.0;
+/// Settings' sidebar, which carries the search field as well as the categories.
+pub(crate) const SETTINGS_SIDEBAR_WIDTH: f32 = 224.0;
 pub(crate) const PAGE_NAV_ROW_HEIGHT: f32 = 32.0;
 pub(crate) const PAGE_NAV_ROW_PADDING: f32 = space::S2;
 pub(crate) const PAGE_NAV_BREAKPOINT: f32 = 760.0;
@@ -709,6 +705,11 @@ pub(crate) const PAGE_NAV_BREAKPOINT: f32 = 760.0;
 pub(crate) const PAGE_NAV_INSET: f32 = space::S1;
 /// Space between navigation items.
 pub(crate) const PAGE_NAV_GAP: f32 = space::S1 / 2.0;
+/// The border that marks the chosen visual option.
+pub(crate) const SELECTED_BORDER: f32 = 2.0;
+/// Settings search: how long a result's row stays highlighted, and the accent's strength there.
+pub(crate) const SETTINGS_HIGHLIGHT_SECONDS: f64 = 1.6;
+pub(crate) const SETTINGS_HIGHLIGHT_ALPHA: f32 = 0.16;
 /// Width shared by field-style controls (selects, segmented controls, sliders) in page rows.
 pub(crate) const PAGE_CONTROL_WIDTH: f32 = 220.0;
 /// Height of the colour area beside the hue and opacity sliders in Appearance.
@@ -727,6 +728,8 @@ pub(crate) const FIELD_PADDING: f32 = space::S3;
 pub(crate) const FIELD_RADIUS: f32 = radius::LG;
 /// The keys a shortcut shows in Settings, wide enough for "Ctrl+Shift+Alt+X".
 pub(crate) const SHORTCUT_FIELD_WIDTH: f32 = 136.0;
+/// The height and least width of one keycap in a shortcut.
+pub(crate) const KEYCAP_SIZE: f32 = 20.0;
 /// As tall as the buttons beside it, so a list of shortcuts stays compact.
 pub(crate) const SHORTCUT_FIELD_HEIGHT: f32 = FIELD_HEIGHT - 8.0;
 

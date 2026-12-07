@@ -192,7 +192,7 @@ impl AppState {
         else {
             return;
         };
-        match super::settings_actions::open_toml_file(path) {
+        match super::settings_actions::open_path(path) {
             Ok(()) => self.bookmarks.error = None,
             Err(error) => {
                 self.bookmarks.error = Some(format!("Cannot open bookmarks.toml: {error}"));

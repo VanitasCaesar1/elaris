@@ -801,6 +801,7 @@ impl super::AppState {
     /// Puts every setting back to its default, keeping site permissions and custom search
     /// providers, then loads the result.
     pub(crate) fn reset_settings(&mut self) {
+        self.settings_reset_confirm = false;
         let result = self
             .config_file
             .as_deref()
@@ -817,8 +818,24 @@ impl super::AppState {
             self.configuration_issue = Some("Configuration file path is unavailable".into());
             return;
         };
-        if let Err(error) = open_toml_file(path) {
+        if let Err(error) = open_path(path) {
             self.configuration_issue = Some(format!("Cannot open config.toml: {error}"));
+        }
+    }
+
+    /// Shows the folder holding `config.toml` in the file manager.
+    pub(crate) fn open_config_folder(&mut self) {
+        let Some(folder) = self
+            .config_file
+            .as_deref()
+            .and_then(std::path::Path::parent)
+        else {
+            self.configuration_issue = Some("Configuration folder is unavailable".into());
+            return;
+        };
+        if let Err(error) = open_path(folder) {
+            self.configuration_issue =
+                Some(format!("Cannot open the configuration folder: {error}"));
         }
     }
 
@@ -978,6 +995,12 @@ impl super::AppState {
         let Some(origin) = self.current_permission_origin() else {
             return;
         };
+        self.reset_origin_permissions(origin);
+        self.set_site_force_dark(SiteForceDark::FollowGlobal);
+    }
+
+    /// Returns every saved permission and the autoplay exception of `origin` to the defaults.
+    pub(super) fn reset_origin_permissions(&mut self, origin: String) {
         let had_autoplay = self.permission_store.autoplay(&origin).is_some();
         self.permission_store.reset(&origin);
         super::publish_permissions(&self.permission_store);
@@ -1003,7 +1026,6 @@ impl super::AppState {
                 self.configuration_issue = Some(error);
             }
         }
-        self.set_site_force_dark(SiteForceDark::FollowGlobal);
     }
 }
 
@@ -1021,7 +1043,8 @@ fn contains_ignoring_case(haystack: &str, needle: &str) -> bool {
     }
 }
 
-pub(super) fn open_toml_file(path: &std::path::Path) -> std::io::Result<()> {
+/// Opens a file in its default app, or a folder in the file manager.
+pub(super) fn open_path(path: &std::path::Path) -> std::io::Result<()> {
     #[cfg(target_os = "macos")]
     let result = std::process::Command::new("open").arg(path).spawn();
     #[cfg(target_os = "linux")]
@@ -1031,7 +1054,7 @@ pub(super) fn open_toml_file(path: &std::path::Path) -> std::io::Result<()> {
         let _ = path;
         Err(std::io::Error::new(
             std::io::ErrorKind::Unsupported,
-            "Opening a TOML file is not supported on this platform",
+            "Opening files is not supported on this platform",
         ))
     };
     result.map(|_| ())
