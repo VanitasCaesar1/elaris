@@ -434,8 +434,9 @@ pub(crate) const HORIZONTAL_TAB_RADIUS: f32 = radius::SM;
 pub(crate) const HORIZONTAL_FIELD_RADIUS: f32 = ICON_BUTTON_RADIUS;
 /// The toolbar address bar's suggestions sit this far in from the field they extend, so the rows
 /// and the scope chip share a concentric corner: the field's, less this inset.
-/// Inset of the editing field's icon and text, which the suggestions' rows line up with.
-pub(crate) const HORIZONTAL_EDIT_PADDING: f32 = space::S3;
+/// Inset of the editing field's icon and text, which the suggestions' rows line up with. The
+/// same as the idle field's, so opening it shifts nothing.
+pub(crate) const HORIZONTAL_EDIT_PADDING: f32 = ROW_PADDING;
 pub(crate) const TOOLBAR_RESULTS_PADDING: f32 = space::S1;
 /// Concentric with the editing field's corners: the radius less the gap to what sits inside.
 pub(crate) const TOOLBAR_INNER_RADIUS: f32 = HORIZONTAL_FIELD_RADIUS - TOOLBAR_RESULTS_PADDING;

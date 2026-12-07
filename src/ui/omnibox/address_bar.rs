@@ -54,12 +54,14 @@ pub(in crate::ui) fn address_bar(
     bar = bar
         .px(theme::HORIZONTAL_EDIT_PADDING)
         .fill(theme.overlay_panel)
-        .border(
+        // The focus ring sits outside the field, so it never moves what's inside.
+        .outline(
             if hangs {
                 0.0
             } else {
                 theme::OMNIBOX_FOCUS_BORDER_WIDTH
             },
+            0.0,
             theme.focus,
         )
         .corners(if hangs {

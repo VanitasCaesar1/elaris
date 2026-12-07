@@ -402,9 +402,17 @@ pub(crate) fn suggestions(
             .then_with(|| right.visit_count.cmp(&left.visit_count))
             .then_with(|| right.last_visited.cmp(&left.last_visited))
     });
+    // Pages that read the same on the same site, like repeated searches, show once.
+    let mut shown_pages = HashSet::new();
     suggestions.extend(
         matching_history
             .into_iter()
+            .filter(|(_, entry)| {
+                shown_pages.insert((
+                    entry.title.to_lowercase(),
+                    address::host_for_address(&entry.url),
+                ))
+            })
             .take(MAX_HISTORY_SUGGESTIONS)
             .map(|(_, entry)| Suggestion {
                 section: Section::Recent,
