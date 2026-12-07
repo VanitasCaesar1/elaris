@@ -6,7 +6,6 @@ use elaris_ui::{Align, El, PointerPress, Side, el, icon, row, text};
 
 use crate::app::AppState;
 use crate::shortcuts::Shortcut;
-use crate::ui::components::animated_icon;
 use crate::ui::components::controls;
 use crate::ui::components::menu::{Menu, MenuItem, layout_presets};
 use crate::ui::icons;
@@ -148,19 +147,17 @@ pub(in crate::ui) fn bar(
                     }),
                 )
                 .separator()
-                .item(
-                    MenuItem::new("New Tab")
-                        .animated(&animated_icon::PLUS)
-                        .on_select_tx(|state: &mut AppState, tx| {
-                            state.bookmarks.bar_menu = None;
-                            crate::app::new_tab(state, tx);
-                        }),
-                );
+                .item(MenuItem::new("New Tab").icon(&icons::PLUS).on_select_tx(
+                    |state: &mut AppState, tx| {
+                        state.bookmarks.bar_menu = None;
+                        crate::app::new_tab(state, tx);
+                    },
+                ));
             layout_presets(state, menu, |state| state.bookmarks.bar_menu = None)
                 .separator()
                 .item(
                     MenuItem::new("Open File…")
-                        .animated(&animated_icon::FOLDER)
+                        .icon(&icons::FOLDER)
                         .on_select_tx(|state: &mut AppState, tx| {
                             state.bookmarks.bar_menu = None;
                             crate::shortcuts::open_file(tx);
@@ -168,7 +165,7 @@ pub(in crate::ui) fn bar(
                 )
                 .item(
                     MenuItem::new("Settings")
-                        .animated(&animated_icon::SETTINGS)
+                        .icon(&icons::SETTINGS)
                         .on_select_tx(|state: &mut AppState, tx| {
                             state.bookmarks.bar_menu = None;
                             crate::app::open_settings(state, tx);
