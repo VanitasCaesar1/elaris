@@ -48,6 +48,13 @@ pub(super) struct ClosingTabs {
     pub(super) asked: Instant,
 }
 
+impl ClosingTabs {
+    /// Whether this request already puts `tab` to sleep.
+    pub(super) fn sleeps(&self, tab: TabId) -> bool {
+        matches!(self.action, CloseAction::Sleep { .. }) && self.targets.contains(&tab)
+    }
+}
+
 impl super::AppState {
     #[cfg(target_os = "macos")]
     #[cfg_attr(elaris_ui = "linux", allow(dead_code))]
@@ -229,6 +236,10 @@ impl super::AppState {
             _ if behaviour.resets() && tab_ref.left_pinned_page() => "reset",
             _ => return true,
         };
+        // Holding the shortcut must not answer its own prompt.
+        if tx.key_repeat() {
+            return false;
+        }
         if let Some((asked, toast)) = self.close_prompt.take()
             && self.toasts.dismiss(toast)
             && asked == tab

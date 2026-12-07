@@ -79,8 +79,8 @@ impl AppState {
         if !self.browser.engine_ready() || self.browser.private || self.is_mini() {
             return;
         }
-        if self.closing_tabs.is_some() {
-            if !self.memory_saver.pending_sleep.contains(&id) {
+        if let Some(closing) = &self.closing_tabs {
+            if !closing.sleeps(id) && !self.memory_saver.pending_sleep.contains(&id) {
                 self.memory_saver.pending_sleep.push_back(id);
             }
             return;
