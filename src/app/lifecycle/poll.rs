@@ -54,6 +54,8 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         && super::cancel_deactivated_drag(state, tx);
     #[cfg(not(target_os = "macos"))]
     let deactivated_drag = false;
+    // Before a released drag from another window picks its target.
+    state.tab_drag.forget_empty_pinned(state.browser.tabs());
     let incoming_drag = super::super::cross_window_drag::poll(state, tx);
     let transferred = state.advance_tab_transfer(tx);
     #[cfg(target_os = "macos")]

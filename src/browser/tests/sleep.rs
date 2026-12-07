@@ -81,6 +81,13 @@ fn a_forced_sleep_leaves_nothing_the_page_was_doing() {
             unavailable: false,
         },
     )));
+    tab.update(crate::engine::TabUpdate::Passkey(
+        elaris::ladybird::PasskeyPrompt::parse(
+            1,
+            r#"{"rp_id":"example.org","step":"pin","reason":"security_key_required","shortest":4}"#,
+        ),
+    ));
+    assert!(tab.passkey.is_some());
     browser.activate_tab(browser.tabs()[0].id());
     browser.poll();
     sent(&fake);
@@ -105,7 +112,7 @@ fn a_forced_sleep_leaves_nothing_the_page_was_doing() {
     let tab = browser.tab(busy).unwrap();
     assert!(tab.asleep);
     assert!(!tab.playing_audio && !tab.web_fullscreen);
-    assert!(tab.external_url.is_none());
+    assert!(tab.external_url.is_none() && tab.passkey.is_none());
 }
 
 #[test]
