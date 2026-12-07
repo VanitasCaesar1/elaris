@@ -993,6 +993,59 @@ mod tests {
     }
 
     #[test]
+    fn rejected_session_save_restores_tab_when_source_still_has_tabs() {
+        let mut source = AppState::new(Some("one.example"));
+        let original = source.browser.active_tab().unwrap().id();
+        let moved = source.browser.open_tab("another.example").unwrap();
+        source.browser.activate_tab(moved);
+        let source_before = source.session_snapshot();
+        let moved_surface = source.browser.tab(moved).unwrap().surface.clone();
+
+        let mut destination = AppState::new(Some("two.example"));
+        destination.workers_started = true;
+        let destination_before = destination.session_snapshot();
+        let destination_active = destination.browser.active_tab().unwrap().id();
+
+        let data = tempfile::tempdir().unwrap();
+        let session_file = data.path().join("session.json");
+        let unsupported_session = br#"{"format":255,"restore_on_launch":true,"windows":[]}"#;
+        std::fs::write(&session_file, unsupported_session).unwrap();
+        let storage = crate::storage::Storage::open(crate::storage::Paths {
+            application_dir: data.path().to_owned(),
+            profile_dir: data.path().join("profile"),
+            history_file: data.path().join("history.sqlite"),
+            session_file: session_file.clone(),
+            download_history_file: data.path().join("downloads.json"),
+            bookmarks_file: data.path().join("bookmarks.toml"),
+            passport_file: data.path().join("passport.json"),
+            config_file: data.path().join("config.toml"),
+        })
+        .unwrap();
+        destination.storage = Some(std::sync::Arc::new(storage));
+
+        request(&source, &destination, &[moved], 1);
+        let tx = &mut Tx::default();
+        assert!(destination.advance_tab_transfer(tx));
+        assert!(source.advance_tab_transfer(tx));
+        assert!(source.browser.tab(moved).is_none());
+        assert!(source.browser.tab(original).is_some());
+
+        assert!(destination.advance_tab_transfer(tx));
+        assert!(source.advance_tab_transfer(tx));
+        assert!(!in_progress());
+        assert_eq!(source.session_snapshot(), source_before);
+        assert_eq!(source.browser.active_tab().unwrap().id(), moved);
+        assert_eq!(source.browser.tab(moved).unwrap().surface, moved_surface);
+        assert_eq!(destination.session_snapshot(), destination_before);
+        assert_eq!(
+            destination.browser.active_tab().unwrap().id(),
+            destination_active
+        );
+        assert!(destination.browser.tab(moved).is_none());
+        assert_eq!(std::fs::read(&session_file).unwrap(), unsupported_session);
+    }
+
+    #[test]
     fn destination_closure_restores_the_original_owner_and_selection() {
         let mut source = AppState::new(Some("one.example"));
         let mut destination = AppState::new(Some("two.example"));
