@@ -1379,6 +1379,56 @@ fn a_pane_drop_lands_only_on_the_split_and_layout_it_was_aimed_at() {
 }
 
 #[test]
+fn a_pane_drop_is_dropped_when_the_split_shrinks_before_release() {
+    use crate::browser::split::Split;
+    use elaris_ui::{Env, Runtime};
+
+    let mut state = AppState::new(Some("one.example"));
+    let one = state.browser.active_tab().unwrap().id();
+    let two = state.browser.open_tab("two.example").unwrap();
+    let three = state.browser.open_tab("three.example").unwrap();
+    state.set_split_view_limit(3);
+    state.browser.split = Split::of(&[one, two, three], 0.5);
+    state.browser.activate_tab(one);
+    let mut runtime = Runtime::new(
+        state,
+        crate::ui::view,
+        (1040.0, 640.0),
+        Env::new(false, 1.0),
+    );
+    runtime.frame(0.0);
+    let rect = |runtime: &Runtime<AppState>, id: TabId| {
+        runtime
+            .elements()
+            .into_iter()
+            .find(|element| element.key.as_deref() == Some(&format!("web-pane-{}", id.raw())))
+            .unwrap()
+            .rect
+    };
+    let [x, y, w, _] = rect(&runtime, three);
+    let grip = [x + w / 2.0, y + 15.0];
+    runtime.pointer_move(grip[0], grip[1]);
+    runtime.frame(1.0 / 60.0);
+    runtime.pointer_down(grip[0], grip[1]);
+    runtime.frame(2.0 / 60.0);
+    let [x, y, w, h] = rect(&runtime, one);
+    let point = [x + w / 2.0, y + h / 2.0];
+    runtime.pointer_move(point[0], point[1]);
+    runtime.frame(3.0 / 60.0);
+    assert_eq!(
+        runtime.state.pane_drag.and_then(|drag| drag.target),
+        Some((0, crate::browser::split::PaneDrop::Swap))
+    );
+
+    // A config reload trims the split, and the release runs before the view rebuilds.
+    runtime.state.set_split_view_limit(2);
+    runtime.pointer_up(point[0], point[1]);
+    runtime.frame(4.0 / 60.0);
+    assert_eq!(runtime.state.pane_drag, None);
+    assert_eq!(runtime.state.browser.visible_tabs(), [Some(one), Some(two)]);
+}
+
+#[test]
 fn a_parked_split_saves_and_restores_every_member() {
     let mut state = AppState::new(Some("one.example"));
     state.browser.split_view_limit = 4;

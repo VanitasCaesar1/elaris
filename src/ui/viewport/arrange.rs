@@ -116,7 +116,8 @@ pub(super) fn grip(state: &AppState, theme: &Theme, side: usize, reduced: bool) 
                         ..
                     }) = state.pane_drag.take()
                         && !drag.cancelled()
-                        && arrangeable(state).is_some_and(|split| split.panes()[side] == Some(tab))
+                        && arrangeable(state)
+                            .is_some_and(|split| split.panes().get(side) == Some(&Some(tab)))
                         && drop_target(state, side, point) == Some((to, drop))
                     {
                         state.browser.move_pane(side, to, drop);
