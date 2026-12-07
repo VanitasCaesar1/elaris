@@ -242,7 +242,7 @@ pub(super) fn favourite_split_tile(
         pane = tab_drag_handler(dim_if_asleep(pane, tab), id, item.panes.clone());
         tile = tile.child(hover::attach(pane, id));
     }
-    split_tabs::track_hover(tile, item.panes[0])
+    tile
 }
 
 #[allow(clippy::too_many_arguments)]

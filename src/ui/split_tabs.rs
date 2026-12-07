@@ -5,7 +5,7 @@
 
 use elaris_core::settings::SplitTabs;
 use elaris_ui::tok::type_;
-use elaris_ui::{Anim, El, Spring, Tx, el, icon, row, text};
+use elaris_ui::{Anim, Color, El, Spring, Tx, el, icon, row, text};
 
 use crate::app::AppState;
 use crate::tab::{Tab, TabId, TabSection};
@@ -51,11 +51,6 @@ impl SplitItem {
 
     pub(crate) fn key(&self) -> String {
         group_key(self.panes[0])
-    }
-
-    /// Whether the pointer is over the item.
-    pub(crate) fn hovered(&self, state: &AppState) -> bool {
-        state.sidebar.split_hover == Some(self.panes[0])
     }
 }
 
@@ -187,19 +182,6 @@ fn hover_anim(state: &AppState) -> Anim {
     }
 }
 
-/// Tracks the pointer over a split's item, by its first pane.
-pub(crate) fn track_hover(item: El, first: TabId) -> El {
-    item.on_hover_change(move |state: &mut AppState, inside, tx| {
-        let hovered = inside.then_some(first);
-        if state.sidebar.split_hover != hovered
-            && (inside || state.sidebar.split_hover == Some(first))
-        {
-            state.sidebar.split_hover = hovered;
-            tx.animated();
-        }
-    })
-}
-
 /// Tracks the pointer over one part of a split's item, keyed `key`.
 fn track_part(part: El, key: String) -> El {
     part.on_hover_change(move |state: &mut AppState, inside, tx: &mut Tx| {
@@ -306,8 +288,8 @@ pub(crate) fn badged_icon(
 }
 
 /// The chip a split shows as when Split tabs is Compact, and in the compact tabs bar: its
-/// favicons stacked, the focused pane's title, the pane count and a close button. Hovering fans
-/// the favicons apart so each is its own target.
+/// favicons side by side, the focused pane's title and a close button. Each favicon is its own
+/// steady target; the focused one sits on a soft pill.
 pub(crate) fn chip(
     state: &AppState,
     item: &SplitItem,
@@ -315,56 +297,39 @@ pub(crate) fn chip(
     radius: f32,
     theme: &Theme,
 ) -> El {
-    let hovered = item.hovered(state);
-    let reorder = motion(state, theme::TAB_REORDER_MOTION);
     let surface = if item.shown {
         theme.tab_active
     } else {
         theme.address_field
     };
-    let mut stack = row().key("split-chip-stack").center_y().pl(2.0);
-    for (index, id) in item.panes.iter().copied().enumerate() {
+    let mut stack = row()
+        .key("split-chip-stack")
+        .center_y()
+        .gap(theme::SPLIT_CHIP_GAP);
+    for id in item.panes.iter().copied() {
         let Some(tab) = state.browser.tab(id) else {
             continue;
         };
-        let key = format!("split-chip-icon-{}", id.raw());
-        let lifted = part_hovered(state, &key);
-        let ring = if item.shown && id == item.focus {
-            theme.accent
-        } else {
-            surface
+        let focused = id == item.focus;
+        let pill = match (focused, item.shown) {
+            (true, true) => theme.accent.alpha(0.24),
+            (true, false) => theme.press,
+            (false, _) => Color::TRANSPARENT,
         };
         let mut face = el()
-            .key(key.clone())
+            .key(format!("split-chip-icon-{}", id.raw()))
             .size(theme::SPLIT_CHIP_ICON, theme::SPLIT_CHIP_ICON)
             .center()
-            .radius(5.0)
-            .fill(surface)
-            .border(2.0, ring)
-            .child(tab_icon(
-                state,
-                tab,
-                id == item.focus,
-                theme::SPLIT_CHIP_ICON - 4.0,
-                theme,
-            ))
+            .radius(theme::SPLIT_CHIP_RADIUS)
+            .fill(pill)
+            .hover_fill(if focused { pill } else { theme.hover })
+            .child(tab_icon(state, tab, focused, theme::ICON, theme))
             .label(tab.label())
-            .offset(0.0, if lifted { -theme::SPLIT_CHIP_LIFT } else { 0.0 })
-            .offset_motion(reorder)
-            .motion(reorder)
-            .animate_layout()
             .on_press_tx(move |state: &mut AppState, tx| activate_pressed(state, id, tx));
-        if index > 0 {
-            face = face.ml(if hovered {
-                theme::SPLIT_CHIP_FAN
-            } else {
-                theme::SPLIT_CHIP_OVERLAP
-            });
-        }
         if tab.section() == TabSection::Pinned && tab.left_pinned_page() {
             face = face.child(back_badge(state, id, 11.0, theme));
         }
-        stack = stack.child(track_part(face, key));
+        stack = stack.child(face);
     }
     let focus = item.focus;
     let title = state.browser.tab(focus).map_or("", Tab::label);
@@ -376,20 +341,12 @@ pub(crate) fn chip(
         theme,
     )
     .on_press_tx(move |state: &mut AppState, tx| close_pressed(state, focus, tx));
-    let count = text(item.panes.len().to_string())
-        .key("split-chip-count")
-        .font(type_::LABEL)
-        .color(theme.text_muted)
-        .single_line()
-        .opacity(if hovered || item.shown { 0.0 } else { 1.0 })
-        .opacity_motion(hover_anim(state))
-        .a11y_hidden();
     let mut chip = row()
         .key(item.key())
         .h(height)
-        .pl(theme::ROW_PADDING)
+        .pl(theme::SPLIT_CHIP_INSET)
         .pr(theme::ROW_PADDING / 2.0)
-        .gap(theme::ROW_GAP)
+        .gap(theme::ROW_GAP - theme::SPLIT_CHIP_INSET)
         .center_y()
         .radius(radius)
         .continuous_corners()
@@ -414,7 +371,6 @@ pub(crate) fn chip(
                 .min_w(0.0)
                 .grow(1.0),
         )
-        .child(count)
         .child(if item.shown {
             close
         } else {
@@ -435,8 +391,7 @@ pub(crate) fn chip(
     if item.panes.iter().all(|id| state.tab_drag.is_hidden(*id)) {
         chip = chip.opacity(0.0).opacity_motion(Anim::INSTANT);
     }
-    let chip = tab_drag_handler(chip, focus, item.panes.clone());
-    track_hover(chip, item.panes[0])
+    tab_drag_handler(chip, focus, item.panes.clone())
 }
 
 #[cfg(test)]

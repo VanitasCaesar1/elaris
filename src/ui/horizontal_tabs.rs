@@ -568,8 +568,13 @@ fn overflow_menu(state: &AppState, cx: &Cx<AppState>, theme: &Theme, overlays: &
 #[derive(Clone, Copy)]
 enum Joined {
     Capsule,
-    Segment { folded: bool },
-    ChipLead,
+    Segment {
+        folded: bool,
+    },
+    /// The first pane holds the chip's width, sized to the focused pane's title.
+    ChipLead {
+        focus: TabId,
+    },
     ChipPane,
 }
 
@@ -601,7 +606,7 @@ fn joined(state: &AppState) -> HashMap<TabId, Joined> {
                     folded: fold.folds(id, item.focus),
                 }
             } else if index == 0 {
-                Joined::ChipLead
+                Joined::ChipLead { focus: item.focus }
             } else {
                 Joined::ChipPane
             };
@@ -624,21 +629,19 @@ fn strip_fold(state: &AppState, item: &SplitItem) -> split_tabs::Fold {
 }
 
 /// The width a joined tab keeps however wide the strip is. With the gap after it, a chip's
-/// stacked pane adds one overlapped favicon to the chip.
+/// later pane adds one favicon to the chip.
 fn fixed_width(joined: Option<&Joined>) -> Option<f32> {
     match joined? {
         Joined::Segment { folded: true } => Some(theme::SPLIT_FOLDED_PANE),
-        Joined::ChipPane => {
-            Some(theme::SPLIT_CHIP_ICON + theme::SPLIT_CHIP_OVERLAP - theme::TAB_GAP)
-        }
-        Joined::Capsule | Joined::Segment { folded: false } | Joined::ChipLead => None,
+        Joined::ChipPane => Some(theme::SPLIT_CHIP_ICON + theme::SPLIT_CHIP_GAP - theme::TAB_GAP),
+        Joined::Capsule | Joined::Segment { folded: false } | Joined::ChipLead { .. } => None,
     }
 }
 
 /// The key of the element that shows `id` in the strip: its own, or its split's chip.
 fn item_key(state: &AppState, id: TabId) -> String {
     match joined(state).get(&id) {
-        Some(Joined::ChipLead | Joined::ChipPane) => state
+        Some(Joined::ChipLead { .. } | Joined::ChipPane) => state
             .browser
             .tab(id)
             .and_then(|tab| split_tabs::members(state, tab.section(), id))
@@ -659,13 +662,17 @@ fn regular_widths(
     let mut extra = 0.0;
     for tab in tabs {
         let id = tab.id();
+        let label = match joined.get(&id) {
+            Some(Joined::ChipLead { focus }) => state.browser.tab(*focus).map_or("", Tab::label),
+            _ => tab.label(),
+        };
         let width = if freeze || tab.loading {
             preferred
                 .get(&id)
                 .copied()
-                .unwrap_or_else(|| preferred_width(tab.label()))
+                .unwrap_or_else(|| preferred_width(label))
         } else {
-            preferred_width(tab.label())
+            preferred_width(label)
         };
         preferred.insert(id, width);
         widths.insert(id, width);
@@ -916,7 +923,7 @@ fn split_view(
     };
     let joined = joined(state);
     let layout = joined.get(&item.panes[0]).copied()?;
-    if matches!(layout, Joined::ChipLead | Joined::ChipPane) {
+    if matches!(layout, Joined::ChipLead { .. } | Joined::ChipPane) {
         let panes = item.panes.clone();
         return Some(
             split_tabs::chip(

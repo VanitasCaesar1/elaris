@@ -264,28 +264,27 @@ fn split_row(panes: &[Pane], shown: bool, theme: &Theme) -> El {
 
 /// A split as one chip: its icons stacked, a title line and its pane count.
 fn chip(sites: &[usize], shown: bool, theme: &Theme) -> El {
-    let mut stack = row().center_y();
+    // The first site is the focused pane, on its pill.
+    let pill = if shown {
+        theme.accent.alpha(0.24)
+    } else {
+        theme.press
+    };
+    let mut faces = row().center_y().gap(1.0);
     for (index, site) in sites.iter().enumerate() {
-        stack = stack.child(icon(*site).border(1.0, theme.window).ml(if index > 0 {
-            -3.0
-        } else {
-            0.0
-        }));
+        let face = el().size(ICON + 4.0, ICON + 4.0).center().radius(4.0);
+        faces = faces.child(if index == 0 { face.fill(pill) } else { face }.child(icon(*site)));
     }
     row()
         .h(ROW)
-        .px(ROW_PAD)
-        .gap(ROW_PAD)
+        .pl(ROW_PAD - 2.0)
+        .pr(ROW_PAD)
+        .gap(ROW_PAD - 2.0)
         .center_y()
         .radius(ROW_RADIUS)
         .fill(if shown { theme.tab_active } else { theme.hover })
-        .child(stack)
+        .child(faces)
         .children(line(0.7, theme))
-        .child(
-            text(sites.len().to_string())
-                .font(elaris_ui::TextStyle::new(9.0, 600.0))
-                .color(theme.text_muted),
-        )
 }
 
 const ON_SCREEN: [usize; 2] = [0, 1];
@@ -349,7 +348,7 @@ fn split_strip(setting: SplitTabs, theme: &Theme) -> El {
     let [on, off] = splits(setting, false, theme);
     // A split resting off screen keeps only its icons' room.
     let (on, off) = match setting {
-        SplitTabs::Compact => (on.w(64.0), off.w(64.0)),
+        SplitTabs::Compact => (on.w(64.0), off.w(74.0)),
         SplitTabs::Expanded => (on.w(0.0).grow(2.0), off.w(0.0).grow(3.0)),
         SplitTabs::Auto | SplitTabs::Collapsed => (on.w(0.0).grow(1.0), off),
     };

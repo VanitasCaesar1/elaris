@@ -1228,7 +1228,21 @@ fn compact_tabs_show_a_split_as_one_chip() {
     );
     assert!(window.presented(&horizontal_tabs::key(first)).is_none());
 
-    click(&mut window, &format!("split-chip-icon-{}", second.raw()));
+    // The favicons sit apart and hold still under the pointer, so each stays its own target.
+    let icon = |id: TabId| format!("split-chip-icon-{}", id.raw());
+    let resting = [rect(&window, &icon(first)), rect(&window, &icon(second))];
+    assert!(
+        resting[0][0] + resting[0][2] <= resting[1][0],
+        "{resting:?}"
+    );
+    for at in resting {
+        window.pointer_move(at[0] + at[2] / 2.0, at[1] + at[3] / 2.0);
+        settle(&mut window);
+        let hovered = [rect(&window, &icon(first)), rect(&window, &icon(second))];
+        assert_eq!(hovered, resting);
+    }
+
+    click(&mut window, &icon(second));
     assert_eq!(window.state.browser.active_tab().unwrap().id(), second);
 }
 
