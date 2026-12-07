@@ -451,6 +451,25 @@ fn another_site_typed_into_a_pinned_tab_opens_beside_it() {
         state.browser.tab(pinned).unwrap().url,
         "https://home.example/"
     );
+
+    // An internal page has no site, but its own address still stays in the pinned tab.
+    state.activate(pinned);
+    state
+        .browser
+        .navigate_internal(
+            pinned,
+            elaris_core::internal::InternalRoute::parse("elaris://settings").unwrap(),
+        )
+        .unwrap();
+    let tabs = state.browser.tabs().len();
+    state.open_omnibox(omnibox::Mode::Current);
+    state
+        .omnibox
+        .input
+        .replace_text("elaris://settings".to_owned());
+    state.submit_omnibox();
+    assert_eq!(state.browser.active_tab().map(Tab::id), Some(pinned));
+    assert_eq!(state.browser.tabs().len(), tabs);
 }
 
 #[test]
