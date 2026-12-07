@@ -292,7 +292,9 @@ impl Step<'_> {
     fn actions<const N: usize>(&self, buttons: [El; N]) -> El {
         buttons
             .into_iter()
-            .fold(row().w_full().justify_end().gap(space::S2), El::child)
+            .fold(row().w_full().gap(space::S2), |row, button| {
+                row.child(button.grow(1.0))
+            })
     }
 }
 
