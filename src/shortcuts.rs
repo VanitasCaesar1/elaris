@@ -575,6 +575,9 @@ pub(crate) fn dispatch(state: &mut AppState, shortcut: Shortcut, tx: &mut Tx) {
                 tx.focus(ui::viewport::focus_key(&state.browser), false);
             } else if let Some(tab) = state.browser.active_tab().map(Tab::id) {
                 if shortcut == Shortcut::ClosePinnedTab {
+                    if tx.key_repeat() {
+                        return;
+                    }
                     state.forget_close_prompt();
                     state.close_now(tab);
                 } else if state.confirm_close(tab, tx) {
@@ -1161,6 +1164,46 @@ mod tests {
         assert!(
             runtime.state.browser.tab(pinned).is_none(),
             "a second press closes it"
+        );
+    }
+
+    #[test]
+    fn holding_close_for_good_closes_one_tab() {
+        use elaris_ui::{Env, Runtime};
+
+        let mut state = AppState::new(Some("example.com"));
+        let pinned = state.browser.active_tab().unwrap().id();
+        state
+            .browser
+            .move_tab_to(pinned, crate::tab::TabSection::Pinned, 0)
+            .unwrap();
+        let next = state.browser.open_tab("https://example.org/").unwrap();
+        state.activate(pinned);
+        let mut runtime = Runtime::new(
+            state,
+            crate::ui::view,
+            (1280.0, 800.0),
+            Env::new(false, 1.0),
+        );
+        runtime.on_key = Some(crate::shortcuts::on_key);
+        runtime.frame(0.0);
+
+        let close = KeyEvent {
+            key: Key::Command('w'),
+            mods: Mods {
+                cmd: true,
+                shift: true,
+                ..Mods::default()
+            },
+        };
+        runtime.key(close.clone());
+        runtime.frame(0.0);
+        assert!(runtime.state.browser.tab(pinned).is_none());
+        runtime.repeat_key(close);
+        runtime.frame(0.0);
+        assert!(
+            runtime.state.browser.tab(next).is_some(),
+            "a repeat never closes the next tab"
         );
     }
 
