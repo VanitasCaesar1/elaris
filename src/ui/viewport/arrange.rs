@@ -60,8 +60,12 @@ pub(super) fn grip(state: &AppState, theme: &Theme, side: usize, reduced: bool) 
     let split = arrangeable(state)?;
     let tab = split.panes()[side].and_then(|id| state.browser.tab(id))?;
     let id = tab.id();
-    let dragging = state.pane_drag.map(|drag| drag.from);
-    let shown = dragging.map_or(state.pane_grip == Some(side), |from| from == side);
+    // A drag's grip stays on the pane it left only while that pane still shows the dragged tab.
+    let shown = state
+        .pane_drag
+        .map_or(state.pane_grip == Some(side), |drag| {
+            drag.from == side && drag.tab == id
+        });
     let fade = match (reduced, shown) {
         (true, _) => Anim::INSTANT,
         (false, true) => theme::HOVER_ENTER,
@@ -79,7 +83,7 @@ pub(super) fn grip(state: &AppState, theme: &Theme, side: usize, reduced: bool) 
         .shadow(4.0, 16.0, theme.overlay_shadow)
         .opacity(if shown { 1.0 } else { 0.0 })
         .opacity_motion(fade)
-        .cursor(if dragging.is_some() {
+        .cursor(if state.pane_drag.is_some() {
             Cursor::Grabbing
         } else {
             Cursor::Grab
