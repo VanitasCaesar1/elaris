@@ -173,7 +173,12 @@ fn prompt_card(
         .radius(theme::FIND_RADIUS)
         .fill(theme.overlay_control)
         .child(elaris_ui::icon(glyph, theme::ICON).color(theme.accent));
-    let heading = text(title).font(type_::BODY).color(theme.text).wrap();
+    let heading = text(title)
+        .font(type_::BODY)
+        .color(theme.text)
+        .wrap()
+        .grow(1.0)
+        .min_w(0.0);
     col()
         .key(key)
         .absolute(origin[0] + theme::FIND_INSET, origin[1] + theme::FIND_INSET)
@@ -186,7 +191,14 @@ fn prompt_card(
         .border(theme::OMNIBOX_BORDER_WIDTH, theme.overlay_border)
         .role("group")
         .label(label)
-        .child(row().center_y().gap(space::S2).child(tile).child(heading))
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .gap(space::S2)
+                .child(tile)
+                .child(heading),
+        )
         .child(
             text(detail)
                 .font(type_::LABEL)
@@ -281,14 +293,20 @@ fn panel(
     theme: &Theme,
     origin: [f32; 2],
 ) -> El {
-    let heading = text(title).font(type_::BODY).color(theme.text).wrap();
+    let heading = text(title)
+        .font(type_::BODY)
+        .color(theme.text)
+        .wrap()
+        .grow(1.0)
+        .min_w(0.0);
     let heading = match glyph {
         Some(glyph) => row()
+            .w_full()
             .center_y()
             .gap(space::S2)
             .child(elaris_ui::icon(glyph, theme::ICON).color(theme.text_muted))
             .child(heading),
-        None => row().child(heading),
+        None => row().w_full().child(heading),
     };
     col()
         .key(key)

@@ -67,7 +67,64 @@ pub(crate) struct PinnedPage {
 pub(crate) struct SessionFavicon {
     pub(crate) width: u32,
     pub(crate) height: u32,
+    #[serde(with = "rgba_hex")]
     pub(crate) rgba: Vec<u8>,
+}
+
+/// Store favicon pixels as compact hex while continuing to read older numeric JSON arrays.
+mod rgba_hex {
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+
+    pub(super) fn serialize<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
+        let mut encoded = String::with_capacity(bytes.len().saturating_mul(2));
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        for &byte in bytes {
+            encoded.push(HEX[usize::from(byte >> 4)] as char);
+            encoded.push(HEX[usize::from(byte & 0x0f)] as char);
+        }
+        serializer.serialize_str(&encoded)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Vec<u8>, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum EncodedRgba {
+            Legacy(Vec<u8>),
+            Hex(String),
+        }
+
+        match EncodedRgba::deserialize(deserializer)? {
+            EncodedRgba::Legacy(bytes) => Ok(bytes),
+            EncodedRgba::Hex(text) => decode(&text).map_err(D::Error::custom),
+        }
+    }
+
+    fn decode(text: &str) -> Result<Vec<u8>, &'static str> {
+        if !text.len().is_multiple_of(2) {
+            return Err("invalid hex");
+        }
+        text.as_bytes()
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| {
+                let high = hex_digit(pair[0]).ok_or("invalid hex")?;
+                let low = hex_digit(pair[1]).ok_or("invalid hex")?;
+                Ok((high << 4) | low)
+            })
+            .collect()
+    }
+
+    fn hex_digit(byte: u8) -> Option<u8> {
+        match byte {
+            b'0'..=b'9' => Some(byte - b'0'),
+            b'a'..=b'f' => Some(byte - b'a' + 10),
+            b'A'..=b'F' => Some(byte - b'A' + 10),
+            _ => None,
+        }
+    }
 }
 
 impl Session {
