@@ -391,6 +391,10 @@ pub(crate) enum ViewCommand {
         request_id: u64,
         open: bool,
     },
+    ReplyToPasskey {
+        request_id: u64,
+        answer: elaris::ladybird::PasskeyAnswer,
+    },
     ReplyToPermission {
         request_id: u64,
         choice: Option<bool>,
@@ -568,6 +572,7 @@ pub(crate) enum TabUpdate {
     PrivateSitePermissions(String, [PermissionState; PermissionKind::ALL.len()]),
     PrivateSiteForceDark(String, SiteForceDark),
     ExternalUrl(Option<elaris::ladybird::ExternalUrl>),
+    Passkey(Option<elaris::ladybird::PasskeyPrompt>),
     Accessibility(elaris::ladybird::AccessibilityEvent),
     WebFullscreen(bool),
     PlayingAudio(bool),

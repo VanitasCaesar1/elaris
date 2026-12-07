@@ -102,12 +102,14 @@ impl Browser {
             tab.page_dialog = None;
             tab.permission_prompt = None;
             tab.external_url = None;
+            tab.passkey = None;
             tab.permissions_in_use.fill(false);
             tab.web_fullscreen = false;
         }
         if let Some(peek) = &mut self.peek {
             peek.page.error = Some(error.clone());
             peek.page.permission_prompt = None;
+            peek.page.passkey = None;
         }
         self.engine_error = Some(error);
     }
