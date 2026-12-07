@@ -157,9 +157,8 @@ pub(super) fn finish(state: &mut AppState, tabs: &[TabId], success: bool, tx: &m
     };
     if let Phase::Submitted(target) = drag.phase {
         if success {
-            // A split lands on its joined row, which holds its first two panes.
-            let mut members = super::transfer::moving_tabs(&state.browser, drag.tab, drag.grouped);
-            members.truncate(2);
+            // A split lands on its joined row, which holds every pane.
+            let members = super::transfer::moving_tabs(&state.browser, drag.tab, drag.grouped);
             state.tab_drag.settle_incoming(drag.visual, target, members);
         }
         state.tab_drag.set_incoming(None);

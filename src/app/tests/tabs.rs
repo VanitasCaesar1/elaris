@@ -544,6 +544,19 @@ fn split_left_and_right_replace_an_edge_only_at_the_limit() {
     assert!(state.browser.tab(second).is_some());
 }
 
+#[test]
+fn split_left_from_outside_a_hidden_split_opens_the_picker() {
+    let mut state = AppState::new(Some("a.example"));
+    let a = state.browser.active_tab().unwrap().id();
+    let [b, c] = ["b.example", "c.example"].map(|address| state.browser.open_tab(address).unwrap());
+    state.activate(a);
+    state.place_split_tab(b, 1);
+    state.activate(c);
+
+    assert!(state.split_to_side(c, true));
+    assert!(state.browser.splits().any(|split| split.tabs().eq([a, b])));
+}
+
 /// Tabs A, B, C and D with A, B and C split on screen, three panes allowed.
 fn three_pane_split() -> (AppState, [TabId; 4]) {
     let mut state = AppState::new(Some("a.example"));

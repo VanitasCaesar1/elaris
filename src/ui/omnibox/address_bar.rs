@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! The toolbar address bar: the launcher that turns into the omnibox editor in place, with its
+//! suggestions hanging from it as one surface.
+
+use super::editor::{editor, leading};
+use super::results::results;
+use crate::app::{self, AppState};
+use crate::omnibox::Suggestion;
+use crate::ui::theme::{self, Theme};
+use crate::ui::{bookmarks, loading_bar, permission_prompt, sidebar, translate, viewport};
+use elaris_ui::tok::type_;
+use elaris_ui::{Cx, El, Spring, Transition, col, el, row, text};
+
+pub(in crate::ui) fn address_bar(
+    state: &AppState,
+    cx: &mut Cx<AppState>,
+    theme: &Theme,
+    reduced: bool,
+    overlays: &mut Vec<El>,
+) -> El {
+    let editing =
+        state.omnibox.open && state.browser.peek.is_none() && state.tab_switcher.is_none();
+    let mut bar = row()
+        .key("horizontal-address-bar")
+        .no_window_drag()
+        .w(0.0)
+        .min_w(0.0)
+        .grow(1.0)
+        .h(theme::HORIZONTAL_FIELD_HEIGHT)
+        .px(theme::ROW_PADDING)
+        .gap(theme::ROW_GAP)
+        .center_y()
+        .radius(theme::HORIZONTAL_FIELD_RADIUS)
+        .continuous_corners()
+        .fill(theme.address_field)
+        .token_motion(if reduced {
+            Spring::NONE
+        } else {
+            theme::OMNIBOX_MOTION
+        });
+    if !editing {
+        return launcher(bar, state, theme, reduced, overlays);
+    }
+
+    // The field becomes the omnibox: it takes the panel's surface, and with suggestions below it
+    // squares its lower corners so the two read as one.
+    let suggestions = state.suggestions();
+    let bounds = cx.window_layout("horizontal-address-bar");
+    let hangs = bounds.is_some() && (!suggestions.is_empty() || state.address_error.is_some());
+    let radius = theme::HORIZONTAL_FIELD_RADIUS;
+    bar = bar
+        .fill(theme.overlay_panel)
+        .border(theme::OMNIBOX_BORDER_WIDTH, theme.overlay_border)
+        .corners(if hangs {
+            [radius, radius, 0.0, 0.0]
+        } else {
+            [radius; 4]
+        })
+        .children(leading(state, theme, reduced))
+        .child(editor(state, &suggestions, theme));
+    overlays.push(dismiss_layer(state));
+    if let Some(bounds) = bounds.filter(|_| hangs) {
+        overlays.push(suggestions_panel(
+            state,
+            cx,
+            theme,
+            reduced,
+            &suggestions,
+            bounds,
+        ));
+    }
+    bar
+}
+
+/// The idle bar: the page's address and the controls that sit in it.
+fn launcher(bar: El, state: &AppState, theme: &Theme, reduced: bool, overlays: &mut Vec<El>) -> El {
+    let tab = state.browser.active_tab();
+    let address = tab
+        .map(|tab| tab.url.as_str())
+        .filter(|url| !url.is_empty() && *url != "about:blank");
+    let label = address
+        .map(elaris_core::address::compact_address)
+        .unwrap_or("Search or type a URL");
+    let translate = translate::button(state, theme, overlays);
+    let star = bookmarks::star(state, theme, overlays);
+    // Standing in for the sidebar's launcher, the vertical layout's bar keeps its copy button.
+    let copy_link = address
+        .filter(|_| !state.horizontal_tabs())
+        .map(|url| sidebar::copy_link(state, url, theme, reduced));
+    let zoom = sidebar::header::zoom_indicator(state, theme, overlays);
+    let activity = tab
+        .map(|tab| permission_prompt::address_indicators(tab, theme))
+        .unwrap_or_default();
+    bar.children(tab.map(|_| sidebar::site_controls(theme, theme::CLOSE_BUTTON).press_scale(1.0)))
+        .child(
+            row()
+                .key("omnibox-launcher")
+                .w(0.0)
+                .min_w(0.0)
+                .grow(1.0)
+                .h_full()
+                .center_y()
+                .role("button")
+                .label("Search or type a URL")
+                .help(state.status().or(address).unwrap_or("Search or type a URL"))
+                .focusable(true)
+                .shortcut_hint("cmd+l")
+                .press_scale(theme::PRESS_SCALE)
+                .on_press_tx(app::open_from_launcher)
+                .child(
+                    text(label)
+                        .font(type_::BODY)
+                        .color(if address.is_some() {
+                            theme.text
+                        } else {
+                            theme.text_muted
+                        })
+                        .single_line()
+                        .truncate()
+                        .grow(1.0),
+                )
+                .children(activity)
+                .children(translate)
+                .children(star)
+                .children(copy_link)
+                .children(zoom),
+        )
+        .children(tab.and_then(|tab| {
+            loading_bar::loading_bar(
+                "address",
+                tab,
+                theme::HORIZONTAL_FIELD_RADIUS,
+                theme,
+                reduced,
+            )
+        }))
+}
+
+/// A press outside the field closes the omnibox.
+fn dismiss_layer(state: &AppState) -> El {
+    el().key("address-results-dismiss")
+        .absolute(0.0, bookmarks::top_chrome_height(state))
+        .w_full()
+        .h_full()
+        .a11y_hidden()
+        .on_press_tx(|state: &mut AppState, tx| {
+            state.omnibox.close();
+            tx.focus(viewport::focus_key(&state.browser), false);
+        })
+}
+
+/// The suggestions, flush under the field and as wide as it, sharing its surface and border.
+fn suggestions_panel(
+    state: &AppState,
+    cx: &Cx<AppState>,
+    theme: &Theme,
+    reduced: bool,
+    suggestions: &[Suggestion],
+    [x, y, width, height]: [f32; 4],
+) -> El {
+    let radius = theme::HORIZONTAL_FIELD_RADIUS;
+    let border = theme::OMNIBOX_BORDER_WIDTH;
+    // Overlap the field's bottom border so the two share one seam.
+    let top = y + height - border;
+    let available = cx
+        .layout_size("window")
+        .map_or(theme::OMNIBOX_MAX_HEIGHT, |size| size[1] - top)
+        .min(theme::OMNIBOX_MAX_HEIGHT);
+    let panel = col()
+        .key("address-suggestions")
+        .absolute(x, top)
+        .w(width)
+        .padding(theme::TOOLBAR_RESULTS_PADDING)
+        .corners([0.0, 0.0, radius, radius])
+        .continuous_corners()
+        .fill(theme.overlay_panel)
+        .border(border, theme.overlay_border)
+        .shadow(
+            theme::OMNIBOX_SHADOW_Y,
+            theme::OMNIBOX_SHADOW_BLUR,
+            theme.overlay_shadow,
+        )
+        .preserve_focus_on_press(true)
+        .transition(if reduced {
+            Transition::none()
+        } else {
+            Transition::opacity()
+        })
+        .child(results(
+            state,
+            suggestions,
+            theme,
+            available - 2.0 * theme::TOOLBAR_RESULTS_PADDING,
+        ));
+    match &state.address_error {
+        Some(error) => panel.child(
+            text(error)
+                .font(type_::LABEL)
+                .color(theme.text_muted)
+                .px(theme::ROW_PADDING),
+        ),
+        None => panel,
+    }
+}
