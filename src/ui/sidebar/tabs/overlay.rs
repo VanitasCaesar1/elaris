@@ -111,7 +111,7 @@ fn tab_drag_visual(
             visual,
             theme,
             reduced_motion,
-            state.tab_drag.has_settle(),
+            visual.settling && state.tab_drag.has_settle(),
         );
     }
     let active = active_tab == Some(tab.id());

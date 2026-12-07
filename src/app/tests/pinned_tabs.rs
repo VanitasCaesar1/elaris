@@ -287,7 +287,7 @@ fn pinning_or_unpinning_one_tab_of_a_split_moves_the_whole_split() {
 }
 
 #[test]
-fn every_switching_close_lands_on_a_sleeping_neighbour() {
+fn switching_close_shows_blank_page_when_only_sleeping_neighbours_remain() {
     for behaviour in [
         PinnedClose::ResetSleepSwitch,
         PinnedClose::ResetSwitch,
@@ -298,14 +298,60 @@ fn every_switching_close_lands_on_a_sleeping_neighbour() {
         state.browser.tab_mut(pinned).unwrap().engine.pending_load = None;
         state.browser.tab_mut(regular).unwrap().asleep = true;
         state.settings.pinned_close = behaviour;
+        let tab_count = state.browser.tabs().len();
         state.close(pinned);
         approve_close(&mut state, &fake, pinned);
-        assert_eq!(
-            state.browser.active_tab().map(Tab::id),
-            Some(regular),
-            "{behaviour:?}"
-        );
+        assert!(state.browser.active_tab().is_none(), "{behaviour:?}");
+        assert!(state.browser.tab(regular).unwrap().asleep, "{behaviour:?}");
+        assert_eq!(state.browser.tabs().len(), tab_count, "{behaviour:?}");
+        assert!(!state.omnibox.open, "{behaviour:?}");
+        state.activate(regular);
+        assert_eq!(state.browser.active_tab().map(Tab::id), Some(regular));
+        assert!(!state.browser.tab(regular).unwrap().asleep);
     }
+}
+
+#[test]
+fn a_pinned_page_reset_ignores_old_view_updates_until_the_engine_barrier() {
+    let (mut state, fake, pinned, _) = window(true);
+    let fake = fake.unwrap();
+    state.browser.reset_to_pinned_page(pinned, false).unwrap();
+    let epoch = state
+        .browser
+        .tab(pinned)
+        .unwrap()
+        .pending_view_reset
+        .unwrap();
+
+    fake.updates
+        .send(Update::Tab(
+            pinned,
+            TabUpdate::NavigationCommitted(DEEP.to_owned()),
+        ))
+        .unwrap();
+    fake.updates
+        .send(Update::Tab(
+            pinned,
+            TabUpdate::History {
+                back: true,
+                forward: false,
+            },
+        ))
+        .unwrap();
+    fake.updates.send(Update::ViewReset(pinned, epoch)).unwrap();
+    fake.updates
+        .send(Update::Tab(
+            pinned,
+            TabUpdate::NavigationCommitted("https://home.example/fresh".to_owned()),
+        ))
+        .unwrap();
+    let polled = state.browser.poll();
+
+    let tab = state.browser.tab(pinned).unwrap();
+    assert_eq!(tab.url, "https://home.example/fresh");
+    assert!(!tab.can_go_back);
+    assert_eq!(tab.pending_view_reset, None);
+    assert_eq!(polled.committed.len(), 1);
 }
 
 #[test]

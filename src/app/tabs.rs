@@ -48,6 +48,13 @@ pub(super) struct ClosingTabs {
     pub(super) asked: Instant,
 }
 
+impl ClosingTabs {
+    /// Whether this request already puts `tab` to sleep.
+    pub(super) fn sleeps(&self, tab: TabId) -> bool {
+        matches!(self.action, CloseAction::Sleep { .. }) && self.targets.contains(&tab)
+    }
+}
+
 impl super::AppState {
     #[cfg(target_os = "macos")]
     #[cfg_attr(elaris_ui = "linux", allow(dead_code))]
@@ -257,6 +264,10 @@ impl super::AppState {
             _ if behaviour.resets() && tab_ref.left_pinned_page() => "reset",
             _ => return true,
         };
+        // Holding the shortcut must not answer its own prompt.
+        if tx.key_repeat() {
+            return false;
+        }
         if let Some((asked, toast)) = self.close_prompt.take()
             && self.toasts.dismiss(toast)
             && asked == tab
@@ -276,13 +287,13 @@ impl super::AppState {
         false
     }
 
-    /// Shows the tab's neighbour in place of a visible tab, or the blank page when it has none. A
+    /// Shows an awake neighbour in place of a visible tab, or the blank page when it has none. A
     /// split it is in is put away whole, to come back when one of its tabs is shown again.
     fn switch_away_from(&mut self, tab: TabId) {
         if !self.browser.visible_tabs().contains(&Some(tab)) {
             return;
         }
-        let neighbour = self.browser.neighbour_outside_split(tab, |_| true);
+        let neighbour = self.browser.awake_neighbour(tab);
         self.browser.park_split();
         let Some(next) = neighbour else {
             self.browser.show_no_tab();
@@ -484,6 +495,7 @@ impl super::AppState {
 
     pub(super) fn poll_tab_close(&mut self, polled: &crate::browser::Polled, tx: &mut Tx) {
         let Some(close) = &mut self.closing_tabs else {
+            self.start_pending_sleep();
             return;
         };
         let checking = close.targets[close.checking];
@@ -500,6 +512,7 @@ impl super::AppState {
             close.cancelled |= self.browser.tabs().len() != close.targets.len();
         }
         let quit = matches!(close.action, CloseAction::Window { quit: true });
+        let mut window_approved = false;
         let decision = polled
             .close_decisions
             .iter()
@@ -516,6 +529,7 @@ impl super::AppState {
                 // asking to fade and close their space rather than unmount at once.
                 tx.animated();
                 if self.advance_close() {
+                    window_approved = true;
                     self.close_window_approved(quit, tx);
                 } else if self.closing_tabs.is_none()
                     && self.browser.active_tab().map(Tab::id) != previous
@@ -541,6 +555,9 @@ impl super::AppState {
                 self.close_window_cancelled(quit);
             }
             None => {}
+        }
+        if !window_approved {
+            self.start_pending_sleep();
         }
     }
 
