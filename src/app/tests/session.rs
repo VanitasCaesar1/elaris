@@ -197,6 +197,21 @@ fn normal_quit_restores_tabs_but_quitting_after_closing_the_final_window_does_no
     let closed_storage = Arc::new(Storage::open(closed_paths.clone()).expect("open storage"));
     let (mut closed_state, _closed_expected) = state_with_tabs(&closed_storage);
     crate::app::window_closed(&mut closed_state, &mut Tx::default());
+    closed_storage
+        .flush_on_close()
+        .expect("flush final-window snapshot");
+    let closed_snapshot =
+        std::fs::read(&closed_paths.session_file).expect("read final-window snapshot");
+
+    // A closed host can still poll before quit. It must not save the now-empty tab list.
+    closed_state.persist_session_if_changed();
+    closed_storage
+        .flush_on_close()
+        .expect("flush closed-window poll");
+    assert_eq!(
+        std::fs::read(&closed_paths.session_file).expect("read snapshot after closed-window poll"),
+        closed_snapshot
+    );
     crate::app::shut_down(&mut closed_state, &mut Tx::default());
     drop(closed_state);
     drop(closed_storage);
