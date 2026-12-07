@@ -28,6 +28,9 @@ pub(crate) struct PaneDrag {
     pub(crate) from: usize,
     pub(crate) tab: TabId,
     pub(crate) target: Option<(usize, PaneDrop)>,
+    /// The tab the target pane showed when it was picked. The drop lands only while that pane
+    /// still shows it, as a closing pane shifts the others into its slot.
+    pub(crate) onto: Option<TabId>,
 }
 
 /// The split on screen when its panes can be rearranged: two or more, each showing a tab.
@@ -92,6 +95,7 @@ pub(super) fn grip(state: &AppState, theme: &Theme, side: usize, reduced: bool) 
                         from: side,
                         tab: id,
                         target: None,
+                        onto: None,
                     });
                     state.pane_drag_card.set(card_origin(point));
                     tx.animated();
@@ -99,9 +103,11 @@ pub(super) fn grip(state: &AppState, theme: &Theme, side: usize, reduced: bool) 
                 Phase::Move => {
                     state.pane_drag_card.set(card_origin(point));
                     let target = drop_target(state, side, point);
+                    let onto = target.and_then(|(to, _)| shown_in(state, to));
                     match &mut state.pane_drag {
-                        Some(drag) if drag.target != target => {
+                        Some(drag) if (drag.target, drag.onto) != (target, onto) => {
                             drag.target = target;
+                            drag.onto = onto;
                             tx.animated();
                         }
                         _ => tx.live_only(),
@@ -113,12 +119,14 @@ pub(super) fn grip(state: &AppState, theme: &Theme, side: usize, reduced: bool) 
                     if let Some(PaneDrag {
                         tab,
                         target: Some((to, drop)),
+                        onto,
                         ..
                     }) = state.pane_drag.take()
                         && !drag.cancelled()
                         && arrangeable(state)
                             .is_some_and(|split| split.panes().get(side) == Some(&Some(tab)))
                         && drop_target(state, side, point) == Some((to, drop))
+                        && shown_in(state, to) == onto
                         && state.browser.move_pane(side, to, drop)
                     {
                         // Keys follow the active page to its new side.
@@ -143,6 +151,16 @@ pub(super) fn grip(state: &AppState, theme: &Theme, side: usize, reduced: bool) 
 /// The top-left of the dragged pane's card, centred on the pointer.
 fn card_origin([x, y]: [f32; 2]) -> [f32; 2] {
     [x - CARD_WIDTH / 2.0, y - theme::ROW_HEIGHT / 2.0]
+}
+
+/// The tab pane `index` of the split on screen shows.
+fn shown_in(state: &AppState, index: usize) -> Option<TabId> {
+    state
+        .browser
+        .displayed_split()?
+        .panes()
+        .get(index)
+        .copied()?
 }
 
 /// The pane under `point` and how pane `from` would land on it, when that changes the split.
@@ -182,6 +200,9 @@ pub(super) fn preview(
         .inert()
         .a11y_hidden();
     let landing = drag.target.and_then(|(to, drop)| {
+        if split.panes().get(to).copied().flatten() != drag.onto {
+            return None;
+        }
         let moved = split.moved(drag.from, to, drop)?;
         let id = split.panes()[drag.from];
         let index = moved.panes().iter().position(|pane| *pane == id)?;
