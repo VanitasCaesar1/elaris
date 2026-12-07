@@ -387,20 +387,14 @@ impl InTransit {
             eprintln!("Elaris: could not restore a tab after a failed transfer: {error:?}");
         }
         if let Some(split) = self.split
-            && split
-                .panes
-                .into_iter()
-                .flatten()
-                .all(|id| source.browser.tab(id).is_some())
+            && reclaim(&mut source.browser, &split)
         {
+            source.browser.park_split();
             source.browser.split = Some(split);
             source.browser.mark_session_changed();
         }
         if let Some(parked) = self.parked
-            && parked.tabs().all(|id| {
-                source.browser.tab(id).is_some()
-                    && !source.browser.splits().any(|split| split.contains(id))
-            })
+            && reclaim(&mut source.browser, &parked)
         {
             source.browser.parked_splits.push(parked);
             source.browser.mark_session_changed();
@@ -414,6 +408,26 @@ impl InTransit {
             tab.engine.deferred_load = self.deferred_load;
         }
     }
+}
+
+/// Makes room to put `split` back in `browser`: drops the splits made only of its tabs while the
+/// tab was away, such as the remainder it left or a parked copy. False, changing nothing, when a
+/// tab of it is gone or has joined another split since.
+fn reclaim(browser: &mut Browser, split: &Split) -> bool {
+    let within = |kept: &Split| kept.tabs().all(|id| split.contains(id));
+    let free = split.tabs().all(|id| {
+        browser.tab(id).is_some()
+            && browser
+                .splits()
+                .all(|kept| !kept.contains(id) || within(kept))
+    });
+    if free {
+        browser.parked_splits.retain(|kept| !within(kept));
+        if browser.split.is_some_and(|kept| within(&kept)) {
+            browser.split = None;
+        }
+    }
+    free
 }
 
 #[cfg(test)]
@@ -728,5 +742,73 @@ mod tests {
             assert!(source.tab_drag.visual().is_none());
             assert!(!destination.advance_tab_transfer(tx));
         }
+    }
+
+    /// A window of `count` tabs, the first open on one.example.
+    fn window(count: usize) -> (AppState, Vec<TabId>) {
+        let mut state = AppState::new(Some("one.example"));
+        let mut tabs = vec![state.browser.active_tab().unwrap().id()];
+        for index in 1..count {
+            tabs.push(
+                state
+                    .browser
+                    .open_tab(&format!("t{index}.example"))
+                    .unwrap(),
+            );
+        }
+        (state, tabs)
+    }
+
+    fn splits_holding(state: &AppState, id: TabId) -> usize {
+        state
+            .browser
+            .splits()
+            .filter(|split| split.contains(id))
+            .count()
+    }
+
+    #[test]
+    fn rollback_keeps_one_copy_of_a_split_parked_while_the_tab_was_away() {
+        let (mut source, tabs) = window(4);
+        source.browser.begin_split(tabs[0], 0);
+        source.browser.place_split(tabs[1], 1);
+        let mut moved = InTransit::extract(&mut source, tabs[3]).unwrap();
+        source.browser.begin_split(tabs[2], 0);
+        moved.restore(&mut source, tabs[3]);
+        assert_eq!(splits_holding(&source, tabs[0]), 1);
+        assert_eq!(splits_holding(&source, tabs[1]), 1);
+    }
+
+    #[test]
+    fn rollback_puts_a_tab_back_in_the_parked_split_it_left() {
+        for members in [2, 3] {
+            let (mut source, tabs) = window(4);
+            source.browser.split_view_limit = 3;
+            source.browser.begin_split(tabs[0], 0);
+            for side in 1..members {
+                source.browser.place_split(tabs[side], side);
+            }
+            source.activate(tabs[3]);
+            source.browser.park_split();
+            let mut moved = InTransit::extract(&mut source, tabs[0]).unwrap();
+            moved.restore(&mut source, tabs[0]);
+            assert_eq!(source.browser.parked_splits.len(), 1, "{members}");
+            assert_eq!(source.browser.parked_splits[0].tabs().count(), members);
+        }
+
+        // A tab of the split that joined another one meanwhile keeps that split.
+        let (mut source, tabs) = window(4);
+        source.browser.split_view_limit = 3;
+        source.browser.begin_split(tabs[0], 0);
+        source.browser.place_split(tabs[1], 1);
+        source.browser.place_split(tabs[2], 2);
+        source.activate(tabs[3]);
+        source.browser.park_split();
+        let mut moved = InTransit::extract(&mut source, tabs[0]).unwrap();
+        source.browser.begin_split(tabs[1], 0);
+        source.browser.place_split(tabs[3], 1);
+        moved.restore(&mut source, tabs[0]);
+        assert_eq!(splits_holding(&source, tabs[0]), 0);
+        assert_eq!(source.browser.split_members(tabs[1]), [tabs[1], tabs[3]]);
     }
 }
