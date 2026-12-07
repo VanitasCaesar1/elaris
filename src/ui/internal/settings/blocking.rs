@@ -78,16 +78,6 @@ pub(super) fn content_blocking(cx: &mut PageContext) -> El {
     });
     let rows: Vec<El> = std::iter::once(toggle(cx, &BLOCKING, master))
         .chain(lists)
-        .chain(if cx.state.custom_content_blocker_lists.is_empty() {
-            Some(
-                text("No custom filter lists added.")
-                    .font(type_::BODY)
-                    .color(cx.theme.text_muted)
-                    .wrap(),
-            )
-        } else {
-            None
-        })
         .chain(cx.state.custom_content_blocker_lists.iter().map(|list| {
             let title = if list.url.is_some() {
                 "Filter subscription"
