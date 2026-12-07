@@ -50,6 +50,11 @@ once more a second later as the page. The time is that of the first screenshot t
 page, so it is only as fine as one screenshot, about 50 ms at this window size. A switch with no
 match within 1.5 seconds counts as a timeout, not a time.
 
+The video phases check that the video plays by comparing two screenshots a second apart. Back on
+the video tab after the video behind phase, they also check that it shows a later frame than when
+it left. The results go in `summary.json` as `playing` and `advanced`, and the run warns when one
+fails. Whether the sound is on is not checked.
+
 The run stops itself if available memory falls under 2 GB. With all 52 sites it stopped at 30
 loaded tabs on the test machine, so the comparison uses 24 tabs: 23 loaded sites plus the video
 tab. That gives about 66 processes: the UI, 25 renderers, 22 network processes, one GPU process

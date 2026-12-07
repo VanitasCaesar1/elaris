@@ -259,6 +259,19 @@ class Run:
                 return round(elapsed * 1000)
         return "timeout"
 
+    def playing(self):
+        """Whether the window's picture changes within a second, as a playing video's does."""
+        before = self.grab()
+        time.sleep(1.0)
+        after = self.grab()
+        return before is not None and after is not None and differs(before, after)
+
+    def confirm(self, phase, key, value):
+        """Record a playback check in the phase's results, and warn when it failed."""
+        self.phases[phase][key] = value
+        if not value:
+            print(f"{phase}: video not confirmed {key}", file=sys.stderr)
+
     def shot(self, name):
         """Capture the window alone, wherever it is, as proof that pages drew."""
         subprocess.run(
@@ -453,8 +466,11 @@ class Run:
 
         self.key("9", "CTRL")
         time.sleep(args.video_wait)
+        playing = self.playing()
         self.sample("video", args.video)
+        self.confirm("video", "playing", playing)
         self.shot("video")
+        left = self.grab()
 
         # Its sound keeps the video playing, and visible to Ladybird, behind another tab.
         self.key("1", "CTRL")
@@ -462,7 +478,13 @@ class Run:
         self.sample("video_bg", args.video)
         self.key("9", "CTRL")
         time.sleep(0.5)
+        back = self.grab()
         self.shot("video_back")
+        # A video that kept playing behind tab 1 comes back at a later frame, and still moving.
+        self.confirm(
+            "video_bg", "advanced", left is not None and back is not None and differs(left, back)
+        )
+        self.confirm("video_bg", "playing", self.playing())
 
     def write(self):
         with open(self.out / "samples.csv", "w", newline="") as file:
