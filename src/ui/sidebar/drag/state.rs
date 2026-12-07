@@ -133,6 +133,17 @@ impl TabDragState {
         }
     }
 
+    /// Drops the places of tabs that left the window. Tab ids are never reused, so without this
+    /// both maps grow with every tab the window ever held.
+    pub(crate) fn forget_closed(&mut self, tabs: &[Tab]) {
+        if self.tab_rects.len() <= tabs.len() && self.group_rects.len() <= tabs.len() {
+            return;
+        }
+        let open = |id: &TabId| tabs.iter().any(|tab| tab.id() == *id);
+        self.tab_rects.retain(|id, _| open(id));
+        self.group_rects.retain(|id, _| open(id));
+    }
+
     pub(crate) fn set_favourite_grid(&mut self, rect: [f32; 4]) {
         if rect.into_iter().all(f32::is_finite) && rect[2] > 0.0 && rect[3] >= 0.0 {
             self.favourite_grid = Some(rect);

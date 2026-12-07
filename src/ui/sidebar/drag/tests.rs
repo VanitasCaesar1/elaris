@@ -623,3 +623,27 @@ fn an_incoming_drop_lands_in_regular_where_the_last_pinned_tab_was() {
         TabSection::Regular
     );
 }
+
+#[test]
+fn closed_tabs_leave_the_place_caches() {
+    let mut tabs = tabs(3);
+    let mut state = TabDragState::default();
+    for (row, tab) in tabs.iter().enumerate() {
+        state.record_tab_rect(
+            TabSection::Regular,
+            tab.id(),
+            [0.0, row as f32 * 40.0, 220.0, 40.0],
+        );
+    }
+    state.record_group_rect(
+        TabSection::Regular,
+        &[tabs[0].id(), tabs[1].id()],
+        [0.0, 0.0, 220.0, 40.0],
+    );
+
+    let closed = tabs.remove(0);
+    state.forget_closed(&tabs);
+    assert_eq!(state.tab_rect(closed.id()), None);
+    assert_eq!(state.group_rect(closed.id()), None);
+    assert!(state.tab_rect(tabs[0].id()).is_some());
+}
