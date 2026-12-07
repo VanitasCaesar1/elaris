@@ -138,12 +138,6 @@ fn result_row(
             .shrink(),
     );
     if !suggestion.detail.is_empty() {
-        content = content.child(
-            text("—")
-                .font(type_::LABEL)
-                .color(theme.text_muted)
-                .single_line(),
-        );
         let detail = text(&suggestion.detail)
             .font(type_::LABEL)
             .color(theme.text_muted)
