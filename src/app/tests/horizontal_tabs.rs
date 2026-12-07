@@ -417,8 +417,8 @@ fn url_bar_edits_in_place_and_anchors_results_below_the_toolbar() {
     assert_eq!(window.state.omnibox.input.text, "example.org");
     let results = rect(&window, "address-suggestions");
     assert_eq!([results[0], results[2]], [bar[0], bar[2]]);
-    // The suggestions hang from the field and share its bottom border as their seam.
-    assert_eq!(results[1], bar[1] + bar[3] - theme::OMNIBOX_BORDER_WIDTH);
+    // The suggestions hang flush from the borderless field.
+    assert_eq!(results[1], bar[1] + bar[3]);
     let first_result = rect(&window, "omnibox-result-0");
     assert_eq!(first_result[0] - results[0], first_result[1] - results[1]);
     assert!(window.presented("omnibox-panel").is_none());
@@ -1000,7 +1000,7 @@ fn an_empty_horizontal_window_keeps_only_the_toolbar_until_a_tab_arrives() {
     assert!(tab_strip_window.presented("horizontal-tab-strip").is_some());
     assert_eq!(
         crate::ui::viewport::page_origin(&tab_strip_window.state)[1],
-        theme::HORIZONTAL_CHROME_HEIGHT
+        theme::HORIZONTAL_CHROME_HEIGHT + theme::HORIZONTAL_VIEWPORT_TOP_INSET
     );
 
     window.pointer_down(address_x + address_width / 2.0, address_y + 4.0);
