@@ -15,8 +15,9 @@ use crate::omnibox;
 use crate::storage::{Session, Storage};
 use crate::tab::{Tab, TabId, TabSection};
 use crate::ui::SidebarState;
+use elaris_core::internal::InternalPage;
 use elaris_core::permissions::PermissionStore;
-use elaris_core::settings::Settings;
+use elaris_core::settings::{Settings, StartupMode};
 use elaris_ui::{PointerPress, TextEdit};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -241,6 +242,17 @@ pub(crate) struct AppState {
 impl Default for AppState {
     fn default() -> Self {
         // The first argument Rune leaves alone is a page to open.
-        Self::new(elaris_ui::extra_args().first().map(String::as_str))
+        let mut state = Self::new(elaris_ui::extra_args().first().map(String::as_str));
+        if state.browser.active_tab().is_none()
+            && state.last_saved_session.is_none()
+            && state.settings.startup != StartupMode::BlankWindow
+            && !state.omnibox.open
+        {
+            state
+                .browser
+                .open_tab(InternalPage::NewTab.address())
+                .expect("valid built-in New Tab route");
+        }
+        state
     }
 }

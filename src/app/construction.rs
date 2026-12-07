@@ -20,6 +20,7 @@ use crate::storage::Storage;
 use crate::ui::SidebarState;
 #[cfg(test)]
 use elaris_core::config::ConfigLoad;
+use elaris_core::internal::InternalPage;
 use elaris_core::permissions::PermissionStore;
 use elaris_core::settings::{Settings, StartupMode};
 use elaris_ui::TextEdit;
@@ -295,6 +296,15 @@ impl AppState {
 
     pub(crate) fn new_window() -> Self {
         let mut state = Self::build(None, false);
+        if !state
+            .browser
+            .active_tab()
+            .is_some_and(|tab| tab.url == InternalPage::NewTab.address())
+        {
+            state
+                .open_tab_in_front(InternalPage::NewTab.address())
+                .expect("valid built-in New Tab route");
+        }
         state.open_omnibox(omnibox::Mode::New);
         state
     }
@@ -314,7 +324,11 @@ impl AppState {
     /// A window whose pages share the private session and leave no history or saved session.
     pub(crate) fn new_private_window() -> Self {
         let mut state = Self::build(None, false);
+        state.discard_startup_tab();
         state.make_private();
+        state
+            .open_tab_in_front(InternalPage::NewTab.address())
+            .expect("valid built-in New Tab route");
         state.open_omnibox(omnibox::Mode::New);
         state
     }
@@ -332,9 +346,9 @@ impl AppState {
         state
     }
 
-    /// Drops the startup blank tab `build` may have opened, so a window that
+    /// Drops the startup new tab `build` may have opened, so a window that
     /// opens its own URL starts empty. With horizontal tabs and the new-tab
-    /// setting, `build` opens an about:blank tab that would otherwise linger
+    /// setting, `build` opens a New Tab that would otherwise linger
     /// beside the requested page.
     pub(super) fn discard_startup_tab(&mut self) {
         let startup: Vec<_> = self
@@ -389,7 +403,7 @@ impl AppState {
             self.restore_session(session);
         }
         if start.is_none() && self.horizontal_tabs() && self.settings.open_tab_on_startup {
-            if let Ok(tab) = self.browser.open_tab("about:blank") {
+            if let Ok(tab) = self.browser.open_tab(InternalPage::NewTab.address()) {
                 self.browser.activate_tab(tab);
             }
             self.open_omnibox(omnibox::Mode::New);

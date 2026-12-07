@@ -16,6 +16,8 @@ use elaris_core::settings::Settings;
 const HUE: f32 = 265.0;
 /// The most a glass window's tint covers, at full blur: the glass stays visible through it.
 const GLASS_MAX_TINT: f32 = 0.55;
+/// Native internal pages sit just above the window tint while still letting glass show through.
+const INTERNAL_PAGE_OPACITY_BOOST: f32 = 0.08;
 /// The most opaque the selected tab and the address field get over glass, at full blur.
 const GLASS_MAX_CHROME_ALPHA: f32 = 0.7;
 const GLASS_MAX_FIELD_ALPHA: f32 = 0.55;
@@ -35,6 +37,8 @@ pub(crate) struct Theme {
     pub(crate) window: Color,
     /// The page's container, seen before a page draws.
     pub(crate) page: Color,
+    /// Background for Elaris pages, slightly more opaque than the window tint.
+    pub(crate) internal_page: Color,
     /// Soft surface behind cohesive settings groups.
     pub(crate) settings_surface: Color,
     /// Hairlines between rows inside a grouped surface.
@@ -248,6 +252,8 @@ fn tinted(dark: bool, alpha: f32, glass: bool, tint: Neutral, accent_choice: Acc
             dark,
             window: neutral(0.185, 0.004).alpha(alpha),
             page: neutral(0.232, 0.005),
+            internal_page: neutral(0.232, 0.005)
+                .alpha((alpha + INTERNAL_PAGE_OPACITY_BOOST).min(1.0)),
             settings_surface: neutral(0.255, 0.006),
             separator: oklcha(1.0, 0.0, 0.0, 0.07),
             text: ink(0.955, 0.003),
@@ -291,6 +297,8 @@ fn tinted(dark: bool, alpha: f32, glass: bool, tint: Neutral, accent_choice: Acc
             dark,
             window: neutral(0.947, 0.008).alpha(alpha),
             page: oklch(1.0, 0.0, 0.0),
+            internal_page: oklch(1.0, 0.0, 0.0)
+                .alpha((alpha + INTERNAL_PAGE_OPACITY_BOOST).min(1.0)),
             settings_surface: neutral(0.975, 0.004),
             separator: neutral(0.2, 0.02).alpha(0.08),
             text: ink(0.2, 0.008),

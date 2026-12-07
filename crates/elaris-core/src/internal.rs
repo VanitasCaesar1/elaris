@@ -34,6 +34,7 @@ macro_rules! internal_pages {
 }
 
 internal_pages! {
+    NewTab => ("newtab", "New Tab"),
     Settings => ("settings", "Settings"),
     History => ("history", "History"),
     Bookmarks => ("bookmarks", "Bookmarks"),
