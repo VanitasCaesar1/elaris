@@ -727,6 +727,16 @@ impl Browser {
             .map_or_else(|| vec![id], |split| split.tabs().collect())
     }
 
+    /// Whether `card`, the tabs a drag of `id` carries, still move as one: `id` alone, or every
+    /// tab of the split `id` is in. A config reload lowering the pane limit can break a split up.
+    pub(crate) fn carries(&self, id: TabId, card: &[TabId]) -> bool {
+        if card.len() <= 1 {
+            return card == [id];
+        }
+        let members = self.split_members(id);
+        members.len() == card.len() && members.iter().all(|tab| card.contains(tab))
+    }
+
     /// Moves the divider to `left`, within the panes' minimum widths. True when this move
     /// newly pinned the divider against one of those limits.
     pub(crate) fn resize_split(&mut self, left: f32) -> bool {

@@ -82,8 +82,9 @@ pub(super) fn moving_tabs(browser: &Browser, tab: TabId, grouped: bool) -> Vec<T
 /// still the card's tabs. None once the split changed after release, such as a config reload
 /// lowering the pane limit, so the whole move cancels instead of leaving a pane behind.
 pub(super) fn released_tabs(browser: &Browser, tab: TabId, card: &[TabId]) -> Option<Vec<TabId>> {
-    let tabs = moving_tabs(browser, tab, card.len() > 1);
-    (tabs.len() == card.len() && tabs.iter().all(|tab| card.contains(tab))).then_some(tabs)
+    browser
+        .carries(tab, card)
+        .then(|| moving_tabs(browser, tab, card.len() > 1))
 }
 
 impl AppState {
