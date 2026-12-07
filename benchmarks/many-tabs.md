@@ -175,13 +175,14 @@ The whole browser went from 10903 MB to 10335 MB RSS.
   43 MB block, its own code 34 MB, the rest of its heap about 30 MB, and shared libraries the rest. Nothing there is
   30 MB that could go without slowing a switch.
 - **Copying only the part of a frame that changed.** Ladybird reports the changed rectangle with
-  every frame, and Elaris already passes it to Rust, but the engine thread copies and the UI
-  uploads the whole frame. During the video the changed area was the player: 46% of the window in
-  the median frame, 56% on average. Copying and uploading only that would save at most about half
-  of the engine thread's 10% and part of the UI thread's upload, around 5% of a core, and only
-  while video or animation plays on the shared-bitmap path. It needs changes in the bridge copy,
-  in how the engine reuses frame buffers, and in the UI framework's image atlas, so it is left as
-  a follow-up.
+  every frame, but it tracks changes in tiles of 1024x512 device pixels, so on most pages any
+  change marks at least a whole tile. Only video reports its own area: 46% of the window in the
+  median frame. A trial branch copied only that area on the engine thread, reusing the previous
+  frame's buffer, and checked every partial copy against a full one. Over three alternating
+  3-tab video runs the UI process went from 21.8% to 19.6% of a core, and in the 24-tab run it
+  stayed at 20.4%. That is too little for the extra state, so it was left out. Uploading only the
+  changed area to the UI's image atlas would add a little more, but needs a change to the UI
+  framework.
 - **The spare renderer.** Ladybird keeps one empty renderer started so the next tab opens fast. It
   is one of the 26 renderers, at most about 55 MB PSS. Elaris cannot turn it off without a
   Ladybird change, and doing so would slow opening tabs.
