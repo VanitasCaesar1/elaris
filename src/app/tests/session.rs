@@ -684,3 +684,29 @@ fn a_committed_reorder_is_saved_in_order_without_changing_the_active_tab() {
     );
     assert_eq!(session.active_tab, 0);
 }
+
+#[test]
+fn a_parked_split_keeps_every_member_below_a_lower_pane_limit() {
+    let mut state = AppState::new(Some("one.example"));
+    state.browser.split_view_limit = 4;
+    let one = state.browser.active_tab().unwrap().id();
+    state.browser.begin_split(one, 0);
+    for (side, url) in ["two.example", "three.example", "four.example"]
+        .into_iter()
+        .enumerate()
+    {
+        let tab = state.browser.open_tab(url).unwrap();
+        state.browser.place_split(tab, side + 1);
+    }
+    let other = state.browser.open_tab("five.example").unwrap();
+    state.activate(other);
+    state.browser.park_split();
+    state.browser.split_view_limit = 2;
+
+    let session = state.session_snapshot();
+    assert_eq!(session.parked_splits.len(), 1);
+    assert_eq!(session.parked_splits[0].additional.len(), 2);
+    let mut restored = AppState::new(None);
+    restored.restore_session(&session);
+    assert_eq!(restored.browser.parked_splits[0].tabs().count(), 4);
+}

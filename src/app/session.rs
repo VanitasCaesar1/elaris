@@ -225,7 +225,8 @@ impl super::AppState {
         let mut session = Session::new_with_sections(tabs, active_tab, favourites, pinned);
         session.blank = self.browser.active_tab().is_none() && !session.tabs.is_empty();
         let limit = self.browser.split_view_limit;
-        let save_split = |split: &Split| {
+        // The current split saves the panes shown; a parked split keeps every member.
+        let save_split = |split: &Split, limit: usize| {
             let panes = split.panes(limit);
             let indices = panes
                 .iter()
@@ -244,12 +245,16 @@ impl super::AppState {
                 ratio: (split.ratio * 10_000.0).round() as u16,
             })
         };
-        session.split = self.browser.split.as_ref().and_then(save_split);
+        session.split = self
+            .browser
+            .split
+            .as_ref()
+            .and_then(|split| save_split(split, limit));
         session.parked_splits = self
             .browser
             .parked_splits
             .iter()
-            .filter_map(save_split)
+            .filter_map(|split| save_split(split, MAX_PANES))
             .collect();
         session
     }
