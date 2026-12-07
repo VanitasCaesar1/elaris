@@ -1647,16 +1647,19 @@ fn dragging_a_split_pair_out_of_the_floating_sidebar_draws_one_card() {
     runtime.pointer_move(x, y);
     runtime.pointer_down(x, y);
     runtime.frame(0.0);
+    let layers = |runtime: &elaris_ui::Runtime<AppState>| -> Vec<_> {
+        runtime
+            .elements()
+            .into_iter()
+            .filter_map(|element| element.key)
+            .filter(|key| key.starts_with("tab-drag-layer-"))
+            .collect()
+    };
     let steps = |runtime: &mut elaris_ui::Runtime<AppState>, frames: usize| {
         for _ in 0..frames {
             runtime.frame(1.0 / 60.0);
             runtime.update_if(|state, tx| crate::ui::settle_sidebar_peek(state, tx.clock(), tx));
-            let layers: Vec<_> = runtime
-                .elements()
-                .into_iter()
-                .filter_map(|element| element.key)
-                .filter(|key| key.starts_with("tab-drag-layer-"))
-                .collect();
+            let layers = layers(runtime);
             assert!(layers.len() <= 1, "{layers:?}");
         }
     };
@@ -1664,6 +1667,8 @@ fn dragging_a_split_pair_out_of_the_floating_sidebar_draws_one_card() {
     steps(&mut runtime, 30);
     runtime.pointer_move(700.0, 320.0);
     steps(&mut runtime, 30);
+    let held = layers(&runtime);
+    assert_eq!(held.len(), 1, "the held pair draws its card: {held:?}");
     runtime.pointer_up(700.0, 320.0);
     steps(&mut runtime, 90);
 }
