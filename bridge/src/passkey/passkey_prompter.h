@@ -16,6 +16,8 @@
 
 namespace Elaris {
 
+// TODO(passkeys): this only draws Ladybird's own passkeys. iCloud Keychain passkeys need Apple's browser entitlement
+// and a separate AuthenticationServices backend; see docs/passkeys.md.
 // Carries the steps of a WebAuthn ceremony between Ladybird's engine and the host.
 //
 // The engine asks a view what to show and ask the user, one step at a time: which passkey or authenticator to use,
