@@ -255,7 +255,9 @@ fn split_view(
         } else {
             pane.w(0.0).grow(1.0)
         };
-        if item.shown && id == item.focus {
+        if !active && state.tab_selected(id) {
+            pane = pane.fill(theme.tab_drag);
+        } else if item.shown && id == item.focus {
             pane = pane.fill(theme.address_field);
         }
         if let Some(previous) = previous {
