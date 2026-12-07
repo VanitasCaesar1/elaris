@@ -472,9 +472,9 @@ pub(crate) const LOADING_CREEP: Anim =
     Anim::new(Curve::tween(1.6, Easing::cubic(0.3, 0.3, 0.4, 1.0)));
 /// How the bar runs out to the end once the page is done: quick, easing out.
 pub(crate) const LOADING_FINISH: Anim = Anim::new(Curve::tween(0.3, Easing::EASE_OUT));
-pub(crate) const LOADING_SWEEP_WIDTH: f32 = 0.2;
-pub(crate) const LOADING_SWEEP_ALPHA: f32 = 0.45;
-pub(crate) const LOADING_SWEEP_BLUR: f32 = 2.5;
+pub(crate) const LOADING_SWEEP_WIDTH: f32 = 0.25;
+pub(crate) const LOADING_SWEEP_ALPHA: f32 = 0.6;
+pub(crate) const LOADING_SWEEP_BLUR: f32 = 4.0;
 /// Seconds for one left-to-right sweep and glow pulse.
 pub(crate) const LOADING_SWEEP_PERIOD: f64 = 1.2;
 /// Period for ambient glow pulses elsewhere in the browser chrome.
