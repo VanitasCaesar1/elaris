@@ -132,6 +132,17 @@ mod rgba_hex {
 }
 
 impl Session {
+    /// An automatic blank tab alone should not replace the last closed window. Keep persistent
+    /// tabs even when their current page is blank.
+    pub(crate) fn has_restorable_tabs(&self) -> bool {
+        !self.favourites.is_empty()
+            || !self.pinned.is_empty()
+            || self
+                .tabs
+                .iter()
+                .any(|tab| !tab.url.is_empty() && tab.url != "about:blank")
+    }
+
     #[cfg(test)]
     pub(crate) fn new(tabs: Vec<SessionTab>, active_tab: usize) -> Self {
         Self::new_with_sections(tabs, active_tab, Vec::new(), Vec::new())
