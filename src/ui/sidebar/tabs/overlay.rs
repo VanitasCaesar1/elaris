@@ -248,6 +248,14 @@ enum DragPresentation {
     External,
 }
 
+fn should_observe_landing(settling: bool, presentation: &DragPresentation) -> bool {
+    settling
+        && matches!(
+            presentation,
+            DragPresentation::Incoming | DragPresentation::Local { settling: true }
+        )
+}
+
 fn single_drag_visual(
     label: &str,
     icon: El,
@@ -258,10 +266,10 @@ fn single_drag_visual(
     presentation: DragPresentation,
 ) -> El {
     let incoming = matches!(presentation, DragPresentation::Incoming);
-    let observe = matches!(
-        presentation,
-        DragPresentation::Incoming | DragPresentation::Local { settling: true }
-    );
+    // A cross-section or incoming settle has no destination until the target row lays out.
+    // Don't observe its initial, stationary source pose: that would finish the settle before
+    // `record_tab_rect` can retarget the card to the destination.
+    let observe = should_observe_landing(visual.settling, &presentation);
     let favourite = visual.section == TabSection::Favourite;
     let title_visible = !favourite;
     let title_width = if favourite { 0.0 } else { 1.0 };
@@ -356,4 +364,24 @@ fn observe_landing(row: El, visual: DragVisual, observe: bool) -> El {
             }
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DragPresentation, should_observe_landing};
+
+    #[test]
+    fn landing_observer_waits_until_the_destination_is_ready() {
+        assert!(!should_observe_landing(
+            false,
+            &DragPresentation::Local { settling: true }
+        ));
+        assert!(should_observe_landing(
+            true,
+            &DragPresentation::Local { settling: true }
+        ));
+        assert!(!should_observe_landing(false, &DragPresentation::Incoming));
+        assert!(should_observe_landing(true, &DragPresentation::Incoming));
+        assert!(!should_observe_landing(true, &DragPresentation::External));
+    }
 }

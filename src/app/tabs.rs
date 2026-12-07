@@ -251,9 +251,10 @@ impl super::AppState {
     }
 
     /// Puts a favourite or pinned tab back on its pinned page, which loads at once, as the back
-    /// arrow and the tab's menu do.
+    /// arrow and the tab's menu do. A split it is in on screen is put away, as closing does.
     pub(crate) fn reset_pinned(&mut self, tab: TabId) {
-        self.reset_pinned_page(tab, false, false);
+        let split = self.browser.split_members(tab).len() > 1;
+        self.reset_pinned_page(tab, false, split);
     }
 
     /// Resets the tab once the page agrees to unload, as closing a tab asks, so unsaved work isn't
@@ -787,8 +788,11 @@ impl super::AppState {
             }
         }
         // A split's tabs move as one between pinned and regular tabs, as dragging the joined row
-        // does. A favourite is a tile of its own.
-        let partners: Vec<_> = if section == TabSection::Favourite || source_section == section {
+        // does. A favourite is a tile of its own, going in or out.
+        let partners: Vec<_> = if section == TabSection::Favourite
+            || source_section == TabSection::Favourite
+            || source_section == section
+        {
             Vec::new()
         } else {
             self.browser
