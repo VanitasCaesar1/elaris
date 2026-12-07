@@ -207,6 +207,7 @@ fn offscreen_views_skip_frame_copies_until_shown() {
     let url = format!("file://{}/benchmarks/idle.html", env!("CARGO_MANIFEST_DIR"));
     let tab = TabId::from_raw(1);
     let surface = Surface::default();
+    surface.request_preview_invalidation();
     for command in [
         Command::Open(tab, surface.clone(), false, 60.0.into()),
         Command::View(tab, ViewCommand::Offscreen(true)),
@@ -228,16 +229,19 @@ fn offscreen_views_skip_frame_copies_until_shown() {
             .ladybird
             .wait(Some(Duration::from_millis(100)))
             .unwrap();
-        runtime.handle_events();
+        let updates = runtime.handle_events();
+        assert!(
+            !updates
+                .iter()
+                .any(|update| matches!(update, Update::Thumbnail(..)))
+        );
     }
     assert!(runtime.views[&tab].view.frame().unwrap().is_some());
     assert_eq!(surface.pixels.size(), (0, 0));
 
-    assert!(
-        runtime
-            .apply(Command::View(tab, ViewCommand::Offscreen(false)))
-            .is_none()
-    );
+    // The idle page won't paint again, so its preview comes from the restored frame.
+    let restored = runtime.apply(Command::View(tab, ViewCommand::Offscreen(false)));
+    assert!(matches!(restored, Some(Update::Thumbnail(id, _)) if id == tab));
     assert_eq!(surface.pixels.size(), (400, 300));
     runtime.close();
     std::fs::remove_dir_all(profile).unwrap();

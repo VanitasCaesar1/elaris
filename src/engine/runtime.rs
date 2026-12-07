@@ -565,9 +565,24 @@ impl Runtime {
                     // Even an idle page has a displayed Ladybird frame, and one rendered off
                     // screen was never copied. Restore it without waiting for a new paint.
                     if shown && (view.showing_fallback || offscreen) {
-                        let _ = perf::time(Stage::RestoreFrame, || {
-                            show_frame(view, &mut self.timing, false)
+                        // Paints off screen were never sampled, so a navigation there left no
+                        // preview.
+                        let sample = offscreen && view.preview_committed;
+                        let restored = perf::time(Stage::RestoreFrame, || {
+                            show_frame(view, &mut self.timing, sample)
                         });
+                        if let Ok(Some(sample)) = restored
+                            && let Some(pixels) = self.thumbnails.store(tab, sample)
+                        {
+                            return Some(Update::Thumbnail(
+                                tab,
+                                Thumbnail {
+                                    source: view.surface.preview_source.clone(),
+                                    revision: view.preview_revision,
+                                    pixels,
+                                },
+                            ));
+                        }
                     }
                 }
                 (tab, result)
