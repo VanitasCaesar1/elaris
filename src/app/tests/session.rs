@@ -1293,6 +1293,71 @@ fn dragging_a_pane_by_its_grip_rearranges_the_split_and_escape_cancels() {
 }
 
 #[test]
+fn keyboard_focus_follows_the_page_a_swap_moves() {
+    use crate::browser::split::Split;
+    use elaris_ui::{Env, Runtime};
+
+    let mut state = AppState::new(Some("one.example"));
+    let one = state.browser.active_tab().unwrap().id();
+    let two = state.browser.open_tab("two.example").unwrap();
+    state.browser.split = Split::of(&[one, two], 0.5);
+    state.browser.activate_tab(one);
+    let mut runtime = Runtime::new(
+        state,
+        crate::ui::view,
+        (1040.0, 640.0),
+        Env::new(false, 1.0),
+    );
+    runtime.frame(0.0);
+    let pane = |runtime: &Runtime<AppState>, id: TabId| {
+        runtime
+            .elements()
+            .into_iter()
+            .find(|element| element.key.as_deref() == Some(&format!("web-pane-{}", id.raw())))
+            .unwrap()
+            .rect
+    };
+    let focused = |runtime: &Runtime<AppState>| {
+        runtime
+            .elements()
+            .into_iter()
+            .find(|element| element.focused)
+            .and_then(|element| element.key)
+    };
+
+    let [x, y, w, _] = pane(&runtime, one);
+    runtime.pointer_move(x + 20.0, y + 15.0);
+    runtime.pointer_down(x + 20.0, y + 15.0);
+    runtime.pointer_up(x + 20.0, y + 15.0);
+    runtime.frame(1.0 / 60.0);
+    assert_eq!(
+        focused(&runtime).as_deref(),
+        Some(crate::ui::viewport::focus_key(&runtime.state.browser))
+    );
+    let grip = [x + w / 2.0, y + 15.0];
+    runtime.pointer_move(grip[0], grip[1]);
+    runtime.frame(2.0 / 60.0);
+    runtime.pointer_down(grip[0], grip[1]);
+    runtime.frame(3.0 / 60.0);
+    let [x, y, w, h] = pane(&runtime, two);
+    let middle = [x + w / 2.0, y + h / 2.0];
+    runtime.pointer_move(middle[0], middle[1]);
+    runtime.frame(4.0 / 60.0);
+    assert_eq!(
+        runtime.state.pane_drag.and_then(|drag| drag.target),
+        Some((1, crate::browser::split::PaneDrop::Swap))
+    );
+    runtime.pointer_up(middle[0], middle[1]);
+    runtime.frame(5.0 / 60.0);
+    assert_eq!(runtime.state.browser.visible_tabs(), [Some(two), Some(one)]);
+    assert_eq!(runtime.state.browser.active_tab().unwrap().id(), one);
+    assert_eq!(
+        focused(&runtime).as_deref(),
+        Some(crate::ui::viewport::focus_key(&runtime.state.browser))
+    );
+}
+
+#[test]
 fn a_pane_drop_lands_only_on_the_split_and_layout_it_was_aimed_at() {
     use crate::browser::split::Split;
     use elaris_ui::{Env, Runtime};

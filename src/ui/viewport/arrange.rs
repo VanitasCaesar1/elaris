@@ -119,8 +119,10 @@ pub(super) fn grip(state: &AppState, theme: &Theme, side: usize, reduced: bool) 
                         && arrangeable(state)
                             .is_some_and(|split| split.panes().get(side) == Some(&Some(tab)))
                         && drop_target(state, side, point) == Some((to, drop))
+                        && state.browser.move_pane(side, to, drop)
                     {
-                        state.browser.move_pane(side, to, drop);
+                        // Keys follow the active page to its new side.
+                        tx.focus(super::panes::page_focus_key(&state.browser), false);
                     }
                     state.pane_grip = None;
                     tx.animated();
