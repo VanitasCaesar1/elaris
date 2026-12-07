@@ -207,13 +207,17 @@ fn split_view(
         };
         let color = if active { theme.text } else { theme.text_muted };
         let mut pane = if capsule {
-            el().key(key(id)).center().child(split_tabs::badged_icon(
-                state,
-                tab,
-                active,
-                theme::ICON,
-                theme,
-            ))
+            el().key(key(id))
+                .center()
+                .child(split_tabs::badged_icon(
+                    state,
+                    tab,
+                    active,
+                    theme::ICON,
+                    theme,
+                ))
+                .hover_group()
+                .children(split_tabs::folded_close(state, tab, theme))
         } else {
             let icon = if folded {
                 split_tabs::badged_icon(state, tab, active, theme::ICON, theme)

@@ -1169,6 +1169,33 @@ fn dragging_one_split_member_into_pinned_moves_the_whole_split() {
     assert_eq!(section(&window, second), TabSection::Regular);
 }
 
+#[test]
+fn a_hovered_pane_of_a_pinned_split_shows_close_when_closing_really_closes() {
+    let mut state = AppState::new(Some("https://one.example/"));
+    let first = state.browser.active_tab().unwrap().id();
+    let second = state.browser.open_tab("https://two.example/").unwrap();
+    state.browser.activate_tab(first);
+    state.place_split_tab(second, 1);
+    for id in [first, second] {
+        state
+            .browser
+            .move_tab_to(id, TabSection::Pinned, 0)
+            .unwrap();
+    }
+    state.settings.pinned_close = PinnedClose::Close;
+    state.set_tab_layout(TabLayout::Horizontal);
+    let mut window = runtime(state, 960.0);
+    let close = format!("close-{}", first.raw());
+    let [x, y] = center(rect(&window, &horizontal_tabs::key(first)));
+    window.pointer_move(x, y);
+    settle(&mut window);
+    let [x, y] = center(rect(&window, &close));
+    window.pointer_down(x, y);
+    window.pointer_up(x, y);
+    settle(&mut window);
+    assert!(window.state.browser.tab(first).is_none());
+}
+
 fn click(runtime: &mut Runtime<AppState>, key: &str) {
     let [x, y] = center(rect(runtime, key));
     runtime.pointer_move(x, y);
