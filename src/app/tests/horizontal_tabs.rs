@@ -761,7 +761,10 @@ fn omnibox_hover_uses_row_background_without_a_sliding_overlay() {
     state.browser.open_tab("two.example").unwrap();
     state.set_tab_layout(TabLayout::Horizontal);
     let mut window = runtime(state, 960.0);
-    window.update(|state, _| state.open_omnibox(crate::omnibox::Mode::New));
+    window.update(|state, _| {
+        state.open_omnibox(crate::omnibox::Mode::New);
+        state.omnibox.input.replace_text("new");
+    });
     settle(&mut window);
     let [x, y] = center(rect(&window, "omnibox-result-0"));
     window.pointer_move(x, y);

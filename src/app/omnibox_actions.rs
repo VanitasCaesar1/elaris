@@ -33,7 +33,6 @@ pub(crate) struct SuggestionCacheKey {
     sidebar_collapsed: bool,
     search_engine: String,
     horizontal_tabs: bool,
-    hide_recent_searches: bool,
 }
 
 impl SuggestionCacheKey {
@@ -54,7 +53,6 @@ impl SuggestionCacheKey {
                 .search_engine_label(state.settings.search_engine)
                 .to_owned(),
             horizontal_tabs: state.horizontal_tabs(),
-            hide_recent_searches: state.settings.hide_recent_searches,
         }
     }
 }
@@ -180,18 +178,7 @@ impl super::AppState {
             .map_or_else(Vec::new, |storage| {
                 let history = storage.history();
                 if query.is_empty() {
-                    let mut entries = history.recent(6);
-                    if entries.len() < 3 {
-                        for entry in history.frequent(6) {
-                            if !entries.iter().any(|recent| recent.url == entry.url) {
-                                entries.push(entry);
-                            }
-                            if entries.len() >= 6 {
-                                break;
-                            }
-                        }
-                    }
-                    entries
+                    Vec::new()
                 } else {
                     history.search(query, HISTORY_SEARCH_LIMIT)
                 }
@@ -220,9 +207,6 @@ impl super::AppState {
         );
         if key.horizontal_tabs {
             suggestions.retain(|suggestion| suggestion.action != Action::ToggleSidebar);
-        }
-        if key.hide_recent_searches {
-            suggestions.retain(|suggestion| suggestion.section != omnibox::Section::Recent);
         }
         suggestions
     }
