@@ -387,6 +387,23 @@ fn a_reset_waits_for_the_page_to_agree_to_unload() {
 }
 
 #[test]
+fn resetting_a_tab_in_a_split_puts_the_split_away() {
+    let (mut state, fake, pinned, regular) = window(true);
+    let fake = fake.unwrap();
+    state.browser.tab_mut(pinned).unwrap().engine.pending_load = None;
+    let third = state.browser.open_tab("https://third.example/").unwrap();
+    state.browser.begin_split(third, 0);
+    state.browser.place_split(pinned, 1);
+    state.reset_pinned(pinned);
+    approve_close(&mut state, &fake, pinned);
+    assert_eq!(state.browser.tab(pinned).unwrap().url, HOME);
+    assert_eq!(state.browser.active_tab().map(Tab::id), Some(regular));
+    assert!(state.browser.displayed_split().is_none());
+    state.activate(pinned);
+    assert_eq!(state.browser.visible_tabs(), [Some(third), Some(pinned)]);
+}
+
+#[test]
 fn a_reset_starts_find_over_on_the_pinned_page() {
     let (mut state, fake, pinned, _) = window(true);
     let fake = fake.unwrap();

@@ -203,9 +203,10 @@ impl super::AppState {
     }
 
     /// Puts a favourite or pinned tab back on its pinned page, which loads at once, as the back
-    /// arrow and the tab's menu do.
+    /// arrow and the tab's menu do. A split it is in on screen is put away, as closing does.
     pub(crate) fn reset_pinned(&mut self, tab: TabId) {
-        self.reset_pinned_page(tab, false, false);
+        let split = self.browser.split_members(tab).len() > 1;
+        self.reset_pinned_page(tab, false, split);
     }
 
     /// Resets the tab once the page agrees to unload, as closing a tab asks, so unsaved work isn't
