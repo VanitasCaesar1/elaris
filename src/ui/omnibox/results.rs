@@ -13,7 +13,7 @@ use elaris_ui::{El, ScrollSpec, Transition, col, el, icon, row, text};
 /// their icons and text on the lines of the field above.
 fn row_padding(state: &AppState) -> f32 {
     if state.toolbar_address_bar() {
-        theme::ROW_PADDING - theme::TOOLBAR_RESULTS_PADDING
+        theme::HORIZONTAL_EDIT_PADDING - theme::TOOLBAR_RESULTS_PADDING
     } else {
         theme::ROW_PADDING
     }

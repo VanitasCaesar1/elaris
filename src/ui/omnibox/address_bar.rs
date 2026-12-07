@@ -50,8 +50,9 @@ pub(in crate::ui) fn address_bar(
     let suggestions = state.suggestions();
     let bounds = cx.window_layout("horizontal-address-bar");
     let hangs = bounds.is_some() && (!suggestions.is_empty() || state.address_error.is_some());
-    let radius = theme::HORIZONTAL_FIELD_RADIUS;
+    let radius = theme::HORIZONTAL_EDIT_RADIUS;
     bar = bar
+        .px(theme::HORIZONTAL_EDIT_PADDING)
         .fill(theme.overlay_panel)
         .border(
             if hangs {
@@ -163,7 +164,7 @@ fn suggestions_panel(
     suggestions: &[Suggestion],
     [x, y, width, height]: [f32; 4],
 ) -> El {
-    let radius = theme::HORIZONTAL_FIELD_RADIUS;
+    let radius = theme::HORIZONTAL_EDIT_RADIUS;
     // Flush with the field, which has no border while the suggestions hang from it.
     let top = y + height;
     let available = cx
