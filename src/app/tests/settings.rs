@@ -495,3 +495,33 @@ fn the_font_picker_can_browse_past_eighty_families() {
     assert_eq!(choices.len(), 101);
     assert_eq!(choices.last().map(String::as_str), Some("Family 099"));
 }
+
+#[cfg(elaris_ui = "linux")]
+#[test]
+fn linux_toolbar_keeps_the_full_top_edge_hover_range() {
+    let state = AppState::new(Some("elaris://settings"));
+    let mut runtime = elaris_ui::Runtime::new(
+        state,
+        crate::ui::view,
+        (1280.0, 800.0),
+        elaris_ui::Env::new(false, 1.0),
+    );
+    runtime.frame(0.0);
+    assert!(!runtime.state.titlebar.is_visible());
+
+    // This was outside the older six-point reveal strip.
+    runtime.pointer_move(800.0, 8.0);
+    runtime.frame(0.0);
+    assert!(runtime.state.titlebar.is_visible());
+
+    runtime.pointer_move(800.0, 300.0);
+    runtime.frame(0.0);
+    assert!(!runtime.state.titlebar.is_visible());
+
+    runtime.pointer_move(800.0, 8.0);
+    runtime.frame(0.0);
+    assert!(runtime.state.titlebar.is_visible());
+    runtime.pointer_leave();
+    runtime.frame(0.0);
+    assert!(!runtime.state.titlebar.is_visible());
+}

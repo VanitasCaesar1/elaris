@@ -79,6 +79,10 @@ typedef enum {
     /* The image a context menu was opened on, for elaris_ladybird_copy_context_image, in the favicon pixel
      * fields. */
     ELARIS_LADYBIRD_CONTEXT_IMAGE = 42,
+    /* The step of a passkey ceremony the page's user must see, as JSON in text, with value 1 and the step's id in
+     * request_id. A step with the same id is an update, and value 0 takes the step away. The JSON is described in
+     * src/passkey/passkey_prompter.h. */
+    ELARIS_LADYBIRD_PASSKEY = 43,
 } ElarisLadybirdEventKind;
 
 /* Permission event text is the origin and selection is the permission key.
@@ -101,6 +105,11 @@ int32_t elaris_ladybird_accessibility_action(ElarisLadybirdView*, int64_t node_i
 int32_t elaris_ladybird_accessibility_select(ElarisLadybirdView*, int64_t node_id, int32_t start, int32_t end);
 /* Answers the view's current EXTERNAL_URL event; stale request ids are ignored. */
 int32_t elaris_ladybird_reply_to_external_url(ElarisLadybirdView*, uint64_t request_id, int32_t open);
+/* Answers a PASSKEY step: choice is the index of the option the user chose, or -1 when the user cancelled or closed
+ * the step. Stale request ids are ignored. */
+int32_t elaris_ladybird_reply_to_passkey(ElarisLadybirdView*, uint64_t request_id, int32_t choice);
+/* Answers a PASSKEY step that asks for a PIN, in UTF-8; null when the user gave none. */
+int32_t elaris_ladybird_reply_to_passkey_pin(ElarisLadybirdView*, uint64_t request_id, char const* pin);
 /* Choice 0 resets a permission, 1 allows it, and 2 blocks it. */
 int32_t elaris_ladybird_set_permission(ElarisLadybird*, char const* origin, char const* key, int32_t choice);
 /* Private view only. Choice -1 reads; 0 resets, 1 allows, 2 blocks. A stale origin returns -1 in result. */

@@ -1,7 +1,7 @@
 //! The page-load progress bar along the bottom edge of the address field: an accent fill,
 //! glowing brightest at its leading tip and clipped to the field's shape. It grows in from
 //! zero, creeps toward each next milestone (quickly, then slower as it nears), sweeps a soft
-//! pulse across the fill while loading, and on completion sprints to the end before fading away.
+//! pulse across the field while loading, and on completion sprints to the end before fading away.
 
 use std::f32::consts::FRAC_PI_2;
 
@@ -130,7 +130,7 @@ pub(in crate::ui) fn loading_bar(
             .w_frac(theme::LOADING_SWEEP_WIDTH)
             .h(theme::LOADING_GLOW_RADIUS[1])
             .looping(
-                LoopSpec::slide(theme::LOADING_SWEEP_PERIOD, [-1.0, 0.0], [4.0, 0.0])
+                LoopSpec::slide(theme::LOADING_SWEEP_PERIOD, [-1.0, 0.0], [3.0, 0.0])
                     .easing(Easing::LINEAR),
             )
             .child(pulse)
@@ -157,8 +157,7 @@ pub(in crate::ui) fn loading_bar(
         .child(reflection)
         .child(bloom)
         .child(core)
-        .child(line)
-        .children(sweep);
+        .child(line);
     Some(
         el().key(format!("{scope}-loading"))
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
@@ -166,6 +165,7 @@ pub(in crate::ui) fn loading_bar(
             .continuous_corners()
             .a11y_hidden()
             .child(fill)
+            .children(sweep)
             .diagnostic_animation_source(MotionSource::Loading),
     )
 }

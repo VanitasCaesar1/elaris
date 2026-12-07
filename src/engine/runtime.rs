@@ -829,6 +829,7 @@ impl Runtime {
                 Event::RemoteLayer { context_id } => TabUpdate::RemoteLayer(context_id),
                 Event::PermissionPrompt(prompt) => TabUpdate::PermissionPrompt(prompt),
                 Event::ExternalUrl(request) => TabUpdate::ExternalUrl(request),
+                Event::Passkey(prompt) => TabUpdate::Passkey(prompt),
                 Event::Accessibility(event) => TabUpdate::Accessibility(event),
                 Event::PermissionUse { key, visible } => {
                     let Some(kind) = elaris_core::permissions::PermissionKind::from_key(&key)
@@ -1056,6 +1057,9 @@ fn apply_to_view(view: &mut View, command: ViewCommand, timing: &mut Timing) -> 
         }
         ViewCommand::ReplyToExternalUrl { request_id, open } => {
             web.reply_to_external_url(request_id, open)
+        }
+        ViewCommand::ReplyToPasskey { request_id, answer } => {
+            web.reply_to_passkey(request_id, answer)
         }
         ViewCommand::ReplyToPermission { request_id, choice } => {
             web.reply_to_permission(request_id, choice)
