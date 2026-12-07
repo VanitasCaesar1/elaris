@@ -937,8 +937,8 @@ pub(crate) const FAVOURITE_ICON: f32 = 20.0;
 pub(crate) const VIEWPORT_INSET: f32 = space::S1 + space::S1 / 2.0;
 /// The horizontal layout keeps a small breathing room around the webview.
 pub(crate) const HORIZONTAL_VIEWPORT_INSET: f32 = 4.0;
-/// The horizontal-layout page keeps the same gap below the toolbar as between its rows.
-pub(crate) const HORIZONTAL_VIEWPORT_TOP_INSET: f32 = HORIZONTAL_VIEWPORT_INSET;
+/// The horizontal-layout page begins directly below the toolbar.
+pub(crate) const HORIZONTAL_VIEWPORT_TOP_INSET: f32 = 0.0;
 // Keep the page's corners concentric with the window's rounded edge: an inset surface
 // needs the outer radius minus its inset, or its curve will look oversized at the edge.
 pub(crate) const WINDOW_RADIUS: f32 = 20.0;
