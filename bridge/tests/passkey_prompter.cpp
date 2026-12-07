@@ -26,10 +26,16 @@ void check(bool condition, char const* what) {
 
 // A view with nothing to show: the prompter only installs callbacks on it.
 class BareView final : public WebView::ViewImplementation {
-public:
-    Web::DevicePixelSize viewport_size() const override { return {}; }
-    Gfx::IntPoint to_content_position(Gfx::IntPoint position) const override { return position; }
-    Gfx::IntPoint to_widget_position(Gfx::IntPoint position) const override { return position; }
+  public:
+    Web::DevicePixelSize viewport_size() const override {
+        return {};
+    }
+    Gfx::IntPoint to_content_position(Gfx::IntPoint position) const override {
+        return position;
+    }
+    Gfx::IntPoint to_widget_position(Gfx::IntPoint position) const override {
+        return position;
+    }
 };
 
 struct Published {
@@ -72,7 +78,8 @@ namespace {
 void run_checks() {
     BareView view;
     std::vector<Published> published;
-    Elaris::PasskeyPrompter prompter(view, [&](uint64_t id, std::string const& json) { published.push_back({id, json}); });
+    Elaris::PasskeyPrompter prompter(view,
+                                     [&](uint64_t id, std::string const& json) { published.push_back({id, json}); });
 
     // A choice publishes its options, and an answer reaches the engine once.
     Optional<u32> chosen;
@@ -81,10 +88,13 @@ void run_checks() {
     options.append(Utf16String::from_utf8("ada"sv));
     options.append(Utf16String::from_utf8("grace"sv));
     view.on_request_passkey_choice(WebView::PasskeyChoiceKind::Account, "example.com"_string, options,
-                                   [&](Optional<u32> index) { chosen = index; ++answers; });
+                                   [&](Optional<u32> index) {
+                                       chosen = index;
+                                       ++answers;
+                                   });
     check(published.size() == 1 && published[0].id == 1, "a choice is published as step 1");
-    check(contains(published[0].json, "\"step\":\"choice\"") && contains(published[0].json, "\"ada\"")
-              && contains(published[0].json, "\"choice\":\"account\""),
+    check(contains(published[0].json, "\"step\":\"choice\"") && contains(published[0].json, "\"ada\"") &&
+              contains(published[0].json, "\"choice\":\"account\""),
           "a choice names its kind and options");
     check(!prompter.choose(2, 0), "an answer for another step is refused");
     check(!prompter.choose(1, 2), "an option that does not exist is refused");
@@ -128,18 +138,19 @@ void run_checks() {
     std::vector<u8> modules(21 * 21, 0);
     modules[0] = 1;
     view.on_request_security_key_prompt(WebView::SecurityKeyPromptKind::SignIn, "example.com"_string,
-                                        ReadonlyBytes { modules.data(), modules.size() }, [] {});
-    check(contains(published.back().json, "\"size\":21") && contains(published.back().json, "\"phone\":\"shows_qr_code\""),
+                                        ReadonlyBytes{modules.data(), modules.size()}, [] {});
+    check(contains(published.back().json, "\"size\":21") &&
+              contains(published.back().json, "\"phone\":\"shows_qr_code\""),
           "a QR code is published with its size");
     auto before = published.size();
     view.on_update_phone_prompt(WebView::PhonePromptState::Connecting);
-    check(published.size() == before + 1 && contains(published.back().json, "\"phone\":\"connecting\"")
-              && published.back().id == 7,
+    check(published.size() == before + 1 && contains(published.back().json, "\"phone\":\"connecting\"") &&
+              published.back().id == 7,
           "a phone's progress updates the same step");
     view.on_dismiss_passkey_prompt();
     std::vector<u8> not_a_square(10, 1);
     view.on_request_security_key_prompt(WebView::SecurityKeyPromptKind::SignIn, "example.com"_string,
-                                        ReadonlyBytes { not_a_square.data(), not_a_square.size() }, [] {});
+                                        ReadonlyBytes{not_a_square.data(), not_a_square.size()}, [] {});
     check(contains(published.back().json, "\"qr_code\":null"), "modules that are no square make no QR code");
     before = published.size();
     view.on_update_phone_prompt(WebView::PhonePromptState::Connecting);

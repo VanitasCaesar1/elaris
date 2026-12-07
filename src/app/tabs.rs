@@ -66,6 +66,12 @@ impl super::AppState {
         self.refresh_active_page();
     }
 
+    /// Activates an Elaris page and requests motion when a native menu updates state off-frame.
+    pub(crate) fn activate_internal_tab(&mut self, tab: TabId, tx: &mut Tx) {
+        self.activate(tab);
+        tx.animated();
+    }
+
     /// A click on a tab: Ctrl (Cmd on macOS) adds it to or drops it from the selection, which
     /// starts with the active tab; a plain click shows it.
     pub(crate) fn press_tab(&mut self, tab: TabId, tx: &mut Tx) {
