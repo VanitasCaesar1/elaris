@@ -1483,6 +1483,51 @@ fn dragging_a_split_pair_onto_the_pin_spot_pins_both() {
     );
 }
 
+#[test]
+fn a_split_that_breaks_up_mid_drag_drops_nothing() {
+    use elaris_ui::{Env, Runtime};
+
+    let mut state = AppState::new(Some("one.example"));
+    state.browser.split_view_limit = 3;
+    let first = state.browser.active_tab().unwrap().id();
+    let second = state.browser.open_tab("two.example").unwrap();
+    let third = state.browser.open_tab("three.example").unwrap();
+    state.activate(first);
+    state.place_split_tab(second, 1);
+    assert!(state.browser.add_split_pane());
+    state.place_split_tab(third, 2);
+    let mut runtime = Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::new(false, 1.0));
+    runtime.frame(0.0);
+
+    let [x, y, w, h] = element_rect(&runtime, &format!("tab-{}", first.raw())).unwrap();
+    let [x, y] = [x + w / 2.0, y + h / 2.0];
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.frame(0.0);
+    runtime.pointer_move(x + 30.0, y);
+    for frame in 1..60 {
+        runtime.frame(f64::from(frame) / 60.0);
+    }
+    let [tx, ty, tw, th] = element_rect(&runtime, "pinned-drop-placeholder").unwrap();
+    let [x, y] = [tx + tw / 2.0, ty + th / 2.0];
+    runtime.pointer_move(x, y);
+    for frame in 60..90 {
+        runtime.frame(f64::from(frame) / 60.0);
+    }
+    // A config reload lowers the pane limit while the card is held: the third tab leaves.
+    runtime.state.browser.set_split_view_limit(2);
+    runtime.pointer_up(x, y);
+    for frame in 90..160 {
+        runtime.frame(f64::from(frame) / 60.0);
+    }
+    for id in [first, second, third] {
+        assert_eq!(
+            runtime.state.browser.tab(id).map(Tab::section),
+            Some(TabSection::Regular)
+        );
+    }
+}
+
 /// Presses one tab of an A | B split (0 is A, 1 is B), drags the pair by (60, 40) and returns
 /// the runtime with the pointer still held, plus both tab ids and where the press began.
 fn hold_split_pair_drag(pressed: usize) -> (elaris_ui::Runtime<AppState>, [TabId; 2], [f32; 2]) {

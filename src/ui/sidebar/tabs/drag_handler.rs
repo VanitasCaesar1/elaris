@@ -85,7 +85,12 @@ pub(in crate::ui) fn tab_drag_handler(row: El, id: TabId, members: Vec<TabId>) -
                 return;
             }
 
-            let active = !drag.cancelled() && state.tab_drag.is_dragging();
+            // A split that broke up or was reordered under the card drops nothing.
+            let stale = grouped
+                && state.tab_drag.is_dragging()
+                && !state.browser.carries(id, state.tab_drag.card_members());
+            let cancelled = drag.cancelled() || stale;
+            let active = !cancelled && state.tab_drag.is_dragging();
             if active && !grouped {
                 state
                     .tab_drag
@@ -104,7 +109,7 @@ pub(in crate::ui) fn tab_drag_handler(row: El, id: TabId, members: Vec<TabId>) -
             state.split_preview = None;
             let (was_dragging, drop) = state.tab_drag.end(
                 state.browser.tabs(),
-                drag.cancelled() || external || detached || target.is_some(),
+                cancelled || external || detached || target.is_some(),
             );
             if let Some(target) = target {
                 if state.horizontal_tabs() {
