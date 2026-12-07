@@ -59,7 +59,7 @@ pub(super) fn split(state: &AppState, theme: &Theme) -> El {
     let caption = format!(
         "{}. The ring marks the split on screen; the other split is off screen.",
         if all_titles {
-            "Titles fold to icons when a split gets tight"
+            "In the sidebar, titles fold to icons when a split gets tight"
         } else {
             "Only the focused tab keeps its title"
         }
