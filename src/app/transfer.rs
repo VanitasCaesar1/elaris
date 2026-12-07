@@ -594,14 +594,21 @@ fn put_back(browser: &mut Browser, saved: Split, current: bool) {
         browser.park_split();
     }
     let mut original = saved;
+    let mut lost = false;
     for pane in &mut original.panes {
         if pane.is_some_and(|tab| {
             browser.tab(tab).is_none() || browser.splits().any(|split| split.contains(tab))
         }) {
             *pane = None;
+            lost = true;
         }
     }
-    let restored = original.compacted(None);
+    // With every tab back, an open pane picker stays open.
+    let restored = if lost {
+        original.compacted(None)
+    } else {
+        Some(original)
+    };
     if current {
         browser.split = restored;
     } else {
@@ -870,6 +877,29 @@ mod tests {
         assert_eq!(source.browser.parked_splits[0].ratio, 0.3);
         assert_eq!(source.browser.active_tab().unwrap().id(), other);
         assert!(destination.browser.tab(a).is_none());
+    }
+
+    #[test]
+    fn a_cancelled_split_move_keeps_the_open_pane_picker() {
+        let mut source = AppState::new(Some("keep.example"));
+        let mut destination = AppState::new(Some("two.example"));
+        destination.workers_started = true;
+        let browser = &mut source.browser;
+        browser.split_view_limit = 3;
+        let [a, b] = ["a.example", "b.example"].map(|url| browser.open_tab(url).unwrap());
+        browser.activate_tab(a);
+        browser.place_split(b, 1);
+        assert!(browser.add_split_pane());
+        request(&source, &destination, &[a, b], 1);
+
+        let tx = &mut Tx::default();
+        assert!(destination.advance_tab_transfer(tx));
+        assert!(source.advance_tab_transfer(tx));
+        assert!(source.cancel_tab_transfer());
+        assert_eq!(
+            source.browser.split.unwrap().panes(),
+            [Some(a), Some(b), None]
+        );
     }
 
     #[test]
