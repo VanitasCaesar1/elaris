@@ -1352,6 +1352,53 @@ fn a_dragged_pane_never_shows_the_tab_that_slides_into_its_place() {
 }
 
 #[test]
+fn stacked_split_rows_fill_the_split_height() {
+    use crate::browser::split::Split;
+    use elaris_ui::{Env, Runtime};
+
+    let mut state = AppState::new(Some("one.example"));
+    let one = state.browser.active_tab().unwrap().id();
+    let two = state.browser.open_tab("two.example").unwrap();
+    let three = state.browser.open_tab("three.example").unwrap();
+    state.set_split_view_limit(3);
+    let mut split = Split::of(&[one, two, three], 0.5).unwrap();
+    split.rows = Some(std::array::from_fn(|index| index as u8));
+    state.browser.split = Some(split);
+    state.browser.activate_tab(one);
+    let mut runtime = Runtime::new(
+        state,
+        crate::ui::view,
+        (1040.0, 640.0),
+        Env::new(false, 1.0),
+    );
+    // Some heights give whole-pixel rows whose shares of the total sum to just under one.
+    for height in 200..260 {
+        runtime.set_viewport((1040.0, height as f32), 1.0);
+        for _ in 0..4 {
+            runtime.frame(0.0);
+        }
+        let split = runtime.state.browser.split.unwrap();
+        let elements = runtime.elements();
+        let (drawn, expected) = (0..3).fold((0.0, 0.0), |(drawn, expected), row| {
+            let key = format!("split-grid-row-{row}");
+            let rect = elements
+                .iter()
+                .find(|element| element.key.as_deref() == Some(&key))
+                .unwrap()
+                .rect;
+            (
+                drawn + rect[3],
+                expected + split.pane_rect(runtime.state.split_rect, row)[3],
+            )
+        });
+        assert!(
+            (drawn - expected).abs() < 0.5,
+            "the rows fill {drawn} of {expected} points in a {height} window"
+        );
+    }
+}
+
+#[test]
 fn keyboard_focus_follows_the_page_a_swap_moves() {
     use crate::browser::split::Split;
     use elaris_ui::{Env, Runtime};
