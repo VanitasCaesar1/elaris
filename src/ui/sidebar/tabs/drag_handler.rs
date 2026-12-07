@@ -50,6 +50,9 @@ pub(in crate::ui) fn tab_drag_handler(row: El, id: TabId, members: Vec<TabId>) -
                 .tab_drag
                 .move_to(state.browser.tabs(), drag.window_point());
             let active = state.tab_drag.is_dragging();
+            // The card, not this row, says whether a split moves: a split that loses a tab
+            // mid-drag rebuilds the held row as a lone tab.
+            let grouped = state.tab_drag.card_members().len() > 1;
             let external =
                 active && crate::app::cross_window_drag::track(state, id, grouped, drag, false);
             let outside_changed = state.tab_drag.set_outside(external);
@@ -85,9 +88,10 @@ pub(in crate::ui) fn tab_drag_handler(row: El, id: TabId, members: Vec<TabId>) -
                 return;
             }
 
-            // A split that broke up or was reordered under the card drops nothing.
-            let stale = grouped
-                && state.tab_drag.is_dragging()
+            let grouped = state.tab_drag.card_members().len() > 1;
+            // A card that no longer matches its tabs, such as a split that broke up or was
+            // reordered under it, drops nothing.
+            let stale = state.tab_drag.is_dragging()
                 && !state.browser.carries(id, state.tab_drag.card_members());
             let cancelled = drag.cancelled() || stale;
             let active = !cancelled && state.tab_drag.is_dragging();
