@@ -158,6 +158,8 @@ pub(crate) struct Tab {
     pub(crate) surface: Surface,
     /// Weak handle to the engine's last cached preview, scoped to this surface.
     pub(crate) thumbnail: Option<Thumbnail>,
+    /// Old page updates are ignored until the engine confirms it has closed this view.
+    pub(crate) pending_view_reset: Option<u64>,
     pub(crate) engine: Applied,
 }
 
@@ -243,6 +245,7 @@ impl Tab {
             find: FindState::default(),
             surface: Surface::default(),
             thumbnail: None,
+            pending_view_reset: None,
             engine: Applied {
                 pending_load: Some(url),
                 ..Applied::default()
@@ -300,6 +303,7 @@ impl Tab {
             find: FindState::default(),
             surface: Surface::default(),
             thumbnail: None,
+            pending_view_reset: None,
             engine: Default::default(),
         }
     }
@@ -316,9 +320,9 @@ impl Tab {
         self.section
     }
 
-    /// Cache the greyscale icon on first use without changing the original or saved favicon.
-    pub(crate) fn sleeping_favourite_favicon(&self) -> Option<&Pixels> {
-        if !self.asleep || self.section() != TabSection::Favourite {
+    /// Cache a sleeping tab's greyscale favicon without changing its saved favicon.
+    pub(crate) fn sleeping_favicon(&self) -> Option<&Pixels> {
+        if !self.asleep {
             return None;
         }
         let favicon = self.favicon_data.as_ref()?;
@@ -703,11 +707,10 @@ mod tests {
     }
 
     #[test]
-    fn a_sleeping_favourite_keeps_its_favicon_in_greyscale() {
+    fn any_sleeping_tab_keeps_its_favicon_in_greyscale() {
         let mut tab = tab("https://example.com/");
-        tab.section = TabSection::Favourite;
         tab.asleep = true;
-        assert!(tab.sleeping_favourite_favicon().is_none());
+        assert!(tab.sleeping_favicon().is_none());
 
         let favicon = |rgba| {
             TabUpdate::Favicon(Some(elaris::ladybird::Favicon {
@@ -717,28 +720,22 @@ mod tests {
             }))
         };
         tab.update(favicon(vec![255, 0, 0, 90]));
-        let grey = tab.sleeping_favourite_favicon().unwrap();
+        let grey = tab.sleeping_favicon().unwrap();
         assert_eq!(grey.rgba(), [54, 54, 54, 90]);
-        assert!(std::ptr::eq(
-            grey,
-            tab.sleeping_favourite_favicon().unwrap()
-        ));
+        assert!(std::ptr::eq(grey, tab.sleeping_favicon().unwrap()));
 
         tab.asleep = false;
-        assert!(tab.sleeping_favourite_favicon().is_none());
+        assert!(tab.sleeping_favicon().is_none());
         assert_eq!(tab.favicon.as_ref().unwrap().rgba(), [255, 0, 0, 90]);
 
         tab.asleep = true;
+        tab.section = TabSection::Pinned;
         tab.update(favicon(vec![0, 255, 0, 128]));
-        assert_eq!(
-            tab.sleeping_favourite_favicon().unwrap().rgba(),
-            [182, 182, 182, 128],
-        );
+        assert_eq!(tab.sleeping_favicon().unwrap().rgba(), [182, 182, 182, 128],);
         tab.section = TabSection::Regular;
-        assert!(tab.sleeping_favourite_favicon().is_none());
-        tab.section = TabSection::Favourite;
+        assert_eq!(tab.sleeping_favicon().unwrap().rgba(), [182, 182, 182, 128]);
         tab.update(TabUpdate::Favicon(None));
-        assert!(tab.sleeping_favourite_favicon().is_none());
+        assert!(tab.sleeping_favicon().is_none());
     }
 
     #[test]

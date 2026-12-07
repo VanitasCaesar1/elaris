@@ -1119,6 +1119,52 @@ mod tests {
     }
 
     #[test]
+    fn holding_close_does_not_confirm_its_own_prompt() {
+        use elaris_ui::{Env, Runtime};
+
+        let mut state = AppState::new(Some("example.com"));
+        state.settings.pinned_close = elaris_core::settings::PinnedClose::Close;
+        let pinned = state.browser.active_tab().unwrap().id();
+        state
+            .browser
+            .move_tab_to(pinned, crate::tab::TabSection::Pinned, 0)
+            .unwrap();
+        state.browser.open_tab("https://example.org/").unwrap();
+        state.activate(pinned);
+        let mut runtime = Runtime::new(
+            state,
+            crate::ui::view,
+            (1280.0, 800.0),
+            Env::new(false, 1.0),
+        );
+        runtime.on_key = Some(crate::shortcuts::on_key);
+        runtime.frame(0.0);
+
+        let close = KeyEvent {
+            key: Key::Command('w'),
+            mods: Mods {
+                cmd: true,
+                ..Mods::default()
+            },
+        };
+        runtime.key(close.clone());
+        runtime.frame(0.0);
+        runtime.repeat_key(close.clone());
+        runtime.frame(0.0);
+        assert!(
+            runtime.state.browser.tab(pinned).is_some(),
+            "a repeat never answers the prompt"
+        );
+
+        runtime.key(close);
+        runtime.frame(0.0);
+        assert!(
+            runtime.state.browser.tab(pinned).is_none(),
+            "a second press closes it"
+        );
+    }
+
+    #[test]
     fn sleep_tab_without_a_change_keeps_omnibox_focus() {
         use elaris_ui::{Env, Runtime};
 
