@@ -1223,15 +1223,19 @@ fn arrow_keys_move_the_downloads_selection() {
     runtime.frame(0.0);
     runtime.update(crate::ui::toggle_downloads);
     runtime.frame(1.0);
-    let first = element_rect(&runtime, "downloads-highlight").expect("first row selected");
+    assert_eq!(runtime.state.downloads_shelf.selected, Some(0));
+    assert!(
+        runtime.presented("downloads-highlight").is_none(),
+        "selection paints on the row without a moving overlay"
+    );
 
     runtime.key(KeyEvent {
         key: Key::Down,
         mods: Mods::default(),
     });
     runtime.frame(2.0);
-    let second = element_rect(&runtime, "downloads-highlight").unwrap();
-    assert!(second[1] > first[1], "the highlight slides to the next row");
+    assert_eq!(runtime.state.downloads_shelf.selected, Some(1));
+    assert!(runtime.presented("downloads-highlight").is_none());
 
     runtime.key(KeyEvent {
         key: Key::Enter,

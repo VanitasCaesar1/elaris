@@ -107,6 +107,7 @@ pub(super) fn favourite_tile(
         .radius(theme::FAVOURITE_TILE_RADIUS)
         .continuous_corners()
         .motion(motion)
+        .hover(theme.hover)
         .press_scale(theme::PRESS_SCALE)
         .label(label)
         .child(

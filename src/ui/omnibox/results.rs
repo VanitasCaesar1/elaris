@@ -7,7 +7,7 @@ use crate::omnibox::{Action, Glyph, Scope, Section, Suggestion};
 use crate::ui::components::controls;
 use crate::ui::theme::{self, Theme};
 use elaris_ui::tok::type_;
-use elaris_ui::{El, MotionSource, ScrollSpec, Transition, col, el, icon, row, text};
+use elaris_ui::{El, ScrollSpec, Transition, col, el, icon, row, text};
 
 /// Rows inside the toolbar dropdown sit in from its edge, so their own padding gives way to keep
 /// their icons and text on the lines of the field above.
@@ -48,8 +48,6 @@ pub(super) fn results(
         theme::OMNIBOX_ROW_HEIGHT
     };
     let mut rows = Vec::new();
-    let mut y = 0.0;
-    let mut selected_y = None;
     let mut previous = None;
     for (index, suggestion) in suggestions.iter().enumerate() {
         if previous != Some(suggestion.section)
@@ -71,18 +69,20 @@ pub(super) fn results(
                         .center_y()
                         .child(text(label).font(type_::LABEL).color(theme.text_muted)),
                 );
-                y += theme::OMNIBOX_LABEL_HEIGHT + theme::TAB_GAP;
             }
         }
         previous = Some(suggestion.section);
-        if index == state.omnibox.selected && state.omnibox.armed() {
-            selected_y = Some(y);
-        }
-        rows.push(result_row(state, suggestion, index, height, theme));
-        y += height + theme::TAB_GAP;
+        rows.push(result_row(
+            state,
+            suggestion,
+            index,
+            height,
+            state.omnibox.selected == index && state.omnibox.armed(),
+            theme,
+        ));
     }
     // Each scope keeps its own list, so switching scope brings the new rows in afresh.
-    let mut content = col()
+    let content = col()
         .key(match state.omnibox.scope {
             Scope::All => "omnibox-result-rows",
             Scope::Bookmarks => "omnibox-result-rows-bookmarks",
@@ -90,17 +90,6 @@ pub(super) fn results(
         })
         .w_full()
         .gap(theme::TAB_GAP);
-    if let Some(y) = selected_y {
-        content = content.child(crate::ui::components::hover_highlight::selection(
-            "omnibox-result-highlight",
-            y,
-            height,
-            row_radius(state),
-            theme,
-            state.sidebar.hover.reduced.get(),
-            MotionSource::Panels,
-        ));
-    }
     results.child(content.children(rows))
 }
 
@@ -109,6 +98,7 @@ fn result_row(
     suggestion: &Suggestion,
     index: usize,
     height: f32,
+    selected: bool,
     theme: &Theme,
 ) -> El {
     let glyph = glyph_for(state, suggestion, theme);
@@ -135,6 +125,12 @@ fn result_row(
         .center_y()
         .radius(row_radius(state))
         .continuous_corners()
+        .fill(if selected {
+            theme.overlay_selected
+        } else {
+            elaris_ui::Color::TRANSPARENT
+        })
+        .hover(theme.hover)
         .label(if suggestion.detail.is_empty() {
             suggestion.title.clone()
         } else {
@@ -244,6 +240,7 @@ mod tests {
             RECENT_SUGGESTION.get().expect("recent suggestion is set"),
             0,
             theme::OMNIBOX_ROW_HEIGHT,
+            false,
             &theme,
         )
     }

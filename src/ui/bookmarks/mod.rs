@@ -70,11 +70,13 @@ pub(in crate::ui) fn expand_button(state: &AppState, theme: &Theme) -> Option<El
 }
 
 fn bar_toggle(key: &str, label: &str, glyph: &'static elaris_ui::Icon, theme: &Theme) -> El {
-    crate::ui::components::hover_highlight::attach(
-        controls::icon_button_style(key, label, glyph, theme::ICON_BUTTON, theme),
+    crate::ui::components::hover_highlight::attach(controls::icon_button_style(
         key,
-        crate::ui::components::hover_highlight::Group::Controls,
-    )
+        label,
+        glyph,
+        theme::ICON_BUTTON,
+        theme,
+    ))
     .help(label)
     .shortcut_hint("cmd+shift+b")
     .on_press_tx(|state: &mut AppState, tx| {
@@ -227,7 +229,7 @@ mod tests {
     }
 
     #[test]
-    fn the_sidebar_menu_slides_its_highlight_to_the_hovered_row() {
+    fn the_sidebar_menu_tracks_the_hovered_row() {
         let mut runtime = runtime(TabLayout::Vertical, true);
         runtime.update(|state, _| state.bookmarks.sidebar_menu = true);
         runtime.frame(0.016);

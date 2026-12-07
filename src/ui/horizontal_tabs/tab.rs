@@ -161,7 +161,9 @@ pub(super) fn tab_view(state: &AppState, tab: &Tab, theme: &Theme) -> El {
     };
     tile = dim_if_asleep(
         tile.radius(theme::HORIZONTAL_TAB_RADIUS)
-            .continuous_corners(),
+            .continuous_corners()
+            .hover(theme.hover)
+            .press_scale(theme::PRESS_SCALE),
         tab,
     );
     if active {
