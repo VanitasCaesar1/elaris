@@ -316,13 +316,12 @@ mod tests {
         // Rune classes an icon as animated only if its SMIL parses, so a typo in a motion body
         // would otherwise fail silently to a static icon.
         let mut text = TextSystem::new(&[], ("Inter", "Inter"));
-        for motion in [&crate::ui::icons::DOWNLOAD_MOTION] {
-            assert_eq!(
-                text.icon_kind(motion),
-                IconKind::AnimatedMono,
-                "{}",
-                motion.name
-            );
-        }
+        let motion = &crate::ui::icons::DOWNLOAD_MOTION;
+        assert_eq!(
+            text.icon_kind(motion),
+            IconKind::AnimatedMono,
+            "{}",
+            motion.name
+        );
     }
 }
