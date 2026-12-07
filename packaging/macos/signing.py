@@ -28,6 +28,8 @@ ROOT = Path(__file__).resolve().parents[2]
 CODE_BUNDLE_SUFFIXES = {".app", ".appex", ".bundle", ".framework", ".plugin", ".xpc"}
 ENTITLEMENTS_ALLOWED = {"com.apple.security.cs.allow-jit"}
 WEB_CONTENT_HELPER = "ladybird-render"
+CAMERA_HELPER = "ladybird-camera"
+CAMERA_ENTITLEMENT = "com.apple.security.device.camera"
 REQUIRED_CREDENTIALS = (
     "APPLE_CERTIFICATE",
     "APPLE_CERTIFICATE_PASSWORD",
@@ -266,7 +268,9 @@ def _code_bundles(app: Path, macho_files: Sequence[Path]) -> list[tuple[Path, Pa
     return sorted(bundles, key=lambda item: (len(item[0].parts), str(item[0])), reverse=True)
 
 
-def _entitlement_for(name: str, directory: Path | None, *, required: bool) -> Path | None:
+def _entitlement_for(
+    name: str, directory: Path | None, *, required: bool, camera_helper: bool = False,
+) -> Path | None:
     if directory is None:
         if required:
             raise SigningError(f"Release entitlements are required for helper process {name}.")
@@ -287,6 +291,8 @@ def _entitlement_for(name: str, directory: Path | None, *, required: bool) -> Pa
         ) if entitlements.get(key) is True
     ]
     unexpected = set(entitlements) - ENTITLEMENTS_ALLOWED
+    if camera_helper:
+        unexpected.discard(CAMERA_ENTITLEMENT)
     if disallowed or unexpected:
         names = ", ".join(sorted(set(disallowed) | unexpected))
         raise SigningError(f"Unsafe or unaudited release entitlements for {name}: {names}")
@@ -295,6 +301,8 @@ def _entitlement_for(name: str, directory: Path | None, *, required: bool) -> Pa
             raise SigningError(f"JIT entitlement is only permitted for the Ladybird WebContent helper: {name}")
     if name == WEB_CONTENT_HELPER and entitlements.get("com.apple.security.cs.allow-jit") is not True:
         raise SigningError("The Ladybird WebContent release entitlements must enable its required JIT execution.")
+    if camera_helper and entitlements.get(CAMERA_ENTITLEMENT) is not True:
+        raise SigningError("The Ladybird camera helper release entitlements must enable camera access.")
     return path
 
 
@@ -317,7 +325,9 @@ def signing_plan(app: Path, entitlements_dir: Path | None = None) -> list[Signin
         if binary == main_executable or binary in bundle_executables:
             continue
         helper = binary.parent == app / "Contents" / "MacOS"
-        entitlement = _entitlement_for(binary.name, entitlements_dir, required=helper)
+        entitlement = _entitlement_for(
+            binary.name, entitlements_dir, required=helper, camera_helper=helper and binary.name == CAMERA_HELPER,
+        )
         inner_targets.append(SigningTarget(binary, entitlement))
     inner_targets.sort(key=lambda target: (0 if target.path.suffix == ".dylib" else 1, str(target.path)))
 

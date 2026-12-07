@@ -456,9 +456,8 @@ pub(in crate::ui) fn address_bar(
                         available - 2.0 * theme::OMNIBOX_PADDING,
                     ));
                 if native_glass {
-                    panel = panel
-                        .backdrop_blur(theme::OMNIBOX_BACKDROP_BLUR)
-                        .liquid_glass(true, theme.overlay_glass, theme::OMNIBOX_BACKDROP_BLUR);
+                    panel =
+                        panel.liquid_glass(true, theme.overlay_glass, theme::OMNIBOX_BACKDROP_BLUR);
                 }
                 overlays.push(if let Some(error) = &state.address_error {
                     panel.child(

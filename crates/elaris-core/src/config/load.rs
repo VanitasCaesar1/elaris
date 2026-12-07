@@ -149,7 +149,7 @@ pub fn parse(contents: &str) -> Result<ConfigLoad, String> {
             settings.new_tab_position = position;
         } else {
             issues.push(format!(
-                "Invalid value for [appearance].new_tab_position: {value:?}; expected top or bottom"
+                "Invalid value for [appearance].new_tab_position: {value:?}; expected top, bottom, or none"
             ));
         }
     }

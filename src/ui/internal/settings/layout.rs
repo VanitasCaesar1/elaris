@@ -165,7 +165,7 @@ fn tabs(cx: &mut PageContext) -> El {
         rows.push(setting(
             cx,
             "New Tab button",
-            "Choose whether New Tab sits above or below the tabs in the vertical sidebar.",
+            "Choose where New Tab sits in the vertical sidebar, or hide the button.",
             new_tab_position,
         ));
     }
