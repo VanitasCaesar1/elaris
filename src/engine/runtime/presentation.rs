@@ -61,7 +61,9 @@ pub(super) fn show_frame(
     timing: &mut Timing,
     sample: bool,
 ) -> Result<Option<Sample>, String> {
-    if view.showing_fallback && !view.visible {
+    // An offscreen view's frames wait until it is shown, which then shows the newest one. GPU
+    // frames are only read when asked for, so Ladybird keeps presenting meanwhile.
+    if view.offscreen || (view.showing_fallback && !view.visible) {
         return Ok(None);
     }
     #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -92,9 +94,6 @@ fn show_bitmap(
     frame: &elaris::ladybird::Frame,
     skipped: u64,
 ) -> Result<Option<Sample>, String> {
-    if view.offscreen {
-        return Ok(None);
-    }
     let rgba = perf::time(Stage::Copy, || view.view.copy_frame(frame))?;
     let thumbnail = if sample && wants_thumbnail(view) {
         view.last_thumbnail = Some(Instant::now());
