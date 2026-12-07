@@ -73,7 +73,7 @@ pub(super) fn section_view(
     if items.is_empty() && state.tab_drag.has_preview() {
         group = group.child(
             el().size(theme::HORIZONTAL_EMPTY_SECTION / 2.0, theme::CLOSE_BUTTON)
-                .radius(theme::ROW_RADIUS)
+                .radius(theme::HORIZONTAL_TAB_RADIUS)
                 .fill(theme.hover)
                 .a11y_hidden(),
         );
@@ -94,7 +94,7 @@ pub(super) fn section_view(
                     } else {
                         format!("{}-drop", key(id))
                     })
-                    .radius(theme::ROW_RADIUS)
+                    .radius(theme::HORIZONTAL_TAB_RADIUS)
                     .fill(theme.tab_drop_indicator)
                     .opacity(0.38)
                     .on_layout_tx(move |state: &mut AppState, rect, tx| {
@@ -146,7 +146,7 @@ pub(super) fn tab_view(state: &AppState, tab: &Tab, theme: &Theme) -> El {
             .key(key(id))
             .center_y()
             .pl((theme::HORIZONTAL_COMPACT_TAB - theme::ICON) / 2.0)
-            .pr((theme::HORIZONTAL_TAB_HEIGHT - theme::CLOSE_BUTTON) / 2.0)
+            .pr(theme::ROW_PADDING / 2.0)
             .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)
             .child(icon)
             .child(el().grow(1.0))
@@ -154,7 +154,7 @@ pub(super) fn tab_view(state: &AppState, tab: &Tab, theme: &Theme) -> El {
     } else {
         el().key(key(id))
             .center()
-            .radius(theme::ROW_RADIUS)
+            .radius(theme::HORIZONTAL_TAB_RADIUS)
             .continuous_corners()
             .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)
             .child(icon)
