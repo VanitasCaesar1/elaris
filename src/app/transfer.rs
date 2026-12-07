@@ -781,6 +781,14 @@ mod tests {
     }
 
     #[test]
+    fn a_released_split_whose_panes_were_reordered_stays_put() {
+        let mut browser = Browser::default();
+        let [a, b, c] = three_pane_split(&mut browser);
+        browser.swap_split_of(a);
+        assert_eq!(released_tabs(&browser, a, &[a, b, c]), None);
+    }
+
+    #[test]
     fn a_deferred_pane_past_the_destination_limit_stays_unloaded() {
         let mut source = AppState::new(Some("keep.example"));
         let mut destination = AppState::new(Some("two.example"));
