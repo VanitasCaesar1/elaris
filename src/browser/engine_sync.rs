@@ -43,6 +43,21 @@ impl Browser {
             .as_ref()
             .map_or_else(Vec::new, |engine| engine.updates_for(&tab_ids));
         for update in updates {
+            if let Update::ViewReset(id, epoch) = &update {
+                if let Some(tab) = self.tab_mut(*id)
+                    && tab.pending_view_reset == Some(*epoch)
+                {
+                    tab.pending_view_reset = None;
+                    polled.changed = true;
+                }
+                continue;
+            }
+            if crate::engine::update_tab(&update).is_some_and(|id| {
+                self.tab(id)
+                    .is_some_and(|tab| tab.pending_view_reset.is_some())
+            }) {
+                continue;
+            }
             if let Update::Tab(id, tab_update) = &update
                 && self.fetch_update(*id, tab_update)
             {
@@ -59,7 +74,7 @@ impl Browser {
                 ) => {
                     polled.changed |= self.wheel_result(id, cancelled || scrolled_horizontally);
                 }
-                Update::Tab(id, crate::engine::TabUpdate::Discarded { kept, blockers }) => {
+                Update::Tab(id, crate::engine::TabUpdate::Slept { kept, blockers }) => {
                     if self.finish_sleep(id, kept, blockers) {
                         polled.slept.push(id);
                     }
@@ -320,6 +335,7 @@ impl Browser {
                     polled.processes_error = Some((id, error));
                     polled.changed = true;
                 }
+                Update::ViewReset(..) => unreachable!("view reset barriers are handled above"),
             }
         }
         polled.fetched = self.finish_fetches();
@@ -427,7 +443,7 @@ impl Browser {
             // Keep audible pages visible to Ladybird while they play. It uses page visibility
             // to decide whether to advance video frames, so hiding the page freezes video while
             // audio continues. PlayingAudio already keeps these tabs awake for memory saving.
-            let visible = on_screen || tab.playing_audio;
+            let visible = on_screen || (tab.playing_audio && !tab.engine.sleep_forced);
             if on_screen {
                 tab.last_seen = now;
                 tab.kept_awake.clear();
@@ -541,7 +557,7 @@ fn should_host_layer(
 
 /// Opens a sleeping tab's view again, as it was set up before it slept. Its page loads once the
 /// view has a viewport, as a first page does.
-fn wake(
+pub(super) fn wake(
     engine: &crate::engine::Engine,
     tab: &mut Tab,
     private: bool,

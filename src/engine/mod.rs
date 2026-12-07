@@ -209,6 +209,8 @@ pub(crate) enum Command {
     View(TabId, ViewCommand),
     /// Destroys the tab's view. Nothing more is reported for it.
     Close(TabId),
+    /// Closes the old view and reports a barrier before a reset reuses its tab identity.
+    CloseForReset(TabId, u64),
     /// Forgets what a sleeping tab had, as it closed without waking.
     ForgetSleep(TabId),
     PreflightClose(TabId),
@@ -403,9 +405,11 @@ pub(crate) enum ViewCommand {
         request_id: u64,
         response: Option<String>,
     },
-    /// Asks to put the hidden tab to sleep; the engine answers with [`TabUpdate::Discarded`].
-    Discard {
+    /// Asks to put the hidden tab to sleep; the engine answers with [`TabUpdate::Slept`]. A forced
+    /// request sleeps the tab even when Ladybird would keep it loaded, say while it plays audio.
+    Sleep {
         memory_pressure: bool,
+        force: bool,
     },
     /// Wakes a sleeping tab in its new view: the history it had, or the page loaded afresh.
     Restore(String),
@@ -456,6 +460,8 @@ impl ViewCommand {
 #[cfg_attr(not(feature = "ladybird-bridge"), allow(dead_code))]
 pub(crate) enum Update {
     Tab(TabId, TabUpdate),
+    /// Confirms the old page's view is gone before a reset view reports updates.
+    ViewReset(TabId, u64),
     Thumbnail(TabId, Thumbnail),
     /// Selected page text for the find bar's guarded initial query.
     FindSelection(TabId, u64, String),
@@ -577,7 +583,7 @@ pub(crate) enum TabUpdate {
     Crashed(Option<elaris::ladybird::Crash>),
     Translation(elaris::ladybird::Translation),
     /// Whether Ladybird kept what the tab holds, so its view may close, and if not, its reasons.
-    Discarded {
+    Slept {
         kept: bool,
         blockers: u32,
     },
@@ -738,9 +744,10 @@ impl Engine {
     }
 }
 
-fn update_tab(update: &Update) -> Option<TabId> {
+pub(crate) fn update_tab(update: &Update) -> Option<TabId> {
     match update {
         Update::Tab(id, _)
+        | Update::ViewReset(id, _)
         | Update::Thumbnail(id, _)
         | Update::FindSelection(id, _, _)
         | Update::NewTab(id, _, _, _)

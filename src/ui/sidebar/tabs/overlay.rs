@@ -115,7 +115,19 @@ fn tab_drag_visual(
                 theme::TAB_DRAG_SHADOW_BLUR,
                 theme.tab_active_shadow,
             );
-        for member in [tab, peer] {
+        // Keep the pair in its panes' order, whichever of the two was pressed.
+        let pane = |id: TabId| {
+            state
+                .browser
+                .split
+                .and_then(|split| split.panes.iter().position(|pane| *pane == Some(id)))
+        };
+        let members = if pane(peer.id()) < pane(tab.id()) {
+            [peer, tab]
+        } else {
+            [tab, peer]
+        };
+        for member in members {
             let member_active = active_tab == Some(member.id());
             group = group.child(
                 row()
@@ -144,6 +156,7 @@ fn tab_drag_visual(
                     ),
             );
         }
+        let group = follow_pointer(group, visual, card_motion(reduced_motion));
         return el()
             .key(format!("tab-drag-layer-{}", visual.tab.raw()))
             .absolute(0.0, 0.0)
@@ -154,7 +167,7 @@ fn tab_drag_visual(
             .child(observe_landing(
                 group.absolute(visual.to[0], visual.to[1]),
                 visual,
-                state.tab_drag.has_settle(),
+                visual.settling && state.tab_drag.has_settle(),
             ));
     }
     let active = active_tab == Some(tab.id());
@@ -203,6 +216,14 @@ enum DragPresentation {
     External,
 }
 
+fn should_observe_landing(settling: bool, presentation: &DragPresentation) -> bool {
+    settling
+        && matches!(
+            presentation,
+            DragPresentation::Incoming | DragPresentation::Local { settling: true }
+        )
+}
+
 fn single_drag_visual(
     label: &str,
     icon: El,
@@ -213,18 +234,14 @@ fn single_drag_visual(
     presentation: DragPresentation,
 ) -> El {
     let incoming = matches!(presentation, DragPresentation::Incoming);
-    let observe = matches!(
-        presentation,
-        DragPresentation::Incoming | DragPresentation::Local { settling: true }
-    );
+    // A cross-section or incoming settle has no destination until the target row lays out.
+    // Don't observe its initial, stationary source pose: that would finish the settle before
+    // `record_tab_rect` can retarget the card to the destination.
+    let observe = should_observe_landing(visual.settling, &presentation);
     let favourite = visual.section == TabSection::Favourite;
     let title_visible = !favourite;
     let title_width = if favourite { 0.0 } else { 1.0 };
-    let motion = if reduced_motion {
-        Spring::NONE
-    } else {
-        theme::TAB_REORDER_MOTION
-    };
+    let motion = card_motion(reduced_motion);
     let mut row = row()
         .key("tab-drag-visual")
         .size(visual.to_size[0], visual.to_size[1])
@@ -274,12 +291,7 @@ fn single_drag_visual(
             theme.tab_active_shadow,
         );
     }
-    if visual.settling {
-        row = row.motion(motion);
-    } else {
-        row = row.instant_changes();
-    }
-    row = row.absolute(visual.to[0], visual.to[1]);
+    let row = follow_pointer(row, visual, motion).absolute(visual.to[0], visual.to[1]);
     el().key(format!("tab-drag-layer-{}", visual.tab.raw()))
         .absolute(0.0, 0.0)
         .w_full()
@@ -287,6 +299,23 @@ fn single_drag_visual(
         .inert()
         .a11y_hidden()
         .child(observe_landing(row, visual, observe))
+}
+
+fn card_motion(reduced_motion: bool) -> Spring {
+    if reduced_motion {
+        Spring::NONE
+    } else {
+        theme::TAB_REORDER_MOTION
+    }
+}
+
+/// A dragged card sticks to the pointer, then springs into its slot once it lands.
+fn follow_pointer(card: El, visual: DragVisual, motion: Spring) -> El {
+    if visual.settling {
+        card.motion(motion)
+    } else {
+        card.instant_changes()
+    }
 }
 
 fn observe_landing(row: El, visual: DragVisual, observe: bool) -> El {
@@ -303,4 +332,24 @@ fn observe_landing(row: El, visual: DragVisual, observe: bool) -> El {
             }
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DragPresentation, should_observe_landing};
+
+    #[test]
+    fn landing_observer_waits_until_the_destination_is_ready() {
+        assert!(!should_observe_landing(
+            false,
+            &DragPresentation::Local { settling: true }
+        ));
+        assert!(should_observe_landing(
+            true,
+            &DragPresentation::Local { settling: true }
+        ));
+        assert!(!should_observe_landing(false, &DragPresentation::Incoming));
+        assert!(should_observe_landing(true, &DragPresentation::Incoming));
+        assert!(!should_observe_landing(true, &DragPresentation::External));
+    }
 }

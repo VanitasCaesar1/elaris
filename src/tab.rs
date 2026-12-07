@@ -18,12 +18,13 @@ use std::sync::{Mutex, OnceLock};
 #[serde(rename_all = "snake_case")]
 pub(crate) enum TabSection {
     Favourite,
+    Pinned,
     #[default]
     Regular,
 }
 
 impl TabSection {
-    pub(crate) const ORDER: [Self; 2] = [Self::Favourite, Self::Regular];
+    pub(crate) const ORDER: [Self; 3] = [Self::Favourite, Self::Pinned, Self::Regular];
 }
 
 /// A tab's identity, stable for as long as the tab is open and never reused afterwards, so a
@@ -94,7 +95,10 @@ impl TabId {
 
 pub(crate) struct Tab {
     id: TabId,
-    pub(crate) section: TabSection,
+    section: TabSection,
+    /// Where a favourite or pinned tab was pinned, which resetting it goes back to. Only
+    /// favourites and pinned tabs have one.
+    pinned_page: Option<crate::storage::PinnedPage>,
     /// The page's address, once Ladybird has committed it; the address asked for until then.
     pub(crate) url: String,
     /// Last top-level URL Ladybird confirmed as committed.
@@ -154,6 +158,8 @@ pub(crate) struct Tab {
     pub(crate) surface: Surface,
     /// Weak handle to the engine's last cached preview, scoped to this surface.
     pub(crate) thumbnail: Option<Thumbnail>,
+    /// Old page updates are ignored until the engine confirms it has closed this view.
+    pub(crate) pending_view_reset: Option<u64>,
     pub(crate) engine: Applied,
 }
 
@@ -177,6 +183,12 @@ pub(crate) struct Applied {
     pub(crate) frames: u64,
     /// Asked to sleep, and waiting for Ladybird's answer.
     pub(crate) sleep_requested: bool,
+    /// The user asked for this sleep while Memory Saver's request was out, so it sleeps even if
+    /// Ladybird keeps it awake.
+    pub(crate) force_sleep: bool,
+    /// A forced sleep request is out. Ladybird refuses to discard a visible page, so the view
+    /// stays hidden until it answers, even while it plays audio.
+    pub(crate) sleep_forced: bool,
     /// The first page is a sleeping tab's, whose history Ladybird restores.
     pub(crate) restore: bool,
 }
@@ -191,6 +203,7 @@ impl Tab {
         Self {
             id,
             section: TabSection::Regular,
+            pinned_page: None,
             url: url.clone(),
             committed_url: "about:blank".to_owned(),
             title: String::new(),
@@ -232,6 +245,7 @@ impl Tab {
             find: FindState::default(),
             surface: Surface::default(),
             thumbnail: None,
+            pending_view_reset: None,
             engine: Applied {
                 pending_load: Some(url),
                 ..Applied::default()
@@ -247,6 +261,7 @@ impl Tab {
         Self {
             id,
             section: TabSection::Regular,
+            pinned_page: None,
             url: address,
             committed_url: String::new(),
             title: route.title().to_owned(),
@@ -288,6 +303,7 @@ impl Tab {
             find: FindState::default(),
             surface: Surface::default(),
             thumbnail: None,
+            pending_view_reset: None,
             engine: Default::default(),
         }
     }
@@ -304,9 +320,9 @@ impl Tab {
         self.section
     }
 
-    /// Cache the greyscale icon on first use without changing the original or saved favicon.
-    pub(crate) fn sleeping_favourite_favicon(&self) -> Option<&Pixels> {
-        if !self.asleep || self.section() != TabSection::Favourite {
+    /// Cache a sleeping tab's greyscale favicon without changing its saved favicon.
+    pub(crate) fn sleeping_favicon(&self) -> Option<&Pixels> {
+        if !self.asleep {
             return None;
         }
         let favicon = self.favicon_data.as_ref()?;
@@ -320,6 +336,54 @@ impl Tab {
             }
             Pixels::from_rgba(favicon.width, favicon.height, rgba)
         }))
+    }
+
+    /// Moves the tab into `section`. A tab entering Favourites or Pinned from the regular list is
+    /// pinned on its current page; one going back to the list forgets its pinned page.
+    pub(crate) fn set_section(&mut self, section: TabSection) {
+        self.section = section;
+        if section == TabSection::Regular {
+            self.set_pinned_page(None);
+        } else if self.pinned_page.is_none() {
+            self.pin_current_page();
+        }
+    }
+
+    /// Makes the page the tab shows now the one it goes back to.
+    pub(crate) fn pin_current_page(&mut self) {
+        self.set_pinned_page(Some(crate::storage::PinnedPage {
+            url: self.url.clone(),
+            title: self.title.clone(),
+            favicon: self.favicon_data.clone(),
+        }));
+    }
+
+    pub(crate) fn pinned_page(&self) -> Option<&crate::storage::PinnedPage> {
+        self.pinned_page.as_ref()
+    }
+
+    pub(crate) fn set_pinned_page(&mut self, page: Option<crate::storage::PinnedPage>) {
+        self.pinned_page = page;
+    }
+
+    /// Whether the tab has moved off its pinned page. Fragments don't count, as in Zen.
+    pub(crate) fn left_pinned_page(&self) -> bool {
+        fn page(url: &str) -> &str {
+            url.split_once('#').map_or(url, |(page, _)| page)
+        }
+        self.pinned_page
+            .as_ref()
+            .is_some_and(|pinned| page(&pinned.url) != page(&self.url))
+    }
+
+    /// Shows `favicon`, which the session keeps with the tab.
+    pub(crate) fn set_favicon(
+        &mut self,
+        favicon: Option<std::sync::Arc<crate::storage::SessionFavicon>>,
+    ) {
+        self.greyscale_favicon.take();
+        self.favicon = favicon.as_deref().map(favicon_pixels);
+        self.favicon_data = favicon;
     }
 
     /// What the sidebar calls the tab: its title, or its address until it has one.
@@ -358,7 +422,7 @@ impl Tab {
             TabUpdate::PlayingAudio(playing) => self.playing_audio = playing,
             TabUpdate::Translation(translation) => self.translation = translation,
             // The browser takes these before they reach a tab.
-            TabUpdate::Discarded { .. } => return false,
+            TabUpdate::Slept { .. } => return false,
             TabUpdate::Crashed(crash) => {
                 self.thumbnail = None;
                 self.loading = false;
@@ -464,20 +528,14 @@ impl Tab {
                 self.loading = loading;
             }
             TabUpdate::Favicon(favicon) => {
-                self.greyscale_favicon.take();
                 self.load_progress.reach(LoadProgress::DECORATED);
-                self.favicon_data = favicon.as_ref().map(|favicon| {
+                self.set_favicon(favicon.map(|favicon| {
                     std::sync::Arc::new(crate::storage::SessionFavicon {
                         width: favicon.width,
                         height: favicon.height,
-                        rgba: favicon.rgba.clone(),
+                        rgba: favicon.rgba,
                     })
-                });
-                self.favicon = favicon.map(|favicon| {
-                    let pixels = Pixels::new();
-                    pixels.set(favicon.width, favicon.height, favicon.rgba);
-                    pixels
-                });
+                }));
             }
             TabUpdate::NavigationItems(items) => self.navigation_items = items,
             TabUpdate::History { back, forward } => {
@@ -489,6 +547,12 @@ impl Tab {
         }
         true
     }
+}
+
+fn favicon_pixels(favicon: &crate::storage::SessionFavicon) -> Pixels {
+    let pixels = Pixels::new();
+    pixels.set(favicon.width, favicon.height, favicon.rgba.clone());
+    pixels
 }
 
 /// Per-tab find state. Request IDs make late engine results harmless after edits or navigation.
@@ -643,11 +707,10 @@ mod tests {
     }
 
     #[test]
-    fn a_sleeping_favourite_keeps_its_favicon_in_greyscale() {
+    fn any_sleeping_tab_keeps_its_favicon_in_greyscale() {
         let mut tab = tab("https://example.com/");
-        tab.section = TabSection::Favourite;
         tab.asleep = true;
-        assert!(tab.sleeping_favourite_favicon().is_none());
+        assert!(tab.sleeping_favicon().is_none());
 
         let favicon = |rgba| {
             TabUpdate::Favicon(Some(elaris::ladybird::Favicon {
@@ -657,28 +720,22 @@ mod tests {
             }))
         };
         tab.update(favicon(vec![255, 0, 0, 90]));
-        let grey = tab.sleeping_favourite_favicon().unwrap();
+        let grey = tab.sleeping_favicon().unwrap();
         assert_eq!(grey.rgba(), [54, 54, 54, 90]);
-        assert!(std::ptr::eq(
-            grey,
-            tab.sleeping_favourite_favicon().unwrap()
-        ));
+        assert!(std::ptr::eq(grey, tab.sleeping_favicon().unwrap()));
 
         tab.asleep = false;
-        assert!(tab.sleeping_favourite_favicon().is_none());
+        assert!(tab.sleeping_favicon().is_none());
         assert_eq!(tab.favicon.as_ref().unwrap().rgba(), [255, 0, 0, 90]);
 
         tab.asleep = true;
+        tab.section = TabSection::Pinned;
         tab.update(favicon(vec![0, 255, 0, 128]));
-        assert_eq!(
-            tab.sleeping_favourite_favicon().unwrap().rgba(),
-            [182, 182, 182, 128],
-        );
+        assert_eq!(tab.sleeping_favicon().unwrap().rgba(), [182, 182, 182, 128],);
         tab.section = TabSection::Regular;
-        assert!(tab.sleeping_favourite_favicon().is_none());
-        tab.section = TabSection::Favourite;
+        assert_eq!(tab.sleeping_favicon().unwrap().rgba(), [182, 182, 182, 128]);
         tab.update(TabUpdate::Favicon(None));
-        assert!(tab.sleeping_favourite_favicon().is_none());
+        assert!(tab.sleeping_favicon().is_none());
     }
 
     #[test]

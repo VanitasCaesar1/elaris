@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The leading mark: favicon, page glyph, spinner, or a sleep indicator. Sleeping Favourites
-//! use a greyscale favicon when available. The speaker button sits beside the mark.
+//! The leading mark: favicon, page glyph, spinner, or a sleep indicator. Sleeping tabs use a
+//! greyscale favicon when available. The speaker button sits beside the mark.
 
 use elaris_ui::{El, el, icon, row};
 
@@ -21,10 +21,10 @@ pub(in crate::ui) fn tab_icon(
 ) -> El {
     let color = if active { theme.text } else { theme.text_muted };
     if tab.asleep {
-        if let Some(favicon) = tab.sleeping_favourite_favicon() {
+        if let Some(favicon) = tab.sleeping_favicon() {
             return el().size(size, size).center().pixels(favicon);
         }
-        return icon(&icons::BED, size).color(color).label("Sleeping");
+        return icon(&icons::BED, size).color(color).label("Hibernated");
     }
     if tab.loading {
         let mark = icon(&icons::LOADING, size).color(color).label("Loading");

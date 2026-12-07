@@ -191,7 +191,10 @@ impl Runtime {
         let report_surfaces = perf::enabled()
             && matches!(
                 command,
-                Command::Open(..) | Command::Close(_) | Command::View(_, ViewCommand::Visible(_))
+                Command::Open(..)
+                    | Command::Close(_)
+                    | Command::CloseForReset(..)
+                    | Command::View(_, ViewCommand::Visible(_))
             );
         let update = match command {
             Command::StartDownload(id, request) => self
@@ -443,6 +446,34 @@ impl Runtime {
         );
     }
 
+    /// Removes a view and its UI-owned callback events before its tab ID can be reused.
+    fn close_view(&mut self, tab: TabId) {
+        let closed_private = self.views.remove(&tab).is_some_and(|view| view.private);
+        if closed_private && !self.views.values().any(|view| view.private) {
+            // The last private view is gone; the next private window starts empty.
+            self.private_force_dark_overrides.clear();
+            if let Err(error) = self.ladybird.reset_private_session() {
+                eprintln!("Elaris: could not reset the private session: {error}");
+            }
+        }
+        // Destroying a view can raise final callbacks. Drop those with the queued ones before the
+        // same tab ID can be assigned to a fresh view, while preserving browser-level events.
+        self.events.borrow_mut().retain(|(view, event)| {
+            *view != tab.raw()
+                || matches!(
+                    event,
+                    Event::Download(_)
+                        | Event::BrowsingDataCleared { .. }
+                        | Event::PermissionSaved { .. }
+                )
+        });
+        if let Some(order) = &mut self.hidden_order {
+            order.retain(|id| *id != tab);
+        }
+        self.cache_reloads.retain(|_, reload| *reload != tab);
+        self.thumbnails.remove(tab);
+    }
+
     fn apply_tab_command(&mut self, command: Command) -> Option<Update> {
         let (tab, result) = match command {
             Command::Open(tab, surface, private, display) => {
@@ -486,19 +517,12 @@ impl Runtime {
                 return None;
             }
             Command::Close(tab) => {
-                let closed_private = self.views.remove(&tab).is_some_and(|view| view.private);
-                if closed_private && !self.views.values().any(|view| view.private) {
-                    // The last private view is gone; the next private window starts empty.
-                    self.private_force_dark_overrides.clear();
-                    if let Err(error) = self.ladybird.reset_private_session() {
-                        eprintln!("Elaris: could not reset the private session: {error}");
-                    }
-                }
-                if let Some(order) = &mut self.hidden_order {
-                    order.retain(|id| *id != tab);
-                }
-                self.thumbnails.remove(tab);
+                self.close_view(tab);
                 return None;
+            }
+            Command::CloseForReset(tab, epoch) => {
+                self.close_view(tab);
+                return Some(Update::ViewReset(tab, epoch));
             }
             Command::View(tab, command) => {
                 let view = self.views.get_mut(&tab)?;
@@ -509,7 +533,19 @@ impl Runtime {
                     ViewCommand::Visible(visible) if view.visible != visible => Some(visible),
                     _ => None,
                 };
+                let sleep = matches!(command, ViewCommand::Sleep { .. });
                 let result = apply_to_view(view, command, &mut self.timing);
+                if sleep && let Err(error) = &result {
+                    // Ladybird won't answer a request it failed, so the browser stops waiting.
+                    eprintln!("Elaris: could not put a tab to sleep: {error}");
+                    return Some(Update::Tab(
+                        tab,
+                        TabUpdate::Slept {
+                            kept: false,
+                            blockers: 0,
+                        },
+                    ));
+                }
                 if result.is_ok()
                     && let Some(visible) = visibility
                     && let Some(order) = &mut self.hidden_order
@@ -818,7 +854,7 @@ impl Runtime {
                 Event::PlayingAudio(playing) => TabUpdate::PlayingAudio(playing),
                 Event::Crashed(crash) => TabUpdate::Crashed(crash),
                 Event::Translation(translation) => TabUpdate::Translation(translation),
-                Event::Discarded { kept, blockers } => TabUpdate::Discarded { kept, blockers },
+                Event::Discarded { kept, blockers } => TabUpdate::Slept { kept, blockers },
                 Event::WheelResult {
                     cancelled,
                     scrolled_horizontally,
@@ -1070,7 +1106,10 @@ fn apply_to_view(view: &mut View, command: ViewCommand, timing: &mut Timing) -> 
         } => web.reply_to_dialog(request_id, response.as_deref()),
         ViewCommand::SelectedText { request_id } => web.selected_text(request_id),
         ViewCommand::Screenshot { full } => web.take_screenshot(full),
-        ViewCommand::Discard { memory_pressure } => web.discard(memory_pressure),
+        ViewCommand::Sleep {
+            memory_pressure,
+            force,
+        } => web.discard(memory_pressure, force),
         ViewCommand::Restore(url) => match web.restore_discarded() {
             Ok(true) => Ok(()),
             _ => web.load(&url),
