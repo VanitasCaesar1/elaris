@@ -74,11 +74,7 @@ impl<'a> PromptCard<'a> {
 
     pub(super) fn build(self) -> El {
         let theme = self.theme;
-        let heading = text(self.title)
-            .font(type_::BODY)
-            .color(theme.text)
-            .wrap()
-            .w_full();
+        let heading = text(self.title).font(type_::BODY).color(theme.text).wrap();
         // The detail sits under the title, beside the mark, so the mark leads both lines.
         let mut words = col().grow(1.0).min_w(0.0).gap(space::S1).child(heading);
         if let Some(detail) = self.detail {
@@ -86,8 +82,7 @@ impl<'a> PromptCard<'a> {
                 text(detail)
                     .font(type_::LABEL)
                     .color(theme.text_muted)
-                    .wrap()
-                    .w_full(),
+                    .wrap(),
             );
         }
         let header = row().w_full().gap(space::S3);
