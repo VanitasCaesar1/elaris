@@ -19,8 +19,8 @@ struct Detach {
     source: u64,
     destination: u64,
     tab: TabId,
-    /// The drag held a split's row, so the new window gets the whole split.
-    grouped: bool,
+    /// The tabs the released card stands for: a split's row brings the whole split.
+    card: Vec<TabId>,
     window: WindowHandle,
     app: AppHandle<AppState>,
     deadline: Instant,
@@ -51,7 +51,11 @@ pub(crate) fn release(source: &AppState, tab: TabId, grouped: bool) -> bool {
         source: source.window_id,
         destination: id,
         tab,
-        grouped,
+        card: if grouped {
+            source.tab_drag.card_members().to_vec()
+        } else {
+            vec![tab]
+        },
         window,
         app,
         deadline: Instant::now() + OPEN_TIMEOUT,
@@ -87,7 +91,10 @@ pub(super) fn poll(state: &mut AppState, tx: &mut Tx) {
             }
             return;
         }
-        let Some(tab) = state.browser.tab(detach.tab) else {
+        let (Some(tab), Some(tabs)) = (
+            state.browser.tab(detach.tab),
+            super::transfer::released_tabs(&state.browser, detach.tab, &detach.card),
+        ) else {
             if let Some(detach) = pending.take() {
                 discard(detach);
             }
@@ -95,7 +102,6 @@ pub(super) fn poll(state: &mut AppState, tx: &mut Tx) {
         };
         if detach.window.is_ready() {
             let section = tab.section();
-            let tabs = super::transfer::moving_tabs(&state.browser, detach.tab, detach.grouped);
             if state.request_tab_transfer(tabs, detach.destination, section, 0) {
                 detach.submitted = true;
                 return;
@@ -258,7 +264,7 @@ impl Placement {
 mod tests {
     use super::*;
 
-    fn pending(source: &AppState, destination: AppState, deadline: Instant) -> u64 {
+    fn pending(source: &AppState, card: &[TabId], destination: AppState, deadline: Instant) -> u64 {
         let id = destination.window_id;
         let app = elaris_ui::App::new(crate::app_spec(AppState::new_window, false))
             .init(move || destination);
@@ -271,8 +277,8 @@ mod tests {
         PENDING.replace(Some(Detach {
             source: source.window_id,
             destination: id,
-            tab: source.browser.active_tab().unwrap().id(),
-            grouped: false,
+            tab: card[0],
+            card: card.to_vec(),
             window,
             app: handle,
             deadline,
@@ -286,7 +292,8 @@ mod tests {
         let _registry = super::super::tests::session_registry_guard();
         let mut source = AppState::new(Some("one.example"));
         let before = source.session_snapshot();
-        let id = pending(&source, AppState::new_window(), Instant::now());
+        let tab = source.browser.active_tab().unwrap().id();
+        let id = pending(&source, &[tab], AppState::new_window(), Instant::now());
         poll(&mut source, &mut Tx::default());
         assert!(PENDING.with_borrow(Option::is_none));
         assert_eq!(source.session_snapshot(), before);
@@ -307,6 +314,7 @@ mod tests {
         let id = source.browser.active_tab().unwrap().id();
         pending(
             &source,
+            &[id],
             AppState::new_window(),
             Instant::now() + OPEN_TIMEOUT,
         );
@@ -315,6 +323,42 @@ mod tests {
         assert!(cancel(&mut source));
         assert!(!cancel(&mut source));
         assert_eq!(source.browser.active_tab().unwrap().id(), id);
+    }
+
+    #[test]
+    fn a_split_that_shrinks_before_the_window_opens_cancels_the_detach() {
+        let _registry = super::super::tests::session_registry_guard();
+        let mut source = AppState::new(Some("keep.example"));
+        source.browser.set_split_view_limit(3);
+        let [a, b, c] = ["a.example", "b.example", "c.example"]
+            .map(|url| source.browser.open_tab(url).unwrap());
+        source.browser.activate_tab(a);
+        source.browser.place_split(b, 1);
+        source.browser.place_split(c, 2);
+        let id = pending(
+            &source,
+            &[a, b, c],
+            AppState::new_window(),
+            Instant::now() + OPEN_TIMEOUT,
+        );
+        // A config reload lowers the limit after release: c leaves the split.
+        source.browser.set_split_view_limit(2);
+
+        poll(&mut source, &mut Tx::default());
+        assert!(PENDING.with_borrow(Option::is_none));
+        assert!(
+            [a, b, c]
+                .iter()
+                .all(|tab| source.browser.tab(*tab).is_some())
+        );
+        assert!(
+            !super::super::WINDOW_REGISTRY
+                .get()
+                .unwrap()
+                .lock()
+                .unwrap()
+                .contains_key(&id)
+        );
     }
 
     #[cfg(target_os = "macos")]
