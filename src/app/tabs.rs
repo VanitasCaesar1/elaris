@@ -266,7 +266,7 @@ impl super::AppState {
     /// Whether the close shortcut should close `tab` now. A pinned tab or favourite asks first when
     /// the press would lose something: it closes for good, or it resets a tab away from its pinned
     /// page. The first press shows a toast, and a second press while it is up goes ahead.
-    pub(crate) fn confirm_close(&mut self, tab: TabId, tx: &mut Tx) -> bool {
+    pub(crate) fn confirm_close(&mut self, tab: TabId, key_repeat: bool, tx: &mut Tx) -> bool {
         let Some(tab_ref) = self.browser.tab(tab) else {
             return false;
         };
@@ -279,7 +279,7 @@ impl super::AppState {
             _ => return true,
         };
         // Holding the shortcut must not answer its own prompt.
-        if tx.key_repeat() {
+        if key_repeat {
             return false;
         }
         if let Some((asked, toast)) = self.close_prompt.take()

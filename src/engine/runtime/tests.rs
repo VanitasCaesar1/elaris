@@ -6,6 +6,32 @@ use super::*;
 
 #[test]
 #[ignore = "requires a built Ladybird bridge and helper processes"]
+fn resetting_a_view_cancels_only_its_cache_reloads() {
+    let profile = tempfile::tempdir().unwrap();
+    let (mut runtime, _) = Runtime::start(profile.path().to_owned(), None).unwrap();
+    let reset = TabId::from_raw(1);
+    let other = TabId::from_raw(2);
+    for tab in [reset, other] {
+        assert!(
+            runtime
+                .apply(Command::Open(tab, Surface::default(), false, 60.0.into()))
+                .is_none()
+        );
+    }
+    runtime
+        .cache_reloads
+        .extend([(2, reset), (3, other), (4, reset)]);
+
+    assert!(matches!(
+        runtime.apply(Command::CloseForReset(reset, 1)),
+        Some(Update::ViewReset(id, 1)) if id == reset
+    ));
+    assert_eq!(runtime.cache_reloads, HashMap::from([(3, other)]));
+    runtime.close();
+}
+
+#[test]
+#[ignore = "requires a built Ladybird bridge and helper processes"]
 fn hidden_frames_keep_two_recent_views_and_restore_idle_tabs() {
     let profile =
         std::env::temp_dir().join(format!("elaris-frame-eviction-{}", std::process::id()));
