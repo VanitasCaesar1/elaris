@@ -692,7 +692,8 @@ mod tests {
         let mut browser = Browser::default();
         let web = browser.open_tab("a.example").unwrap();
         let settings = browser.open_tab("elaris://settings").unwrap();
-        let missing = TabId::from_raw(999);
+        let missing = browser.open_tab("gone.example").unwrap();
+        browser.close_tab(missing);
         assert_eq!(all_internal(&browser, &[web, missing]), None);
         assert_eq!(all_internal(&browser, &[settings]), Some(true));
         assert_eq!(all_internal(&browser, &[web, settings]), Some(false));
