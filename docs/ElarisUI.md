@@ -6,6 +6,7 @@ now evolves on its own around what a browser needs. The decision is recorded in
 [ADR 0001](adr/0001-internalise-rune-as-elaris-ui.md).
 
 Elaris UI is internal. It is not published, has no public API guarantees, and Elaris is its only consumer.
+The proposed component-first application API is described in the [simpler API plan](elaris-ui-api-plan.md).
 
 ## Crates
 

@@ -136,7 +136,8 @@ fn background(cx: &mut PageContext) -> El {
         "settings-background-color-input",
         |state: &mut AppState| &mut state.customize_color_input,
         |state: &mut AppState, tx| {
-            if let Some(color) = customize::parse_color_code(&state.customize_color_input.text) {
+            if let Some(color) = customize::parse_color_code_live(&state.customize_color_input.text)
+            {
                 tx.animated();
                 state.apply_customize(Change::Color(Some(color)));
             }

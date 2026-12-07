@@ -13,6 +13,7 @@ connection and writes session files, so neither page work nor browser-data write
 |---|---|
 | `crates/elaris-core/` | UI-free core: settings, TOML configuration, permissions, address rules, the history and download stores, internal routes, storage paths and development timing. Builds and tests without Elaris UI or the engine. |
 | `crates/elaris-memory-saver/` | Memory Saver: its modes, which background tabs to sleep and when, and the system's memory pressure (macOS pressure level, Linux `/proc/meminfo`). Depends on nothing; `elaris-core` uses it for the setting. |
+| `crates/elaris-migrator/` | Versioned [profile migrations](profile-migrations.md) for editable config and SQLite. |
 | `crates/elaris-ui*/` | Elaris UI, the browser-focused UI framework derived from Rune: rendering, text, layout, input, animation, accessibility and platform integration. It knows nothing about tabs, history, sessions or permissions. See [Elaris UI](ElarisUI.md). |
 | `src/main.rs` | Builds the Elaris UI app and installs its lifecycle hooks. |
 | `src/app.rs` and `src/app/` | `AppState`, construction and startup policy, window registry and per-window helpers; `lifecycle/poll.rs` coordinates per-frame updates. |
@@ -36,7 +37,7 @@ connection and writes session files, so neither page work nor browser-data write
 | `packaging/` | macOS `Info.plist` and the Linux desktop entry and icons used by bundling. |
 
 The main dependency direction is `ui` → `app` → `browser` → `engine` → `ladybird` → bridge, with `elaris-core`
-(and `elaris-memory-saver` beneath it) below all of them and depending on none of them.
+(and its dependencies `elaris-memory-saver` and `elaris-migrator`) below all of them and depending on none of them.
 Storage is an app-owned boundary: the app queues committed visits and session snapshots, and the
 storage worker handles disk access. The UI knows tabs and pixels, not SQLite or C++.
 
