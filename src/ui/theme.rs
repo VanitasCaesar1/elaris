@@ -473,11 +473,13 @@ pub(crate) const LOADING_CREEP: Anim =
 /// How the bar runs out to the end once the page is done: quick, easing out.
 pub(crate) const LOADING_FINISH: Anim = Anim::new(Curve::tween(0.3, Easing::EASE_OUT));
 pub(crate) const LOADING_SWEEP_WIDTH: f32 = 0.2;
-pub(crate) const LOADING_SWEEP_ALPHA: f32 = 0.2;
+pub(crate) const LOADING_SWEEP_ALPHA: f32 = 0.45;
 pub(crate) const LOADING_SWEEP_BLUR: f32 = 2.5;
 /// Seconds for one left-to-right sweep and glow pulse.
+pub(crate) const LOADING_SWEEP_PERIOD: f64 = 1.2;
+/// Period for ambient glow pulses elsewhere in the browser chrome.
 pub(crate) const LOADING_PULSE_PERIOD: f64 = 2.2;
-/// The moving glow pulses between full and this opacity while the page loads.
+/// Minimum opacity for periodic chrome glows.
 pub(crate) const LOADING_PULSE_LOW: f32 = 0.65;
 pub(crate) const LOADING_FADE: Anim = Anim::new(Curve::tween(0.45, Easing::EASE_OUT));
 /// Seconds before the bar fades: the finish run plus a short hold at full width.
@@ -507,7 +509,7 @@ pub(crate) const SIDEBAR_HOT_ZONE: f32 = 6.0;
 pub(crate) const SIDEBAR_PEEK_KEEP: f64 = 0.15;
 /// The top-edge target that reveals the Linux toolbar while it is hidden.
 #[cfg(elaris_ui = "linux")]
-pub(crate) const TITLEBAR_HOT_ZONE: f32 = 6.0;
+pub(crate) const TITLEBAR_HOT_ZONE: f32 = 10.0;
 /// The Linux toolbar and the content beneath it settle with a short, quiet spring.
 #[cfg(elaris_ui = "linux")]
 pub(crate) const TITLEBAR_REVEAL: Spring = Spring::new(0.28, 0.0);

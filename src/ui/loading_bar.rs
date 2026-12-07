@@ -119,7 +119,7 @@ pub(in crate::ui) fn loading_bar(
             )
             .blur(theme::LOADING_SWEEP_BLUR)
             .looping(LoopSpec::opacity(
-                theme::LOADING_PULSE_PERIOD,
+                theme::LOADING_SWEEP_PERIOD,
                 0.0,
                 theme::LOADING_PULSE_LOW,
                 1.0,
@@ -130,7 +130,7 @@ pub(in crate::ui) fn loading_bar(
             .w_frac(theme::LOADING_SWEEP_WIDTH)
             .h(theme::LOADING_GLOW_RADIUS[1])
             .looping(
-                LoopSpec::slide(theme::LOADING_PULSE_PERIOD, [-1.0, 0.0], [4.0, 0.0])
+                LoopSpec::slide(theme::LOADING_SWEEP_PERIOD, [-1.0, 0.0], [4.0, 0.0])
                     .easing(Easing::LINEAR),
             )
             .child(pulse)
