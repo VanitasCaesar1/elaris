@@ -216,7 +216,7 @@ pub(super) fn page_style_sketch(theme: &Theme, style: PageStyle) -> El {
 /// The page: inset with rounded corners, or filling its area with only a hairline beside it.
 fn page_area(theme: &Theme, style: PageStyle) -> El {
     match style {
-        PageStyle::Card => col().grow(1.0).h_full().padding(INSET - GAP).child(
+        PageStyle::Card => col().grow(1.0).h_full().padding(INSET).child(
             el().w_full()
                 .h_full()
                 .radius(CORNER - INSET)
