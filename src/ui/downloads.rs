@@ -367,6 +367,13 @@ pub(crate) struct Shelf {
     selected: Option<usize>,
 }
 
+#[cfg(test)]
+impl Shelf {
+    pub(crate) fn selected_index(&self) -> Option<usize> {
+        self.selected
+    }
+}
+
 /// Paints a button's hover from state so the panel's glass copy shows it too.
 fn hoverable(element: El, state: &AppState, key: String, theme: &Theme) -> El {
     let element = if state.downloads_shelf.hovered_button.as_deref() == Some(key.as_str()) {

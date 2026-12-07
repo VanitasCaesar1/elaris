@@ -1223,7 +1223,7 @@ fn arrow_keys_move_the_downloads_selection() {
     runtime.frame(0.0);
     runtime.update(crate::ui::toggle_downloads);
     runtime.frame(1.0);
-    assert_eq!(runtime.state.downloads_shelf.selected, Some(0));
+    assert_eq!(runtime.state.downloads_shelf.selected_index(), Some(0));
     assert!(
         runtime.presented("downloads-highlight").is_none(),
         "selection paints on the row without a moving overlay"
@@ -1234,7 +1234,7 @@ fn arrow_keys_move_the_downloads_selection() {
         mods: Mods::default(),
     });
     runtime.frame(2.0);
-    assert_eq!(runtime.state.downloads_shelf.selected, Some(1));
+    assert_eq!(runtime.state.downloads_shelf.selected_index(), Some(1));
     assert!(runtime.presented("downloads-highlight").is_none());
 
     runtime.key(KeyEvent {
