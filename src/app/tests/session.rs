@@ -1547,6 +1547,37 @@ fn a_pane_drop_lands_only_on_the_split_and_layout_it_was_aimed_at() {
     runtime.frame(5.0 / 60.0);
     assert_eq!(runtime.state.pane_drag, None);
     assert_eq!(runtime.state.browser.visible_tabs(), [Some(one), Some(two)]);
+
+    // The target pane closes mid-drag and the next tab slides into its slot under the pointer.
+    let mut state = AppState::new(Some("one.example"));
+    let one = state.browser.active_tab().unwrap().id();
+    let two = state.browser.open_tab("two.example").unwrap();
+    let three = state.browser.open_tab("three.example").unwrap();
+    let four = state.browser.open_tab("four.example").unwrap();
+    state.set_split_view_limit(4);
+    state.browser.split = Split::of(&[one, two, three, four], 0.5);
+    state.browser.activate_tab(one);
+    let mut runtime = Runtime::new(
+        state,
+        crate::ui::view,
+        (1040.0, 640.0),
+        Env::new(false, 1.0),
+    );
+    runtime.frame(0.0);
+    let point = start(&mut runtime, one, two, 0.5);
+    assert_eq!(
+        runtime.state.pane_drag.and_then(|drag| drag.target),
+        Some((1, crate::browser::split::PaneDrop::Swap))
+    );
+    runtime.state.browser.close_tab(two);
+    runtime.frame(4.0 / 60.0);
+    runtime.pointer_up(point[0], point[1]);
+    runtime.frame(5.0 / 60.0);
+    assert_eq!(runtime.state.pane_drag, None);
+    assert_eq!(
+        runtime.state.browser.visible_tabs(),
+        [Some(one), Some(three), Some(four)]
+    );
 }
 
 #[test]

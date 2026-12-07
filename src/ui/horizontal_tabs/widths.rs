@@ -9,7 +9,7 @@ use crate::app::AppState;
 use crate::tab::{Tab, TabId, TabSection};
 use crate::ui::components::hover_highlight;
 use crate::ui::sidebar::drag::PreviewItem;
-use crate::ui::split_tabs::{self, SplitItem};
+use crate::ui::split_tabs::{self, SplitItem, Unit};
 use crate::ui::theme;
 use elaris_core::settings::PinnedClose;
 
@@ -144,6 +144,19 @@ pub(super) fn split_chrome(state: &AppState, section: TabSection, panes: usize) 
     2.0 * inset + panes.saturating_sub(1) as f32 * gap
 }
 
+/// What the joined splits in `section` add to their panes' widths: each draws as one item, with
+/// its own inset and pane gaps where separate tabs would take a strip gap between each pane.
+pub(super) fn joined_chrome(state: &AppState, section: TabSection) -> f32 {
+    state
+        .browser
+        .splits()
+        .filter_map(|split| split_tabs::members(state, section, split.tabs().next()?))
+        .map(|panes| {
+            split_chrome(state, section, panes.len()) - (panes.len() - 1) as f32 * theme::TAB_GAP
+        })
+        .sum()
+}
+
 pub(super) const CAPSULE_INSET: f32 = 2.0;
 pub(super) const CAPSULE_GAP: f32 = 1.0;
 
@@ -206,4 +219,23 @@ pub(super) fn item_width(
         .map_or(theme::HORIZONTAL_COMPACT_TAB, |tab| {
             icon_tab_width(state, tab, section)
         })
+}
+
+/// The width `unit` takes in the strip: a joined split holds its panes and its own chrome.
+pub(super) fn unit_width(
+    state: &AppState,
+    section: TabSection,
+    unit: &Unit,
+    widths: &HashMap<TabId, f32>,
+) -> f32 {
+    match unit {
+        Unit::Split(item) => {
+            item.panes
+                .iter()
+                .map(|id| item_width(state, section, PreviewItem::Tab(*id), widths))
+                .sum::<f32>()
+                + split_chrome(state, section, item.panes.len())
+        }
+        Unit::Item(item) => item_width(state, section, *item, widths),
+    }
 }

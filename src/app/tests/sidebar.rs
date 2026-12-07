@@ -1528,6 +1528,50 @@ fn a_split_that_breaks_up_mid_drag_drops_nothing() {
     }
 }
 
+#[test]
+fn a_split_pair_that_loses_a_tab_mid_drag_drops_nothing() {
+    use elaris_ui::{Env, Runtime};
+
+    let mut state = AppState::new(Some("one.example"));
+    let first = state.browser.active_tab().unwrap().id();
+    let second = state.browser.open_tab("two.example").unwrap();
+    state.activate(first);
+    state.place_split_tab(second, 1);
+    let mut runtime = Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::new(false, 1.0));
+    runtime.frame(0.0);
+
+    let [x, y, w, h] = element_rect(&runtime, &format!("tab-{}", first.raw())).unwrap();
+    let [x, y] = [x + w / 2.0, y + h / 2.0];
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.frame(0.0);
+    runtime.pointer_move(x + 30.0, y);
+    for frame in 1..60 {
+        runtime.frame(f64::from(frame) / 60.0);
+    }
+    let [tx, ty, tw, th] = element_rect(&runtime, "pinned-drop-placeholder").unwrap();
+    let [x, y] = [tx + tw / 2.0, ty + th / 2.0];
+    runtime.pointer_move(x, y);
+    for frame in 60..90 {
+        runtime.frame(f64::from(frame) / 60.0);
+    }
+    // The split ends while the card is held, so the held row draws again as a lone tab.
+    runtime.state.browser.remove_from_split(second);
+    for frame in 90..100 {
+        runtime.frame(f64::from(frame) / 60.0);
+    }
+    runtime.pointer_up(x, y);
+    for frame in 100..170 {
+        runtime.frame(f64::from(frame) / 60.0);
+    }
+    for id in [first, second] {
+        assert_eq!(
+            runtime.state.browser.tab(id).map(Tab::section),
+            Some(TabSection::Regular)
+        );
+    }
+}
+
 /// Presses one tab of an A | B split (0 is A, 1 is B), drags the pair by (60, 40) and returns
 /// the runtime with the pointer still held, plus both tab ids and where the press began.
 fn hold_split_pair_drag(pressed: usize) -> (elaris_ui::Runtime<AppState>, [TabId; 2], [f32; 2]) {
@@ -1647,16 +1691,19 @@ fn dragging_a_split_pair_out_of_the_floating_sidebar_draws_one_card() {
     runtime.pointer_move(x, y);
     runtime.pointer_down(x, y);
     runtime.frame(0.0);
+    let layers = |runtime: &elaris_ui::Runtime<AppState>| -> Vec<_> {
+        runtime
+            .elements()
+            .into_iter()
+            .filter_map(|element| element.key)
+            .filter(|key| key.starts_with("tab-drag-layer-"))
+            .collect()
+    };
     let steps = |runtime: &mut elaris_ui::Runtime<AppState>, frames: usize| {
         for _ in 0..frames {
             runtime.frame(1.0 / 60.0);
             runtime.update_if(|state, tx| crate::ui::settle_sidebar_peek(state, tx.clock(), tx));
-            let layers: Vec<_> = runtime
-                .elements()
-                .into_iter()
-                .filter_map(|element| element.key)
-                .filter(|key| key.starts_with("tab-drag-layer-"))
-                .collect();
+            let layers = layers(runtime);
             assert!(layers.len() <= 1, "{layers:?}");
         }
     };
@@ -1664,6 +1711,8 @@ fn dragging_a_split_pair_out_of_the_floating_sidebar_draws_one_card() {
     steps(&mut runtime, 30);
     runtime.pointer_move(700.0, 320.0);
     steps(&mut runtime, 30);
+    let held = layers(&runtime);
+    assert_eq!(held.len(), 1, "the held pair draws its card: {held:?}");
     runtime.pointer_up(700.0, 320.0);
     steps(&mut runtime, 90);
 }

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use super::key;
 use super::widths::{
-    CAPSULE_GAP, CAPSULE_INSET, Joined, full_tab, icon_tab_widens, item_width, joined, split_chrome,
+    CAPSULE_GAP, CAPSULE_INSET, Joined, full_tab, icon_tab_widens, joined, unit_width,
 };
 use crate::app::AppState;
 use crate::tab::{Tab, TabId, TabSection};
@@ -84,21 +84,11 @@ pub(super) fn section_view(
     }
     let units = units(state, section, items);
     for (index, unit) in units.iter().enumerate() {
-        let (element, width) = match unit {
-            Unit::Split(item) => {
-                let width = item
-                    .panes
-                    .iter()
-                    .map(|id| item_width(state, section, PreviewItem::Tab(*id), widths))
-                    .sum::<f32>()
-                    + split_chrome(state, section, item.panes.len());
-                (split_view(state, section, item, theme), width)
-            }
-            Unit::Item(item) => (
-                item_view(state, section, *item, theme),
-                item_width(state, section, *item, widths),
-            ),
+        let element = match unit {
+            Unit::Split(item) => split_view(state, section, item, theme),
+            Unit::Item(item) => item_view(state, section, *item, theme),
         };
+        let width = unit_width(state, section, unit, widths);
         let Some(element) = element else {
             continue;
         };
