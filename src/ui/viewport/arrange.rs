@@ -8,6 +8,7 @@ use elaris_ui::{Anim, Cursor, El, Phase, Spring, el, icon, row, text};
 
 use crate::app::AppState;
 use crate::browser::split::{PaneDrop, Split};
+use crate::tab::TabId;
 use crate::ui::icons;
 use crate::ui::theme::{self, Theme};
 
@@ -20,10 +21,12 @@ const CARD_WIDTH: f32 = 220.0;
 /// How much of the dragged pane still shows through while it is away.
 const SOURCE_DIM: f32 = 0.72;
 
-/// A pane being dragged by its grip, and where it would land.
+/// A pane being dragged by its grip, the tab it showed when the drag began, and where it would
+/// land.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct PaneDrag {
     pub(crate) from: usize,
+    pub(crate) tab: TabId,
     pub(crate) target: Option<(usize, PaneDrop)>,
 }
 
@@ -53,6 +56,7 @@ pub(super) fn track_grip(state: &mut AppState, side: usize, y: Option<f32>) -> b
 pub(super) fn grip(state: &AppState, theme: &Theme, side: usize, reduced: bool) -> Option<El> {
     let split = arrangeable(state)?;
     let tab = split.panes()[side].and_then(|id| state.browser.tab(id))?;
+    let id = tab.id();
     let dragging = state.pane_drag.map(|drag| drag.from);
     let shown = dragging.map_or(state.pane_grip == Some(side), |from| from == side);
     let fade = match (reduced, shown) {
@@ -86,6 +90,7 @@ pub(super) fn grip(state: &AppState, theme: &Theme, side: usize, reduced: bool) 
                 Phase::Down => {
                     state.pane_drag = Some(PaneDrag {
                         from: side,
+                        tab: id,
                         target: None,
                     });
                     state.pane_drag_card.set(card_origin(point));
@@ -103,11 +108,16 @@ pub(super) fn grip(state: &AppState, theme: &Theme, side: usize, reduced: bool) 
                     }
                 }
                 Phase::Up => {
+                    // The split or its layout may have changed since the last move, so the
+                    // drop lands only if it is still the one the preview showed.
                     if let Some(PaneDrag {
+                        tab,
                         target: Some((to, drop)),
                         ..
                     }) = state.pane_drag.take()
                         && !drag.cancelled()
+                        && arrangeable(state).is_some_and(|split| split.panes()[side] == Some(tab))
+                        && drop_target(state, side, point) == Some((to, drop))
                     {
                         state.browser.move_pane(side, to, drop);
                     }

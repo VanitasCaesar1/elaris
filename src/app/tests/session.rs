@@ -1283,6 +1283,92 @@ fn dragging_a_pane_by_its_grip_rearranges_the_split_and_escape_cancels() {
 }
 
 #[test]
+fn a_pane_drop_lands_only_on_the_split_and_layout_it_was_aimed_at() {
+    use crate::browser::split::Split;
+    use elaris_ui::{Env, Runtime};
+
+    let start = |runtime: &mut Runtime<AppState>, from: TabId, onto: TabId, fraction: f32| {
+        let rect = |runtime: &Runtime<AppState>, id: TabId| {
+            runtime
+                .elements()
+                .into_iter()
+                .find(|element| element.key.as_deref() == Some(&format!("web-pane-{}", id.raw())))
+                .unwrap()
+                .rect
+        };
+        let [x, y, w, _] = rect(runtime, from);
+        let grip = [x + w / 2.0, y + 15.0];
+        runtime.pointer_move(grip[0], grip[1]);
+        runtime.frame(1.0 / 60.0);
+        runtime.pointer_down(grip[0], grip[1]);
+        runtime.frame(2.0 / 60.0);
+        let [x, y, w, h] = rect(runtime, onto);
+        let point = [x + w * fraction, y + h / 2.0];
+        runtime.pointer_move(point[0], point[1]);
+        runtime.frame(3.0 / 60.0);
+        point
+    };
+
+    // Another split comes on screen mid-drag: the drop must not rearrange it.
+    let mut state = AppState::new(Some("one.example"));
+    let one = state.browser.active_tab().unwrap().id();
+    let two = state.browser.open_tab("two.example").unwrap();
+    let three = state.browser.open_tab("three.example").unwrap();
+    let four = state.browser.open_tab("four.example").unwrap();
+    state.browser.split = Split::of(&[three, four], 0.5);
+    state.browser.activate_tab(three);
+    state.browser.park_split();
+    state.browser.split = Split::of(&[one, two], 0.5);
+    state.browser.activate_tab(one);
+    let mut runtime = Runtime::new(
+        state,
+        crate::ui::view,
+        (1040.0, 640.0),
+        Env::new(false, 1.0),
+    );
+    runtime.frame(0.0);
+    let point = start(&mut runtime, one, two, 0.5);
+    assert_eq!(
+        runtime.state.pane_drag.and_then(|drag| drag.target),
+        Some((1, crate::browser::split::PaneDrop::Swap))
+    );
+    runtime.state.browser.activate_tab(three);
+    runtime.frame(4.0 / 60.0);
+    runtime.pointer_up(point[0], point[1]);
+    runtime.frame(5.0 / 60.0);
+    assert_eq!(runtime.state.pane_drag, None);
+    assert_eq!(
+        runtime.state.browser.visible_tabs(),
+        [Some(three), Some(four)]
+    );
+
+    // The window shrinks mid-drag, so the pointer no longer means the drop the preview showed.
+    let mut state = AppState::new(Some("one.example"));
+    let one = state.browser.active_tab().unwrap().id();
+    let two = state.browser.open_tab("two.example").unwrap();
+    state.browser.split = Split::of(&[one, two], 0.5);
+    state.browser.activate_tab(one);
+    let mut runtime = Runtime::new(
+        state,
+        crate::ui::view,
+        (1040.0, 640.0),
+        Env::new(false, 1.0),
+    );
+    runtime.frame(0.0);
+    let point = start(&mut runtime, two, one, 0.2);
+    assert_eq!(
+        runtime.state.pane_drag.and_then(|drag| drag.target),
+        Some((0, crate::browser::split::PaneDrop::Before))
+    );
+    runtime.set_viewport((760.0, 640.0), 1.0);
+    runtime.frame(4.0 / 60.0);
+    runtime.pointer_up(point[0], point[1]);
+    runtime.frame(5.0 / 60.0);
+    assert_eq!(runtime.state.pane_drag, None);
+    assert_eq!(runtime.state.browser.visible_tabs(), [Some(one), Some(two)]);
+}
+
+#[test]
 fn a_parked_split_saves_and_restores_every_member() {
     let mut state = AppState::new(Some("one.example"));
     state.browser.split_view_limit = 4;
