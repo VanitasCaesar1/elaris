@@ -14,9 +14,11 @@ use elaris_core::settings::Settings;
 
 /// The hue every neutral leans toward, a cool grey.
 const HUE: f32 = 265.0;
-/// The most a glass window's tint covers, at full blur: nearly opaque, with the blur still
-/// showing through.
-const GLASS_MAX_TINT: f32 = 0.9;
+/// The most a glass window's tint covers, at full blur: the glass stays visible through it.
+const GLASS_MAX_TINT: f32 = 0.55;
+/// The most opaque the selected tab and the address field get over glass, at full blur.
+const GLASS_MAX_CHROME_ALPHA: f32 = 0.7;
+const GLASS_MAX_FIELD_ALPHA: f32 = 0.55;
 /// With a colour of the user's own, the interface turns dark below this OKLab lightness of the
 /// window it makes.
 const DARK_BELOW_LIGHTNESS: f32 = 0.62;
@@ -123,7 +125,13 @@ pub(crate) fn palette(
     } else {
         1.0
     };
-    tinted(dark, alpha, Neutral::default(), accent_choice)
+    tinted(
+        dark,
+        alpha,
+        glass_enabled,
+        Neutral::default(),
+        accent_choice,
+    )
 }
 
 /// The theme the interface draws with. Without a colour of the user's own it follows the system.
@@ -138,6 +146,7 @@ pub(crate) fn for_settings(settings: &Settings, system_dark: bool) -> Theme {
         return tinted(
             appearance_dark,
             alpha,
+            glass(settings),
             Neutral::default(),
             settings.accent_color,
         );
@@ -146,6 +155,7 @@ pub(crate) fn for_settings(settings: &Settings, system_dark: bool) -> Theme {
     let base = tinted(
         appearance_dark,
         1.0,
+        false,
         Neutral::default(),
         settings.accent_color,
     );
@@ -158,6 +168,7 @@ pub(crate) fn for_settings(settings: &Settings, system_dark: bool) -> Theme {
     let mut theme = tinted(
         lightness < DARK_BELOW_LIGHTNESS,
         alpha,
+        glass(settings),
         neutral,
         settings.accent_color,
     );
@@ -177,11 +188,7 @@ pub(crate) fn window_alpha(settings: &Settings) -> f32 {
         return 1.0;
     }
     let tint = f32::from(settings.tint_opacity.min(100)) / 100.0;
-    if frosts(settings) {
-        tint * GLASS_MAX_TINT
-    } else {
-        tint
-    }
+    tint * GLASS_MAX_TINT
 }
 
 /// Whether a frosted layer thickens Liquid Glass as the tint rises, so the glass blurs more the
@@ -211,7 +218,7 @@ impl Default for Neutral {
     }
 }
 
-fn tinted(dark: bool, alpha: f32, tint: Neutral, accent_choice: AccentColor) -> Theme {
+fn tinted(dark: bool, alpha: f32, glass: bool, tint: Neutral, accent_choice: AccentColor) -> Theme {
     let neutral = |lightness: f32, chroma: f32| oklch(lightness, chroma + tint.chroma, tint.hue);
     // Copy keeps nearly neutral, so it reads the same over any colour.
     let ink =
@@ -223,13 +230,19 @@ fn tinted(dark: bool, alpha: f32, tint: Neutral, accent_choice: AccentColor) -> 
     } else {
         accent_swatch.mix(Color::WHITE, 0.55)
     };
+    // Over glass they stay translucent at any blur, so the glass still reads through them.
+    let (chrome_ceiling, field_ceiling) = if glass {
+        (GLASS_MAX_CHROME_ALPHA, GLASS_MAX_FIELD_ALPHA)
+    } else {
+        (1.0, 1.0)
+    };
     // Keep the field and selected tab distinguishable even with the window tint turned off.
     const MIN_CHROME_ALPHA: f32 = 0.25;
-    let chrome_alpha = MIN_CHROME_ALPHA + (1.0 - MIN_CHROME_ALPHA) * alpha;
+    let chrome_alpha = MIN_CHROME_ALPHA + (chrome_ceiling - MIN_CHROME_ALPHA) * alpha;
     // Fields sit on the window rather than over it, so they follow its translucency closely and
     // let the backdrop read through instead of covering it with a near-solid block.
     const MIN_FIELD_ALPHA: f32 = 0.08;
-    let field_alpha = MIN_FIELD_ALPHA + (1.0 - MIN_FIELD_ALPHA) * alpha;
+    let field_alpha = MIN_FIELD_ALPHA + (field_ceiling - MIN_FIELD_ALPHA) * alpha;
     if dark {
         Theme {
             dark,
@@ -1029,7 +1042,9 @@ mod tests {
                         paint(t.overlay_selected, t.overlay_panel),
                     ),
                 ] {
-                    assert_eq!(base.a, 1.0, "{role} must have a stable backdrop");
+                    assert_eq!(t.window.a, 1.0, "{role} must have a stable backdrop");
+                    // Fields stay translucent over glass; they read against the window below.
+                    let base = paint(base, t.window);
                     for treatment in [Color::TRANSPARENT, t.hover, t.press] {
                         let background = paint(treatment, base);
                         for (foreground, minimum) in [
