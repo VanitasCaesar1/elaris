@@ -10,7 +10,7 @@ mod editor;
 mod panel;
 mod results;
 
-pub(in crate::ui) use address_bar::address_bar;
+pub(in crate::ui) use address_bar::{address_bar, editing};
 pub(crate) use panel::view;
 pub(in crate::ui) use panel::{
     centered_native_glass_scrim, centered_scrim, scrim, surface, surface_with_glass,

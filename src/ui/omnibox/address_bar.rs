@@ -12,6 +12,11 @@ use crate::ui::{bookmarks, loading_bar, permission_prompt, sidebar, translate, v
 use elaris_ui::tok::type_;
 use elaris_ui::{Cx, El, Spring, Transition, col, el, row, text};
 
+/// Whether the toolbar field is currently the omnibox editor.
+pub(in crate::ui) fn editing(state: &AppState) -> bool {
+    state.omnibox.open && state.browser.peek.is_none() && state.tab_switcher.is_none()
+}
+
 pub(in crate::ui) fn address_bar(
     state: &AppState,
     cx: &mut Cx<AppState>,
@@ -19,8 +24,7 @@ pub(in crate::ui) fn address_bar(
     reduced: bool,
     overlays: &mut Vec<El>,
 ) -> El {
-    let editing =
-        state.omnibox.open && state.browser.peek.is_none() && state.tab_switcher.is_none();
+    let editing = editing(state);
     let mut bar = row()
         .key("horizontal-address-bar")
         .no_window_drag()
@@ -34,11 +38,8 @@ pub(in crate::ui) fn address_bar(
         .radius(theme::HORIZONTAL_FIELD_RADIUS)
         .continuous_corners()
         .fill(theme.address_field)
-        .token_motion(if reduced {
-            Spring::NONE
-        } else {
-            theme::OMNIBOX_MOTION
-        });
+        // The field swaps between its states at once: no springing size, corners or fill.
+        .token_motion(Spring::NONE);
     if !editing {
         return launcher(bar, state, theme, reduced, overlays);
     }
@@ -69,14 +70,7 @@ pub(in crate::ui) fn address_bar(
         .child(editor(state, &suggestions, theme));
     overlays.push(dismiss_layer(state));
     if let Some(bounds) = bounds.filter(|_| hangs) {
-        overlays.push(suggestions_panel(
-            state,
-            cx,
-            theme,
-            reduced,
-            &suggestions,
-            bounds,
-        ));
+        overlays.push(suggestions_panel(state, cx, theme, &suggestions, bounds));
     }
     bar
 }
@@ -166,7 +160,6 @@ fn suggestions_panel(
     state: &AppState,
     cx: &Cx<AppState>,
     theme: &Theme,
-    reduced: bool,
     suggestions: &[Suggestion],
     [x, y, width, height]: [f32; 4],
 ) -> El {
@@ -191,11 +184,7 @@ fn suggestions_panel(
             theme.overlay_shadow,
         )
         .preserve_focus_on_press(true)
-        .transition(if reduced {
-            Transition::none()
-        } else {
-            Transition::opacity()
-        })
+        .transition(Transition::none())
         .child(results(
             state,
             suggestions,

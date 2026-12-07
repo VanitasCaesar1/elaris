@@ -139,11 +139,13 @@ pub(super) fn view(
         let minimum_left = leading_width + navigation_width + theme::NAV_GAP;
         let maximum_right = window_width - trailing_width - theme::NAV_GAP;
         let available = (maximum_right - minimum_left).max(0.0);
-        let address_width = if state.settings.horizontal_address_bar_full_width {
-            available
-        } else {
-            theme::COMPACT_ADDRESS_WIDTH.min(available)
-        };
+        // Editing spans the whole toolbar, like the suggestions that hang from it.
+        let address_width =
+            if state.settings.horizontal_address_bar_full_width || super::omnibox::editing(state) {
+                available
+            } else {
+                theme::COMPACT_ADDRESS_WIDTH.min(available)
+            };
         let address_left = ((window_width - address_width) / 2.0).clamp(
             minimum_left,
             (maximum_right - address_width).max(minimum_left),
@@ -208,13 +210,25 @@ pub(super) fn view(
     // width so the tabs, not it, give way in a narrow window.
     let mut toolbar_width = (toolbar.len() + trailing.len().saturating_sub(1)) as f32
         * (theme::ICON_BUTTON + theme::NAV_GAP);
+    let mut editing_address = None;
     if compact {
-        toolbar.push(
-            super::omnibox::address_bar(state, cx, theme, reduced, overlays)
-                .w(theme::COMPACT_ADDRESS_WIDTH)
-                .min_w(theme::COMPACT_ADDRESS_WIDTH)
-                .grow(0.0),
-        );
+        let address = super::omnibox::address_bar(state, cx, theme, reduced, overlays);
+        if super::omnibox::editing(state) {
+            // The tabs keep their place while the field spans the strip above them.
+            editing_address = Some((address, toolbar.len(), trailing.len()));
+            toolbar.push(
+                el().w(theme::COMPACT_ADDRESS_WIDTH)
+                    .min_w(theme::COMPACT_ADDRESS_WIDTH)
+                    .grow(0.0),
+            );
+        } else {
+            toolbar.push(
+                address
+                    .w(theme::COMPACT_ADDRESS_WIDTH)
+                    .min_w(theme::COMPACT_ADDRESS_WIDTH)
+                    .grow(0.0),
+            );
+        }
         toolbar_width += theme::COMPACT_ADDRESS_WIDTH + theme::NAV_GAP;
     }
 
@@ -393,6 +407,22 @@ pub(super) fn view(
     #[cfg(elaris_ui = "linux")]
     {
         strip = strip.children(window_controls);
+    }
+
+    if let Some((address, before, after)) = editing_address {
+        let button = theme::ICON_BUTTON + theme::NAV_GAP;
+        let left = leading + before as f32 * button;
+        let right = strip_width - theme::SIDEBAR_PADDING - after as f32 * button;
+        strip = strip.child(
+            address
+                .absolute(
+                    left,
+                    (theme::HORIZONTAL_STRIP_HEIGHT - theme::HORIZONTAL_FIELD_HEIGHT) / 2.0,
+                )
+                .w((right - left).max(theme::COMPACT_ADDRESS_WIDTH))
+                .min_w(0.0)
+                .grow(0.0),
+        );
     }
 
     drag_overlay(state, theme, overlays, reduced);
