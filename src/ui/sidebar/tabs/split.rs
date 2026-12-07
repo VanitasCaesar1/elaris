@@ -59,6 +59,7 @@ pub(super) fn view(
         .gap(theme::SPLIT_PANE_GAP)
         .px(theme::SPLIT_INSET)
         .center_y()
+        .position_in_set(index + 1, count)
         .radius(theme::ROW_RADIUS)
         .continuous_corners()
         .fill(if item.shown {
@@ -91,8 +92,8 @@ pub(super) fn view(
             tab,
             section,
             Some(id) == active,
-            index + offset,
-            count,
+            offset,
+            n,
             theme,
             TabRowStyle::Grouped {
                 shown: item.shown,
