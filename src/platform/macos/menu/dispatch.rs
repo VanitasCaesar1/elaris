@@ -13,10 +13,12 @@ use crate::app::AppState;
 use crate::shortcuts;
 use crate::tab::{Tab, TabSection};
 
-pub(super) fn perform_action(state: &mut AppState, action: Action, tx: &mut Tx) {
+pub(super) fn perform_action(state: &mut AppState, action: Action, key_repeat: bool, tx: &mut Tx) {
     let tab = state.browser.active_tab().map(Tab::id);
     match action {
-        Action::Shortcut(shortcut) => shortcuts::dispatch(state, shortcut, tx),
+        Action::Shortcut(shortcut) => {
+            shortcuts::dispatch_with_repeat(state, shortcut, key_repeat, tx)
+        }
         Action::Pin | Action::Favourite => {
             if let Some(tab) = tab {
                 let section = state.browser.tab(tab).map(Tab::section);

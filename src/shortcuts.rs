@@ -546,6 +546,16 @@ pub(crate) fn on_key(state: &mut AppState, event: &KeyEvent, tx: &mut Tx) -> boo
 
 /// Runs a browser shortcut from either Rune's key hook or a native menu action.
 pub(crate) fn dispatch(state: &mut AppState, shortcut: Shortcut, tx: &mut Tx) {
+    dispatch_with_repeat(state, shortcut, tx.key_repeat(), tx);
+}
+
+/// Native menu actions can arrive without the originating key in the transaction.
+pub(crate) fn dispatch_with_repeat(
+    state: &mut AppState,
+    shortcut: Shortcut,
+    key_repeat: bool,
+    tx: &mut Tx,
+) {
     if ui::peek::dismiss(state, tx)
         && matches!(
             shortcut,
@@ -577,7 +587,7 @@ pub(crate) fn dispatch(state: &mut AppState, shortcut: Shortcut, tx: &mut Tx) {
                 if shortcut == Shortcut::ClosePinnedTab {
                     state.forget_close_prompt();
                     state.close_now(tab);
-                } else if state.confirm_close(tab, tx) {
+                } else if state.confirm_close(tab, key_repeat, tx) {
                     state.close(tab);
                 }
                 if state.browser.active_tab().is_some() {
