@@ -36,7 +36,8 @@ def hyprctl(*args):
 
 
 def lua(value):
-    return json.dumps(value)
+    # Lua strings take UTF-8 bytes but not JSON's \uXXXX escapes.
+    return json.dumps(value, ensure_ascii=False)
 
 
 def available_mb():
