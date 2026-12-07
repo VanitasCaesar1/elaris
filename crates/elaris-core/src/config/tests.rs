@@ -209,32 +209,6 @@ fn dock_tag_defaults_to_visible_and_round_trips() {
 }
 
 #[test]
-fn recent_searches_are_visible_by_default_and_can_be_hidden() {
-    let directory = std::env::temp_dir().join(format!(
-        "elaris-config-recent-searches-{}-{}",
-        std::process::id(),
-        NEXT_TEMP_FILE.fetch_add(1, Ordering::Relaxed)
-    ));
-    let path = directory.join("config.toml");
-    assert!(!parse("").unwrap().settings.hide_recent_searches);
-    write_change(&path, &SettingsChange::HideRecentSearches(true)).unwrap();
-    assert!(
-        parse(&fs::read_to_string(&path).unwrap())
-            .unwrap()
-            .settings
-            .hide_recent_searches
-    );
-    write_change(&path, &SettingsChange::HideRecentSearches(false)).unwrap();
-    assert!(
-        !parse(&fs::read_to_string(&path).unwrap())
-            .unwrap()
-            .settings
-            .hide_recent_searches
-    );
-    fs::remove_dir_all(directory).unwrap();
-}
-
-#[test]
 fn page_style_defaults_to_card_and_round_trips() {
     let directory = std::env::temp_dir().join(format!(
         "elaris-config-page-style-{}-{}",

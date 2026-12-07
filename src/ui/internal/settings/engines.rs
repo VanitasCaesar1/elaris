@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Search: the address bar's engine, recent searches and the user's own engines.
+//! Search: the address bar's engine and the user's own engines.
 
 use elaris_ui::tok::{space, type_};
 use elaris_ui::{El, col, row, text};
@@ -9,14 +9,14 @@ use elaris_ui_kit::Button;
 use crate::app::AppState;
 use crate::ui::components::controls;
 use crate::ui::components::menu::Dropdown;
-use crate::ui::components::widgets::{row_title, setting_with, switch_kit, text_field};
+use crate::ui::components::widgets::{row_title, setting_with, text_field};
 use crate::ui::icons;
 use crate::ui::internal::PageContext;
 use crate::ui::theme;
 use elaris_core::address::{QUERY_PLACEHOLDER, SearchEngine};
 
 use super::entry::Entry;
-use super::row::{marked, setting, toggle};
+use super::row::{marked, setting};
 use super::section;
 
 const ENGINE: Entry = Entry::new(
@@ -25,12 +25,6 @@ const ENGINE: Entry = Entry::new(
     "Used for searches from the address bar.",
 )
 .keywords(&["google", "duckduckgo", "bing", "brave", "provider"]);
-const RECENT: Entry = Entry::new(
-    "recent-searches",
-    "Recent searches",
-    "Hide the Recent section in the address bar.",
-)
-.keywords(&["history", "suggestions", "omnibox"]);
 const ADD_ENGINE: Entry = Entry::new(
     "add-search-engine",
     "Add a search engine",
@@ -38,7 +32,7 @@ const ADD_ENGINE: Entry = Entry::new(
 )
 .keywords(&["custom", "kagi", "url"]);
 
-pub(super) const ENTRIES: &[&Entry] = &[&ENGINE, &RECENT, &ADD_ENGINE];
+pub(super) const ENTRIES: &[&Entry] = &[&ENGINE, &ADD_ENGINE];
 
 pub(super) fn sections(cx: &mut PageContext) -> Vec<El> {
     vec![address_bar(cx), custom_engines(cx)]
@@ -69,19 +63,7 @@ fn address_bar(cx: &mut PageContext) -> El {
             state.settings_picker_open = false;
         })
         .build(cx.state, cx.theme, cx.overlays);
-    let recent = elaris_ui_kit::Switch::new(cx.state.settings.hide_recent_searches)
-        .standard()
-        .label("Hide recent searches")
-        .hide_label()
-        .on_toggle(|state: &mut AppState| {
-            state.set_hide_recent_searches(!state.settings.hide_recent_searches)
-        })
-        .build(&switch_kit(&cx.kit));
-    section(
-        "Address bar",
-        cx.theme,
-        [setting(cx, &ENGINE, select), toggle(cx, &RECENT, recent)],
-    )
+    section("Address bar", cx.theme, [setting(cx, &ENGINE, select)])
 }
 
 fn custom_engines(cx: &mut PageContext) -> El {

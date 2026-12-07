@@ -22,7 +22,7 @@ pub(super) fn leading(state: &AppState, theme: &Theme, reduced: bool) -> Option<
         theme::OMNIBOX_SEARCH_BUTTON_HEIGHT
     };
     let radius = if toolbar {
-        theme::TOOLBAR_INNER_RADIUS
+        theme::TOOLBAR_CHIP_RADIUS
     } else {
         height / 2.0
     };

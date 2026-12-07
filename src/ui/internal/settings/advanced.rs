@@ -93,7 +93,7 @@ fn dock_icon(cx: &mut PageContext) -> El {
         .hide_label()
         .on_toggle(|state: &mut AppState| state.set_show_dock_tag(!state.settings.show_dock_tag))
         .build(&switch_kit(&cx.kit));
-    section("Dock Icon", cx.theme, [toggle(cx, &DOCK_TAG, show_tag)])
+    section("Dock icon", cx.theme, [toggle(cx, &DOCK_TAG, show_tag)])
 }
 
 #[cfg(elaris_ui = "linux")]

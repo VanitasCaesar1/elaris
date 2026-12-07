@@ -456,14 +456,6 @@ impl super::AppState {
         self.save_setting(SettingsChange::Startup(startup));
     }
 
-    pub(crate) fn set_hide_recent_searches(&mut self, hidden: bool) {
-        if self.settings.hide_recent_searches == hidden {
-            return;
-        }
-        self.settings.hide_recent_searches = hidden;
-        self.save_setting(SettingsChange::HideRecentSearches(hidden));
-    }
-
     #[cfg(elaris_ui = "macos")]
     pub(crate) fn set_show_dock_tag(&mut self, enabled: bool) {
         if self.settings.show_dock_tag == enabled {

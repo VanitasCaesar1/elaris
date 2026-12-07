@@ -596,8 +596,6 @@ pub struct Settings {
     pub split_all_titles: bool,
     pub accent_color: AccentColor,
     pub search_engine: SearchEngine,
-    /// Hides browsing history suggestions in the omnibox.
-    pub hide_recent_searches: bool,
     /// The user's own providers from `[search.engines]`, in config order.
     pub custom_search_engines: Vec<CustomSearchEngine>,
     pub download_directory: DownloadDirectory,
@@ -661,7 +659,6 @@ impl Default for Settings {
             split_all_titles: true,
             accent_color: AccentColor::Blue,
             search_engine: SearchEngine::Google,
-            hide_recent_searches: false,
             custom_search_engines: Vec::new(),
             download_directory: DownloadDirectory::Default,
             startup: StartupMode::RestoreSession,
@@ -855,7 +852,6 @@ pub enum SettingsChange {
     AccentColor(AccentColor),
     /// The provider's `[search].engine` key.
     SearchEngine(String),
-    HideRecentSearches(bool),
     /// The whole `[search.engines]` table.
     SearchEngines(Vec<CustomSearchEngine>),
     /// The whole `[keybindings]` table.

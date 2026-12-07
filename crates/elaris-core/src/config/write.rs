@@ -313,9 +313,6 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
             ("appearance", "accent", value.config_key().to_owned())
         }
         SettingsChange::SearchEngine(key) => ("search", "engine", key.clone()),
-        SettingsChange::HideRecentSearches(value) => {
-            ("search", "hide_recent_searches", value.to_string())
-        }
         SettingsChange::DownloadDirectory(value) => (
             "downloads",
             "directory",
@@ -380,7 +377,6 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
         || key == "all_titles"
         || key == "restore_pinned_page"
         || key == "other_sites_in_new_tab"
-        || key == "hide_recent_searches"
     {
         Value::from(value == "true")
     } else if matches!(

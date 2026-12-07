@@ -430,11 +430,18 @@ pub(crate) const COMPACT_ADDRESS_WIDTH: f32 = 320.0;
 pub(crate) const TOOLBAR_ADDRESS_MIN: f32 = 160.0;
 pub(crate) const HORIZONTAL_TAB_HEIGHT: f32 = ROW_HEIGHT - 8.0;
 pub(crate) const HORIZONTAL_TAB_RADIUS: f32 = radius::SM;
-pub(crate) const HORIZONTAL_FIELD_RADIUS: f32 = radius::SM;
+/// Matches the toolbar buttons beside it.
+pub(crate) const HORIZONTAL_FIELD_RADIUS: f32 = ICON_BUTTON_RADIUS;
 /// The toolbar address bar's suggestions sit this far in from the field they extend, so the rows
 /// and the scope chip share a concentric corner: the field's, less this inset.
-pub(crate) const TOOLBAR_RESULTS_PADDING: f32 = space::S1 / 2.0;
+/// Inset of the editing field's icon and text, which the suggestions' rows line up with. The
+/// same as the idle field's, so opening it shifts nothing.
+pub(crate) const HORIZONTAL_EDIT_PADDING: f32 = ROW_PADDING;
+pub(crate) const TOOLBAR_RESULTS_PADDING: f32 = space::S1;
+/// Concentric with the editing field's corners: the radius less the gap to what sits inside.
 pub(crate) const TOOLBAR_INNER_RADIUS: f32 = HORIZONTAL_FIELD_RADIUS - TOOLBAR_RESULTS_PADDING;
+pub(crate) const TOOLBAR_CHIP_RADIUS: f32 =
+    HORIZONTAL_FIELD_RADIUS - (HORIZONTAL_FIELD_HEIGHT - CLOSE_BUTTON) / 2.0;
 pub(crate) const HORIZONTAL_COMPACT_TAB: f32 = HORIZONTAL_TAB_HEIGHT;
 /// An icon-only pinned tab away from its pinned page, which also holds its back arrow.
 pub(crate) const HORIZONTAL_AWAY_TAB: f32 = HORIZONTAL_COMPACT_TAB + CLOSE_BUTTON;
@@ -471,6 +478,13 @@ pub(crate) const DOWNLOAD_PROGRESS_MOTION: Spring = Spring::new(0.4, 0.0);
 pub(crate) const LOADING_LINE_HEIGHT: f32 = 2.0;
 pub(crate) const LOADING_GLOW_RADIUS: [f32; 2] = [36.0, 16.0];
 pub(crate) const LOADING_GLOW_ALPHA: f32 = 0.25;
+
+/// Fills and outlines of the sidebar's update button, by how much it asks for attention.
+pub(crate) const UPDATE_FILL_ALPHA: f32 = 0.12;
+pub(crate) const UPDATE_AVAILABLE_BORDER_ALPHA: f32 = 0.8;
+pub(crate) const UPDATE_IDLE_BORDER_ALPHA: f32 = 0.3;
+pub(crate) const UPDATE_FAILED_BORDER_ALPHA: f32 = 0.6;
+
 pub(crate) const LOADING_CORE_RADIUS: [f32; 2] = [15.0, 7.0];
 pub(crate) const LOADING_CORE_ALPHA: f32 = 0.38;
 pub(crate) const LOADING_TRAIL_ALPHA: f32 = 0.34;
@@ -749,6 +763,8 @@ pub(crate) const OMNIBOX_INPUT_HEIGHT: f32 = OMNIBOX_SEARCH_BUTTON_HEIGHT + 2.0 
 pub(crate) const OMNIBOX_ROW_HEIGHT: f32 = 40.0;
 pub(crate) const OMNIBOX_INPUT_TEXT: elaris_ui::TextStyle = elaris_ui::TextStyle::new(18.0, 400.0);
 pub(crate) const OMNIBOX_BORDER_WIDTH: f32 = 1.0;
+/// The ring around the toolbar field while it is being edited with no suggestions below.
+pub(crate) const OMNIBOX_FOCUS_BORDER_WIDTH: f32 = 2.0;
 pub(crate) const OMNIBOX_SHADOW_Y: f32 = 16.0;
 pub(crate) const OMNIBOX_SHADOW_BLUR: f32 = 22.0;
 /// How strongly the omnibox frosts the interface behind it where there's no Liquid Glass, and
@@ -954,7 +970,7 @@ pub(crate) const SPLIT_TILE_PANE_RADIUS: f32 = 7.0;
 pub(crate) const VIEWPORT_INSET: f32 = space::S1 + space::S1 / 2.0;
 /// The horizontal layout keeps a small breathing room around the webview.
 pub(crate) const HORIZONTAL_VIEWPORT_INSET: f32 = 4.0;
-/// The horizontal-layout page keeps the same gap below the toolbar as between its rows.
+/// The horizontal-layout page sits the same distance below the toolbar as it does from the sides.
 pub(crate) const HORIZONTAL_VIEWPORT_TOP_INSET: f32 = HORIZONTAL_VIEWPORT_INSET;
 // Keep the page's corners concentric with the window's rounded edge: an inset surface
 // needs the outer radius minus its inset, or its curve will look oversized at the edge.

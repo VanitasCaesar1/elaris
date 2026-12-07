@@ -11,7 +11,6 @@ use crate::tab::{Tab, TabId};
 use elaris_core::address::{self, Destination};
 use elaris_core::history::Entry as HistoryEntry;
 
-const MAX_TAB_SUGGESTIONS: usize = 4;
 const MAX_HISTORY_SUGGESTIONS: usize = 3;
 const MAX_BOOKMARK_SUGGESTIONS: usize = 3;
 /// How many bookmarks the bookmarks scope lists at once.
@@ -257,7 +256,6 @@ impl State {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Section {
     Navigate,
-    OpenTabs,
     Bookmarks,
     Recent,
     QuickActions,
@@ -341,31 +339,6 @@ pub(crate) fn suggestions(
     }
 
     let folded = query.to_ascii_lowercase();
-    let mut matching_tabs: Vec<_> = tabs
-        .iter()
-        .filter(|tab| tab.url != "about:blank")
-        .filter_map(|tab| {
-            let score = match_score(&folded, &tab.title, &tab.url);
-            score.map(|score| (score, tab))
-        })
-        .collect();
-    matching_tabs.sort_by(|(left_score, left_tab), (right_score, right_tab)| {
-        left_score
-            .cmp(right_score)
-            .then_with(|| right_tab.id().raw().cmp(&left_tab.id().raw()))
-    });
-    suggestions.extend(
-        matching_tabs
-            .into_iter()
-            .take(MAX_TAB_SUGGESTIONS)
-            .map(|(_, tab)| Suggestion {
-                section: Section::OpenTabs,
-                title: tab.label().to_owned(),
-                detail: site_detail(tab.label(), &tab.url),
-                glyph: Glyph::Page,
-                action: Action::SwitchTab(tab.id()),
-            }),
-    );
 
     // Bookmarks come only for something typed, ahead of plain visits. A bookmark whose site
     // starts with what was typed is the top hit, so Enter opens it.
@@ -429,9 +402,17 @@ pub(crate) fn suggestions(
             .then_with(|| right.visit_count.cmp(&left.visit_count))
             .then_with(|| right.last_visited.cmp(&left.last_visited))
     });
+    // Pages that read the same on the same site, like repeated searches, show once.
+    let mut shown_pages = HashSet::new();
     suggestions.extend(
         matching_history
             .into_iter()
+            .filter(|(_, entry)| {
+                shown_pages.insert((
+                    entry.title.to_lowercase(),
+                    address::host_for_address(&entry.url),
+                ))
+            })
             .take(MAX_HISTORY_SUGGESTIONS)
             .map(|(_, entry)| Suggestion {
                 section: Section::Recent,
@@ -507,9 +488,6 @@ pub(crate) fn suggestions(
                 action,
             }),
     );
-    if query.is_empty() {
-        suggestions.sort_by_key(|item| item.section != Section::Recent);
-    }
     // The site completing what was typed leads, so Enter opens it; the search for what was
     // typed follows.
     if let Some(completion) = completion {
@@ -807,37 +785,6 @@ mod tests {
         let mut tab = Tab::new(TabId::from_raw(id), url.to_owned());
         tab.title = title.to_owned();
         tab
-    }
-
-    #[test]
-    fn ranks_tab_title_matches_before_weaker_matches() {
-        let tabs = [
-            tab(1, "Rust GUI toolkit", "https://example.com/rust"),
-            tab(
-                2,
-                "The Rust Programming Language",
-                "https://www.rust-lang.org",
-            ),
-            tab(3, "Rust blog", "https://blog.example.org"),
-        ];
-        let suggestions = suggestions("rust", &tabs, &[], &[], None, false, "DuckDuckGo");
-        let tabs: Vec<_> = suggestions
-            .iter()
-            .filter(|suggestion| suggestion.section == Section::OpenTabs)
-            .collect();
-        assert_eq!(tabs.len(), 3);
-        assert_eq!(tabs[0].title, "Rust blog");
-        assert_eq!(tabs[1].title, "Rust GUI toolkit");
-    }
-
-    #[test]
-    fn matches_open_tabs_by_domain_and_url_and_selects_the_existing_tab() {
-        let tabs = [tab(7, "Elaris", "https://github.com/theo/elaris/issues")];
-        let suggestions = suggestions("github.com", &tabs, &[], &[], None, false, "DuckDuckGo");
-        assert!(suggestions.iter().any(|suggestion| {
-            suggestion.title == "Elaris"
-                && suggestion.action == Action::SwitchTab(TabId::from_raw(7))
-        }));
     }
 
     #[test]

@@ -4,7 +4,7 @@
 //! highlight a search result leaves.
 
 use elaris_ui::tok::type_;
-use elaris_ui::{El, Transition, col, el, row, text};
+use elaris_ui::{El, Transition, col, el, text};
 
 use crate::ui::components::widgets;
 use crate::ui::internal::PageContext;
@@ -20,25 +20,11 @@ pub(super) fn setting(cx: &PageContext, entry: &Entry, control: El) -> El {
 /// A row for a switch, which stays beside its text however narrow the pane, where other controls
 /// drop beneath it.
 pub(super) fn toggle(cx: &PageContext, entry: &Entry, switch: El) -> El {
-    let copy = col()
-        .key("setting-copy")
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(theme::PAGE_ROW_COPY_GAP)
-        .child(widgets::row_title(entry.title, cx.theme))
-        .child(
-            text(entry.description)
-                .font(type_::BODY)
-                .color(cx.theme.text_muted)
-                .wrap(),
-        );
-    let row = row()
-        .w_full()
-        .gap(theme::PAGE_ROW_GAP)
-        .center_y()
-        .child(copy)
-        .child(switch);
-    marked(cx, entry.key(), row)
+    marked(
+        cx,
+        entry.key(),
+        widgets::switch_setting(cx, entry.title, entry.description, switch),
+    )
 }
 
 /// A row whose description depends on the setting's value, such as a current default.

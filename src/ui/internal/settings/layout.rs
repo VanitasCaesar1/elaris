@@ -402,7 +402,7 @@ fn split_view(cx: &mut PageContext) -> El {
     let state = cx.state;
     let theme = cx.theme;
     previewed_section(
-        "Split View",
+        "Split view",
         theme,
         state.split_preview_shut,
         |state| state.split_preview_shut = !state.split_preview_shut,

@@ -12,6 +12,11 @@ use crate::ui::{bookmarks, loading_bar, permission_prompt, sidebar, translate, v
 use elaris_ui::tok::type_;
 use elaris_ui::{Cx, El, Spring, Transition, col, el, row, text};
 
+/// Whether the toolbar field is currently the omnibox editor.
+pub(in crate::ui) fn editing(state: &AppState) -> bool {
+    state.omnibox.open && state.browser.peek.is_none() && state.tab_switcher.is_none()
+}
+
 pub(in crate::ui) fn address_bar(
     state: &AppState,
     cx: &mut Cx<AppState>,
@@ -19,8 +24,7 @@ pub(in crate::ui) fn address_bar(
     reduced: bool,
     overlays: &mut Vec<El>,
 ) -> El {
-    let editing =
-        state.omnibox.open && state.browser.peek.is_none() && state.tab_switcher.is_none();
+    let editing = editing(state);
     let mut bar = row()
         .key("horizontal-address-bar")
         .no_window_drag()
@@ -34,24 +38,32 @@ pub(in crate::ui) fn address_bar(
         .radius(theme::HORIZONTAL_FIELD_RADIUS)
         .continuous_corners()
         .fill(theme.address_field)
-        .token_motion(if reduced {
-            Spring::NONE
-        } else {
-            theme::OMNIBOX_MOTION
-        });
+        // The field swaps between its states at once: no springing size, corners or fill.
+        .token_motion(Spring::NONE);
     if !editing {
         return launcher(bar, state, theme, reduced, overlays);
     }
 
-    // The field becomes the omnibox: it takes the panel's surface, and with suggestions below it
-    // squares its lower corners so the two read as one.
+    // The field becomes the omnibox: it takes the panel's surface and a focus ring while empty.
+    // With suggestions below it drops the ring and squares its lower corners, so the two read as
+    // one borderless surface.
     let suggestions = state.suggestions();
     let bounds = cx.window_layout("horizontal-address-bar");
     let hangs = bounds.is_some() && (!suggestions.is_empty() || state.address_error.is_some());
     let radius = theme::HORIZONTAL_FIELD_RADIUS;
     bar = bar
+        .px(theme::HORIZONTAL_EDIT_PADDING)
         .fill(theme.overlay_panel)
-        .border(theme::OMNIBOX_BORDER_WIDTH, theme.overlay_border)
+        // The focus ring sits outside the field, so it never moves what's inside.
+        .outline(
+            if hangs {
+                0.0
+            } else {
+                theme::OMNIBOX_FOCUS_BORDER_WIDTH
+            },
+            0.0,
+            theme.focus,
+        )
         .corners(if hangs {
             [radius, radius, 0.0, 0.0]
         } else {
@@ -61,14 +73,7 @@ pub(in crate::ui) fn address_bar(
         .child(editor(state, &suggestions, theme));
     overlays.push(dismiss_layer(state));
     if let Some(bounds) = bounds.filter(|_| hangs) {
-        overlays.push(suggestions_panel(
-            state,
-            cx,
-            theme,
-            reduced,
-            &suggestions,
-            bounds,
-        ));
+        overlays.push(suggestions_panel(state, cx, theme, &suggestions, bounds));
     }
     bar
 }
@@ -76,9 +81,7 @@ pub(in crate::ui) fn address_bar(
 /// The idle bar: the page's address and the controls that sit in it.
 fn launcher(bar: El, state: &AppState, theme: &Theme, reduced: bool, overlays: &mut Vec<El>) -> El {
     let tab = state.browser.active_tab();
-    let address = tab
-        .map(|tab| tab.url.as_str())
-        .filter(|url| !url.is_empty() && *url != "about:blank");
+    let address = super::display_address(tab);
     let label = address
         .map(elaris_core::address::compact_address)
         .unwrap_or("Search or type a URL");
@@ -106,7 +109,12 @@ fn launcher(bar: El, state: &AppState, theme: &Theme, reduced: bool, overlays: &
                 .help(state.status().or(address).unwrap_or("Search or type a URL"))
                 .focusable(true)
                 .shortcut_hint("cmd+l")
-                .press_scale(theme::PRESS_SCALE)
+                // The horizontal toolbar's field opens in place, so it doesn't sink on press.
+                .press_scale(if state.horizontal_tabs() {
+                    1.0
+                } else {
+                    theme::PRESS_SCALE
+                })
                 .on_press_tx(app::open_from_launcher)
                 .child(
                     text(label)
@@ -155,14 +163,12 @@ fn suggestions_panel(
     state: &AppState,
     cx: &Cx<AppState>,
     theme: &Theme,
-    reduced: bool,
     suggestions: &[Suggestion],
     [x, y, width, height]: [f32; 4],
 ) -> El {
     let radius = theme::HORIZONTAL_FIELD_RADIUS;
-    let border = theme::OMNIBOX_BORDER_WIDTH;
-    // Overlap the field's bottom border so the two share one seam.
-    let top = y + height - border;
+    // Flush with the field, which has no border while the suggestions hang from it.
+    let top = y + height;
     let available = cx
         .layout_size("window")
         .map_or(theme::OMNIBOX_MAX_HEIGHT, |size| size[1] - top)
@@ -175,18 +181,13 @@ fn suggestions_panel(
         .corners([0.0, 0.0, radius, radius])
         .continuous_corners()
         .fill(theme.overlay_panel)
-        .border(border, theme.overlay_border)
         .shadow(
             theme::OMNIBOX_SHADOW_Y,
             theme::OMNIBOX_SHADOW_BLUR,
             theme.overlay_shadow,
         )
         .preserve_focus_on_press(true)
-        .transition(if reduced {
-            Transition::none()
-        } else {
-            Transition::opacity()
-        })
+        .transition(Transition::none())
         .child(results(
             state,
             suggestions,
