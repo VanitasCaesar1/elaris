@@ -296,6 +296,7 @@ class Run:
     def sample(self, phase, seconds, action=None, every=1.0):
         """Run `action` every `every` seconds for `seconds`, and record CPU and memory."""
         cpu = {}
+        busy = {}
         threads_before = thread_ticks(self.pid)
         start = time.monotonic()
         last_time = start
@@ -316,6 +317,7 @@ class Run:
             for pid, name in current.items():
                 value = ticks(pid)
                 if value is not None and last.get(pid) is not None:
+                    busy[name] = busy.get(name, 0.0) + (value - last[pid]) / TICKS
                     percent = (value - last[pid]) / TICKS / (now - last_time) * 100
                     cpu.setdefault(name, []).append(
                         (round(now - start, 1), pid, percent)
@@ -327,7 +329,7 @@ class Run:
             last_time = now
             self.check_memory()
         elapsed = time.monotonic() - start
-        self.phases[phase] = self.summarize(cpu, elapsed)
+        self.phases[phase] = self.summarize(cpu, elapsed, busy, last_time - start)
         threads = {
             name: round(
                 (value - threads_before.get(name, 0)) / TICKS / elapsed * 100, 1
@@ -340,7 +342,9 @@ class Run:
             if value >= 0.5
         }
 
-    def summarize(self, cpu, seconds):
+    def summarize(self, cpu, seconds, busy=None, sampled=0.0):
+        """Memory now, and each group's CPU: its peak second, and its average over the sampled
+        part of the phase, `sampled` seconds in which it spent `busy` seconds of CPU."""
         by_second = {}
         for name, rows in cpu.items():
             for second, _, percent in rows:
@@ -356,10 +360,9 @@ class Run:
             entry["rss_mb"] += usage["rss"]
             entry["pss_mb"] += usage["pss"]
         for name, seconds_map in by_second.items():
-            values = list(seconds_map.values())
             entry = groups.setdefault(name, {"count": 0, "rss_mb": 0, "pss_mb": 0})
-            entry["cpu_avg"] = round(sum(values) / len(values), 1)
-            entry["cpu_max"] = round(max(values), 1)
+            entry["cpu_avg"] = round(busy[name] / sampled * 100, 1)
+            entry["cpu_max"] = round(max(seconds_map.values()), 1)
         total = {
             "rss_mb": sum(entry["rss_mb"] for entry in groups.values()),
             "pss_mb": sum(entry["pss_mb"] for entry in groups.values()),
