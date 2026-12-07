@@ -6,6 +6,7 @@
 use elaris_ui::tok::{space, type_};
 use elaris_ui::{El, Icon, col, row, text};
 
+use crate::ui::components::widgets::block_pointer;
 use crate::ui::theme::{self, Theme};
 
 /// What leads a card's title.
@@ -103,7 +104,7 @@ impl<'a> PromptCard<'a> {
                 )
                 .child(words),
         };
-        let card = col()
+        let card = block_pointer(col())
             .key(self.key)
             .absolute(
                 self.origin[0] + theme::FIND_INSET,
@@ -156,5 +157,30 @@ mod tests {
         assert!(qr[1] + qr[3] <= card[1] + card[3]);
         assert!(btn[1] + btn[3] <= card[1] + card[3]);
         assert!(qr[0] + qr[2] <= card[0] + card[2]);
+    }
+
+    #[test]
+    fn card_takes_clicks_instead_of_the_page_behind_it() {
+        use elaris_ui::Pick;
+        let mut rt = Runtime::new(
+            (),
+            |_: &(), _| {
+                let theme = theme::for_settings(&Default::default(), true);
+                let theme: &'static Theme = Box::leak(Box::new(theme));
+                let card = PromptCard::new("card", "Card", theme, [0.0, 0.0])
+                    .title("Allow notifications?")
+                    .build();
+                el().child(el().key("page").w_full().h_full().on_press(|_: &mut ()| {}))
+                    .child(card)
+            },
+            (800.0, 600.0),
+            Env::new(true, 1.0),
+        );
+        rt.frame(0.0);
+        let [x, y, w, h] = rt.presented("card").unwrap().0;
+        let picked = rt
+            .element_at_with(x + w - 2.0, y + h - 2.0, Pick::new().interactive(true))
+            .and_then(|picked| picked.key().map(str::to_owned));
+        assert_eq!(picked.as_deref(), Some("card"));
     }
 }
