@@ -282,43 +282,6 @@ fn sleeping_a_loaded_page_now_lets_it_ask_to_stay_first() {
 }
 
 #[test]
-fn a_sleep_request_waits_for_another_unload_prompt_then_runs() {
-    let (mut state, fake, background) = window();
-    let active = state.browser.active_tab().unwrap().id();
-    state.browser.tab_mut(active).unwrap().engine.pending_load = None;
-    state
-        .browser
-        .tab_mut(background)
-        .unwrap()
-        .engine
-        .pending_load = None;
-    fake.commands.try_iter().count();
-
-    state.sleep_now(active);
-    state.sleep_now(background);
-    assert!(
-        !fake
-            .commands
-            .try_iter()
-            .any(|command| command == Command::PreflightClose(background)),
-        "the second request waits for the first page's decision"
-    );
-
-    fake.updates
-        .send(Update::CloseDecision(active, true))
-        .unwrap();
-    let polled = state.browser.poll();
-    state.poll_tab_close(&polled, &mut Tx::default());
-
-    assert!(state.browser.tab(background).unwrap().awaiting_close);
-    assert!(
-        fake.commands
-            .try_iter()
-            .any(|command| command == Command::PreflightClose(background))
-    );
-}
-
-#[test]
 fn a_second_sleep_request_for_the_tab_being_asked_is_dropped() {
     let (mut state, fake, _) = window();
     let active = state.browser.active_tab().unwrap().id();

@@ -273,18 +273,18 @@ fn window_closes_when_a_page_never_answers_its_unload_check() {
     assert!(!state.close_requested(&mut Tx::default()));
     let polled = state.browser.poll();
     state.poll_tab_close(&polled, &mut Tx::default());
-    assert!(state.closing_tabs.is_some(), "a fresh check still waits");
+    assert!(!state.closing_tabs.is_empty(), "a fresh check still waits");
 
-    state.closing_tabs.as_mut().unwrap().asked -= std::time::Duration::from_secs(10);
+    state.closing_tabs[0].asked -= std::time::Duration::from_secs(10);
     let polled = state.browser.poll();
     let mut tx = Tx::default();
     state.poll_tab_close(&polled, &mut tx);
-    assert!(state.closing_tabs.is_none());
+    assert!(state.closing_tabs.is_empty());
     assert!(!state.browser.tab(hung).unwrap().awaiting_close);
 
     // A later close request is not swallowed by the earlier check.
     assert!(!state.close_requested(&mut Tx::default()));
-    assert!(state.closing_tabs.is_some());
+    assert!(!state.closing_tabs.is_empty());
 }
 
 #[cfg(target_os = "linux")]
@@ -350,7 +350,7 @@ fn quit_dialog_confirms_with_enter_and_cancels_after_shift_tab() {
         "Enter confirms the quit dialog"
     );
     assert!(
-        runtime.state.closing_tabs.is_some(),
+        !runtime.state.closing_tabs.is_empty(),
         "confirming starts the window close"
     );
     no_enter_reached_page(&fake);
@@ -375,7 +375,7 @@ fn quit_dialog_confirms_with_enter_and_cancels_after_shift_tab() {
         "Shift+Tab then Enter dismisses the quit dialog"
     );
     assert!(
-        runtime.state.closing_tabs.is_none(),
+        runtime.state.closing_tabs.is_empty(),
         "cancelling never starts the window close"
     );
     no_enter_reached_page(&fake);
@@ -458,5 +458,5 @@ fn an_engine_restart_while_a_page_decides_on_leaving_keeps_the_tab() {
     let polled = state.browser.poll();
     state.poll_tab_close(&polled, &mut Tx::default());
     assert!(!state.browser.tab(tab).unwrap().awaiting_close);
-    assert!(state.closing_tabs.is_none());
+    assert!(state.closing_tabs.is_empty());
 }

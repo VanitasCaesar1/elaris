@@ -5,7 +5,7 @@
 //! holds, so the tab that frees the most goes first. It also counts the memory sleeping tabs freed,
 //! keeps the sites the user never wants asleep, and says why a tab stays awake.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
@@ -24,8 +24,6 @@ pub(crate) struct MemorySaverState {
     check: Option<Instant>,
     /// The memory each page held when the engine last described its processes, by tab.
     tab_memory: HashMap<u64, u64>,
-    /// User sleep requests waiting for an unload prompt already in progress to finish.
-    pending_sleep: VecDeque<TabId>,
     /// The site being typed into the keep-awake list, and why the last one could not be added.
     pub(crate) site_input: TextEdit,
     pub(crate) site_error: Option<&'static str>,
@@ -79,37 +77,7 @@ impl AppState {
         if !self.browser.engine_ready() || self.browser.private || self.is_mini() {
             return;
         }
-        if let Some(closing) = &self.closing_tabs {
-            if !closing.sleeps(id) && !self.memory_saver.pending_sleep.contains(&id) {
-                self.memory_saver.pending_sleep.push_back(id);
-            }
-            return;
-        }
         self.begin_close(vec![id], CloseAction::Sleep { switch: false });
-    }
-
-    /// Starts the next user sleep request after the current unload prompt has resolved.
-    pub(super) fn start_pending_sleep(&mut self) {
-        if self.closing_tabs.is_some()
-            || !self.browser.engine_ready()
-            || self.browser.private
-            || self.is_mini()
-        {
-            return;
-        }
-        while let Some(id) = self.memory_saver.pending_sleep.pop_front() {
-            if self
-                .browser
-                .tab(id)
-                .is_none_or(|tab| tab.is_internal() || tab.asleep)
-            {
-                continue;
-            }
-            self.begin_close(vec![id], CloseAction::Sleep { switch: false });
-            if self.closing_tabs.is_some() {
-                return;
-            }
-        }
     }
 
     /// Sleeps a tab the user asked to sleep once its page agreed, moving off it first.
