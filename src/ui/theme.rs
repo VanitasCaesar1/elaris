@@ -434,11 +434,14 @@ pub(crate) const HORIZONTAL_FIELD_RADIUS: f32 = radius::SM;
 /// The toolbar address bar's suggestions sit this far in from the field they extend, so the rows
 /// and the scope chip share a concentric corner: the field's, less this inset.
 /// The toolbar field's corners while it is the omnibox, rounder than at rest.
-pub(crate) const HORIZONTAL_EDIT_RADIUS: f32 = radius::LG + space::S1;
+pub(crate) const HORIZONTAL_EDIT_RADIUS: f32 = radius::LG + space::S1 / 2.0;
 /// Inset of the editing field's icon and text, which the suggestions' rows line up with.
 pub(crate) const HORIZONTAL_EDIT_PADDING: f32 = space::S3;
 pub(crate) const TOOLBAR_RESULTS_PADDING: f32 = space::S2;
+/// Concentric with the editing field's corners: the radius less the gap to what sits inside.
 pub(crate) const TOOLBAR_INNER_RADIUS: f32 = HORIZONTAL_EDIT_RADIUS - TOOLBAR_RESULTS_PADDING;
+pub(crate) const TOOLBAR_CHIP_RADIUS: f32 =
+    HORIZONTAL_EDIT_RADIUS - (HORIZONTAL_FIELD_HEIGHT - CLOSE_BUTTON) / 2.0;
 pub(crate) const HORIZONTAL_COMPACT_TAB: f32 = HORIZONTAL_TAB_HEIGHT;
 /// An icon-only pinned tab away from its pinned page, which also holds its back arrow.
 pub(crate) const HORIZONTAL_AWAY_TAB: f32 = HORIZONTAL_COMPACT_TAB + CLOSE_BUTTON;
