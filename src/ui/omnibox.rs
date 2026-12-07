@@ -6,7 +6,7 @@ use crate::ui::components::controls;
 use crate::ui::components::frosted::Frosted;
 use elaris_ui::tok::type_;
 use elaris_ui::{
-    Cx, El, MotionSource, ScrollSpec, SelectionStyle, Spring, Transition, col, el, icon, row, text,
+    Cx, El, MotionSource, ScrollSpec, SelectionStyle, Transition, col, el, icon, row, text,
     text_input,
 };
 
@@ -28,9 +28,6 @@ pub(crate) fn view(
     let suggestions = state.suggestions();
     let input = row()
         .key("omnibox-input-row")
-        // The panel's height springs as results come and go; the contents land at once so they
-        // are never stretched along the way.
-        .motion(Spring::NONE)
         .w_full()
         .h(theme::OMNIBOX_INPUT_HEIGHT)
         .px(theme::ROW_PADDING)
@@ -302,7 +299,6 @@ fn editor(state: &AppState, suggestions: &[Suggestion], theme: &Theme) -> El {
 fn results(state: &AppState, suggestions: &[Suggestion], theme: &Theme, results_limit: f32) -> El {
     let results = col()
         .key("omnibox-results")
-        .motion(Spring::NONE)
         .w_full()
         .max_h(results_limit.max(0.0))
         .scroll(ScrollSpec {
