@@ -196,3 +196,6 @@ impl BuildChannel {
         }
     }
 }
+
+/// What About shows is version, updates and acknowledgements, found by its page name.
+pub(super) const ENTRIES: &[&super::entry::Entry] = &[];

@@ -143,12 +143,20 @@ pub(crate) fn search_bookmarks(state: &mut AppState, tx: &mut Tx) {
     tx.focus("omnibox-input", false);
 }
 
-/// A new tab starts in the omnibox, ready to type.
+/// A new tab starts on Elaris's native blank page, with the omnibox ready to type.
 pub(crate) fn new_tab(state: &mut AppState, tx: &mut Tx) {
+    if state.mini {
+        return;
+    }
     if state.cancel_tab_drag() {
         tx.animated();
         tx.motion(crate::ui::TAB_REORDER_MOTION);
     }
+    if let Err(error) = state.open_tab_in_front(InternalPage::NewTab.address()) {
+        state.address_error = Some(error.to_string());
+        return;
+    }
+    tx.animated();
     state.open_omnibox(omnibox::Mode::New);
     tx.focus("omnibox-input", false);
 }

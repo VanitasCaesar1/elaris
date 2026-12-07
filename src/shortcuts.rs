@@ -397,6 +397,11 @@ impl Shortcut {
         self.binding().map(|binding| chord_label(binding.chord))
     }
 
+    /// The current binding as keycap labels.
+    pub(crate) fn keycaps(self) -> Option<Vec<String>> {
+        self.binding().map(|binding| chord_keycaps(binding.chord))
+    }
+
     /// The current binding in the UI framework's native menu representation.
     pub(crate) fn key_equivalent(self) -> Option<elaris_ui::Shortcut> {
         let chord = self.binding()?.chord;
@@ -413,16 +418,26 @@ impl Shortcut {
 
 /// A chord as menus show it: "⌥⇧⌘D" on macOS, "Ctrl+Shift+Alt+D" elsewhere.
 pub(crate) fn chord_label(chord: Chord) -> String {
-    let key = chord.key.to_ascii_uppercase();
+    let separator = if cfg!(target_os = "macos") { "" } else { "+" };
+    chord_keycaps(chord).join(separator)
+}
+
+/// A chord as one label per key, modifiers first, for drawing each as a keycap. The platform
+/// picks the names: glyphs on macOS, words elsewhere.
+pub(crate) fn chord_keycaps(chord: Chord) -> Vec<String> {
+    let key = chord.key.to_ascii_uppercase().to_string();
+    let mut caps = Vec::with_capacity(4);
     if cfg!(target_os = "macos") {
-        let shift = if chord.shift { "⇧" } else { "" };
-        let option = if chord.option { "⌥" } else { "" };
-        format!("{option}{shift}⌘{key}")
+        caps.extend(chord.option.then(|| "⌥".to_owned()));
+        caps.extend(chord.shift.then(|| "⇧".to_owned()));
+        caps.push("⌘".to_owned());
     } else {
-        let shift = if chord.shift { "+Shift" } else { "" };
-        let option = if chord.option { "+Alt" } else { "" };
-        format!("Ctrl{shift}{option}+{key}")
+        caps.push("Ctrl".to_owned());
+        caps.extend(chord.shift.then(|| "Shift".to_owned()));
+        caps.extend(chord.option.then(|| "Alt".to_owned()));
     }
+    caps.push(key);
+    caps
 }
 
 /// The overrides in `[keybindings]` the keymap could not use.
@@ -794,6 +809,27 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn keycaps_list_modifiers_first_then_the_key() {
+        let chord = Chord {
+            key: 't',
+            shift: true,
+            option: true,
+        };
+        let expected: &[&str] = if cfg!(target_os = "macos") {
+            &["⌥", "⇧", "⌘", "T"]
+        } else {
+            &["Ctrl", "Shift", "Alt", "T"]
+        };
+        assert_eq!(chord_keycaps(chord), expected);
+        let plain = Chord {
+            key: 'w',
+            shift: false,
+            option: false,
+        };
+        assert_eq!(chord_keycaps(plain).len(), 2);
+    }
+
     fn press(key: char, shift: bool) -> Option<Shortcut> {
         shortcut(&KeyEvent {
             key: Key::Command(key),
@@ -993,13 +1029,16 @@ mod tests {
         let mut state = AppState::new(Some("example.com"));
         let original = state.browser.active_tab().unwrap().id();
         dispatch(&mut state, Shortcut::NewTab, &mut Tx::default());
-        assert_eq!(state.browser.tabs().len(), 1);
+        assert_eq!(state.browser.tabs().len(), 2);
+        assert_eq!(
+            state.browser.active_tab().unwrap().url,
+            elaris_core::internal::InternalPage::NewTab.address()
+        );
         assert!(state.omnibox.open);
 
         dispatch(&mut state, Shortcut::NewTab, &mut Tx::default());
+        assert_eq!(state.browser.tabs().len(), 2);
         assert!(!state.omnibox.open);
-        dispatch(&mut state, Shortcut::NewTab, &mut Tx::default());
-        assert!(state.omnibox.open);
 
         dispatch(&mut state, Shortcut::Close, &mut Tx::default());
         assert_eq!(state.browser.tabs().len(), 1);

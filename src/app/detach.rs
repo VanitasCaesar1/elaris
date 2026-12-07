@@ -39,6 +39,7 @@ pub(crate) fn release(source: &AppState, tab: TabId, grouped: bool) -> bool {
         return false;
     };
     let mut destination = AppState::new_window();
+    destination.discard_startup_tab();
     if source.browser.private {
         destination.make_private();
     }

@@ -5,6 +5,7 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use elaris_core::internal::InternalPage;
 use serde::{Deserialize, Serialize};
 
 const SESSION_VERSION: u8 = 5;
@@ -140,10 +141,11 @@ impl Session {
     pub(crate) fn has_restorable_tabs(&self) -> bool {
         !self.favourites.is_empty()
             || !self.pinned.is_empty()
-            || self
-                .tabs
-                .iter()
-                .any(|tab| !tab.url.is_empty() && tab.url != "about:blank")
+            || self.tabs.iter().any(|tab| {
+                !tab.url.is_empty()
+                    && tab.url != "about:blank"
+                    && tab.url != InternalPage::NewTab.address()
+            })
     }
 
     #[cfg(test)]

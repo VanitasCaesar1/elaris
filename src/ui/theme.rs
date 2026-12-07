@@ -16,6 +16,8 @@ use elaris_core::settings::Settings;
 const HUE: f32 = 265.0;
 /// The most a glass window's tint covers, at full blur: the glass stays visible through it.
 const GLASS_MAX_TINT: f32 = 0.55;
+/// Native internal pages sit just above the window tint while still letting glass show through.
+const INTERNAL_PAGE_OPACITY_BOOST: f32 = 0.08;
 /// The most opaque the selected tab and the address field get over glass, at full blur.
 const GLASS_MAX_CHROME_ALPHA: f32 = 0.7;
 const GLASS_MAX_FIELD_ALPHA: f32 = 0.55;
@@ -35,6 +37,8 @@ pub(crate) struct Theme {
     pub(crate) window: Color,
     /// The page's container, seen before a page draws.
     pub(crate) page: Color,
+    /// Background for Elaris pages, slightly more opaque than the window tint.
+    pub(crate) internal_page: Color,
     /// Soft surface behind cohesive settings groups.
     pub(crate) settings_surface: Color,
     /// Hairlines between rows inside a grouped surface.
@@ -248,6 +252,8 @@ fn tinted(dark: bool, alpha: f32, glass: bool, tint: Neutral, accent_choice: Acc
             dark,
             window: neutral(0.185, 0.004).alpha(alpha),
             page: neutral(0.232, 0.005),
+            internal_page: neutral(0.232, 0.005)
+                .alpha((alpha + INTERNAL_PAGE_OPACITY_BOOST).min(1.0)),
             settings_surface: neutral(0.255, 0.006),
             separator: oklcha(1.0, 0.0, 0.0, 0.07),
             text: ink(0.955, 0.003),
@@ -291,6 +297,8 @@ fn tinted(dark: bool, alpha: f32, glass: bool, tint: Neutral, accent_choice: Acc
             dark,
             window: neutral(0.947, 0.008).alpha(alpha),
             page: oklch(1.0, 0.0, 0.0),
+            internal_page: oklch(1.0, 0.0, 0.0)
+                .alpha((alpha + INTERNAL_PAGE_OPACITY_BOOST).min(1.0)),
             settings_surface: neutral(0.975, 0.004),
             separator: neutral(0.2, 0.02).alpha(0.08),
             text: ink(0.2, 0.008),
@@ -664,9 +672,6 @@ pub(crate) const PAGE_CATEGORY_TITLE: elaris_ui::TextStyle =
 /// The title of a single row inside a grouped surface.
 pub(crate) const PAGE_ROW_TITLE: elaris_ui::TextStyle =
     elaris_ui::TextStyle::new(14.0, 500.0).lh(19.0);
-/// Quiet build details tucked into a corner of a native page, such as Settings' versions.
-pub(crate) const PAGE_FOOTNOTE: elaris_ui::TextStyle =
-    elaris_ui::TextStyle::new(11.0, 400.0).lh(14.0);
 /// The rounded surface that groups a native page's rows.
 pub(crate) const PAGE_GROUP_RADIUS: f32 = radius::LG;
 pub(crate) const PAGE_GROUP_PADDING: f32 = space::S3 + space::S1;
@@ -688,12 +693,11 @@ pub(crate) const PAGE_ROW_PADDING: f32 = space::S3;
 pub(crate) const PAGE_ROW_MIN_HEIGHT: f32 = 52.0;
 pub(crate) const PAGE_ROW_GAP: f32 = space::S3 + space::S1;
 pub(crate) const PAGE_ROW_COPY_GAP: f32 = 3.0;
-/// The icon tile that can lead a grouped row, and its corner radius.
-pub(crate) const PAGE_ROW_ICON: f32 = 32.0;
-pub(crate) const PAGE_ROW_ICON_RADIUS: f32 = radius::MD;
 /// Side navigation on pages with categories: its width, row height and inner padding, and the
 /// pane width below which it folds into a horizontal row under the title.
 pub(crate) const PAGE_NAV_WIDTH: f32 = 196.0;
+/// Settings' sidebar, which carries the search field as well as the categories.
+pub(crate) const SETTINGS_SIDEBAR_WIDTH: f32 = 224.0;
 pub(crate) const PAGE_NAV_ROW_HEIGHT: f32 = 32.0;
 pub(crate) const PAGE_NAV_ROW_PADDING: f32 = space::S2;
 pub(crate) const PAGE_NAV_BREAKPOINT: f32 = 760.0;
@@ -701,6 +705,11 @@ pub(crate) const PAGE_NAV_BREAKPOINT: f32 = 760.0;
 pub(crate) const PAGE_NAV_INSET: f32 = space::S1;
 /// Space between navigation items.
 pub(crate) const PAGE_NAV_GAP: f32 = space::S1 / 2.0;
+/// The border that marks the chosen visual option.
+pub(crate) const SELECTED_BORDER: f32 = 2.0;
+/// Settings search: how long a result's row stays highlighted, and the accent's strength there.
+pub(crate) const SETTINGS_HIGHLIGHT_SECONDS: f64 = 1.6;
+pub(crate) const SETTINGS_HIGHLIGHT_ALPHA: f32 = 0.16;
 /// Width shared by field-style controls (selects, segmented controls, sliders) in page rows.
 pub(crate) const PAGE_CONTROL_WIDTH: f32 = 220.0;
 /// Height of the colour area beside the hue and opacity sliders in Appearance.
@@ -719,6 +728,8 @@ pub(crate) const FIELD_PADDING: f32 = space::S3;
 pub(crate) const FIELD_RADIUS: f32 = radius::LG;
 /// The keys a shortcut shows in Settings, wide enough for "Ctrl+Shift+Alt+X".
 pub(crate) const SHORTCUT_FIELD_WIDTH: f32 = 136.0;
+/// The height and least width of one keycap in a shortcut.
+pub(crate) const KEYCAP_SIZE: f32 = 20.0;
 /// As tall as the buttons beside it, so a list of shortcuts stays compact.
 pub(crate) const SHORTCUT_FIELD_HEIGHT: f32 = FIELD_HEIGHT - 8.0;
 

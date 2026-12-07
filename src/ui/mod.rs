@@ -353,7 +353,7 @@ fn window_surface(state: &AppState, theme: &theme::Theme, vertical: bool, scale:
         ))
 }
 
-fn glass_material(style: GlassStyle) -> SystemMaterial {
+pub(crate) fn glass_material(style: GlassStyle) -> SystemMaterial {
     match style {
         GlassStyle::Frosted => SystemMaterial::Popover,
         GlassStyle::Liquid => SystemMaterial::Glass,

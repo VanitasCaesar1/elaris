@@ -1,72 +1,59 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Web content: how pages load by default, and ad and tracker blocking.
+//! Content blocking: the ad and tracker blocker, its lists, and the user's own filters.
 
 use elaris_ui::tok::{space, type_};
 use elaris_ui::{El, Key, col, row, text, text_input};
-use elaris_ui_kit::SegmentedControl;
 use elaris_ui_kit::{Button, ButtonVariant, Dialog};
 
 use crate::app::AppState;
 use crate::ui::components::widgets::{setting, setting_with, switch_kit};
 use crate::ui::internal::PageContext;
 use crate::ui::theme;
-use elaris_core::permissions::AutoplayPolicy;
 use elaris_core::settings::ContentBlockList;
 
+use super::entry::Entry;
+use super::row::{setting as entry_row, toggle};
 use super::section;
 
 const CUSTOM_FILTER_EDITOR_HEIGHT: f32 = 240.0;
 const CUSTOM_FILTER_DIALOG_WIDTH: f32 = 520.0;
 
-pub(super) fn sections(cx: &mut PageContext) -> Vec<El> {
-    vec![pages(cx), content_blocking(cx)]
-}
+pub(super) const BLOCKING: Entry = Entry::new(
+    "content-blocking",
+    "Block ads and trackers",
+    "Lists download when blocking turns on, then refresh daily.",
+)
+.keywords(&[
+    "ads",
+    "advertising",
+    "tracking",
+    "easylist",
+    "easyprivacy",
+    "cookie notices",
+    "annoyances",
+    "adblock",
+]);
+pub(super) const SUBSCRIPTION: Entry = Entry::new(
+    "filter-subscription",
+    "Filter subscription",
+    "Add a filter list from an HTTP or HTTPS address.",
+)
+.keywords(&["url", "list", "adblock"]);
+pub(super) const FILTER_FILE: Entry = Entry::new(
+    "filter-file",
+    "Filter file",
+    "Import a local filter list into Ladybird.",
+)
+.keywords(&["import", "list", "adblock"]);
+pub(super) const CUSTOM_RULES: Entry = Entry::new(
+    "custom-filter-rules",
+    "Custom rules",
+    "Edit individual rules, one per line. Unsupported syntax is reported before saving.",
+)
+.keywords(&["filters", "adblock", "block"]);
 
-fn pages(cx: &mut PageContext) -> El {
-    const ZOOM_OPTIONS: [u16; 5] = [75, 90, 100, 125, 150];
-    let current = cx.state.settings.page_zoom;
-    let selected = ZOOM_OPTIONS.iter().position(|&zoom| zoom == current);
-    let zoom = SegmentedControl::new(&["75%", "90%", "100%", "125%", "150%"], selected)
-        .fit()
-        .label("Default page zoom")
-        .on_pick(|state: &mut AppState, index, _| state.set_page_zoom(ZOOM_OPTIONS[index]))
-        .build(&cx.kit);
-    let autoplay = SegmentedControl::new(
-        &AutoplayPolicy::ALL.map(AutoplayPolicy::label),
-        AutoplayPolicy::ALL
-            .iter()
-            .position(|policy| *policy == cx.state.settings.autoplay),
-    )
-    .fit()
-    .label("Autoplay")
-    .on_pick(|state: &mut AppState, index, _| {
-        state.set_autoplay_default(AutoplayPolicy::ALL[index]);
-    })
-    .build(&cx.kit);
-    section(
-        "Pages",
-        cx.theme,
-        [
-            setting(
-                cx,
-                "Default page zoom",
-                &format!(
-                    "Current default is {current}%. Sites with saved zoom keep their own level."
-                ),
-                zoom,
-            ),
-            setting(
-                cx,
-                "Autoplay",
-                "Whether pages may start media on their own. Site controls can override it.",
-                autoplay,
-            ),
-        ],
-    )
-}
-
-fn content_blocking(cx: &mut PageContext) -> El {
+pub(super) fn content_blocking(cx: &mut PageContext) -> El {
     let switch_kit = switch_kit(&cx.kit);
     let blocking = &cx.state.settings.content_blocking;
     let master = elaris_ui_kit::Switch::new(blocking.enabled)
@@ -89,75 +76,57 @@ fn content_blocking(cx: &mut PageContext) -> El {
             .build(&switch_kit);
         setting(cx, list.label(), list.description(), control)
     });
-    let rows: Vec<El> = std::iter::once(setting(
-        cx,
-        "Block ads and trackers",
-        "Lists download when blocking turns on, then refresh daily.",
-        master,
-    ))
-    .chain(lists)
-    .chain(if cx.state.custom_content_blocker_lists.is_empty() {
-        Some(
-            text("No custom filter lists added.")
+    let rows: Vec<El> = std::iter::once(toggle(cx, &BLOCKING, master))
+        .chain(lists)
+        .chain(cx.state.custom_content_blocker_lists.iter().map(|list| {
+            let title = if list.url.is_some() {
+                "Filter subscription"
+            } else {
+                list.name.as_str()
+            };
+            let detail_text = list.url.as_deref().unwrap_or("Imported local filter list");
+            let detail = text(detail_text.to_owned())
                 .font(type_::BODY)
                 .color(cx.theme.text_muted)
-                .wrap(),
-        )
-    } else {
-        None
-    })
-    .chain(cx.state.custom_content_blocker_lists.iter().map(|list| {
-        let title = if list.url.is_some() {
-            "Filter subscription"
-        } else {
-            list.name.as_str()
-        };
-        let detail_text = list.url.as_deref().unwrap_or("Imported local filter list");
-        let detail = text(detail_text.to_owned())
-            .font(type_::BODY)
-            .color(cx.theme.text_muted)
-            .single_line()
-            .truncate();
-        let identifier = list.identifier.clone();
-        let remove = Button::new("Remove")
-            .variant(ButtonVariant::Danger)
-            .on_press_tx(move |state: &mut AppState, tx| {
-                state.remove_custom_content_blocker_list(identifier.clone(), tx)
-            })
-            .build(&cx.kit);
-        setting_with(cx, title, detail, remove)
-            .key(format!("custom-filter-list-{}", list.identifier))
-    }))
-    .chain([
-        setting(
-            cx,
-            "Filter subscription",
-            "Add a filter list from an HTTP or HTTPS address.",
-            Button::new("Add Link")
-                .variant(ButtonVariant::Neutral)
-                .on_press(|state: &mut AppState| state.open_content_blocker_subscription())
-                .build(&cx.kit),
-        ),
-        setting(
-            cx,
-            "Filter file",
-            "Import a local filter list into Ladybird.",
-            Button::new("Add File")
-                .variant(ButtonVariant::Neutral)
-                .on_press_tx(|state: &mut AppState, tx| state.open_content_blocker_file(tx))
-                .build(&cx.kit),
-        ),
-        setting(
-            cx,
-            "Custom rules",
-            "Edit individual rules, one per line. Unsupported syntax is reported before saving.",
-            Button::new("Edit rules…")
-                .variant(ButtonVariant::Neutral)
-                .on_press(|state: &mut AppState| state.open_custom_content_blocker_rules())
-                .build(&cx.kit),
-        ),
-    ])
-    .collect();
+                .single_line()
+                .truncate();
+            let identifier = list.identifier.clone();
+            let remove = Button::new("Remove")
+                .variant(ButtonVariant::Danger)
+                .on_press_tx(move |state: &mut AppState, tx| {
+                    state.remove_custom_content_blocker_list(identifier.clone(), tx)
+                })
+                .build(&cx.kit);
+            setting_with(cx, title, detail, remove)
+                .key(format!("custom-filter-list-{}", list.identifier))
+        }))
+        .chain([
+            entry_row(
+                cx,
+                &SUBSCRIPTION,
+                Button::new("Add Link")
+                    .variant(ButtonVariant::Neutral)
+                    .on_press(|state: &mut AppState| state.open_content_blocker_subscription())
+                    .build(&cx.kit),
+            ),
+            entry_row(
+                cx,
+                &FILTER_FILE,
+                Button::new("Add File")
+                    .variant(ButtonVariant::Neutral)
+                    .on_press_tx(|state: &mut AppState, tx| state.open_content_blocker_file(tx))
+                    .build(&cx.kit),
+            ),
+            entry_row(
+                cx,
+                &CUSTOM_RULES,
+                Button::new("Edit rules…")
+                    .variant(ButtonVariant::Neutral)
+                    .on_press(|state: &mut AppState| state.open_custom_content_blocker_rules())
+                    .build(&cx.kit),
+            ),
+        ])
+        .collect();
     let section = section("Content blocking", cx.theme, rows);
     if let Some(dialog) = cx.state.content_blocking_dialog {
         content_blocking_dialog(dialog, cx);
