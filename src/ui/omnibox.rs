@@ -36,10 +36,10 @@ pub(crate) fn view(
         .children(leading(state, theme, reduced_motion))
         .child(editor(state, &suggestions, theme));
 
-    let bookmarks = state.omnibox.scope == Scope::Bookmarks;
     // Only something worth saying takes a line under the input; the keys speak for themselves.
     let status = match suggestions.len() {
-        0 if bookmarks => Some("No matching bookmarks"),
+        0 if state.omnibox.scope == Scope::Bookmarks => Some("No matching bookmarks"),
+        0 if state.omnibox.scope == Scope::Commands => Some("No matching commands"),
         0 => state.address_error.as_deref(),
         _ => None,
     }
@@ -67,10 +67,10 @@ pub(crate) fn view(
             tx.focus(crate::ui::VIEWPORT, false);
         })
         .role("dialog")
-        .label(if bookmarks {
-            "Search bookmarks"
-        } else {
-            "Search and navigation"
+        .label(match state.omnibox.scope {
+            Scope::All => "Search and navigation",
+            Scope::Bookmarks => "Search bookmarks",
+            Scope::Commands => "Command palette",
         })
         .child(input)
         .child(results)
@@ -210,11 +210,13 @@ fn scrim_color(theme: &Theme, dim_factor: f32) -> elaris_ui::Color {
         .alpha(theme.overlay_scrim.a * dim_factor.clamp(0.0, 1.0))
 }
 
-/// In the bookmarks scope, a chip names the current scope and pops in before the input.
+/// Outside the default scope, a chip names the current scope and pops in before the input.
 fn leading(state: &AppState, theme: &Theme, reduced: bool) -> Option<El> {
-    if state.omnibox.scope == Scope::All {
-        return None;
-    }
+    let (name, glyph) = match state.omnibox.scope {
+        Scope::All => return None,
+        Scope::Bookmarks => ("Bookmarks", &super::icons::STAR),
+        Scope::Commands => ("Commands", &super::icons::KEYBOARD),
+    };
     let height = if state.toolbar_address_bar() {
         theme::CLOSE_BUTTON
     } else {
@@ -222,7 +224,7 @@ fn leading(state: &AppState, theme: &Theme, reduced: bool) -> Option<El> {
     };
     Some(
         row()
-            .key("omnibox-scope-bookmarks")
+            .key("omnibox-scope-chip")
             .h(height)
             .px(theme::OMNIBOX_SEARCH_BUTTON_PADDING)
             .gap(theme::OMNIBOX_SEARCH_BUTTON_GAP)
@@ -232,7 +234,10 @@ fn leading(state: &AppState, theme: &Theme, reduced: bool) -> Option<El> {
             .hover(theme.hover)
             .press(theme.press)
             .role("button")
-            .label("Searching bookmarks. Click to search everything.")
+            .label(format!(
+                "Searching {}. Click to search everything.",
+                name.to_lowercase()
+            ))
             .help("Search everything (Tab)")
             .focusable(true)
             .on_press_tx(|state: &mut AppState, tx| {
@@ -241,9 +246,9 @@ fn leading(state: &AppState, theme: &Theme, reduced: bool) -> Option<El> {
                 tx.focus("omnibox-input", false);
             })
             .transition(scope_transition(reduced))
-            .child(icon(&super::icons::STAR, theme::OMNIBOX_SEARCH_ICON).color(theme.icon))
+            .child(icon(glyph, theme::OMNIBOX_SEARCH_ICON).color(theme.icon))
             .child(
-                text("Bookmarks")
+                text(name)
                     .font(type_::LABEL)
                     .color(theme.text)
                     .single_line(),
@@ -268,6 +273,7 @@ fn editor(state: &AppState, suggestions: &[Suggestion], theme: &Theme) -> El {
     let placeholder = match state.omnibox.scope {
         Scope::All => "Search or type a URL",
         Scope::Bookmarks => "Search bookmarks",
+        Scope::Commands => "Run a command",
     };
     let mut field = text_input(&state.omnibox.input, style);
     if !suggestions.is_empty() && state.omnibox.armed() {
@@ -350,6 +356,7 @@ fn results(state: &AppState, suggestions: &[Suggestion], theme: &Theme, results_
         .key(match state.omnibox.scope {
             Scope::All => "omnibox-result-rows",
             Scope::Bookmarks => "omnibox-result-rows-bookmarks",
+            Scope::Commands => "omnibox-result-rows-commands",
         })
         .w_full()
         .gap(theme::TAB_GAP);
@@ -659,6 +666,7 @@ fn glyph_for(state: &AppState, suggestion: &Suggestion, theme: &Theme) -> El {
         Glyph::Close => &super::icons::CLOSE,
         Glyph::Sidebar => &super::icons::SIDEBAR,
         Glyph::Settings => &super::icons::SITE_CONTROLS,
+        Glyph::Command => &super::icons::KEYBOARD,
     };
     icon(glyph, theme::ICON).color(theme.icon)
 }
