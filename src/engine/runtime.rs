@@ -470,6 +470,7 @@ impl Runtime {
         if let Some(order) = &mut self.hidden_order {
             order.retain(|id| *id != tab);
         }
+        self.cache_reloads.retain(|_, reload| *reload != tab);
         self.thumbnails.remove(tab);
     }
 
