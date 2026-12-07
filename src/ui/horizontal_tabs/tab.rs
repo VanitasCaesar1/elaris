@@ -5,7 +5,9 @@
 use std::collections::HashMap;
 
 use super::key;
-use super::widths::{Joined, full_tab, icon_tab_widens, item_width, joined};
+use super::widths::{
+    CAPSULE_GAP, CAPSULE_INSET, Joined, full_tab, icon_tab_widens, item_width, joined, split_chrome,
+};
 use crate::app::AppState;
 use crate::tab::{Tab, TabId, TabSection};
 use crate::ui::components::controls::{row_button, row_button_titled, row_title};
@@ -89,7 +91,7 @@ pub(super) fn section_view(
                     .iter()
                     .map(|id| item_width(state, section, PreviewItem::Tab(*id), widths))
                     .sum::<f32>()
-                    + (item.panes.len() - 1) as f32 * theme::TAB_GAP;
+                    + split_chrome(state, section, item.panes.len());
                 (split_view(state, section, item, theme), width)
             }
             Unit::Item(item) => (
@@ -175,12 +177,20 @@ fn split_view(
     let joined = joined(state);
     let layout = joined.get(&item.panes[0]).copied()?;
     let capsule = matches!(layout, Joined::Capsule);
-    let inset = if capsule { 2.0 } else { theme::SPLIT_INSET };
+    let inset = if capsule {
+        CAPSULE_INSET
+    } else {
+        theme::SPLIT_INSET
+    };
     let mut group = row()
         .key(item.key())
         .h(theme::HORIZONTAL_TAB_HEIGHT)
         .px(inset)
-        .gap(if capsule { 1.0 } else { theme::SPLIT_PANE_GAP })
+        .gap(if capsule {
+            CAPSULE_GAP
+        } else {
+            theme::SPLIT_PANE_GAP
+        })
         .center_y()
         .radius(theme::HORIZONTAL_TAB_RADIUS)
         .continuous_corners()

@@ -132,6 +132,19 @@ pub(super) fn preferred_width(title: &str) -> f32 {
     (label + chrome).clamp(theme::HORIZONTAL_TAB_MIN, theme::HORIZONTAL_TAB_MAX)
 }
 
+/// The room a split's own background takes around and between its `panes` in `section`.
+pub(super) fn split_chrome(state: &AppState, section: TabSection, panes: usize) -> f32 {
+    let (inset, gap) = if full_tab(state, section) {
+        (theme::SPLIT_INSET, theme::SPLIT_PANE_GAP)
+    } else {
+        (CAPSULE_INSET, CAPSULE_GAP)
+    };
+    2.0 * inset + panes.saturating_sub(1) as f32 * gap
+}
+
+pub(super) const CAPSULE_INSET: f32 = 2.0;
+pub(super) const CAPSULE_GAP: f32 = 1.0;
+
 /// Whether `section` shows its tabs with titles; the others show only their icons.
 pub(super) fn full_tab(state: &AppState, section: TabSection) -> bool {
     section == TabSection::Regular
@@ -172,7 +185,7 @@ pub(super) fn item_width(
                     .iter()
                     .map(|member| item_width(state, section, PreviewItem::Tab(*member), widths))
                     .sum::<f32>()
-                    + (members.len() - 1) as f32 * theme::TAB_GAP;
+                    + split_chrome(state, section, members.len());
             }
             id
         }

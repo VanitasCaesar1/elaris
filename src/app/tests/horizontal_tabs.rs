@@ -1196,6 +1196,27 @@ fn a_hovered_pane_of_a_pinned_split_shows_close_when_closing_really_closes() {
     assert!(window.state.browser.tab(first).is_none());
 }
 
+#[test]
+fn a_resting_two_pane_split_fits_inside_its_background() {
+    let mut state = AppState::new(Some("one.example"));
+    let first = state.browser.active_tab().unwrap().id();
+    let second = state.browser.open_tab("two.example").unwrap();
+    let other = state.browser.open_tab("three.example").unwrap();
+    state.browser.activate_tab(first);
+    state.place_split_tab(second, 1);
+    state.browser.activate_tab(other);
+    state.settings.split_all_titles = true;
+    state.set_tab_layout(TabLayout::Horizontal);
+    let mut window = runtime(state, 960.0);
+    settle(&mut window);
+    let group = rect(&window, &crate::ui::split_tabs::group_key(first));
+    let last = rect(&window, &horizontal_tabs::key(second));
+    assert!(
+        last[0] + last[2] <= group[0] + group[2] + 0.01,
+        "pane {last:?} sticks out of {group:?}"
+    );
+}
+
 fn click(runtime: &mut Runtime<AppState>, key: &str) {
     let [x, y] = center(rect(runtime, key));
     runtime.pointer_move(x, y);
