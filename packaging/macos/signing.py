@@ -26,6 +26,8 @@ from xml.parsers.expat import ExpatError
 
 ROOT = Path(__file__).resolve().parents[2]
 CODE_BUNDLE_SUFFIXES = {".app", ".appex", ".bundle", ".framework", ".plugin", ".xpc"}
+# FIXME(passkeys): iCloud Keychain passkeys need com.apple.developer.web-browser.public-key-credential on the main
+# app binary only. Allow it deliberately here when that backend lands; see docs/passkeys.md.
 ENTITLEMENTS_ALLOWED = {"com.apple.security.cs.allow-jit"}
 WEB_CONTENT_HELPER = "ladybird-render"
 

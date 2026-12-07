@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use serde::{Deserialize, Serialize};
 
 const SESSION_VERSION: u8 = 5;
+const COLLECTION_FORMAT: u8 = 1;
 static NEXT_TEMP_FILE: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -244,21 +245,36 @@ pub(super) fn load_sessions(path: &Path) -> io::Result<Option<Vec<Session>>> {
     };
     let value: serde_json::Value = serde_json::from_slice(&bytes)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    let sessions = if value.get("windows").is_some() {
+    let (sessions, restore_on_launch) = if value.get("windows").is_some() {
         let collection: SessionCollection = serde_json::from_value(value)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-        if collection.format != 1 || !collection.restore_on_launch {
-            return Ok(None);
+        if collection.format != COLLECTION_FORMAT {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!(
+                    "unsupported session collection format {}",
+                    collection.format
+                ),
+            ));
         }
-        collection.windows
+        (collection.windows, collection.restore_on_launch)
     } else {
-        // Version 1 through 4 single-window files remain valid and migrate on their next save.
-        vec![
-            serde_json::from_value(value)
-                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?,
-        ]
+        // Version 1 through 5 single-window files remain valid and migrate on their next save.
+        (
+            vec![
+                serde_json::from_value(value)
+                    .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?,
+            ],
+            true,
+        )
     };
-    Ok((!sessions.is_empty() && sessions.iter().all(Session::is_supported)).then_some(sessions))
+    if let Some(unsupported) = sessions.iter().find(|session| !session.is_supported()) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("unsupported session version {}", unsupported.version),
+        ));
+    }
+    Ok((restore_on_launch && !sessions.is_empty()).then_some(sessions))
 }
 
 pub(super) fn write_sessions_atomic(
@@ -267,7 +283,7 @@ pub(super) fn write_sessions_atomic(
     restore_on_launch: bool,
 ) -> io::Result<()> {
     let collection = SessionCollection {
-        format: 1,
+        format: COLLECTION_FORMAT,
         restore_on_launch,
         windows: sessions.to_vec(),
     };

@@ -196,7 +196,7 @@ pub(crate) fn view(
             text: &state.customize_color_input,
             edit: |state: &mut AppState| &mut state.customize_color_input,
             changed: |state: &mut AppState, tx| {
-                if let Some(color) = parse_color_code(&state.customize_color_input.text) {
+                if let Some(color) = parse_color_code_live(&state.customize_color_input.text) {
                     tx.animated();
                     state.apply_customize(Change::Color(Some(color)));
                 }
@@ -470,6 +470,22 @@ pub(crate) fn parse_color_code(input: &str) -> Option<BackgroundColor> {
     BackgroundColor::from_hex(&format!("#{red:02x}{green:02x}{blue:02x}"))
 }
 
+/// Parses complete color codes and partial hex values while the user types. Incomplete six-digit
+/// hex values are completed with zeroes so each newly entered digit updates the preview.
+pub(crate) fn parse_color_code_live(input: &str) -> Option<BackgroundColor> {
+    if let Some(color) = parse_color_code(input) {
+        return Some(color);
+    }
+
+    let digits = input.trim().strip_prefix('#')?;
+    if digits.is_empty() || digits.len() > 5 || !digits.bytes().all(|byte| byte.is_ascii_hexdigit())
+    {
+        return None;
+    }
+
+    BackgroundColor::from_hex(&format!("#{digits:0<6}"))
+}
+
 /// The picked colour with its hue, and the colour it shows at full strength.
 fn picked(settings: &Settings) -> (BackgroundColor, f32, f32, f32, Color, Color) {
     let picked = settings.background_color.unwrap_or_default();
@@ -600,9 +616,8 @@ mod tests {
                         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                         .a11y_hidden()
                 };
+                // Keep the overlays in one raster, then apply the rounded mask to that composite.
                 let gradient = layer("reference-gradient")
-                    .clip_rounded(theme::CUSTOMIZE_SQUARE_RADIUS)
-                    .continuous_corners()
                     .fill(pure)
                     .child(layer("reference-whites").linear_gradient(
                         FRAC_PI_2,
@@ -610,10 +625,13 @@ mod tests {
                     ))
                     .child(
                         layer("reference-blacks").gradient(Color::BLACK.alpha(0.0), Color::BLACK),
-                    );
+                    )
+                    .cache();
                 el().key("customize-square")
                     .size(80.0, 80.0)
                     .absolute(20.0, 20.0)
+                    .clip_rounded(theme::CUSTOMIZE_SQUARE_RADIUS)
+                    .continuous_corners()
                     .child(gradient)
             }
         };
@@ -723,5 +741,27 @@ mod tests {
         assert_eq!(parse_color_code("rgb(255, 128, 0)"), Some(expected));
         assert_eq!(parse_color_code("256, 0, 0"), None);
         assert_eq!(parse_color_code("#fff"), None);
+    }
+
+    #[test]
+    fn parses_partial_hex_codes_while_typing() {
+        assert_eq!(
+            parse_color_code_live("#f"),
+            BackgroundColor::from_hex("#f00000")
+        );
+        assert_eq!(
+            parse_color_code_live("#ff8"),
+            BackgroundColor::from_hex("#ff8000")
+        );
+        assert_eq!(
+            parse_color_code_live("#abcd"),
+            BackgroundColor::from_hex("#abcd00")
+        );
+        assert_eq!(
+            parse_color_code_live("#fff"),
+            BackgroundColor::from_hex("#fff000")
+        );
+        assert_eq!(parse_color_code_live("#"), None);
+        assert_eq!(parse_color_code_live("#gg"), None);
     }
 }

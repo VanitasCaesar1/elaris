@@ -30,6 +30,7 @@ static PROCESS_STORAGE: OnceLock<Result<Arc<Storage>, String>> = OnceLock::new()
 
 pub(crate) struct Storage {
     session: Mutex<Option<Vec<Session>>>,
+    session_writable: bool,
     startup_data: Arc<Mutex<Option<StartupData>>>,
     startup_data_applied: AtomicBool,
     startup_download_history_clear: Mutex<Option<Option<std::time::SystemTime>>>,
@@ -88,18 +89,19 @@ impl Storage {
         ));
         let quit_cleanup_marker = paths.application_dir.join("quit-cleanup-pending");
         let previous_quit_cleanup_incomplete = quit_cleanup_marker.exists();
-        let session = match crate::startup_perf::measure_once("session_deserialization", || {
-            session::load_sessions(&paths.session_file)
-        }) {
-            Ok(session) => session,
-            Err(error) => {
-                eprintln!(
-                    "Elaris: ignoring unreadable session {}: {error}",
-                    display_path(&paths.session_file)
-                );
-                None
-            }
-        };
+        let (session, session_writable) =
+            match crate::startup_perf::measure_once("session_deserialization", || {
+                session::load_sessions(&paths.session_file)
+            }) {
+                Ok(session) => (session, true),
+                Err(error) => {
+                    eprintln!(
+                        "Elaris: leaving unreadable session untouched {}: {error}",
+                        display_path(&paths.session_file)
+                    );
+                    (None, false)
+                }
+            };
         let (commands, receiver) = mpsc::channel();
         let metrics = Arc::new(QueueMetrics {
             report: elaris_core::dev::var("ELARIS_STORAGE_PERF").is_some(),
@@ -140,6 +142,7 @@ impl Storage {
         register_worker(commands.clone(), Arc::clone(&metrics), worker);
         Ok(Self {
             session: Mutex::new(session),
+            session_writable,
             startup_data,
             startup_data_applied: AtomicBool::new(false),
             startup_download_history_clear: Mutex::new(None),
@@ -358,6 +361,7 @@ impl Storage {
         sessions: Vec<Session>,
         restore_on_launch: bool,
     ) -> Result<(), String> {
+        self.ensure_session_writable()?;
         self.metrics
             .enqueue(
                 &self.commands,
@@ -366,8 +370,17 @@ impl Storage {
             .map_err(|_| "session storage worker has stopped".to_owned())
     }
 
+    fn ensure_session_writable(&self) -> Result<(), String> {
+        if self.session_writable {
+            Ok(())
+        } else {
+            Err("the existing session could not be read and will not be overwritten".to_owned())
+        }
+    }
+
     /// Waits for the atomic replacement before an emptied window can close.
     pub(crate) fn commit_merged_session(&self, sessions: Vec<Session>) -> Result<(), String> {
+        self.ensure_session_writable()?;
         let (finished, pending) = mpsc::channel();
         self.metrics
             .enqueue(

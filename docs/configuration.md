@@ -4,6 +4,7 @@ Most preferences are in Settings. A few advanced ones are set only in `config.to
 [the architecture notes](architecture.md#storage-and-privacy). Settings → Edit config.toml opens it, and
 Reload config.toml applies changes without restarting. Invalid entries are reported on the Settings
 page and skipped; the rest of the file still applies.
+See [profile migrations](profile-migrations.md) for how Elaris handles older or newer config files.
 
 ## Clear browsing data on quit
 
@@ -86,6 +87,10 @@ The setting takes effect immediately. Rune still imports Ladybird's dmabuf frame
 help with Wayland layer presentation issues; it does not disable GPU sharing.
 
 ## Keyboard shortcuts
+
+Type `>` first in the address bar to list every action below, searchable by name, with its current
+key beside it. Up and Down move, Enter runs, and
+Escape, Tab, or Backspace on an empty search leave it.
 
 Settings → Keyboard shortcuts lists every action with its keys. Click the keys, then press the new
 chord: Backspace removes the action's keys, Escape or a click elsewhere cancels, and the reset button

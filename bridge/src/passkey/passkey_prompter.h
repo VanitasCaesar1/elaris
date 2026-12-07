@@ -1,20 +1,23 @@
 #pragma once
 
-#include <cstdint>
-#include <functional>
-#include <optional>
-#include <string>
-
 #include <AK/Function.h>
 #include <AK/JsonObject.h>
 #include <AK/Optional.h>
 #include <AK/String.h>
 #include <AK/Types.h>
+
 #include <LibWebView/PasskeyPrompts.h>
 #include <LibWebView/ViewImplementation.h>
 
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <string>
+
 namespace Elaris {
 
+// TODO(passkeys): this only draws Ladybird's own passkeys. iCloud Keychain passkeys need Apple's browser entitlement
+// and a separate AuthenticationServices backend; see docs/passkeys.md.
 // Carries the steps of a WebAuthn ceremony between Ladybird's engine and the host.
 //
 // The engine asks a view what to show and ask the user, one step at a time: which passkey or authenticator to use,
@@ -30,7 +33,7 @@ namespace Elaris {
 // Names are the snake_case form of the engine's enumerators. "modules" has a '1' for each dark module of the QR
 // code's square and a '0' for each light one, row by row.
 class PasskeyPrompter {
-public:
+  public:
     // Shows or replaces the step with this id. An empty document takes the step away.
     using Publish = std::function<void(uint64_t id, std::string const& json)>;
 
@@ -50,7 +53,7 @@ public:
     // The view went away or crashed with a step open.
     void abandon();
 
-private:
+  private:
     enum class Kind : u8 {
         Choice,
         SecurityKey,
@@ -59,14 +62,11 @@ private:
     };
 
     struct Step {
-        explicit Step(Kind kind)
-            : kind(kind)
-        {
-        }
+        explicit Step(Kind kind) : kind(kind) {}
 
-        uint64_t id {};
+        uint64_t id{};
         Kind kind;
-        size_t option_count {};
+        size_t option_count{};
         WebView::PasskeyChoiceCallback on_choice;
         Function<void()> on_cancel;
         Function<void(Optional<String>)> on_pin;
@@ -92,7 +92,7 @@ private:
     std::optional<Step> m_step;
     // What the current step shows, kept so a phone's progress can update it.
     AK::JsonObject m_payload;
-    uint64_t m_next_id {};
+    uint64_t m_next_id{};
 };
 
 } // namespace Elaris

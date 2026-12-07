@@ -499,3 +499,73 @@ fn native_glass_capture_uses_native_material_and_parent_pass_keeps_fallback_deco
         "a failed host restores the themed fallback",
     );
 }
+
+#[test]
+fn captured_focused_field_paints_its_caret() {
+    use crate::{TextEdit, TextStyle, col, text_input};
+    const CARET: Color = Color { r: 1.0, g: 0.0, b: 0.0, a: 1.0 };
+    let mut edit = TextEdit::new("");
+    edit.focused = true;
+    let mut rt = Runtime::new(
+        edit,
+        |edit: &TextEdit, _: &mut Cx<TextEdit>| {
+            col().key("root").size(240.0, 80.0).child(
+                text_input(edit, TextStyle::new(14.0, 400.0))
+                    .key("field")
+                    .label("field")
+                    .size(200.0, 40.0)
+                    .caret(CARET, CARET)
+                    .on_edit(|edit: &mut TextEdit| edit),
+            )
+        },
+        (240.0, 80.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    let capture = rt.core_mut().prepare_subtree_capture("root").unwrap();
+    let carets = capture
+        .instances
+        .iter()
+        .filter(|q| q.fill.iter().zip([1.0, 0.0, 0.0, 1.0]).all(|(a, b)| (a - b).abs() < 0.02))
+        .count();
+    assert_eq!(carets, 1);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn hosted_glass_caret_keeps_blinking() {
+    use crate::{TextEdit, TextStyle, col, text_input};
+    const CARET: Color = Color { r: 1.0, g: 0.0, b: 0.0, a: 1.0 };
+    let mut edit = TextEdit::new("");
+    edit.focused = true;
+    let mut rt = Runtime::new(
+        edit,
+        |edit: &TextEdit, cx: &mut Cx<TextEdit>| {
+            cx.native_glass("root", 8, col().size(240.0, 80.0).child(
+                text_input(edit, TextStyle::new(14.0, 400.0))
+                    .key("field")
+                    .label("field")
+                    .size(200.0, 40.0)
+                    .caret(CARET, CARET)
+                    .on_edit(|edit: &mut TextEdit| edit),
+            ))
+        },
+        (240.0, 80.0),
+        Env::new(true, 1.0),
+    );
+    rt.window_focus(true);
+    let carets_at = |rt: &mut Runtime<TextEdit>, dt: f64| {
+        rt.frame(dt);
+        let capture = rt.core_mut().prepare_subtree_capture("root").unwrap();
+        capture
+            .instances
+            .iter()
+            .filter(|q| q.fill.iter().zip([1.0, 0.0, 0.0, 1.0]).all(|(a, b)| (a - b).abs() < 0.02))
+            .count()
+    };
+    assert_eq!(carets_at(&mut rt, 0.0), 1);
+    // The main pass paints no caret of its own, yet the captured one still blinks off and on.
+    assert_eq!(carets_at(&mut rt, 0.6), 0);
+    assert_eq!(carets_at(&mut rt, 0.1), 0);
+    assert_eq!(carets_at(&mut rt, 0.5), 1);
+}
