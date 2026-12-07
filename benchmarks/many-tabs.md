@@ -167,14 +167,37 @@ The whole browser went from 10903 MB to 10335 MB RSS.
   change.
 - **Dropping the UI's view of hidden tabs' shared bitmaps.** After eviction, about 300 MB of the
   UI's 470 MB RSS is one shared bitmap per tab, about 12 MB each. Ladybird's compositor maps the
-  same memory, so the UI letting go of its view frees nothing. Freeing it needs a Ladybird change.
+  same memory, so the UI letting go of its view frees nothing. The compositor already cuts a tab
+  hidden for 10 seconds down to this one bitmap, which holds the frame shown at once on switch
+  back. Freeing that last one needs a Ladybird change and would make switching back repaint.
+- **The rest of the UI process.** Of its 480 MB RSS at idle, the shared bitmaps are 297 MB, the
+  three full frames it keeps on purpose (the tab on screen and the two most recently hidden) one
+  43 MB block, its own code 34 MB, the rest of its heap about 30 MB, and shared libraries the rest. Nothing there is
+  30 MB that could go without slowing a switch.
+- **Copying only the part of a frame that changed.** Ladybird reports the changed rectangle with
+  every frame, and Elaris already passes it to Rust, but the engine thread copies and the UI
+  uploads the whole frame. During the video the changed area was the player: 46% of the window in
+  the median frame, 56% on average. Copying and uploading only that would save at most about half
+  of the engine thread's 10% and part of the UI thread's upload, around 5% of a core, and only
+  while video or animation plays on the shared-bitmap path. It needs changes in the bridge copy,
+  in how the engine reuses frame buffers, and in the UI framework's image atlas, so it is left as
+  a follow-up.
+- **The spare renderer.** Ladybird keeps one empty renderer started so the next tab opens fast. It
+  is one of the 26 renderers, at most about 55 MB PSS. Elaris cannot turn it off without a
+  Ladybird change, and doing so would slow opening tabs.
 - **Cheaper fallbacks on eviction.** Sampling the small fallback takes about 1.5 ms per evicted
   frame, under 0.2% of a core at one switch a second. Not worth the code.
 - **Fewer network processes.** The 22 per-site network processes take about 780 MB RSS, 250 MB
   PSS. Ladybird can cap them, but the per-site processes isolate sites from each other. Not
   changed.
-- **Shorter Memory Saver limits** would free renderer memory sooner, but change when tabs reload.
-  Not changed.
+- **Shorter Memory Saver limits.** Balanced sleeps a tab after 30 minutes hidden, 5 minutes once
+  less than 20% of memory is available, and 1 minute under 10%. These runs stayed above 20%, so
+  nothing slept. A
+  sleeping tab frees its renderer: a median 164 MB PSS (260 MB RSS), from 54 to 515 MB across the
+  26 renderers, plus its network process (about 10 MB PSS) when no other tab uses the site. A
+  shorter Balanced limit, such as Maximum's 10 minutes, would free that much per tab sooner, but
+  more pages would reload when you come back to them. That is a product call, so the default is
+  unchanged.
 - **Idle CPU.** About 6.7% of the 8.6% at idle is renderers running the pages' own scripts and
   timers. Elaris cannot cut that without unloading or freezing pages.
 - **Frame pacing** was not measured. The pacing counters (`ELARIS_PERF`) are only in development
