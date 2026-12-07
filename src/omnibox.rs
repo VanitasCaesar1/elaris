@@ -603,7 +603,6 @@ pub(crate) fn command_suggestions(query: &str) -> Vec<Suggestion> {
     let folded = query.trim().to_ascii_lowercase();
     shortcuts::settings_list()
         .into_iter()
-        .filter(|(_, shortcut, _)| *shortcut != Shortcut::OpenCommandPalette)
         .filter(|(group, _, title)| {
             folded.is_empty() || action_matches(&folded, &format!("{title} {group}"))
         })

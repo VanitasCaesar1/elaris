@@ -87,8 +87,8 @@ help with Wayland layer presentation issues; it does not disable GPU sharing.
 
 ## Keyboard shortcuts
 
-Press `mod+shift+p` (or type `>` first in the address bar) for the command palette: every action
-below, searchable by name, with its current key beside it. Up and Down move, Enter runs, and
+Type `>` first in the address bar to list every action below, searchable by name, with its current
+key beside it. Up and Down move, Enter runs, and
 Escape, Tab, or Backspace on an empty search leave it.
 
 Settings → Keyboard shortcuts lists every action with its keys. Click the keys, then press the new
@@ -153,7 +153,6 @@ to one of `mod+1` to `mod+8` takes precedence over tab selection.
 | `open_history` | `mod+y` on macOS, `mod+h` on Linux |
 | `open_downloads` | `mod+shift+j` on macOS, `mod+j` on Linux |
 | `open_settings` | `mod+,` |
-| `open_command_palette` | `mod+shift+p` |
 | `bookmark_page` | `mod+d` |
 | `bookmark_all_tabs` | `mod+shift+d` |
 | `open_bookmarks` | `mod+alt+b` |

@@ -104,15 +104,6 @@ impl super::AppState {
         }
     }
 
-    /// Opens the command palette: the omnibox listing every browser action.
-    pub(crate) fn open_command_palette(&mut self) {
-        self.open_omnibox(omnibox::Mode::Current);
-        if self.omnibox.open {
-            self.omnibox.set_scope(omnibox::Scope::Commands);
-            self.omnibox.input.replace_text(String::new());
-        }
-    }
-
     /// Completes what was just typed to a site, when the edit allows it (`omnibox::State::note_edit`).
     pub(crate) fn omnibox_edited(&mut self) {
         // Typing `>` first, as in an editor's palette, turns the omnibox into the palette.

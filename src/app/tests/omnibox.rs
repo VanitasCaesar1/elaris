@@ -509,6 +509,12 @@ fn undo_and_redo_edit_the_omnibox_text() {
     assert!(runtime.state.omnibox.open);
 }
 
+fn open_palette(state: &mut AppState) {
+    state.open_omnibox(omnibox::Mode::New);
+    state.omnibox.input.insert(">");
+    state.omnibox_edited();
+}
+
 fn command_titles(state: &AppState) -> Vec<String> {
     state
         .suggestions()
@@ -520,11 +526,10 @@ fn command_titles(state: &AppState) -> Vec<String> {
 #[test]
 fn the_palette_lists_every_command_and_narrows_by_typing() {
     let mut state = AppState::new(None);
-    state.open_command_palette();
+    open_palette(&mut state);
     assert_eq!(state.omnibox.scope, omnibox::Scope::Commands);
     let all = command_titles(&state);
     assert!(all.contains(&"New tab".to_owned()));
-    assert!(!all.contains(&"Command palette".to_owned()));
 
     state.omnibox.input.insert("book");
     let narrowed = command_titles(&state);
@@ -538,7 +543,7 @@ fn the_palette_lists_every_command_and_narrows_by_typing() {
 #[test]
 fn a_palette_row_shows_its_group_and_key() {
     let mut state = AppState::new(None);
-    state.open_command_palette();
+    open_palette(&mut state);
     let suggestions = state.suggestions();
     let new_tab = suggestions
         .iter()
@@ -556,7 +561,7 @@ fn a_palette_row_shows_its_group_and_key() {
 fn choosing_a_palette_command_closes_it_and_runs_the_command() {
     let mut state = AppState::new(None);
     state.browser.open_tab("example.com").unwrap();
-    state.open_command_palette();
+    open_palette(&mut state);
     state.omnibox.input.insert("find in");
     let find = state.suggestions()[0].clone();
     assert_eq!(
@@ -590,7 +595,7 @@ fn backspace_on_an_empty_palette_and_tab_leave_it() {
     let mut state = AppState::new(None);
     let mut tx = elaris_ui::Tx::default();
     for key in [Key::Backspace, Key::Tab] {
-        state.open_command_palette();
+        open_palette(&mut state);
         let event = KeyEvent {
             key,
             mods: Mods::default(),

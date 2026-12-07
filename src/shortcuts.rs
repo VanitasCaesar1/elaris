@@ -51,8 +51,6 @@ pub(crate) enum Shortcut {
     OpenDownloads,
     /// Show the keyboard shortcut cheatsheet.
     OpenShortcutCheatsheet,
-    /// Open the omnibox listing every browser action, to run one by name.
-    OpenCommandPalette,
     /// Bookmark the active page, or edit its bookmark.
     BookmarkPage,
     /// Save every web page in the window to a new bookmark folder.
@@ -128,7 +126,6 @@ const DEFAULTS: &[Binding] = &[
         chord: Chord::new('/', true, false),
     },
     bind(Shortcut::OpenSettings, ',', false),
-    bind(Shortcut::OpenCommandPalette, 'p', true),
     bind(Shortcut::OpenPerformanceInspector, 'i', true),
     bind(Shortcut::BookmarkPage, 'd', false),
     bind(Shortcut::BookmarkAllTabs, 'd', true),
@@ -230,7 +227,6 @@ const GROUPS: &[(&str, &[(Shortcut, &str)])] = &[
     (
         "Browser",
         &[
-            (Shortcut::OpenCommandPalette, "Command palette"),
             (Shortcut::OpenSettings, "Settings"),
             (Shortcut::OpenTaskManager, "Task manager"),
             (Shortcut::OpenShortcutCheatsheet, "Keyboard shortcuts"),
@@ -283,7 +279,6 @@ const NAMES: &[(Shortcut, &str)] = &[
         "open_performance_inspector",
     ),
     (Shortcut::OpenShortcutCheatsheet, "open_shortcut_cheatsheet"),
-    (Shortcut::OpenCommandPalette, "open_command_palette"),
 ];
 
 /// The keymap in use, shared by every window like the menu bar. `None` until the configuration
@@ -621,10 +616,6 @@ pub(crate) fn dispatch(state: &mut AppState, shortcut: Shortcut, tx: &mut Tx) {
         Shortcut::OpenDownloads if !state.is_mini() => ui::toggle_downloads(state, tx),
         Shortcut::OpenDownloads => {}
         Shortcut::OpenShortcutCheatsheet => ui::toggle_shortcut_cheatsheet(state, tx),
-        Shortcut::OpenCommandPalette => {
-            state.open_command_palette();
-            tx.focus("omnibox-input", false);
-        }
         Shortcut::BookmarkPage => state.bookmark_active_tab_with_toast(tx),
         Shortcut::BookmarkAllTabs => state.bookmark_all_tabs(tx),
         Shortcut::OpenBookmarks => app::open_bookmarks(state, tx),
