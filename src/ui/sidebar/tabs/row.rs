@@ -249,7 +249,9 @@ pub(super) fn favourite_split_tile(
                     .record_tab_rect(TabSection::Favourite, id, rect);
                 tx.live_only();
             });
-        if item.shown && id == item.focus {
+        if Some(id) != active && state.tab_selected(id) {
+            pane = pane.fill(theme.tab_drag);
+        } else if item.shown && id == item.focus {
             pane = pane.fill(theme.address_field);
         }
         if tab.asleep {

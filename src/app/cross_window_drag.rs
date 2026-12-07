@@ -20,8 +20,8 @@ thread_local! {
 /// What another window draws for a dragged card: one face per tab, in the card's order.
 pub(crate) struct DragAppearance {
     pub(crate) faces: Vec<TabFace>,
-    /// The tabs the card stands for: the move goes ahead only while they still move together.
-    tabs: Vec<TabId>,
+    /// The pane slots the card stands for: the move goes ahead only while they are unchanged.
+    slots: Vec<Option<TabId>>,
 }
 
 pub(crate) struct TabFace {
@@ -40,7 +40,7 @@ impl DragAppearance {
                     favicon: tab.favicon.clone(),
                 })
                 .collect(),
-            tabs: tabs.to_vec(),
+            slots: super::transfer::card_slots(browser, tabs),
         }
     }
 }
@@ -208,7 +208,11 @@ pub(super) fn poll(state: &mut AppState, tx: &mut Tx) -> bool {
             && let Phase::Ready(target) = drag.phase
         {
             let tabs = APPEARANCE.with_borrow(|appearance| {
-                super::transfer::released_tabs(&state.browser, drag.tab, &appearance.as_ref()?.tabs)
+                super::transfer::released_tabs(
+                    &state.browser,
+                    drag.tab,
+                    &appearance.as_ref()?.slots,
+                )
             });
             if let Some(tabs) = tabs
                 && state.request_tab_transfer(tabs, drag.destination, target.section, target.index)
