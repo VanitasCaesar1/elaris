@@ -386,11 +386,21 @@ impl Tab {
         self.favicon_data = favicon;
     }
 
-    /// What the sidebar calls the tab: its title, or its address until it has one.
+    /// The address the address bar shows for this tab: none for a blank tab or an internal page
+    /// that hides its route, such as New Tab.
+    pub(crate) fn display_address(&self) -> Option<&str> {
+        let hidden = self
+            .internal
+            .as_ref()
+            .is_some_and(|route| !route.shows_address());
+        (!hidden && !self.url.is_empty() && self.url != "about:blank").then_some(self.url.as_str())
+    }
+
+    /// What the sidebar calls the tab: its title, or its site until it has one.
     pub(crate) fn label(&self) -> &str {
         match (self.title.trim(), self.url.as_str()) {
             ("", "" | "about:blank") => "New Tab",
-            ("", url) => url,
+            ("", url) => elaris_core::address::compact_address(url),
             (title, _) => title,
         }
     }
@@ -697,11 +707,11 @@ mod tests {
     }
 
     #[test]
-    fn a_tab_is_called_by_its_title_or_address() {
+    fn a_tab_is_called_by_its_title_or_site() {
         let mut tab = tab("about:blank");
         assert_eq!(tab.label(), "New Tab");
         tab.update(TabUpdate::Navigation("https://example.com/".into()));
-        assert_eq!(tab.label(), "https://example.com/");
+        assert_eq!(tab.label(), "example.com");
         tab.update(TabUpdate::Title("Example".into()));
         assert_eq!(tab.label(), "Example");
     }

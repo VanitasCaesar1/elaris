@@ -81,7 +81,7 @@ pub(in crate::ui) fn peek_row(state: &AppState, theme: &Theme, titlebar_inset: f
     #[cfg(not(elaris_ui = "linux"))]
     {
         if state.sidebar_on_right() {
-            lead = lead.pl(theme::SIDEBAR_PADDING);
+            lead = lead.pl(theme::SIDEBAR_PADDING + theme::ICON_BUTTON_INSET);
         } else {
             lead = lead.child(window_controls(titlebar_inset, theme));
         }
@@ -89,7 +89,7 @@ pub(in crate::ui) fn peek_row(state: &AppState, theme: &Theme, titlebar_inset: f
     #[cfg(elaris_ui = "linux")]
     {
         let _ = titlebar_inset;
-        lead = lead.pl(theme::SIDEBAR_PADDING);
+        lead = lead.pl(theme::SIDEBAR_PADDING + theme::ICON_BUTTON_INSET);
     }
     lead = lead
         .child(toggle_button(state, theme))
@@ -236,7 +236,7 @@ fn header_content(
     }
     #[cfg(elaris_ui = "linux")]
     {
-        lead = lead.pl(theme::SIDEBAR_PADDING);
+        lead = lead.pl(theme::SIDEBAR_PADDING + theme::ICON_BUTTON_INSET);
     }
     lead = lead.child(toggle);
     if state.browser.private {
@@ -258,7 +258,7 @@ fn header_content(
         lead.child(el().w(theme::HEADER_GROUP_GAP))
     } else {
         lead.w(state.sidebar.width)
-            .pr(super::trailing_padding(state))
+            .pr(super::trailing_padding(state) + theme::ICON_BUTTON_INSET)
             .child(spacer())
     };
     lead = lead.children(navigation(state, theme));

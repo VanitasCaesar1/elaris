@@ -127,8 +127,10 @@ pub(super) fn preferred_width(title: &str) -> f32 {
             _ => theme::ICON,
         })
         .sum::<f32>();
-    let chrome =
-        theme::ICON + theme::CLOSE_BUTTON + 1.5 * theme::ROW_PADDING + 2.0 * theme::ROW_GAP;
+    let chrome = theme::ICON
+        + theme::HORIZONTAL_CLOSE_BUTTON
+        + 1.5 * theme::ROW_PADDING
+        + 2.0 * theme::ROW_GAP;
     (label + chrome).clamp(theme::HORIZONTAL_TAB_MIN, theme::HORIZONTAL_TAB_MAX)
 }
 
@@ -162,8 +164,10 @@ pub(super) fn icon_tab_widens(state: &AppState, tab: &Tab, section: TabSection) 
 }
 
 pub(super) fn icon_tab_width(state: &AppState, tab: &Tab, section: TabSection) -> f32 {
-    if icon_tab_widens(state, tab, section) {
+    if section == TabSection::Pinned && tab.left_pinned_page() {
         theme::HORIZONTAL_AWAY_TAB
+    } else if icon_tab_widens(state, tab, section) {
+        theme::HORIZONTAL_CLOSE_TAB
     } else {
         theme::HORIZONTAL_COMPACT_TAB
     }

@@ -170,6 +170,11 @@ fn pointer_reorders_tabs_and_moves_them_between_sections_and_split() {
     let second = state.browser.open_tab("two.example").unwrap();
     let third = state.browser.open_tab("three.example").unwrap();
     let fourth = state.browser.open_tab("four.example").unwrap();
+    // Tab widths follow their labels, so titled alike they come out alike.
+    for id in [second, third, fourth] {
+        let tab = state.browser.tab_mut(id).unwrap();
+        tab.update(crate::engine::TabUpdate::Title("Same width".into()));
+    }
     state
         .browser
         .move_tab_to(first, TabSection::Favourite, 0)
@@ -701,11 +706,11 @@ fn hovering_an_icon_tab_grows_it_to_show_close_when_closing_really_closes() {
     window.frame(1.0 / 60.0);
     let growing = rect(&window, &key)[2];
     assert!(
-        growing > theme::HORIZONTAL_COMPACT_TAB && growing < theme::HORIZONTAL_AWAY_TAB,
+        growing > theme::HORIZONTAL_COMPACT_TAB && growing < theme::HORIZONTAL_CLOSE_TAB,
         "the tab grows smoothly, not at once: {growing}"
     );
     settle(&mut window);
-    assert_eq!(rect(&window, &key)[2], theme::HORIZONTAL_AWAY_TAB);
+    assert_eq!(rect(&window, &key)[2], theme::HORIZONTAL_CLOSE_TAB);
     assert!(has(&window, &close));
     let [x, y] = center(rect(&window, &close));
     window.pointer_move(x, y);

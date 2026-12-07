@@ -10,7 +10,9 @@ use super::icon::{dim_if_asleep, tab_icon, with_audio};
 use super::split::{self, TabRowStyle};
 use crate::app::AppState;
 use crate::tab::{Tab, TabId, TabSection};
-use crate::ui::components::controls::{icon_button_style, row_button_titled, row_title};
+use crate::ui::components::controls::{
+    compact_icon_button_style, icon_button_style, row_button_titled, row_title,
+};
 use crate::ui::icons;
 use crate::ui::sidebar::hover;
 use crate::ui::split_tabs::{self, SplitItem};
@@ -41,6 +43,7 @@ pub(in crate::ui) fn end_button(
     tab: &Tab,
     section: TabSection,
     active: bool,
+    compact_close: bool,
     theme: &Theme,
 ) -> Option<El> {
     if section == TabSection::Pinned && tab.left_pinned_page() {
@@ -50,14 +53,25 @@ pub(in crate::ui) fn end_button(
         return None;
     }
     let id = tab.id();
-    let close = icon_button_style(
-        &format!("close-{}", id.raw()),
-        "Close tab",
-        &icons::CLOSE,
-        theme::CLOSE_BUTTON,
-        theme,
-    )
-    .hover(theme.hover)
+    let close = if compact_close {
+        compact_icon_button_style(
+            &format!("close-{}", id.raw()),
+            "Close tab",
+            &icons::CLOSE,
+            theme::HORIZONTAL_CLOSE_BUTTON,
+            theme::HORIZONTAL_CLOSE_ICON,
+            theme,
+        )
+    } else {
+        icon_button_style(
+            &format!("close-{}", id.raw()),
+            "Close tab",
+            &icons::CLOSE,
+            theme::CLOSE_BUTTON,
+            theme,
+        )
+        .hover(theme.hover)
+    }
     .on_press_tx(move |state: &mut AppState, tx| close_pressed(state, id, tx));
     Some(if active {
         close
@@ -278,7 +292,7 @@ pub(super) fn tab_row(
     let end = if folded {
         split_tabs::folded_close(state, tab, theme)
     } else {
-        end_button(state, tab, section, active, theme)
+        end_button(state, tab, section, active, false, theme)
     };
     let mut row = row_button_titled(&format!("tab-{}", id.raw()), leading, label, title, theme)
         .hover_group()
