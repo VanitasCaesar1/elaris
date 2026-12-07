@@ -48,17 +48,20 @@ def available_mb():
     raise RuntimeError("no MemAvailable in /proc/meminfo")
 
 
-def children(root):
-    pids = []
+def descendants(root):
+    """Every process under `root`, at any depth."""
+    parents = {}
     for entry in Path("/proc").iterdir():
         if entry.name.isdigit():
             try:
                 stat = (entry / "stat").read_text()
             except OSError:
                 continue
-            if int(stat.rsplit(")", 1)[1].split()[1]) == root:
-                pids.append(int(entry.name))
-    return pids
+            parents[int(entry.name)] = int(stat.rsplit(")", 1)[1].split()[1])
+    pids = [root]
+    for pid in pids:
+        pids.extend(child for child, parent in parents.items() if parent == pid)
+    return pids[1:]
 
 
 def group(pid, root):
@@ -160,7 +163,16 @@ class Run:
             f'[general]\nconfirm_quit = false\n\n[performance]\nmemory_saver = "{self.args.memory_saver}"\n'
         )
 
+    def special_shown(self):
+        """The special workspaces open on a monitor, whose windows are visible."""
+        return {
+            monitor["specialWorkspace"]["name"]
+            for monitor in json.loads(hyprctl("monitors", "-j"))
+        }
+
     def launch(self):
+        if "special:agent" in self.special_shown():
+            raise RuntimeError("special:agent is open on a monitor; close it first")
         env = {
             "ELARIS_DATA_DIR": self.out / "data",
             "ELARIS_LADYBIRD_PROFILE_DIR": self.out / "ladybird",
@@ -192,7 +204,11 @@ class Run:
             if mine:
                 self.address = mine[0]["address"]
                 self.stable_id = mine[0]["stableId"]
-                if not mine[0]["workspace"]["name"].startswith("special:"):
+                workspace = mine[0]["workspace"]["name"]
+                if (
+                    not workspace.startswith("special:")
+                    or workspace in self.special_shown()
+                ):
                     raise RuntimeError("Elaris window is visible; stopping")
                 return
             time.sleep(0.1)
@@ -201,7 +217,7 @@ class Run:
     def stop(self):
         if self.pid is None:
             return
-        helpers = children(self.pid)
+        helpers = descendants(self.pid)
         if self.address:
             try:
                 hyprctl(
@@ -307,9 +323,18 @@ class Run:
             raise MemoryError(f"MemAvailable fell to {free} MB")
         return free
 
+    def wait(self, seconds):
+        """Sleep `seconds`, checking memory at least once a second."""
+        end = time.monotonic() + seconds
+        while (left := end - time.monotonic()) > 0:
+            time.sleep(min(1.0, left))
+            self.phases["lowest_available_mb"] = min(
+                self.check_memory(), self.phases.get("lowest_available_mb", 1 << 30)
+            )
+
     def processes(self):
         found = {}
-        for pid in [self.pid, *children(self.pid)]:
+        for pid in [self.pid, *descendants(self.pid)]:
             name = group(pid, self.pid)
             if name:
                 found[pid] = name
@@ -419,17 +444,13 @@ class Run:
         self.write_profile(sites)
         self.check_memory()
         self.launch()
-        time.sleep(args.load_wait)
+        self.wait(args.load_wait)
         # Tab 1 loads at launch. Load the rest except the last (video) tab, one at a time.
         self.phases["loaded_tabs"] = 1
         for _ in range(len(sites) - 2):
             self.next_tab()
             self.phases["loaded_tabs"] += 1
-            for _ in range(int(args.load_wait)):
-                time.sleep(1)
-                self.phases["lowest_available_mb"] = min(
-                    self.check_memory(), self.phases.get("lowest_available_mb", 1 << 30)
-                )
+            self.wait(args.load_wait)
         # Tab 1 has been hidden the longest. The first shot shows what switching back draws at once.
         self.key("1", "CTRL")
         time.sleep(0.2)
@@ -478,7 +499,7 @@ class Run:
         self.sample("sidebar", args.sidebar, lambda: self.key("s", "CTRL"), every=1.0)
 
         self.key("9", "CTRL")
-        time.sleep(args.video_wait)
+        self.wait(args.video_wait)
         playing = self.playing()
         self.sample("video", args.video)
         self.confirm("video", "playing", playing)
@@ -560,6 +581,13 @@ def main():
 
     run = Run(args)
     fps = run.unfocused_fps()
+
+    # SIGTERM unwinds through the cleanup below, which a second one must not interrupt.
+    def terminate(signum, _frame):
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        sys.exit(128 + signum)
+
+    signal.signal(signal.SIGTERM, terminate)
     # Each step undoes its own setup even when a later step or cleanup fails.
     try:
         run.hide_windows(True)
