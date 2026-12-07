@@ -532,22 +532,26 @@ impl Browser {
     /// The pane a page opened from `source` takes in the split on screen: an empty pane, else a
     /// new pane below the Maximum panes limit, else the neighbour of `source`, which stays.
     pub(crate) fn link_side(&self, source: TabId) -> usize {
+        self.displayed_split()
+            .map_or(1, |split| self.link_side_in(&split, source))
+    }
+
+    /// [`Self::link_side`] in `split`.
+    pub(super) fn link_side_in(&self, split: &Split, source: TabId) -> usize {
         let limit = self.split_view_limit.min(MAX_PANES);
-        self.displayed_split().map_or(1, |split| {
-            let panes = split.panes();
-            let at = panes.iter().position(|pane| *pane == Some(source));
-            if let Some(empty) = panes.iter().position(Option::is_none) {
-                empty
-            } else if split.pane_count < limit {
-                split.pane_count
-            } else {
-                match at {
-                    Some(at) if at + 1 < panes.len() => at + 1,
-                    Some(at) => at.saturating_sub(1),
-                    None => 1,
-                }
+        let panes = split.panes();
+        let at = panes.iter().position(|pane| *pane == Some(source));
+        if let Some(empty) = panes.iter().position(Option::is_none) {
+            empty
+        } else if split.pane_count < limit {
+            split.pane_count
+        } else {
+            match at {
+                Some(at) if at + 1 < panes.len() => at + 1,
+                Some(at) => at.saturating_sub(1),
+                None => 1,
             }
-        })
+        }
     }
 
     pub(crate) fn add_split_pane(&mut self) -> bool {

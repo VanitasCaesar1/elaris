@@ -91,13 +91,13 @@ impl PeekAnimation {
                 let viewport = [0.0, theme::VIEWPORT_INSET, width, height];
                 let bounds = match destination {
                     Destination::Tab => viewport,
-                    // With no split yet, the page opens one on the right.
-                    Destination::Split => state.browser.split.map_or_else(
+                    // With no split on screen, the page opens one on the right.
+                    Destination::Split => state.browser.peek_split_pane().map_or_else(
                         || {
                             let [left, right] = split::widths(width, 0.5);
                             [left + split::DIVIDER, viewport[1], right, height]
                         },
-                        |split| split.pane_rect(viewport, 1),
+                        |(split, index)| split.pane_rect(viewport, index),
                     ),
                 };
                 (bounds, ease_out(self.progress))

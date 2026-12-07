@@ -2,6 +2,7 @@
 
 //! Owns the temporary page and transfers its existing view into the tab strip on promotion.
 
+use super::split::Split;
 use super::{Browser, Command, Tab, TabId, ViewCommand};
 
 pub(crate) const OUTSET: f32 = 4.0;
@@ -145,6 +146,26 @@ impl Browser {
             engine.send(Command::Close(peek.page.id()));
             engine.discard_tab_updates(peek.page.id());
         }
+    }
+
+    /// The split Add to Split View puts the Peek page in and its pane there, as
+    /// [`Self::promote_peek`] lays it out. `None` when the page starts a split of its own beside
+    /// the page on screen, on the right.
+    pub(crate) fn peek_split_pane(&self) -> Option<(Split, usize)> {
+        let source = self.peek.as_ref()?.source;
+        let mut split = self.displayed_split()?;
+        if split.panes[0].is_none() {
+            split.panes.swap(0, 1);
+        }
+        let side = self.link_side_in(&split, source);
+        Some((
+            if side < split.pane_count {
+                split
+            } else {
+                split.grown()
+            },
+            side,
+        ))
     }
 
     pub(crate) fn promote_peek(&mut self, destination: Destination) -> Option<TabId> {
@@ -417,6 +438,33 @@ mod tests {
                 [Some(source), Some(other), Some(preview)]
             );
         }
+    }
+
+    #[test]
+    fn the_promoted_pane_is_known_before_promotion() {
+        let (mut browser, fake, source) = browser();
+        browser.split_view_limit = 4;
+        let other = split_pair(&mut browser, source);
+        let third = browser.open_tab("https://third.example/").unwrap();
+        assert!(browser.add_split_pane());
+        browser.place_split(third, 2);
+        browser.activate_tab(source);
+        let preview = open(&mut browser, &fake, source, 1);
+        let (expected, index) = browser.peek_split_pane().unwrap();
+        assert_eq!(index, 3);
+
+        assert_eq!(browser.promote_peek(Destination::Split), Some(preview));
+        let split = browser.displayed_split().unwrap();
+        assert_eq!(
+            split.panes(),
+            [Some(source), Some(other), Some(third), Some(preview)]
+        );
+        assert_eq!(split.panes()[index], Some(preview));
+        let viewport = [0.0, 0.0, 1200.0, 800.0];
+        assert_eq!(
+            split.pane_rect(viewport, index),
+            expected.pane_rect(viewport, index)
+        );
     }
 
     #[test]
