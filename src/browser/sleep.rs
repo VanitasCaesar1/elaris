@@ -205,6 +205,7 @@ impl Tab {
         self.page_dialog = None;
         self.permission_prompt = None;
         self.external_url = None;
+        self.passkey = None;
         self.permissions_in_use = Default::default();
         self.engine = Applied {
             pending_load: Some(self.url.clone()),

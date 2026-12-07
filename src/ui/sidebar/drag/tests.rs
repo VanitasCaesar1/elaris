@@ -590,3 +590,29 @@ fn a_split_pair_dropped_into_favourites_lands_on_the_pressed_tile() {
     assert_eq!(settled.section, TabSection::Favourite);
     assert_eq!(settled.to, [110.0, 64.0]);
 }
+
+#[test]
+fn an_incoming_drop_lands_in_regular_where_the_last_pinned_tab_was() {
+    let mut tabs = tabs(2);
+    tabs[0].set_section(TabSection::Pinned);
+    let mut state = TabDragState::default();
+    state.set_viewport([0.0, 0.0, 220.0, 400.0]);
+    state.set_section_rect(TabSection::Pinned, [0.0, 0.0, 220.0, 40.0]);
+    state.set_section_rect(TabSection::Regular, [0.0, 40.0, 220.0, 360.0]);
+
+    state.forget_empty_pinned(&tabs);
+    let point = [20.0, 20.0];
+    assert_eq!(
+        state.incoming_target(&tabs, point).unwrap().section,
+        TabSection::Pinned
+    );
+
+    // The pinned tab closes and the regular rows move up without the list changing size.
+    tabs.remove(0);
+    state.set_section_rect(TabSection::Regular, [0.0, 0.0, 220.0, 400.0]);
+    state.forget_empty_pinned(&tabs);
+    assert_eq!(
+        state.incoming_target(&tabs, point).unwrap().section,
+        TabSection::Regular
+    );
+}
