@@ -10,6 +10,7 @@ mod bookmarks;
 mod customize;
 mod find;
 mod history;
+mod horizontal_split_drag;
 mod horizontal_tabs;
 mod memory_saver;
 mod omnibox;
