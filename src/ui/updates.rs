@@ -9,7 +9,7 @@ use elaris_updater::{Failure, State};
 
 use crate::ui::components::widgets;
 use crate::ui::internal::PageContext;
-use crate::ui::theme::Theme;
+use crate::ui::theme::{self, Theme};
 
 pub(crate) fn section(cx: &PageContext) -> El {
     let state = state();
@@ -155,7 +155,7 @@ fn indicator_for(state: &State, theme: &Theme, reduced: bool, trim: &Live<[f32; 
             .disabled(!enabled)
             .key("sidebar-update")
             .w_full()
-            .fill(theme.accent.alpha(0.12))
+            .fill(theme.accent.alpha(theme::UPDATE_FILL_ALPHA))
             .radius(radius)
             .transition(if reduced {
                 elaris_ui::Transition::none()
@@ -172,10 +172,13 @@ fn indicator_for(state: &State, theme: &Theme, reduced: bool, trim: &Live<[f32; 
 
 fn update_border(state: &State, radius: f32, theme: &Theme, reduced: bool) -> El {
     let (color, dashed) = match state {
-        State::Available(_) => (theme.accent.alpha(0.8), true),
-        State::Failed(_) => (theme.danger.alpha(0.6), false),
+        State::Available(_) => (
+            theme.accent.alpha(theme::UPDATE_AVAILABLE_BORDER_ALPHA),
+            true,
+        ),
+        State::Failed(_) => (theme.danger.alpha(theme::UPDATE_FAILED_BORDER_ALPHA), false),
         State::Ready(_) | State::Installing => (theme.accent, false),
-        _ => (theme.accent.alpha(0.3), true),
+        _ => (theme.accent.alpha(theme::UPDATE_IDLE_BORDER_ALPHA), true),
     };
     let available = matches!(state, State::Available(_));
     let mut border = elaris_ui::el()
@@ -494,7 +497,7 @@ mod tests {
                 .expect("available button");
             assert!(available.focusable);
             let theme = crate::ui::theme::for_settings(&Default::default(), false);
-            assert_eq!(available.fill, theme.accent.alpha(0.12));
+            assert_eq!(available.fill, theme.accent.alpha(theme::UPDATE_FILL_ALPHA));
             let border = |runtime: &elaris_ui::Runtime<_>| {
                 runtime
                     .elements()
@@ -507,7 +510,10 @@ mod tests {
                     })
                     .expect("update border")
             };
-            assert_eq!(border(&runtime).border_color, Some(theme.accent.alpha(0.8)));
+            assert_eq!(
+                border(&runtime).border_color,
+                Some(theme.accent.alpha(theme::UPDATE_AVAILABLE_BORDER_ALPHA))
+            );
             assert_eq!(border(&runtime).loop_phase.is_none(), reduced);
             runtime.update(|(state, _, _), _| *state = State::Verifying(release.clone()));
             runtime.frame(0.1);
@@ -530,7 +536,7 @@ mod tests {
                 (State::Ready(release.clone()), theme.accent),
                 (
                     State::Failed(Failure::Verification),
-                    theme.danger.alpha(0.6),
+                    theme.danger.alpha(theme::UPDATE_FAILED_BORDER_ALPHA),
                 ),
             ] {
                 runtime.update(|(current, _, _), _| *current = state);

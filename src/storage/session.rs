@@ -5,6 +5,7 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use elaris_core::internal::InternalPage;
 use serde::{Deserialize, Serialize};
 
 const SESSION_VERSION: u8 = 5;
@@ -140,10 +141,11 @@ impl Session {
     pub(crate) fn has_restorable_tabs(&self) -> bool {
         !self.favourites.is_empty()
             || !self.pinned.is_empty()
-            || self
-                .tabs
-                .iter()
-                .any(|tab| !tab.url.is_empty() && tab.url != "about:blank")
+            || self.tabs.iter().any(|tab| {
+                !tab.url.is_empty()
+                    && tab.url != "about:blank"
+                    && tab.url != InternalPage::NewTab.address()
+            })
     }
 
     #[cfg(test)]
@@ -217,7 +219,11 @@ impl SessionSplit {
             && !self.additional.contains(&self.right)
             && (self.rows.is_empty()
                 || (!self.rows.contains(&0)
-                    && self.rows.iter().sum::<usize>() == self.additional.len() + 2))
+                    && self
+                        .rows
+                        .iter()
+                        .try_fold(0usize, |sum, row| sum.checked_add(*row))
+                        == Some(self.additional.len() + 2)))
     }
 }
 
@@ -367,4 +373,22 @@ pub(super) fn load_session(path: &Path) -> io::Result<Option<Session>> {
 #[cfg(test)]
 pub(super) fn write_session_atomic(path: &Path, session: &Session) -> io::Result<()> {
     write_sessions_atomic(path, std::slice::from_ref(session), true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SessionSplit;
+
+    #[test]
+    fn row_counts_that_overflow_are_invalid() {
+        // Wrapped, these rows would sum to the two panes the split holds.
+        let split = SessionSplit {
+            left: 0,
+            right: 1,
+            additional: Vec::new(),
+            ratio: 5_000,
+            rows: vec![usize::MAX, 3],
+        };
+        assert!(!split.is_valid(2));
+    }
 }

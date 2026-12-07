@@ -15,6 +15,7 @@ use crate::omnibox;
 use crate::storage::{Session, Storage};
 use crate::tab::{Tab, TabId, TabSection};
 use crate::ui::SidebarState;
+use elaris_core::internal::InternalPage;
 use elaris_core::permissions::PermissionStore;
 use elaris_core::settings::Settings;
 use elaris_ui::{PointerPress, TextEdit};
@@ -160,6 +161,16 @@ pub(crate) struct AppState {
     pub(crate) tab_drag: crate::ui::TabDragState,
     /// The category a native page with side navigation shows; its first when unset.
     pub(crate) page_category: Option<&'static str>,
+    /// The query typed into Settings' search field.
+    pub(crate) settings_search: TextEdit,
+    /// The host filter above Settings' list of saved site settings.
+    pub(crate) site_filter: TextEdit,
+    /// The filter above Settings' list of keyboard shortcuts.
+    pub(crate) shortcut_filter: TextEdit,
+    /// Settings is asking whether to put every setting back to its default.
+    pub(crate) settings_reset_confirm: bool,
+    /// The row a Settings search result opened, and when its highlight ends.
+    pub(crate) settings_highlight: Option<(String, f64)>,
     pub(crate) settings_picker_open: bool,
     pub(crate) startup_picker_open: bool,
     pub(crate) pinned_close_picker_open: bool,
@@ -250,6 +261,17 @@ pub(crate) struct AppState {
 impl Default for AppState {
     fn default() -> Self {
         // The first argument Rune leaves alone is a page to open.
-        Self::new(elaris_ui::extra_args().first().map(String::as_str))
+        let mut state = Self::new(elaris_ui::extra_args().first().map(String::as_str));
+        if state.browser.tabs().is_empty()
+            && state.horizontal_tabs()
+            && state.settings.open_tab_on_startup
+            && !state.omnibox.open
+        {
+            state
+                .browser
+                .open_tab(InternalPage::NewTab.address())
+                .expect("valid built-in New Tab route");
+        }
+        state
     }
 }

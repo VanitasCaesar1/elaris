@@ -50,7 +50,7 @@ pub(crate) fn view(
         .min_h(0.0)
         // With the sidebar hidden, the page sits below the header and in from the left edge too.
         .pt(if horizontal {
-            theme::HORIZONTAL_VIEWPORT_TOP_INSET
+            crate::ui::bookmarks::horizontal_page_gap(state)
         } else {
             top_padding
         })
@@ -89,6 +89,10 @@ pub(crate) fn view(
             state.browser.set_viewport([rect[2], rect[3]]);
         });
     let wrap = |id: Option<TabId>, side: usize, weight: f32, child: El| {
+        let internal = id
+            .and_then(|id| state.browser.tab(id))
+            .is_some_and(crate::tab::Tab::is_internal);
+        let themed_background = internal || id.is_none();
         let pane = el()
             .key(wrapper_key(id, side))
             .w(0.0)
@@ -96,7 +100,11 @@ pub(crate) fn view(
             .min_w(0.0)
             .h_full()
             .min_h(0.0)
-            .fill(theme.page)
+            .fill(if themed_background {
+                theme.internal_page
+            } else {
+                theme.page
+            })
             .radius(radius)
             // A page replaces another at once, as in a tab switch. An animated update, such as
             // the sidebar rows closing, must not fade the old pane out and the new one in.

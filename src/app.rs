@@ -79,6 +79,8 @@ mod performance_inspector;
 mod search_engines;
 mod session;
 mod settings_actions;
+mod settings_search;
+mod site_exceptions;
 mod startup;
 mod tabs;
 mod task_manager;

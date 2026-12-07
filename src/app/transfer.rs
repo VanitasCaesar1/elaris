@@ -78,6 +78,15 @@ pub(super) fn moving_tabs(browser: &Browser, tab: TabId, grouped: bool) -> Vec<T
     }
 }
 
+/// The tabs to move for a drag released as `card`: [`moving_tabs`], in pane order, while they are
+/// still the card's tabs. None once the split changed after release, such as a config reload
+/// lowering the pane limit, so the whole move cancels instead of leaving a pane behind.
+pub(super) fn released_tabs(browser: &Browser, tab: TabId, card: &[TabId]) -> Option<Vec<TabId>> {
+    browser
+        .carries(tab, card)
+        .then(|| moving_tabs(browser, tab, card.len() > 1))
+}
+
 impl AppState {
     /// Requests a transfer while the source still owns the tabs. Only one handoff is in flight.
     pub(crate) fn request_tab_transfer(
@@ -696,6 +705,18 @@ mod tests {
     }
 
     #[test]
+    fn a_released_split_moves_only_while_it_still_holds_the_card() {
+        let mut browser = Browser::default();
+        let [a, b, c] = three_pane_split(&mut browser);
+        assert_eq!(released_tabs(&browser, b, &[a, b, c]), Some(vec![a, b, c]));
+        assert_eq!(released_tabs(&browser, c, &[c]), Some(vec![c]));
+
+        // A config reload lowers the limit after release: c leaves the split.
+        browser.set_split_view_limit(2);
+        assert_eq!(released_tabs(&browser, a, &[a, b, c]), None);
+    }
+
+    #[test]
     fn a_deferred_pane_past_the_destination_limit_stays_unloaded() {
         let mut source = AppState::new(Some("keep.example"));
         let mut destination = AppState::new(Some("two.example"));
@@ -715,7 +736,9 @@ mod tests {
     #[test]
     fn detaching_a_split_row_opens_a_window_holding_that_split() {
         let mut source = AppState::new(Some("keep.example"));
+        // Built as `detach::release` builds it: empty, without the startup New Tab.
         let mut destination = AppState::new_window();
+        destination.discard_startup_tab();
         destination.workers_started = true;
         destination.browser.split_view_limit = 3;
         let [a, b, c] = three_pane_split(&mut source.browser);

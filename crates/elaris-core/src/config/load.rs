@@ -448,9 +448,6 @@ pub fn parse(contents: &str) -> Result<ConfigLoad, String> {
                 defaults.search_engine
             });
     }
-    if let Some(value) = bool_value(&document, "search", "hide_recent_searches", &mut issues) {
-        settings.hide_recent_searches = value;
-    }
     if let Some(value) = string_value(&document, "downloads", "directory", &mut issues) {
         settings.download_directory = if value == "default" {
             DownloadDirectory::Default

@@ -16,6 +16,8 @@ use elaris_core::settings::Settings;
 const HUE: f32 = 265.0;
 /// The most a glass window's tint covers, at full blur: the glass stays visible through it.
 const GLASS_MAX_TINT: f32 = 0.55;
+/// Native internal pages sit just above the window tint while still letting glass show through.
+const INTERNAL_PAGE_OPACITY_BOOST: f32 = 0.08;
 /// The most opaque the selected tab and the address field get over glass, at full blur.
 const GLASS_MAX_CHROME_ALPHA: f32 = 0.7;
 const GLASS_MAX_FIELD_ALPHA: f32 = 0.55;
@@ -35,6 +37,8 @@ pub(crate) struct Theme {
     pub(crate) window: Color,
     /// The page's container, seen before a page draws.
     pub(crate) page: Color,
+    /// Background for Elaris pages, slightly more opaque than the window tint.
+    pub(crate) internal_page: Color,
     /// Soft surface behind cohesive settings groups.
     pub(crate) settings_surface: Color,
     /// Hairlines between rows inside a grouped surface.
@@ -248,6 +252,8 @@ fn tinted(dark: bool, alpha: f32, glass: bool, tint: Neutral, accent_choice: Acc
             dark,
             window: neutral(0.185, 0.004).alpha(alpha),
             page: neutral(0.232, 0.005),
+            internal_page: neutral(0.232, 0.005)
+                .alpha((alpha + INTERNAL_PAGE_OPACITY_BOOST).min(1.0)),
             settings_surface: neutral(0.255, 0.006),
             separator: oklcha(1.0, 0.0, 0.0, 0.07),
             text: ink(0.955, 0.003),
@@ -291,6 +297,8 @@ fn tinted(dark: bool, alpha: f32, glass: bool, tint: Neutral, accent_choice: Acc
             dark,
             window: neutral(0.947, 0.008).alpha(alpha),
             page: oklch(1.0, 0.0, 0.0),
+            internal_page: oklch(1.0, 0.0, 0.0)
+                .alpha((alpha + INTERNAL_PAGE_OPACITY_BOOST).min(1.0)),
             settings_surface: neutral(0.975, 0.004),
             separator: neutral(0.2, 0.02).alpha(0.08),
             text: ink(0.2, 0.008),
@@ -422,11 +430,18 @@ pub(crate) const COMPACT_ADDRESS_WIDTH: f32 = 320.0;
 pub(crate) const TOOLBAR_ADDRESS_MIN: f32 = 160.0;
 pub(crate) const HORIZONTAL_TAB_HEIGHT: f32 = ROW_HEIGHT - 8.0;
 pub(crate) const HORIZONTAL_TAB_RADIUS: f32 = radius::SM;
-pub(crate) const HORIZONTAL_FIELD_RADIUS: f32 = radius::SM;
+/// Matches the toolbar buttons beside it.
+pub(crate) const HORIZONTAL_FIELD_RADIUS: f32 = ICON_BUTTON_RADIUS;
 /// The toolbar address bar's suggestions sit this far in from the field they extend, so the rows
 /// and the scope chip share a concentric corner: the field's, less this inset.
-pub(crate) const TOOLBAR_RESULTS_PADDING: f32 = space::S1 / 2.0;
+/// Inset of the editing field's icon and text, which the suggestions' rows line up with. The
+/// same as the idle field's, so opening it shifts nothing.
+pub(crate) const HORIZONTAL_EDIT_PADDING: f32 = ROW_PADDING;
+pub(crate) const TOOLBAR_RESULTS_PADDING: f32 = space::S1;
+/// Concentric with the editing field's corners: the radius less the gap to what sits inside.
 pub(crate) const TOOLBAR_INNER_RADIUS: f32 = HORIZONTAL_FIELD_RADIUS - TOOLBAR_RESULTS_PADDING;
+pub(crate) const TOOLBAR_CHIP_RADIUS: f32 =
+    HORIZONTAL_FIELD_RADIUS - (HORIZONTAL_FIELD_HEIGHT - CLOSE_BUTTON) / 2.0;
 pub(crate) const HORIZONTAL_COMPACT_TAB: f32 = HORIZONTAL_TAB_HEIGHT;
 /// An icon-only pinned tab away from its pinned page, which also holds its back arrow.
 pub(crate) const HORIZONTAL_AWAY_TAB: f32 = HORIZONTAL_COMPACT_TAB + CLOSE_BUTTON;
@@ -463,6 +478,13 @@ pub(crate) const DOWNLOAD_PROGRESS_MOTION: Spring = Spring::new(0.4, 0.0);
 pub(crate) const LOADING_LINE_HEIGHT: f32 = 2.0;
 pub(crate) const LOADING_GLOW_RADIUS: [f32; 2] = [36.0, 16.0];
 pub(crate) const LOADING_GLOW_ALPHA: f32 = 0.25;
+
+/// Fills and outlines of the sidebar's update button, by how much it asks for attention.
+pub(crate) const UPDATE_FILL_ALPHA: f32 = 0.12;
+pub(crate) const UPDATE_AVAILABLE_BORDER_ALPHA: f32 = 0.8;
+pub(crate) const UPDATE_IDLE_BORDER_ALPHA: f32 = 0.3;
+pub(crate) const UPDATE_FAILED_BORDER_ALPHA: f32 = 0.6;
+
 pub(crate) const LOADING_CORE_RADIUS: [f32; 2] = [15.0, 7.0];
 pub(crate) const LOADING_CORE_ALPHA: f32 = 0.38;
 pub(crate) const LOADING_TRAIL_ALPHA: f32 = 0.34;
@@ -664,9 +686,6 @@ pub(crate) const PAGE_CATEGORY_TITLE: elaris_ui::TextStyle =
 /// The title of a single row inside a grouped surface.
 pub(crate) const PAGE_ROW_TITLE: elaris_ui::TextStyle =
     elaris_ui::TextStyle::new(14.0, 500.0).lh(19.0);
-/// Quiet build details tucked into a corner of a native page, such as Settings' versions.
-pub(crate) const PAGE_FOOTNOTE: elaris_ui::TextStyle =
-    elaris_ui::TextStyle::new(11.0, 400.0).lh(14.0);
 /// The rounded surface that groups a native page's rows.
 pub(crate) const PAGE_GROUP_RADIUS: f32 = radius::LG;
 pub(crate) const PAGE_GROUP_PADDING: f32 = space::S3 + space::S1;
@@ -688,12 +707,11 @@ pub(crate) const PAGE_ROW_PADDING: f32 = space::S3;
 pub(crate) const PAGE_ROW_MIN_HEIGHT: f32 = 52.0;
 pub(crate) const PAGE_ROW_GAP: f32 = space::S3 + space::S1;
 pub(crate) const PAGE_ROW_COPY_GAP: f32 = 3.0;
-/// The icon tile that can lead a grouped row, and its corner radius.
-pub(crate) const PAGE_ROW_ICON: f32 = 32.0;
-pub(crate) const PAGE_ROW_ICON_RADIUS: f32 = radius::MD;
 /// Side navigation on pages with categories: its width, row height and inner padding, and the
 /// pane width below which it folds into a horizontal row under the title.
 pub(crate) const PAGE_NAV_WIDTH: f32 = 196.0;
+/// Settings' sidebar, which carries the search field as well as the categories.
+pub(crate) const SETTINGS_SIDEBAR_WIDTH: f32 = 224.0;
 pub(crate) const PAGE_NAV_ROW_HEIGHT: f32 = 32.0;
 pub(crate) const PAGE_NAV_ROW_PADDING: f32 = space::S2;
 pub(crate) const PAGE_NAV_BREAKPOINT: f32 = 760.0;
@@ -701,6 +719,11 @@ pub(crate) const PAGE_NAV_BREAKPOINT: f32 = 760.0;
 pub(crate) const PAGE_NAV_INSET: f32 = space::S1;
 /// Space between navigation items.
 pub(crate) const PAGE_NAV_GAP: f32 = space::S1 / 2.0;
+/// The border that marks the chosen visual option.
+pub(crate) const SELECTED_BORDER: f32 = 2.0;
+/// Settings search: how long a result's row stays highlighted, and the accent's strength there.
+pub(crate) const SETTINGS_HIGHLIGHT_SECONDS: f64 = 1.6;
+pub(crate) const SETTINGS_HIGHLIGHT_ALPHA: f32 = 0.16;
 /// Width shared by field-style controls (selects, segmented controls, sliders) in page rows.
 pub(crate) const PAGE_CONTROL_WIDTH: f32 = 220.0;
 /// Height of the colour area beside the hue and opacity sliders in Appearance.
@@ -719,6 +742,8 @@ pub(crate) const FIELD_PADDING: f32 = space::S3;
 pub(crate) const FIELD_RADIUS: f32 = radius::LG;
 /// The keys a shortcut shows in Settings, wide enough for "Ctrl+Shift+Alt+X".
 pub(crate) const SHORTCUT_FIELD_WIDTH: f32 = 136.0;
+/// The height and least width of one keycap in a shortcut.
+pub(crate) const KEYCAP_SIZE: f32 = 20.0;
 /// As tall as the buttons beside it, so a list of shortcuts stays compact.
 pub(crate) const SHORTCUT_FIELD_HEIGHT: f32 = FIELD_HEIGHT - 8.0;
 
@@ -738,6 +763,8 @@ pub(crate) const OMNIBOX_INPUT_HEIGHT: f32 = OMNIBOX_SEARCH_BUTTON_HEIGHT + 2.0 
 pub(crate) const OMNIBOX_ROW_HEIGHT: f32 = 40.0;
 pub(crate) const OMNIBOX_INPUT_TEXT: elaris_ui::TextStyle = elaris_ui::TextStyle::new(18.0, 400.0);
 pub(crate) const OMNIBOX_BORDER_WIDTH: f32 = 1.0;
+/// The ring around the toolbar field while it is being edited with no suggestions below.
+pub(crate) const OMNIBOX_FOCUS_BORDER_WIDTH: f32 = 2.0;
 pub(crate) const OMNIBOX_SHADOW_Y: f32 = 16.0;
 pub(crate) const OMNIBOX_SHADOW_BLUR: f32 = 22.0;
 /// How strongly the omnibox frosts the interface behind it where there's no Liquid Glass, and
@@ -943,7 +970,7 @@ pub(crate) const SPLIT_TILE_PANE_RADIUS: f32 = 7.0;
 pub(crate) const VIEWPORT_INSET: f32 = space::S1 + space::S1 / 2.0;
 /// The horizontal layout keeps a small breathing room around the webview.
 pub(crate) const HORIZONTAL_VIEWPORT_INSET: f32 = 4.0;
-/// The horizontal-layout page keeps the same gap below the toolbar as between its rows.
+/// The horizontal-layout page sits the same distance below the toolbar as it does from the sides.
 pub(crate) const HORIZONTAL_VIEWPORT_TOP_INSET: f32 = HORIZONTAL_VIEWPORT_INSET;
 // Keep the page's corners concentric with the window's rounded edge: an inset surface
 // needs the outer radius minus its inset, or its curve will look oversized at the edge.

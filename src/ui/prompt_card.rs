@@ -153,7 +153,6 @@ mod tests {
         let card = rt.presented("card").unwrap().0;
         let qr = rt.presented("qr").unwrap().0;
         let btn = rt.presented("btn").unwrap().0;
-        eprintln!("card {card:?} qr {qr:?} btn {btn:?}");
         assert!(qr[1] + qr[3] <= card[1] + card[3]);
         assert!(btn[1] + btn[3] <= card[1] + card[3]);
         assert!(qr[0] + qr[2] <= card[0] + card[2]);

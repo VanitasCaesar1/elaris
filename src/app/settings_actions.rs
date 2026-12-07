@@ -7,7 +7,9 @@ use crate::engine::{
 };
 use crate::tab::TabId;
 use elaris_core::address::SearchEngine;
-use elaris_core::appearance::{AccentColor, GlassStyle};
+use elaris_core::appearance::AccentColor;
+#[cfg(not(elaris_ui = "linux"))]
+use elaris_core::appearance::GlassStyle;
 use elaris_core::config::ConfigLoad;
 use elaris_core::internal::InternalPage;
 use elaris_core::permissions::{
@@ -454,14 +456,6 @@ impl super::AppState {
         self.save_setting(SettingsChange::Startup(startup));
     }
 
-    pub(crate) fn set_hide_recent_searches(&mut self, hidden: bool) {
-        if self.settings.hide_recent_searches == hidden {
-            return;
-        }
-        self.settings.hide_recent_searches = hidden;
-        self.save_setting(SettingsChange::HideRecentSearches(hidden));
-    }
-
     #[cfg(elaris_ui = "macos")]
     pub(crate) fn set_show_dock_tag(&mut self, enabled: bool) {
         if self.settings.show_dock_tag == enabled {
@@ -473,6 +467,7 @@ impl super::AppState {
         self.save_setting(SettingsChange::ShowDockTag(enabled));
     }
 
+    #[cfg(not(elaris_ui = "linux"))]
     pub(crate) fn set_glass_enabled(&mut self, enabled: bool) {
         if self.settings.glass_enabled == enabled {
             return;
@@ -481,6 +476,7 @@ impl super::AppState {
         self.save_setting(SettingsChange::GlassEnabled(enabled));
     }
 
+    #[cfg(not(elaris_ui = "linux"))]
     pub(crate) fn set_glass_style(&mut self, style: GlassStyle) {
         if self.settings.glass_style == style {
             return;
@@ -489,6 +485,7 @@ impl super::AppState {
         self.save_setting(SettingsChange::GlassStyle(style));
     }
 
+    #[cfg(not(elaris_ui = "linux"))]
     pub(crate) fn set_tint_opacity(&mut self, opacity: u8) {
         let opacity = opacity.min(100);
         if self.settings.tint_opacity == opacity {
@@ -800,6 +797,7 @@ impl super::AppState {
     /// Puts every setting back to its default, keeping site permissions and custom search
     /// providers, then loads the result.
     pub(crate) fn reset_settings(&mut self) {
+        self.settings_reset_confirm = false;
         let result = self
             .config_file
             .as_deref()
@@ -816,8 +814,24 @@ impl super::AppState {
             self.configuration_issue = Some("Configuration file path is unavailable".into());
             return;
         };
-        if let Err(error) = open_toml_file(path) {
+        if let Err(error) = open_path(path) {
             self.configuration_issue = Some(format!("Cannot open config.toml: {error}"));
+        }
+    }
+
+    /// Shows the folder holding `config.toml` in the file manager.
+    pub(crate) fn open_config_folder(&mut self) {
+        let Some(folder) = self
+            .config_file
+            .as_deref()
+            .and_then(std::path::Path::parent)
+        else {
+            self.configuration_issue = Some("Configuration folder is unavailable".into());
+            return;
+        };
+        if let Err(error) = open_path(folder) {
+            self.configuration_issue =
+                Some(format!("Cannot open the configuration folder: {error}"));
         }
     }
 
@@ -973,6 +987,12 @@ impl super::AppState {
         let Some(origin) = self.current_permission_origin() else {
             return;
         };
+        self.reset_origin_permissions(origin);
+        self.set_site_force_dark(SiteForceDark::FollowGlobal);
+    }
+
+    /// Returns every saved permission and the autoplay exception of `origin` to the defaults.
+    pub(super) fn reset_origin_permissions(&mut self, origin: String) {
         let had_autoplay = self.permission_store.autoplay(&origin).is_some();
         self.permission_store.reset(&origin);
         super::publish_permissions(&self.permission_store);
@@ -998,7 +1018,6 @@ impl super::AppState {
                 self.configuration_issue = Some(error);
             }
         }
-        self.set_site_force_dark(SiteForceDark::FollowGlobal);
     }
 }
 
@@ -1016,7 +1035,8 @@ fn contains_ignoring_case(haystack: &str, needle: &str) -> bool {
     }
 }
 
-pub(super) fn open_toml_file(path: &std::path::Path) -> std::io::Result<()> {
+/// Opens a file in its default app, or a folder in the file manager.
+pub(super) fn open_path(path: &std::path::Path) -> std::io::Result<()> {
     #[cfg(target_os = "macos")]
     let result = std::process::Command::new("open").arg(path).spawn();
     #[cfg(target_os = "linux")]
@@ -1026,7 +1046,7 @@ pub(super) fn open_toml_file(path: &std::path::Path) -> std::io::Result<()> {
         let _ = path;
         Err(std::io::Error::new(
             std::io::ErrorKind::Unsupported,
-            "Opening a TOML file is not supported on this platform",
+            "Opening files is not supported on this platform",
         ))
     };
     result.map(|_| ())

@@ -2,7 +2,8 @@
 
 //! Shared-element settling: the drop animation that carries a tab from the pointer into its slot.
 
-use crate::tab::{Tab, TabId, TabSection};
+use crate::browser::Browser;
+use crate::tab::{TabId, TabSection};
 
 use super::geometry::valid_rect;
 use super::state::{Settling, TabDragState};
@@ -73,12 +74,12 @@ impl TabDragState {
         self.settling.take().is_some()
     }
 
-    pub(crate) fn cancel_missing_settle(&mut self, tabs: &[Tab]) -> bool {
-        if self
-            .settling
-            .as_ref()
-            .is_some_and(|settling| !tabs.iter().any(|tab| tab.id() == settling.tab))
-        {
+    /// Drops a settle whose card can no longer land: its tab closed, or its split changed under
+    /// it, such as a config reload lowering the pane limit, so no row lays out its members.
+    pub(crate) fn cancel_missing_settle(&mut self, browser: &Browser) -> bool {
+        if self.settling.as_ref().is_some_and(|settling| {
+            browser.tab(settling.tab).is_none() || !browser.carries(settling.tab, &settling.members)
+        }) {
             self.settling = None;
             return true;
         }

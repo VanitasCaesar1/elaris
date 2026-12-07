@@ -9,7 +9,7 @@ use crate::omnibox::{self, Action, Completion, Scope, Suggestion};
 use crate::tab::{Tab, TabId, TabSection};
 use crate::ui::viewport::focus_key;
 use elaris_core::address::{self, Destination};
-use elaris_core::internal::InternalRoute;
+use elaris_core::internal::{InternalPage, InternalRoute};
 use elaris_core::permissions::PermissionStore;
 use elaris_core::settings::NewTabPosition;
 use elaris_memory_saver::site_of;
@@ -33,7 +33,6 @@ pub(crate) struct SuggestionCacheKey {
     sidebar_collapsed: bool,
     search_engine: String,
     horizontal_tabs: bool,
-    hide_recent_searches: bool,
 }
 
 impl SuggestionCacheKey {
@@ -54,7 +53,6 @@ impl SuggestionCacheKey {
                 .search_engine_label(state.settings.search_engine)
                 .to_owned(),
             horizontal_tabs: state.horizontal_tabs(),
-            hide_recent_searches: state.settings.hide_recent_searches,
         }
     }
 }
@@ -180,18 +178,7 @@ impl super::AppState {
             .map_or_else(Vec::new, |storage| {
                 let history = storage.history();
                 if query.is_empty() {
-                    let mut entries = history.recent(6);
-                    if entries.len() < 3 {
-                        for entry in history.frequent(6) {
-                            if !entries.iter().any(|recent| recent.url == entry.url) {
-                                entries.push(entry);
-                            }
-                            if entries.len() >= 6 {
-                                break;
-                            }
-                        }
-                    }
-                    entries
+                    Vec::new()
                 } else {
                     history.search(query, HISTORY_SEARCH_LIMIT)
                 }
@@ -220,9 +207,6 @@ impl super::AppState {
         );
         if key.horizontal_tabs {
             suggestions.retain(|suggestion| suggestion.action != Action::ToggleSidebar);
-        }
-        if key.hide_recent_searches {
-            suggestions.retain(|suggestion| suggestion.section != omnibox::Section::Recent);
         }
         suggestions
     }
@@ -312,12 +296,21 @@ impl super::AppState {
             .active_tab()
             .filter(|tab| !self.opens_beside_pinned(tab, url))
             .map(Tab::id);
-        match (self.omnibox.mode, current, route) {
-            (omnibox::Mode::Current, Some(tab), Some(route)) => {
+        let new_tab_target = current.filter(|id| {
+            self.browser
+                .tab(*id)
+                .is_some_and(|tab| tab.internal == Some(InternalRoute::Page(InternalPage::NewTab)))
+        });
+        match (self.omnibox.mode, current, new_tab_target, route) {
+            (omnibox::Mode::New, _, Some(tab), Some(route)) => {
                 self.browser.navigate_internal(tab, route)?;
             }
-            (omnibox::Mode::Current, Some(tab), None) => self.browser.navigate(tab, url)?,
-            (_, _, _) => {
+            (omnibox::Mode::New, _, Some(tab), None) => self.browser.navigate(tab, url)?,
+            (omnibox::Mode::Current, Some(tab), _, Some(route)) => {
+                self.browser.navigate_internal(tab, route)?;
+            }
+            (omnibox::Mode::Current, Some(tab), _, None) => self.browser.navigate(tab, url)?,
+            (_, _, _, _) => {
                 self.open_tab_in_front(url)?;
             }
         }

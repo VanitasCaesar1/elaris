@@ -78,6 +78,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let font_changed = state.sync_font(tx);
     let peek_settled = crate::ui::settle_sidebar_peek(state, clock, tx);
     let site_action_settled = crate::ui::settle_site_action(state, clock);
+    let highlight_settled = state.settle_settings_highlight(clock, tx);
     let zoom_chip_settled = crate::ui::settle_zoom_chip(state, clock);
     let animated_icons_settled = crate::ui::components::animated_icon::settle(state, clock, tx);
     let toast_settled = state.toasts.settle(clock);
@@ -211,6 +212,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         || font_changed
         || peek_settled
         || site_action_settled
+        || highlight_settled
         || zoom_chip_settled
         || zoom_chip_shown
         || animated_icons_settled
@@ -366,7 +368,7 @@ fn update_find_selection(state: &mut AppState, polled: &crate::browser::Polled) 
 }
 
 fn update_tab_drag(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
-    let mut changed = state.tab_drag.cancel_missing_settle(state.browser.tabs());
+    let mut changed = state.tab_drag.cancel_missing_settle(&state.browser);
     if state.tab_drag.is_dragging() {
         match state.tab_drag.refresh_target(state.browser.tabs()) {
             crate::ui::TabDragMoveResult::PreviewChanged => {

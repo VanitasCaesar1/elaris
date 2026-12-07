@@ -13,7 +13,7 @@ use elaris_ui::{El, ScrollSpec, Transition, col, el, icon, row, text};
 /// their icons and text on the lines of the field above.
 fn row_padding(state: &AppState) -> f32 {
     if state.toolbar_address_bar() {
-        theme::ROW_PADDING - theme::TOOLBAR_RESULTS_PADDING
+        theme::HORIZONTAL_EDIT_PADDING - theme::TOOLBAR_RESULTS_PADDING
     } else {
         theme::ROW_PADDING
     }
@@ -48,30 +48,7 @@ pub(super) fn results(
         theme::OMNIBOX_ROW_HEIGHT
     };
     let mut rows = Vec::new();
-    let mut previous = None;
     for (index, suggestion) in suggestions.iter().enumerate() {
-        if previous != Some(suggestion.section)
-            && suggestions.len() > 1
-            && state.omnibox.scope == Scope::All
-        {
-            let label = match suggestion.section {
-                Section::OpenTabs => Some("Open tabs"),
-                Section::Bookmarks => Some("Bookmarks"),
-                Section::Recent => Some("Recent"),
-                Section::QuickActions => Some("Actions"),
-                Section::Navigate => None,
-            };
-            if let Some(label) = label {
-                rows.push(
-                    row()
-                        .h(theme::OMNIBOX_LABEL_HEIGHT)
-                        .pl(row_padding(state))
-                        .center_y()
-                        .child(text(label).font(type_::LABEL).color(theme.text_muted)),
-                );
-            }
-        }
-        previous = Some(suggestion.section);
         rows.push(result_row(
             state,
             suggestion,

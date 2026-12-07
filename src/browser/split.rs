@@ -449,6 +449,9 @@ impl Browser {
     /// last pane, adding a pane below the Maximum panes limit and replacing that edge's page at it.
     /// Without a split on screen, `id` pairs with the page there as [`Self::place_split`] does.
     pub(crate) fn split_to_edge(&mut self, id: TabId, left: bool) {
+        if self.tab(id).is_none() {
+            return;
+        }
         let limit = self.split_view_limit.min(MAX_PANES);
         let Some(split) = self.displayed_split() else {
             self.place_split(id, usize::from(!left));
@@ -722,6 +725,16 @@ impl Browser {
         self.splits()
             .find(|split| split.contains(id))
             .map_or_else(|| vec![id], |split| split.tabs().collect())
+    }
+
+    /// Whether `card`, the tabs a drag of `id` carries, still move as one: `id` alone, or every
+    /// tab of the split `id` is in. A config reload lowering the pane limit can break a split up.
+    pub(crate) fn carries(&self, id: TabId, card: &[TabId]) -> bool {
+        if card.len() <= 1 {
+            return card == [id];
+        }
+        let members = self.split_members(id);
+        members.len() == card.len() && members.iter().all(|tab| card.contains(tab))
     }
 
     /// Moves the divider to `left`, within the panes' minimum widths. True when this move
@@ -1031,6 +1044,22 @@ mod tests {
         let split = browser.split.unwrap();
         assert_eq!(split.tabs().collect::<Vec<_>>(), [a, c]);
         assert_eq!(split.row_ranges(), [0..1, 1..2]);
+    }
+
+    #[test]
+    fn a_closed_tab_does_not_take_an_edge_of_a_full_split() {
+        let mut browser = Browser {
+            split_view_limit: 2,
+            ..Browser::default()
+        };
+        let [a, b, c] =
+            ["a.example", "b.example", "c.example"].map(|url| browser.open_tab(url).unwrap());
+        browser.split = Split::of(&[a, b], 0.5);
+        browser.activate_tab(a);
+        browser.close_tab(c);
+
+        browser.split_to_edge(c, true);
+        assert_eq!(browser.split.unwrap().tabs().collect::<Vec<_>>(), [a, b]);
     }
 
     #[test]

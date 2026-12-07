@@ -17,10 +17,25 @@ mod editor;
 pub(in crate::ui) use bar::{bar, mark, sidebar_button};
 pub(in crate::ui) use editor::{editor, star};
 
+/// Whether the horizontal chrome is one row: tabs and toolbar share it, or there are no tabs.
+fn horizontal_single_row(state: &AppState) -> bool {
+    state.compact_tabs() || !super::horizontal_tabs::tab_bar_visible(state)
+}
+
+/// The gap between the horizontal chrome and the page: only two rows of chrome leave one, since
+/// a single row already sits level with the window controls.
+pub(crate) fn horizontal_page_gap(state: &AppState) -> f32 {
+    if horizontal_single_row(state) {
+        0.0
+    } else {
+        theme::HORIZONTAL_VIEWPORT_TOP_INSET
+    }
+}
+
 /// The horizontal layout's chrome above the page: its tab strip and toolbar, and the bookmarks
 /// bar while it shows.
 pub(crate) fn horizontal_chrome_height(state: &AppState) -> f32 {
-    let chrome = if state.compact_tabs() || !super::horizontal_tabs::tab_bar_visible(state) {
+    let chrome = if horizontal_single_row(state) {
         theme::HORIZONTAL_STRIP_HEIGHT
     } else {
         theme::HORIZONTAL_CHROME_HEIGHT

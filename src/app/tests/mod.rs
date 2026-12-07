@@ -41,6 +41,7 @@ mod passport;
 mod pinned_tabs;
 mod session;
 mod settings;
+mod settings_shots;
 mod sidebar;
 mod site_controls;
 mod split_drag_card;
