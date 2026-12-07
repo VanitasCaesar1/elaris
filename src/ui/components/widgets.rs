@@ -32,6 +32,13 @@ pub(crate) struct NavItem {
 /// hover highlight glides between items under the pointer. It is a vertical list beside the
 /// content in wide panes and an equal-width row under the title in narrow ones. Choosing an
 /// item shows that category and returns `scroll_key` to the top.
+/// Makes a floating panel take the clicks that land on it. Elements only catch the pointer
+/// through a handler, so without one a click on a popover's padding or text would fall through
+/// to the web page behind it.
+pub(crate) fn block_pointer(panel: El) -> El {
+    panel.on_background_press(|_: &mut AppState| {})
+}
+
 pub(crate) fn nav(
     label: &str,
     scroll_key: &'static str,

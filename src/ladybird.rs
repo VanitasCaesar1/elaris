@@ -5,10 +5,15 @@
 mod accessibility;
 #[cfg(feature = "ladybird-bridge")]
 mod bridge;
+mod passkey;
 pub use accessibility::{AccessibilityEvent, AccessibilityNode};
 #[cfg(feature = "ladybird-bridge")]
 pub use bridge::{
     Ladybird, Waker, WebView, gpu_frames_supported, request_gpu_frames, set_presentation_device,
+};
+pub use passkey::{
+    ChoiceKind, PasskeyAnswer, PasskeyMessage, PasskeyPrompt, PasskeyStep, PhoneState, PinReason,
+    QrCode, SecurityKeyAction,
 };
 
 /// Display timing for Ladybird's compositor. An absent ID uses timer-based pacing.
@@ -199,6 +204,8 @@ pub enum Event {
     PageDialog(Option<PageDialog>),
     PermissionPrompt(Option<PermissionPrompt>),
     ExternalUrl(Option<ExternalUrl>),
+    /// The step of a passkey ceremony the user is asked to take, or `None` once it is gone.
+    Passkey(Option<PasskeyPrompt>),
     /// Browser-level completion of [`Ladybird::clear_browsing_data`].
     BrowsingDataCleared {
         request: u64,

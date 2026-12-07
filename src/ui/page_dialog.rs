@@ -7,7 +7,7 @@ use elaris_ui_kit::{Button, ButtonVariant, Dialog};
 
 use crate::app::AppState;
 use crate::engine::ViewCommand;
-use crate::tab::{Tab, TabId};
+use crate::tab::TabId;
 use crate::ui::theme::Theme;
 
 pub(super) fn view(state: &AppState, theme: &Theme, overlays: &mut Vec<El>) {
@@ -63,7 +63,9 @@ pub(super) fn view(state: &AppState, theme: &Theme, overlays: &mut Vec<El>) {
                 .single_line()
                 .autofocus()
                 .on_edit(move |state: &mut AppState| {
-                    &mut dialog_tab(state, id)
+                    &mut state
+                        .browser
+                        .page_mut(id)
                         .expect("displayed dialog tab must exist")
                         .page_dialog
                         .as_mut()
@@ -102,20 +104,8 @@ pub(super) fn view(state: &AppState, theme: &Theme, overlays: &mut Vec<El>) {
         .build(&kit, overlays);
 }
 
-fn dialog_tab(state: &mut AppState, id: TabId) -> Option<&mut Tab> {
-    let browser = &mut state.browser;
-    if browser
-        .peek
-        .as_ref()
-        .is_some_and(|peek| peek.page.id() == id)
-    {
-        return browser.peek.as_mut().map(|peek| &mut peek.page);
-    }
-    browser.tab_mut(id)
-}
-
 fn answer(state: &mut AppState, id: TabId, request_id: u64, accepted: bool) {
-    let Some(tab) = dialog_tab(state, id) else {
+    let Some(tab) = state.browser.page_mut(id) else {
         return;
     };
     if tab
