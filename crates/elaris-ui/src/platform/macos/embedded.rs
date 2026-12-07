@@ -453,6 +453,11 @@ impl Embedded {
             let content: Retained<AnyObject> = msg_send![AnyClass::get(c"NSView")?, new];
             let layer: Retained<AnyObject> = msg_send![AnyClass::get(c"CAMetalLayer")?, new];
             let _: () = msg_send![&*layer, setOpaque: false];
+            // The content view autoresizes with its container, ahead of the drawable that
+            // matches the new size. Pinned to the top left, that frame shows the old pixels
+            // at their own size instead of stretching them across the new one.
+            let gravity = NSString::from_str("topLeft");
+            let _: () = msg_send![&*layer, setContentsGravity: &*gravity];
             let _: () = msg_send![&*content, setLayer: &*layer];
             let _: () = msg_send![&*content, setWantsLayer: true];
             if glass.is_some() {

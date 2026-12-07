@@ -544,7 +544,7 @@ UI_PACKAGES = (
 UI_FEATURES = "elaris-ui/test-gpu-counters,elaris-ui-gpu/test-gpu-counters,elaris-ui-kit/markdown,elaris-ui-kit/mermaid"
 # `elaris-ui` is left out of formatting (see "Quality policy" in docs/ElarisUI.md), and `cargo fmt --all` would
 # also reformat the patched forks in vendor/.
-FMT_PACKAGES = ("elaris", "elaris-core", "elaris-memory-saver", *(name for name in UI_PACKAGES if name != "elaris-ui"))
+FMT_PACKAGES = ("elaris", "elaris-core", "elaris-memory-saver", "elaris-migrator", *(name for name in UI_PACKAGES if name != "elaris-ui"))
 
 
 def package_flags(names) -> tuple:

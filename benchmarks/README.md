@@ -22,6 +22,14 @@ and for past results.
 | `scroll.html` | The page scrolling itself every frame | Same as above |
 | `idle.html` | Nothing moving | Almost no lines: both threads sleep |
 | `color-scheme.html` | `prefers-color-scheme`, by CSS and by script | Both lines match the appearance picker, and change with it |
+| `passkeys.html` | WebAuthn `create()` / `get()` timings and feature support | Support table all true; runs succeed. Needs `http://localhost`, not `file://` (see below) |
+
+Passkeys need a secure context, so serve `passkeys.html` instead of opening it as a file:
+
+```sh
+python3 -m http.server 8123 --directory benchmarks
+./elaris run http://localhost:8123/passkeys.html
+```
 
 Real sites are worth checking too, by scrolling them with a touchpad. `https://slaterlabs.dev` (a
 Next.js site) was used for the measurements in the performance notes.
