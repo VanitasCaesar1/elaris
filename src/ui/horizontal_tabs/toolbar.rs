@@ -31,7 +31,6 @@ pub(super) fn navigation(
     cx: &mut Cx<AppState>,
     theme: &Theme,
     overlays: &mut Vec<El>,
-    native_glass_overlays: &mut Vec<(usize, u32)>,
     reduced: bool,
 ) -> El {
     row()
@@ -42,14 +41,7 @@ pub(super) fn navigation(
         .gap(theme::NAV_GAP)
         .center_y()
         .window_drag()
-        .children(navigation_contents(
-            state,
-            cx,
-            theme,
-            overlays,
-            native_glass_overlays,
-            reduced,
-        ))
+        .children(navigation_contents(state, cx, theme, overlays, reduced))
 }
 
 pub(super) fn navigation_contents(
@@ -57,18 +49,10 @@ pub(super) fn navigation_contents(
     cx: &mut Cx<AppState>,
     theme: &Theme,
     overlays: &mut Vec<El>,
-    native_glass_overlays: &mut Vec<(usize, u32)>,
     reduced: bool,
 ) -> Vec<El> {
     let mut contents: Vec<_> = header::navigation(state, theme).collect();
-    contents.push(omnibox::address_bar(
-        state,
-        cx,
-        theme,
-        reduced,
-        overlays,
-        native_glass_overlays,
-    ));
+    contents.push(omnibox::address_bar(state, cx, theme, reduced, overlays));
     contents.extend(bookmarks::expand_button(state, theme));
     contents.push(downloads::trigger(state, theme));
     contents

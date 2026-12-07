@@ -54,21 +54,11 @@ pub(crate) fn reveal_active(state: &mut AppState, tx: &mut Tx) {
     }
 }
 
-pub(super) fn view(
-    state: &AppState,
-    cx: &mut Cx<AppState>,
-    theme: &Theme,
-    overlays: &mut Vec<El>,
-    native_glass_overlays: &mut Vec<(usize, u32)>,
-    reduced: bool,
-) -> El {
-    let motion = if reduced {
-        Spring::NONE
-    } else {
-        theme::TAB_REORDER_MOTION
-    };
-    let mut strip = row()
-        .key("horizontal-tab-strip")
+/// A row level with the window controls, which both rows of the chrome that sit in the title bar
+/// start from: the strip of tabs and, with no tabs, the toolbar.
+fn titlebar_row(key: &'static str, inset: f32, theme: &Theme) -> El {
+    let bar = row()
+        .key(key)
         .w_full()
         .h(theme::HORIZONTAL_STRIP_HEIGHT)
         .pr(theme::SIDEBAR_PADDING)
@@ -77,42 +67,53 @@ pub(super) fn view(
         .window_drag()
         .on_secondary_press(|state: &mut AppState, press, _| {
             state.open_context_menu(None, press);
-        })
-        .on_layout_tx(|state: &mut AppState, rect, tx| {
+        });
+    // macOS reserves the traffic lights' room; elsewhere the row starts at the sidebar padding.
+    #[cfg(not(elaris_ui = "linux"))]
+    if inset > 0.0 {
+        return bar.child(header::window_controls(inset, theme));
+    }
+    let _ = (inset, theme);
+    bar.pl(theme::SIDEBAR_PADDING)
+}
+
+pub(super) fn view(
+    state: &AppState,
+    cx: &mut Cx<AppState>,
+    theme: &Theme,
+    overlays: &mut Vec<El>,
+    reduced: bool,
+) -> El {
+    let motion = if reduced {
+        Spring::NONE
+    } else {
+        theme::TAB_REORDER_MOTION
+    };
+    #[cfg(elaris_ui = "macos")]
+    let inset = cx.titlebar_inset();
+    #[cfg(not(any(elaris_ui = "macos", elaris_ui = "linux")))]
+    let inset = 0.0;
+    #[cfg(elaris_ui = "linux")]
+    let window_controls = header::linux_window_controls(state, theme);
+    #[cfg(elaris_ui = "linux")]
+    let inset = (theme::ICON_BUTTON + theme::NAV_GAP) * window_controls.len() as f32;
+    let mut strip = titlebar_row("horizontal-tab-strip", inset, theme).on_layout_tx(
+        |state: &mut AppState, rect, tx| {
             if state.sidebar.horizontal_strip_width == Some(rect[2]) {
                 tx.live_only();
             } else {
                 state.sidebar.horizontal_strip_width = Some(rect[2]);
                 state.sidebar.revealed_tab = None;
             }
-        });
-    #[cfg(elaris_ui = "macos")]
-    let inset = cx.titlebar_inset();
-    #[cfg(not(any(elaris_ui = "macos", elaris_ui = "linux")))]
-    let inset = 0.0;
-    #[cfg(not(elaris_ui = "linux"))]
-    {
-        strip = if inset > 0.0 {
-            strip.child(header::window_controls(inset, theme))
-        } else {
-            strip.pl(theme::SIDEBAR_PADDING)
-        };
-    }
-    #[cfg(elaris_ui = "linux")]
-    let window_controls = {
-        strip = strip.pl(theme::SIDEBAR_PADDING);
-        header::linux_window_controls(state, theme)
-    };
-    #[cfg(elaris_ui = "linux")]
-    let inset = (theme::ICON_BUTTON + theme::NAV_GAP) * window_controls.len() as f32;
+        },
+    );
 
     // Compact tabs share their row with the toolbar: navigation and the address bar lead, the
     // tabs follow, and downloads trail.
     let compact = state.compact_tabs();
     if !tab_bar_visible(state) {
         let navigation: Vec<_> = header::navigation(state, theme).collect();
-        let address =
-            super::omnibox::address_bar(state, cx, theme, reduced, overlays, native_glass_overlays);
+        let address = super::omnibox::address_bar(state, cx, theme, reduced, overlays);
         let mut trailing = vec![new_tab_button(theme)];
         trailing.extend(super::bookmarks::expand_button(state, theme));
         trailing.push(downloads::trigger(state, theme));
@@ -158,29 +159,7 @@ pub(super) fn view(
                 .min_w(address_width)
                 .grow(0.0)
         };
-        let mut top_row = row()
-            .key("horizontal-navigation")
-            .w_full()
-            .h(theme::HORIZONTAL_STRIP_HEIGHT)
-            .pr(theme::SIDEBAR_PADDING)
-            .gap(theme::NAV_GAP)
-            .center_y()
-            .window_drag()
-            .on_secondary_press(|state: &mut AppState, press, _| {
-                state.open_context_menu(None, press);
-            });
-        #[cfg(not(elaris_ui = "linux"))]
-        {
-            top_row = if inset > 0.0 {
-                top_row.child(header::window_controls(inset, theme))
-            } else {
-                top_row.pl(theme::SIDEBAR_PADDING)
-            };
-        }
-        #[cfg(elaris_ui = "linux")]
-        {
-            top_row = top_row.pl(theme::SIDEBAR_PADDING);
-        }
+        let mut top_row = titlebar_row("horizontal-navigation", inset, theme);
         top_row = top_row.children(navigation);
         let full_width = state.settings.horizontal_address_bar_full_width;
         if full_width {
@@ -229,7 +208,7 @@ pub(super) fn view(
         * (theme::ICON_BUTTON + theme::NAV_GAP);
     if compact {
         toolbar.push(
-            super::omnibox::address_bar(state, cx, theme, reduced, overlays, native_glass_overlays)
+            super::omnibox::address_bar(state, cx, theme, reduced, overlays)
                 .w(theme::COMPACT_ADDRESS_WIDTH)
                 .min_w(theme::COMPACT_ADDRESS_WIDTH)
                 .grow(0.0),
@@ -245,17 +224,15 @@ pub(super) fn view(
     let leading = inset.max(theme::SIDEBAR_PADDING);
     #[cfg(elaris_ui = "linux")]
     let leading = inset + theme::SIDEBAR_PADDING;
-    let gaps = if cfg!(elaris_ui = "linux") || inset == 0.0 {
-        2.0
-    } else {
-        3.0
-    };
+    // Between the tabs' scroll area, the new tab button and the drag space, plus the one after
+    // macOS's window controls.
+    let gaps = 2 + usize::from(cfg!(not(elaris_ui = "linux")) && inset > 0.0);
     let viewport_width = strip_width
         - leading
         - theme::SIDEBAR_PADDING
         - theme::ICON_BUTTON
         - theme::ROW_PADDING
-        - gaps * theme::NAV_GAP
+        - gaps as f32 * theme::NAV_GAP
         - toolbar_width;
     // Pinned tabs show only once there are some; tabs join them from the context menu. Private
     // windows keep no favourites, so they show no empty spot for them either.
@@ -442,13 +419,6 @@ pub(super) fn view(
     if compact {
         chrome
     } else {
-        chrome.child(navigation(
-            state,
-            cx,
-            theme,
-            overlays,
-            native_glass_overlays,
-            reduced,
-        ))
+        chrome.child(navigation(state, cx, theme, overlays, reduced))
     }
 }

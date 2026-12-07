@@ -15,10 +15,16 @@ pub(super) fn leading(state: &AppState, theme: &Theme, reduced: bool) -> Option<
         Scope::Bookmarks => ("Bookmarks", &crate::ui::icons::STAR),
         Scope::Commands => ("Commands", &crate::ui::icons::KEYBOARD),
     };
-    let height = if state.toolbar_address_bar() {
+    let toolbar = state.toolbar_address_bar();
+    let height = if toolbar {
         theme::CLOSE_BUTTON
     } else {
         theme::OMNIBOX_SEARCH_BUTTON_HEIGHT
+    };
+    let radius = if toolbar {
+        theme::TOOLBAR_INNER_RADIUS
+    } else {
+        height / 2.0
     };
     Some(
         row()
@@ -27,7 +33,7 @@ pub(super) fn leading(state: &AppState, theme: &Theme, reduced: bool) -> Option<
             .px(theme::OMNIBOX_SEARCH_BUTTON_PADDING)
             .gap(theme::OMNIBOX_SEARCH_BUTTON_GAP)
             .center_y()
-            .radius(height / 2.0)
+            .radius(radius)
             .fill(theme.overlay_well)
             .hover(theme.hover)
             .press(theme.press)

@@ -75,7 +75,7 @@ pub(super) fn section_view(
     if items.is_empty() && state.tab_drag.has_preview() {
         group = group.child(
             el().size(theme::HORIZONTAL_EMPTY_SECTION / 2.0, theme::CLOSE_BUTTON)
-                .radius(theme::ROW_RADIUS)
+                .radius(theme::HORIZONTAL_TAB_RADIUS)
                 .fill(theme.hover)
                 .a11y_hidden(),
         );
@@ -127,7 +127,7 @@ fn item_view(
                 } else {
                     format!("{}-drop", key(id))
                 })
-                .radius(theme::ROW_RADIUS)
+                .radius(theme::HORIZONTAL_TAB_RADIUS)
                 .fill(theme.tab_drop_indicator)
                 .opacity(0.38)
                 .on_layout_tx(move |state: &mut AppState, rect, tx| {
@@ -190,13 +190,6 @@ fn split_view(
             theme.address_field
         })
         .on_layout_tx(record);
-    if item.shown {
-        group = group.shadow(
-            theme::ACTIVE_SHADOW_Y,
-            theme::ACTIVE_SHADOW_BLUR,
-            theme.tab_active_shadow,
-        );
-    }
     if item.panes.iter().all(|id| state.tab_drag.is_hidden(*id)) {
         group = group.opacity(0.0).opacity_motion(elaris_ui::Anim::INSTANT);
     }
@@ -306,7 +299,7 @@ pub(super) fn tab_view(state: &AppState, tab: &Tab, theme: &Theme) -> El {
             .key(key(id))
             .center_y()
             .pl((theme::HORIZONTAL_COMPACT_TAB - theme::ICON) / 2.0)
-            .pr((theme::HORIZONTAL_TAB_HEIGHT - theme::CLOSE_BUTTON) / 2.0)
+            .pr(theme::ROW_PADDING / 2.0)
             .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)
             .child(icon)
             .child(el().grow(1.0))
@@ -314,7 +307,7 @@ pub(super) fn tab_view(state: &AppState, tab: &Tab, theme: &Theme) -> El {
     } else {
         el().key(key(id))
             .center()
-            .radius(theme::ROW_RADIUS)
+            .radius(theme::HORIZONTAL_TAB_RADIUS)
             .continuous_corners()
             .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)
             .child(icon)
@@ -325,11 +318,7 @@ pub(super) fn tab_view(state: &AppState, tab: &Tab, theme: &Theme) -> El {
         tab,
     );
     if active {
-        tile = tile.fill(theme.tab_active).shadow(
-            theme::ACTIVE_SHADOW_Y,
-            theme::ACTIVE_SHADOW_BLUR,
-            theme.tab_active_shadow,
-        );
+        tile = tile.fill(theme.tab_active);
     } else if state.tab_selected(id) {
         tile = tile.fill(theme.tab_drag);
     } else if section == TabSection::Favourite {

@@ -421,10 +421,12 @@ pub(crate) const COMPACT_ADDRESS_WIDTH: f32 = 320.0;
 /// The narrowest a toolbar address bar beside the vertical sidebar's header gets.
 pub(crate) const TOOLBAR_ADDRESS_MIN: f32 = 160.0;
 pub(crate) const HORIZONTAL_TAB_HEIGHT: f32 = ROW_HEIGHT - 8.0;
-pub(crate) const HORIZONTAL_TAB_RADIUS: f32 = radius::MD;
-pub(crate) const HORIZONTAL_FIELD_RADIUS: f32 = radius::MD;
-/// The toolbar address bar's suggestions: the field's corner, concentric around the rows inside.
-pub(crate) const ADDRESS_SUGGESTIONS_RADIUS: f32 = HORIZONTAL_FIELD_RADIUS + OMNIBOX_PADDING;
+pub(crate) const HORIZONTAL_TAB_RADIUS: f32 = radius::SM;
+pub(crate) const HORIZONTAL_FIELD_RADIUS: f32 = radius::SM;
+/// The toolbar address bar's suggestions sit this far in from the field they extend, so the rows
+/// and the scope chip share a concentric corner: the field's, less this inset.
+pub(crate) const TOOLBAR_RESULTS_PADDING: f32 = space::S1 / 2.0;
+pub(crate) const TOOLBAR_INNER_RADIUS: f32 = HORIZONTAL_FIELD_RADIUS - TOOLBAR_RESULTS_PADDING;
 pub(crate) const HORIZONTAL_COMPACT_TAB: f32 = HORIZONTAL_TAB_HEIGHT;
 /// An icon-only pinned tab away from its pinned page, which also holds its back arrow.
 pub(crate) const HORIZONTAL_AWAY_TAB: f32 = HORIZONTAL_COMPACT_TAB + CLOSE_BUTTON;
@@ -947,7 +949,8 @@ pub(crate) const HORIZONTAL_VIEWPORT_TOP_INSET: f32 = HORIZONTAL_VIEWPORT_INSET;
 // needs the outer radius minus its inset, or its curve will look oversized at the edge.
 pub(crate) const WINDOW_RADIUS: f32 = 20.0;
 pub(crate) const VIEWPORT_RADIUS: f32 = (WINDOW_RADIUS - VIEWPORT_INSET).max(0.0);
-pub(crate) const HORIZONTAL_VIEWPORT_RADIUS: f32 = (WINDOW_RADIUS - VIEWPORT_INSET).max(0.0);
+/// Squarer than the window's concentric curve, to suit the compact horizontal chrome around it.
+pub(crate) const HORIZONTAL_VIEWPORT_RADIUS: f32 = radius::MD + space::S1 / 2.0;
 /// The status badge's inset from the web page container's lower-right corner.
 #[cfg(not(feature = "ladybird-bridge"))]
 pub(crate) const VIEWPORT_BADGE_INSET: f32 = space::S3;
