@@ -1,8 +1,9 @@
 # Configuration
 
 Most preferences are in Settings. A few advanced ones are set only in `config.toml`. The file's location is listed in
-[the architecture notes](architecture.md#storage-and-privacy). Settings → Edit config.toml opens it, and
-Reload config.toml applies changes without restarting. Invalid entries are reported on the Settings
+[the architecture notes](architecture.md#storage-and-privacy). Settings → Advanced has **Open File** and **Reveal** for `config.toml`, **Reload** to apply
+changes without restarting, and **Reset…** to restore every setting to its default after a confirmation.
+Invalid entries are reported on the Settings
 page and skipped; the rest of the file still applies.
 See [profile migrations](profile-migrations.md) for how Elaris handles older or newer config files.
 
@@ -24,7 +25,7 @@ The available categories are `history`, `site_data`, `cache` and `download_histo
 
 ## Page zoom
 
-Set the default under **Settings → Web → Pages**. Zooming with the shortcut or zoom menu
+Set the default under **Settings → Site settings**. Zooming with the shortcut or zoom menu
 remembers the level for the current HTTP(S) origin (scheme, host and port). The zoom chip stays
 visible on pages with an override. **Reset Page Zoom** removes that site's override and returns
 to the browser default. Pinch gestures don't save a zoom level.
@@ -40,7 +41,7 @@ Private windows start from the browser default and keep their own changes until 
 
 ## Custom search engines
 
-Settings → Browsing → Search adds and removes search engines. Each one is saved as a table under
+Settings → Search adds and removes search engines. Each one is saved as a table under
 `[search.engines]`, which you can also write by hand. Select an engine in Settings, the omnibox's
 search engine menu, or `[search].engine`:
 
