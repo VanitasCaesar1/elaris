@@ -278,6 +278,10 @@ impl super::AppState {
             _ if behaviour.resets() && tab_ref.left_pinned_page() => "reset",
             _ => return true,
         };
+        // Holding the shortcut must not answer its own prompt.
+        if tx.key_repeat() {
+            return false;
+        }
         if let Some((asked, toast)) = self.close_prompt.take()
             && self.toasts.dismiss(toast)
             && asked == tab
@@ -297,13 +301,13 @@ impl super::AppState {
         false
     }
 
-    /// Shows the tab's neighbour in place of a visible tab, or the blank page when it has none. A
+    /// Shows an awake neighbour in place of a visible tab, or the blank page when it has none. A
     /// split it is in is put away whole, to come back when one of its tabs is shown again.
     fn switch_away_from(&mut self, tab: TabId) {
         if !self.browser.visible_tabs().contains(&Some(tab)) {
             return;
         }
-        let neighbour = self.browser.neighbour_outside_split(tab, |_| true);
+        let neighbour = self.browser.awake_neighbour(tab);
         self.browser.park_split();
         let Some(next) = neighbour else {
             self.browser.show_no_tab();

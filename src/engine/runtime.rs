@@ -191,7 +191,10 @@ impl Runtime {
         let report_surfaces = perf::enabled()
             && matches!(
                 command,
-                Command::Open(..) | Command::Close(_) | Command::View(_, ViewCommand::Visible(_))
+                Command::Open(..)
+                    | Command::Close(_)
+                    | Command::CloseForReset(..)
+                    | Command::View(_, ViewCommand::Visible(_))
             );
         let update = match command {
             Command::StartDownload(id, request) => self
@@ -443,6 +446,34 @@ impl Runtime {
         );
     }
 
+    /// Removes a view and its UI-owned callback events before its tab ID can be reused.
+    fn close_view(&mut self, tab: TabId) {
+        let closed_private = self.views.remove(&tab).is_some_and(|view| view.private);
+        if closed_private && !self.views.values().any(|view| view.private) {
+            // The last private view is gone; the next private window starts empty.
+            self.private_force_dark_overrides.clear();
+            if let Err(error) = self.ladybird.reset_private_session() {
+                eprintln!("Elaris: could not reset the private session: {error}");
+            }
+        }
+        // Destroying a view can raise final callbacks. Drop those with the queued ones before the
+        // same tab ID can be assigned to a fresh view, while preserving browser-level events.
+        self.events.borrow_mut().retain(|(view, event)| {
+            *view != tab.raw()
+                || matches!(
+                    event,
+                    Event::Download(_)
+                        | Event::BrowsingDataCleared { .. }
+                        | Event::PermissionSaved { .. }
+                )
+        });
+        if let Some(order) = &mut self.hidden_order {
+            order.retain(|id| *id != tab);
+        }
+        self.cache_reloads.retain(|_, reload| *reload != tab);
+        self.thumbnails.remove(tab);
+    }
+
     fn apply_tab_command(&mut self, command: Command) -> Option<Update> {
         let (tab, result) = match command {
             Command::Open(tab, surface, private, display) => {
@@ -486,19 +517,12 @@ impl Runtime {
                 return None;
             }
             Command::Close(tab) => {
-                let closed_private = self.views.remove(&tab).is_some_and(|view| view.private);
-                if closed_private && !self.views.values().any(|view| view.private) {
-                    // The last private view is gone; the next private window starts empty.
-                    self.private_force_dark_overrides.clear();
-                    if let Err(error) = self.ladybird.reset_private_session() {
-                        eprintln!("Elaris: could not reset the private session: {error}");
-                    }
-                }
-                if let Some(order) = &mut self.hidden_order {
-                    order.retain(|id| *id != tab);
-                }
-                self.thumbnails.remove(tab);
+                self.close_view(tab);
                 return None;
+            }
+            Command::CloseForReset(tab, epoch) => {
+                self.close_view(tab);
+                return Some(Update::ViewReset(tab, epoch));
             }
             Command::View(tab, command) => {
                 let view = self.views.get_mut(&tab)?;
