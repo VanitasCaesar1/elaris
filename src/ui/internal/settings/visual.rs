@@ -13,17 +13,14 @@ use crate::ui::theme::{self, Theme};
 /// A miniature window's outer size, and the gap between its parts.
 /// The widest a sketch grows; narrower panes share the width between the options.
 const SKETCH_MAX_WIDTH: f32 = 148.0;
-const SKETCH_HEIGHT: f32 = 72.0;
+const SKETCH_HEIGHT: f32 = 64.0;
 const GAP: f32 = 3.0;
 const INSET: f32 = 4.0;
 const CORNER: f32 = radius::MD;
-/// Heights of the toolbar pill and tab shapes, and the width of a sidebar.
+/// Heights of the toolbar bar and tab, and the widths of a tab and a sidebar.
 const BAR: f32 = 8.0;
-const SIDEBAR: f32 = 30.0;
-const LINE: f32 = 3.0;
-/// How strongly a quiet part of a sketch shows.
-const FAINT: f32 = 0.35;
-const MARK: f32 = 0.55;
+const TAB: f32 = 18.0;
+const SIDEBAR: f32 = 26.0;
 
 /// One choice, drawn as `sketch` over its label. `index` and `count` place it in its group for
 /// assistive technology; the caller adds the press handler.
@@ -103,41 +100,26 @@ pub(super) fn group(key: &str, label: &str, options: impl IntoIterator<Item = El
         .children(options)
 }
 
-/// A miniature Elaris window arranged as `preset` says, its page a card or edge to edge.
+/// A miniature Elaris window arranged as `preset` says, its page a card or edge to edge. Parts
+/// are flat blocks: where things sit is the whole message.
 pub(super) fn layout_sketch(theme: &Theme, preset: &LayoutPreset, page: PageStyle) -> El {
-    let faint = |el: El| el.opacity(FAINT);
-    let pill = || {
-        el().h(BAR)
-            .grow(1.0)
-            .radius(BAR / 2.0)
-            .fill(theme.address_field)
-            .border(1.0, theme.control_border)
+    let bar = || el().h(BAR).w_full().radius(BAR / 2.0).fill(theme.hover);
+    let strip = || {
+        row()
+            .w_full()
+            .px(GAP)
+            .pt(GAP)
+            .child(el().w(TAB).h(BAR).radius(radius::SM).fill(theme.tab_active))
     };
-    let tab = |active: bool| {
-        el().w(18.0).h(BAR).radius(radius::SM).fill(if active {
-            theme.tab_active
-        } else {
-            theme.hover
-        })
-    };
-    let lines = || {
-        col().gap(GAP).children([14.0, 18.0, 12.0].map(|width| {
-            el().w(width)
-                .h(LINE)
-                .radius(LINE / 2.0)
-                .fill(theme.text_muted.alpha(MARK))
-        }))
-    };
+    let toolbar = || row().w_full().padding(GAP).child(bar());
     let body = match preset.tab_layout {
         TabLayout::Vertical => {
-            let mut sidebar = col().w(SIDEBAR).h_full().gap(GAP).padding(GAP);
+            let mut sidebar = col().w(SIDEBAR).h_full().padding(GAP).gap(GAP);
             if preset.address_bar == AddressBarPosition::Sidebar {
-                sidebar = sidebar.child(pill().grow(0.0).w_full());
+                sidebar = sidebar.child(bar());
             }
-            let sidebar = sidebar.child(lines());
-            let toolbar = (preset.address_bar == AddressBarPosition::Toolbar)
-                .then(|| row().w_full().px(GAP).pb(GAP).child(pill()));
-            col().w_full().h(SKETCH_HEIGHT).children(toolbar).child(
+            let top = (preset.address_bar == AddressBarPosition::Toolbar).then(toolbar);
+            col().w_full().h(SKETCH_HEIGHT).children(top).child(
                 row()
                     .w_full()
                     .grow(1.0)
@@ -146,42 +128,30 @@ pub(super) fn layout_sketch(theme: &Theme, preset: &LayoutPreset, page: PageStyl
             )
         }
         TabLayout::Horizontal => {
-            let strip = if preset.compact_tabs {
-                // Tabs, navigation and the address field share one row.
+            let top = if preset.compact_tabs {
+                // Tabs and the address field share one row.
                 row()
                     .w_full()
                     .gap(GAP)
                     .padding(GAP)
                     .center_y()
-                    .child(tab(true))
-                    .child(pill())
+                    .child(el().w(TAB).h(BAR).radius(radius::SM).fill(theme.tab_active))
+                    .child(bar())
+            } else if preset.show_tab_strip_when_empty {
+                col().w_full().child(strip()).child(toolbar())
             } else {
-                let tabs = row().w_full().gap(GAP).px(GAP).pt(GAP).children([
-                    tab(true),
-                    tab(false),
-                    tab(false),
-                ]);
-                let toolbar = row().w_full().px(GAP).py(GAP).child(pill());
-                // Hidden until a tab opens, in the layouts that keep the row away when empty.
-                col()
-                    .w_full()
-                    .child(if preset.show_tab_strip_when_empty {
-                        tabs
-                    } else {
-                        faint(tabs)
-                    })
-                    .child(toolbar)
+                // The tab row only appears once a tab opens.
+                col().w_full().child(toolbar())
             };
             col()
                 .w_full()
                 .h(SKETCH_HEIGHT)
-                .child(strip)
+                .child(top)
                 .child(page_area(theme, page))
         }
     };
     body.key("sketch")
         .fill(theme.window)
-        .border(1.0, theme.control_border)
         .radius(CORNER)
         .clip_rounded(CORNER)
         .a11y_hidden()
@@ -189,31 +159,19 @@ pub(super) fn layout_sketch(theme: &Theme, preset: &LayoutPreset, page: PageStyl
 
 /// A small window with a sidebar beside the page, as the Page style choice draws it.
 pub(super) fn page_style_sketch(theme: &Theme, style: PageStyle) -> El {
-    let lines = col()
-        .w(SIDEBAR)
-        .h_full()
-        .padding(GAP * 2.0)
-        .gap(GAP)
-        .children([14.0, 12.0, 10.0].map(|width| {
-            el().w(width)
-                .h(LINE)
-                .radius(LINE / 2.0)
-                .fill(theme.text_muted.alpha(MARK))
-        }));
     row()
         .key("sketch")
         .w_full()
         .h(SKETCH_HEIGHT)
         .fill(theme.window)
-        .border(1.0, theme.control_border)
         .radius(CORNER)
         .clip_rounded(CORNER)
         .a11y_hidden()
-        .child(lines)
+        .child(el().w(SIDEBAR).h_full())
         .child(page_area(theme, style))
 }
 
-/// The page: inset with rounded corners, or filling its area with only a hairline beside it.
+/// The page: inset with rounded corners, or filling its area up to a hairline.
 fn page_area(theme: &Theme, style: PageStyle) -> El {
     match style {
         PageStyle::Card => col().grow(1.0).h_full().padding(INSET).child(
@@ -222,10 +180,6 @@ fn page_area(theme: &Theme, style: PageStyle) -> El {
                 .radius(CORNER - INSET)
                 .fill(theme.page),
         ),
-        PageStyle::EdgeToEdge => row()
-            .grow(1.0)
-            .h_full()
-            .child(el().w(1.0).h_full().fill(theme.control_border))
-            .child(el().grow(1.0).h_full().fill(theme.page)),
+        PageStyle::EdgeToEdge => el().grow(1.0).h_full().fill(theme.page),
     }
 }
