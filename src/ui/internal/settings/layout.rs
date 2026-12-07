@@ -391,7 +391,7 @@ fn split_view(cx: &mut PageContext) -> El {
         AppState::set_split_tab_markers,
     );
     section(
-        "Split View",
+        "Split view",
         cx.theme,
         [
             setting(cx, &SPLIT_LIMIT, limit),

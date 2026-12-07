@@ -92,7 +92,7 @@ fn default_browser(cx: &mut PageContext) -> El {
             .build(&cx.kit)
     };
     section(
-        "Default Browser",
+        "Default browser",
         cx.theme,
         [described(cx, &DEFAULT_BROWSER, &description, control)],
     )
