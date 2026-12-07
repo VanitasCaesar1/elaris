@@ -148,6 +148,9 @@ pub(crate) struct Tab {
     pub(crate) favicon_data: Option<std::sync::Arc<crate::storage::SessionFavicon>>,
     pub(crate) error: Option<String>,
     pub(crate) internal: Option<InternalRoute>,
+    /// Whether the omnibox is showing on this tab, so it is there again when the tab is. Only a
+    /// tab with no address to edit keeps it; a New Tab starts with it showing.
+    pub(crate) omnibox_open: bool,
     pub(crate) zoom_override: Option<u16>,
     pub(crate) navigation_items: Vec<elaris::ladybird::NavigationItem>,
     pub(crate) can_go_back: bool,
@@ -240,6 +243,7 @@ impl Tab {
             favicon_data: None,
             error: None,
             internal: None,
+            omnibox_open: false,
             zoom_override: None,
             navigation_items: Vec::new(),
             can_go_back: false,
@@ -297,6 +301,7 @@ impl Tab {
             greyscale_favicon: OnceLock::new(),
             favicon_data: None,
             error: None,
+            omnibox_open: route.is_new_tab(),
             internal: Some(route),
             zoom_override: None,
             navigation_items: Vec::new(),

@@ -46,6 +46,59 @@ fn the_omnibox_opens_empty_on_a_page_that_hides_its_address() {
     assert_eq!(state.omnibox.input.text, InternalPage::Settings.address());
 }
 
+/// A window showing `url` in its active tab, with the active tab changes polled as in the app.
+fn window_on(url: &str) -> elaris_ui::Runtime<AppState> {
+    let mut window = elaris_ui::Runtime::new(
+        AppState::new(Some(url)),
+        crate::ui::view,
+        (960.0, 640.0),
+        elaris_ui::Env::new(false, 1.0),
+    );
+    window.poll = Some(crate::app::poll);
+    window.frame(0.0);
+    window
+}
+
+#[test]
+fn a_new_tab_shows_the_omnibox_the_moment_it_opens() {
+    let mut window = window_on("https://one.example");
+    window.update(crate::app::new_tab);
+    // No frame has run: the omnibox came with the tab.
+    assert!(window.state.omnibox.open);
+    assert_eq!(window.state.omnibox.mode, omnibox::Mode::New);
+    assert!(window.state.browser.active_tab().unwrap().omnibox_open);
+}
+
+#[test]
+fn each_tab_remembers_whether_it_had_the_omnibox() {
+    let mut window = window_on("https://one.example");
+    let page = window.state.browser.active_tab().unwrap().id();
+    window.update(crate::app::new_tab);
+    let blank = window.state.browser.active_tab().unwrap().id();
+
+    // Leaving the page hides nothing it had, and returning to the New Tab brings its omnibox back.
+    window.update(|state, _| state.activate(page));
+    assert!(!window.state.omnibox.open);
+    window.update(|state, _| state.activate(blank));
+    assert!(window.state.omnibox.open);
+
+    // Dismissed, it stays dismissed on that tab.
+    window.update(|state, _| state.omnibox.close());
+    window.frame(1.0 / 60.0);
+    window.update(|state, _| state.activate(page));
+    window.update(|state, _| state.activate(blank));
+    assert!(!window.state.omnibox.open);
+
+    // A page with an address does not keep a half-edited omnibox.
+    window.update(|state, _| state.activate(page));
+    window.update(|state, _| state.open_omnibox(omnibox::Mode::Current));
+    window.frame(1.0 / 60.0);
+    assert!(!window.state.browser.tab(page).unwrap().omnibox_open);
+    window.update(|state, _| state.activate(blank));
+    window.update(|state, _| state.activate(page));
+    assert!(!window.state.omnibox.open);
+}
+
 #[test]
 fn startup_omnibox_accepts_typing_and_opens_the_first_tab_on_enter() {
     let mut state = AppState::new(None);

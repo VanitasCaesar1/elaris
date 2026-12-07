@@ -88,8 +88,10 @@ winit = { version = "0.30.13", default-features = false }
 zeno = "0.3.3"
 zeroize = "1.8"
 
+# App release version, inherited by the browser's supporting crates. Elaris UI
+# crates keep independent versions in their own manifests and only bump when changed.
 [workspace.package]
-version = "0.1.0-alpha.5"
+version = "0.1.0-alpha.6"
 edition = "2024"
 license = "GPL-3.0-only"
 rust-version = "1.89"

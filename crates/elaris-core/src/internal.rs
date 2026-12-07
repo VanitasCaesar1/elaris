@@ -78,6 +78,11 @@ impl InternalRoute {
         }
     }
 
+    /// Whether this is the New Tab page.
+    pub fn is_new_tab(&self) -> bool {
+        matches!(self, Self::Page(InternalPage::NewTab))
+    }
+
     /// Whether the address bar shows this route's address. An unknown address is shown, since it
     /// is what the user typed.
     pub fn shows_address(&self) -> bool {
