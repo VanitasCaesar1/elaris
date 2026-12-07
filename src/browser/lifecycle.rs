@@ -264,6 +264,7 @@ impl Browser {
         self.bump_tabs_revision();
         self.mark_session_changed();
         self.recent.retain(|&tab| tab != id);
+        self.release_parked(id);
         if let Some(split) = self.split
             && split.panes(self.split_view_limit).contains(&Some(id))
         {
@@ -317,6 +318,7 @@ impl Browser {
         self.recent.clear();
         self.active = None;
         self.split = None;
+        self.parked_splits.clear();
         self.mark_session_changed();
         self.promoted_visit = None;
     }

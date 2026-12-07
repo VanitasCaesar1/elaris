@@ -5,7 +5,7 @@
 //! holds, so the tab that frees the most goes first. It also counts the memory sleeping tabs freed,
 //! keeps the sites the user never wants asleep, and says why a tab stays awake.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
@@ -24,8 +24,6 @@ pub(crate) struct MemorySaverState {
     check: Option<Instant>,
     /// The memory each page held when the engine last described its processes, by tab.
     tab_memory: HashMap<u64, u64>,
-    /// User sleep requests waiting for an unload prompt already in progress to finish.
-    pending_sleep: VecDeque<TabId>,
     /// The site being typed into the keep-awake list, and why the last one could not be added.
     pub(crate) site_input: TextEdit,
     pub(crate) site_error: Option<&'static str>,
@@ -79,37 +77,7 @@ impl AppState {
         if !self.browser.engine_ready() || self.browser.private || self.is_mini() {
             return;
         }
-        if let Some(closing) = &self.closing_tabs {
-            if !closing.sleeps(id) && !self.memory_saver.pending_sleep.contains(&id) {
-                self.memory_saver.pending_sleep.push_back(id);
-            }
-            return;
-        }
         self.begin_close(vec![id], CloseAction::Sleep { switch: false });
-    }
-
-    /// Starts the next user sleep request after the current unload prompt has resolved.
-    pub(super) fn start_pending_sleep(&mut self) {
-        if self.closing_tabs.is_some()
-            || !self.browser.engine_ready()
-            || self.browser.private
-            || self.is_mini()
-        {
-            return;
-        }
-        while let Some(id) = self.memory_saver.pending_sleep.pop_front() {
-            if self
-                .browser
-                .tab(id)
-                .is_none_or(|tab| tab.is_internal() || tab.asleep)
-            {
-                continue;
-            }
-            self.begin_close(vec![id], CloseAction::Sleep { switch: false });
-            if self.closing_tabs.is_some() {
-                return;
-            }
-        }
     }
 
     /// Sleeps a tab the user asked to sleep once its page agreed, moving off it first.
@@ -118,32 +86,15 @@ impl AppState {
         self.browser.force_sleep_tab(id);
     }
 
-    /// Moves off a tab that is on screen: out of a split onto its remaining pane, else onto the
-    /// nearest awake neighbour, else onto the blank page.
+    /// Moves off a tab that is on screen onto the nearest awake tab, else onto the blank page. A
+    /// split it is in is put away whole, to come back when one of its tabs is shown again.
     pub(super) fn move_off_screen(&mut self, id: TabId) {
         if !self.browser.visible_tabs().contains(&Some(id)) {
             return;
         }
-        let limit = self.browser.split_view_limit;
-        let panes = self
-            .browser
-            .split
-            .map(|split| split.panes(limit).to_vec())
-            .filter(|panes| panes.contains(&Some(id)));
-        if let Some(panes) = panes {
-            self.browser.exit_split(None);
-            let keep = self
-                .browser
-                .active_tab()
-                .map(Tab::id)
-                .filter(|active| *active != id)
-                .or_else(|| panes.iter().flatten().copied().find(|pane| *pane != id));
-            if let Some(keep) = keep {
-                self.activate(keep);
-                return;
-            }
-        }
-        if let Some(neighbour) = self.browser.awake_neighbour(id) {
+        let neighbour = self.browser.awake_neighbour(id);
+        self.browser.park_split();
+        if let Some(neighbour) = neighbour {
             self.activate(neighbour);
         } else {
             self.browser.show_no_tab();

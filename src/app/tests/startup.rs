@@ -140,3 +140,49 @@ fn reduced_motion_anchors_the_resized_omnibox_immediately() {
         (480.0, crate::ui::theme::OMNIBOX_TOP_OFFSET)
     );
 }
+
+#[test]
+fn blank_window_startup_keeps_the_splits_of_pinned_tabs_parked() {
+    let mut state = AppState::new(Some("one.example"));
+    let one = state.browser.active_tab().unwrap().id();
+    let others: Vec<_> = ["two.example", "three.example", "four.example"]
+        .into_iter()
+        .map(|url| state.browser.open_tab(url).unwrap())
+        .collect();
+    let [two, three, four] = others[..] else {
+        unreachable!()
+    };
+    let regular = state.browser.open_tab("five.example").unwrap();
+    for tab in [one, two, three, four] {
+        state
+            .browser
+            .move_tab_to(tab, crate::tab::TabSection::Pinned, 0)
+            .unwrap();
+    }
+    state.browser.begin_split(one, 0);
+    state.browser.place_split(two, 1);
+    state.browser.begin_split(three, 0);
+    state.browser.place_split(four, 1);
+    state.activate(regular);
+    let session = state.session_snapshot();
+    assert!(session.split.is_some());
+    assert_eq!(session.parked_splits.len(), 1);
+
+    let mut restored = AppState::new(None);
+    restored.settings.set_startup(StartupMode::BlankWindow);
+    restored.open_start_page(None, Some(&session));
+    assert_eq!(restored.browser.tabs().len(), 4);
+    assert!(restored.browser.active_tab().is_none());
+    assert!(restored.browser.split.is_none());
+    assert_eq!(restored.browser.parked_splits.len(), 2);
+    for tab in restored
+        .browser
+        .tabs()
+        .iter()
+        .map(|tab| tab.id())
+        .collect::<Vec<_>>()
+    {
+        restored.activate(tab);
+        assert_eq!(restored.browser.visible_tabs().iter().flatten().count(), 2);
+    }
+}
