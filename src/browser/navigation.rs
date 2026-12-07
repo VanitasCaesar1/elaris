@@ -3,6 +3,7 @@
 //! Loading pages in tabs, moving through their history, and zooming them.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::Browser;
 use super::Error;
@@ -14,6 +15,7 @@ use elaris_core::permissions::PermissionStore;
 
 /// How long after a page's crash reloaded it that a second crash is left on its crash page.
 const CRASH_RELOAD_COOLDOWN: std::time::Duration = std::time::Duration::from_secs(30);
+static NEXT_VIEW_RESET: AtomicU64 = AtomicU64::new(1);
 
 impl Browser {
     /// Loads `address` in the tab.
@@ -110,15 +112,17 @@ impl Browser {
         let engine = self.engine.clone();
         let (accessibility, zoom, display) = (self.accessibility, self.default_zoom, self.display);
         let tab = self.tab_mut(id).ok_or(Error::NoSuchTab(id))?;
-        if !tab.is_internal()
+        let pending_view_reset = if !tab.is_internal()
             && let Some(engine) = &engine
         {
-            if !tab.asleep {
-                engine.discard_tab_updates(id);
-                engine.send(Command::Close(id));
-            }
+            let epoch = NEXT_VIEW_RESET.fetch_add(1, Ordering::Relaxed);
+            engine.discard_tab_updates(id);
+            engine.send(Command::CloseForReset(id, epoch));
             engine.send(Command::ForgetSleep(id));
-        }
+            Some(epoch)
+        } else {
+            None
+        };
         // A fresh tab, so nothing the old page was doing (audio, dialogs, fullscreen, its last
         // frame) outlives it.
         let mut fresh = Tab::new(id, page.url.clone());
@@ -129,6 +133,7 @@ impl Browser {
         fresh.muted = tab.muted;
         fresh.zoom_override = tab.zoom_override;
         fresh.last_seen = tab.last_seen;
+        fresh.pending_view_reset = pending_view_reset;
         fresh.committed_url.clear();
         fresh.close_view(false);
         if !sleep && let Some(engine) = &engine {

@@ -248,21 +248,21 @@ impl super::AppState {
         false
     }
 
-    /// Shows the tab's neighbour in place of a visible tab: in a split the other pane, as when a
-    /// split tab closes. With no neighbour, shows the blank page.
+    /// Shows an awake neighbour in place of a visible tab: in a split the other pane, as when a
+    /// split tab closes. With no awake neighbour, shows the blank page.
     fn switch_away_from(&mut self, tab: TabId) {
         let visible = self.browser.visible_tabs();
         if !visible.contains(&Some(tab)) {
             return;
         }
-        let pane = visible.iter().flatten().copied().find(|&pane| pane != tab);
-        let tabs = self.browser.tabs();
-        let index = tabs.iter().position(|candidate| candidate.id() == tab);
-        let neighbour = pane.or_else(|| {
-            index
-                .and_then(|index| tabs.get(index + 1).or_else(|| tabs[..index].last()))
-                .map(Tab::id)
+        let pane = visible.iter().flatten().copied().find(|&pane| {
+            pane != tab
+                && self
+                    .browser
+                    .tab(pane)
+                    .is_some_and(|candidate| !candidate.asleep && !candidate.engine.sleep_requested)
         });
+        let neighbour = pane.or_else(|| self.browser.awake_neighbour(tab));
         let Some(next) = neighbour else {
             self.browser.show_no_tab();
             self.sync_find_tab();
@@ -464,6 +464,7 @@ impl super::AppState {
 
     pub(super) fn poll_tab_close(&mut self, polled: &crate::browser::Polled, tx: &mut Tx) {
         let Some(close) = &mut self.closing_tabs else {
+            self.start_pending_sleep();
             return;
         };
         let checking = close.targets[close.checking];
@@ -480,6 +481,7 @@ impl super::AppState {
             close.cancelled |= self.browser.tabs().len() != close.targets.len();
         }
         let quit = matches!(close.action, CloseAction::Window { quit: true });
+        let mut window_approved = false;
         let decision = polled
             .close_decisions
             .iter()
@@ -496,6 +498,7 @@ impl super::AppState {
                 // asking to fade and close their space rather than unmount at once.
                 tx.animated();
                 if self.advance_close() {
+                    window_approved = true;
                     self.close_window_approved(quit, tx);
                 } else if self.closing_tabs.is_none()
                     && self.browser.active_tab().map(Tab::id) != previous
@@ -521,6 +524,9 @@ impl super::AppState {
                 self.close_window_cancelled(quit);
             }
             None => {}
+        }
+        if !window_approved {
+            self.start_pending_sleep();
         }
     }
 
