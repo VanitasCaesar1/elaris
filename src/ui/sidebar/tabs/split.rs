@@ -126,10 +126,10 @@ pub(super) fn view(
     group
 }
 
-/// Whether the optional marker should appear on a tab of the split on screen that sits apart
-/// from its other panes, so no joined item shows the split.
+/// Whether the marker should appear on a tab of the split on screen that sits apart from its
+/// other panes, so no joined item shows the split.
 pub(super) fn marked(state: &AppState, id: TabId) -> bool {
-    state.settings.split_tab_markers && split_tabs::scattered(state, id)
+    split_tabs::scattered(state, id)
 }
 
 /// A short bar along a favourite tile's foot, or down a tab row's leading edge, that marks a tab

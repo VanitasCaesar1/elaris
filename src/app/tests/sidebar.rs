@@ -564,7 +564,7 @@ fn new_tab_at_top_lands_below_the_button_and_pushes_tabs_down() {
 }
 
 #[test]
-fn split_markers_only_appear_when_enabled() {
+fn split_markers_show_on_a_split_whose_tabs_sit_apart() {
     use elaris_ui::{Env, Runtime};
 
     let mut state = AppState::new(Some("one.example"));
@@ -590,12 +590,6 @@ fn split_markers_only_appear_when_enabled() {
             })
         })
     };
-    assert!(!shown(&runtime, "split-tab-group"));
-    assert!(!shown(&runtime, &marker(favourite)));
-    assert!(!shown(&runtime, &marker(regular)));
-
-    runtime.update(|state, _| state.settings.split_tab_markers = true);
-    runtime.frame(1.0);
     assert!(!shown(&runtime, "split-tab-group"));
     assert!(shown(&runtime, &marker(favourite)));
     assert!(shown(&runtime, &marker(regular)));

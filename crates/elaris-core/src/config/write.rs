@@ -311,9 +311,6 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
         SettingsChange::RuneCompositor(value) => ("linux", "rune_compositor", value.to_string()),
         SettingsChange::ShowDockTag(value) => ("macos", "show_dock_tag", value.to_string()),
         SettingsChange::SplitAllTitles(value) => ("split_view", "all_titles", value.to_string()),
-        SettingsChange::SplitTabMarkers(value) => {
-            ("split_view", "show_tab_markers", value.to_string())
-        }
         SettingsChange::SplitViewLimit(value) => {
             ("split_view", "max_panes", (*value).clamp(2, 64).to_string())
         }
@@ -385,7 +382,6 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
         || key == "horizontal_full_pinned_tabs"
         || key == "show_dock_tag"
         || key == "rune_compositor"
-        || key == "show_tab_markers"
         || key == "all_titles"
         || key == "restore_pinned_page"
         || key == "other_sites_in_new_tab"

@@ -591,8 +591,6 @@ pub struct Settings {
     pub split_view_limit: usize,
     /// Whether every pane of a split shows its title; otherwise only the focused pane does.
     pub split_all_titles: bool,
-    /// Marks split tabs that sit outside the joined sidebar row.
-    pub split_tab_markers: bool,
     pub accent_color: AccentColor,
     pub search_engine: SearchEngine,
     /// Hides browsing history suggestions in the omnibox.
@@ -658,7 +656,6 @@ impl Default for Settings {
             show_dock_tag: true,
             split_view_limit: 2,
             split_all_titles: true,
-            split_tab_markers: false,
             accent_color: AccentColor::Blue,
             search_engine: SearchEngine::Google,
             hide_recent_searches: false,
@@ -877,7 +874,6 @@ pub enum SettingsChange {
     KeepAwakeSites(Vec<String>),
     SplitViewLimit(usize),
     SplitAllTitles(bool),
-    SplitTabMarkers(bool),
     ContentBlocking(bool),
     ContentBlockingList(ContentBlockList, bool),
     ContentBlockingCustomFilters(String),

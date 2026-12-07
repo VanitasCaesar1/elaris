@@ -767,13 +767,6 @@ impl super::AppState {
         }
     }
 
-    pub(crate) fn set_split_tab_markers(&mut self, enabled: bool) {
-        if self.settings.split_tab_markers != enabled {
-            self.settings.split_tab_markers = enabled;
-            self.save_setting(SettingsChange::SplitTabMarkers(enabled));
-        }
-    }
-
     pub(crate) fn set_split_view_limit(&mut self, limit: usize) {
         let limit = limit.clamp(2, 4);
         if self.settings.split_view_limit == limit {

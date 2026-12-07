@@ -218,9 +218,6 @@ pub fn parse(contents: &str) -> Result<ConfigLoad, String> {
     if let Some(value) = bool_value(&document, "macos", "show_dock_tag", &mut issues) {
         settings.show_dock_tag = value;
     }
-    if let Some(value) = bool_value(&document, "split_view", "show_tab_markers", &mut issues) {
-        settings.split_tab_markers = value;
-    }
     if let Some(value) = bool_value(&document, "split_view", "all_titles", &mut issues) {
         settings.split_all_titles = value;
     }

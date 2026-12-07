@@ -341,14 +341,6 @@ fn split_view(cx: &mut PageContext) -> El {
             state.set_split_all_titles(!state.settings.split_all_titles);
         })
         .build(&switch_kit(&cx.kit));
-    let markers = elaris_ui_kit::Switch::new(cx.state.settings.split_tab_markers)
-        .standard()
-        .label("Show split-tab markers")
-        .hide_label()
-        .on_toggle(|state: &mut AppState| {
-            state.set_split_tab_markers(!state.settings.split_tab_markers);
-        })
-        .build(&switch_kit(&cx.kit));
     let state = cx.state;
     let theme = cx.theme;
     previewed_section(
@@ -369,12 +361,6 @@ fn split_view(cx: &mut PageContext) -> El {
                 "Show every pane's title",
                 "Each tab in a split keeps its title until there is no room. Off, only the focused tab keeps its title and the rest show their icons.",
                 titles,
-            ),
-            setting(
-                cx,
-                "Show split-tab markers",
-                "Mark split tabs that sit outside a joined row in the sidebar.",
-                markers,
             ),
         ],
     )
