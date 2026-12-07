@@ -513,7 +513,8 @@ fn a_settings_preview_folds_shut_and_open_under_its_heading() {
         runtime.pointer_down(x + w / 2.0, y + h / 2.0);
         runtime.pointer_up(x + w / 2.0, y + h / 2.0);
     };
-    let top = drawn(&runtime, "settings-preview-Sidebar").expect("preview starts open")[1];
+    let [_, top, _, open_height] =
+        drawn(&runtime, "settings-preview-Sidebar").expect("preview starts open");
 
     toggle(&mut runtime);
     runtime.frame(1.0);
@@ -527,14 +528,21 @@ fn a_settings_preview_folds_shut_and_open_under_its_heading() {
 
     // Opening, the preview grows from under the heading and the rows ride its bottom edge.
     toggle(&mut runtime);
+    let mut grew = false;
     for _ in 0..20 {
         runtime.frame(1.0 / 60.0);
         let preview = drawn(&runtime, "settings-preview-Sidebar").expect("preview");
         let rows = drawn(&runtime, "settings-rows-Sidebar").expect("rows");
         assert_eq!(preview[1], top);
         assert!((rows[1] - (preview[1] + preview[3])).abs() < 0.01);
+        grew |= preview[3] > 0.5 && preview[3] < open_height - 0.5;
     }
+    assert!(grew, "the preview snapped open instead of growing");
     assert!(!runtime.state.sidebar_preview_shut);
+    runtime.frame(1.0);
+    runtime.frame(1.0);
+    let preview = drawn(&runtime, "settings-preview-Sidebar").expect("preview");
+    assert!((preview[3] - open_height).abs() < 0.01);
 }
 
 #[cfg(elaris_ui = "linux")]
