@@ -123,6 +123,10 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     #[cfg(elaris_ui = "linux")]
     let titlebar_inset = 0.0;
     let mut window = window_surface(state, &theme, horizontal, cx.env().scale);
+    #[cfg(elaris_ui = "linux")]
+    if !horizontal && state.titlebar.reveals_on_hover() {
+        window = sidebar::header::observe_top_edge(window);
+    }
     if fullscreen {
         window = window.child(viewport::view(state, &theme, &mut overlays, reduced_motion));
     } else if horizontal {
@@ -218,10 +222,6 @@ pub(crate) fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     customize::view(state, &theme, &mut overlays, window_size, reduced_motion);
     sidebar::header::history_menu(state, &theme, &mut overlays, window_size[1]);
     sidebar::header::reload_menu(state, &theme, &mut overlays, window_size[1]);
-    #[cfg(elaris_ui = "linux")]
-    if !horizontal && state.titlebar.reveals_on_hover() {
-        overlays.push(sidebar::header::hover_zone());
-    }
     let height = cx
         .layout_size("window")
         .map_or(WINDOW_MIN_SIZE.1, |size| size[1]);

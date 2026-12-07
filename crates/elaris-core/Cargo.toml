@@ -25,6 +25,9 @@ features = ["derive", "rc"]
 [dependencies.elaris-memory-saver]
 path = "../elaris-memory-saver"
 
+[dependencies.elaris-migrator]
+path = "../elaris-migrator"
+
 [dependencies.toml_edit]
 version = "0.25"
 

@@ -108,6 +108,12 @@ impl super::AppState {
 
     /// Completes what was just typed to a site, when the edit allows it (`omnibox::State::note_edit`).
     pub(crate) fn omnibox_edited(&mut self) {
+        // Typing `>` first, as in an editor's palette, turns the omnibox into the palette.
+        if self.omnibox.scope == Scope::All && self.omnibox.input.text == ">" {
+            self.omnibox.set_scope(Scope::Commands);
+            self.omnibox.input.replace_text(String::new());
+            return;
+        }
         if self.omnibox.note_edit() {
             self.complete_omnibox();
         }
@@ -191,8 +197,17 @@ impl super::AppState {
                 }
             });
         let bookmarks = self.bookmark_hints();
-        if key.scope == Scope::Bookmarks {
-            return omnibox::bookmark_suggestions(query, self.browser.tabs(), &bookmarks, &history);
+        match key.scope {
+            Scope::Bookmarks => {
+                return omnibox::bookmark_suggestions(
+                    query,
+                    self.browser.tabs(),
+                    &bookmarks,
+                    &history,
+                );
+            }
+            Scope::Commands => return omnibox::command_suggestions(query),
+            Scope::All => {}
         }
         let mut suggestions = omnibox::suggestions(
             query,
@@ -272,6 +287,14 @@ impl super::AppState {
             Action::OpenSettings => return super::open_settings(self, tx),
             Action::OpenHistory => return super::open_history(self, tx),
             Action::OpenBookmarks => return super::open_bookmarks(self, tx),
+            Action::RunCommand(shortcut) => {
+                // Close first and hand focus to the page, so a command that opens something
+                // (the omnibox, find) takes focus after this and not before.
+                self.omnibox.close();
+                tx.focus(focus_key(&self.browser), false);
+                crate::shortcuts::dispatch(self, shortcut, tx);
+                return;
+            }
         };
         self.address_error = result.err().map(|error| error.to_string());
         if self.address_error.is_none() {

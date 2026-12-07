@@ -1921,8 +1921,8 @@ static int32_t create_view(ElarisLadybird* bridge, uint64_t view_id, WebView::Is
         handle->view->set_microphone_authorization_for_testing(Authorization::Denied, Authorization::Denied, false);
     }
     install_form_pickers(*handle);
-    handle->passkeys = std::make_unique<Elaris::PasskeyPrompter>(
-        *handle->view, [handle](uint64_t id, std::string const& json) {
+    handle->passkeys =
+        std::make_unique<Elaris::PasskeyPrompter>(*handle->view, [handle](uint64_t id, std::string const& json) {
             emit(handle, ELARIS_LADYBIRD_PASSKEY, json, !json.empty(), id);
         });
     handle->view->on_request_permission = [handle](auto const& request, auto reply) {

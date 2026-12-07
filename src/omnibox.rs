@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 
 use elaris_ui::TextEdit;
 
+use crate::shortcuts::{self, Shortcut};
 use crate::tab::{Tab, TabId};
 use elaris_core::address::{self, Destination};
 use elaris_core::history::Entry as HistoryEntry;
@@ -15,6 +16,8 @@ const MAX_HISTORY_SUGGESTIONS: usize = 3;
 const MAX_BOOKMARK_SUGGESTIONS: usize = 3;
 /// How many bookmarks the bookmarks scope lists at once.
 const MAX_BOOKMARK_SCOPE_RESULTS: usize = 50;
+/// How many commands the command palette lists at once.
+const MAX_COMMAND_RESULTS: usize = 50;
 /// How much must be typed before a bookmarked site becomes the top hit, so one letter never
 /// takes over Enter.
 const MIN_TOP_HIT_LENGTH: usize = 2;
@@ -48,19 +51,22 @@ pub(crate) enum Mode {
     New,
 }
 
-/// What the omnibox searches: everything, or only bookmarks.
+/// What the omnibox searches: everything, only bookmarks, or the browser's commands.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Scope {
     #[default]
     All,
     Bookmarks,
+    /// The command palette: every browser action, run by name.
+    Commands,
 }
 
 impl Scope {
+    /// Tab swaps everything and bookmarks; the palette goes back to everything.
     pub(crate) fn toggled(self) -> Scope {
         match self {
             Scope::All => Scope::Bookmarks,
-            Scope::Bookmarks => Scope::All,
+            Scope::Bookmarks | Scope::Commands => Scope::All,
         }
     }
 }
@@ -268,6 +274,7 @@ pub(crate) enum Glyph {
     Close,
     Sidebar,
     Settings,
+    Command,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -283,6 +290,8 @@ pub(crate) enum Action {
     OpenSettings,
     OpenHistory,
     OpenBookmarks,
+    /// A command palette entry: runs the browser shortcut as its key would.
+    RunCommand(Shortcut),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -583,6 +592,30 @@ pub(crate) fn bookmark_suggestions(
                 glyph: Glyph::Bookmark,
                 action,
             }
+        })
+        .collect()
+}
+
+/// The command palette's rows: every shortcut the browser has, in Settings order when nothing is
+/// typed, otherwise those whose title or group starts each typed word. Each shows its group and
+/// its current key, so the palette also teaches the shortcuts.
+pub(crate) fn command_suggestions(query: &str) -> Vec<Suggestion> {
+    let folded = query.trim().to_ascii_lowercase();
+    shortcuts::settings_list()
+        .into_iter()
+        .filter(|(group, _, title)| {
+            folded.is_empty() || action_matches(&folded, &format!("{title} {group}"))
+        })
+        .take(MAX_COMMAND_RESULTS)
+        .map(|(group, shortcut, title)| Suggestion {
+            section: Section::QuickActions,
+            title,
+            detail: match shortcut.hint() {
+                Some(hint) => format!("{group} · {hint}"),
+                None => group.to_owned(),
+            },
+            glyph: Glyph::Command,
+            action: Action::RunCommand(shortcut),
         })
         .collect()
 }
