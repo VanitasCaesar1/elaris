@@ -682,6 +682,6 @@ pub(crate) fn open_bookmarks(state: &mut AppState, tx: &mut Tx) {
                 .open_tab(InternalPage::Bookmarks.address())
                 .expect("valid built-in Bookmarks route")
         });
-    state.activate(tab);
+    state.activate_internal_tab(tab, tx);
     tx.focus(crate::ui::BOOKMARKS_SEARCH, false);
 }

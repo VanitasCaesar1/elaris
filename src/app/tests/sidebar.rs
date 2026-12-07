@@ -258,6 +258,35 @@ fn activating_an_internal_tab_does_not_snap_sidebar_animations() {
 }
 
 #[test]
+fn opening_an_internal_page_from_an_app_update_animates_its_sidebar_row() {
+    use elaris_ui::{App, AppSpec, Env};
+
+    let mut runtime = App::new(AppSpec::new(
+        "Elaris test",
+        (960.0, 640.0),
+        || AppState::new(Some("one.example")),
+        crate::ui::view,
+    ))
+    .headless_runtime((960.0, 640.0), Env::new(false, 1.0));
+    runtime.frame(0.0);
+
+    runtime.update(crate::app::open_settings);
+    runtime.frame(1.0 / 60.0);
+
+    let internal = runtime.state.browser.active_tab().unwrap();
+    assert!(internal.is_internal());
+    let row = runtime
+        .elements()
+        .into_iter()
+        .find(|element| element.key.as_deref() == Some(&format!("tab-{}", internal.id().raw())))
+        .expect("the new internal tab appears in the sidebar");
+    assert!(
+        row.in_growing_row,
+        "the new internal tab should still be entering after one frame"
+    );
+}
+
+#[test]
 fn favourite_morph_keeps_the_dragged_favicon_moving_inside_the_tile() {
     use elaris_ui::{Env, Runtime};
 
