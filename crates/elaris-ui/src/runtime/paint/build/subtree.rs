@@ -264,7 +264,9 @@ impl RuntimeCore {
 
         #[cfg(target_os = "macos")]
         let prior_glass_capture = self.paint.native_glass_capture.replace(self.tree.nodes[root_idx].id);
+        let blink_seen = std::mem::replace(&mut self.paint.caret_blink_seen, false);
         let result = self.paint_isolated_subtree(key, root_idx, &order, root_pinh, root_pcold);
+        self.paint.caret_blink_captured = std::mem::replace(&mut self.paint.caret_blink_seen, blink_seen);
         #[cfg(target_os = "macos")]
         { self.paint.native_glass_capture = prior_glass_capture; }
 
