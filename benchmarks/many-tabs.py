@@ -124,6 +124,7 @@ class Run:
         self.stable_id = None
         self.phases = {}
         self.samples = []
+        self.unconfirmed = []
 
     # Setup and teardown
 
@@ -267,10 +268,12 @@ class Run:
         return before is not None and after is not None and differs(before, after)
 
     def confirm(self, phase, key, value):
-        """Record a playback check in the phase's results, and warn when it failed."""
+        """Record a playback check in the phase's results. A failed check fails the run, since
+        that phase's CPU may not be a playing video's."""
         self.phases[phase][key] = value
         if not value:
             print(f"{phase}: video not confirmed {key}", file=sys.stderr)
+            self.unconfirmed.append(f"{phase}.{key}")
 
     def shot(self, name):
         """Capture the window alone, wherever it is, as proof that pages drew."""
@@ -576,7 +579,7 @@ def main():
             )
         else:
             print(f"{phase}: {result}")
-    return 1 if "stopped" in run.phases else 0
+    return 1 if "stopped" in run.phases or run.unconfirmed else 0
 
 
 if __name__ == "__main__":
