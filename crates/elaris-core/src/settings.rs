@@ -229,15 +229,17 @@ pub enum NewTabPosition {
     #[default]
     Top,
     Bottom,
+    None,
 }
 
 impl NewTabPosition {
-    pub const ALL: [Self; 2] = [Self::Top, Self::Bottom];
+    pub const ALL: [Self; 3] = [Self::Top, Self::Bottom, Self::None];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Top => "Top",
             Self::Bottom => "Bottom",
+            Self::None => "None",
         }
     }
 
@@ -245,6 +247,7 @@ impl NewTabPosition {
         match self {
             Self::Top => "top",
             Self::Bottom => "bottom",
+            Self::None => "none",
         }
     }
 }

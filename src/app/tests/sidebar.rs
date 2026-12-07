@@ -564,6 +564,33 @@ fn new_tab_at_top_lands_below_the_button_and_pushes_tabs_down() {
 }
 
 #[test]
+fn new_tab_button_can_be_hidden_from_the_vertical_sidebar() {
+    use elaris_ui::{Env, Runtime};
+
+    let mut state = AppState::new(Some("one.example"));
+    state.settings.new_tab_position = elaris_core::settings::NewTabPosition::None;
+    let mut runtime = Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::new(false, 1.0));
+    for _ in 0..30 {
+        runtime.frame(1.0 / 60.0);
+    }
+
+    let elements = runtime.elements();
+    assert!(
+        elements
+            .iter()
+            .all(|element| element.key.as_deref() != Some("new-tab")),
+        "the new-tab button is hidden"
+    );
+    assert!(
+        elements.iter().any(|element| element
+            .key
+            .as_deref()
+            .is_some_and(|key| key.starts_with("tab-"))),
+        "the tab remains visible"
+    );
+}
+
+#[test]
 fn split_markers_only_appear_when_enabled() {
     use elaris_ui::{Env, Runtime};
 
