@@ -461,17 +461,20 @@ impl Browser {
                 Some((tab, split.rows.map_or(0, |rows| rows[index])))
             })
             .collect();
-        if panes.len() >= limit {
-            if left {
-                panes.remove(0);
-            } else {
-                panes.pop();
-            }
-        }
-        if left {
-            panes.insert(0, (id, panes.first().map_or(0, |pane| pane.1)));
+        // A replaced pane hands its row to `id`.
+        let replaced = if panes.len() < limit {
+            None
+        } else if left {
+            Some(panes.remove(0))
         } else {
-            panes.push((id, panes.last().map_or(0, |pane| pane.1)));
+            panes.pop()
+        };
+        if left {
+            let row = replaced.or(panes.first().copied()).map_or(0, |pane| pane.1);
+            panes.insert(0, (id, row));
+        } else {
+            let row = replaced.or(panes.last().copied()).map_or(0, |pane| pane.1);
+            panes.push((id, row));
         }
         let tabs: Vec<_> = panes.iter().map(|pane| pane.0).collect();
         self.split = Split::of(&tabs, split.ratio).map(|mut new| {
@@ -1003,6 +1006,27 @@ mod tests {
                 .collect::<Vec<_>>(),
             [p, q]
         );
+    }
+
+    #[test]
+    fn a_full_split_keeps_its_rows_when_an_edge_pane_is_replaced() {
+        let mut browser = Browser {
+            split_view_limit: 2,
+            ..Browser::default()
+        };
+        let [a, b, c] =
+            ["a.example", "b.example", "c.example"].map(|url| browser.open_tab(url).unwrap());
+        let mut split = Split::of(&[a, b], 0.5).unwrap();
+        let mut rows = [0; MAX_PANES];
+        rows[1] = 1;
+        split.rows = Some(rows);
+        browser.split = Some(split);
+        browser.activate_tab(a);
+
+        browser.split_to_edge(c, false);
+        let split = browser.split.unwrap();
+        assert_eq!(split.tabs().collect::<Vec<_>>(), [a, c]);
+        assert_eq!(split.row_ranges(), [0..1, 1..2]);
     }
 
     #[test]
