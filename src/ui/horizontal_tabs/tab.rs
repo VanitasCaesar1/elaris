@@ -137,9 +137,9 @@ pub(super) fn tab_view(state: &AppState, tab: &Tab, theme: &Theme) -> El {
             theme,
         )
         .hover_group()
-        .children(end_button(state, tab, section, active, theme))
+        .children(end_button(state, tab, section, active, true, theme))
     } else if icon_tab_widens(state, tab, section)
-        && let Some(button) = end_button(state, tab, section, true, theme)
+        && let Some(button) = end_button(state, tab, section, true, true, theme)
     {
         // The icon keeps the spot it has at rest, and the button follows it.
         row()

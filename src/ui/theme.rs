@@ -443,8 +443,13 @@ pub(crate) const TOOLBAR_INNER_RADIUS: f32 = HORIZONTAL_FIELD_RADIUS - TOOLBAR_R
 pub(crate) const TOOLBAR_CHIP_RADIUS: f32 =
     HORIZONTAL_FIELD_RADIUS - (HORIZONTAL_FIELD_HEIGHT - CLOSE_BUTTON) / 2.0;
 pub(crate) const HORIZONTAL_COMPACT_TAB: f32 = HORIZONTAL_TAB_HEIGHT;
+/// The close control on a horizontal tab, sized for the strip's tighter height.
+pub(crate) const HORIZONTAL_CLOSE_BUTTON: f32 = 18.0;
+pub(crate) const HORIZONTAL_CLOSE_ICON: f32 = 12.0;
 /// An icon-only pinned tab away from its pinned page, which also holds its back arrow.
 pub(crate) const HORIZONTAL_AWAY_TAB: f32 = HORIZONTAL_COMPACT_TAB + CLOSE_BUTTON;
+/// An icon-only tab widened to show its compact close button.
+pub(crate) const HORIZONTAL_CLOSE_TAB: f32 = HORIZONTAL_COMPACT_TAB + HORIZONTAL_CLOSE_BUTTON;
 /// The hairline between the strip's favourites, pinned and regular tabs, and the room it takes.
 pub(crate) const HORIZONTAL_DIVIDER_HEIGHT: f32 = 16.0;
 pub(crate) const HORIZONTAL_DIVIDER_SPACE: f32 = 1.0 + TAB_GAP;
