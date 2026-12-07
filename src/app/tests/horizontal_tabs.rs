@@ -415,7 +415,8 @@ fn url_bar_edits_in_place_and_anchors_results_below_the_toolbar() {
     assert_eq!(window.state.omnibox.input.text, "example.org");
     let results = rect(&window, "address-suggestions");
     assert_eq!([results[0], results[2]], [bar[0], bar[2]]);
-    assert!(results[1] >= bar[1] + bar[3]);
+    // The suggestions hang from the field and share its bottom border as their seam.
+    assert_eq!(results[1], bar[1] + bar[3] - theme::OMNIBOX_BORDER_WIDTH);
     let first_result = rect(&window, "omnibox-result-0");
     assert_eq!(first_result[0] - results[0], first_result[1] - results[1]);
     assert!(window.presented("omnibox-panel").is_none());

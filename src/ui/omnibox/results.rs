@@ -9,6 +9,24 @@ use crate::ui::theme::{self, Theme};
 use elaris_ui::tok::type_;
 use elaris_ui::{El, MotionSource, ScrollSpec, Transition, col, el, icon, row, text};
 
+/// Rows inside the toolbar dropdown sit in from its edge, so their own padding gives way to keep
+/// their icons and text on the lines of the field above.
+fn row_padding(state: &AppState) -> f32 {
+    if state.toolbar_address_bar() {
+        theme::ROW_PADDING - theme::TOOLBAR_RESULTS_PADDING
+    } else {
+        theme::ROW_PADDING
+    }
+}
+
+fn row_radius(state: &AppState) -> f32 {
+    if state.toolbar_address_bar() {
+        theme::TOOLBAR_INNER_RADIUS
+    } else {
+        state.chrome_radius()
+    }
+}
+
 pub(super) fn results(
     state: &AppState,
     suggestions: &[Suggestion],
@@ -49,7 +67,7 @@ pub(super) fn results(
                 rows.push(
                     row()
                         .h(theme::OMNIBOX_LABEL_HEIGHT)
-                        .pl(theme::ROW_PADDING)
+                        .pl(row_padding(state))
                         .center_y()
                         .child(text(label).font(type_::LABEL).color(theme.text_muted)),
                 );
@@ -77,7 +95,7 @@ pub(super) fn results(
             "omnibox-result-highlight",
             y,
             height,
-            state.chrome_radius(),
+            row_radius(state),
             theme,
             state.sidebar.hover.reduced.get(),
             MotionSource::Panels,
@@ -112,10 +130,10 @@ fn result_row(
         })
         .w_full()
         .h(height)
-        .px(theme::ROW_PADDING)
+        .px(row_padding(state))
         .gap(theme::ROW_GAP)
         .center_y()
-        .radius(state.chrome_radius())
+        .radius(row_radius(state))
         .continuous_corners()
         .label(if suggestion.detail.is_empty() {
             suggestion.title.clone()
