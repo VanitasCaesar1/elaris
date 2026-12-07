@@ -91,6 +91,29 @@ pub(crate) fn setting(cx: &PageContext, title: &str, description: &str, control:
     setting_with(cx, title, detail, control)
 }
 
+/// A [`setting`] for a switch, which stays beside its text however narrow the pane, where other
+/// controls drop beneath it.
+pub(crate) fn switch_setting(cx: &PageContext, title: &str, description: &str, switch: El) -> El {
+    let copy = col()
+        .key("setting-copy")
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(theme::PAGE_ROW_COPY_GAP)
+        .child(row_title(title, cx.theme))
+        .child(
+            text(description)
+                .font(type_::BODY)
+                .color(cx.theme.text_muted)
+                .wrap(),
+        );
+    row()
+        .w_full()
+        .gap(theme::PAGE_ROW_GAP)
+        .center_y()
+        .child(copy)
+        .child(switch)
+}
+
 /// A [`setting`] whose secondary line is custom, such as a truncated path.
 ///
 /// In a compact pane the control drops under the copy, on the same leading edge.

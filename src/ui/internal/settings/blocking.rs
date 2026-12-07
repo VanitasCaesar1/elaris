@@ -7,7 +7,7 @@ use elaris_ui::{El, Key, col, row, text, text_input};
 use elaris_ui_kit::{Button, ButtonVariant, Dialog};
 
 use crate::app::AppState;
-use crate::ui::components::widgets::{setting, setting_with, switch_kit};
+use crate::ui::components::widgets::{setting_with, switch_kit, switch_setting};
 use crate::ui::internal::PageContext;
 use crate::ui::theme;
 use elaris_core::settings::ContentBlockList;
@@ -74,7 +74,7 @@ pub(super) fn content_blocking(cx: &mut PageContext) -> El {
                 state.set_content_blocking_list(list, !enabled)
             })
             .build(&switch_kit);
-        setting(cx, list.label(), list.description(), control)
+        switch_setting(cx, list.label(), list.description(), control)
     });
     let rows: Vec<El> = std::iter::once(toggle(cx, &BLOCKING, master))
         .chain(lists)

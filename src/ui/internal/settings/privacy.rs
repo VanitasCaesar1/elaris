@@ -132,7 +132,7 @@ fn clear_on_quit(cx: &mut PageContext) -> El {
                 "Removes finished download records, not files on disk."
             }
         };
-        widgets::setting(cx, kind.label(), description, control).key(kind.key())
+        widgets::switch_setting(cx, kind.label(), description, control).key(kind.key())
     });
     section(
         "Clear on quit",
