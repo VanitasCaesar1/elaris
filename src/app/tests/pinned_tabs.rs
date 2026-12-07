@@ -747,3 +747,274 @@ fn dragging_a_parked_pinned_split_shows_both_tabs_in_the_card() {
         vec![label(pinned), label(third)]
     );
 }
+
+/// A window with two loaded regular tabs, the first asking whether its page may close.
+fn one_tab_checking() -> (AppState, FakeEngine, TabId, TabId) {
+    let (mut state, fake, _, asking) = window(true);
+    let fake = fake.unwrap();
+    let other = state.browser.open_tab("https://third.example/").unwrap();
+    for tab in [asking, other] {
+        state.browser.tab_mut(tab).unwrap().engine.pending_load = None;
+    }
+    state.close_now(asking);
+    (state, fake, asking, other)
+}
+
+#[test]
+fn closing_a_tab_goes_ahead_while_another_page_asks_and_leaves_that_page_to_decide() {
+    let (mut state, fake, asking, other) = one_tab_checking();
+    state.close_now(other);
+    approve_close(&mut state, &fake, other);
+    assert!(state.browser.tab(other).is_none());
+    assert_eq!(state.closing_tabs.len(), 1, "the first page still decides");
+
+    fake.updates
+        .send(Update::CloseDecision(asking, false))
+        .unwrap();
+    let polled = state.browser.poll();
+    state.poll_tab_close(&polled, &mut Tx::default());
+    assert!(state.browser.tab(asking).is_some());
+    assert!(state.closing_tabs.is_empty());
+}
+
+#[test]
+fn sleeping_a_tab_goes_ahead_while_another_page_asks() {
+    let (mut state, fake, asking, other) = one_tab_checking();
+    state.sleep_now(other);
+    approve_close(&mut state, &fake, other);
+    assert!(fake.commands.try_iter().any(|command| command
+        == Command::View(
+            other,
+            ViewCommand::Sleep {
+                memory_pressure: true,
+                force: true
+            }
+        )));
+    assert!(state.browser.tab(asking).is_some());
+}
+
+#[test]
+fn a_second_action_on_a_tab_being_checked_is_ignored() {
+    let (mut state, fake, asking, _) = one_tab_checking();
+    fake.commands.try_iter().count();
+    state.sleep_now(asking);
+    state.close_now(asking);
+    assert!(fake.commands.try_iter().next().is_none());
+    assert_eq!(state.closing_tabs.len(), 1);
+
+    fake.updates
+        .send(Update::CloseDecision(asking, true))
+        .unwrap();
+    let polled = state.browser.poll();
+    state.poll_tab_close(&polled, &mut Tx::default());
+    assert!(state.browser.tab(asking).is_none(), "the first action wins");
+}
+
+#[test]
+fn the_tab_close_others_keeps_can_go_home_but_not_close_while_a_page_asks() {
+    let (mut state, fake, pinned, regular) = window(true);
+    let fake = fake.unwrap();
+    state.browser.tab_mut(regular).unwrap().engine.pending_load = None;
+    state.close_others(pinned);
+    state.close_now(pinned);
+    assert!(
+        state.browser.tab(pinned).is_some(),
+        "closing the kept tab waits"
+    );
+    state.reset_pinned(pinned);
+    assert_eq!(state.browser.tab(pinned).unwrap().url, HOME);
+
+    approve_close(&mut state, &fake, regular);
+    assert!(state.browser.tab(regular).is_none());
+    assert_eq!(state.browser.active_tab().map(Tab::id), Some(pinned));
+}
+
+#[test]
+fn the_tab_close_others_keeps_stays_asleep_when_put_to_sleep_while_a_page_asks() {
+    let (mut state, fake, _, kept) = window(true);
+    let fake = fake.unwrap();
+    let other = state.browser.open_tab("https://third.example/").unwrap();
+    for tab in [kept, other] {
+        state.browser.tab_mut(tab).unwrap().engine.pending_load = None;
+    }
+    state.close_others(kept);
+    state.sleep_now(kept);
+    approve_close(&mut state, &fake, kept);
+    assert!(state.browser.tab(kept).unwrap().engine.sleep_requested);
+
+    fake.updates
+        .send(Update::CloseDecision(other, true))
+        .unwrap();
+    let polled = state.browser.poll();
+    state.poll_tab_close(&polled, &mut Tx::default());
+    assert!(state.browser.tab(other).is_none());
+    assert_ne!(
+        state.browser.active_tab().map(Tab::id),
+        Some(kept),
+        "closing the others does not wake it"
+    );
+}
+
+#[test]
+fn close_others_on_a_tab_already_asleep_still_shows_it() {
+    let (mut state, fake, _, kept) = window(true);
+    let fake = fake.unwrap();
+    let other = state.browser.open_tab("https://third.example/").unwrap();
+    state.browser.tab_mut(other).unwrap().engine.pending_load = None;
+    state.browser.tab_mut(kept).unwrap().asleep = true;
+    state.close_others(kept);
+
+    approve_close(&mut state, &fake, other);
+    assert!(state.browser.tab(other).is_none());
+    assert_eq!(state.browser.active_tab().map(Tab::id), Some(kept));
+}
+
+/// The page in `tab` answers its unload check with a "Leave site?" prompt.
+fn show_leave_prompt(state: &mut AppState, fake: &FakeEngine, tab: TabId) {
+    fake.updates
+        .send(Update::Tab(
+            tab,
+            TabUpdate::PageDialog(Some(elaris::ladybird::PageDialog {
+                request_id: 1,
+                kind: elaris::ladybird::PageDialogKind::BeforeUnload,
+                message: String::new(),
+                default_text: String::new(),
+            })),
+        ))
+        .unwrap();
+    let polled = state.browser.poll();
+    state.poll_tab_close(&polled, &mut Tx::default());
+}
+
+#[test]
+fn a_window_close_held_up_by_a_prompt_shows_that_prompt() {
+    let (mut state, fake, asking, other) = one_tab_checking();
+    show_leave_prompt(&mut state, &fake, asking);
+    state.activate(other);
+
+    assert!(!state.close_requested(&mut Tx::default()));
+    assert_eq!(state.browser.active_tab().map(Tab::id), Some(asking));
+}
+
+#[test]
+fn a_window_close_held_up_by_a_prompt_closes_peek_to_show_it() {
+    let (mut state, fake, asking, _) = one_tab_checking();
+    show_leave_prompt(&mut state, &fake, asking);
+    fake.updates
+        .send(Update::Peek(asking, "https://target.example/".into(), 9))
+        .unwrap();
+    state.browser.poll();
+    assert!(state.browser.peek.is_some());
+
+    assert!(!state.close_requested(&mut Tx::default()));
+    assert!(state.browser.peek.is_none());
+    assert_eq!(state.browser.active_tab().map(Tab::id), Some(asking));
+}
+
+#[test]
+fn a_leave_prompt_dims_only_its_page_and_comes_back_with_its_tab() {
+    use elaris_ui::{ElementInfo, Env, Runtime};
+
+    fn find(runtime: &Runtime<AppState>, key: &str) -> Option<ElementInfo> {
+        runtime
+            .elements()
+            .into_iter()
+            .find(|element| !element.exiting && element.key.as_deref() == Some(key))
+    }
+    fn click_row(runtime: &mut Runtime<AppState>, tab: TabId) {
+        let [x, y, _, h] = find(runtime, &format!("tab-{}", tab.raw())).unwrap().rect;
+        let (x, y) = (x + 24.0, y + h / 2.0);
+        runtime.pointer_move(x, y);
+        runtime.pointer_down(x, y);
+        runtime.frame(0.0);
+        runtime.pointer_up(x, y);
+        for step in 1..30 {
+            runtime.frame(f64::from(step) / 60.0);
+        }
+    }
+
+    let (mut state, fake, asking, other) = one_tab_checking();
+    show_leave_prompt(&mut state, &fake, asking);
+    assert_eq!(state.browser.active_tab().map(Tab::id), Some(asking));
+    let mut runtime = Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::new(false, 1.0));
+    runtime.frame(0.0);
+    runtime.frame(0.016);
+    let prompt = format!("page-dialog-{}", asking.raw());
+    let scrim = find(&runtime, &format!("{prompt}-scrim")).expect("the prompt shows");
+    let page = find(&runtime, &format!("web-pane-{}", asking.raw())).unwrap();
+    assert_eq!(scrim.rect, page.rect, "the dimming covers the page only");
+
+    click_row(&mut runtime, other);
+    assert_eq!(runtime.state.browser.active_tab().map(Tab::id), Some(other));
+    assert!(find(&runtime, &format!("{prompt}-dialog")).is_none());
+
+    click_row(&mut runtime, asking);
+    assert_eq!(
+        runtime.state.browser.active_tab().map(Tab::id),
+        Some(asking)
+    );
+    assert!(find(&runtime, &format!("{prompt}-dialog")).is_some());
+}
+
+#[test]
+fn a_long_page_message_keeps_its_buttons_inside_a_short_page() {
+    use elaris_ui::{Env, Runtime};
+
+    let (mut state, fake, _, tab) = window(true);
+    let fake = fake.unwrap();
+    state.activate(tab);
+    fake.updates
+        .send(Update::Tab(
+            tab,
+            TabUpdate::PageDialog(Some(elaris::ladybird::PageDialog {
+                request_id: 1,
+                kind: elaris::ladybird::PageDialogKind::Alert,
+                message: "A long message from the page. ".repeat(60),
+                default_text: String::new(),
+            })),
+        ))
+        .unwrap();
+    state.browser.poll();
+    let mut runtime = Runtime::new(state, crate::ui::view, (960.0, 320.0), Env::new(false, 1.0));
+    runtime.frame(0.0);
+    runtime.frame(0.016);
+    let elements = runtime.elements();
+    let rect = |key: &str| {
+        elements
+            .iter()
+            .find(|element| element.key.as_deref() == Some(key))
+            .unwrap_or_else(|| panic!("{key} missing"))
+            .rect
+    };
+    let page = rect(&format!("web-pane-{}", tab.raw()));
+    let ok = elements
+        .iter()
+        .find(|element| element.role == "button" && element.label.as_deref() == Some("OK"))
+        .expect("the OK button shows")
+        .rect;
+    assert!(
+        ok[1] >= page[1] && ok[1] + ok[3] <= page[1] + page[3],
+        "OK {ok:?} sits inside the page {page:?}"
+    );
+}
+
+#[test]
+fn a_switching_close_waits_for_the_pinned_tab_a_reset_is_asking_about() {
+    let (mut state, fake, pinned, _) = window(true);
+    let fake = fake.unwrap();
+    state.settings.pinned_close = PinnedClose::Switch;
+    state.browser.tab_mut(pinned).unwrap().engine.pending_load = None;
+    state.reset_pinned(pinned);
+    assert!(
+        fake.commands
+            .try_iter()
+            .any(|command| command == Command::PreflightClose(pinned))
+    );
+
+    state.close(pinned);
+    assert_eq!(
+        state.browser.active_tab().map(Tab::id),
+        Some(pinned),
+        "the first action is still asking"
+    );
+}
