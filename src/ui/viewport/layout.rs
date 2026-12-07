@@ -90,6 +90,7 @@ pub(crate) fn view(
         let internal = id
             .and_then(|id| state.browser.tab(id))
             .is_some_and(crate::tab::Tab::is_internal);
+        let themed_background = internal || id.is_none();
         let pane = el()
             .key(wrapper_key(id, side))
             .w(0.0)
@@ -97,7 +98,7 @@ pub(crate) fn view(
             .min_w(0.0)
             .h_full()
             .min_h(0.0)
-            .fill(if internal {
+            .fill(if themed_background {
                 theme.internal_page
             } else {
                 theme.page
