@@ -78,27 +78,37 @@ impl<'a> PromptCard<'a> {
             .font(type_::BODY)
             .color(theme.text)
             .wrap()
-            .grow(1.0)
-            .min_w(0.0);
-        let header = row().w_full().center_y().gap(space::S2);
+            .w_full();
+        // The detail sits under the title, beside the mark, so the mark leads both lines.
+        let mut words = col().grow(1.0).min_w(0.0).gap(space::S1).child(heading);
+        if let Some(detail) = self.detail {
+            words = words.child(
+                text(detail)
+                    .font(type_::LABEL)
+                    .color(theme.text_muted)
+                    .wrap()
+                    .w_full(),
+            );
+        }
+        let header = row().w_full().gap(space::S3);
         let header = match self.mark {
-            Mark::None => header.child(heading),
+            Mark::None => header.child(words),
             Mark::Glyph(glyph) => header
                 .child(elaris_ui::icon(glyph, theme::ICON).color(theme.text_muted))
-                .child(heading),
+                .child(words),
             Mark::Tile(glyph) => header
                 .child(
                     col()
-                        .center_y()
+                        .center()
                         .w(theme::ICON_TILE)
                         .h(theme::ICON_TILE)
                         .radius(theme::FIND_RADIUS)
                         .fill(theme.overlay_control)
                         .child(elaris_ui::icon(glyph, theme::ICON).color(theme.accent)),
                 )
-                .child(heading),
+                .child(words),
         };
-        let mut card = col()
+        let card = col()
             .key(self.key)
             .absolute(
                 self.origin[0] + theme::FIND_INSET,
@@ -114,14 +124,6 @@ impl<'a> PromptCard<'a> {
             .role("group")
             .label(self.label)
             .child(header);
-        if let Some(detail) = self.detail {
-            card = card.child(
-                text(detail)
-                    .font(type_::LABEL)
-                    .color(theme.text_muted)
-                    .wrap(),
-            );
-        }
         self.body.into_iter().fold(card, El::child)
     }
 }
