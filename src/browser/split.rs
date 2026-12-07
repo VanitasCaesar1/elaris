@@ -318,15 +318,19 @@ impl Browser {
             return;
         }
         for (split, leaving) in groups {
-            let mut anchor = split
-                .tabs()
-                .filter(|tab| !leaving.contains(tab))
-                .max_by_key(|tab| self.tabs.iter().position(|other| other.id() == *tab));
-            for tab in leaving {
+            let mut placed = Vec::new();
+            for &tab in &leaving {
+                let section = self.tab(tab).map(|tab| tab.section());
+                // The last tab of the split in this tab's section: kept, or one placed already.
+                let anchor = split
+                    .tabs()
+                    .filter(|other| !leaving.contains(other) || placed.contains(other))
+                    .filter(|other| self.tab(*other).map(|tab| tab.section()) == section)
+                    .max_by_key(|other| self.tabs.iter().position(|tab| tab.id() == *other));
                 if let Some(after) = anchor
                     && self.place_after(tab, after)
                 {
-                    anchor = Some(tab);
+                    placed.push(tab);
                 }
             }
         }
@@ -334,6 +338,20 @@ impl Browser {
             self.park_split();
         }
         self.mark_session_changed();
+    }
+
+    /// Shows `split`, whose tabs just arrived from another window, with `shown` focused. It is
+    /// trimmed to the Maximum panes limit before any page is shown, so a pane that leaves keeps
+    /// sleeping as a normal tab.
+    pub(crate) fn receive_split(&mut self, split: Split, shown: TabId) {
+        self.split = Some(split);
+        self.mark_session_changed();
+        if self.active != Some(shown) {
+            self.reset_input();
+            self.set_active(shown);
+        }
+        self.trim_splits();
+        self.activate_tab(shown);
     }
 
     /// Moves `id` right after `after` when both sit in the same section. True when it moved.
@@ -443,17 +461,20 @@ impl Browser {
                 Some((tab, split.rows.map_or(0, |rows| rows[index])))
             })
             .collect();
-        if panes.len() >= limit {
-            if left {
-                panes.remove(0);
-            } else {
-                panes.pop();
-            }
-        }
-        if left {
-            panes.insert(0, (id, panes.first().map_or(0, |pane| pane.1)));
+        // A replaced pane hands its row to `id`.
+        let replaced = if panes.len() < limit {
+            None
+        } else if left {
+            Some(panes.remove(0))
         } else {
-            panes.push((id, panes.last().map_or(0, |pane| pane.1)));
+            panes.pop()
+        };
+        if left {
+            let row = replaced.or(panes.first().copied()).map_or(0, |pane| pane.1);
+            panes.insert(0, (id, row));
+        } else {
+            let row = replaced.or(panes.last().copied()).map_or(0, |pane| pane.1);
+            panes.push((id, row));
         }
         let tabs: Vec<_> = panes.iter().map(|pane| pane.0).collect();
         self.split = Split::of(&tabs, split.ratio).map(|mut new| {
@@ -511,22 +532,26 @@ impl Browser {
     /// The pane a page opened from `source` takes in the split on screen: an empty pane, else a
     /// new pane below the Maximum panes limit, else the neighbour of `source`, which stays.
     pub(crate) fn link_side(&self, source: TabId) -> usize {
+        self.displayed_split()
+            .map_or(1, |split| self.link_side_in(&split, source))
+    }
+
+    /// [`Self::link_side`] in `split`.
+    pub(super) fn link_side_in(&self, split: &Split, source: TabId) -> usize {
         let limit = self.split_view_limit.min(MAX_PANES);
-        self.displayed_split().map_or(1, |split| {
-            let panes = split.panes();
-            let at = panes.iter().position(|pane| *pane == Some(source));
-            if let Some(empty) = panes.iter().position(Option::is_none) {
-                empty
-            } else if split.pane_count < limit {
-                split.pane_count
-            } else {
-                match at {
-                    Some(at) if at + 1 < panes.len() => at + 1,
-                    Some(at) => at.saturating_sub(1),
-                    None => 1,
-                }
+        let panes = split.panes();
+        let at = panes.iter().position(|pane| *pane == Some(source));
+        if let Some(empty) = panes.iter().position(Option::is_none) {
+            empty
+        } else if split.pane_count < limit {
+            split.pane_count
+        } else {
+            match at {
+                Some(at) if at + 1 < panes.len() => at + 1,
+                Some(at) => at.saturating_sub(1),
+                None => 1,
             }
-        })
+        }
     }
 
     pub(crate) fn add_split_pane(&mut self) -> bool {
@@ -959,6 +984,53 @@ mod tests {
         browser.set_split_view_limit(4);
         assert_eq!(browser.split.unwrap().tabs().collect::<Vec<_>>(), [a, b]);
         assert!(!browser.splits().any(|split| split.contains(g)));
+    }
+
+    #[test]
+    fn a_pane_past_the_limit_lands_after_the_split_in_its_own_section() {
+        use crate::tab::TabSection;
+
+        let mut browser = Browser {
+            split_view_limit: 3,
+            ..Browser::default()
+        };
+        let [q, p, a] =
+            ["q.example", "p.example", "a.example"].map(|url| browser.open_tab(url).unwrap());
+        browser.move_tab_to(q, TabSection::Pinned, 0).unwrap();
+        browser.move_tab_to(p, TabSection::Pinned, 1).unwrap();
+        browser.split = Split::of(&[p, a, q], 0.5);
+        browser.activate_tab(p);
+
+        browser.set_split_view_limit(2);
+        assert_eq!(browser.visible_tabs(), [Some(p), Some(a)]);
+        assert_eq!(
+            browser
+                .section_tabs(TabSection::Pinned)
+                .map(|tab| tab.id())
+                .collect::<Vec<_>>(),
+            [p, q]
+        );
+    }
+
+    #[test]
+    fn a_full_split_keeps_its_rows_when_an_edge_pane_is_replaced() {
+        let mut browser = Browser {
+            split_view_limit: 2,
+            ..Browser::default()
+        };
+        let [a, b, c] =
+            ["a.example", "b.example", "c.example"].map(|url| browser.open_tab(url).unwrap());
+        let mut split = Split::of(&[a, b], 0.5).unwrap();
+        let mut rows = [0; MAX_PANES];
+        rows[1] = 1;
+        split.rows = Some(rows);
+        browser.split = Some(split);
+        browser.activate_tab(a);
+
+        browser.split_to_edge(c, false);
+        let split = browser.split.unwrap();
+        assert_eq!(split.tabs().collect::<Vec<_>>(), [a, c]);
+        assert_eq!(split.row_ranges(), [0..1, 1..2]);
     }
 
     #[test]

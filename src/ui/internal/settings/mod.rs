@@ -208,6 +208,7 @@ fn previewed_section(
         .hover(theme.hover)
         .press(theme.press)
         .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)
+        .focusable(true)
         .role("button")
         .label(format!("{title} preview"))
         .expanded(!shut)

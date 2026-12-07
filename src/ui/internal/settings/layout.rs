@@ -359,7 +359,7 @@ fn split_view(cx: &mut PageContext) -> El {
             setting(
                 cx,
                 "Show every pane's title",
-                "Each tab in a split keeps its title until there is no room. Off, only the focused tab keeps its title and the rest show their icons.",
+                "Each tab in a split keeps its title until the sidebar runs out of room. The tab strip shows a split off screen as icons only. Off, only the focused tab keeps its title and the rest show their icons.",
                 titles,
             ),
         ],

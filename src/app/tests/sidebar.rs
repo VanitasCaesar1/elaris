@@ -1693,6 +1693,45 @@ fn dropping_a_split_row_on_the_page_shows_that_split() {
     assert_eq!(browser.active_tab().unwrap().id(), a);
 }
 
+#[test]
+fn dropping_a_split_row_on_an_open_picker_shows_the_whole_split() {
+    use elaris_ui::{Env, Runtime};
+
+    let mut state = AppState::new(Some("a.example"));
+    let a = state.browser.active_tab().unwrap().id();
+    let b = state.browser.open_tab("b.example").unwrap();
+    let c = state.browser.open_tab("c.example").unwrap();
+    state.activate(b);
+    state.place_split_tab(c, 1);
+    state.activate(a);
+    state.browser.begin_split(a, 0);
+    assert_eq!(state.browser.split.unwrap().panes(), [Some(a), None]);
+    let mut runtime = Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::new(false, 1.0));
+    runtime.frame(0.0);
+    let [x, y, w, h] = element_rect(&runtime, &format!("tab-{}", b.raw())).unwrap();
+    let [x, y] = [x + w / 2.0, y + h / 2.0];
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.frame(0.0);
+    runtime.pointer_move(x + 30.0, y);
+    runtime.frame(0.016);
+    let page = [700.0, 320.0];
+    runtime.pointer_move(page[0], page[1]);
+    runtime.frame(0.032);
+    assert_eq!(
+        runtime.state.split_preview,
+        Some(crate::ui::viewport::DropPreview::Page)
+    );
+    runtime.pointer_up(page[0], page[1]);
+    for frame in 3..60 {
+        runtime.frame(f64::from(frame) / 60.0);
+    }
+    let browser = &runtime.state.browser;
+    assert_eq!(browser.split.unwrap().panes(), [Some(b), Some(c)]);
+    assert!(browser.parked_splits.is_empty());
+    assert_eq!(browser.active_tab().unwrap().id(), b);
+}
+
 /// A window whose first `panes` tabs form one split, with one more tab outside it.
 fn split_runtime(
     panes: usize,

@@ -59,6 +59,7 @@ pub(super) fn view(
         .gap(theme::SPLIT_PANE_GAP)
         .px(theme::SPLIT_INSET)
         .center_y()
+        .position_in_set(index + 1, count)
         .radius(theme::ROW_RADIUS)
         .continuous_corners()
         .fill(if item.shown {
@@ -91,8 +92,8 @@ pub(super) fn view(
             tab,
             section,
             Some(id) == active,
-            index + offset,
-            count,
+            offset,
+            n,
             theme,
             TabRowStyle::Grouped {
                 shown: item.shown,
@@ -106,9 +107,8 @@ pub(super) fn view(
         .motion(reorder)
         .animate_layout();
         pane = if folded {
-            pane.w(theme::SPLIT_FOLDED_PANE)
-                .min_w(theme::SPLIT_FOLDED_PANE)
-                .grow(0.0)
+            let width = split_tabs::folded_width(tab);
+            pane.w(width).min_w(width).grow(0.0)
         } else {
             pane.w(0.0).grow(1.0)
         };

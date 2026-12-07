@@ -203,6 +203,15 @@ pub(crate) fn separator(state: &AppState, visible: bool, inset: f32, theme: &The
         .a11y_hidden()
 }
 
+/// The width of `tab`'s pane folded to its icon, with room for its audio button when it has one.
+pub(crate) fn folded_width(tab: &Tab) -> f32 {
+    if tab.playing_audio || tab.muted {
+        theme::SPLIT_FOLDED_PANE + theme::AUDIO_GAP + theme::AUDIO_BUTTON
+    } else {
+        theme::SPLIT_FOLDED_PANE
+    }
+}
+
 /// The close badge a pane folded to its icon shows, where closing its tab is allowed. A pinned
 /// tab away from its pinned page shows its back badge instead, on the icon.
 pub(crate) fn folded_close(state: &AppState, tab: &Tab, theme: &Theme) -> Option<El> {

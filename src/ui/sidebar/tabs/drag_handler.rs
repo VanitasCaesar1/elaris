@@ -116,8 +116,10 @@ pub(in crate::ui) fn tab_drag_handler(row: El, id: TabId, members: Vec<TabId>) -
                     crate::ui::viewport::DropPreview::Side(side) => {
                         state.place_split_tab(id, side);
                     }
-                    // A whole split dropped on the page comes on screen as it is.
+                    // A whole split dropped on the page comes on screen as it is. Parking
+                    // first closes an open picker, which would otherwise take just this tab.
                     crate::ui::viewport::DropPreview::Page => {
+                        state.browser.park_split();
                         state.browser.activate_tab(id);
                         state.refresh_active_page();
                     }

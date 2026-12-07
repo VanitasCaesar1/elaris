@@ -403,11 +403,23 @@ impl InTransit {
                 .copied(),
             group,
         };
-        for origin in &moved.origins {
-            if source
-                .browser
-                .transfer_tab(&mut moved.browser, origin.tab, origin.section, 0)
-                .is_err()
+        // The active tab leaves last, so the source never shows another pane of the group.
+        let mut order: Vec<_> = moved
+            .origins
+            .iter()
+            .map(|origin| (origin.tab, origin.section))
+            .collect();
+        order.sort_by_key(|(tab, _)| Some(*tab) == moved.active);
+        for (tab, section) in order {
+            if move_tab(
+                &mut source.browser,
+                &mut moved.browser,
+                tab,
+                section,
+                0,
+                moved.group.is_none(),
+            )
+            .is_err()
             {
                 moved.restore(source);
                 return None;
@@ -436,27 +448,36 @@ impl InTransit {
             .iter()
             .enumerate()
             .try_for_each(|(offset, tab)| {
-                self.browser
-                    .transfer_tab(&mut destination.browser, *tab, section, index + offset)
+                move_tab(
+                    &mut self.browser,
+                    &mut destination.browser,
+                    *tab,
+                    section,
+                    index + offset,
+                    self.group.is_none(),
+                )
             })
             .map_err(|error| error.to_string())
             .and_then(|()| {
                 if let Some(group) = self.group.and_then(|group| group.compacted(None)) {
-                    destination.browser.split = Some(group);
-                    destination.browser.mark_session_changed();
                     let shown = self.active.filter(|tab| group.contains(*tab));
-                    destination.browser.activate_tab(shown.unwrap_or(tabs[0]));
-                    destination.browser.trim_splits();
+                    destination
+                        .browser
+                        .receive_split(group, shown.unwrap_or(tabs[0]));
                 }
                 destination.persist_transfer(source, &self.source_session)
             });
         if let Err(error) = result {
             for &tab in tabs {
                 if destination.browser.tab(tab).is_some()
-                    && let Err(error) =
-                        destination
-                            .browser
-                            .transfer_tab(&mut self.browser, tab, section, 0)
+                    && let Err(error) = move_tab(
+                        &mut destination.browser,
+                        &mut self.browser,
+                        tab,
+                        section,
+                        0,
+                        self.group.is_none(),
+                    )
                 {
                     eprintln!(
                         "Elaris: could not put a tab back after a failed transfer: {error:?}"
@@ -486,10 +507,14 @@ impl InTransit {
             let index = origin
                 .index
                 .min(source.browser.section_tabs(origin.section).count());
-            if let Err(error) =
-                self.browser
-                    .transfer_tab(&mut source.browser, origin.tab, origin.section, index)
-            {
+            if let Err(error) = move_tab(
+                &mut self.browser,
+                &mut source.browser,
+                origin.tab,
+                origin.section,
+                index,
+                self.group.is_none(),
+            ) {
                 eprintln!("Elaris: could not restore a tab after a failed transfer: {error:?}");
             }
         }
@@ -514,6 +539,23 @@ impl InTransit {
                 tab.set_pinned_page(origin.pinned_page.clone());
             }
         }
+    }
+}
+
+/// Moves `tab` between windows. A single tab is shown where it lands. A split's tabs are not:
+/// showing each pane would wake pages the split's own activation or trim may leave asleep.
+fn move_tab(
+    from: &mut Browser,
+    to: &mut Browser,
+    tab: TabId,
+    section: TabSection,
+    index: usize,
+    activate: bool,
+) -> Result<(), crate::browser::Error> {
+    if activate {
+        from.transfer_tab(to, tab, section, index)
+    } else {
+        from.hand_over_tab(to, tab, section, index)
     }
 }
 
@@ -651,6 +693,23 @@ mod tests {
                 .collect::<Vec<_>>(),
             [a, b, c, other]
         );
+    }
+
+    #[test]
+    fn a_deferred_pane_past_the_destination_limit_stays_unloaded() {
+        let mut source = AppState::new(Some("keep.example"));
+        let mut destination = AppState::new(Some("two.example"));
+        destination.workers_started = true;
+        let [a, b, c] = three_pane_split(&mut source.browser);
+        source.browser.tab_mut(c).unwrap().engine.deferred_load = true;
+        request(&source, &destination, &[a, b, c], 0);
+
+        let tx = &mut Tx::default();
+        assert!(destination.advance_tab_transfer(tx));
+        assert!(source.advance_tab_transfer(tx));
+        assert!(destination.advance_tab_transfer(tx));
+        assert_eq!(destination.browser.visible_tabs(), [Some(a), Some(b)]);
+        assert!(destination.browser.tab(c).unwrap().engine.deferred_load);
     }
 
     #[test]

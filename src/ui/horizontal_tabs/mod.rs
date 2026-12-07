@@ -296,7 +296,7 @@ pub(super) fn view(
             .tabs()
             .iter()
             .filter(|tab| tab.section() == section && full_tab(state, section))
-            .map(|tab| fixed_width(joined.get(&tab.id())).unwrap_or(theme::HORIZONTAL_TAB_MIN))
+            .map(|tab| fixed_width(joined.get(&tab.id()), tab).unwrap_or(theme::HORIZONTAL_TAB_MIN))
             .sum::<f32>()
     };
     let min_regular = (min_width(TabSection::Regular)

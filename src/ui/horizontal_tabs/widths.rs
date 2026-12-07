@@ -67,8 +67,8 @@ fn strip_fold(state: &AppState, item: &SplitItem) -> split_tabs::Fold {
 }
 
 /// The width a joined tab keeps however wide the strip is.
-pub(super) fn fixed_width(joined: Option<&Joined>) -> Option<f32> {
-    matches!(joined?, Joined::Segment { folded: true }).then_some(theme::SPLIT_FOLDED_PANE)
+pub(super) fn fixed_width(joined: Option<&Joined>, tab: &Tab) -> Option<f32> {
+    matches!(joined?, Joined::Segment { folded: true }).then(|| split_tabs::folded_width(tab))
 }
 
 pub(super) fn regular_widths(
@@ -94,7 +94,7 @@ pub(super) fn regular_widths(
         };
         preferred.insert(id, width);
         widths.insert(id, width);
-        if full_tab(state, tab.section()) && fixed_width(joined.get(&id)).is_none() {
+        if full_tab(state, tab.section()) && fixed_width(joined.get(&id), tab).is_none() {
             extra += width - theme::HORIZONTAL_TAB_MIN;
         }
     }
@@ -105,7 +105,10 @@ pub(super) fn regular_widths(
         0.0
     };
     for (id, width) in &mut widths {
-        *width = fixed_width(joined.get(id))
+        *width = state
+            .browser
+            .tab(*id)
+            .and_then(|tab| fixed_width(joined.get(id), tab))
             .unwrap_or(theme::HORIZONTAL_TAB_MIN + (*width - theme::HORIZONTAL_TAB_MIN) * fraction);
     }
     widths
