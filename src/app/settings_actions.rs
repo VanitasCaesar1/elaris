@@ -18,7 +18,7 @@ use elaris_core::settings::WindowDecorations;
 use elaris_core::settings::{
     AddressBarPosition, ContentBlockList, DownloadDirectory, LAYOUT_PRESETS, LayoutPresetId,
     NewTabPosition, PageStyle, PinnedClose, Settings, SettingsChange, SidebarSide, SiteForceDark,
-    SplitTabs, StartupMode, TabLayout,
+    StartupMode, TabLayout,
 };
 
 impl super::AppState {
@@ -760,10 +760,10 @@ impl super::AppState {
             ));
     }
 
-    pub(crate) fn set_split_tabs(&mut self, tabs: SplitTabs) {
-        if self.settings.split_tabs != tabs {
-            self.settings.split_tabs = tabs;
-            self.save_setting(SettingsChange::SplitTabs(tabs));
+    pub(crate) fn set_split_all_titles(&mut self, enabled: bool) {
+        if self.settings.split_all_titles != enabled {
+            self.settings.split_all_titles = enabled;
+            self.save_setting(SettingsChange::SplitAllTitles(enabled));
         }
     }
 

@@ -902,12 +902,6 @@ pub(crate) const SPLIT_CLOSE_BADGE: f32 = 14.0;
 pub(crate) const SPLIT_BACK_BADGE: f32 = 13.0;
 /// The ring that lifts a badge off what it overlaps.
 pub(crate) const SPLIT_BADGE_RING: f32 = 1.5;
-/// One favicon's target in a split chip, its corners and the room between targets. The chip's
-/// inset puts the first favicon where a regular tab's sits.
-pub(crate) const SPLIT_CHIP_ICON: f32 = ICON + 4.0;
-pub(crate) const SPLIT_CHIP_RADIUS: f32 = 6.0;
-pub(crate) const SPLIT_CHIP_GAP: f32 = 1.0;
-pub(crate) const SPLIT_CHIP_INSET: f32 = ROW_PADDING - 2.0;
 /// One pane's cell in a favourite tile that holds a split, and the space between cells.
 pub(crate) const SPLIT_TILE_PANE: f32 = FAVOURITE_ICON + 4.0;
 pub(crate) const SPLIT_TILE_GAP: f32 = 4.0;

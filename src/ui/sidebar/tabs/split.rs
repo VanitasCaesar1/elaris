@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A split's item in the sidebar's pinned and regular lists: its panes joined in one row, or a
-//! chip when Split tabs is Compact.
+//! A split's item in the sidebar's pinned and regular lists: its panes joined in one row.
 
-use elaris_core::settings::SplitTabs;
 use elaris_ui::{El, row};
 
 use crate::app::AppState;
@@ -44,19 +42,6 @@ pub(super) fn view(
             tx.live_only();
         }
     };
-    if state.settings.split_tabs == SplitTabs::Compact {
-        let panes = item.panes.clone();
-        return split_tabs::chip(state, item, theme::ROW_HEIGHT, theme::ROW_RADIUS, theme)
-            .w_full()
-            .position_in_set(index + 1, count)
-            .on_layout_tx(move |state: &mut AppState, rect, tx| {
-                // Each pane stands where the chip does, so drops land before or after all of it.
-                for id in &panes {
-                    state.tab_drag.record_tab_rect(section, *id, rect);
-                }
-                record(state, rect, tx);
-            });
-    }
     let n = item.panes.len();
     let width = state.sidebar.width
         - crate::ui::sidebar::leading_padding(state)
@@ -64,7 +49,7 @@ pub(super) fn view(
         - 2.0 * theme::SPLIT_INSET
         - (n - 1) as f32 * theme::SPLIT_PANE_GAP;
     // The sidebar has room for titles, so a split off screen never rests to bare icons.
-    let fold = split_tabs::fold(state.settings.split_tabs, item.shown, true, width, n);
+    let fold = split_tabs::fold(state.settings.split_all_titles, item.shown, true, width, n);
     let reorder = split_tabs::motion(state, theme::TAB_REORDER_MOTION);
     let active = state.browser.active_tab().map(|tab| tab.id());
     let mut group = row()

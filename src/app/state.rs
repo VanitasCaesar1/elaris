@@ -165,7 +165,6 @@ pub(crate) struct AppState {
     pub(crate) settings_picker_open: bool,
     pub(crate) startup_picker_open: bool,
     pub(crate) pinned_close_picker_open: bool,
-    pub(crate) split_tabs_picker_open: bool,
     /// Whether the Sidebar and Split View settings sections fold their previews shut. Kept only
     /// until the browser quits.
     pub(crate) sidebar_preview_shut: bool,

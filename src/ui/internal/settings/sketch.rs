@@ -8,7 +8,7 @@ use elaris_ui::{Color, El, col, el, oklch, row, text};
 
 use crate::app::AppState;
 use crate::ui::theme::{self, Theme};
-use elaris_core::settings::{AddressBarPosition, SidebarSide, SplitTabs};
+use elaris_core::settings::{AddressBarPosition, SidebarSide};
 
 const HEIGHT: f32 = 124.0;
 const INSET: f32 = 8.0;
@@ -53,21 +53,20 @@ pub(super) fn sidebar(state: &AppState, theme: &Theme) -> El {
 }
 
 /// The Split View section's preview: two splits in the sidebar and in the tab strip, the first
-/// on screen and the second off it, folded as the Split tabs setting folds them.
+/// on screen and the second off it, folded as the split title setting folds them.
 pub(super) fn split(state: &AppState, theme: &Theme) -> El {
-    let setting = state.settings.split_tabs;
+    let all_titles = state.settings.split_all_titles;
     let caption = format!(
         "{}. The ring marks the split on screen; the other split is off screen.",
-        match setting {
-            SplitTabs::Auto => "Titles fold to icons when a split gets tight",
-            SplitTabs::Expanded => "Every tab keeps its title",
-            SplitTabs::Collapsed => "Only the focused tab keeps its title",
-            SplitTabs::Compact => "Each split is one chip",
+        if all_titles {
+            "Titles fold to icons when a split gets tight"
+        } else {
+            "Only the focused tab keeps its title"
         }
     );
     pair(
-        (split_sidebar(setting, theme), "In the sidebar"),
-        (split_strip(setting, theme), "In the tab strip"),
+        (split_sidebar(all_titles, theme), "In the sidebar"),
+        (split_strip(all_titles, theme), "In the tab strip"),
         Some(caption),
         theme,
     )
@@ -262,50 +261,22 @@ fn split_row(panes: &[Pane], shown: bool, theme: &Theme) -> El {
     group
 }
 
-/// A split as one chip: its icons stacked, a title line and its pane count.
-fn chip(sites: &[usize], shown: bool, theme: &Theme) -> El {
-    // The first site is the focused pane, on its pill.
-    let pill = if shown {
-        theme.accent.alpha(0.24)
-    } else {
-        theme.press
-    };
-    let mut faces = row().center_y().gap(1.0);
-    for (index, site) in sites.iter().enumerate() {
-        let face = el().size(ICON + 4.0, ICON + 4.0).center().radius(4.0);
-        faces = faces.child(if index == 0 { face.fill(pill) } else { face }.child(icon(*site)));
-    }
-    row()
-        .h(ROW)
-        .pl(ROW_PAD - 2.0)
-        .pr(ROW_PAD)
-        .gap(ROW_PAD - 2.0)
-        .center_y()
-        .radius(ROW_RADIUS)
-        .fill(if shown { theme.tab_active } else { theme.hover })
-        .child(faces)
-        .children(line(0.7, theme))
-}
-
 const ON_SCREEN: [usize; 2] = [0, 1];
 const OFF_SCREEN: [usize; 3] = [2, 3, 4];
 
-/// The two sketched splits under `setting`, on screen then off, as the `sidebar` or the strip
-/// folds them.
-fn splits(setting: SplitTabs, sidebar: bool, theme: &Theme) -> [El; 2] {
-    if setting == SplitTabs::Compact {
-        return [
-            chip(&ON_SCREEN, true, theme),
-            chip(&OFF_SCREEN, false, theme),
-        ];
-    }
-    // Mirrors `split_tabs::fold`: the sidebar folds Auto by width alone, so only the
+/// The two sketched splits, on screen then off, as the `sidebar` or the strip folds them with or
+/// without `all_titles`.
+fn splits(all_titles: bool, sidebar: bool, theme: &Theme) -> [El; 2] {
+    // Mirrors `split_tabs::fold`: with all titles the sidebar folds by width alone, so only the
     // three-pane split folds there; the strip has room on screen and rests splits off it.
-    let titled = |index: usize, shown: bool, panes: usize| match setting {
-        SplitTabs::Expanded | SplitTabs::Compact => true,
-        SplitTabs::Collapsed => (shown || sidebar) && index == 0,
-        SplitTabs::Auto if sidebar => panes < 3 || index == 0,
-        SplitTabs::Auto => shown,
+    let titled = |index: usize, shown: bool, panes: usize| {
+        if !all_titles {
+            index == 0
+        } else if sidebar {
+            panes < 3 || index == 0
+        } else {
+            shown
+        }
     };
     let panes = |sites: &[usize], shown: bool| {
         sites
@@ -324,8 +295,8 @@ fn splits(setting: SplitTabs, sidebar: bool, theme: &Theme) -> [El; 2] {
     ]
 }
 
-fn split_sidebar(setting: SplitTabs, theme: &Theme) -> El {
-    let [on, off] = splits(setting, true, theme);
+fn split_sidebar(all_titles: bool, theme: &Theme) -> El {
+    let [on, off] = splits(all_titles, true, theme);
     let list = col()
         .w(0.0)
         .grow(6.0)
@@ -344,14 +315,15 @@ fn split_sidebar(setting: SplitTabs, theme: &Theme) -> El {
         .child(split_page(theme).w(0.0).grow(4.0).h_full())
 }
 
-fn split_strip(setting: SplitTabs, theme: &Theme) -> El {
-    let [on, off] = splits(setting, false, theme);
+fn split_strip(all_titles: bool, theme: &Theme) -> El {
+    let [on, off] = splits(all_titles, false, theme);
     // A split resting off screen keeps only its icons' room.
-    let (on, off) = match setting {
-        SplitTabs::Compact => (on.w(64.0), off.w(74.0)),
-        SplitTabs::Expanded => (on.w(0.0).grow(2.0), off.w(0.0).grow(3.0)),
-        SplitTabs::Auto | SplitTabs::Collapsed => (on.w(0.0).grow(1.0), off),
+    let off = if all_titles {
+        off
+    } else {
+        off.w(0.0).grow(1.0)
     };
+    let on = on.w(0.0).grow(1.0);
     let strip = row()
         .w_full()
         .h(ROW)

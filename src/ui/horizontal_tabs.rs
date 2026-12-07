@@ -18,7 +18,7 @@ use crate::ui::components::controls::{icon_button, row_button, row_button_titled
 use crate::ui::components::hover_highlight;
 use crate::ui::components::rule::HAIRLINE;
 use crate::ui::split_tabs::{self, SplitItem, Unit, units};
-use elaris_core::settings::{PinnedClose, SplitTabs};
+use elaris_core::settings::PinnedClose;
 
 pub(crate) const SCROLL: &str = "horizontal-tabs-scroll";
 
@@ -50,7 +50,7 @@ pub(crate) fn reveal_active(state: &mut AppState, tx: &mut Tx) {
             state.sidebar.revealed_tab = active;
             if let Some((id, _, _)) = active {
                 tx.color_motion(theme::SELECTION_MOTION);
-                tx.scroll_into_view_in(SCROLL, item_key(state, id));
+                tx.scroll_into_view_in(SCROLL, key(id));
             }
         }
     }
@@ -314,7 +314,7 @@ pub(super) fn view(
         })
         .sum::<f32>()
         + divider_width;
-    // A folded pane, or one stacked in a chip, keeps its width as the strip narrows.
+    // A folded pane keeps its width as the strip narrows.
     let min_width = |section| {
         state
             .browser
@@ -541,7 +541,7 @@ fn overflow_menu(state: &AppState, cx: &Cx<AppState>, theme: &Theme, overlays: &
         for tab in state.browser.tabs() {
             let id = tab.id();
             if cx
-                .window_layout(&item_key(state, id))
+                .window_layout(&key(id))
                 .is_some_and(|rect| rect[0] >= left - 0.5 && rect[0] + rect[2] <= right + 0.5)
             {
                 continue;
@@ -563,23 +563,14 @@ fn overflow_menu(state: &AppState, cx: &Cx<AppState>, theme: &Theme, overlays: &
 }
 
 /// How a tab of a split joined into one item draws in the strip. Icon sections hold a split as a
-/// capsule of icons; full tabs as a row of segments, or a chip in the compact bar or when Split
-/// tabs is Compact.
+/// capsule of icons; full tabs as a row of segments.
 #[derive(Clone, Copy)]
 enum Joined {
     Capsule,
-    Segment {
-        folded: bool,
-    },
-    /// The first pane holds the chip's width, sized to the focused pane's title.
-    ChipLead {
-        focus: TabId,
-    },
-    ChipPane,
+    Segment { folded: bool },
 }
 
 fn joined(state: &AppState) -> HashMap<TabId, Joined> {
-    let chips = state.compact_tabs() || state.settings.split_tabs == SplitTabs::Compact;
     let mut joined = HashMap::new();
     for split in state.browser.splits() {
         let Some(section) = split
@@ -598,17 +589,13 @@ fn joined(state: &AppState) -> HashMap<TabId, Joined> {
             continue;
         };
         let fold = strip_fold(state, &item);
-        for (index, id) in item.panes.iter().copied().enumerate() {
-            let layout = if !full_tab(state, section) {
-                Joined::Capsule
-            } else if !chips {
+        for id in item.panes.iter().copied() {
+            let layout = if full_tab(state, section) {
                 Joined::Segment {
                     folded: fold.folds(id, item.focus),
                 }
-            } else if index == 0 {
-                Joined::ChipLead { focus: item.focus }
             } else {
-                Joined::ChipPane
+                Joined::Capsule
             };
             joined.insert(id, layout);
         }
@@ -617,10 +604,10 @@ fn joined(state: &AppState) -> HashMap<TabId, Joined> {
 }
 
 /// How a split's segments fold in the strip: the pointer never wakes a resting split there, only
-/// a click on it does.
+/// a click on it does. The compact bar keeps only the focused pane's title.
 fn strip_fold(state: &AppState, item: &SplitItem) -> split_tabs::Fold {
     split_tabs::fold(
-        state.settings.split_tabs,
+        state.settings.split_all_titles && !state.compact_tabs(),
         item.shown,
         false,
         f32::INFINITY,
@@ -628,26 +615,9 @@ fn strip_fold(state: &AppState, item: &SplitItem) -> split_tabs::Fold {
     )
 }
 
-/// The width a joined tab keeps however wide the strip is. With the gap after it, a chip's
-/// later pane adds one favicon to the chip.
+/// The width a joined tab keeps however wide the strip is.
 fn fixed_width(joined: Option<&Joined>) -> Option<f32> {
-    match joined? {
-        Joined::Segment { folded: true } => Some(theme::SPLIT_FOLDED_PANE),
-        Joined::ChipPane => Some(theme::SPLIT_CHIP_ICON + theme::SPLIT_CHIP_GAP - theme::TAB_GAP),
-        Joined::Capsule | Joined::Segment { folded: false } | Joined::ChipLead { .. } => None,
-    }
-}
-
-/// The key of the element that shows `id` in the strip: its own, or its split's chip.
-fn item_key(state: &AppState, id: TabId) -> String {
-    match joined(state).get(&id) {
-        Some(Joined::ChipLead { .. } | Joined::ChipPane) => state
-            .browser
-            .tab(id)
-            .and_then(|tab| split_tabs::members(state, tab.section(), id))
-            .map_or_else(|| key(id), |panes| split_tabs::group_key(panes[0])),
-        _ => key(id),
-    }
+    matches!(joined?, Joined::Segment { folded: true }).then_some(theme::SPLIT_FOLDED_PANE)
 }
 
 fn regular_widths(
@@ -662,10 +632,7 @@ fn regular_widths(
     let mut extra = 0.0;
     for tab in tabs {
         let id = tab.id();
-        let label = match joined.get(&id) {
-            Some(Joined::ChipLead { focus }) => state.browser.tab(*focus).map_or("", Tab::label),
-            _ => tab.label(),
-        };
+        let label = tab.label();
         let width = if freeze || tab.loading {
             preferred
                 .get(&id)
@@ -904,7 +871,7 @@ fn held_slot(state: &AppState, slot: El, id: TabId) -> El {
     }
 }
 
-/// A split joined into one item: a capsule of icons, a row of segments, or a chip.
+/// A split joined into one item: a capsule of icons or a row of segments.
 fn split_view(
     state: &AppState,
     section: TabSection,
@@ -923,27 +890,6 @@ fn split_view(
     };
     let joined = joined(state);
     let layout = joined.get(&item.panes[0]).copied()?;
-    if matches!(layout, Joined::ChipLead { .. } | Joined::ChipPane) {
-        let panes = item.panes.clone();
-        return Some(
-            split_tabs::chip(
-                state,
-                item,
-                theme::HORIZONTAL_TAB_HEIGHT,
-                theme::HORIZONTAL_TAB_RADIUS,
-                theme,
-            )
-            .role("tab")
-            .checked(item.shown)
-            .on_layout_tx(move |state: &mut AppState, rect, tx| {
-                // Each pane stands where the chip does, so drops land before or after all of it.
-                for id in &panes {
-                    state.tab_drag.record_tab_rect(section, *id, rect);
-                }
-                record(state, rect, tx);
-            }),
-        );
-    }
     let capsule = matches!(layout, Joined::Capsule);
     let inset = if capsule { 2.0 } else { theme::SPLIT_INSET };
     let mut group = row()

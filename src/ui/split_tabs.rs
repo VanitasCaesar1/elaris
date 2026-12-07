@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! One item per split in every tab bar: which tabs it holds, which one leads it, how far it folds,
-//! and the parts the sidebar and the strip share: the chip and the badges on a pane's icon.
+//! and the parts the sidebar and the strip share: the badges on a pane's icon.
 
-use elaris_core::settings::SplitTabs;
-use elaris_ui::tok::type_;
-use elaris_ui::{Anim, Color, El, Spring, Tx, el, icon, row, text};
+use elaris_ui::{Anim, El, Spring, Tx, el, icon};
 
 use crate::app::AppState;
 use crate::tab::{Tab, TabId, TabSection};
-use crate::ui::components::controls::icon_button_style;
 use crate::ui::icons;
 use crate::ui::sidebar::drag::PreviewItem;
-use crate::ui::sidebar::tabs::{activate_pressed, close_pressed, tab_drag_handler, tab_icon};
+use crate::ui::sidebar::tabs::{close_pressed, tab_icon};
 use crate::ui::theme::{self, Theme};
 
 /// A split shown as one item: its tabs in pane order, the one that leads it, and whether it is
@@ -148,17 +145,15 @@ impl Fold {
     }
 }
 
-/// How a split folds under `setting`. `width` is the room its item has. Auto and Collapsed rest
-/// a split that is off screen to bare icons unless `awake`, as in the sidebar, which has room.
-pub(crate) fn fold(setting: SplitTabs, shown: bool, awake: bool, width: f32, panes: usize) -> Fold {
-    let folds = match setting {
-        SplitTabs::Expanded | SplitTabs::Compact => return Fold::Open,
-        SplitTabs::Collapsed => true,
-        SplitTabs::Auto => width / (panes.max(1) as f32) < theme::SPLIT_FOLD_WIDTH,
-    };
-    if !shown && !awake {
+/// How a split folds. With `all_titles` it folds only when `width`, the room its item has, gets
+/// too narrow for titles, and rests off screen to bare icons unless `awake`, as in the sidebar,
+/// which has room. Otherwise only the focused pane keeps its title, on screen or off.
+pub(crate) fn fold(all_titles: bool, shown: bool, awake: bool, width: f32, panes: usize) -> Fold {
+    if !all_titles {
+        Fold::Folded
+    } else if !shown && !awake {
         Fold::Resting
-    } else if folds {
+    } else if width / (panes.max(1) as f32) < theme::SPLIT_FOLD_WIDTH {
         Fold::Folded
     } else {
         Fold::Open
@@ -287,113 +282,6 @@ pub(crate) fn badged_icon(
     }
 }
 
-/// The chip a split shows as when Split tabs is Compact, and in the compact tabs bar: its
-/// favicons side by side, the focused pane's title and a close button. Each favicon is its own
-/// steady target; the focused one sits on a soft pill.
-pub(crate) fn chip(
-    state: &AppState,
-    item: &SplitItem,
-    height: f32,
-    radius: f32,
-    theme: &Theme,
-) -> El {
-    let surface = if item.shown {
-        theme.tab_active
-    } else {
-        theme.address_field
-    };
-    let mut stack = row()
-        .key("split-chip-stack")
-        .center_y()
-        .gap(theme::SPLIT_CHIP_GAP);
-    for id in item.panes.iter().copied() {
-        let Some(tab) = state.browser.tab(id) else {
-            continue;
-        };
-        let focused = id == item.focus;
-        let pill = match (focused, item.shown) {
-            (true, true) => theme.accent.alpha(0.24),
-            (true, false) => theme.press,
-            (false, _) => Color::TRANSPARENT,
-        };
-        let mut face = el()
-            .key(format!("split-chip-icon-{}", id.raw()))
-            .size(theme::SPLIT_CHIP_ICON, theme::SPLIT_CHIP_ICON)
-            .center()
-            .radius(theme::SPLIT_CHIP_RADIUS)
-            .fill(pill)
-            .hover_fill(if focused { pill } else { theme.hover })
-            .child(tab_icon(state, tab, focused, theme::ICON, theme))
-            .label(tab.label())
-            .on_press_tx(move |state: &mut AppState, tx| activate_pressed(state, id, tx));
-        if tab.section() == TabSection::Pinned && tab.left_pinned_page() {
-            face = face.child(back_badge(state, id, 11.0, theme));
-        }
-        stack = stack.child(face);
-    }
-    let focus = item.focus;
-    let title = state.browser.tab(focus).map_or("", Tab::label);
-    let close = icon_button_style(
-        &format!("close-{}", focus.raw()),
-        "Close tab",
-        &icons::CLOSE,
-        theme::CLOSE_BUTTON,
-        theme,
-    )
-    .on_press_tx(move |state: &mut AppState, tx| close_pressed(state, focus, tx));
-    let mut chip = row()
-        .key(item.key())
-        .h(height)
-        .pl(theme::SPLIT_CHIP_INSET)
-        .pr(theme::ROW_PADDING / 2.0)
-        .gap(theme::ROW_GAP - theme::SPLIT_CHIP_INSET)
-        .center_y()
-        .radius(radius)
-        .continuous_corners()
-        .fill(surface)
-        .press_scale(theme::PRESS_SCALE)
-        .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)
-        .label(title)
-        .hover_group()
-        .child(stack)
-        .child(
-            text(title)
-                .key("split-chip-title")
-                .font(type_::BODY)
-                .color(if item.shown {
-                    theme.text
-                } else {
-                    theme.text_muted
-                })
-                .single_line()
-                .truncate()
-                .shrink()
-                .min_w(0.0)
-                .grow(1.0),
-        )
-        .child(if item.shown {
-            close
-        } else {
-            close.group_opacity(0.0, 1.0)
-        })
-        .on_press_tx(move |state: &mut AppState, tx| activate_pressed(state, focus, tx))
-        .on_middle_press(move |state: &mut AppState, tx| close_pressed(state, focus, tx))
-        .on_secondary_press(move |state: &mut AppState, press, _| {
-            state.open_context_menu(Some(focus), press);
-        });
-    if item.shown {
-        chip = chip.shadow(
-            theme::ACTIVE_SHADOW_Y,
-            theme::ACTIVE_SHADOW_BLUR,
-            theme.tab_active_shadow,
-        );
-    }
-    if item.panes.iter().all(|id| state.tab_drag.is_hidden(*id)) {
-        chip = chip.opacity(0.0).opacity_motion(Anim::INSTANT);
-    }
-    tab_drag_handler(chip, focus, item.panes.clone())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -401,18 +289,14 @@ mod tests {
     #[test]
     fn each_setting_folds_as_it_says() {
         use Fold::*;
-        use SplitTabs::*;
-        // Expanded never folds; Compact draws a chip, so its panes never fold either.
-        for setting in [Expanded, Compact] {
-            assert_eq!(fold(setting, false, false, 40.0, 4), Open);
+        // Focused title keeps only the focused pane's title, on screen or off.
+        for shown in [false, true] {
+            assert_eq!(fold(false, shown, false, 400.0, 2), Folded);
         }
-        assert_eq!(fold(Collapsed, true, false, 400.0, 2), Folded);
-        assert_eq!(fold(Auto, true, false, 400.0, 2), Open);
-        assert_eq!(fold(Auto, true, false, 180.0, 2), Folded);
-        // Off screen, Auto and Collapsed rest unless the split is awake, as in the sidebar.
-        assert_eq!(fold(Auto, false, false, 400.0, 2), Resting);
-        assert_eq!(fold(Collapsed, false, false, 400.0, 2), Resting);
-        assert_eq!(fold(Auto, false, true, 400.0, 2), Open);
-        assert_eq!(fold(Collapsed, false, true, 400.0, 2), Folded);
+        assert_eq!(fold(true, true, false, 400.0, 2), Open);
+        assert_eq!(fold(true, true, false, 180.0, 2), Folded);
+        // Off screen, all titles rest unless the split is awake, as in the sidebar.
+        assert_eq!(fold(true, false, false, 400.0, 2), Resting);
+        assert_eq!(fold(true, false, true, 400.0, 2), Open);
     }
 }

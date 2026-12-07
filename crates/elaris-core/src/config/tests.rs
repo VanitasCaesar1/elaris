@@ -12,8 +12,8 @@ use crate::keybindings::Chord;
 use crate::permissions::{AutoplayPolicy, PermissionKind, PermissionState, PermissionStore};
 use crate::settings::{
     AddressBarPosition, ContentBlockList, DownloadDirectory, NewTabPosition, PageStyle,
-    PinnedClose, Settings, SettingsChange, SidebarSide, SiteForceDark, SplitTabs, StartupMode,
-    TabLayout, WindowDecorations,
+    PinnedClose, Settings, SettingsChange, SidebarSide, SiteForceDark, StartupMode, TabLayout,
+    WindowDecorations,
 };
 
 use super::write::NEXT_TEMP_FILE;
@@ -455,23 +455,20 @@ fn split_tab_markers_default_to_off_and_round_trip() {
 }
 
 #[test]
-fn split_tabs_default_to_auto_and_round_trip() {
+fn split_all_titles_default_to_on_and_round_trip() {
     let directory = std::env::temp_dir().join(format!(
-        "elaris-config-split-tabs-{}-{}",
+        "elaris-config-split-titles-{}-{}",
         std::process::id(),
         NEXT_TEMP_FILE.fetch_add(1, Ordering::Relaxed)
     ));
     let path = directory.join("config.toml");
-    assert_eq!(parse("").unwrap().settings.split_tabs, SplitTabs::Auto);
-    for tabs in SplitTabs::ALL {
-        write_change(&path, &SettingsChange::SplitTabs(tabs)).unwrap();
+    assert!(parse("").unwrap().settings.split_all_titles);
+    for enabled in [false, true] {
+        write_change(&path, &SettingsChange::SplitAllTitles(enabled)).unwrap();
         let loaded = parse(&fs::read_to_string(&path).unwrap()).unwrap();
-        assert_eq!(loaded.settings.split_tabs, tabs);
+        assert_eq!(loaded.settings.split_all_titles, enabled);
         assert!(loaded.issues.is_empty());
     }
-    let invalid = parse("[split_view]\ntabs = 'wide'").unwrap();
-    assert_eq!(invalid.settings.split_tabs, SplitTabs::Auto);
-    assert_eq!(invalid.issues.len(), 1);
     fs::remove_dir_all(directory).unwrap();
 }
 

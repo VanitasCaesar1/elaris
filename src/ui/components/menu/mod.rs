@@ -452,8 +452,6 @@ pub(crate) fn escape(state: &mut AppState) -> bool {
         state.startup_picker_open = false;
     } else if state.pinned_close_picker_open {
         state.pinned_close_picker_open = false;
-    } else if state.split_tabs_picker_open {
-        state.split_tabs_picker_open = false;
     } else if state.settings_picker_open {
         state.settings_picker_open = false;
     } else {

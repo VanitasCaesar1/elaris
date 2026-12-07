@@ -15,7 +15,7 @@ use crate::permissions::{AutoplayPolicy, PermissionKind, PermissionState, Permis
 use crate::settings::{
     AddressBarPosition, BrowsingDataKind, ContentBlockList, DownloadDirectory,
     MAX_CUSTOM_CONTENT_BLOCKER_FILTERS_BYTES, NewTabPosition, PageStyle, PinnedClose, Settings,
-    SidebarSide, SiteForceDark, SplitTabs, StartupMode, TabLayout, WindowDecorations,
+    SidebarSide, SiteForceDark, StartupMode, TabLayout, WindowDecorations,
 };
 use elaris_memory_saver::MemorySaver;
 
@@ -221,17 +221,8 @@ pub fn parse(contents: &str) -> Result<ConfigLoad, String> {
     if let Some(value) = bool_value(&document, "split_view", "show_tab_markers", &mut issues) {
         settings.split_tab_markers = value;
     }
-    if let Some(value) = string_value(&document, "split_view", "tabs", &mut issues) {
-        if let Some(tabs) = SplitTabs::ALL
-            .into_iter()
-            .find(|tabs| tabs.config_key() == value)
-        {
-            settings.split_tabs = tabs;
-        } else {
-            issues.push(format!(
-                "Invalid value for [split_view].tabs: {value:?}; expected auto, expanded, collapsed or compact"
-            ));
-        }
+    if let Some(value) = bool_value(&document, "split_view", "all_titles", &mut issues) {
+        settings.split_all_titles = value;
     }
     if let Some(value) = integer_value(&document, "split_view", "max_panes", &mut issues) {
         if (2..=64).contains(&value) {

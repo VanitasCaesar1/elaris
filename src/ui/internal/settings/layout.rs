@@ -13,7 +13,7 @@ use crate::ui::components::widgets::{setting, switch_kit};
 use crate::ui::internal::PageContext;
 use crate::ui::theme::{self, Theme};
 use elaris_core::settings::{
-    AddressBarPosition, NewTabPosition, PageStyle, PinnedClose, SidebarSide, SplitTabs, TabLayout,
+    AddressBarPosition, NewTabPosition, PageStyle, PinnedClose, SidebarSide, TabLayout,
 };
 
 use super::{previewed_section, section, sketch};
@@ -333,17 +333,14 @@ fn split_view(cx: &mut PageContext) -> El {
         .label("Maximum split panes")
         .on_pick(|state: &mut AppState, index, _| state.set_split_view_limit(OPTIONS[index]))
         .build(&cx.kit);
-    let tabs = Dropdown::new("settings-split-tabs", "Split tabs")
-        .options(SplitTabs::ALL.map(|option| (option, option.label())))
-        .current(cx.state.settings.split_tabs)
-        .open(cx.state.split_tabs_picker_open)
-        .on_toggle(|state, _| state.split_tabs_picker_open = !state.split_tabs_picker_open)
-        .on_close(|state| state.split_tabs_picker_open = false)
-        .on_choose(|state, tabs| {
-            state.set_split_tabs(tabs);
-            state.split_tabs_picker_open = false;
+    let titles = elaris_ui_kit::Switch::new(cx.state.settings.split_all_titles)
+        .standard()
+        .label("Show every pane's title")
+        .hide_label()
+        .on_toggle(|state: &mut AppState| {
+            state.set_split_all_titles(!state.settings.split_all_titles);
         })
-        .build(cx.state, cx.theme, cx.overlays);
+        .build(&switch_kit(&cx.kit));
     let markers = elaris_ui_kit::Switch::new(cx.state.settings.split_tab_markers)
         .standard()
         .label("Show split-tab markers")
@@ -369,9 +366,9 @@ fn split_view(cx: &mut PageContext) -> El {
             ),
             setting(
                 cx,
-                "Split tabs",
-                "Auto folds a split to icons when its tabs get narrow. Collapsed keeps only the focused tab's title. Compact shows one chip.",
-                tabs,
+                "Show every pane's title",
+                "Each tab in a split keeps its title until there is no room. Off, only the focused tab keeps its title and the rest show their icons.",
+                titles,
             ),
             setting(
                 cx,

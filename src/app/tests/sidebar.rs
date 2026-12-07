@@ -1593,7 +1593,7 @@ fn dropping_a_split_row_on_the_page_shows_that_split() {
 /// A window whose first `panes` tabs form one split, with one more tab outside it.
 fn split_runtime(
     panes: usize,
-    setting: elaris_core::settings::SplitTabs,
+    all_titles: bool,
 ) -> (elaris_ui::Runtime<AppState>, Vec<TabId>, TabId) {
     let mut state = AppState::new(Some("pane-0.example"));
     let mut tabs = vec![state.browser.active_tab().unwrap().id()];
@@ -1607,7 +1607,7 @@ fn split_runtime(
     }
     let other = state.browser.open_tab("other.example").unwrap();
     state.browser.split_view_limit = 4;
-    state.settings.split_tabs = setting;
+    state.settings.split_all_titles = all_titles;
     state.activate(tabs[0]);
     state.place_split_tab(tabs[1], 1);
     for (cell, tab) in tabs.iter().enumerate().skip(2) {
@@ -1656,21 +1656,13 @@ fn click(runtime: &mut elaris_ui::Runtime<AppState>, key: &str) {
 }
 
 #[test]
-fn each_split_tabs_setting_folds_the_sidebar_row() {
-    use elaris_core::settings::SplitTabs;
-
+fn each_split_title_setting_folds_the_sidebar_row() {
     let titles = |runtime: &elaris_ui::Runtime<AppState>, tabs: &[TabId]| {
         tabs.iter()
             .map(|id| titled(runtime, *id))
             .collect::<Vec<_>>()
     };
-    let (mut runtime, tabs, other) = split_runtime(2, SplitTabs::Expanded);
-    assert_eq!(titles(&runtime, &tabs), [true, true]);
-    runtime.update(|state, _| state.activate(other));
-    settle(&mut runtime);
-    assert_eq!(titles(&runtime, &tabs), [true, true]);
-
-    let (mut runtime, tabs, other) = split_runtime(2, SplitTabs::Collapsed);
+    let (mut runtime, tabs, other) = split_runtime(2, false);
     assert_eq!(titles(&runtime, &tabs), [true, false]);
     // A folded pane keeps its icon where the row's padding puts it.
     let folded = element_rect(&runtime, &format!("tab-{}", tabs[1].raw())).unwrap();
@@ -1680,13 +1672,13 @@ fn each_split_tabs_setting_folds_the_sidebar_row() {
     // Off screen it keeps the focused pane's title, so the row never sits empty.
     assert_eq!(titles(&runtime, &tabs), [true, false]);
 
-    // Auto folds only by width in the sidebar, on screen or off.
-    let (mut runtime, tabs, other) = split_runtime(2, SplitTabs::Auto);
+    // With every title it folds only by width in the sidebar, on screen or off.
+    let (mut runtime, tabs, other) = split_runtime(2, true);
     assert_eq!(titles(&runtime, &tabs), [true, true]);
     runtime.update(|state, _| state.activate(other));
     settle(&mut runtime);
     assert_eq!(titles(&runtime, &tabs), [true, true]);
-    let (mut runtime, tabs, other) = split_runtime(3, SplitTabs::Auto);
+    let (mut runtime, tabs, other) = split_runtime(3, true);
     assert_eq!(titles(&runtime, &tabs), [true, false, false]);
     runtime.update(|state, _| state.activate(other));
     settle(&mut runtime);
@@ -1695,10 +1687,8 @@ fn each_split_tabs_setting_folds_the_sidebar_row() {
 
 #[test]
 fn three_and_four_pane_splits_draw_every_pane_in_one_row() {
-    use elaris_core::settings::SplitTabs;
-
     for panes in [3, 4] {
-        let (runtime, tabs, _) = split_runtime(panes, SplitTabs::Expanded);
+        let (runtime, tabs, _) = split_runtime(panes, true);
         let group = element_rect(&runtime, &crate::ui::split_tabs::group_key(tabs[0])).unwrap();
         let mut left = group[0];
         for id in &tabs {
@@ -1713,9 +1703,7 @@ fn three_and_four_pane_splits_draw_every_pane_in_one_row() {
 
 #[test]
 fn clicking_a_split_segment_shows_that_pane() {
-    use elaris_core::settings::SplitTabs;
-
-    let (mut runtime, tabs, other) = split_runtime(3, SplitTabs::Collapsed);
+    let (mut runtime, tabs, other) = split_runtime(3, false);
     runtime.update(|state, _| state.activate(other));
     settle(&mut runtime);
     click(&mut runtime, &format!("tab-{}", tabs[2].raw()));
@@ -1723,22 +1711,8 @@ fn clicking_a_split_segment_shows_that_pane() {
 }
 
 #[test]
-fn clicking_a_split_chip_icon_shows_that_pane() {
-    use elaris_core::settings::SplitTabs;
-
-    let (mut runtime, tabs, other) = split_runtime(3, SplitTabs::Compact);
-    runtime.update(|state, _| state.activate(other));
-    settle(&mut runtime);
-    assert!(element_rect(&runtime, &format!("tab-{}", tabs[0].raw())).is_none());
-    click(&mut runtime, &format!("split-chip-icon-{}", tabs[1].raw()));
-    assert_eq!(runtime.state.browser.active_tab().unwrap().id(), tabs[1]);
-}
-
-#[test]
 fn a_favourite_split_is_one_tile_whose_icons_show_each_pane() {
-    use elaris_core::settings::SplitTabs;
-
-    let (mut runtime, tabs, other) = split_runtime(3, SplitTabs::Auto);
+    let (mut runtime, tabs, other) = split_runtime(3, true);
     runtime.update(|state, _| {
         for id in &tabs {
             state
@@ -1765,9 +1739,7 @@ fn a_favourite_split_is_one_tile_whose_icons_show_each_pane() {
 
 #[test]
 fn the_back_badge_on_a_folded_pinned_pane_goes_back() {
-    use elaris_core::settings::SplitTabs;
-
-    let (mut runtime, tabs, _) = split_runtime(2, SplitTabs::Collapsed);
+    let (mut runtime, tabs, _) = split_runtime(2, false);
     runtime.update(|state, _| {
         for id in &tabs {
             state
@@ -1799,9 +1771,7 @@ fn the_back_badge_on_a_folded_pinned_pane_goes_back() {
 
 #[test]
 fn dragging_a_split_carries_a_card_with_every_pane() {
-    use elaris_core::settings::SplitTabs;
-
-    let (mut runtime, tabs, _) = split_runtime(3, SplitTabs::Expanded);
+    let (mut runtime, tabs, _) = split_runtime(3, true);
     let [x, y, _, h] = element_rect(&runtime, &format!("tab-{}", tabs[1].raw())).unwrap();
     let (x, y) = (x + 8.0, y + h / 2.0);
     runtime.pointer_move(x, y);

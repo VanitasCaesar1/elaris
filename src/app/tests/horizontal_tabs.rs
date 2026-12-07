@@ -1212,7 +1212,7 @@ fn clicking_a_pane_of_a_split_in_the_strip_activates_that_pane() {
 }
 
 #[test]
-fn compact_tabs_show_a_split_as_one_chip() {
+fn compact_tabs_keep_only_the_focused_panes_title() {
     let mut state = AppState::new(Some("one.example"));
     let first = state.browser.active_tab().unwrap().id();
     let second = state.browser.open_tab("two.example").unwrap();
@@ -1221,29 +1221,14 @@ fn compact_tabs_show_a_split_as_one_chip() {
     state.set_tab_layout(TabLayout::Horizontal);
     state.set_compact_tabs(true);
     let mut window = runtime(state, 960.0);
-    assert!(
-        window
-            .presented(&crate::ui::split_tabs::group_key(first))
-            .is_some()
-    );
-    assert!(window.presented(&horizontal_tabs::key(first)).is_none());
+    let width = |window: &Runtime<AppState>, id| rect(window, &horizontal_tabs::key(id))[2];
+    assert_eq!(width(&window, first), theme::SPLIT_FOLDED_PANE);
+    assert!(width(&window, second) > theme::SPLIT_FOLDED_PANE);
 
-    // The favicons sit apart and hold still under the pointer, so each stays its own target.
-    let icon = |id: TabId| format!("split-chip-icon-{}", id.raw());
-    let resting = [rect(&window, &icon(first)), rect(&window, &icon(second))];
-    assert!(
-        resting[0][0] + resting[0][2] <= resting[1][0],
-        "{resting:?}"
-    );
-    for at in resting {
-        window.pointer_move(at[0] + at[2] / 2.0, at[1] + at[3] / 2.0);
-        settle(&mut window);
-        let hovered = [rect(&window, &icon(first)), rect(&window, &icon(second))];
-        assert_eq!(hovered, resting);
-    }
-
-    click(&mut window, &icon(second));
-    assert_eq!(window.state.browser.active_tab().unwrap().id(), second);
+    click(&mut window, &horizontal_tabs::key(first));
+    assert_eq!(window.state.browser.active_tab().unwrap().id(), first);
+    assert!(width(&window, first) > theme::SPLIT_FOLDED_PANE);
+    assert_eq!(width(&window, second), theme::SPLIT_FOLDED_PANE);
 }
 
 #[test]
