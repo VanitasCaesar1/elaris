@@ -243,8 +243,7 @@ impl Default for AppState {
     fn default() -> Self {
         // The first argument Rune leaves alone is a page to open.
         let mut state = Self::new(elaris_ui::extra_args().first().map(String::as_str));
-        if state.browser.active_tab().is_none()
-            && state.last_saved_session.is_none()
+        if state.browser.tabs().is_empty()
             && state.settings.startup != StartupMode::BlankWindow
             && !state.omnibox.open
         {

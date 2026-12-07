@@ -106,11 +106,6 @@ pub(crate) fn view(
             // A page replaces another at once, as in a tab switch. An animated update, such as
             // the sidebar rows closing, must not fade the old pane out and the new one in.
             .transition(elaris_ui::Transition::none());
-        let pane = if internal && theme::glass(&state.settings) {
-            pane.system_material(crate::ui::glass_material(state.settings.glass_style))
-        } else {
-            pane
-        };
         let surface = id
             .and_then(|id| state.browser.tab(id))
             .filter(|tab| !tab.is_internal())
