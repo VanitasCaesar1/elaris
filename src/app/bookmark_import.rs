@@ -6,7 +6,7 @@
 use std::cell::OnceCell;
 use std::path::PathBuf;
 
-use elaris_bookmark_import::{Import, Source};
+use elaris_bookmark_import::{Error, Import, Source};
 use elaris_ui::{FileDialogOptions, Latest, Tx};
 
 use super::AppState;
@@ -16,7 +16,7 @@ const IMPORT_TYPES: [&str; 5] = ["html", "htm", "json", "plist", ""];
 const EXPORT_NAME: &str = "Elaris Bookmarks.html";
 
 /// A read that finished: what was read, and the name its folder takes.
-type Loaded = Result<(String, Import), String>;
+type Loaded = Result<(String, Import), Error>;
 
 #[derive(Default)]
 pub(crate) struct BookmarkImport {
@@ -32,6 +32,8 @@ pub(crate) struct BookmarkImport {
 pub(crate) struct Status {
     pub(crate) message: String,
     pub(crate) failed: bool,
+    /// The system is hiding the file; Full Disk Access would let Elaris read it.
+    pub(crate) needs_disk_access: bool,
 }
 
 impl BookmarkImport {
@@ -49,7 +51,18 @@ impl BookmarkImport {
 
     fn finish(&mut self, message: String, failed: bool) {
         self.running = None;
-        self.status = Some(Status { message, failed });
+        self.status = Some(Status {
+            message,
+            failed,
+            needs_disk_access: false,
+        });
+    }
+
+    fn fail(&mut self, error: &Error) {
+        self.finish(error.to_string(), true);
+        if let Some(status) = &mut self.status {
+            status.needs_disk_access = matches!(error, Error::Denied(_));
+        }
     }
 }
 
@@ -62,7 +75,7 @@ impl AppState {
         self.bookmark_import.status = None;
         self.bookmark_import.running = Some(source.label().to_owned());
         self.bookmark_import.work.request((), move |()| {
-            let import = source.load().map_err(|error| error.to_string())?;
+            let import = source.load()?;
             Ok((source.label().to_owned(), import))
         });
     }
@@ -92,8 +105,7 @@ impl AppState {
         self.bookmark_import.status = None;
         self.bookmark_import.running = Some(name.clone());
         self.bookmark_import.work.request((), move |()| {
-            let import =
-                elaris_bookmark_import::read_file(&path).map_err(|error| error.to_string())?;
+            let import = elaris_bookmark_import::read_file(&path)?;
             Ok((name, import))
         });
     }
@@ -131,8 +143,8 @@ impl AppState {
         };
         let (name, import) = match loaded {
             Ok(loaded) => loaded,
-            Err(message) => {
-                self.bookmark_import.finish(message, true);
+            Err(error) => {
+                self.bookmark_import.fail(&error);
                 return true;
             }
         };
@@ -166,5 +178,14 @@ impl AppState {
             }
         }
         true
+    }
+
+    /// Opens the system's Full Disk Access list, where Elaris can be switched on. macOS offers no
+    /// prompt for it, and the setting applies once Elaris is reopened.
+    pub(crate) fn open_disk_access_settings(&mut self) {
+        #[cfg(target_os = "macos")]
+        let _ = std::process::Command::new("open")
+            .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
+            .spawn();
     }
 }

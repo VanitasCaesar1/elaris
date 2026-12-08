@@ -4,8 +4,8 @@
 //! control per browser, and the line saying how the last attempt went.
 
 use elaris_bookmark_import::Source;
-use elaris_ui::tok::type_;
-use elaris_ui::{El, el, text};
+use elaris_ui::tok::{space, type_};
+use elaris_ui::{El, col, el, text};
 use elaris_ui_kit::{Button, ButtonVariant};
 
 use crate::app::AppState;
@@ -30,14 +30,29 @@ pub(crate) fn source_control(cx: &PageContext, source: Source) -> El {
     }
 }
 
-/// How the last import or export failed, when it did.
+/// How the last import or export failed, when it did, with a way to fix a blocked read.
 pub(crate) fn failure(cx: &PageContext) -> Option<El> {
     let status = cx.state.bookmark_import.status.as_ref()?;
-    status.failed.then(|| {
-        text(status.message.clone())
-            .font(type_::BODY)
-            .color(cx.theme.danger)
-            .wrap()
+    if !status.failed {
+        return None;
+    }
+    let message = text(status.message.clone())
+        .font(type_::BODY)
+        .color(cx.theme.danger)
+        .wrap();
+    let fix = status.needs_disk_access.then(|| {
+        Button::new("Open Full Disk Access")
+            .variant(ButtonVariant::Neutral)
+            .on_press(|state: &mut AppState| state.open_disk_access_settings())
+            .build(&cx.kit)
+            .key("bookmark-import-disk-access")
+    });
+    Some(
+        col()
             .key("bookmark-import-error")
-    })
+            .w_full()
+            .gap(space::S2)
+            .child(message)
+            .children(fix),
+    )
 }
