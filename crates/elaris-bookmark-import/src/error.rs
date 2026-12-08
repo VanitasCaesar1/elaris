@@ -21,7 +21,7 @@ impl fmt::Display for Error {
             Self::NotFound(name) => write!(f, "Couldn't find any {name} bookmarks on this device"),
             Self::Denied(name) => write!(
                 f,
-                "{name} wouldn't let Elaris read its bookmarks. Export them from {name} and import the file instead"
+                "{name} keeps its bookmarks where Elaris isn't allowed to read them. Export them from {name} and use Import from a file, or give Elaris Full Disk Access"
             ),
             Self::Empty => f.write_str("There were no bookmarks to import"),
             Self::Invalid(reason) => write!(f, "That file couldn't be read: {reason}"),

@@ -51,20 +51,23 @@ impl Source {
     /// Reads this browser's bookmarks.
     pub fn load(self) -> Result<Import, Error> {
         let path = self.find().ok_or(Error::NotFound(self.label()))?;
-        let denied = |error: Error| match error {
+        self.read(&path).map_err(|error| match error {
+            // Reading failed on a file macOS may be hiding, not one that's broken.
             Error::Invalid(_) if !readable(&path) => Error::Denied(self.label()),
             other => other,
-        };
+        })
+    }
+
+    fn read(self, path: &Path) -> Result<Import, Error> {
         match self {
-            Self::Arc => arc::parse(&read_limited(&path)?),
-            Self::Safari => safari::parse(&read_limited(&path)?),
-            Self::Firefox => firefox::read(&path),
-            Self::Ardia => ardia::parse(&read_limited(&path)?),
+            Self::Arc => arc::parse(&read_limited(path)?),
+            Self::Safari => safari::parse(&read_limited(path)?),
+            Self::Ardia => ardia::parse(&read_limited(path)?),
+            Self::Firefox => firefox::read(path),
             Self::Dia | Self::Helium | Self::Chrome => {
-                chromium::parse(&String::from_utf8_lossy(&read_limited(&path)?))
+                chromium::parse(&String::from_utf8_lossy(&read_limited(path)?))
             }
         }
-        .map_err(denied)
     }
 
     /// The file holding the bookmarks, when it exists.
