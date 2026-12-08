@@ -145,6 +145,10 @@ impl AppState {
             Ok(loaded) => loaded,
             Err(error) => {
                 self.bookmark_import.fail(&error);
+                // The attempt has just listed Elaris under Full Disk Access, so take them there.
+                if matches!(error, Error::Denied(_)) {
+                    self.open_disk_access_settings();
+                }
                 return true;
             }
         };
