@@ -186,7 +186,9 @@ fn split_drag_visual(
         .gap(2.0)
         .px(3.0)
         .center_y()
-        .radius(if favourite {
+        .radius(if visual.horizontal {
+            theme::HORIZONTAL_TAB_RADIUS
+        } else if favourite {
             theme::FAVOURITE_TILE_RADIUS
         } else {
             theme::ROW_RADIUS
@@ -206,7 +208,9 @@ fn split_drag_visual(
             .h(visual.to_size[1] - 6.0)
             .grow(1.0)
             .center_y()
-            .radius(if favourite {
+            .radius(if visual.horizontal {
+                theme::HORIZONTAL_TAB_RADIUS
+            } else if favourite {
                 theme::SPLIT_TILE_PANE_RADIUS
             } else {
                 theme::ROW_RADIUS - 3.0
@@ -285,7 +289,9 @@ fn single_drag_visual(
         })
         .gap(if favourite { 0.0 } else { theme::ROW_GAP })
         .center_y()
-        .radius(if favourite {
+        .radius(if visual.horizontal {
+            theme::HORIZONTAL_TAB_RADIUS
+        } else if favourite {
             theme::FAVOURITE_TILE_RADIUS
         } else {
             theme::ROW_RADIUS

@@ -76,6 +76,7 @@ impl TabDragState {
             Some(Gesture::Dragging(dragging)) => Some(DragVisual {
                 tab: dragging.pressed.tab,
                 section: dragging.pressed.source.section,
+                horizontal: self.horizontal,
                 to: [
                     dragging.pressed.pointer[0] - dragging.pressed.grab[0],
                     dragging.pressed.pointer[1] - dragging.pressed.grab[1],
@@ -90,6 +91,7 @@ impl TabDragState {
                 } else {
                     settling.target_section
                 },
+                horizontal: self.horizontal,
                 to: if settling.start_pending {
                     settling.from
                 } else {

@@ -595,7 +595,7 @@ pub(crate) fn dispatch_with_repeat(
             }
         }
         Shortcut::Close | Shortcut::ClosePinnedTab => {
-            if state.omnibox.open {
+            if state.omnibox.open && !state.horizontal_tabs() {
                 state.omnibox.close();
                 tx.focus(ui::viewport::focus_key(&state.browser), false);
             } else if let Some(tab) = state.browser.active_tab().map(Tab::id) {
@@ -1059,6 +1059,19 @@ mod tests {
         assert_ne!(state.browser.active_tab().unwrap().id(), first_new_tab);
         assert!(state.omnibox.open);
         assert_eq!(state.omnibox.mode, crate::omnibox::Mode::New);
+    }
+
+    #[test]
+    fn close_shortcut_closes_the_horizontal_new_tab_with_its_omnibox_open() {
+        let mut state = AppState::new(Some("example.com"));
+        state.settings.tab_layout = elaris_core::settings::TabLayout::Horizontal;
+        app::new_tab(&mut state, &mut Tx::default());
+
+        dispatch(&mut state, Shortcut::Close, &mut Tx::default());
+        state.sync_omnibox_tab();
+
+        assert_eq!(state.browser.tabs().len(), 1);
+        assert!(!state.omnibox.open);
     }
 
     #[test]

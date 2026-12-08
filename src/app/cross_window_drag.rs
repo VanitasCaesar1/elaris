@@ -489,6 +489,7 @@ mod tests {
             visual: DragVisual {
                 tab: incoming,
                 section: TabSection::Regular,
+                horizontal: false,
                 to: point,
                 to_size: [w, h],
                 settling: false,
@@ -529,6 +530,7 @@ mod tests {
             visual: DragVisual {
                 tab,
                 section: target.section,
+                horizontal: false,
                 to: [30.0, 130.0],
                 to_size: [220.0, 34.0],
                 settling: false,

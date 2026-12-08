@@ -500,6 +500,7 @@ fn incoming_drop_settles_from_pointer_into_laid_out_favourite_tile() {
         DragVisual {
             tab: id,
             section: TabSection::Regular,
+            horizontal: false,
             to: [80.0, 125.0],
             to_size: [240.0, 34.0],
             settling: false,
@@ -570,6 +571,7 @@ fn a_split_settle_cancels_when_the_split_breaks_up_before_it_lands() {
         DragVisual {
             tab: a,
             section: TabSection::Regular,
+            horizontal: false,
             to: [10.0, 140.0],
             to_size: [200.0, 34.0],
             settling: false,
