@@ -5,23 +5,20 @@
 
 use elaris_bookmark_import::Source;
 use elaris_ui::tok::type_;
-use elaris_ui::{El, text};
+use elaris_ui::{El, el, text};
 use elaris_ui_kit::{Button, ButtonVariant};
 
 use crate::app::AppState;
 use crate::ui::internal::PageContext;
 
-/// What trails a browser's row: a one-click import, "Importing…" while it reads, or a note that
-/// the browser isn't here.
+/// What trails a browser's row: a one-click import, which turns into a loading button while it
+/// reads. Nothing trails a browser that has no bookmarks here.
 pub(crate) fn source_control(cx: &PageContext, source: Source) -> El {
-    let note = |label: &str| {
-        text(label.to_owned())
-            .font(type_::LABEL)
-            .color(cx.theme.text_muted)
-    };
     let import = &cx.state.bookmark_import;
     if import.running.as_deref() == Some(source.label()) {
-        note("Importing…")
+        Button::new("Importing…")
+            .variant(ButtonVariant::Loading)
+            .build(&cx.kit)
     } else if import.is_available(source) {
         Button::new("Import")
             .variant(ButtonVariant::Neutral)
@@ -29,7 +26,7 @@ pub(crate) fn source_control(cx: &PageContext, source: Source) -> El {
             .build(&cx.kit)
             .key(format!("bookmark-import-{}", source.label()))
     } else {
-        note("Nothing to import")
+        el()
     }
 }
 

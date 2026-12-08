@@ -9,6 +9,7 @@ use elaris_ui_kit::{Button, ButtonVariant};
 use crate::app::AppState;
 use crate::ui::components::bookmark_import::{failure, source_control};
 use crate::ui::internal::PageContext;
+use crate::ui::theme;
 
 use super::entry::Entry;
 use super::row::{described, setting};
@@ -77,18 +78,18 @@ pub(super) fn sections(cx: &mut PageContext) -> Vec<El> {
     vec![from_browsers(cx), from_file(cx), export(cx)]
 }
 
+/// Browsers found here come first; the rest stay listed beneath, dimmed.
 fn from_browsers(cx: &PageContext) -> El {
-    let rows = Source::ALL
-        .into_iter()
-        .zip(&SOURCES)
-        .map(|(source, entry)| {
-            let description = if cx.state.bookmark_import.is_available(source) {
-                entry.description
-            } else {
-                "No bookmarks found."
-            };
-            described(cx, entry, description, source_control(cx, source))
-        });
+    let mut sources: Vec<_> = Source::ALL.into_iter().zip(&SOURCES).collect();
+    sources.sort_by_key(|(source, _)| !cx.state.bookmark_import.is_available(*source));
+    let rows = sources.into_iter().map(|(source, entry)| {
+        let control = source_control(cx, source);
+        if cx.state.bookmark_import.is_available(source) {
+            described(cx, entry, entry.description, control)
+        } else {
+            described(cx, entry, "No bookmarks found.", control).opacity(theme::UNAVAILABLE_OPACITY)
+        }
+    });
     section("Import from a browser", cx.theme, rows)
 }
 
