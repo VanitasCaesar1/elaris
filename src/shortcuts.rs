@@ -583,7 +583,7 @@ pub(crate) fn dispatch_with_repeat(
     match shortcut {
         Shortcut::NewWindow => crate::open_browser_window(),
         Shortcut::NewPrivateWindow => crate::open_private_browser_window(),
-        Shortcut::NewTab if state.omnibox.open => {
+        Shortcut::NewTab if state.omnibox.open && !state.horizontal_tabs() => {
             state.omnibox.close();
             tx.focus(ui::viewport::focus_key(&state.browser), false);
         }
@@ -1044,6 +1044,21 @@ mod tests {
         assert_eq!(state.browser.tabs().len(), 1);
         assert_eq!(state.browser.active_tab().unwrap().id(), original);
         assert!(!state.omnibox.open);
+    }
+
+    #[test]
+    fn new_tab_shortcut_keeps_creating_tabs_while_horizontal_omnibox_is_open() {
+        let mut state = AppState::new(Some("example.com"));
+        state.settings.tab_layout = elaris_core::settings::TabLayout::Horizontal;
+
+        dispatch(&mut state, Shortcut::NewTab, &mut Tx::default());
+        let first_new_tab = state.browser.active_tab().unwrap().id();
+        dispatch(&mut state, Shortcut::NewTab, &mut Tx::default());
+
+        assert_eq!(state.browser.tabs().len(), 3);
+        assert_ne!(state.browser.active_tab().unwrap().id(), first_new_tab);
+        assert!(state.omnibox.open);
+        assert_eq!(state.omnibox.mode, crate::omnibox::Mode::New);
     }
 
     #[test]
