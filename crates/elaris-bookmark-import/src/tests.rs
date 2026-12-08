@@ -129,3 +129,12 @@ fn firefox_reads_toolbar_and_menu() {
     assert_eq!(import.other.len(), 1);
     assert_eq!(import.other[0].children[0].title, "Inside");
 }
+
+#[test]
+fn ardia_reads_links_under_its_bar() {
+    let json = r#"{"trees":{"":[{"kind":"folder","id":"bar@default","children":[
+        {"kind":"bookmark","title":"A","url":"https://a.test","addedAt":5000}]},
+        {"kind":"folder","id":"other@default","children":[]}]},"version":1}"#;
+    let import = crate::ardia::parse(json.as_bytes()).unwrap();
+    assert_eq!(import.bar, vec![Node::link("A", "https://a.test", 5)]);
+}

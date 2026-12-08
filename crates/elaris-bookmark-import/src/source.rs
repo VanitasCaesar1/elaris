@@ -7,7 +7,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use crate::{Error, Import, MAX_FILE_BYTES, arc, chromium, firefox, safari};
+use crate::{Error, Import, MAX_FILE_BYTES, arc, ardia, chromium, firefox, safari};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Source {
@@ -59,7 +59,8 @@ impl Source {
             Self::Arc => arc::parse(&read_limited(&path)?),
             Self::Safari => safari::parse(&read_limited(&path)?),
             Self::Firefox => firefox::read(&path),
-            Self::Dia | Self::Ardia | Self::Helium | Self::Chrome => {
+            Self::Ardia => ardia::parse(&read_limited(&path)?),
+            Self::Dia | Self::Helium | Self::Chrome => {
                 chromium::parse(&String::from_utf8_lossy(&read_limited(&path)?))
             }
         }
@@ -78,7 +79,21 @@ impl Source {
         };
         match self {
             Self::Arc => existing(support.join("Arc/StorableSidebar.json")),
-            Self::Safari => protected(home.join("Library/Safari/Bookmarks.plist")),
+            Self::Safari => {
+                // Newer macOS keeps it in Safari's container. Both are hidden from apps without
+                // Full Disk Access, so with Safari installed, offer the import and say why it fails.
+                let plain = home.join("Library/Safari/Bookmarks.plist");
+                let contained = home.join(
+                    "Library/Containers/com.apple.Safari/Data/Library/Safari/Bookmarks.plist",
+                );
+                protected(plain.clone())
+                    .or_else(|| protected(contained))
+                    .or_else(|| {
+                        Path::new("/Applications/Safari.app")
+                            .is_dir()
+                            .then_some(plain)
+                    })
+            }
             Self::Firefox => {
                 let profiles = if cfg!(target_os = "macos") {
                     support.join("Firefox/Profiles")
@@ -98,7 +113,7 @@ impl Source {
                 "helium"
             })),
             Self::Dia => chromium_file(&support.join("Dia/User Data")),
-            Self::Ardia => chromium_file(&support.join("com.ardia.browser/Chromium")),
+            Self::Ardia => existing(support.join("com.ardia.browser/bookmarks-cache.json")),
         }
     }
 }

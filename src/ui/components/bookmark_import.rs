@@ -29,7 +29,7 @@ pub(crate) fn source_control(cx: &PageContext, source: Source) -> El {
             .build(&cx.kit)
             .key(format!("bookmark-import-{}", source.label()))
     } else {
-        note("Not found")
+        note("Nothing to import")
     }
 }
 

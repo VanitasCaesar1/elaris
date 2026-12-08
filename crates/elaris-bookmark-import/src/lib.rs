@@ -7,6 +7,7 @@
 //! them in the Netscape bookmark file format every browser can import.
 
 mod arc;
+mod ardia;
 mod chromium;
 mod error;
 mod firefox;

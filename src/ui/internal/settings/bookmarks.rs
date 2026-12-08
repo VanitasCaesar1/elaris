@@ -85,7 +85,7 @@ fn from_browsers(cx: &PageContext) -> El {
             let description = if cx.state.bookmark_import.is_available(source) {
                 entry.description
             } else {
-                "Not found on this device."
+                "No bookmarks found."
             };
             described(cx, entry, description, source_control(cx, source))
         });
