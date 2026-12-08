@@ -19,7 +19,7 @@ use super::AppState;
 use crate::ui::icons;
 use crate::ui::passport::export::{self, Rendered};
 
-/// Counts changes to the shared Passport, so every window redraws after one.
+/// Counts changes to the shared Passport or its artwork, so every window redraws.
 static REVISION: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) struct Shared {
@@ -42,7 +42,6 @@ impl Shared {
         }
     }
 
-    #[cfg(not(test))]
     fn loading() -> Self {
         Self {
             passport: unsaved_passport(),
@@ -154,6 +153,12 @@ impl PassportState {
 }
 
 impl AppState {
+    /// A decoder worker finished a bundled image that the Passport may be waiting for.
+    pub(crate) fn passport_artwork_changed() {
+        REVISION.fetch_add(1, Ordering::Release);
+        crate::engine::wake_all_windows();
+    }
+
     fn shared_passport(&self) -> MutexGuard<'_, Shared> {
         self.passport
             .shared
@@ -220,7 +225,7 @@ impl AppState {
     /// pressed on. Reports whether the window should redraw.
     pub(super) fn poll_passport(&mut self, clock: f64, tx: &mut Tx) -> bool {
         let mut changed = false;
-        let revision = REVISION.load(Ordering::Relaxed);
+        let revision = REVISION.load(Ordering::Acquire);
         changed |= std::mem::replace(&mut self.passport.seen, revision) != revision;
         changed |= self.finish_export(tx);
         if let Some(release) = PUBLIC_RELEASE
@@ -259,7 +264,11 @@ impl AppState {
     /// Fresh stamps play once while the Passport is on show, then stop being fresh.
     fn settle_impressions(&mut self, clock: f64, tx: &mut Tx) -> bool {
         let fresh = self.shared_passport().fresh.len();
-        if fresh == 0 || !self.passport_on_show() {
+        if fresh == 0
+            || !self.passport_on_show()
+            || self.passport.impressions_end.is_none()
+                && crate::ui::passport::card::artwork_pending(&self.passport_card())
+        {
             self.passport.impressions_end = None;
             return false;
         }
@@ -457,6 +466,10 @@ impl AppState {
 
 #[cfg(test)]
 impl AppState {
+    pub(crate) fn set_passport_loading(&mut self) {
+        self.passport = PassportState::with_shared(Arc::new(Mutex::new(Shared::loading())));
+    }
+
     pub(crate) fn passport_snapshot(&self) -> Passport {
         self.shared_passport().passport.clone()
     }
