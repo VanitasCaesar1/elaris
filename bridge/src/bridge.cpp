@@ -3297,6 +3297,21 @@ extern "C" int32_t elaris_ladybird_frame(ElarisLadybirdView* handle, ElarisLadyb
     return succeed();
 }
 
+// Copies one row of native-order pixels as opaque RGBA bytes. The format is fixed per call and the
+// buffers cannot overlap, so the compiler vectorizes the loop. Inlined, GCC at -O2 loses the
+// no-overlap hint and copies one pixel at a time, about twice as slow.
+template <bool swap_red_blue>
+[[gnu::noinline]] static void copy_row_as_rgba(u32 const* __restrict source, uint8_t* __restrict destination,
+                                               int width) {
+    for (int x = 0; x < width; ++x) {
+        auto pixel = source[x];
+        if constexpr (swap_red_blue)
+            pixel = (pixel & 0x0000ff00U) | ((pixel >> 16) & 0xffU) | ((pixel & 0xffU) << 16);
+        pixel |= 0xff000000U;
+        std::memcpy(destination + static_cast<size_t>(x) * 4, &pixel, sizeof(pixel));
+    }
+}
+
 extern "C" int32_t elaris_ladybird_copy_frame(ElarisLadybirdView* handle, uint8_t* rgba, size_t length) {
     if (!handle || !rgba)
         return fail("view and pixel buffer are required");
@@ -3315,15 +3330,11 @@ extern "C" int32_t elaris_ladybird_copy_frame(ElarisLadybirdView* handle, uint8_
     auto red_is_low_byte =
         bitmap->format() == Gfx::BitmapFormat::RGBA8888 || bitmap->format() == Gfx::BitmapFormat::RGBx8888;
     for (int y = 0; y < size.height(); ++y) {
-        auto const* source = bitmap->scanline(y);
         auto* destination = rgba + static_cast<size_t>(y) * row_length;
-        for (int x = 0; x < size.width(); ++x) {
-            auto pixel = source[x];
-            if (!red_is_low_byte)
-                pixel = (pixel & 0x0000ff00U) | ((pixel >> 16) & 0xffU) | ((pixel & 0xffU) << 16);
-            pixel |= 0xff000000U;
-            std::memcpy(destination + static_cast<size_t>(x) * 4, &pixel, sizeof(pixel));
-        }
+        if (red_is_low_byte)
+            copy_row_as_rgba<false>(bitmap->scanline(y), destination, size.width());
+        else
+            copy_row_as_rgba<true>(bitmap->scanline(y), destination, size.width());
     }
     handle->copied_size = size;
     handle->view->clear_damage();

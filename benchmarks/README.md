@@ -3,6 +3,7 @@
 For the alpha.5 restored-tab performance change and its measured limits, see the [alpha.5 performance report](alpha5-performance.md).
 For app launch time, see the [macOS startup benchmark](startup-macos.md) and its reproducible window-timing helper.
 For native browser-chrome profiling, use the [Elaris UI performance-run guide](ui-performance.md).
+For memory and CPU with dozens of real sites open, see the [many-tabs benchmark](many-tabs.md).
 
 Pages for measuring how smoothly Elaris shows web content. Run one with timing on:
 
@@ -84,11 +85,10 @@ memory changes track frame retention.
 
 ### Hidden-frame eviction
 
-The hidden-frame eviction experiment is off by default. When enabled, Elaris keeps
-the two most recently hidden full-resolution frames; older hidden views keep a
-full-page fallback with a maximum side of 160 pixels. Set
-`ELARIS_EVICT_HIDDEN_FRAMES=1` to enable eviction; leave it unset or set it to `0`
-for a baseline run with eviction disabled.
+Elaris keeps the two most recently hidden full-resolution frames. Older hidden views
+keep a full-page fallback with a maximum side of 160 pixels, and switching back shows
+the page's current frame again at once. In a development build, set
+`ELARIS_EVICT_HIDDEN_FRAMES=0` for a baseline run with eviction disabled.
 
 Run the same sequence in both modes with fresh profiles and `ELARIS_PERF=1`. Confirm the
 number of live views in the log before comparing RSS. Add `fallback_rgba_bytes` to

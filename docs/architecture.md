@@ -106,7 +106,7 @@ Restored background tabs are created in order but are not laid out or loaded unt
   thread and are neither `Send` nor `Sync`.
 - `runtime/downloads.rs`: engine-owned download lifecycle and operating-system file actions.
 - `runtime/presentation.rs`: copied frames, frame timing and hidden-frame fallback policy. Frame
-  eviction is off by default; any `ELARIS_EVICT_HIDDEN_FRAMES` value other than `0` enables it.
+  eviction is on; a development build with `ELARIS_EVICT_HIDDEN_FRAMES=0` turns it off.
 - `runtime/tests.rs`: bridge-backed runtime smoke tests.
 - `frames.rs`: which presented frames are worth copying.
 
