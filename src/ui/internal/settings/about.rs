@@ -141,10 +141,9 @@ fn elaris_logo(yellow: bool) -> &'static elaris_ui::Pixels {
 }
 
 fn load_logo(bytes: &[u8]) -> Image {
-    let cache = ImageCache::new(Arc::new(|| {}));
-    let image = cache.load(bytes);
-    image.wait().expect("bundled Elaris logo must decode");
-    image
+    let cache = ImageCache::new(Arc::new(crate::engine::wake_all_windows));
+    // The fixed-size logo slot can paint before its pixels arrive.
+    cache.load_scaled(bytes, LOGO_SIZE, 3.0)
 }
 
 #[derive(Clone, Copy)]
