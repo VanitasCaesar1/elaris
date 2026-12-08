@@ -779,6 +779,60 @@ fn memory_savers_sleep_waits_while_the_user_asks_the_page_to_sleep() {
     assert!(state.browser.tab(regular).unwrap().asleep);
 }
 
+#[test]
+fn dragging_a_parked_pinned_split_shows_both_tabs_in_the_card() {
+    use elaris_ui::{Env, Runtime};
+
+    let (mut state, _, pinned, regular) = window(false);
+    let third = state.browser.open_tab("https://third.example/").unwrap();
+    state
+        .browser
+        .move_tab_to(third, TabSection::Pinned, 1)
+        .unwrap();
+    state.activate(pinned);
+    state.place_split_tab(third, 1);
+    state.browser.park_split();
+    state.activate(regular);
+    assert!(state.browser.split.is_none());
+    let mut runtime = Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::new(false, 1.0));
+    runtime.frame(0.0);
+    let rect = |runtime: &Runtime<AppState>, key: &str| {
+        runtime
+            .elements()
+            .into_iter()
+            .find(|element| element.key.as_deref() == Some(key))
+            .map(|element| element.rect)
+    };
+    // The pane's edge, clear of the back badge on its icon.
+    let [x, y, _, h] = rect(&runtime, &format!("tab-{}", pinned.raw())).unwrap();
+    let [x, y] = [x + 4.0, y + h / 2.0];
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.frame(0.0);
+    runtime.pointer_move(x + 30.0, y);
+    runtime.frame(0.016);
+    runtime.pointer_move(x + 60.0, y + 40.0);
+    runtime.frame(0.032);
+    let layer = runtime
+        .elements()
+        .into_iter()
+        .find(|element| element.key.as_deref() == Some("tab-drag-visual"))
+        .unwrap()
+        .path;
+    let mut labels: Vec<_> = runtime
+        .elements()
+        .into_iter()
+        .filter(|element| element.path.starts_with(&layer) && element.text.is_some())
+        .map(|element| (element.rect[0], element.text.unwrap()))
+        .collect();
+    labels.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let label = |id: TabId| runtime.state.browser.tab(id).unwrap().label().to_owned();
+    assert_eq!(
+        labels.into_iter().map(|(_, text)| text).collect::<Vec<_>>(),
+        vec![label(pinned), label(third)]
+    );
+}
+
 /// A window with two loaded regular tabs, the first asking whether its page may close.
 fn one_tab_checking() -> (AppState, FakeEngine, TabId, TabId) {
     let (mut state, fake, _, asking) = window(true);

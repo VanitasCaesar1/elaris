@@ -33,7 +33,7 @@ fn drag_to(runtime: &mut Runtime<AppState>, id: TabId, to: [f32; 2]) {
     runtime.pointer_move(to[0], to[1]);
     runtime.frame(1.0 / 60.0);
     runtime.pointer_up(to[0], to[1]);
-    for _ in 0..40 {
+    for _ in 0..60 {
         runtime.frame(1.0 / 60.0);
     }
 }
@@ -82,7 +82,7 @@ fn a_split_pair_dragged_by_one_tab_moves_between_pinned_and_regular_whole() {
 }
 
 #[test]
-fn a_split_tab_goes_into_favourites_alone() {
+fn a_split_dragged_into_favourites_stays_whole() {
     let mut state = AppState::new(Some("https://one.example/"));
     let first = state.browser.active_tab().unwrap().id();
     let second = state.browser.open_tab("https://two.example/").unwrap();
@@ -94,6 +94,6 @@ fn a_split_tab_goes_into_favourites_alone() {
     drag_to(&mut window, second, spot);
     assert_eq!(
         sections(&window.state, &[first, second]),
-        [TabSection::Regular, TabSection::Favourite]
+        [TabSection::Favourite; 2]
     );
 }

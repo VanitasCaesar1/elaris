@@ -9,15 +9,73 @@ use crate::app::AppState;
 use crate::tab::{Tab, TabId, TabSection};
 use crate::ui::components::hover_highlight;
 use crate::ui::sidebar::drag::PreviewItem;
+use crate::ui::split_tabs::{self, SplitItem, Unit};
 use crate::ui::theme;
 use elaris_core::settings::PinnedClose;
 
-pub(super) fn regular_section_width(count: usize, tab_width: f32) -> f32 {
-    (count as f32 * tab_width + count.saturating_sub(1) as f32 * theme::TAB_GAP)
-        .max(theme::HORIZONTAL_EMPTY_SECTION)
+/// How a tab of a split joined into one item draws in the strip. Icon sections hold a split as a
+/// capsule of icons; full tabs as a row of segments.
+#[derive(Clone, Copy)]
+pub(super) enum Joined {
+    Capsule,
+    Segment { folded: bool },
 }
 
-pub(super) fn regular_widths(state: &AppState, spare: f32) -> HashMap<TabId, f32> {
+pub(super) fn joined(state: &AppState) -> HashMap<TabId, Joined> {
+    let mut joined = HashMap::new();
+    for split in state.browser.splits() {
+        let Some(section) = split
+            .tabs()
+            .next()
+            .and_then(|id| state.browser.tab(id))
+            .map(Tab::section)
+        else {
+            continue;
+        };
+        let Some(item) = split
+            .tabs()
+            .next()
+            .and_then(|id| SplitItem::find(state, section, id))
+        else {
+            continue;
+        };
+        let fold = strip_fold(state, &item);
+        for id in item.panes.iter().copied() {
+            let layout = if full_tab(state, section) {
+                Joined::Segment {
+                    folded: fold.folds(id, item.focus),
+                }
+            } else {
+                Joined::Capsule
+            };
+            joined.insert(id, layout);
+        }
+    }
+    joined
+}
+
+/// How a split's segments fold in the strip: the pointer never wakes a resting split there, only
+/// a click on it does. The compact bar keeps only the focused pane's title.
+fn strip_fold(state: &AppState, item: &SplitItem) -> split_tabs::Fold {
+    split_tabs::fold(
+        state.settings.split_all_titles && !state.compact_tabs(),
+        item.shown,
+        false,
+        f32::INFINITY,
+        item.panes.len(),
+    )
+}
+
+/// The width a joined tab keeps however wide the strip is.
+pub(super) fn fixed_width(joined: Option<&Joined>, tab: &Tab) -> Option<f32> {
+    matches!(joined?, Joined::Segment { folded: true }).then(|| split_tabs::folded_width(tab))
+}
+
+pub(super) fn regular_widths(
+    state: &AppState,
+    joined: &HashMap<TabId, Joined>,
+    spare: f32,
+) -> HashMap<TabId, f32> {
     let tabs = state.browser.tabs();
     let mut preferred = state.sidebar.preferred_tab_widths.borrow_mut();
     let freeze = state.tab_drag.has_preview();
@@ -25,17 +83,18 @@ pub(super) fn regular_widths(state: &AppState, spare: f32) -> HashMap<TabId, f32
     let mut extra = 0.0;
     for tab in tabs {
         let id = tab.id();
+        let label = tab.label();
         let width = if freeze || tab.loading {
             preferred
                 .get(&id)
                 .copied()
-                .unwrap_or_else(|| preferred_width(tab.label()))
+                .unwrap_or_else(|| preferred_width(label))
         } else {
-            preferred_width(tab.label())
+            preferred_width(label)
         };
         preferred.insert(id, width);
         widths.insert(id, width);
-        if full_tab(state, tab.section()) {
+        if full_tab(state, tab.section()) && fixed_width(joined.get(&id), tab).is_none() {
             extra += width - theme::HORIZONTAL_TAB_MIN;
         }
     }
@@ -45,8 +104,12 @@ pub(super) fn regular_widths(state: &AppState, spare: f32) -> HashMap<TabId, f32
     } else {
         0.0
     };
-    for width in widths.values_mut() {
-        *width = theme::HORIZONTAL_TAB_MIN + (*width - theme::HORIZONTAL_TAB_MIN) * fraction;
+    for (id, width) in &mut widths {
+        *width = state
+            .browser
+            .tab(*id)
+            .and_then(|tab| fixed_width(joined.get(id), tab))
+            .unwrap_or(theme::HORIZONTAL_TAB_MIN + (*width - theme::HORIZONTAL_TAB_MIN) * fraction);
     }
     widths
 }
@@ -71,6 +134,32 @@ pub(super) fn preferred_width(title: &str) -> f32 {
     (label + chrome).clamp(theme::HORIZONTAL_TAB_MIN, theme::HORIZONTAL_TAB_MAX)
 }
 
+/// The room a split's own background takes around and between its `panes` in `section`.
+pub(super) fn split_chrome(state: &AppState, section: TabSection, panes: usize) -> f32 {
+    let (inset, gap) = if full_tab(state, section) {
+        (theme::SPLIT_INSET, theme::SPLIT_PANE_GAP)
+    } else {
+        (CAPSULE_INSET, CAPSULE_GAP)
+    };
+    2.0 * inset + panes.saturating_sub(1) as f32 * gap
+}
+
+/// What the joined splits in `section` add to their panes' widths: each draws as one item, with
+/// its own inset and pane gaps where separate tabs would take a strip gap between each pane.
+pub(super) fn joined_chrome(state: &AppState, section: TabSection) -> f32 {
+    state
+        .browser
+        .splits()
+        .filter_map(|split| split_tabs::members(state, section, split.tabs().next()?))
+        .map(|panes| {
+            split_chrome(state, section, panes.len()) - (panes.len() - 1) as f32 * theme::TAB_GAP
+        })
+        .sum()
+}
+
+pub(super) const CAPSULE_INSET: f32 = 2.0;
+pub(super) const CAPSULE_GAP: f32 = 1.0;
+
 /// Whether `section` shows its tabs with titles; the others show only their icons.
 pub(super) fn full_tab(state: &AppState, section: TabSection) -> bool {
     section == TabSection::Regular
@@ -79,11 +168,12 @@ pub(super) fn full_tab(state: &AppState, section: TabSection) -> bool {
 
 /// Whether `tab`, shown as its icon in `section`, grows to hold a button: a pinned tab away from
 /// its pinned page holds its back arrow, and a hovered one holds its close button when closing it
-/// really closes it.
+/// really closes it. A split's capsule holds neither: its back badge sits on the icon.
 pub(super) fn icon_tab_widens(state: &AppState, tab: &Tab, section: TabSection) -> bool {
-    section == TabSection::Pinned && tab.left_pinned_page()
+    (section == TabSection::Pinned && tab.left_pinned_page()
         || state.settings.pinned_close == PinnedClose::Close
-            && hover_highlight::hovered(state, &key(tab.id()))
+            && hover_highlight::hovered(state, &key(tab.id())))
+        && split_tabs::members(state, section, tab.id()).is_none()
 }
 
 pub(super) fn icon_tab_width(state: &AppState, tab: &Tab, section: TabSection) -> f32 {
@@ -103,7 +193,19 @@ pub(super) fn item_width(
     widths: &HashMap<TabId, f32>,
 ) -> f32 {
     let id = match item {
-        PreviewItem::Tab(id) | PreviewItem::SourceSlot(id) | PreviewItem::DropSlot(id, _) => id,
+        PreviewItem::Tab(id) => id,
+        PreviewItem::SourceSlot(id) | PreviewItem::DropSlot(id, _) => {
+            // A dragged split's slot keeps the room of all its panes.
+            let members = state.tab_drag.members(id);
+            if members.len() > 1 {
+                return members
+                    .iter()
+                    .map(|member| item_width(state, section, PreviewItem::Tab(*member), widths))
+                    .sum::<f32>()
+                    + split_chrome(state, section, members.len());
+            }
+            id
+        }
     };
     if full_tab(state, section) {
         return widths
@@ -117,4 +219,23 @@ pub(super) fn item_width(
         .map_or(theme::HORIZONTAL_COMPACT_TAB, |tab| {
             icon_tab_width(state, tab, section)
         })
+}
+
+/// The width `unit` takes in the strip: a joined split holds its panes and its own chrome.
+pub(super) fn unit_width(
+    state: &AppState,
+    section: TabSection,
+    unit: &Unit,
+    widths: &HashMap<TabId, f32>,
+) -> f32 {
+    match unit {
+        Unit::Split(item) => {
+            item.panes
+                .iter()
+                .map(|id| item_width(state, section, PreviewItem::Tab(*id), widths))
+                .sum::<f32>()
+                + split_chrome(state, section, item.panes.len())
+        }
+        Unit::Item(item) => item_width(state, section, *item, widths),
+    }
 }

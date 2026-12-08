@@ -11,13 +11,14 @@ use elaris_ui::{Cx, El, Spring, Transition, Tx, col, el, row};
 use super::downloads;
 use super::sidebar::drag::PreviewItem;
 use super::sidebar::header;
-use super::sidebar::tabs::drag_overlay;
 use super::theme::{self, Theme};
 use crate::app::AppState;
 use crate::tab::{TabId, TabSection};
 use tab::{divider, section_view};
 use toolbar::{navigation, new_tab_button, overflow_menu};
-use widths::{full_tab, icon_tab_width, item_width, regular_section_width, regular_widths};
+use widths::{
+    fixed_width, full_tab, icon_tab_width, joined, joined_chrome, regular_widths, unit_width,
+};
 
 pub(crate) const SCROLL: &str = "horizontal-tabs-scroll";
 
@@ -187,7 +188,6 @@ pub(super) fn view(
             }
             top_row = top_row.child(address);
         }
-        drag_overlay(state, theme, overlays, reduced);
         return col()
             .key("horizontal-chrome")
             .w_full()
@@ -275,13 +275,16 @@ pub(super) fn view(
             .count()
     };
     let regular = count(TabSection::Regular);
-    // Full pinned tabs size like regular tabs, each followed by a gap.
-    let full_pinned = if state.settings.horizontal_full_pinned_tabs {
-        count(TabSection::Pinned)
+    let joined = joined(state);
+    // Full pinned tabs size like regular tabs, each followed by a gap. A joined split in a full
+    // section takes its own chrome in place of the gaps between its panes.
+    let pinned_spacing = if state.settings.horizontal_full_pinned_tabs {
+        count(TabSection::Pinned) as f32 * theme::TAB_GAP + joined_chrome(state, TabSection::Pinned)
     } else {
-        0
+        0.0
     };
-    let pinned_gaps = full_pinned as f32 * theme::TAB_GAP;
+    let regular_spacing = regular.saturating_sub(1) as f32 * theme::TAB_GAP
+        + joined_chrome(state, TabSection::Regular);
     let dividers = sections
         .windows(2)
         .filter(|pair| !pair[0].1.is_empty() && !pair[1].1.is_empty())
@@ -293,20 +296,31 @@ pub(super) fn view(
         .iter()
         .filter(|(section, _)| !full_tab(state, *section))
         .map(|(section, _)| {
-            state
+            let tabs = state
                 .browser
                 .tabs()
                 .iter()
                 .filter(|tab| tab.section() == *section)
                 .map(|tab| icon_tab_width(state, tab, *section) + theme::TAB_GAP)
-                .sum::<f32>()
-                .max(theme::HORIZONTAL_EMPTY_SECTION)
+                .sum::<f32>();
+            (tabs + joined_chrome(state, *section)).max(theme::HORIZONTAL_EMPTY_SECTION)
         })
         .sum::<f32>()
         + divider_width;
-    let min_regular = regular_section_width(regular, theme::HORIZONTAL_TAB_MIN)
-        + full_pinned as f32 * theme::HORIZONTAL_TAB_MIN
-        + pinned_gaps;
+    // A folded pane keeps its width as the strip narrows.
+    let min_width = |section| {
+        state
+            .browser
+            .tabs()
+            .iter()
+            .filter(|tab| tab.section() == section && full_tab(state, section))
+            .map(|tab| fixed_width(joined.get(&tab.id()), tab).unwrap_or(theme::HORIZONTAL_TAB_MIN))
+            .sum::<f32>()
+    };
+    let min_regular = (min_width(TabSection::Regular) + regular_spacing)
+        .max(theme::HORIZONTAL_EMPTY_SECTION)
+        + min_width(TabSection::Pinned)
+        + pinned_spacing;
     let overflow = compact_width + min_regular > viewport_width + 0.5;
     let reserve = if overflow {
         theme::ICON_BUTTON + theme::NAV_GAP
@@ -315,16 +329,18 @@ pub(super) fn view(
     };
     let widths = regular_widths(
         state,
+        &joined,
         viewport_width - reserve - compact_width - min_regular,
     );
     let width_of = |section, items: &[PreviewItem]| {
-        let tabs = items
+        let units = crate::ui::split_tabs::units(state, section, items);
+        let tabs = units
             .iter()
-            .map(|item| item_width(state, section, *item, &widths))
+            .map(|unit| unit_width(state, section, unit, &widths))
             .sum::<f32>();
         let gaps = match section {
-            TabSection::Favourite | TabSection::Pinned => items.len(),
-            TabSection::Regular => items.len().saturating_sub(1),
+            TabSection::Favourite | TabSection::Pinned => units.len(),
+            TabSection::Regular => units.len().saturating_sub(1),
         } as f32
             * theme::TAB_GAP;
         (tabs + gaps).max(theme::HORIZONTAL_EMPTY_SECTION)
@@ -336,8 +352,8 @@ pub(super) fn view(
         .filter(|tab| full_tab(state, tab.section()))
         .map(|tab| widths[&tab.id()])
         .sum::<f32>()
-        + regular.saturating_sub(1) as f32 * theme::TAB_GAP
-        + pinned_gaps;
+        + regular_spacing
+        + pinned_spacing;
     let committed_width = compact_width + regular_width.max(theme::HORIZONTAL_EMPTY_SECTION);
     let preview_width = sections
         .iter()
@@ -424,8 +440,6 @@ pub(super) fn view(
                 .grow(0.0),
         );
     }
-
-    drag_overlay(state, theme, overlays, reduced);
 
     let chrome = col()
         .key("horizontal-chrome")

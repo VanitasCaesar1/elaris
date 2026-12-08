@@ -5,10 +5,13 @@
 use std::collections::HashMap;
 
 use super::key;
-use super::widths::{full_tab, icon_tab_widens, item_width};
+use super::widths::{
+    CAPSULE_GAP, CAPSULE_INSET, Joined, full_tab, icon_tab_widens, joined, unit_width,
+};
 use crate::app::AppState;
 use crate::tab::{Tab, TabId, TabSection};
-use crate::ui::components::controls::row_button;
+use crate::ui::components::controls::{row_button, row_button_titled, row_title};
+use crate::ui::components::hover_highlight;
 use crate::ui::components::rule::HAIRLINE;
 use crate::ui::sidebar::drag::PreviewItem;
 use crate::ui::sidebar::hover;
@@ -16,8 +19,9 @@ use crate::ui::sidebar::tabs::{
     activate_pressed, close_pressed, dim_if_asleep, end_button, tab_drag_handler, tab_icon,
     with_audio,
 };
+use crate::ui::split_tabs::{self, SplitItem, Unit, units};
 use crate::ui::theme::{self, Theme};
-use elaris_ui::{El, Spring, el, row};
+use elaris_ui::{El, Spring, Tx, el, row};
 
 /// The hairline before `section`, which sets it apart from the one before, as in the sidebar.
 pub(super) fn divider(section: TabSection, theme: &Theme) -> El {
@@ -78,48 +82,202 @@ pub(super) fn section_view(
                 .a11y_hidden(),
         );
     }
-    for (index, item) in items.iter().copied().enumerate() {
-        let element = match item {
-            PreviewItem::Tab(id) => {
-                let Some(tab) = state.browser.tab(id) else {
-                    continue;
-                };
-                tab_view(state, tab, theme)
-            }
-            PreviewItem::SourceSlot(id) => tab_drag_handler(el().key(key(id)), id, vec![id]),
-            PreviewItem::DropSlot(id, same_section) => {
-                let slot = el()
-                    .key(if same_section {
-                        key(id)
-                    } else {
-                        format!("{}-drop", key(id))
-                    })
-                    .radius(theme::HORIZONTAL_TAB_RADIUS)
-                    .fill(theme.tab_drop_indicator)
-                    .opacity(0.38)
-                    .on_layout_tx(move |state: &mut AppState, rect, tx| {
-                        state.tab_drag.record_placeholder(section, rect);
-                        tx.live_only();
-                    });
-                if same_section {
-                    tab_drag_handler(slot, id, vec![id])
-                } else {
-                    slot
-                }
-            }
+    let units = units(state, section, items);
+    for (index, unit) in units.iter().enumerate() {
+        let element = match unit {
+            Unit::Split(item) => split_view(state, section, item, theme),
+            Unit::Item(item) => item_view(state, section, *item, theme),
+        };
+        let width = unit_width(state, section, unit, widths);
+        let Some(element) = element else {
+            continue;
         };
         group = group.child(
             element
-                .size(
-                    item_width(state, section, item, widths),
-                    theme::HORIZONTAL_TAB_HEIGHT,
-                )
-                .position_in_set(index + 1, items.len())
+                .size(width, theme::HORIZONTAL_TAB_HEIGHT)
+                .position_in_set(index + 1, units.len())
                 .motion(motion)
                 .animate_layout(),
         );
     }
     group
+}
+
+fn item_view(
+    state: &AppState,
+    section: TabSection,
+    item: PreviewItem,
+    theme: &Theme,
+) -> Option<El> {
+    Some(match item {
+        PreviewItem::Tab(id) => tab_view(state, state.browser.tab(id)?, theme),
+        PreviewItem::SourceSlot(id) => held_slot(state, el().key(key(id)), id),
+        PreviewItem::DropSlot(id, same_section) => {
+            let slot = el()
+                .key(if same_section {
+                    key(id)
+                } else {
+                    format!("{}-drop", key(id))
+                })
+                .radius(theme::HORIZONTAL_TAB_RADIUS)
+                .fill(theme.tab_drop_indicator)
+                .opacity(0.38)
+                .on_layout_tx(move |state: &mut AppState, rect, tx| {
+                    state.tab_drag.record_placeholder(section, rect);
+                    tx.live_only();
+                });
+            if same_section {
+                held_slot(state, slot, id)
+            } else {
+                slot
+            }
+        }
+    })
+}
+
+/// The slot of the dragged tab, which keeps holding the press. A dragged split's slot stays under
+/// its group's key, so the press keeps its path when the split stops being drawn as one item.
+fn held_slot(state: &AppState, slot: El, id: TabId) -> El {
+    let members = state.tab_drag.members(id);
+    let group = (members.len() > 1).then(|| split_tabs::group_key(members[0]));
+    let slot = tab_drag_handler(slot.w_full().h_full(), id, members);
+    match group {
+        Some(key) => row().key(key).child(slot),
+        None => slot,
+    }
+}
+
+/// A split joined into one item: a capsule of icons or a row of segments.
+fn split_view(
+    state: &AppState,
+    section: TabSection,
+    item: &SplitItem,
+    theme: &Theme,
+) -> Option<El> {
+    let panes = item.panes.clone();
+    let record = move |state: &mut AppState, rect, tx: &mut Tx| {
+        if state.tab_drag.record_group_rect(section, &panes, rect) {
+            tx.animated();
+            tx.motion(theme::TAB_REORDER_MOTION);
+            tx.wake_after(std::time::Duration::ZERO);
+        } else {
+            tx.live_only();
+        }
+    };
+    let joined = joined(state);
+    let layout = joined.get(&item.panes[0]).copied()?;
+    let capsule = matches!(layout, Joined::Capsule);
+    let inset = if capsule {
+        CAPSULE_INSET
+    } else {
+        theme::SPLIT_INSET
+    };
+    let mut group = row()
+        .key(item.key())
+        .h(theme::HORIZONTAL_TAB_HEIGHT)
+        .px(inset)
+        .gap(if capsule {
+            CAPSULE_GAP
+        } else {
+            theme::SPLIT_PANE_GAP
+        })
+        .center_y()
+        .radius(theme::HORIZONTAL_TAB_RADIUS)
+        .continuous_corners()
+        .fill(if item.shown {
+            theme.tab_active
+        } else {
+            theme.address_field
+        })
+        .on_layout_tx(record);
+    if item.panes.iter().all(|id| state.tab_drag.is_hidden(*id)) {
+        group = group.opacity(0.0).opacity_motion(elaris_ui::Anim::INSTANT);
+    }
+    let reorder = split_tabs::motion(state, theme::TAB_REORDER_MOTION);
+    let lit = |id: TabId| id == item.focus || hover_highlight::hovered(state, &key(id));
+    let mut previous = None;
+    for id in item.panes.iter().copied() {
+        let Some(tab) = state.browser.tab(id) else {
+            continue;
+        };
+        let active = state.browser.active_tab().is_some_and(|tab| tab.id() == id);
+        let folded = match joined.get(&id) {
+            Some(Joined::Segment { folded }) => *folded,
+            _ => true,
+        };
+        let color = if active { theme.text } else { theme.text_muted };
+        let mut pane = if capsule {
+            el().key(key(id))
+                .center()
+                .child(split_tabs::badged_icon(
+                    state,
+                    tab,
+                    active,
+                    theme::ICON,
+                    theme,
+                ))
+                .hover_group()
+                .children(split_tabs::folded_close(state, tab, theme))
+        } else {
+            let icon = if folded {
+                split_tabs::badged_icon(state, tab, active, theme::ICON, theme)
+            } else {
+                tab_icon(state, tab, active, theme::ICON, theme)
+            };
+            let title = row_title(tab.label(), color)
+                .opacity(if folded { 0.0 } else { 1.0 })
+                .opacity_motion(split_tabs::motion(state, theme::TAB_PRESENCE_MOTION));
+            let end = if folded {
+                split_tabs::folded_close(state, tab, theme)
+            } else {
+                end_button(state, tab, section, active, true, theme)
+            };
+            row_button_titled(
+                &key(id),
+                with_audio(icon, tab, active, theme),
+                tab.label(),
+                title,
+                theme,
+            )
+            .hover_group()
+            .children(end)
+        };
+        pane = pane
+            .h(theme::HORIZONTAL_TAB_HEIGHT - 2.0 * inset)
+            .radius(theme::HORIZONTAL_TAB_RADIUS - inset)
+            .continuous_corners()
+            .min_w(0.0)
+            .motion(reorder)
+            .animate_layout();
+        pane = if folded && !capsule {
+            let width = split_tabs::folded_width(tab);
+            pane.w(width).min_w(width).grow(0.0)
+        } else {
+            pane.w(0.0).grow(1.0)
+        };
+        if !active && state.tab_selected(id) {
+            pane = pane.fill(theme.tab_drag);
+        } else if item.shown && id == item.focus {
+            pane = pane.fill(theme.address_field);
+        }
+        if let Some(previous) = previous {
+            pane = pane.child(split_tabs::separator(
+                state,
+                !lit(previous) && !lit(id),
+                5.0,
+                theme,
+            ));
+        }
+        previous = Some(id);
+        group = group.child(tab_actions(
+            dim_if_asleep(pane, tab),
+            state,
+            tab,
+            active,
+            item.panes.clone(),
+        ));
+    }
+    Some(group)
 }
 
 pub(super) fn tab_view(state: &AppState, tab: &Tab, theme: &Theme) -> El {
@@ -173,13 +331,7 @@ pub(super) fn tab_view(state: &AppState, tab: &Tab, theme: &Theme) -> El {
     } else if section == TabSection::Favourite {
         tile = tile.fill(theme.address_field);
     }
-    if state.browser.displayed_split().is_some_and(|split| {
-        split
-            .panes(state.browser.split_view_limit)
-            .iter()
-            .all(Option::is_some)
-            && split.panes.contains(&Some(id))
-    }) {
+    if split_tabs::scattered(state, id) {
         tile = tile.child(
             row()
                 .pin(
@@ -203,11 +355,20 @@ pub(super) fn tab_view(state: &AppState, tab: &Tab, theme: &Theme) -> El {
                 ),
         );
     }
+    tab_actions(tile, state, tab, active, vec![id])
+}
+
+/// What every tab in the strip answers to: its label and role, presses, its place for drops,
+/// dragging `members` with it, and the hover preview.
+fn tab_actions(tile: El, state: &AppState, tab: &Tab, active: bool, members: Vec<TabId>) -> El {
+    let id = tab.id();
+    let section = tab.section();
+    let mut tile = tile;
     if state.tab_drag.is_hidden(id) {
         tile = tile.opacity(0.0).opacity_motion(elaris_ui::Anim::INSTANT);
     }
     let tile = tile
-        .label(label)
+        .label(tab.label())
         .role("tab")
         .checked(active)
         .focusable(true)
@@ -230,5 +391,5 @@ pub(super) fn tab_view(state: &AppState, tab: &Tab, theme: &Theme) -> El {
                 tx.live_only();
             }
         });
-    hover::attach(tab_drag_handler(tile, id, vec![id]), id)
+    hover::attach(tab_drag_handler(tile, id, members), id)
 }

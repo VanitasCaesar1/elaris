@@ -65,6 +65,17 @@ impl Browser {
         self.recent.insert(0, id);
     }
 
+    /// Where `id` sits in the order tabs were last used, if it was used.
+    pub(crate) fn recent_index(&self, id: TabId) -> Option<usize> {
+        self.recent.iter().position(|&tab| tab == id)
+    }
+
+    /// Puts `id` back at `index` in the last-used order without showing it.
+    pub(crate) fn insert_recent(&mut self, id: TabId, index: usize) {
+        self.recent.retain(|&tab| tab != id);
+        self.recent.insert(index.min(self.recent.len()), id);
+    }
+
     pub(crate) fn recent_tabs(&self) -> Vec<TabId> {
         let seen: std::collections::HashSet<_> = self.recent.iter().copied().collect();
         self.recent
@@ -86,19 +97,14 @@ impl Browser {
         }
         let picking = self
             .split
-            .is_some_and(|split| split.panes(self.split_view_limit).contains(&None));
+            .is_some_and(|split| split.panes().contains(&None));
         // The split picker takes the tab, even out of a parked split.
         if !picking {
             self.restore_parked_split(id);
         }
         let split_destination = self.split.as_ref().and_then(|split| {
-            (!split.panes(self.split_view_limit).contains(&Some(id)))
-                .then(|| {
-                    split
-                        .panes(self.split_view_limit)
-                        .iter()
-                        .position(Option::is_none)
-                })
+            (!split.panes().contains(&Some(id)))
+                .then(|| split.panes().iter().position(Option::is_none))
                 .flatten()
         });
         let placed_in_split =

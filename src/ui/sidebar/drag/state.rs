@@ -19,6 +19,9 @@ pub(crate) struct TabDragState {
     pub(super) incoming_visual: Option<DragVisual>,
     pub(super) settling: Option<Settling>,
     pub(super) tab_rects: HashMap<TabId, [f32; 4]>,
+    group_rects: HashMap<TabId, [f32; 4]>,
+    /// Splits the favourites grid shows as one tile each.
+    pub(super) favourite_splits: Vec<Vec<TabId>>,
     pub(super) section_rects: [Option<[f32; 4]>; TabSection::ORDER.len()],
     pub(super) favourite_grid: Option<[f32; 4]>,
     pub(super) empty_favourite_area: Option<[f32; 4]>,
@@ -39,6 +42,8 @@ impl Default for TabDragState {
             incoming_visual: None,
             settling: None,
             tab_rects: HashMap::new(),
+            group_rects: HashMap::new(),
+            favourite_splits: Vec::new(),
             section_rects: [None; TabSection::ORDER.len()],
             favourite_grid: None,
             empty_favourite_area: None,
@@ -115,6 +120,10 @@ impl TabDragState {
         self.section_rects[section_index(section)] = None;
     }
 
+    pub(crate) fn set_favourite_splits(&mut self, splits: Vec<Vec<TabId>>) {
+        self.favourite_splits = splits;
+    }
+
     /// Forgets the Pinned section's last place once no tab is pinned. Its layout callbacks miss
     /// this when the list keeps its size. A drag over the window shows the pin spot, which
     /// records its own place.
@@ -122,6 +131,17 @@ impl TabDragState {
         if !self.drag_over() && !tabs.iter().any(|tab| tab.section() == TabSection::Pinned) {
             self.forget_section_rect(TabSection::Pinned);
         }
+    }
+
+    /// Drops the places of tabs that left the window. Tab ids are never reused, so without this
+    /// both maps grow with every tab the window ever held.
+    pub(crate) fn forget_closed(&mut self, tabs: &[Tab]) {
+        if self.tab_rects.len() <= tabs.len() && self.group_rects.len() <= tabs.len() {
+            return;
+        }
+        let open = |id: &TabId| tabs.iter().any(|tab| tab.id() == *id);
+        self.tab_rects.retain(|id, _| open(id));
+        self.group_rects.retain(|id, _| open(id));
     }
 
     pub(crate) fn set_favourite_grid(&mut self, rect: [f32; 4]) {
@@ -161,14 +181,26 @@ impl TabDragState {
         self.land(section, &[tab], rect)
     }
 
-    /// A split pair's joined row: the card dragged as the pair lands on the whole row.
+    /// A split's joined item: the card dragged as the split lands on the whole item.
     pub(crate) fn record_group_rect(
         &mut self,
         section: TabSection,
-        members: [TabId; 2],
+        members: &[TabId],
         rect: [f32; 4],
     ) -> bool {
-        valid_rect(rect) && self.land(section, &members, rect)
+        let Some(first) = members.first() else {
+            return false;
+        };
+        if !valid_rect(rect) {
+            return false;
+        }
+        self.group_rects.insert(*first, rect);
+        self.land(section, members, rect)
+    }
+
+    /// Where the split item led by `first` last laid out.
+    pub(crate) fn group_rect(&self, first: TabId) -> Option<[f32; 4]> {
+        self.group_rects.get(&first).copied()
     }
 
     /// Points the landing card at `rect` once the tabs it stands for show there.
@@ -224,6 +256,17 @@ impl TabDragState {
                 dragging.pressed.members.clone()
             }
             _ => vec![tab],
+        }
+    }
+
+    /// The tabs the floating card stands for, in pane order, while it is dragged or lands.
+    pub(crate) fn card_members(&self) -> &[TabId] {
+        match &self.gesture {
+            Some(Gesture::Dragging(dragging)) => &dragging.pressed.members,
+            _ => self
+                .settling
+                .as_ref()
+                .map_or(&[], |settling| &settling.members),
         }
     }
 

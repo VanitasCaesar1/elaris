@@ -22,7 +22,6 @@ fn a_split_tab_marker_is_vertically_centred_on_its_row() {
         .browser
         .move_tab_to(favourite, TabSection::Favourite, 0)
         .unwrap();
-    state.settings.split_tab_markers = true;
     state.activate(favourite);
     state.place_split_tab(regular, 1);
     let mut runtime = Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::new(false, 1.0));

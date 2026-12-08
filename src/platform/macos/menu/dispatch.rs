@@ -37,7 +37,13 @@ pub(super) fn perform_action(state: &mut AppState, action: Action, key_repeat: b
         }
         Action::SplitLeft | Action::SplitRight => {
             if let Some(tab) = tab {
-                state.begin_split_picker(tab, usize::from(matches!(action, Action::SplitRight)));
+                state.dismiss_find();
+                if state.split_to_side(tab, action == Action::SplitLeft) {
+                    tx.focus(crate::ui::viewport::PICKER, false);
+                } else {
+                    tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
+                }
+                tx.animated();
             }
         }
         Action::ExitSplit => {

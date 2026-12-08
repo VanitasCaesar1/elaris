@@ -146,6 +146,33 @@ impl super::AppState {
         self.refresh_active_page();
     }
 
+    /// Split Left or Split Right with every pane in use: see [`crate::browser::Browser::split_to_edge`].
+    pub(crate) fn split_tab_to_edge(&mut self, tab: TabId, left: bool) {
+        self.browser.split_to_edge(tab, left);
+        self.refresh_active_page();
+    }
+
+    /// Split Left and Split Right from a menu: moves `tab` to that edge of a full split on
+    /// screen, or opens the split picker on the other side. True when the picker opened.
+    pub(crate) fn split_to_side(&mut self, tab: TabId, left: bool) -> bool {
+        let full = self
+            .browser
+            .displayed_split()
+            .is_some_and(|split| split.panes().iter().all(Option::is_some));
+        if full {
+            self.split_tab_to_edge(tab, left);
+        } else {
+            self.begin_split_picker(tab, usize::from(!left));
+        }
+        !full
+    }
+
+    /// Remove Pane: see [`crate::browser::Browser::remove_from_split`].
+    pub(crate) fn remove_split_pane(&mut self, tab: TabId) {
+        self.browser.remove_from_split(tab);
+        self.refresh_active_page();
+    }
+
     /// Opens the link a page menu was opened on in tab `source` beside it in split view.
     pub(crate) fn split_context_link(&mut self, source: TabId, url: String, request: u64) {
         if self
@@ -177,7 +204,7 @@ impl super::AppState {
         }
     }
 
-    pub(super) fn refresh_active_page(&mut self) {
+    pub(crate) fn refresh_active_page(&mut self) {
         self.site_permissions_open = false;
         self.page_menu = Default::default();
         self.navigation_menu = None;
@@ -652,11 +679,7 @@ impl super::AppState {
     }
 
     pub(crate) fn split_picker_side(&self) -> Option<usize> {
-        self.browser
-            .split?
-            .panes(self.browser.split_view_limit)
-            .iter()
-            .position(Option::is_none)
+        self.browser.split?.panes().iter().position(Option::is_none)
     }
 
     pub(crate) fn cancel_tab_drag(&mut self) -> bool {
@@ -680,7 +703,8 @@ impl super::AppState {
     }
 
     /// The tabs split with `tab` that travel with it into `section`. A split moves as one between
-    /// pinned and regular tabs; a favourite is a tile of its own, going in or out alone.
+    /// pinned and regular tabs. A tab goes into or out of favourites alone; a dragged split lists
+    /// every member itself.
     fn split_partners(&self, tab: TabId, section: TabSection) -> Vec<TabId> {
         let Some(source) = self.browser.tab(tab).map(Tab::section) else {
             return Vec::new();

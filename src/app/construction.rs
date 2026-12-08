@@ -205,6 +205,9 @@ impl AppState {
             split_rect: [0.0; 4],
             peek_presentation: Default::default(),
             split_preview: None,
+            pane_grip: None,
+            pane_drag: None,
+            pane_drag_card: elaris_ui::Live::new([0.0, 0.0]),
             split_selection: 0,
             tab_selection: Vec::new(),
             tab_drag: crate::ui::TabDragState::default(),
@@ -217,6 +220,8 @@ impl AppState {
             settings_picker_open: false,
             startup_picker_open: false,
             pinned_close_picker_open: false,
+            sidebar_preview_shut: false,
+            split_preview_shut: false,
             #[cfg(elaris_ui = "linux")]
             decorations_picker_open: false,
             #[cfg(elaris_ui = "linux")]

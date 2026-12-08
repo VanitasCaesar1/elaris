@@ -31,6 +31,7 @@ icon_module!(duplicate, DUPLICATE);
 icon_module!(folder, FOLDER);
 icon_module!(forward, FORWARD);
 icon_module!(gear, SETTINGS);
+icon_module!(grip, GRIP);
 icon_module!(heart, HEART);
 icon_module!(history, HISTORY);
 icon_module!(info, INFO);

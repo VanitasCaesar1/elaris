@@ -151,7 +151,12 @@ pub(crate) struct AppState {
     pub(crate) context_menu_focus: Option<String>,
     pub(crate) split_rect: [f32; 4],
     pub(crate) peek_presentation: crate::ui::peek::Presentation,
-    pub(crate) split_preview: Option<usize>,
+    pub(crate) split_preview: Option<crate::ui::viewport::DropPreview>,
+    /// The split pane whose Move grip shows, the pointer being near its top.
+    pub(crate) pane_grip: Option<usize>,
+    pub(crate) pane_drag: Option<crate::ui::viewport::PaneDrag>,
+    /// Where the card of a dragged pane sits in the window, moved without rebuilding the view.
+    pub(crate) pane_drag_card: elaris_ui::Live<[f32; 2]>,
     pub(crate) split_selection: usize,
     /// Tabs picked with Ctrl-click (Cmd-click on macOS), cleared by the next plain activation.
     pub(crate) tab_selection: Vec<TabId>,
@@ -171,6 +176,10 @@ pub(crate) struct AppState {
     pub(crate) settings_picker_open: bool,
     pub(crate) startup_picker_open: bool,
     pub(crate) pinned_close_picker_open: bool,
+    /// Whether the Sidebar and Split View settings sections fold their previews shut. Kept only
+    /// until the browser quits.
+    pub(crate) sidebar_preview_shut: bool,
+    pub(crate) split_preview_shut: bool,
     /// The interface font picker: open, its search text, and the installed families it lists,
     /// read from the system the first time it opens.
     pub(crate) font_picker_open: bool,

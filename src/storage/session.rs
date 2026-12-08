@@ -43,6 +43,9 @@ pub(crate) struct SessionSplit {
     pub(crate) additional: Vec<usize>,
     /// Left pane share in ten-thousandths. The active tab may be outside this group.
     pub(crate) ratio: u16,
+    /// How many panes each row holds, once arranged by hand; empty for an even grid.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) rows: Vec<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -214,6 +217,13 @@ impl SessionSplit {
             && self.additional.iter().all(|index| *index < tabs)
             && !self.additional.contains(&self.left)
             && !self.additional.contains(&self.right)
+            && (self.rows.is_empty()
+                || (!self.rows.contains(&0)
+                    && self
+                        .rows
+                        .iter()
+                        .try_fold(0usize, |sum, row| sum.checked_add(*row))
+                        == Some(self.additional.len() + 2)))
     }
 }
 
@@ -363,4 +373,22 @@ pub(super) fn load_session(path: &Path) -> io::Result<Option<Session>> {
 #[cfg(test)]
 pub(super) fn write_session_atomic(path: &Path, session: &Session) -> io::Result<()> {
     write_sessions_atomic(path, std::slice::from_ref(session), true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SessionSplit;
+
+    #[test]
+    fn row_counts_that_overflow_are_invalid() {
+        // Wrapped, these rows would sum to the two panes the split holds.
+        let split = SessionSplit {
+            left: 0,
+            right: 1,
+            additional: Vec::new(),
+            ratio: 5_000,
+            rows: vec![usize::MAX, 3],
+        };
+        assert!(!split.is_valid(2));
+    }
 }

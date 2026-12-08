@@ -163,19 +163,13 @@ impl TabDragState {
         if let Some(target) = target.filter(|_| !cancelled && dragging.valid && is_current) {
             let cross_section = dragging.pressed.source.section != target.section;
             let rect = placeholder.map_or_else(
-                || self.target_rect(tabs, target, dragging.pressed.source.section),
+                || self.target_rect(tabs, &dragging.pressed.members, target),
                 |(_, rect)| rect,
             );
             let to = [rect[0], rect[1]];
-            // Favourites never join a pair into one row, so the card lands on the pressed tile.
-            let members = if target.section == TabSection::Favourite {
-                vec![dragging.pressed.tab]
-            } else {
-                dragging.pressed.members.clone()
-            };
             self.settling = Some(Settling {
                 tab: dragging.pressed.tab,
-                members,
+                members: dragging.pressed.members.clone(),
                 source_section: dragging.pressed.source.section,
                 target_section: target.section,
                 from: current,

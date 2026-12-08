@@ -173,9 +173,24 @@ impl Browser {
         }
     }
 
-    /// Moves the existing tab and its pixel stream between browsers on the UI thread.
-    /// Both browsers must be connected to the same runtime if the tab has a live view.
+    /// Moves the existing tab and its pixel stream between browsers on the UI thread, and shows
+    /// it in `destination`. Both browsers must be connected to the same runtime if the tab has a
+    /// live view.
     pub(crate) fn transfer_tab(
+        &mut self,
+        destination: &mut Self,
+        id: TabId,
+        section: TabSection,
+        index: usize,
+    ) -> Result<(), Error> {
+        self.hand_over_tab(destination, id, section, index)?;
+        destination.activate_tab(id);
+        Ok(())
+    }
+
+    /// [`Self::transfer_tab`] without showing the tab in `destination`, so a sleeping or
+    /// deferred page stays that way.
+    pub(crate) fn hand_over_tab(
         &mut self,
         destination: &mut Self,
         id: TabId,
@@ -218,7 +233,6 @@ impl Browser {
         destination.mark_session_changed();
         destination.apply_transferred_zoom(id, previous_zoom);
         destination.bump_tabs_revision();
-        destination.activate_tab(id);
         Ok(())
     }
 
@@ -264,19 +278,7 @@ impl Browser {
         self.bump_tabs_revision();
         self.mark_session_changed();
         self.recent.retain(|&tab| tab != id);
-        self.release_parked(id);
-        if let Some(split) = self.split
-            && split.panes(self.split_view_limit).contains(&Some(id))
-        {
-            self.exit_split(
-                split
-                    .panes(self.split_view_limit)
-                    .iter()
-                    .flatten()
-                    .copied()
-                    .find(|pane| *pane != id),
-            );
-        }
+        self.remove_from_split(id);
         if self.active == Some(id) {
             self.active = None;
             if let Some(next) = self

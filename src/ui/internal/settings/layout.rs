@@ -17,7 +17,7 @@ use elaris_core::settings::{
 
 use super::entry::Entry;
 use super::row::{setting, toggle};
-use super::section;
+use super::{previewed_section, section, sketch};
 
 const TAB_LAYOUT: Entry = Entry::new("tab-layout", "Tab layout", "Choose where open tabs appear.")
     .keywords(&["vertical", "horizontal", "sidebar", "tab bar"]);
@@ -107,12 +107,12 @@ const SPLIT_LIMIT: Entry = Entry::new(
     "Choose how many pages can appear in the split view grid. Higher limits are available in config.toml.",
 )
 .keywords(&["split view", "grid", "side by side"]);
-const SPLIT_MARKERS: Entry = Entry::new(
-    "split-tab-markers",
-    "Show split-tab markers",
-    "Mark split tabs that sit outside a joined row in the sidebar.",
+const SPLIT_ALL_TITLES: Entry = Entry::new(
+    "split-all-titles",
+    "Show every pane's title",
+    "Each tab in a split keeps its title until the sidebar runs out of room. The tab strip shows a split off screen as icons only. Off, only the focused tab keeps its title and the rest show their icons.",
 )
-.keywords(&["split view"]);
+.keywords(&["split view", "pane", "icons"]);
 
 fn horizontal(state: &AppState) -> bool {
     state.horizontal_tabs()
@@ -141,7 +141,7 @@ pub(super) const ENTRIES: &[&Entry] = &[
     &ADDRESS_BAR,
     &HIDDEN_SIDEBAR,
     &SPLIT_LIMIT,
-    &SPLIT_MARKERS,
+    &SPLIT_ALL_TITLES,
 ];
 
 pub(super) fn sections(cx: &mut PageContext) -> Vec<El> {
@@ -371,7 +371,16 @@ fn sidebar(cx: &mut PageContext) -> El {
             ));
         }
     }
-    section("Sidebar", cx.theme, rows)
+    let state = cx.state;
+    let theme = cx.theme;
+    previewed_section(
+        "Sidebar",
+        theme,
+        state.sidebar_preview_shut,
+        |state| state.sidebar_preview_shut = !state.sidebar_preview_shut,
+        || sketch::sidebar(state, theme),
+        rows,
+    )
 }
 
 fn split_view(cx: &mut PageContext) -> El {
@@ -384,18 +393,23 @@ fn split_view(cx: &mut PageContext) -> El {
         .label("Maximum split panes")
         .on_pick(|state: &mut AppState, index, _| state.set_split_view_limit(OPTIONS[index]))
         .build(&cx.kit);
-    let markers = plain_switch(
+    let titles = plain_switch(
         cx,
-        "Show split-tab markers",
-        cx.state.settings.split_tab_markers,
-        AppState::set_split_tab_markers,
+        "Show every pane's title",
+        cx.state.settings.split_all_titles,
+        AppState::set_split_all_titles,
     );
-    section(
+    let state = cx.state;
+    let theme = cx.theme;
+    previewed_section(
         "Split view",
-        cx.theme,
+        theme,
+        state.split_preview_shut,
+        |state| state.split_preview_shut = !state.split_preview_shut,
+        || sketch::split(state, theme),
         [
             setting(cx, &SPLIT_LIMIT, limit),
-            toggle(cx, &SPLIT_MARKERS, markers),
+            toggle(cx, &SPLIT_ALL_TITLES, titles),
         ],
     )
 }

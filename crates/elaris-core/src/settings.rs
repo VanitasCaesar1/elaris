@@ -592,8 +592,8 @@ pub struct Settings {
     /// Whether development and alpha builds show their channel tag on the macOS Dock icon.
     pub show_dock_tag: bool,
     pub split_view_limit: usize,
-    /// Marks split tabs that sit outside the joined sidebar row.
-    pub split_tab_markers: bool,
+    /// Whether every pane of a split shows its title; otherwise only the focused pane does.
+    pub split_all_titles: bool,
     pub accent_color: AccentColor,
     pub search_engine: SearchEngine,
     /// The user's own providers from `[search.engines]`, in config order.
@@ -656,7 +656,7 @@ impl Default for Settings {
             rune_compositor: false,
             show_dock_tag: true,
             split_view_limit: 2,
-            split_tab_markers: false,
+            split_all_titles: true,
             accent_color: AccentColor::Blue,
             search_engine: SearchEngine::Google,
             custom_search_engines: Vec::new(),
@@ -872,7 +872,7 @@ pub enum SettingsChange {
     MemorySaver(elaris_memory_saver::MemorySaver),
     KeepAwakeSites(Vec<String>),
     SplitViewLimit(usize),
-    SplitTabMarkers(bool),
+    SplitAllTitles(bool),
     ContentBlocking(bool),
     ContentBlockingList(ContentBlockList, bool),
     ContentBlockingCustomFilters(String),

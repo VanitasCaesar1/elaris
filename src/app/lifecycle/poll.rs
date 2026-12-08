@@ -56,6 +56,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let deactivated_drag = false;
     // Before a released drag from another window picks its target.
     state.tab_drag.forget_empty_pinned(state.browser.tabs());
+    state.tab_drag.forget_closed(state.browser.tabs());
     let incoming_drag = super::super::cross_window_drag::poll(state, tx);
     let transferred = state.advance_tab_transfer(tx);
     #[cfg(target_os = "macos")]
@@ -368,7 +369,7 @@ fn update_find_selection(state: &mut AppState, polled: &crate::browser::Polled) 
 }
 
 fn update_tab_drag(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
-    let mut changed = state.tab_drag.cancel_missing_settle(state.browser.tabs());
+    let mut changed = state.tab_drag.cancel_missing_settle(&state.browser);
     if state.tab_drag.is_dragging() {
         match state.tab_drag.refresh_target(state.browser.tabs()) {
             crate::ui::TabDragMoveResult::PreviewChanged => {

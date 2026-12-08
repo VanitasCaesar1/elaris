@@ -143,7 +143,7 @@ fn layout_switch_preserves_split_tabs_and_window_state() {
     );
     let anchor = rect(&window, "site-controls");
     let nav = rect(&window, "horizontal-navigation");
-    let tab = rect(&window, &horizontal_tabs::key(first));
+    let tab = rect(&window, &crate::ui::split_tabs::group_key(first));
     let bar = rect(&window, "horizontal-address-bar");
     assert!((0.0..=4.0).contains(&(bar[1] - (tab[1] + tab[3]))));
     assert!(anchor[1] > nav[1] && anchor[1] + anchor[3] < page[1]);
@@ -617,9 +617,21 @@ fn split_markers_follow_the_displayed_pair() {
     state.set_tab_layout(TabLayout::Horizontal);
     let mut window = runtime(state, 960.0);
     let marker = |id: TabId| format!("split-tab-marker-{}", id.raw());
+    let group = crate::ui::split_tabs::group_key(first);
+    assert!(window.presented(&group).is_some());
+    assert!(window.presented(&marker(first)).is_none());
+    assert!(window.presented("focused-pane-border").is_none());
+
+    window.update(|state, _| {
+        state
+            .browser
+            .move_tab_to(second, TabSection::Pinned, 0)
+            .unwrap();
+    });
+    settle(&mut window);
+    assert!(window.presented(&group).is_none());
     assert!(window.presented(&marker(first)).is_some());
     assert!(window.presented(&marker(second)).is_some());
-    assert!(window.presented("focused-pane-border").is_none());
     assert!(window.presented(&marker(third)).is_none());
 
     window.update(|state, _| state.activate(third));
@@ -850,7 +862,10 @@ fn dropping_tabs_into_the_next_tile_adds_panes_until_the_limit() {
         let end = [x + width * 0.75, y + height * 0.72];
         window.pointer_move(end[0], end[1]);
         window.frame(1.0 / 60.0);
-        assert_eq!(window.state.split_preview, Some(index + 2));
+        assert_eq!(
+            window.state.split_preview,
+            Some(crate::ui::viewport::DropPreview::Side(index + 2))
+        );
         assert!(window.presented("split-add-preview").is_some());
         release(&mut window, end);
         assert_eq!(window.state.browser.visible_tabs().len(), index + 3);
@@ -868,12 +883,13 @@ fn dropping_tabs_into_the_next_tile_adds_panes_until_the_limit() {
     }
 
     let [x, y, width, height] = rect(&window, "page-layout");
-    let target = crate::ui::viewport::drop_side(
+    let target = crate::ui::viewport::drop_preview(
         &window.state,
         tabs[3],
+        false,
         [x + width * 0.4, y + height - 20.0],
     );
-    assert!(target.is_some_and(|side| side < 4));
+    assert!(matches!(target, Some(crate::ui::viewport::DropPreview::Side(side)) if side < 4));
     let divider = center(rect(&window, "split-grid-divider-0"));
     let first_key = format!("web-pane-{}", first.raw());
     let before = rect(&window, &first_key)[2];
@@ -1117,6 +1133,180 @@ fn the_load_bar_grows_from_empty_and_glides_between_milestones() {
         widths.windows(2).all(|pair| pair[1] - pair[0] < 80.0),
         "{widths:?}"
     );
+}
+
+#[test]
+fn dragging_one_split_member_into_pinned_moves_the_whole_split() {
+    let mut state = AppState::new(Some("https://pinned.example/"));
+    let pinned = state.browser.active_tab().unwrap().id();
+    let first = state.browser.open_tab("https://one.example/").unwrap();
+    let second = state.browser.open_tab("https://two.example/").unwrap();
+    state
+        .browser
+        .move_tab_to(pinned, TabSection::Pinned, 0)
+        .unwrap();
+    state.browser.activate_tab(first);
+    state.place_split_tab(second, 1);
+    state.set_tab_layout(TabLayout::Horizontal);
+    let mut window = runtime(state, 960.0);
+    let section = |window: &Runtime<AppState>, id| window.state.browser.tab(id).unwrap().section();
+
+    start_drag(&mut window, first);
+    let end = center(rect(&window, &horizontal_tabs::key(pinned)));
+    window.pointer_move(end[0], end[1]);
+    window.frame(1.0 / 60.0);
+    release(&mut window, end);
+    assert_eq!(section(&window, first), TabSection::Pinned);
+    assert_eq!(section(&window, second), TabSection::Pinned);
+
+    let regular = window
+        .state
+        .browser
+        .open_tab("https://three.example/")
+        .unwrap();
+    settle(&mut window);
+    start_drag(&mut window, second);
+    let end = center(rect(&window, &horizontal_tabs::key(regular)));
+    window.pointer_move(end[0], end[1]);
+    window.frame(1.0 / 60.0);
+    release(&mut window, end);
+    assert_eq!(section(&window, first), TabSection::Regular);
+    assert_eq!(section(&window, second), TabSection::Regular);
+}
+
+#[test]
+fn a_hovered_pane_of_a_pinned_split_shows_close_when_closing_really_closes() {
+    let mut state = AppState::new(Some("https://one.example/"));
+    let first = state.browser.active_tab().unwrap().id();
+    let second = state.browser.open_tab("https://two.example/").unwrap();
+    state.browser.activate_tab(first);
+    state.place_split_tab(second, 1);
+    for id in [first, second] {
+        state
+            .browser
+            .move_tab_to(id, TabSection::Pinned, 0)
+            .unwrap();
+    }
+    state.settings.pinned_close = PinnedClose::Close;
+    state.set_tab_layout(TabLayout::Horizontal);
+    let mut window = runtime(state, 960.0);
+    let close = format!("close-{}", first.raw());
+    let [x, y] = center(rect(&window, &horizontal_tabs::key(first)));
+    window.pointer_move(x, y);
+    settle(&mut window);
+    let [x, y] = center(rect(&window, &close));
+    window.pointer_down(x, y);
+    window.pointer_up(x, y);
+    settle(&mut window);
+    assert!(window.state.browser.tab(first).is_none());
+}
+
+#[test]
+fn a_resting_two_pane_split_fits_inside_its_background() {
+    let mut state = AppState::new(Some("one.example"));
+    let first = state.browser.active_tab().unwrap().id();
+    let second = state.browser.open_tab("two.example").unwrap();
+    let other = state.browser.open_tab("three.example").unwrap();
+    state.browser.activate_tab(first);
+    state.place_split_tab(second, 1);
+    state.browser.activate_tab(other);
+    state.settings.split_all_titles = true;
+    state.set_tab_layout(TabLayout::Horizontal);
+    let mut window = runtime(state, 960.0);
+    settle(&mut window);
+    let group = rect(&window, &crate::ui::split_tabs::group_key(first));
+    let last = rect(&window, &horizontal_tabs::key(second));
+    assert!(
+        last[0] + last[2] <= group[0] + group[2] + 0.01,
+        "pane {last:?} sticks out of {group:?}"
+    );
+}
+
+fn click(runtime: &mut Runtime<AppState>, key: &str) {
+    let [x, y] = center(rect(runtime, key));
+    runtime.pointer_move(x, y);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(runtime);
+}
+
+#[test]
+fn clicking_a_pane_of_a_split_in_the_strip_activates_that_pane() {
+    let mut state = AppState::new(Some("one.example"));
+    let first = state.browser.active_tab().unwrap().id();
+    let second = state.browser.open_tab("two.example").unwrap();
+    state.browser.activate_tab(first);
+    state.place_split_tab(second, 1);
+    state.set_tab_layout(TabLayout::Horizontal);
+    let mut window = runtime(state, 960.0);
+    let active = |window: &Runtime<AppState>| window.state.browser.active_tab().unwrap().id();
+    assert_eq!(active(&window), second);
+
+    click(&mut window, &horizontal_tabs::key(first));
+    assert_eq!(active(&window), first);
+
+    window.update(|state, _| {
+        for id in [first, second] {
+            state
+                .browser
+                .move_tab_to(id, TabSection::Pinned, 0)
+                .unwrap();
+        }
+    });
+    settle(&mut window);
+    let capsule = rect(&window, &crate::ui::split_tabs::group_key(first));
+    assert!(capsule[2] < 2.0 * theme::HORIZONTAL_TAB_MIN, "{capsule:?}");
+    click(&mut window, &horizontal_tabs::key(second));
+    assert_eq!(active(&window), second);
+}
+
+#[test]
+fn compact_tabs_keep_only_the_focused_panes_title() {
+    let mut state = AppState::new(Some("one.example"));
+    let first = state.browser.active_tab().unwrap().id();
+    let second = state.browser.open_tab("two.example").unwrap();
+    state.browser.activate_tab(first);
+    state.place_split_tab(second, 1);
+    state.set_tab_layout(TabLayout::Horizontal);
+    state.set_compact_tabs(true);
+    let mut window = runtime(state, 960.0);
+    let width = |window: &Runtime<AppState>, id| rect(window, &horizontal_tabs::key(id))[2];
+    assert_eq!(width(&window, first), theme::SPLIT_FOLDED_PANE);
+    assert!(width(&window, second) > theme::SPLIT_FOLDED_PANE);
+
+    click(&mut window, &horizontal_tabs::key(first));
+    assert_eq!(window.state.browser.active_tab().unwrap().id(), first);
+    assert!(width(&window, first) > theme::SPLIT_FOLDED_PANE);
+    assert_eq!(width(&window, second), theme::SPLIT_FOLDED_PANE);
+}
+
+#[test]
+fn split_panes_sit_on_whole_pixels_at_odd_sizes() {
+    for count in [2, 3] {
+        let mut state = AppState::new(Some("zero.example"));
+        let mut tabs = vec![state.browser.active_tab().unwrap().id()];
+        state.browser.split_view_limit = 4;
+        for side in 1..count {
+            let tab = state.browser.open_tab("other.example").unwrap();
+            state.place_split_tab(tab, side);
+            tabs.push(tab);
+        }
+        let mut window = Runtime::new(state, crate::ui::view, (961.0, 641.0), Env::new(false, 1.0));
+        window.poll = Some(crate::app::poll);
+        window.frame(0.0);
+        window.update(|state, _| {
+            state
+                .browser
+                .resize_split(state.browser.content_width() * 0.37);
+        });
+        window.frame(1.0);
+        let split = window.state.browser.displayed_split().unwrap();
+        for (side, tab) in tabs.iter().enumerate() {
+            let pane = rect(&window, &format!("web-pane-{}", tab.raw()));
+            assert!(pane.iter().all(|edge| edge.fract() == 0.0), "{pane:?}");
+            assert_eq!(pane, split.pane_rect(window.state.split_rect, side));
+        }
+    }
 }
 
 #[test]

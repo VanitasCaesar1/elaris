@@ -5,6 +5,33 @@ use crate::browser::split::{MAX_PANES, Split};
 use crate::storage::{self, PinnedPage, Session, SessionTab};
 use crate::tab::{TabId, TabSection};
 
+/// Rebuilds a saved split from the tabs `restored` by session index, dropping missing ones.
+fn restore_split(saved: &storage::SessionSplit, restored: &[Option<TabId>]) -> Option<Split> {
+    let mut panes = [None; MAX_PANES];
+    let indices = [saved.left, saved.right]
+        .into_iter()
+        .chain(saved.additional.iter().copied());
+    for (pane, index) in panes.iter_mut().zip(indices) {
+        *pane = restored.get(index).copied().flatten();
+    }
+    let rows = (!saved.rows.is_empty()).then(|| {
+        let mut rows = [0; MAX_PANES];
+        let lengths = saved.rows.iter().enumerate();
+        let numbers = lengths.flat_map(|(row, length)| std::iter::repeat_n(row, *length));
+        for (pane, row) in rows.iter_mut().zip(numbers) {
+            *pane = u8::try_from(row).unwrap_or(u8::MAX);
+        }
+        rows
+    });
+    Split {
+        panes,
+        pane_count: (saved.additional.len() + 2).min(MAX_PANES),
+        ratio: f32::from(saved.ratio) / 10_000.0,
+        rows,
+    }
+    .compacted(None)
+}
+
 impl super::AppState {
     /// Runs `operation` on the active tab, if there is one.
     pub(crate) fn with_active_tab(&mut self, operation: impl FnOnce(&mut Browser, TabId)) {
@@ -48,7 +75,12 @@ impl super::AppState {
             .copied()
             .flatten()
             .or_else(|| restored.iter().find_map(|tab| *tab));
-        self.restore_splits(session, &restored, true);
+        self.browser.split = session
+            .split
+            .as_ref()
+            .and_then(|saved| restore_split(saved, &restored));
+        self.restore_parked_splits(session.parked_splits.iter(), &restored);
+        self.browser.trim_splits();
         if session.blank {
             self.browser.show_no_tab();
             return;
@@ -77,38 +109,21 @@ impl super::AppState {
             })
             .collect();
         self.browser.clear_active_tab();
-        self.restore_splits(session, &restored, false);
+        // A blank window shows no tab, so even the split that was on screen waits parked.
+        self.restore_parked_splits(
+            session.split.iter().chain(&session.parked_splits),
+            &restored,
+        );
+        self.browser.trim_splits();
     }
 
-    /// Rebuilds the saved splits from the tabs that came back, `restored[index]` holding saved tab
-    /// `index`. With `current` the saved current split comes back as current; otherwise every
-    /// split is parked.
-    fn restore_splits(&mut self, session: &Session, restored: &[Option<TabId>], current: bool) {
-        let restore_split = |saved: &storage::SessionSplit| {
-            let mut panes = [None; MAX_PANES];
-            let indices = [saved.left, saved.right]
-                .into_iter()
-                .chain(saved.additional.iter().copied());
-            for (pane, index) in panes.iter_mut().zip(indices) {
-                *pane = restored.get(index).copied().flatten();
-            }
-            Split {
-                panes,
-                pane_count: (saved.additional.len() + 2).min(MAX_PANES),
-                ratio: f32::from(saved.ratio) / 10_000.0,
-            }
-            .compacted(None)
-        };
-        let saved_current = session.split.as_ref().and_then(restore_split);
-        if current {
-            self.browser.split = saved_current;
-        }
-        let parked = (!current)
-            .then_some(saved_current)
-            .flatten()
-            .into_iter()
-            .chain(session.parked_splits.iter().filter_map(restore_split));
-        for split in parked {
+    /// Parks each saved split among its `restored` tabs, by session index.
+    fn restore_parked_splits<'a>(
+        &mut self,
+        saved: impl Iterator<Item = &'a storage::SessionSplit>,
+        restored: &[Option<TabId>],
+    ) {
+        for split in saved.filter_map(|saved| restore_split(saved, restored)) {
             // A tab belongs to one split; a session that says otherwise keeps the first.
             if !split
                 .tabs()
@@ -223,17 +238,17 @@ impl super::AppState {
             .unwrap_or_default();
         let mut session = Session::new_with_sections(tabs, active_tab, favourites, pinned);
         session.blank = self.browser.active_tab().is_none() && !session.tabs.is_empty();
-        let limit = self.browser.split_view_limit;
-        // The current split saves the panes shown; a parked split keeps every member.
-        let save_split = |split: &Split, limit: usize| {
-            let panes = split.panes(limit);
-            let indices = panes
-                .iter()
-                .map(|pane| {
-                    let id = (*pane)?;
-                    self.browser.tabs().iter().position(|tab| tab.id() == id)
-                })
-                .collect::<Option<Vec<_>>>()?;
+        let save_split = |split: &Split| {
+            let indices: Vec<_> = split
+                .tabs()
+                .filter_map(|id| self.browser.tabs().iter().position(|tab| tab.id() == id))
+                .collect();
+            // Saved splits hold no empty panes, so their rows only count the tabs.
+            let rows = split
+                .compacted(None)
+                .filter(|split| split.rows.is_some() && split.pane_count == indices.len())
+                .map(|split| split.row_ranges().iter().map(|range| range.len()).collect())
+                .unwrap_or_default();
             let [left, right, additional @ ..] = indices.as_slice() else {
                 return None;
             };
@@ -242,18 +257,15 @@ impl super::AppState {
                 right: *right,
                 additional: additional.to_vec(),
                 ratio: (split.ratio * 10_000.0).round() as u16,
+                rows,
             })
         };
-        session.split = self
-            .browser
-            .split
-            .as_ref()
-            .and_then(|split| save_split(split, limit));
+        session.split = self.browser.split.as_ref().and_then(save_split);
         session.parked_splits = self
             .browser
             .parked_splits
             .iter()
-            .filter_map(|split| save_split(split, MAX_PANES))
+            .filter_map(save_split)
             .collect();
         session
     }

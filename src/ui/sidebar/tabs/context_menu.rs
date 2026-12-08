@@ -174,64 +174,48 @@ pub(crate) fn context_menu(
                 move |state: &mut AppState, tx| {
                     state.dismiss_context_menu();
                     state.dismiss_find();
-                    if state.browser.split.is_some_and(|split| {
-                        split
-                            .panes(state.browser.split_view_limit)
-                            .iter()
-                            .all(Option::is_some)
-                    }) {
-                        state.place_split_tab(tab, side);
-                        tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
-                    } else {
-                        state.begin_split_picker(tab, side);
+                    if state.split_to_side(tab, side == 0) {
                         tx.focus(crate::ui::viewport::PICKER, false);
+                    } else {
+                        tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
                     }
                     tx.animated();
                     tx.motion(theme::TAB_REORDER_MOTION);
                 },
             ));
         }
-        if let Some(split) = state.browser.split {
-            menu = menu.item(
-                MenuItem::new("Swap Panes")
-                    .icon(&icons::SPLIT_VIEW)
-                    .on_select_tx(|state: &mut AppState, tx| {
-                        state.dismiss_context_menu();
-                        state.browser.swap_split();
-                        tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
-                        tx.animated();
-                    }),
-            );
-            if split.panes.contains(&Some(tab))
-                && let Some(other) = split
-                    .panes(state.browser.split_view_limit)
-                    .iter()
-                    .flatten()
-                    .copied()
-                    .find(|id| *id != tab)
-            {
-                menu = menu.item(
+        if state.browser.splits().any(|split| split.contains(tab)) {
+            menu = menu
+                .item(
+                    MenuItem::new("Swap Panes")
+                        .icon(&icons::SPLIT_VIEW)
+                        .on_select_tx(move |state: &mut AppState, tx| {
+                            state.dismiss_context_menu();
+                            state.browser.swap_split_of(tab);
+                            tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
+                            tx.animated();
+                        }),
+                )
+                .item(
                     MenuItem::new("Remove Pane")
                         .icon(&icons::CLOSE)
                         .on_select_tx(move |state: &mut AppState, tx| {
                             state.dismiss_context_menu();
-                            state.browser.exit_split(Some(other));
-                            state.activate(other);
+                            state.remove_split_pane(tab);
+                            tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
+                            tx.animated();
+                        }),
+                )
+                .item(
+                    MenuItem::new("Exit Split View")
+                        .icon(&icons::SPLIT_VIEW)
+                        .on_select_tx(move |state: &mut AppState, tx| {
+                            state.dismiss_context_menu();
+                            state.browser.exit_split_of(tab);
                             tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
                             tx.animated();
                         }),
                 );
-            }
-            menu = menu.item(
-                MenuItem::new("Exit Split View")
-                    .icon(&icons::SPLIT_VIEW)
-                    .on_select_tx(|state: &mut AppState, tx| {
-                        state.dismiss_context_menu();
-                        state.browser.exit_split(None);
-                        tx.focus(crate::ui::viewport::focus_key(&state.browser), false);
-                        tx.animated();
-                    }),
-            );
         }
         menu = menu
             .separator()
