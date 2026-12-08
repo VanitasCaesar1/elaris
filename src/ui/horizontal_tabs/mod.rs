@@ -6,7 +6,7 @@ mod tab;
 mod toolbar;
 mod widths;
 
-use elaris_ui::{Cx, El, Spring, Transition, Tx, col, el, row};
+use elaris_ui::{Cx, El, Spring, Transition, col, el, row};
 
 use super::downloads;
 use super::sidebar::drag::PreviewItem;
@@ -30,30 +30,6 @@ pub(crate) fn tab_bar_visible(state: &AppState) -> bool {
 
 pub(crate) fn key(id: TabId) -> String {
     format!("horizontal-tab-{}", id.raw())
-}
-
-pub(crate) fn reveal_active(state: &mut AppState, tx: &mut Tx) {
-    if !state.horizontal_tabs() {
-        state.sidebar.revealed_tab = None;
-        state.sidebar.horizontal_strip_width = None;
-        state.sidebar.overflow_menu_open = false;
-    } else if !state.tab_drag.has_preview() {
-        let active = state.browser.active_tab().and_then(|tab| {
-            state
-                .browser
-                .tabs()
-                .iter()
-                .position(|other| other.id() == tab.id())
-                .map(|index| (tab.id(), tab.section(), index))
-        });
-        if active != state.sidebar.revealed_tab {
-            state.sidebar.revealed_tab = active;
-            if let Some((id, _, _)) = active {
-                tx.color_motion(theme::SELECTION_MOTION);
-                tx.scroll_into_view_in(SCROLL, key(id));
-            }
-        }
-    }
 }
 
 /// A row level with the window controls, which both rows of the chrome that sit in the title bar
@@ -105,7 +81,6 @@ pub(super) fn view(
                 tx.live_only();
             } else {
                 state.sidebar.horizontal_strip_width = Some(rect[2]);
-                state.sidebar.revealed_tab = None;
             }
         },
     );
@@ -374,31 +349,25 @@ pub(super) fn view(
         }
         content = content.child(section_view(state, *section, items, &widths, motion, theme));
     }
-    let live = state.tab_drag.scroll_live();
     strip = strip
         .children(toolbar)
         .child(
             row()
                 .key(SCROLL)
-                .w(content_width)
+                .w(content_width.min((viewport_width - reserve).max(0.0)))
                 .min_w(0.0)
                 .shrink()
                 .h_full()
                 .center_y()
                 .window_drag()
-                .scroll_x()
-                .scroll_edge_fade(theme::SIDEBAR_PADDING)
+                .clip_soft(0.0)
                 .on_layout_tx(move |state: &mut AppState, rect, tx| {
                     state.tab_drag.set_horizontal_viewport(rect);
-                    reveal_active(state, tx);
                     if !overflow && state.sidebar.overflow_menu_open {
                         state.sidebar.overflow_menu_open = false;
                     } else {
                         tx.live_only();
                     }
-                })
-                .on_scroll_offset(move |position| {
-                    live.set([position.offset[0], position.max[0]]);
                 })
                 .on_secondary_press(|state: &mut AppState, press, _| {
                     state.open_context_menu(None, press)

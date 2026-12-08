@@ -100,7 +100,6 @@ pub(super) fn overflow_menu(
                     .on_select_tx(move |state: &mut AppState, tx| {
                         state.sidebar.overflow_menu_open = false;
                         state.activate(id);
-                        tx.scroll_into_view_in(SCROLL, key(id));
                         tx.focus(viewport::focus_key(&state.browser), false);
                     }),
             );

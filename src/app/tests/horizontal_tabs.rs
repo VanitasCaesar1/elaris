@@ -253,7 +253,7 @@ fn pointer_reorders_tabs_and_moves_them_between_sections_and_split() {
 }
 
 #[test]
-fn overflow_reveals_keyboard_selected_tab_and_keeps_new_tab_available() {
+fn overflow_keeps_hidden_tabs_selectable_without_scrolling() {
     let mut state = AppState::new(Some("one.example"));
     let first = state.browser.active_tab().unwrap().id();
     let mut last = first;
@@ -273,6 +273,7 @@ fn overflow_reveals_keyboard_selected_tab_and_keeps_new_tab_available() {
         rect(&window, &horizontal_tabs::key(first))[2],
         theme::HORIZONTAL_TAB_MIN
     );
+    assert_eq!(window.state.tab_drag.scroll_live().get(), [0.0, 0.0]);
 
     window.update(|state, tx| {
         crate::shortcuts::dispatch(state, crate::shortcuts::Shortcut::SelectLastTab, tx);
@@ -281,7 +282,8 @@ fn overflow_reveals_keyboard_selected_tab_and_keeps_new_tab_available() {
         window.frame(1.0 / 60.0);
     }
     let selected = rect(&window, &horizontal_tabs::key(last));
-    assert!(selected[0] >= scroll[0] && selected[0] + selected[2] <= scroll[0] + scroll[2] + 1.0);
+    assert_eq!(window.state.browser.active_tab().map(Tab::id), Some(last));
+    assert!(selected[0] < scroll[0] || selected[0] + selected[2] > scroll[0] + scroll[2] + 0.5);
     window.update(|state, tx| {
         assert!(crate::shortcuts::on_key(
             state,
@@ -344,7 +346,7 @@ fn overflow_menu_lists_clipped_tabs_and_reveals_the_selection() {
     );
     assert!(window.presented("tab-overflow-menu").is_none());
     let selected = rect(&window, &horizontal_tabs::key(first_clipped));
-    assert!(selected[0] >= strip[0] && selected[0] + selected[2] <= strip[0] + strip[2] + 0.5);
+    assert!(selected[0] < strip[0] || selected[0] + selected[2] > strip[0] + strip[2] + 0.5);
 
     window.set_viewport((1800.0, 640.0), 1.0);
     settle(&mut window);
@@ -352,39 +354,37 @@ fn overflow_menu_lists_clipped_tabs_and_reveals_the_selection() {
 }
 
 #[test]
-fn drag_near_strip_edge_scrolls_and_updates_the_insertion_target() {
+fn tabs_compress_before_overflow_and_the_strip_does_not_scroll() {
     let mut state = AppState::new(Some("one.example"));
-    let first = state.browser.active_tab().unwrap().id();
-    for index in 0..14 {
+    for index in 0..5 {
         state
             .browser
-            .open_tab(&format!("tab-{index}.example"))
+            .open_tab(&format!(
+                "a-long-title-for-tab-{index}-that-needs-room.example"
+            ))
             .unwrap();
     }
     state.set_tab_layout(TabLayout::Horizontal);
-    let mut window = runtime(state, 640.0);
-    let start = start_drag(&mut window, first);
-    let scroll = rect(&window, horizontal_tabs::SCROLL);
-    let edge = [scroll[0] + scroll[2] - 5.0, start[1]];
-    window.pointer_move(edge[0], edge[1]);
-    window.frame(1.0 / 60.0);
-    let initial_offset = window.state.tab_drag.scroll_live().get()[0];
-    let initial = window
+    let window = runtime(state, 960.0);
+    let widths: Vec<_> = window
         .state
-        .tab_drag
-        .incoming_target(window.state.browser.tabs(), edge)
-        .unwrap();
-    settle(&mut window);
-    assert!(window.state.tab_drag.is_dragging());
-    assert!(window.state.tab_drag.scroll_live().get()[0] > initial_offset);
-    let after = window
-        .state
-        .tab_drag
-        .incoming_target(window.state.browser.tabs(), edge)
-        .unwrap();
-    assert!(after.index > initial.index);
-    release(&mut window, edge);
-    assert_ne!(window.state.browser.tabs()[0].id(), first);
+        .browser
+        .tabs()
+        .iter()
+        .map(|tab| rect(&window, &horizontal_tabs::key(tab.id()))[2])
+        .collect();
+    assert!(
+        widths
+            .iter()
+            .all(|width| *width > theme::HORIZONTAL_TAB_MIN)
+    );
+    assert!(
+        widths
+            .iter()
+            .any(|width| *width < theme::HORIZONTAL_TAB_MAX)
+    );
+    assert!(window.presented("tab-overflow").is_none());
+    assert_eq!(window.state.tab_drag.scroll_live().get(), [0.0, 0.0]);
 }
 
 #[test]
