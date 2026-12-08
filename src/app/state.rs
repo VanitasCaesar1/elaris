@@ -241,6 +241,8 @@ pub(crate) struct AppState {
     /// The tab whose translate menu is open in the address field.
     pub(crate) translate_menu: Option<TabId>,
     pub(crate) bookmarks: super::bookmarks::BookmarksState,
+    /// Importing bookmarks from other browsers, and the page that offers it.
+    pub(crate) bookmark_import: super::bookmark_import::BookmarkImport,
     /// The profile's Passport and its dialogs.
     pub(crate) passport: super::passport::PassportState,
     /// The tab whose zoom chip shows, and the clock time it hides.

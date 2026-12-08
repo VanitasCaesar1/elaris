@@ -63,6 +63,7 @@ mod clear_data;
 pub(crate) use clear_data::{ClearDataDialog, ClearRange};
 mod content_blocking;
 pub(crate) use content_blocking::Dialog as ContentBlockingDialog;
+mod bookmark_import;
 mod bookmarks;
 pub(crate) mod cross_window_drag;
 pub(crate) mod detach;

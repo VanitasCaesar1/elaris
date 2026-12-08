@@ -268,6 +268,7 @@ impl AppState {
             zoom_menu: None,
             translate_menu: None,
             bookmarks: Default::default(),
+            bookmark_import: Default::default(),
             passport: Default::default(),
             zoom_chip: None,
             toasts: Default::default(),

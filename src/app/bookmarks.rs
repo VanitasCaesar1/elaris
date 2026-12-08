@@ -119,7 +119,7 @@ pub(super) fn apply_startup(bookmarks: Bookmarks) {
     crate::engine::wake_all_windows();
 }
 
-fn now() -> u64 {
+pub(super) fn now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs())
@@ -234,7 +234,7 @@ impl AppState {
     }
 
     /// Commit a user edit only after storage accepts it, so a conflict leaves the live list intact.
-    fn change_bookmarks<T>(
+    pub(super) fn change_bookmarks<T>(
         &mut self,
         change: impl FnOnce(&mut Bookmarks) -> Result<T, Error>,
     ) -> Option<T> {

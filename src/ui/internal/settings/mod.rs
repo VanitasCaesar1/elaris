@@ -10,6 +10,7 @@ mod about;
 mod advanced;
 mod appearance;
 mod blocking;
+mod bookmarks;
 mod engines;
 mod entry;
 mod general;
@@ -90,6 +91,16 @@ static CATEGORIES: &[Category] = &[
         summary: "The address bar's search engine.",
         entries: engines::ENTRIES,
         sections: engines::sections,
+    },
+    Category {
+        nav: NavItem {
+            key: "settings-bookmarks",
+            title: "Bookmarks",
+            icon: &icons::STAR,
+        },
+        summary: "Bring bookmarks in from another browser, or take them with you.",
+        entries: bookmarks::ENTRIES,
+        sections: bookmarks::sections,
     },
     Category {
         nav: NavItem {
