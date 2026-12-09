@@ -18,23 +18,24 @@ impl Renderer {
         Self::texture(device, "glyph outlines", wgpu::TextureFormat::Rgba32Uint, crate::text::outline::WIDTH, rows)
     }
 
-    /// Hands text's new outline records to the GPU, growing the texture first if they don't fit.
-    pub(super) fn upload_outlines(&mut self, device: &wgpu::Device, staging: &Staging, atlas: &mut Atlas) {
+    /// Hands text's new outline records to the GPU, growing the texture first if they don't fit;
+    /// true if any rows went up.
+    pub(super) fn upload_outlines(&mut self, device: &wgpu::Device, staging: &Staging, atlas: &mut Atlas) -> bool {
         let store = &mut atlas.outlines;
         let max_rows = self.max_texture_dim;
-        let variant::Uber::Windfoil { outlines, .. } = &mut self.uber else { return };
+        let variant::Uber::Windfoil { outlines, .. } = &mut self.uber else { return false };
         store.limit_rows(max_rows);
         // Rows past the device's limit start again next frame (`limit_rows`); none go up.
-        if store.rows() > max_rows { store.take_dirty(); return; }
+        if store.rows() > max_rows { store.take_dirty(); return false; }
         if store.rows() > outlines.height() {
             *outlines = Self::outline_texture(device, store.rows().next_power_of_two().min(max_rows));
             store.invalidate();
             self.rebind_all(device);
         }
-        let variant::Uber::Windfoil { outlines, .. } = &self.uber else { return };
-        if let Some((y, rows)) = store.take_dirty() {
-            staging.write_texture_rows(outlines, y, rows);
-        }
+        let variant::Uber::Windfoil { outlines, .. } = &self.uber else { return false };
+        let Some((y, rows)) = store.take_dirty() else { return false };
+        staging.write_texture_rows(outlines, y, rows);
+        true
     }
 
     /// Every bind group again, for a new shader or outline texture.

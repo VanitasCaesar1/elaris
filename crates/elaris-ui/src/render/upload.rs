@@ -33,6 +33,8 @@ pub(super) struct Uploads {
     srgb: Option<(bool, bool, [u32; 2])>,
     /// `Staging::lost` as last seen by `prepare` and by `upload_images`.
     lost: (u64, u64),
+    /// `Renderer::uncaptured_errors` as last seen by `prepare`.
+    errors: u64,
     /// The paint the next `prepare`'s instances come from, and which of them alone changed
     /// since the last `prepare` of that paint (`Renderer::next_instances`).
     next: Option<(u64, Option<Vec<u32>>)>,
@@ -53,7 +55,7 @@ pub(super) struct Uploads {
 
 impl Default for Uploads {
     fn default() -> Uploads {
-        Uploads { staging: None, frame_writes: None, instances: Vec::new(), batched: false, has_layers: false, viewport: AtomicU64::new(u64::MAX), srgb: None, lost: (0, 0), next: None, held_paint: None, patched: false, atlas_rect: Vec::new(), lists: Vec::new(),
+        Uploads { staging: None, frame_writes: None, instances: Vec::new(), batched: false, has_layers: false, viewport: AtomicU64::new(u64::MAX), srgb: None, lost: (0, 0), errors: 0, next: None, held_paint: None, patched: false, atlas_rect: Vec::new(), lists: Vec::new(),
             #[cfg(test)] globals_writes: 0, #[cfg(test)] batch_runs: 0 }
     }
 }
@@ -109,8 +111,8 @@ impl Uploads {
     }
 }
 
-/// Instances `write_instances` compares at once.
-const BLOCK: usize = 64;
+/// Instances compared at once, where a difference ends the compare.
+pub(super) const BLOCK: usize = 64;
 
 /// Largest rectangle gathered into rows for a glyph atlas upload before the whole dirty row band
 /// goes up instead: the scratch stays under a megabyte, and a page-sized update copies no more.
@@ -119,7 +121,7 @@ const RECT_GATHER_MAX: usize = 1 << 20;
 /// Whether two equally long instance lists hold the same bytes. Folds over words into one
 /// accumulator per word of an instance, which vectorizes, at about half the cost of a `memcmp`.
 /// Words are `u32`, `Instance`'s own alignment, so any list casts.
-fn same(a: &[Instance], b: &[Instance]) -> bool {
+pub(super) fn same(a: &[Instance], b: &[Instance]) -> bool {
     let words = |l| bytemuck::cast_slice::<Instance, [u32; INSTANCE_WORDS]>(l);
     let mut acc = [0u32; INSTANCE_WORDS];
     for (x, y) in words(a).iter().zip(words(b)) {
@@ -222,6 +224,7 @@ impl Renderer {
             images.invalidate();
         }
         let mut changed = self.images.len() != images.pages.len();
+        let mut wrote = false;
         self.images.resize_with(images.pages.len(), || None);
         for index in 0..images.pages.len() {
             let (active, width, height) = {
@@ -246,10 +249,12 @@ impl Renderer {
             let texture = &self.images[index].as_ref().unwrap().0;
             images.drain_page_uploads(index, recreated, |x, y, w, h, bytes| {
                 staging.write_texture_rect(texture, x, y, w, h, bytes);
+                wrote = true;
             });
         }
         if !retain_cpu { images.release_cpu_pages(); }
         if changed { self.images_changed(); }
+        if changed || wrote { self.layers.forget_image_pictures(); }
         self.refresh_layer_bindings(device);
     }
 
@@ -386,6 +391,13 @@ impl Renderer {
             self.uploads.lost.0 = staging.lost();
             self.resend_uploads(atlas);
         }
+        // A submission wgpu refused took its layer passes and instance writes with it, and both
+        // still count as done (`Unsent`, `Staging::lost`): only the error handler tells.
+        let errors = self.uncaptured_errors();
+        if std::mem::replace(&mut self.uploads.errors, errors) != errors {
+            self.uploads.forget_instances();
+            self.layers.forget_pictures();
+        }
         let atlas_work = crate::frame::stage::active()
             && (atlas.dirty.is_some()
                 || atlas.pages.iter().any(|p| p.dirty.is_some())
@@ -420,7 +432,9 @@ impl Renderer {
         }
         atlas.outlines.set_support(self.uber.support());
         self.lcd_frame = self.lcd_ready(device, atlas.lcd_wanted) && atlas.lcd;
+        let mut glyphs_changed = false;
         if let Some(rect) = atlas.take_dirty_rect(0) {
+            glyphs_changed = true;
             atlas.rows_uploaded(0, (rect.1, rect.3));
             Self::write_rect(&staging, &self.atlas, &atlas.data, rect, &mut self.uploads.atlas_rect);
         }
@@ -438,13 +452,17 @@ impl Renderer {
                 atlas_changed = true;
             }
             if let Some(rect) = atlas.take_dirty_rect(index + 1) {
+                glyphs_changed = true;
                 atlas.rows_uploaded(index + 1, (rect.1, rect.3));
                 Self::write_rect(&staging, &self.atlas_pages[index].0, &atlas.pages[index].data, rect, &mut self.uploads.atlas_rect);
             }
         }
         if atlas_changed { self.images_changed(); }
-        self.upload_outlines(device, &staging, atlas);
-        self.fill_atlas(device, queue, &staging, atlas);
+        glyphs_changed |= atlas_changed;
+        glyphs_changed |= self.upload_outlines(device, &staging, atlas);
+        glyphs_changed |= self.fill_atlas(device, queue, &staging, atlas);
+        // New texels or outline records may sit where a kept picture's glyphs read.
+        if glyphs_changed { self.layers.forget_pictures(); }
         glyph_atlas_stage.end();
         if self.instances.ensure(device, instances.len()) {
             self.uploads.forget_instances();
@@ -457,6 +475,8 @@ impl Renderer {
         }
         let mode = (self.srgb_blend, byte_source, [self.fade_stops[0].to_bits(), self.fade_stops[1].to_bits()]);
         if self.uploads.srgb.replace(mode) != Some(mode) {
+            // Layer passes read the blend mode and the fade stops.
+            self.layers.forget_pictures();
             let flags: [f32; 4] = [self.srgb_blend as u8 as f32, byte_source as u8 as f32, self.fade_stops[0], self.fade_stops[1]];
             staging.write_buffer(&self.globals, std::mem::offset_of!(Globals, flags) as u64, bytemuck::cast_slice(&flags));
             #[cfg(test)] { self.uploads.globals_writes += 1; }
@@ -560,6 +580,7 @@ impl Renderer {
         } else if let Some(importer) = &mut self.surface_importer {
             importer.prune_stale();
         }
+        self.forget_surface_pictures();
         if self.layers.targets.iter().any(Option::is_some) { self.position_layer_surfaces(queue); }
     }
 
@@ -759,6 +780,7 @@ impl Renderer {
         atlas.resend_rows();
         atlas.outlines.invalidate();
         self.layers.forget_blur_uniforms();
+        self.layers.forget_pictures();
     }
 }
 
