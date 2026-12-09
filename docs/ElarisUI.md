@@ -69,6 +69,7 @@ or upstream split a file we edited, the patch stops mid-way. Resolve it, `git am
 | 2026-12-09 | `d5adc4062` | perf(ui): release idle tree scratch and skip release-only diagnostic allocation (partial port) | `e5d9bc44f` |
 | 2026-12-02 | `49e88231a` | fix(wgpu-hal): recreate Vulkan command pool on shrink so NVIDIA releases peak host memory (#3306) | `a1589aff3` |
 | 2026-12-02 | `f80b6982d` | fix(runtime): stop rebuilding view on built-in keyboard scrolling (#3312) | `872fb9cf5` |
+| 2026-12-09 | `8685adc03` | perf(input): skip idle native IME redraws (#4917) | `ddaaa86b5` |
 | 2026-12-02 | `c2cf59210` | fix(focus): drop focus handoff when modal returns focus to nothing (#3311) | `0cbcd8322` |
 | 2026-12-02 | `0f36ed7d3` | fix(x11): map InputOnly XDND source window before pointer/keyboard grabs (#3310) | `b36d8bea4` |
 | 2026-12-06 | `ac29a92d7` | perf(render): cap spare layer targets (layer-pool portion only) | `33a3d35fb` |
