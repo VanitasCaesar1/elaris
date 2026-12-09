@@ -312,7 +312,7 @@ fn fill_masks_tracks_dirty_rect_for_sub_rect_and_byte_exact_handover() {
 fn explicit_dirty_rows_survive_windfoil_promotion_and_resend_uploads() {
     let Some(gpu) = Gpu::test_headless() else { return };
     let (device, queue) = (&gpu.device, &gpu.queue);
-    let mut renderer = Renderer::new(device, OFFSCREEN_FORMAT);
+    let mut renderer = Renderer::new_classic(device, OFFSCREEN_FORMAT);
     let mut atlas = crate::text::Atlas::new();
     atlas.data.resize((ATLAS_SIZE * 512) as usize, 0);
     for y in 300..320usize {
@@ -324,6 +324,7 @@ fn explicit_dirty_rows_survive_windfoil_promotion_and_resend_uploads() {
     // Windfoil promotion replaces the page texture and calls `atlas.invalidate()`; rows 300..320
     // must grow the texture past ATLAS_START_ROWS (256 -> 512) and upload intact.
     renderer.prepare(device, queue, &mut atlas, &[], SIZE);
+    assert!(renderer.uber.outlines().is_some(), "renderer promoted from Classic to Windfoil");
     assert_eq!(renderer.atlas.height(), 512, "replacement texture covers pending explicit rows");
     renderer.submit_uploads();
     let gpu_px = read_page(device, queue, &renderer.atlas);
