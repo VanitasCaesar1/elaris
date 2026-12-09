@@ -127,6 +127,13 @@ impl Layers {
         }
     }
 
+    /// Parked targets must not keep discarded overflow glyph textures alive.
+    pub(super) fn truncate_glyph_bindings(&mut self, pages: usize) {
+        for t in self.targets.iter_mut().flatten().chain(&mut self.retained).chain(&mut self.spare) {
+            t.glyphs.truncate(pages);
+        }
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn clear_images(&mut self) {
         for t in self.targets.iter_mut().flatten().chain(&mut self.retained).chain(&mut self.spare) {

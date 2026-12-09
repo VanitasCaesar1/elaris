@@ -736,3 +736,32 @@ fn out_of_range_empty_and_inverted_dirty_rows_are_clamped_or_dropped() {
     atlas.dirty = Some((0, ATLAS_SIZE + 10));
     assert_eq!(atlas.take_dirty_rect(0), Some((0, 0, ATLAS_SIZE, ATLAS_SIZE)));
 }
+
+#[test]
+fn scale_purge_releases_old_masks_and_invalidates_slots() {
+    let mut atlas = Atlas::new();
+    let (slot, generation) = atlas.put_bordered(8, &[7; 64]).expect("old slot");
+    assert_eq!(atlas.put(2040, 2020, &vec![3; 2040 * 2020], 0, 0).unwrap().page, 0);
+    assert_eq!(atlas.put(32, 32, &[5; 1024], 0, 0).unwrap().page, 1);
+    assert!(atlas.reserve(key(0), 8, 8, 0, 0, fill()).is_some());
+    atlas.outlines.set_support(crate::outline::Support::Drawn);
+    assert_eq!(atlas.outlines.hint([1.0; 11]), 1);
+    atlas.resident_caches.insert(1, 42);
+    let resets = atlas.resets();
+
+    atlas.purge_scale_masks();
+
+    assert_eq!(atlas.data.capacity(), 0);
+    assert_eq!(atlas.page_count(), 1);
+    assert_eq!(atlas.page_rows(0), 0);
+    assert!(atlas.resident_caches.is_empty());
+    assert_eq!(atlas.outlines.support(), crate::outline::Support::Drawn);
+    assert!(!atlas.outlines.has_records());
+    assert!(!atlas.has_pending_fills());
+    assert!(!atlas.write_bordered(slot, generation, 8, &[1; 64]));
+    assert_eq!(atlas.resets(), resets + 1);
+    atlas.purge_scale_masks();
+    assert_eq!(atlas.resets(), resets + 1, "consecutive changes don't reset an empty atlas");
+    assert_eq!(atlas.outlines.hint([2.0; 11]), 1, "record zero must stay reserved");
+    assert_eq!(atlas.put(8, 8, &[2; 64], 0, 0).unwrap().page, 0);
+}

@@ -216,6 +216,24 @@ impl OutlineStore {
         });
     }
 
+    pub(crate) fn has_cached_entries(&self) -> bool {
+        self.used > 1 || !self.glyphs.is_empty() || self.dirty.is_some() || self.full
+    }
+
+    /// Keeps renderer support and texture limits, but drops records of the old scale.
+    pub(crate) fn purge_scale_records(&mut self) {
+        if !self.has_cached_entries() {
+            return;
+        }
+        self.texels = vec![[0; 4]; WIDTH as usize];
+        self.used = 1;
+        self.glyphs = HashMap::default();
+        self.empty_glyphs = 0;
+        self.hints = HashMap::new();
+        self.dirty = None;
+        self.full = false;
+    }
+
     /// Releases spare CPU backing at idle without evicting records or pending upload rows.
     pub(crate) fn trim_unused(&mut self) {
         let width = WIDTH as usize;
