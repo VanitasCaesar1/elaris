@@ -496,3 +496,86 @@ fn isolated_layers_preserve_image_video_spring_and_list_order() {
         near(&out[(y*32+x)*4..(y*32+x+1)*4], want);
     }
 }
+
+#[test]
+fn fading_isolated_layer_reuses_target_and_invalidates_on_content_or_atlas_change() {
+    use crate::pixels::Pixels;
+    let Some(gpu) = Gpu::test_headless() else { return };
+    let mut renderer = Renderer::new(&gpu.device, OFFSCREEN_FORMAT_LINEAR);
+    let target = Offscreen::with_format(&gpu.device, 32, 16, OFFSCREEN_FORMAT_LINEAR);
+    let mut atlas = crate::text::TextSystem::default().atlas;
+    let bounds = [4.0, 4.0, 24.0, 8.0];
+    let inner = [8.0, 5.0, 12.0, 6.0];
+    let nested = |alpha: f32, fill: [f32; 4]| {
+        vec![
+            Instance::begin_layer(bounds, NO_CLIP, LayerSpec { opacity: alpha, ..Default::default() }),
+            rect(bounds, fill),
+            Instance::begin_layer(inner, NO_CLIP, LayerSpec { opacity: 0.5, ..Default::default() }),
+            rect(inner, [0.0, 1.0, 0.0, 1.0]),
+            Instance::end_layer(),
+            Instance::end_layer(),
+        ]
+    };
+    let red = [1.0, 0.0, 0.0, 1.0];
+    let prepare = |renderer: &mut Renderer, atlas: &mut crate::text::Atlas, instances: &[Instance]| {
+        renderer.prepare(&gpu.device, &gpu.queue, atlas, instances, (32, 16));
+        renderer.layer_stats().extra_passes
+    };
+
+    assert_eq!(prepare(&mut renderer, &mut atlas, &nested(0.25, red)), 2, "cold nested fade renders both layers");
+    assert_eq!(prepare(&mut renderer, &mut atlas, &nested(0.25, red)), 2, "an unencoded target is not skipped");
+    let out = pixels(&gpu, &renderer, &target);
+    near(&out[(8 * 32 + 6) * 4..(8 * 32 + 7) * 4], rgba([0.25, 0.0, 0.0, 0.25]));
+
+    for alpha in [0.5f32, 0.75] {
+        assert_eq!(prepare(&mut renderer, &mut atlas, &nested(alpha, red)), 0, "opacity={alpha} reuses the target");
+        let out = pixels(&gpu, &renderer, &target);
+        near(&out[(8 * 32 + 6) * 4..(8 * 32 + 7) * 4], rgba([alpha, 0.0, 0.0, alpha]));
+        near(&out[(8 * 32 + 12) * 4..(8 * 32 + 13) * 4], rgba([0.5 * alpha, 0.5 * alpha, 0.0, alpha]));
+    }
+
+    let mut images = ImageAtlas::default();
+    let px = Pixels::new();
+    px.set(2, 2, [0, 0, 255, 255].repeat(4));
+    let placed = images.place(&px, [2.0, 2.0]).unwrap();
+    renderer.upload_images(&gpu.device, &gpu.queue, &mut images);
+    assert_eq!(prepare(&mut renderer, &mut atlas, &nested(0.8, red)), 0, "a layer with no image ignores uploads");
+    drop(pixels(&gpu, &renderer, &target));
+
+    let blue = nested(0.8, [0.0, 0.0, 1.0, 1.0]);
+    assert_eq!(prepare(&mut renderer, &mut atlas, &blue), 1, "the parent is drawn, the unchanged child kept");
+    let out = pixels(&gpu, &renderer, &target);
+    near(&out[(8 * 32 + 6) * 4..(8 * 32 + 7) * 4], rgba([0.0, 0.0, 0.8, 0.8]));
+
+    atlas.data.resize((ATLAS_SIZE * ATLAS_SIZE) as usize, 0);
+    atlas.data[0] = 255;
+    atlas.dirty = Some((0, 1));
+    assert_eq!(prepare(&mut renderer, &mut atlas, &blue), 2, "a glyph upload draws both again");
+    drop(pixels(&gpu, &renderer, &target));
+
+    let image = |alpha: f32| {
+        vec![
+            Instance::begin_layer(bounds, NO_CLIP, LayerSpec { opacity: alpha, ..Default::default() }),
+            Instance {
+                rect: [6.0, 5.0, 4.0, 4.0],
+                fill: [0.0, 0.0, 0.0, 1.0],
+                params: [placed.page as f32, KIND_IMAGE, 0.0, 1.0],
+                uv: placed.rect.map(|v| v as f32),
+                clip: NO_CLIP,
+                ..Instance::zeroed()
+            },
+            Instance::end_layer(),
+        ]
+    };
+    assert_eq!(prepare(&mut renderer, &mut atlas, &image(0.5)), 1);
+    drop(pixels(&gpu, &renderer, &target));
+    assert_eq!(prepare(&mut renderer, &mut atlas, &image(0.75)), 0, "an image layer is kept while its page is");
+    drop(pixels(&gpu, &renderer, &target));
+    px.set(2, 2, [0, 255, 0, 255].repeat(4));
+    let replaced = images.place(&px, [2.0, 2.0]).unwrap();
+    assert_eq!(replaced.rect, placed.rect);
+    renderer.upload_images(&gpu.device, &gpu.queue, &mut images);
+    assert_eq!(prepare(&mut renderer, &mut atlas, &image(0.75)), 1, "an image upload draws it again");
+    let out = pixels(&gpu, &renderer, &target);
+    near(&out[(6 * 32 + 7) * 4..(6 * 32 + 8) * 4], rgba([0.0, 0.75, 0.0, 0.75]));
+}
