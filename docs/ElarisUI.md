@@ -55,6 +55,8 @@ or upstream split a file we edited, the patch stops mid-way. Resolve it, `git am
 
 | Date | Upstream commit | Summary | Elaris commit |
 | --- | --- | --- | --- |
+| 2026-12-06 | `ac29a92d7` | perf(gpu): smaller default shared allocation blocks (memory-policy portion only) | `d8a63626d` |
+| 2026-12-09 | `0404f1802` | perf(gpu): cap default GPU suballocation blocks at 8 MiB | `d8a63626d` |
 | 2026-12-02 | `bbfb54def` | fix(clipboard): copy and paste on Wayland compositors without data-control (GNOME) (#3276) | `ff47ed264` |
 | 2026-12-02 | `888cd328d` | fix(rune-edit): rebase display transforms on undo and redo (#3277) (#3292) | `1a41e934a` |
 | 2026-12-02 | `f7ed7728a` | fix(rune-dev): exclude submodule gitlinks and directories during source collection (#3291) | `00b6eac6a` |
