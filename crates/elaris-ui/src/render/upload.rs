@@ -425,7 +425,10 @@ impl Renderer {
             Self::write_rect(&staging, &self.atlas, &atlas.data, rect, &mut self.uploads.atlas_rect);
         }
         let mut atlas_changed = self.atlas_pages.len() > atlas.pages.len();
-        self.atlas_pages.truncate(atlas.pages.len());
+        if atlas_changed {
+            self.layers.truncate_glyph_bindings(atlas.pages.len());
+            self.atlas_pages.truncate(atlas.pages.len());
+        }
         let filled = self.uber.outlines().is_some();
         for index in 0..atlas.pages.len() {
             if index >= self.atlas_pages.len() {

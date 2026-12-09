@@ -263,6 +263,7 @@ pub struct Atlas {
     pub pages: Vec<AtlasPage>,
     pub(crate) resets: u64,
     pub(crate) rasterized: u64,
+    scale_generation: u64,
     shelf: Shelf,
     page0_gen: u64,
     /// Monotonic atlas-wide page generation counter so popped and recreated overflow pages never
@@ -410,6 +411,41 @@ impl Atlas {
         self.resets
     }
 
+    /// Changes when the window discards masks for a new device scale.
+    #[doc(hidden)]
+    pub fn scale_generation(&self) -> u64 {
+        self.scale_generation
+    }
+
+    /// Old placements and outline records are only valid until a new-scale frame.
+    pub(crate) fn purge_scale_masks(&mut self) {
+        self.resident_caches.clear();
+        self.scale_generation = self.scale_generation.wrapping_add(1);
+        if !self.shelf.non_empty()
+            && self.pages.is_empty()
+            && self.data.is_empty()
+            && self.dirty.is_none()
+            && self.map.is_empty()
+            && self.icons.is_empty()
+            && !self.outlines.has_cached_entries()
+        {
+            return;
+        }
+        self.data = Vec::new();
+        self.dirty = None;
+        self.dirty_rect = None;
+        self.pages = Vec::new();
+        self.clock += 1;
+        self.resets += 1;
+        self.shelf.reset(self.clock);
+        self.page0_gen = self.alloc_page_gen();
+        self.map = GlyphMap::default();
+        self.outline_fills = false;
+        self.fills = Vec::new();
+        self.icons = HashMap::new();
+        self.outlines.purge_scale_records();
+    }
+
     /// Number of glyphs and icons placed into the atlas since creation.
     pub fn rasterized(&self) -> u64 {
         self.rasterized
@@ -437,6 +473,7 @@ impl Atlas {
             pages: Vec::new(),
             resets: 0,
             rasterized: 0,
+            scale_generation: 0,
             shelf: Shelf::new(1),
             page0_gen: 1,
             next_page_gen: 2,

@@ -342,3 +342,33 @@ fn explicit_dirty_rows_survive_windfoil_promotion_and_resend_uploads() {
     let gpu_px = read_page(device, queue, &renderer.atlas);
     assert_eq!(gpu_px[310 * ATLAS_SIZE as usize + 23], 244, "row 310 survived resend_uploads");
 }
+
+#[test]
+fn scale_purge_reclaims_overflow_gpu_pages_keeps_base_texture() {
+    let Some(gpu) = Gpu::test_headless() else { return };
+    let (device, queue) = (&gpu.device, &gpu.queue);
+    let mut renderer = Renderer::new(device, OFFSCREEN_FORMAT);
+    let mut text = TextSystem::default();
+    outlined(&mut text.atlas);
+    text.begin_frame();
+    assert!(text.icon_quad(&ICON, 1000, [0.0, 0.0]).is_some());
+    assert!(text.icon_quad(&ICON, 1042, [0.0, 0.0]).is_some());
+    renderer.prepare(device, queue, &mut text.atlas, &[], SIZE);
+    assert_eq!(renderer.atlas_pages.len(), 1);
+    let base = renderer.atlas.clone();
+
+    text.purge_scale_masks();
+    renderer.prepare(device, queue, &mut text.atlas, &[], SIZE);
+    assert!(renderer.atlas_pages.is_empty());
+    assert_eq!(renderer.atlas, base);
+    assert!(text.icon_quad(&ICON, 40, [0.0, 0.0]).is_some());
+    renderer.prepare(device, queue, &mut text.atlas, &[], SIZE);
+    renderer.submit_uploads();
+    let gpu = read_page(device, queue, &renderer.atlas);
+    let cpu = text.atlas.page_data(0).expect("page zero");
+    // Only the new mask and its padding are rewritten; old pixels outside them are unsampled.
+    for row in 0..42 {
+        let at = row * ATLAS_SIZE as usize;
+        assert_eq!(&gpu[at..at + 42], &cpu[at..at + 42]);
+    }
+}
