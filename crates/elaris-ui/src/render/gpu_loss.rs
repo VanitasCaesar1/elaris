@@ -7,7 +7,7 @@
 //! `Device::destroy` through `set_device_lost_callback`, setting `is_lost`.
 
 use super::{Gpu, Renderer};
-use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}};
+use std::sync::{Arc, Mutex, atomic::{AtomicBool, AtomicU64, Ordering}};
 
 /// The distinct messages `Gpu::made` has printed, bounded: an error inside the frame would
 /// otherwise print on every frame.
@@ -27,6 +27,8 @@ type TerminalLatches = Arc<Mutex<Vec<Arc<super::loss_latch::GpuLossLatch>>>>;
 pub(crate) struct GpuCallbacks {
     lost: Arc<AtomicBool>,
     uncaptured_logged: Arc<AtomicBool>,
+    /// Errors Rune's uncaptured-error handler has heard (`Renderer::uncaptured_errors`).
+    errors: Arc<AtomicU64>,
     #[cfg(not(target_arch = "wasm32"))]
     printed: Arc<Mutex<Printed>>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -71,6 +73,7 @@ impl GpuCallbacks {
         let callbacks = Self {
             lost,
             uncaptured_logged: Arc::new(AtomicBool::new(false)),
+            errors: Arc::default(),
             #[cfg(not(target_arch = "wasm32"))]
             printed: Arc::default(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -107,6 +110,7 @@ impl GpuCallbacks {
             device,
             Arc::clone(&self.printed),
             Arc::clone(&self.terminal),
+            Arc::clone(&self.errors),
         );
     }
 
@@ -162,7 +166,7 @@ impl GpuCallbacks {
         // where `eprintln!` is silent).
         #[cfg(not(target_arch = "wasm32"))]
         if should_log_uncaptured() {
-            log_uncaptured(device, Arc::clone(&self.printed));
+            log_uncaptured(device, Arc::clone(&self.printed), Arc::clone(&self.errors));
         }
         #[cfg(target_arch = "wasm32")]
         let _ = device;
@@ -197,9 +201,10 @@ impl GpuCallbacks {
                     device,
                     Arc::clone(&self.printed),
                     Arc::clone(&self.terminal),
+                    Arc::clone(&self.errors),
                 );
             } else if self.uncaptured_logged.load(Ordering::Acquire) && should_log_uncaptured() {
-                log_uncaptured(device, Arc::clone(&self.printed));
+                log_uncaptured(device, Arc::clone(&self.printed), Arc::clone(&self.errors));
             }
         }
         #[cfg(target_arch = "wasm32")]
@@ -480,6 +485,12 @@ impl Renderer {
         Some(crate::compose::GpuHandle::new(host.lease.clone(), host.callbacks.lost_flag(), self.device_key()))
     }
 
+    /// How many errors the attached device has sent Rune's handler. A refused submission still
+    /// runs its work-done callbacks, so this is all that tells of one.
+    pub(super) fn uncaptured_errors(&self) -> u64 {
+        self.gpu_host.as_ref().map_or(0, |host| host.callbacks.errors.load(Ordering::Acquire))
+    }
+
     pub(crate) fn restore_device_callbacks(&self, device: &wgpu::Device) {
         if let Some(host) = &self.gpu_host {
             host.callbacks.restore(device);
@@ -522,8 +533,10 @@ fn install_uncaptured_terminal(
     device: &wgpu::Device,
     printed: Arc<Mutex<Printed>>,
     terminal: TerminalLatches,
+    errors: Arc<AtomicU64>,
 ) {
     device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| {
+        errors.fetch_add(1, Ordering::Release);
         let message = error.to_string();
         // Only real DeviceLost/DeviceRemoved sets `callbacks.lost = true`. On an uncaptured
         // error, trip and detach only the attached `Terminal` latches so a sibling `Recover`
@@ -543,8 +556,9 @@ fn install_uncaptured_terminal(
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn log_uncaptured(device: &wgpu::Device, printed: Arc<Mutex<Printed>>) {
+fn log_uncaptured(device: &wgpu::Device, printed: Arc<Mutex<Printed>>, errors: Arc<AtomicU64>) {
     device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| {
+        errors.fetch_add(1, Ordering::Release);
         print_once(&printed, error.to_string());
     }));
 }
