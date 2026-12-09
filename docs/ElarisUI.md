@@ -62,6 +62,7 @@ or upstream split a file we edited, the patch stops mid-way. Resolve it, `git am
 | 2026-12-02 | `4e7faa49d` | fix(runtime): clear live_only check when follow-up poll commits (#3293) | `e3f41b8dc` |
 | 2026-12-02 | `d7ca6c5eb` | fix(render): serialize tests touching global prewarm slot (#3305) | `9349b290d` |
 | 2026-12-02 | `a7a6f3552` | test(media): fix underrun recovery drain race in audio output test (#3286) | `ec0500473` |
+| 2026-12-09 | `d5adc4062` | perf(ui): release idle tree scratch and skip release-only diagnostic allocation (partial port) | `e5d9bc44f` |
 | 2026-12-02 | `49e88231a` | fix(wgpu-hal): recreate Vulkan command pool on shrink so NVIDIA releases peak host memory (#3306) | `a1589aff3` |
 | 2026-12-02 | `f80b6982d` | fix(runtime): stop rebuilding view on built-in keyboard scrolling (#3312) | `872fb9cf5` |
 | 2026-12-02 | `c2cf59210` | fix(focus): drop focus handoff when modal returns focus to nothing (#3311) | `0cbcd8322` |
