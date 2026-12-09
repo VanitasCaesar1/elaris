@@ -70,6 +70,7 @@ or upstream split a file we edited, the patch stops mid-way. Resolve it, `git am
 | 2026-12-09 | `8450acd8f` | fix(render): retry transient embedded surface timeouts | `879f9a73d` |
 | 2026-12-09 | `d4084979a` | fix(render): redraw overlapping software backdrop blurs correctly | `e62feb2e5` |
 | 2026-12-09 | `455564b61` | fix(linux): recognise unavailable desktop portal replies | `f0d560a98` |
+| 2026-12-09 | `734cb608f` | fix(render): keep slow GPU warm-ups available after completion | `f457dae84` |
 
 ## Working on it
 
