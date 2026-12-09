@@ -78,7 +78,7 @@ jobs:
             ccache --version
           } | shasum -a 256 | cut -d ' ' -f 1)"
           inputs="${{ hashFiles('vendor/ladybird/vcpkg.json', 'vendor/ladybird/vcpkg-configuration.json', 'vendor/ladybird/Meta/CMake/vcpkg/**') }}"
-          echo "prefix=bridge-macos-v1-${RUNNER_ARCH}-${toolchain}-${inputs}" >> "$GITHUB_OUTPUT"
+          echo "prefix=bridge-macos-v2-${RUNNER_ARCH}-${toolchain}-${inputs}" >> "$GITHUB_OUTPUT"
           echo "CCACHE_DIR=$GITHUB_WORKSPACE/.bridge-ccache" >> "$GITHUB_ENV"
           # Resolve Rust tools the same way as ./elaris for every subsequent step.
           cargo_home="${CARGO_HOME:-${HOME:+$HOME/.cargo}}"
@@ -102,6 +102,10 @@ jobs:
 
       - name: Build Ladybird, the bridge and Elaris
         id: build
+        env:
+          # Rust crates otherwise compile for the runner's own CPU, which ring (WebRTC) refuses when a runner's
+          # virtualised CPU lacks features the baseline Apple CPU has. Releases are built this way too.
+          ELARIS_BASELINE_CPU: "1"
         run: |
           ccache --zero-stats
           ./elaris build --jobs 6
@@ -118,7 +122,7 @@ jobs:
 
       - name: Run C++ bridge integration tests
         timeout-minutes: 15
-        run: ctest --test-dir build/cpp-ladybird --output-on-failure --timeout 180 -R '^elaris_ladybird_(smoke|download_smoke|engine_features|extensions)$'
+        run: ctest --test-dir build/cpp-ladybird --output-on-failure --timeout 180 -R '^elaris_ladybird_(smoke|download_smoke|engine_features|extensions|extension_workers)$'
 
       - name: Run Rust extension runtime example against a real view
         timeout-minutes: 10
@@ -138,6 +142,16 @@ jobs:
           export DYLD_LIBRARY_PATH="$PWD/build/cpp-ladybird/lib:$prefix/lib"
           cargo run --locked --features ladybird-bridge --example ladybird_extension_pages -- \
             "$PWD/vendor/ladybird/Base/res" "$PWD/build/cpp-ladybird/elaris-extension-pages-profile" \
+            "$PWD/examples/extensions"
+
+      - name: Run extension background service workers against the real engine
+        timeout-minutes: 10
+        run: |
+          prefix="$(ls -d "$PWD"/vendor/ladybird/Build/release/vcpkg_installed/*-osx-dynamic | head -1)"
+          export ELARIS_LADYBIRD_LIB_DIR="$PWD/build/cpp-ladybird/lib"
+          export DYLD_LIBRARY_PATH="$PWD/build/cpp-ladybird/lib:$prefix/lib"
+          cargo run --locked --features ladybird-bridge --example ladybird_extension_workers -- \
+            "$PWD/vendor/ladybird/Base/res" "$PWD/build/cpp-ladybird/elaris-extension-workers-profile" \
             "$PWD/examples/extensions"
 
       - name: Check the tests left no Ladybird helpers
