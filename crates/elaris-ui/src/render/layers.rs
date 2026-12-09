@@ -1,11 +1,16 @@
 //! Bounded painter scopes. The ordinary path retains its instance buffer, batches and pass;
 //! only scopes requiring isolation acquire a target. Scope records are also compositor fences.
+//! A target that already holds what its layer would draw is composited as it is (`reuse`).
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
 use super::*;
 #[cfg(test)]
 use bytemuck::Zeroable;
 
 mod encode;
 mod plan;
+mod reuse;
 pub(super) use plan::is_scissor_clip;
 #[cfg(any(target_os = "windows", test))]
 pub(crate) use plan::isolated_surfaces;
@@ -45,6 +50,9 @@ mod show_tests;
 #[cfg(test)]
 #[path = "layer_rebind_tests.rs"]
 mod rebind_tests;
+#[cfg(test)]
+#[path = "layer_reuse_tests.rs"]
+mod reuse_tests;
 
 pub(super) struct Layers {
     plan: Vec<Layer>,
@@ -71,6 +79,8 @@ pub(super) struct Layers {
     bindings: u64,
     cache_budget: u64,
     frame_stamp: u64,
+    /// An encoder holding layer passes was dropped unsubmitted, since the last `prepare`.
+    lost_pass: Arc<AtomicBool>,
     /// Test-only: the most bytes of live targets and their blur scratches a frame has held at once.
     #[cfg(test)]
     peak: u64,
@@ -110,6 +120,7 @@ impl Layers {
             return;
         }
         t.cache = None;
+        t.picture = Default::default();
         self.spare.push(t);
         self.trim_spare(SPARE_BYTES);
     }
@@ -136,6 +147,7 @@ impl Layers {
 
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn clear_images(&mut self) {
+        self.forget_image_pictures();
         for t in self.targets.iter_mut().flatten().chain(&mut self.retained).chain(&mut self.spare) {
             t.images.clear();
         }
@@ -197,6 +209,7 @@ impl Default for Layers {
             bindings: 0,
             cache_budget: DEFAULT_CACHE_BUDGET,
             frame_stamp: 0,
+            lost_pass: Arc::default(),
             #[cfg(test)]
             peak: 0,
             #[cfg(test)]
@@ -225,6 +238,8 @@ pub(super) struct Target {
     content_size: [f32; 2],
     /// The `Layers::bindings` generation the base bind group was made against.
     binding: u64,
+    /// What the texture was last given to draw (`reuse`).
+    picture: reuse::Picture,
     /// Test-only: the outline texture's height the base bind group was made against.
     #[cfg(test)]
     outline_rows: u32,
@@ -263,6 +278,7 @@ pub struct LayerStats {
     pub targets: usize,
     /// Target bytes assigned to layers or retained by the cache. Spare reusable targets are excluded.
     pub bytes: u64,
+    /// Passes this frame's layers draw; a layer that keeps its picture draws none.
     pub extra_passes: usize,
     /// Cumulative layer-target allocations over this renderer's lifetime.
     pub allocations: u64,
@@ -450,7 +466,7 @@ impl Renderer {
             let Some(t) = t else { continue };
             stats.targets += 1;
             stats.bytes += Self::target_bytes(t);
-            if matches!(self.layers.planner.dispositions.get(index), Some(Disposition::Render { .. })) {
+            if matches!(self.layers.planner.dispositions.get(index), Some(Disposition::Render { .. })) && self.layers.redraws(t) {
                 stats.extra_passes += 1
                     + usize::from(t.shader.as_ref().is_some_and(element_shader::Scratch::active))
                     + t.blur.as_ref().map_or(0, layer_blur::Scratch::passes);
@@ -607,6 +623,7 @@ impl Renderer {
             let pools = Pools { slots: &layers.targets, retained: &layers.retained, spare: &layers.spare };
             layers.planner.decide(&layers.plan, &pools, layers.cache_budget, isolate, max_dim, self.max_texture_dim);
             self.commit(device);
+            self.keep_pictures(instances);
             self.paint_layers(device, &staging);
         }
         // A frame whose layers fell gives back what a burst grew the plan's scratch to; a frame
@@ -649,7 +666,11 @@ impl Renderer {
             match self.layers.planner.moves[i] {
                 Move::Park(slot) => {
                     // The plan's `Drop`s trim the spares; nothing trims here.
-                    if let Some(mut t) = self.layers.targets[slot].take() { t.cache = None; self.layers.spare.push(t); }
+                    if let Some(mut t) = self.layers.targets[slot].take() {
+                        t.cache = None;
+                        t.picture = Default::default();
+                        self.layers.spare.push(t);
+                    }
                 }
                 Move::DropSlot(slot) => { self.layers.targets[slot] = None; }
                 Move::Swap(a, b) => self.layers.targets.swap(a, b),
@@ -699,7 +720,7 @@ impl Renderer {
         Target { texture, view, projection,
             identity: self.layers.allocations, composite_parent: None,
             quad: Self::instance_buffer(device, 1), base, composite, images: Vec::new(), glyphs: Vec::new(), image_generation: u64::MAX, blur: None, shader: None,
-            cache: None, last_used: 0, content_size: [0.0; 2], binding: self.layers.bindings,
+            cache: None, last_used: 0, content_size: [0.0; 2], binding: self.layers.bindings, picture: Default::default(),
             #[cfg(test)]
             outline_rows: self.uber.outlines().map_or(0, wgpu::Texture::height) }
     }
@@ -831,6 +852,7 @@ impl Renderer {
     /// Drops the composite pipelines (`breaker`), and with `targets` every target, which no
     /// frame will draw into again.
     pub(super) fn drop_layer_pipelines(&mut self, targets: bool) {
+        self.layers.forget_pictures();
         self.layers.pipelines.clear();
         if targets {
             self.layers.targets.clear();
@@ -883,6 +905,8 @@ impl Renderer {
     /// generation: the slots and retained caches bind it here, a parked target binds it when a
     /// layer takes it back, and a spare no layer takes again makes nothing.
     pub(super) fn rebind_layers(&mut self, device: &wgpu::Device) {
+        // New glyph or outline textures, or a new shader.
+        self.layers.forget_pictures();
         self.layers.bindings += 1;
         let generation = self.layers.bindings;
         let (layout, globals, outlines, atlas) = (&self.bind_layout, &self.globals, self.uber.outlines(), &self.atlas);

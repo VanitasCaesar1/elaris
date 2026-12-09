@@ -1,12 +1,14 @@
 use std::ops::Range;
+use std::sync::atomic::Ordering;
 
 use super::plan::Disposition;
 use super::*;
 
 impl Renderer {
     /// Encode isolated scopes before opening a compositor render pass that calls `draw_range`.
-    /// `draw`/`draw_timed` do this automatically. Contents are redrawn each presentation so GPU
-    /// springs and newly latched native surfaces stay live; textures, not content, are pooled.
+    /// `draw`/`draw_timed` do this automatically. A layer whose target already holds what it
+    /// would draw isn't drawn again (`reuse`); one holding video or an effect slot, or any layer
+    /// under GPU springs, is drawn each presentation so those stay live.
     pub fn encode_layers(&self, encoder: &mut wgpu::CommandEncoder) {
         self.encode_layers_timed(encoder, None, &mut |_, _| {});
     }
@@ -80,6 +82,7 @@ impl Renderer {
             let disposition = self.layers.planner.dispositions.get(index).copied().unwrap_or(Disposition::Skip);
             if !matches!(disposition, Disposition::Render { .. }) { continue; }
             let Some(target) = &self.layers.targets[index] else { continue };
+            if !self.layers.redraws(target) { continue; }
             let rect = disposition.rect();
             let draw_view = target.shader.as_ref().filter(|s| s.active()).map_or(&target.view, |s| &s.view);
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -105,7 +108,9 @@ impl Renderer {
             if let Some(blur) = &target.blur {
                 self.layers.blur.as_ref().unwrap().encode(encoder, blur, &target.view);
             }
+            target.picture.drawn.store(true, Ordering::Relaxed);
         }
+        if !first { self.layers.watch_passes(encoder); }
     }
 
     pub(in crate::render) fn draw_layer_range(&self, pass: &mut ActivePass<'_, '_>, format: wgpu::TextureFormat, range: Range<u32>, target: Option<usize>, hook: &mut EffectBackdropHook<'_>) {
