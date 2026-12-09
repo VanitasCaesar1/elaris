@@ -69,6 +69,7 @@ or upstream split a file we edited, the patch stops mid-way. Resolve it, `git am
 | 2026-12-02 | `f80b6982d` | fix(runtime): stop rebuilding view on built-in keyboard scrolling (#3312) | `872fb9cf5` |
 | 2026-12-02 | `c2cf59210` | fix(focus): drop focus handoff when modal returns focus to nothing (#3311) | `0cbcd8322` |
 | 2026-12-02 | `0f36ed7d3` | fix(x11): map InputOnly XDND source window before pointer/keyboard grabs (#3310) | `b36d8bea4` |
+| 2026-12-06 | `ac29a92d7` | perf(render): cap spare layer targets (layer-pool portion only) | `33a3d35fb` |
 | 2026-12-02 | `a48b98368` | fix(wayland): cache compiled XKB keymap per UI thread for layer-shell overlays (#3296) (#3309) | `e5ff22d75` |
 | 2026-12-09 | `8450acd8f` | fix(render): retry transient embedded surface timeouts | `879f9a73d` |
 | 2026-12-09 | `d4084979a` | fix(render): redraw overlapping software backdrop blurs correctly | `e62feb2e5` |
