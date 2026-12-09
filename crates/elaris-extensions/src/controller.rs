@@ -41,8 +41,9 @@ pub trait Engine {
     /// Tells the engine what it may let `extension`'s contexts see of it, and that it is enabled at that generation.
     /// The engine runs content scripts and opens `chrome.runtime` contexts only for an extension registered here, at
     /// the generation of the work, so a registration says what the browser process stands behind. Registering again
-    /// replaces the earlier one; a revocation forgets it.
-    fn register_extension(&mut self, registration: &Registration);
+    /// replaces the earlier one; a revocation forgets it. Returns whether the engine took all of it, the granted hosts
+    /// included: a registration that was not taken is not remembered, so the next attempt sends it again.
+    fn register_extension(&mut self, registration: &Registration) -> bool;
 
     /// Delivers a `chrome.runtime` lifecycle event to the extension's listeners, starting its worker if it went idle.
     /// Returns whether the engine took it: one it refuses (a worker in backoff, say) is still owed.
@@ -57,6 +58,10 @@ pub struct Registration {
     /// The manifest as JSON, which is what `chrome.runtime.getManifest()` returns.
     pub manifest: String,
     pub allowed_in_private: bool,
+    /// Match patterns of the hosts the extension's own pages and worker may read without those hosts' consent (CORS):
+    /// the user's grants of its `host_permissions`. Sent with the registration, so the engine never holds a grant that
+    /// the user has not made.
+    pub network_hosts: Vec<String>,
 }
 
 /// Why `runtime.onInstalled` fires. Chrome's other reasons (`chrome_update`, `shared_module_update`) have no
@@ -119,7 +124,7 @@ pub struct Controller {
 #[derive(Debug, Default)]
 struct Delivery {
     /// The generation and private-window grant the engine was last told for each extension.
-    registered: BTreeMap<ExtensionId, (Generation, bool)>,
+    registered: BTreeMap<ExtensionId, (Generation, bool, Vec<String>)>,
     /// `onInstalled` events that have not been delivered: the install or update that caused them is not repeated.
     installed: BTreeMap<ExtensionId, InstallReason>,
     /// Extensions the browser started with, which have not yet heard `onStartup`.
@@ -232,16 +237,21 @@ impl Controller {
         let current = (
             extension.generation(),
             extension.grants().allows_private_browsing(),
+            extension.grants().network_hosts(extension.manifest()),
         );
         if self.state.borrow().registered.get(extension.id()) == Some(&current) {
             return Ok(());
         }
-        engine.register_extension(&Registration {
+        let delivered = engine.register_extension(&Registration {
             extension: extension.id().clone(),
             generation: current.0,
             manifest: extension.package().manifest_json()?,
             allowed_in_private: current.1,
+            network_hosts: current.2.clone(),
         });
+        if !delivered {
+            return Ok(());
+        }
         self.state
             .borrow_mut()
             .registered
@@ -369,6 +379,7 @@ mod tests {
         registered: Vec<Registration>,
         runtime: Vec<(ExtensionId, RuntimeEvent)>,
         refuse_runtime_events: bool,
+        refuse_registration: bool,
     }
 
     impl Engine for Recorder {
@@ -388,8 +399,9 @@ mod tests {
             self.events.push((extension.clone(), event));
         }
 
-        fn register_extension(&mut self, registration: &Registration) {
+        fn register_extension(&mut self, registration: &Registration) -> bool {
             self.registered.push(registration.clone());
+            !self.refuse_registration
         }
 
         fn send_runtime_event(&mut self, extension: &ExtensionId, event: &RuntimeEvent) -> bool {
@@ -674,6 +686,33 @@ mod tests {
     }
 
     #[test]
+    fn the_engine_is_told_only_the_hosts_the_user_granted_of_its_host_permissions() {
+        let directory = tempfile::tempdir().unwrap();
+        std::fs::write(
+            directory.path().join("manifest.json"),
+            r#"{"manifest_version":3,"name":"t","version":"1",
+                "host_permissions":["https://api.test/*"],
+                "optional_host_permissions":["https://later.test/*"],
+                "content_scripts":[{"matches":["https://page.test/*"],"js":["a.js"]}]}"#,
+        )
+        .unwrap();
+        std::fs::write(directory.path().join("a.js"), "1").unwrap();
+        for (policy, hosts) in [
+            (GrantPolicy::Requested, vec!["https://api.test/*"]),
+            (GrantPolicy::Nothing, vec![]),
+        ] {
+            let mut registry = Registry::default();
+            let id = registry.install_unpacked(directory.path(), policy).unwrap();
+            let mut controller = Controller::new(registry);
+            let mut engine = Recorder::default();
+            controller.enable(&id).unwrap();
+            controller.start_background(&mut engine, &id).unwrap();
+            // A content script's pages are where it runs, and an optional host is not granted until it is asked for.
+            assert_eq!(engine.registered[0].network_hosts, hosts, "{policy:?}");
+        }
+    }
+
+    #[test]
     fn scripts_run_only_for_an_extension_the_engine_was_told_about() {
         let (_guard, mut controller, id) = controller();
         let mut engine = Recorder::default();
@@ -690,6 +729,27 @@ mod tests {
         controller.enable(&id).unwrap();
         controller.document_reached(&mut engine, 1, &document(), RunAt::DocumentIdle);
         assert_eq!(engine.registered.len(), 2);
+    }
+
+    #[test]
+    fn a_registration_the_engine_did_not_take_is_sent_again() {
+        let (_guard, mut controller, id) = controller();
+        let mut engine = Recorder {
+            refuse_registration: true,
+            ..Recorder::default()
+        };
+        controller.enable(&id).unwrap();
+        controller.document_reached(&mut engine, 1, &document(), RunAt::DocumentIdle);
+        controller.document_reached(&mut engine, 1, &document(), RunAt::DocumentIdle);
+        assert_eq!(
+            engine.registered.len(),
+            2,
+            "a failed delivery was remembered"
+        );
+        engine.refuse_registration = false;
+        controller.document_reached(&mut engine, 1, &document(), RunAt::DocumentIdle);
+        controller.document_reached(&mut engine, 1, &document(), RunAt::DocumentIdle);
+        assert_eq!(engine.registered.len(), 3);
     }
 
     #[test]

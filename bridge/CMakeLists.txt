@@ -96,6 +96,8 @@ function(elaris_add_ladybird_bridge)
     add_dependencies(LibWeb elaris_generate_service_worker_bindings)
     target_sources(LibWeb PRIVATE "${service_worker_bindings_directory}/ServiceWorkerExposedInterfaces.cpp")
     elaris_patch_ladybird(extension-worker-host
+        Libraries/LibWebView/RequestServerSiteBindings.cpp
+        Libraries/LibWebView/RequestServerSiteBindings.h
         Libraries/LibWebView/WorkerAgentManager.cpp
         Libraries/LibWebView/WorkerAgentManager.h
         Libraries/LibWebView/WebWorkerClient.cpp
@@ -112,6 +114,7 @@ function(elaris_add_ladybird_bridge)
         Libraries/LibWebView/CanonicalNavigable.cpp
         Libraries/LibWebView/CanonicalTraversable.cpp)
     target_sources(LibWebView PRIVATE
+        "${ELARIS_BRIDGE_DIR}/src/extensions/host_access_broker.cpp"
         "${ELARIS_BRIDGE_DIR}/src/extensions/resource_broker.cpp"
         "${ELARIS_BRIDGE_DIR}/src/extensions/message_router.cpp")
     # `chrome` for an extension's own pages: LibWeb offers a document's window to a hook as it is set up, and the renderer
@@ -129,6 +132,7 @@ function(elaris_add_ladybird_bridge)
         Libraries/LibFetch/Fetch/Infrastructure/ClientContextSnapshot.h
         Libraries/LibWeb/Fetch/Fetching/ClientContextSnapshots.cpp)
     target_sources(LibFetch PRIVATE
+        "${ELARIS_BRIDGE_DIR}/src/extensions/host_access.cpp"
         "${ELARIS_BRIDGE_DIR}/src/extensions/resource_hook.cpp"
         "${ELARIS_BRIDGE_DIR}/src/extensions/extension_fetch.cpp")
     target_include_directories(LibFetch PRIVATE "${ELARIS_BRIDGE_DIR}/src")
@@ -380,6 +384,28 @@ function(elaris_add_ladybird_bridge)
                 ENVIRONMENT "DYLD_LIBRARY_PATH=${CMAKE_BINARY_DIR}/lib:${ELARIS_VCPKG_PREFIX}/lib")
         elseif(UNIX)
             set_tests_properties(elaris_ladybird_extension_workers PROPERTIES
+                ENVIRONMENT "LD_LIBRARY_PATH=${CMAKE_BINARY_DIR}/lib:${ELARIS_VCPKG_PREFIX}/lib")
+        endif()
+
+        # Network access of extension pages and background workers.
+        add_executable(elaris_ladybird_extension_network "${ELARIS_BRIDGE_DIR}/tests/extension_network.cpp")
+        target_compile_features(elaris_ladybird_extension_network PRIVATE cxx_std_20)
+        target_link_libraries(elaris_ladybird_extension_network PRIVATE elaris_ladybird)
+        if(APPLE)
+            set_property(TARGET elaris_ladybird_extension_network APPEND PROPERTY BUILD_RPATH "${ELARIS_VCPKG_PREFIX}/lib")
+            target_link_options(elaris_ladybird_extension_network PRIVATE "-Wl,-rpath,${ELARIS_VCPKG_PREFIX}/lib")
+        endif()
+        add_test(NAME elaris_ladybird_extension_network
+            COMMAND elaris_ladybird_extension_network
+                "${LADYBIRD_SOURCE_DIR}/Base/res"
+                "${CMAKE_BINARY_DIR}/elaris-extension-network-profile"
+                "${ELARIS_BRIDGE_DIR}/tests/fixtures/tls"
+        )
+        if(APPLE)
+            set_tests_properties(elaris_ladybird_extension_network PROPERTIES
+                ENVIRONMENT "DYLD_LIBRARY_PATH=${CMAKE_BINARY_DIR}/lib:${ELARIS_VCPKG_PREFIX}/lib")
+        elseif(UNIX)
+            set_tests_properties(elaris_ladybird_extension_network PROPERTIES
                 ENVIRONMENT "LD_LIBRARY_PATH=${CMAKE_BINARY_DIR}/lib:${ELARIS_VCPKG_PREFIX}/lib")
         endif()
 
