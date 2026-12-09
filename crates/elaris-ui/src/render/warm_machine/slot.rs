@@ -202,6 +202,7 @@ impl<T: Send + 'static, C: Clock + 'static> WarmSlot<T, C> {
 
     /// Starts a warm-up build (`make`, then optional `prepare`), or extends the linger deadline
     /// if one is already running or parked. No-op once cancelled/shut down.
+    #[cfg(test)]
     #[allow(clippy::type_complexity)]
     pub(crate) fn start_warm<H: SlotHandle<T, C>>(
         handle: H,
@@ -218,8 +219,8 @@ impl<T: Send + 'static, C: Clock + 'static> WarmSlot<T, C> {
         Self::start_warm_checked(handle, linger, make, prepare);
     }
 
-    /// Like [`Self::start_warm`], except `prepare` returns whether the built payload is still
-    /// healthy to park: returning `false` drops the payload immediately instead of parking it.
+    /// Starts or extends warm-up. If `prepare` returns `false`, the built payload is
+    /// dropped instead of parked.
     #[allow(clippy::type_complexity)]
     pub(crate) fn start_warm_checked<H: SlotHandle<T, C>>(
         handle: H,
