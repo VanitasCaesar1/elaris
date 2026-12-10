@@ -130,7 +130,6 @@ class MacBundleLaunchTests(unittest.TestCase):
                 _run_macos_bundle(launch_services, direct, log_path=log_path, cwd=Path(directory), verbose=False)
 
         self.assertEqual(diagnostics.getvalue(), "Launch Services could not connect\n")
-
     def test_launch_services_handoff_is_attempted_before_direct_fallback(self) -> None:
         launch_services = ("open", "-W", "-a", "Elaris.app")
         direct = ("Elaris", "https://example.test/")
