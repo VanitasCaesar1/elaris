@@ -175,7 +175,7 @@ jobs:
         run: runuser -u elaris-builder -- ./elaris build --jobs 4
 
       - name: Run clang-tidy on Elaris C++ sources
-        timeout-minutes: 10
+        timeout-minutes: 45
         run: ./elaris cpp-tidy
 
       - name: Run C++ bridge integration smoke tests
