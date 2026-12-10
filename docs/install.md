@@ -44,13 +44,13 @@ as the requirements above. It downloads a pinned installer into a temporary dire
 checks its SHA-256, runs it without sudo, and removes the temporary files.
 
 ```sh
-sh -c 'set -eu; d=$(mktemp -d); cleanup() { rm -rf -- "$d"; }; trap cleanup 0; cd "$d"; curl -fsS --proto =https "https://raw.githubusercontent.com/elarisbrowser/elaris/efe5b59cf12eceb9e29f25e2cf03d360e4633fae/packaging/linux/install-elaris.sh" -o install.sh; printf "%s  install.sh\n" "19a46c72dbeebfda1eebc1cfc8f750ccfc238f480a31ca4b5568e16b37ea43f0" | sha256sum -c -; sh install.sh "$@"' sh
+sh -c 'set -eu; d=$(mktemp -d); cleanup() { rm -rf -- "$d"; }; trap cleanup 0; cd "$d"; curl -fsS --proto =https "https://raw.githubusercontent.com/elarisbrowser/elaris/d207a4dc50dacc6b354dfefdbc2bd21bf25d9c20/packaging/linux/install-elaris.sh" -o install.sh; printf "%s  install.sh\n" "19a46c72dbeebfda1eebc1cfc8f750ccfc238f480a31ca4b5568e16b37ea43f0" | sha256sum -c -; sh install.sh "$@"' sh
 ```
 
 The command installs the newest stable release if one exists, otherwise the newest public beta.
 It refuses drafts, mutable releases, alpha and canary. If no public beta or stable release is
 available, it exits without installing. Stable builds skip beta updates.
-[Read the pinned installer](https://raw.githubusercontent.com/elarisbrowser/elaris/efe5b59cf12eceb9e29f25e2cf03d360e4633fae/packaging/linux/install-elaris.sh) if you want to inspect it before running the command.
+[Read the pinned installer](https://raw.githubusercontent.com/elarisbrowser/elaris/d207a4dc50dacc6b354dfefdbc2bd21bf25d9c20/packaging/linux/install-elaris.sh) if you want to inspect it before running the command.
 
 <!-- When changing the downloaded installer, update both its pinned commit and SHA-256 here. -->
 
