@@ -2813,7 +2813,8 @@ extern "C" int32_t elaris_ladybird_set_display_metadata(ElarisLadybirdView* view
     Optional<u64> hardware_display;
     if (display_id != 0)
         hardware_display = display_id;
-    view->view->set_display_metadata(hardware_display, refresh_rate, false);
+    // No HDR headroom is advertised for SDR; zero is an invalid HDR value.
+    view->view->set_display_metadata(hardware_display, refresh_rate, {});
     return succeed();
 }
 
