@@ -416,6 +416,148 @@ void MessageRouter::note_worker_activity(ContextRecord const& worker) {
         m_hooks.release_hold(worker.extension, *hold);
 }
 
+void MessageRouter::deliver_storage_response(ContextRecord& to, u64 request, String const& response) {
+    if (to.kind == ContextKind::ServiceWorker) {
+        if (auto* client = to.worker.has_value()
+                               ? WebView::WorkerAgentManager::the().extension_worker_client(*to.worker)
+                               : nullptr)
+            client->async_elaris_extension_storage_response(to.id, request, response);
+    } else if (to.client) {
+        to.client->async_elaris_extension_storage_response(to.id, request, response);
+    }
+}
+
+void MessageRouter::deliver_storage_changed(ContextRecord& to, String const& area, String const& changes) {
+    if (to.kind == ContextKind::ServiceWorker) {
+        if (auto* client = to.worker.has_value()
+                               ? WebView::WorkerAgentManager::the().extension_worker_client(*to.worker)
+                               : nullptr)
+            client->async_elaris_extension_storage_changed(to.id, area, changes);
+        note_worker_activity(to);
+    } else if (to.client) {
+        to.client->async_elaris_extension_storage_changed(to.id, area, changes);
+    }
+}
+
+// Folds a later change into an earlier one for the same area: the first old value and the last new value survive.
+static void merge_storage_changes(JsonObject& into, JsonObject const& later) {
+    later.for_each_member([&](String const& key, JsonValue const& change) {
+        if (!change.is_object())
+            return;
+        auto merged = JsonObject{};
+        if (auto earlier = into.get_object(key); earlier.has_value()) {
+            if (auto old_value = earlier->get("oldValue"sv); old_value.has_value())
+                merged.set("oldValue"sv, *old_value);
+        } else if (auto old_value = change.as_object().get("oldValue"sv); old_value.has_value()) {
+            merged.set("oldValue"sv, *old_value);
+        }
+        if (auto new_value = change.as_object().get("newValue"sv); new_value.has_value())
+            merged.set("newValue"sv, *new_value);
+        // A key set and removed again while the worker slept describes nothing, so it is not kept.
+        if (merged.is_empty())
+            into.remove(key);
+        else
+            into.set(key, move(merged));
+    });
+}
+
+// What a worker that was asleep when a change was made hears of it, once it has its context and so its listeners.
+void MessageRouter::flush_storage_events(ContextRecord& worker) {
+    auto pending = m_pending_storage_events.get(worker.extension);
+    if (!pending.has_value())
+        return;
+    auto events = move(*pending);
+    m_pending_storage_events.remove(worker.extension);
+    // A worker of an older generation hears nothing: its registration has been replaced.
+    auto info = m_hooks.info ? m_hooks.info(worker.extension) : Optional<ExtensionInfo>{};
+    if (!info.has_value() || info->generation != worker.generation)
+        return;
+    for (auto const& event : events)
+        deliver_storage_changed(worker, event.key, event.value.serialized());
+}
+
+void MessageRouter::storage_request(Connection const& from, u64 context_id, u64 request_id, String request_json) {
+    auto* caller = find(context_id);
+    if (!caller || !speaks_for(from, *caller))
+        return;
+    // The caller is waiting for an answer, which it gets whatever happens; a refusal tells it nothing it could not
+    // know.
+    auto refuse = [&](StringView message) {
+        JsonObject error;
+        error.set("error"sv, message);
+        deliver_storage_response(*caller, request_id, error.serialized());
+    };
+    if (!m_hooks.info || !m_hooks.storage)
+        return refuse("Storage is not available."sv);
+    auto info = m_hooks.info(caller->extension);
+    if (!info.has_value() || info->generation != caller->generation)
+        return refuse("Extension context invalidated."sv);
+    if (request_json.bytes().size() > m_limits.max_storage_request_bytes ||
+        !is_valid_json(request_json.bytes_as_string_view(), m_limits.max_json_depth))
+        return refuse("Malformed storage request."sv);
+    auto parsed = JsonValue::from_string(request_json);
+    if (parsed.is_error() || !parsed.value().is_object())
+        return refuse("Malformed storage request."sv);
+    auto request = parsed.value().as_object();
+
+    // A worker says it listens for changes, so a change made while it sleeps wakes it. Nothing is stored or answered.
+    if (request.has("listen"sv)) {
+        if (caller->kind == ContextKind::ServiceWorker)
+            m_storage_listening.set(caller->extension);
+        return;
+    }
+    // Who is calling is the browser's to say. Content scripts are the untrusted contexts of an extension.
+    request.set("trusted"sv, caller->kind != ContextKind::ContentScript);
+    auto area = request.get_string("area"sv).value_or(String{});
+    // The host may revoke the extension from its callback, which ends this context: look it up again afterwards.
+    auto const caller_id = caller->id;
+    auto answer_text = m_hooks.storage(caller->extension, request.serialized());
+    caller = find(caller_id);
+    if (!caller)
+        return;
+    if (caller->kind == ContextKind::ServiceWorker)
+        note_worker_activity(*caller);
+
+    auto answer = JsonValue::from_string(answer_text);
+    if (!answer.is_error() && answer.value().is_object()) {
+        auto const& changes = answer.value().as_object().get_object("changes"sv);
+        if (changes.has_value() && !changes->is_empty()) {
+            auto changes_text = changes->serialized();
+            auto trusted_only = answer.value().as_object().get_string("access"sv) == "TRUSTED_CONTEXTS"sv;
+            bool worker_open = false;
+            Vector<u64> recipients;
+            for (auto const& entry : m_contexts) {
+                auto const& to = *entry.value;
+                if (to.extension != caller->extension || to.generation != info->generation)
+                    continue;
+                if (to.kind == ContextKind::ServiceWorker) {
+                    u64 generation = 0;
+                    auto current = m_hooks.current_worker ? m_hooks.current_worker(to.extension, generation)
+                                                          : Optional<Web::HTML::WorkerAgentId>{};
+                    if (!current.has_value() || current != to.worker || generation != to.generation)
+                        continue;
+                    worker_open = true;
+                } else if (trusted_only && to.kind == ContextKind::ContentScript) {
+                    continue;
+                }
+                recipients.append(to.id);
+            }
+            // The caller hears of it too, before its answer, as it does in Chrome.
+            for (auto id : recipients) {
+                if (auto* to = find(id))
+                    deliver_storage_changed(*to, area, changes_text);
+            }
+            // The worker is not running: it hears of the change when it has started, if it listened the last time.
+            if (!worker_open && caller->kind != ContextKind::ServiceWorker &&
+                m_storage_listening.contains(caller->extension) && m_hooks.wake_worker) {
+                if (m_hooks.wake_worker(caller->extension))
+                    merge_storage_changes(m_pending_storage_events.ensure(caller->extension).ensure(area), *changes);
+            }
+        }
+    }
+    deliver_storage_response(*caller, request_id, answer_text);
+}
+
 void MessageRouter::disconnect(ContextRecord& to, u64 port, DisconnectReason reason, String const& error) {
     if (to.kind == ContextKind::ServiceWorker) {
         if (auto* client = to.worker.has_value()
@@ -540,6 +682,7 @@ void MessageRouter::open_channel(Connection const& from, u64 context_id, u64 por
 }
 
 void MessageRouter::flush_waiting(ContextRecord& worker) {
+    flush_storage_events(worker);
     auto waiting = m_waiting.get(worker.extension);
     if (!waiting.has_value())
         return;
@@ -861,6 +1004,8 @@ void MessageRouter::worker_ended(Web::HTML::WorkerAgentId agent, String const& e
 }
 
 void MessageRouter::wake_failed(String const& extension) {
+    // Changes a worker that never came up was to hear of are not kept for one that might later.
+    m_pending_storage_events.remove(extension);
     auto waiting = m_waiting.get(extension);
     if (!waiting.has_value())
         return;
@@ -881,6 +1026,8 @@ void MessageRouter::extension_ended(String const& extension) {
     for (auto id : ended)
         remove_context(id);
     wake_failed(extension);
+    m_pending_storage_events.remove(extension);
+    m_storage_listening.remove(extension);
 }
 
 void MessageRouter::reset() {
@@ -892,6 +1039,8 @@ void MessageRouter::reset() {
     m_channels.clear();
     m_ports.clear();
     m_waiting.clear();
+    m_pending_storage_events.clear();
+    m_storage_listening.clear();
 }
 
 } // namespace Elaris::Extensions
