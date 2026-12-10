@@ -366,14 +366,14 @@ pub(crate) fn report_size(id: TabId, width: i32, height: i32) {
 
 fn place(
     handle: &OverlayHandle<PopupState>,
-    owner: u64,
+    _owner: u64,
     anchor: [f32; 4],
     _size: (f32, f32),
 ) -> bool {
     #[cfg(target_os = "macos")]
     {
         let Some(number) =
-            crate::app::native_window(owner).and_then(|window| window.window_number())
+            crate::app::native_window(_owner).and_then(|window| window.window_number())
         else {
             return false;
         };

@@ -15,10 +15,10 @@ use std::sync::Arc;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use elaris_extensions::browser::TabInfo;
+use elaris_extensions::browser::{BrowserEvent, TabInfo};
 #[cfg(any(feature = "ladybird-bridge", test))]
 use elaris_extensions::browser::{
-    BrowserEvent, BrowserHost, TabCreate, TabUpdate, WindowCreate, WindowInfo, WindowUpdate,
+    BrowserHost, TabCreate, TabUpdate, WindowCreate, WindowInfo, WindowUpdate,
 };
 
 /// An enabled extension page the browser can expose in its chrome.
@@ -736,7 +736,7 @@ mod tests {
 
     #[test]
     fn an_explicit_unknown_window_is_not_replaced_with_the_focused_window() {
-        let _turn = TURN.lock().unwrap();
+        let _turn = crate::browser_extensions::TEST_LOCK.lock().unwrap();
         publish(
             912,
             WindowSnapshot {
@@ -744,7 +744,7 @@ mod tests {
                 tabs: vec![tab(12, 912, false)],
             },
         );
-        set_focused(Some(912));
+        let _ = focused_event(Some(912), false);
         let mut host = host();
         assert_eq!(
             host.create_tab(&TabCreate {
