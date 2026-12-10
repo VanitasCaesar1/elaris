@@ -3,7 +3,7 @@
 //! What `chrome.tabs` and `chrome.windows` see of the browser, shared between the window threads and the engine thread.
 //!
 //! Each window publishes a snapshot of its tabs when they change. The engine thread, where extension calls arrive,
-//! reads them through [`ProcessHost`]; what an extension asks the browser to *do* is queued as an [`Action`] for the
+//! reads them through `ProcessHost`; what an extension asks the browser to *do* is queued as an [`Action`] for the
 //! window that owns the tab, which applies it on its own thread with the browser's ordinary methods. A tab created for
 //! an extension gets its ID here, at the call, so the call can answer with it; the window uses that same ID when it
 //! opens the tab.
@@ -11,8 +11,10 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use elaris_extensions::browser::TabInfo;
+#[cfg(any(feature = "ladybird-bridge", test))]
 use elaris_extensions::browser::{
-    BrowserHost, TabCreate, TabInfo, TabUpdate, WindowCreate, WindowInfo, WindowState, WindowUpdate,
+    BrowserHost, TabCreate, TabUpdate, WindowCreate, WindowInfo, WindowState, WindowUpdate,
 };
 
 /// An enabled extension page the browser can expose in its chrome.
@@ -26,6 +28,8 @@ pub(crate) struct ExtensionEntry {
 }
 
 /// What an extension asked a window to do.
+// UI-only builds drain the queue but have no engine to populate it.
+#[cfg_attr(not(any(feature = "ladybird-bridge", test)), allow(dead_code))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Action {
     Create {
@@ -52,6 +56,8 @@ pub(crate) enum Action {
 /// One window as it last published itself.
 #[derive(Clone, Debug)]
 pub(crate) struct WindowSnapshot {
+    // Only the engine and routing tests inspect the snapshot's privacy mode.
+    #[cfg_attr(not(any(feature = "ladybird-bridge", test)), allow(dead_code))]
     pub(crate) private: bool,
     pub(crate) tabs: Vec<TabInfo>,
 }
@@ -74,6 +80,7 @@ static SHARED: Mutex<Shared> = Mutex::new(Shared {
     reserved: BTreeMap::new(),
 });
 
+#[cfg(feature = "ladybird-bridge")]
 pub(crate) fn set_extensions(extensions: Vec<ExtensionEntry>) {
     shared().extensions = extensions;
 }
@@ -127,11 +134,13 @@ pub(crate) fn is_reserved(id: u64) -> bool {
 }
 
 /// The browser as `chrome.tabs` and `chrome.windows` see it. Cheap to make; holds nothing.
+#[cfg(any(feature = "ladybird-bridge", test))]
 pub(crate) struct ProcessHost {
     /// Makes the ID of a tab an extension creates. Tab IDs are process-wide and never reused.
     pub(crate) next_tab_id: fn() -> u64,
 }
 
+#[cfg(any(feature = "ladybird-bridge", test))]
 impl ProcessHost {
     fn owner(shared: &Shared, tab: u64) -> Option<u64> {
         shared
@@ -148,8 +157,10 @@ impl ProcessHost {
     }
 }
 
+#[cfg(any(feature = "ladybird-bridge", test))]
 const GONE: &str = "No tab with that id.";
 
+#[cfg(any(feature = "ladybird-bridge", test))]
 impl BrowserHost for ProcessHost {
     fn tabs(&self) -> Vec<TabInfo> {
         let shared = shared();
