@@ -55,6 +55,7 @@ impl Measurement<'_> {
                 (scroll.local.h, nodes[ci].target[1], scroll.target[1], nodes[ci].local.h)
             };
             v.viewport = vp_ext;
+            v.end_inset = if v.horizontal { scroll.end_inset_x(&nodes[ci]) } else { scroll.end_inset_y(&nodes[ci]) };
             v.top = (c_pos - s_pos).max(0.0);
             if v.nested {
                 let end = children(nodes, si).map(|c| if v.horizontal { nodes[c].target[0] + nodes[c].local.w } else { nodes[c].target[1] + nodes[c].local.h }).fold(0.0f32, f32::max);
