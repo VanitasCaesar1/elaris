@@ -6,6 +6,8 @@ pub(super) mod anchor;
 pub(super) mod bottom;
 pub(super) mod drawn;
 pub(super) mod edge;
+#[cfg(test)]
+mod end_padding_tests;
 pub(super) mod host;
 pub(super) mod memory;
 pub(super) mod mode;

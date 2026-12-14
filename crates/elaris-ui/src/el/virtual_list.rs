@@ -102,6 +102,8 @@ pub(crate) struct VirtualList {
     pub reveal_selected: Option<String>,
     pub scroll_path: String,
     pub viewport: f32,
+    /// The viewport's own padding past the list along its axis, which its range ends with.
+    pub end_inset: f32,
     pub top: f32,
     /// The list lies in a row of another virtual list with the same scroll viewport (an open
     /// section of a long list, itself long): it windows against that viewport where the row
@@ -654,9 +656,10 @@ impl VirtualList {
             })
     }
 
-    /// The furthest the rows can scroll: their extent less the viewport.
+    /// The furthest the rows can scroll: their extent and the viewport's padding past it, less
+    /// the viewport.
     pub fn max_offset(&self) -> f32 {
-        (self.pad_start() + self.prefix(self.row_count()) + self.pad_end() - self.viewport).max(0.0)
+        (self.pad_start() + self.prefix(self.row_count()) + self.pad_end() + self.end_inset - self.viewport).max(0.0)
     }
 
     /// The item index whose row span contains `pos_in_list` (points from the list's start,
