@@ -773,12 +773,13 @@ impl RuntimeCore {
 
     /// How far scroll viewport `i`'s content reaches past its bottom, negative while it fits.
     pub(in crate::runtime) fn scroll_overflow(&self, i: usize) -> f64 {
-        let view = self.tree.nodes[i].target;
+        let vp = &self.tree.nodes[i];
+        let view = vp.target;
         let content_h = self.scroll_children(i).map(|c| {
             let n = &self.tree.nodes[c];
-            f64::from(n.target[1] - view[1]) + self.stack_extent(c).unwrap_or(f64::from(n.target[3] - n.target[1]))
+            f64::from(n.target[1] - view[1]) + self.stack_extent(c).unwrap_or(f64::from(n.target[3] - n.target[1])) + f64::from(vp.end_inset_y(n))
         }).reduce(f64::max).unwrap_or(0.0);
-        content_h - f64::from(view[3] - view[1])
+        scroll_offset::past_rounding(content_h - f64::from(view[3] - view[1]))
     }
 
     pub(in crate::runtime) fn step_scroll(&mut self, dt: f32) -> bool { self.step_scroll_by(dt, false) }

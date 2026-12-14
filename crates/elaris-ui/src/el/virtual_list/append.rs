@@ -170,7 +170,7 @@ impl VirtualList {
         if !self.nested {
             return ((scroll - self.top).max(0.0), pinned);
         }
-        let offset = if pinned { self.extent() + self.tail - self.viewport } else { scroll - self.top };
+        let offset = if pinned { self.extent() + self.tail + self.end_inset - self.viewport } else { scroll - self.top };
         (offset.max(0.0), false)
     }
 
