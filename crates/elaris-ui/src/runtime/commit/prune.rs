@@ -112,7 +112,12 @@ impl RuntimeCore {
         self.paint.prune_static_scales(&self.scene);
         self.motion.prune_detached(&self.scene, &self.tree.node_index, REVEALS_KEPT);
         if !self.scroll.scrolls.is_empty() {
-            self.scroll.scrolls.retain(|id, _| self.scene.contains(*id));
+            let Self { scroll, scene, tree, .. } = self;
+            // An element that keeps its place but stops scrolling keeps no offset either.
+            scroll.scrolls.retain(|id, _| {
+                scene.contains(*id)
+                    && tree.node_index.get(id).and_then(|&i| tree.nodes.get(i)).is_some_and(|n| n.scroll.is_some())
+            });
         }
         if !self.commit.virtuals.is_empty() {
             let Self { commit, tree, .. } = self;
