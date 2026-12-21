@@ -11,7 +11,7 @@ use std::f32::consts::FRAC_PI_2;
 use elaris_ui::tok::type_;
 use elaris_ui::{Color, El, Side, TextEdit, Transition, Tx, col, el, icon, row, text, text_input};
 
-use controls::{labelled, percent, slider, square, to_percent};
+use controls::{labelled, pack, percent, slider, square, to_percent, unpack};
 
 use crate::app::AppState;
 use crate::ui::icons;
@@ -397,6 +397,8 @@ fn glass<S: 'static>(settings: &Settings, theme: &Theme, apply: fn(&mut S, Chang
                     tx,
                 )
             },
+            f32::from(tint),
+            move |state: &mut S, before, tx| apply(state, Change::Blur(before as u8), tx),
         ),
         label,
         if linux {
@@ -516,8 +518,8 @@ pub(crate) fn color_square<S: 'static>(
     height: f32,
     apply: fn(&mut S, Change, &mut Tx),
 ) -> El {
-    let (picked, _, _, _, pure, shown) = picked(settings);
-    square(picked, pure, shown, height, apply)
+    let (_, _, _, _, pure, shown) = picked(settings);
+    square(settings.background_color, pure, shown, height, apply)
 }
 
 /// The hue and opacity sliders.
@@ -526,7 +528,8 @@ pub(crate) fn color_sliders<S: 'static>(
     theme: &Theme,
     apply: fn(&mut S, Change, &mut Tx),
 ) -> El {
-    let (_, hue, saturation, value, pure, shown) = picked(settings);
+    let (picked, hue, saturation, value, pure, shown) = picked(settings);
+    let set = settings.background_color.is_some();
     let hues: Vec<(f32, Color)> = (0..=6)
         .map(|i| {
             let hue = i as f32 * 60.0;
@@ -551,6 +554,16 @@ pub(crate) fn color_sliders<S: 'static>(
                 let color = BackgroundColor::from_hsv(fraction * 359.9, saturation, value);
                 apply(state, Change::Color(Some(color)), tx);
             },
+            pack(set, u32::from(picked.hue)),
+            // Only the hue moved, so saturation and brightness are still the press's.
+            move |state: &mut S, before, tx| {
+                let (set, hue) = unpack(before);
+                let pressed = set.then_some(BackgroundColor {
+                    hue: hue as u16,
+                    ..picked
+                });
+                apply(state, Change::Color(pressed), tx);
+            },
         ))
         .child(labelled(
             "customize-opacity",
@@ -563,6 +576,15 @@ pub(crate) fn color_sliders<S: 'static>(
                 shown,
                 move |state: &mut S, fraction, tx| {
                     apply(state, Change::Opacity(to_percent(fraction)), tx);
+                },
+                pack(set, u32::from(opacity)),
+                // Opacity sets the default colour when there was none: take that back too.
+                move |state: &mut S, before, tx| {
+                    let (set, opacity) = unpack(before);
+                    apply(state, Change::Opacity(opacity as u8), tx);
+                    if !set {
+                        apply(state, Change::Color(None), tx);
+                    }
                 },
             ),
             "Opacity",
@@ -615,7 +637,7 @@ mod tests {
             Sample::Picker { .. } => {
                 let picked = BackgroundColor::from_hsv(215.0, 0.5, 0.5);
                 controls::square(
-                    picked,
+                    Some(picked),
                     pure,
                     theme::background_color(picked),
                     80.0,
@@ -774,6 +796,44 @@ mod tests {
         assert_eq!(parse_color_code("rgb(255, 128, 0)"), Some(expected));
         assert_eq!(parse_color_code("256, 0, 0"), None);
         assert_eq!(parse_color_code("#fff"), None);
+    }
+
+    #[test]
+    fn a_packed_part_comes_back_exactly() {
+        for set in [true, false] {
+            for part in [0, 1, 999, 1000 * 1001 + 1000, (1 << 24) - 1] {
+                assert_eq!(unpack(pack(set, part)), (set, part));
+            }
+        }
+    }
+
+    fn glass_view(settings: &Settings, _: &mut Cx<Settings>) -> El {
+        let theme = theme::for_settings(settings, false);
+        glass(settings, &theme, |settings: &mut Settings, change, _| {
+            change.apply(settings)
+        })
+        .w(inner_width())
+    }
+
+    #[test]
+    fn escape_during_a_blur_drag_puts_the_tint_back() {
+        let mut settings = Settings::default();
+        settings.set_tint_opacity(37);
+        let mut ui = Runtime::new(settings, glass_view, (400.0, 200.0), Env::new(false, 1.0));
+        ui.frame(0.016);
+        ui.frame(0.016);
+        let (x, y) = ui.find("customize-blur").unwrap();
+        ui.pointer_down(x, y);
+        ui.pointer_move(x + 60.0, y);
+        ui.frame(0.016);
+        assert_ne!(ui.state.tint_opacity, 37, "the drag moves the tint");
+        ui.key(elaris_ui::KeyEvent {
+            key: elaris_ui::Key::Escape,
+            mods: elaris_ui::Mods::default(),
+        });
+        ui.pointer_up(x + 60.0, y);
+        ui.frame(0.016);
+        assert_eq!(ui.state.tint_opacity, 37);
     }
 
     #[test]

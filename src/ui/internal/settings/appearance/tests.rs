@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-use elaris_core::appearance::AccentColor;
+use elaris_core::appearance::{AccentColor, BackgroundColor};
 use elaris_ui::{Env, Key, KeyEvent, Mods, Runtime};
 
 use crate::app::AppState;
@@ -103,4 +103,125 @@ fn the_colour_pickers_belong_to_the_custom_theme_and_other_themes_hide_them() {
     assert!(ui.find("accent-colour-purple").is_none());
     click(&mut ui, "theme-elaris");
     assert!(ui.find("customize-square").is_some());
+}
+
+/// Presses the middle of `key`, drags it by `dx` and `dy`, then presses Escape before
+/// releasing. Returns the background as the drag left it, before Escape.
+fn escape_mid_drag(
+    ui: &mut Runtime<AppState>,
+    key: &str,
+    dx: f32,
+    dy: f32,
+) -> (Option<BackgroundColor>, u8) {
+    let [x, y, w, h] = rect(ui, key);
+    let (x, y) = (x + w / 2.0, y + h / 2.0);
+    ui.pointer_move(x, y);
+    ui.pointer_down(x, y);
+    ui.pointer_move(x + dx, y + dy);
+    ui.frame(0.016);
+    let dragged = (
+        ui.state.settings.background_color,
+        ui.state.settings.background_opacity,
+    );
+    press(ui, Key::Escape);
+    ui.pointer_up(x + dx, y + dy);
+    ui.frame(0.016);
+    dragged
+}
+
+#[test]
+fn escape_during_a_colour_square_drag_puts_the_default_theme_back() {
+    let mut ui = appearance(1280.0, false);
+    assert_eq!(ui.state.settings.background_color, None);
+    let (dragged, _) = escape_mid_drag(&mut ui, "customize-square", 40.0, -30.0);
+    assert!(dragged.is_some(), "the drag picks a colour");
+    assert_eq!(ui.state.settings.background_color, None);
+    assert!(ui.state.customize_color_input.text.is_empty());
+}
+
+#[test]
+fn escape_during_a_hue_drag_puts_the_exact_colour_back() {
+    let mut ui = appearance(1280.0, false);
+    // Near the top of the range, where the slider's position maps back to a different hue.
+    let picked = BackgroundColor {
+        hue: 3517,
+        saturation: 613,
+        value: 427,
+    };
+    ui.update(|state, _| state.settings.background_color = Some(picked));
+    ui.frame(0.016);
+    let (dragged, _) = escape_mid_drag(&mut ui, "customize-hue", -60.0, 0.0);
+    assert_ne!(dragged, Some(picked), "the drag changes the hue");
+    assert_eq!(ui.state.settings.background_color, Some(picked));
+}
+
+#[test]
+fn escape_during_a_hue_drag_puts_the_default_theme_back() {
+    let mut ui = appearance(1280.0, false);
+    let (dragged, _) = escape_mid_drag(&mut ui, "customize-hue", -60.0, 0.0);
+    assert!(dragged.is_some(), "the drag picks a colour");
+    assert_eq!(ui.state.settings.background_color, None);
+}
+
+#[test]
+fn escape_during_an_opacity_drag_keeps_the_colour_and_puts_the_opacity_back() {
+    let mut ui = appearance(1280.0, false);
+    let picked = BackgroundColor {
+        hue: 300,
+        saturation: 450,
+        value: 700,
+    };
+    ui.update(|state, _| state.settings.background_color = Some(picked));
+    ui.frame(0.016);
+    let opacity = ui.state.settings.background_opacity;
+    let (_, dragged) = escape_mid_drag(&mut ui, "customize-opacity-slider", -50.0, 0.0);
+    assert_ne!(dragged, opacity, "the drag moves the opacity");
+    assert_eq!(ui.state.settings.background_color, Some(picked));
+    assert_eq!(ui.state.settings.background_opacity, opacity);
+}
+
+#[test]
+fn escape_during_an_opacity_drag_takes_back_the_colour_it_set() {
+    let mut ui = appearance(1280.0, false);
+    let opacity = ui.state.settings.background_opacity;
+    let (color, dragged) = escape_mid_drag(&mut ui, "customize-opacity-slider", -50.0, 0.0);
+    assert!(color.is_some() && dragged != opacity, "the drag sets both");
+    assert_eq!(ui.state.settings.background_color, None);
+    assert_eq!(ui.state.settings.background_opacity, opacity);
+}
+
+#[test]
+fn a_cancelled_press_puts_back_the_colour_it_jumped_from() {
+    let mut ui = appearance(1280.0, false);
+    let picked = BackgroundColor {
+        hue: 1200,
+        saturation: 900,
+        value: 150,
+    };
+    ui.update(|state, _| state.settings.background_color = Some(picked));
+    ui.frame(0.016);
+    // A press alone jumps the colour to the pointer; the window losing focus then cancels it.
+    let [x, y, w, h] = rect(&ui, "customize-square");
+    ui.pointer_down(x + w * 0.2, y + h * 0.2);
+    ui.frame(0.016);
+    assert_ne!(ui.state.settings.background_color, Some(picked));
+    ui.window_focus(false);
+    ui.frame(0.016);
+    assert_eq!(ui.state.settings.background_color, Some(picked));
+}
+
+#[test]
+fn a_released_colour_drag_keeps_its_colour() {
+    let mut ui = appearance(1280.0, false);
+    let [x, y, w, h] = rect(&ui, "customize-square");
+    let (x, y) = (x + w / 2.0, y + h / 2.0);
+    ui.pointer_move(x, y);
+    ui.pointer_down(x, y);
+    ui.pointer_move(x + 40.0, y - 30.0);
+    ui.frame(0.016);
+    let dragged = ui.state.settings.background_color;
+    ui.pointer_up(x + 40.0, y - 30.0);
+    ui.frame(0.016);
+    assert!(dragged.is_some());
+    assert_eq!(ui.state.settings.background_color, dragged);
 }

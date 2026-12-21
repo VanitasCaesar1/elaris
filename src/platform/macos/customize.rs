@@ -152,17 +152,19 @@ pub(crate) fn poll(state: &mut AppState) -> bool {
             // Another window took the popover.
             return state.customize.take().is_some();
         }
+        // Before a dismissal: edits queued as the popover closed, such as a drag putting its
+        // control back when focus left, are still this owner's to save.
+        let edits = EDITS.take();
+        let edited = !edits.is_empty();
+        for change in edits {
+            state.apply_customize(change);
+        }
         if DISMISSED.get().is_some_and(|show| show == host.showing) {
             DISMISSED.set(None);
             host.owner = None;
             host.shown = None;
             state.customize = None;
             return true;
-        }
-        let edits = EDITS.take();
-        let edited = !edits.is_empty();
-        for change in edits {
-            state.apply_customize(change);
         }
         match state.customize {
             Some(open) => {

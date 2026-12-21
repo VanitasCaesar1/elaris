@@ -13,14 +13,15 @@ use crate::ui::theme::{self, Theme};
 use elaris_core::appearance::BackgroundColor;
 
 /// Every saturation (across) and brightness (up) of the colour's hue, as wide as its parent and
-/// `height` tall.
+/// `height` tall. `color` is the window's colour, `None` for the default theme.
 pub(super) fn square<S: 'static>(
-    picked: BackgroundColor,
+    color: Option<BackgroundColor>,
     pure: Color,
     shown: Color,
     height: f32,
     apply: fn(&mut S, Change, &mut Tx),
 ) -> El {
+    let picked = color.unwrap_or_default();
     let (hue, saturation, value) = picked.hsv();
     let layer = |key: &'static str| {
         el().key(key)
@@ -82,11 +83,27 @@ pub(super) fn square<S: 'static>(
         .child(clipped_gradient)
         .child(thumb_track)
         .focusable(true)
-        .on_drag(move |state: &mut S, drag: &mut Drag, tx| {
-            if drag.phase == Phase::Move {
-                tx.instant();
+        .on_drag(move |state: &mut S, drag: &mut Drag, tx| match drag.phase {
+            Phase::Down => {
+                drag.data = pack(color.is_some(), shade(picked));
+                apply(state, Change::Color(Some(at(drag))), tx);
             }
-            apply(state, Change::Color(Some(at(drag))), tx);
+            Phase::Move => {
+                tx.instant();
+                apply(state, Change::Color(Some(at(drag))), tx);
+            }
+            // Only saturation and brightness moved, so the hue is still the press's.
+            Phase::Up if drag.cancelled() => {
+                let (set, shade) = unpack(drag.data);
+                let pressed = set.then_some(BackgroundColor {
+                    hue: picked.hue,
+                    saturation: (shade / SHADES) as u16,
+                    value: (shade % SHADES) as u16,
+                });
+                tx.animated();
+                apply(state, Change::Color(pressed), tx);
+            }
+            Phase::Up => apply(state, Change::Color(Some(at(drag))), tx),
         })
         .on_key(move |state: &mut S, event: &KeyEvent, tx| {
             let step = step(event);
@@ -104,7 +121,9 @@ pub(super) fn square<S: 'static>(
 }
 
 /// A horizontal slider over `track`, as wide as its parent, its thumb filled with `fill`;
-/// `change` gets the new position from 0 to 1.
+/// `change` gets the new position from 0 to 1. A cancelled drag hands `before`, as the press
+/// found it, to `put_back`.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn slider<S: 'static>(
     key: &'static str,
     label: &'static str,
@@ -112,6 +131,8 @@ pub(super) fn slider<S: 'static>(
     track: El,
     fill: Color,
     change: impl Fn(&mut S, f32, &mut Tx) + Clone + 'static,
+    before: f32,
+    put_back: impl Fn(&mut S, f32, &mut Tx) + 'static,
 ) -> El {
     let thumb_size = theme::CUSTOMIZE_THUMB;
     let fraction = fraction.clamp(0.0, 1.0);
@@ -149,11 +170,20 @@ pub(super) fn slider<S: 'static>(
                 .a11y_hidden(),
         )
         .child(thumb_track)
-        .on_drag(move |state: &mut S, drag: &mut Drag, tx| {
-            if drag.phase == Phase::Move {
-                tx.instant();
+        .on_drag(move |state: &mut S, drag: &mut Drag, tx| match drag.phase {
+            Phase::Down => {
+                drag.data = before;
+                change(state, at(drag), tx);
             }
-            change(state, at(drag), tx);
+            Phase::Move => {
+                tx.instant();
+                change(state, at(drag), tx);
+            }
+            Phase::Up if drag.cancelled() => {
+                tx.animated();
+                put_back(state, drag.data, tx);
+            }
+            Phase::Up => change(state, at(drag), tx),
         })
         .on_key(move |state: &mut S, event: &KeyEvent, tx| {
             let step = match event.key {
@@ -215,6 +245,31 @@ fn step(event: &KeyEvent) -> f32 {
         theme::CUSTOMIZE_BIG_STEP
     } else {
         theme::CUSTOMIZE_STEP
+    }
+}
+
+/// How many saturations or brightnesses a colour can have, so [`shade`] holds both.
+const SHADES: u32 = BackgroundColor::MAX as u32 + 1;
+
+/// A colour's saturation and brightness as one number, for [`pack`].
+fn shade(color: BackgroundColor) -> u32 {
+    let max = BackgroundColor::MAX;
+    u32::from(color.saturation.min(max)) * SHADES + u32::from(color.value.min(max))
+}
+
+/// What a press on a colour control keeps in its one `f32` of drag scratch for a cancel to put
+/// back: `part`, the part of the colour or opacity the control changes, below zero when no colour
+/// was `set`. An integer under 2^24, so it is exact.
+pub(super) fn pack(set: bool, part: u32) -> f32 {
+    if set { part as f32 } else { -1.0 - part as f32 }
+}
+
+/// Reads back what [`pack`] kept.
+pub(super) fn unpack(data: f32) -> (bool, u32) {
+    if data >= 0.0 {
+        (true, data as u32)
+    } else {
+        (false, (-1.0 - data) as u32)
     }
 }
 
