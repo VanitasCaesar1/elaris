@@ -306,6 +306,11 @@ mod two_profiles {
             .owned_by(Owner::DEFAULT)
             .open(ordinary, Surface::default(), false, 60.0.into());
         assert!(deliver(&mut runtime, &fake).is_empty());
+        if std::env::var_os("PROOF_NEW_CHECK_ONLY").is_some() {
+            a_session_outlives_its_queued_download_update(&mut runtime, &engine, &fake, &registry);
+            runtime.close();
+            return;
+        }
 
         let key = |tab| runtime.views[&tab].view.context();
         assert_ne!(key(a), key(b));

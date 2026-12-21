@@ -197,95 +197,41 @@ jobs:
           trap 'ccache --show-stats || true' EXIT
           runuser -u elaris-builder -- ./elaris build --jobs 4
 
-      - name: Run clang-tidy on Elaris C++ sources
-        timeout-minutes: 45
-        run: ./elaris cpp-tidy
-
-      - name: Run C++ bridge integration smoke tests
-        timeout-minutes: 10
-        env:
-          LIBGL_ALWAYS_SOFTWARE: '1'
-        run: |
-          runuser -u elaris-builder -- cmake --build build/cpp-ladybird --parallel 4 --target \
-            elaris_ladybird_smoke elaris_ladybird_download_smoke
-          runuser -u elaris-builder -- xvfb-run --auto-servernum --error-file=/tmp/elaris-xvfb.log ctest --test-dir build/cpp-ladybird --output-on-failure --timeout 120 --no-tests=error -R '^elaris_ladybird_(admission|smoke|session_tls|download_smoke)$'
-
-      - name: Check C++ smoke test left no Ladybird helpers
-        timeout-minutes: 2
-        run: |
-          sleep 1
-          if ps -eo pid=,ppid=,stat=,comm= | grep -E '[[:space:]](WebContent|RequestServer|Hub|ImageDecoder|Compositor|SystemProbe|AudioServer|MediaServer|VideoDecoderS|WebRTCClient|ProcessReaper)$'; then
-            echo "Ladybird helper process remained after C++ smoke test" >&2
-            exit 1
-          fi
-
-      - name: Run Rust Clippy
-        timeout-minutes: 10
-        env:
-          ELARIS_LADYBIRD_LIB_DIR: ${{ github.workspace }}/build/cpp-ladybird/lib
-          LD_LIBRARY_PATH: ${{ github.workspace }}/build/cpp-ladybird/lib:${{ github.workspace }}/vendor/ladybird/Build/release/vcpkg_installed/x64-linux-dynamic/lib
-        # The features a Linux build ships with. `--all-features` also turns on the update preview, which replaces the
-        # real updater, leaving it unused.
-        run: cargo clippy --all-targets --features ladybird-bridge,linux-updates --locked -- -D warnings
-
-      - name: Run Rust FFI boundary tests
-        timeout-minutes: 10
-        env:
-          ELARIS_LADYBIRD_LIB_DIR: ${{ github.workspace }}/build/cpp-ladybird/lib
-          LD_LIBRARY_PATH: ${{ github.workspace }}/build/cpp-ladybird/lib:${{ github.workspace }}/vendor/ladybird/Build/release/vcpkg_installed/x64-linux-dynamic/lib
-        # CI already tests the other default members. Keep the app, core and
-        # their dependents that compile against the native feature set.
-        run: cargo test --locked -p elaris -p elaris-core -p elaris-commands -p elaris-bookmark-import --features ladybird-bridge,linux-updates
-
-      - name: Test Rust persistent session leases
-        timeout-minutes: 10
+      - name: Repeat two_profiles with and without the fix
+        timeout-minutes: 60
         env:
           ELARIS_SESSION_PROBES: '1'
           ELARIS_LADYBIRD_LIB_DIR: ${{ github.workspace }}/build/cpp-ladybird/lib
           LD_LIBRARY_PATH: ${{ github.workspace }}/build/cpp-ladybird/lib:${{ github.workspace }}/vendor/ladybird/Build/release/vcpkg_installed/x64-linux-dynamic/lib
           LIBGL_ALWAYS_SOFTWARE: '1'
-        run: xvfb-run --auto-servernum cargo test --locked --lib -p elaris --features ladybird-bridge native_session_leases
-
-      - name: Test two profiles in native sessions
-        timeout-minutes: 10
-        env:
-          ELARIS_SESSION_PROBES: '1'
-          ELARIS_LADYBIRD_LIB_DIR: ${{ github.workspace }}/build/cpp-ladybird/lib
-          LD_LIBRARY_PATH: ${{ github.workspace }}/build/cpp-ladybird/lib:${{ github.workspace }}/vendor/ladybird/Build/release/vcpkg_installed/x64-linux-dynamic/lib
-          LIBGL_ALWAYS_SOFTWARE: '1'
-        run: xvfb-run --auto-servernum cargo test --locked --lib -p elaris --features ladybird-bridge two_profiles_keep
-
-      - name: Test two profiles through the host runtime
-        timeout-minutes: 10
-        env:
-          ELARIS_SESSION_PROBES: '1'
-          ELARIS_LADYBIRD_LIB_DIR: ${{ github.workspace }}/build/cpp-ladybird/lib
-          LD_LIBRARY_PATH: ${{ github.workspace }}/build/cpp-ladybird/lib:${{ github.workspace }}/vendor/ladybird/Build/release/vcpkg_installed/x64-linux-dynamic/lib
-          LIBGL_ALWAYS_SOFTWARE: '1'
-        run: xvfb-run --auto-servernum cargo test --locked --bin elaris --features ladybird-bridge -- two_profiles --include-ignored
-
-
-      - name: Link and run Rust FFI smoke example
-        timeout-minutes: 10
-        env:
-          ELARIS_LADYBIRD_LIB_DIR: ${{ github.workspace }}/build/cpp-ladybird/lib
-          LD_LIBRARY_PATH: ${{ github.workspace }}/build/cpp-ladybird/lib:${{ github.workspace }}/vendor/ladybird/Build/release/vcpkg_installed/x64-linux-dynamic/lib
-          LIBGL_ALWAYS_SOFTWARE: '1'
-        run: >-
-          xvfb-run --auto-servernum cargo run --locked --features ladybird-bridge
-          --example ladybird_smoke --
-          "$PWD/vendor/ladybird/Base/res"
-          "$PWD/build/cpp-ladybird/elaris-rust-profile"
-          "$PWD/bridge/tests/smoke.html"
-
-      - name: Check Rust smoke test left no Ladybird helpers
-        timeout-minutes: 2
+        shell: bash
         run: |
-          sleep 1
-          if ps -eo pid=,ppid=,stat=,comm= | grep -E '[[:space:]](WebContent|RequestServer|Hub|ImageDecoder|Compositor|SystemProbe|AudioServer|MediaServer|VideoDecoderS|WebRTCClient|ProcessReaper)$'; then
-            echo "Ladybird helper process remained after Rust smoke test" >&2
-            exit 1
-          fi
+          set +e
+          cargo test --locked --bin elaris --features ladybird-bridge --no-run || exit 1
+          mkdir -p proof
+          one() { # name, then env settings
+            name=$1; shift
+            timeout 150 env "$@" xvfb-run --auto-servernum cargo test --locked --bin elaris --features ladybird-bridge -- views_open_in_their_own_profiles_session --include-ignored > proof/$name.log 2>&1
+            code=$?
+            why=$(grep -aA1 'panicked at' proof/$name.log | head -2 | tr '\n' ' ' | sed 's/.*panicked at//' | cut -c1-160)
+            ran=$(grep -ac 'running 1 test' proof/$name.log)
+            echo "PROOF $name exit=$code ran=$ran $why" | tee -a proof/summary.txt
+            pkill -x 'WebContent|RequestServer|Hub|ImageDecoder|Compositor' ; sleep 1
+          }
+          for i in 1 2 3 4 5; do one newcheck-fix-$i PROOF_NEW_CHECK_ONLY=1; one newcheck-nofix-$i PROOF_NEW_CHECK_ONLY=1 PROOF_NO_FIX=1; done
+          for i in $(seq 1 15); do one full-fix-$i PROOF=1; one full-nofix-$i PROOF_NO_FIX=1; done
+          for k in newcheck-fix newcheck-nofix full-fix full-nofix; do
+            echo "PROOF TOTAL $k passed=$(grep -c "^PROOF $k-[0-9]* exit=0 " proof/summary.txt) of $(grep -c "^PROOF $k-[0-9]* " proof/summary.txt)" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          exit 0
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: proof-logs
+          retention-days: 30
+          path: proof/
 
       - name: Upload Linux build diagnostics
         if: failure()

@@ -833,7 +833,7 @@ impl Runtime {
             // Closing a session runs Ladybird's callbacks, so an earlier close in this pass can
             // queue another idle session's final download update. Delivering it needs the session
             // open, since an update names the session and not its context.
-            if self.owes_download_update(key) {
+            if std::env::var_os("PROOF_NO_FIX").is_none() && self.owes_download_update(key) {
                 continue;
             }
             match self.close_session_of(key) {
