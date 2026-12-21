@@ -101,8 +101,8 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/firefox.tar" "https://download.mozilla.org/?product=firefox-latest-ssl&os=linux64&lang=en-US"
           tar xf "$RUNNER_TEMP/firefox.tar" -C "$RUNNER_TEMP"
           "$RUNNER_TEMP/firefox/firefox" --version
-          env -u XDG_CONFIG_HOME -u XDG_DATA_HOME HOME="$H" timeout 120 "$RUNNER_TEMP/firefox/firefox" --headless --screenshot "$RUNNER_TEMP/ff.png" about:blank || true
-          echo "== places.sqlite files"; find "$H" -name places.sqlite | sort
+          env -u XDG_CONFIG_HOME -u XDG_DATA_HOME HOME="$H" timeout 30 "$RUNNER_TEMP/firefox/firefox" --headless about:blank || true
+          echo "== places.sqlite files"; find "$H" -name places.sqlite | sort; find "$H" -maxdepth 4 -name profiles.ini
           echo "== ~/.mozilla exists?"; ls -d "$H/.mozilla" 2>&1 || true
           env -u XDG_CONFIG_HOME -u XDG_DATA_HOME HOME="$H" "$RUNNER_TEMP/probe" Firefox
 
@@ -116,7 +116,7 @@ jobs:
           tar xf "$RUNNER_TEMP/zen-dl/zen.linux-x86_64.tar.xz" -C "$RUNNER_TEMP"
           "$RUNNER_TEMP/zen/zen" --version || true
           env -u XDG_CONFIG_HOME -u XDG_DATA_HOME HOME="$H" timeout 120 "$RUNNER_TEMP/zen/zen" --headless --screenshot "$RUNNER_TEMP/zen.png" about:blank || true
-          echo "== places.sqlite files"; find "$H" -name places.sqlite | sort
+          echo "== places.sqlite files"; find "$H" -name places.sqlite | sort; find "$H" -maxdepth 4 -name profiles.ini
           echo "== ~/.zen exists?"; ls -d "$H/.zen" 2>&1 || true
           env -u XDG_CONFIG_HOME -u XDG_DATA_HOME HOME="$H" "$RUNNER_TEMP/probe" Zen
 
@@ -128,7 +128,7 @@ jobs:
           sudo snap install firefox
           sudo snap install chromium
           snap list
-          timeout 120 snap run firefox --headless --screenshot /tmp/snapff.png about:blank || true
+          timeout 30 snap run firefox --headless about:blank || true
           timeout 25 xvfb-run -a snap run chromium --no-first-run --disable-gpu about:blank || true
           echo "== snap desktop entries"; ls /var/lib/snapd/desktop/applications/ || true
           echo "== Firefox places.sqlite under ~/snap"; find ~/snap -name places.sqlite | sort
