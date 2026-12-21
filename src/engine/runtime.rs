@@ -808,8 +808,9 @@ impl Runtime {
     }
 
     /// Closes the native sessions nothing uses: no view, no tab about to open one. A session a
-    /// download still holds, or one that fails to close, stays open with its lease, so its profile
-    /// cannot be deleted under it, and is tried again at the next pass.
+    /// download still holds, one whose last download update is still queued, or one that fails to
+    /// close, stays open with its lease, so its profile cannot be deleted under it, and is tried
+    /// again at the next pass.
     fn retire_idle(&mut self) {
         let wanted = |key: ContextKey| {
             let ContextKey::Persistent(profile, container) = key else {
@@ -829,6 +830,12 @@ impl Runtime {
             .filter(|key| !wanted(*key))
             .collect();
         for key in idle {
+            // Closing a session runs Ladybird's callbacks, so an earlier close in this pass can
+            // queue another idle session's final download update. Delivering it needs the session
+            // open, since an update names the session and not its context.
+            if self.owes_download_update(key) {
+                continue;
+            }
             match self.close_session_of(key) {
                 Ok(()) => {}
                 // A download or a late callback still holds it. Not a failure to report.
@@ -842,6 +849,14 @@ impl Runtime {
                 }
             }
         }
+    }
+
+    /// Whether a download update of `key`'s session is queued and not yet delivered.
+    fn owes_download_update(&self, key: ContextKey) -> bool {
+        self.events.borrow().iter().any(|(_, event)| {
+            matches!(event, Event::SessionCommand(session, _)
+                if self.ladybird.context_of(*session) == Some(key))
+        })
     }
 
     /// Closes a context's native session and forgets everything kept for it. It stays registered,
