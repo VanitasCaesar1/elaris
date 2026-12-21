@@ -15,6 +15,8 @@ pub(crate) mod memo_reuse;
 pub(crate) mod path;
 pub(super) mod prune;
 #[cfg(test)]
+mod prune_scroll_tests;
+#[cfg(test)]
 mod prune_tests;
 pub(super) mod relayout;
 pub(super) mod remount;

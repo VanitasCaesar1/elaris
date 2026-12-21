@@ -523,7 +523,7 @@ impl RuntimeCore {
         let (mut dx, mut dy) = (0.0, 0.0);
         let mut up = nodes[i].parent.filter(|_| nodes[i].above.is_none() && scrolled);
         while let Some(p) = up {
-            if let Some(st) = scrolls.get(&nodes[p].id) {
+            if nodes[p].scroll.is_some() && let Some(st) = scrolls.get(&nodes[p].id) {
                 dy += st.offset as f32;
                 dx += st.x.shift() as f32;
             }

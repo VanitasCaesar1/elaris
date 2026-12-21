@@ -153,6 +153,7 @@ fn target_shift(
             let ox: f32 = std::iter::successors(Some(p), |&u| nodes[u].parent)
                 .take_while(|&u| u != s)
                 .chain(std::iter::once(s))
+                .filter(|&u| nodes[u].scroll.is_some())
                 .filter_map(|u| scrolls.get(&nodes[u].id).map(|st| st.x.shift() as f32))
                 .sum();
             let st_x = nodes[s].target[0];
@@ -172,6 +173,7 @@ fn target_shift(
             let oy: f32 = std::iter::successors(Some(p), |&u| nodes[u].parent)
                 .take_while(|&u| u != s)
                 .chain(std::iter::once(s))
+                .filter(|&u| nodes[u].scroll.is_some())
                 .filter_map(|u| scrolls.get(&nodes[u].id).map(|st| st.offset as f32))
                 .sum();
             let st_y = nodes[s].target[1];
