@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 env:
-  ELARIS_REF: 5906816d
+  ELARIS_REF: 5906816d3b43feeca52bf9e1b87e9e4746dbabea
   BOOKMARKS_JSON: '{"roots":{"bookmark_bar":{"type":"folder","name":"Bar","children":[{"type":"url","name":"Example","url":"https://example.com/"}]},"other":{"type":"folder","name":"Other","children":[]},"synced":{"type":"folder","name":"Mobile","children":[]}},"version":1}'
 
 jobs:
