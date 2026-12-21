@@ -319,7 +319,37 @@ impl super::AppState {
         }
     }
 
+    /// Closes what belongs to the page that was on screen, once another tab has become active
+    /// without `refresh_active_page`: the engine opened or closed one, say, or its space was
+    /// deleted. Whether it closed anything.
+    pub(crate) fn sync_page_ui(&mut self) -> bool {
+        // The rest of a split can close and leave this pane alone, without a handle or its menu.
+        let orphaned = self.pane_menu.is_some() && self.browser.displayed_split().is_none();
+        if orphaned {
+            self.pane_menu = None;
+        }
+        let active = self.browser.active_tab().map(Tab::id);
+        let Some(last) = self.page_ui_tab else {
+            // Nothing came before the window's first page, and an error opening it has to show.
+            self.page_ui_tab = Some(active);
+            return orphaned;
+        };
+        if last == active {
+            return orphaned;
+        }
+        self.refresh_active_page();
+        true
+    }
+
     pub(crate) fn refresh_active_page(&mut self) {
+        self.page_ui_tab = Some(self.browser.active_tab().map(Tab::id));
+        self.close_page_ui();
+        self.sync_find_tab();
+        self.address_error = None;
+    }
+
+    /// Closes the site controls and every menu of the page on screen.
+    fn close_page_ui(&mut self) {
         self.site_permissions_open = false;
         self.dismiss_page_menu();
         self.dismiss_navigation_menu();
@@ -327,8 +357,6 @@ impl super::AppState {
         self.zoom_menu = None;
         self.translate_menu = None;
         self.pane_menu = None;
-        self.sync_find_tab();
-        self.address_error = None;
     }
 
     /// Closes the tab and opens the omnibox when the window becomes empty. Favourites and pinned
@@ -696,12 +724,7 @@ impl super::AppState {
         targets: Vec<TabId>,
         started: Instant,
     ) -> Vec<(TabId, RecentlyClosedTab)> {
-        self.site_permissions_open = false;
-        self.dismiss_page_menu();
-        self.dismiss_navigation_menu();
-        self.reload_menu = None;
-        self.zoom_menu = None;
-        self.translate_menu = None;
+        let before = self.browser.active_tab().map(Tab::id);
         elaris_core::perf::record(elaris_core::perf::Stage::TabClose, started.elapsed());
         let mut remembered = Vec::with_capacity(targets.len());
         for tab in targets.into_iter().rev() {
@@ -711,6 +734,11 @@ impl super::AppState {
                 remembered.push((tab, entry));
                 self.browser.close_tab(tab);
             }
+        }
+        // Closing a background tab, as archiving does, leaves the active page as it is. Find waits
+        // for the caller, which may show another tab than the neighbour.
+        if self.browser.active_tab().map(Tab::id) != before {
+            self.close_page_ui();
         }
         remembered.reverse();
         remembered
