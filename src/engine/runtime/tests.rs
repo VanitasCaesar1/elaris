@@ -344,7 +344,91 @@ mod two_profiles {
         session_processes(&mut runtime, &engine, &fake, &registry);
         session_restoration(&mut runtime, &engine, &fake);
         session_host_downloads(&mut runtime, &engine, &fake, &registry);
+        a_session_outlives_its_queued_download_update(&mut runtime, &engine, &fake, &registry);
         runtime.close();
+    }
+
+    /// An idle session whose finished download's update is still queued stays open until that
+    /// update is delivered, then retires.
+    fn a_session_outlives_its_queued_download_update(
+        runtime: &mut Runtime,
+        engine: &Engine,
+        fake: &crate::engine::FakeEngine,
+        registry: &ProfileRegistry,
+    ) {
+        use crate::engine::{SessionCommand, Update};
+        use elaris_core::downloads::{DownloadId, Request, Status};
+
+        let home = tempfile::tempdir().unwrap();
+        let base = home.path().canonicalize().unwrap();
+        let profile = registry.create("Queued Z").unwrap();
+        let handle = engine
+            .owned_by(Owner {
+                profile,
+                container: ContainerId::DEFAULT,
+                private: false,
+            })
+            .leased_by(Some(Arc::new(registry.acquire(profile).unwrap())));
+        let key = ContextKey::Persistent(profile, ContainerId::DEFAULT);
+        let server = CacheServer::start();
+        let id = DownloadId::next().unwrap();
+        handle.send(Command::InSession(
+            handle.session_scope().unwrap(),
+            SessionCommand::Start(
+                id,
+                Request::new(server.url("queued")).destination(base.join("queued.txt")),
+            ),
+        ));
+        assert!(deliver(runtime, fake).is_empty());
+        assert!(is_open(runtime, key));
+
+        // Run Ladybird without delivering anything, as the pump of another session's close does,
+        // until the session's final update is waiting in the queue.
+        let finished = |runtime: &Runtime| {
+            runtime.events.borrow().iter().any(|(_, event)| {
+                matches!(event, Event::SessionCommand(session, update)
+                    if runtime.ladybird.context_of(*session) == Some(key)
+                        && update.status == Status::Completed)
+            })
+        };
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !finished(runtime) {
+            assert!(
+                Instant::now() < deadline,
+                "timed out waiting for the download"
+            );
+            runtime
+                .ladybird
+                .wait(Some(Duration::from_millis(5)))
+                .unwrap();
+        }
+
+        // The pass that would retire it finds the update still owed.
+        runtime.retire_idle();
+        assert!(is_open(runtime, key), "closed with its update undelivered");
+        let updates = runtime.handle_events();
+        assert!(
+            updates.iter().any(|update| matches!(update,
+                Update::Download(got, download, at)
+                    if *got == id && download.status == Status::Completed && *at == key)),
+            "{updates:?}"
+        );
+        // Delivered, it retires, at the end of that pass or once Ladybird lets it close.
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while is_open(runtime, key) {
+            assert!(
+                Instant::now() < deadline,
+                "timed out waiting for the session to retire"
+            );
+            runtime
+                .ladybird
+                .wait(Some(Duration::from_millis(5)))
+                .unwrap();
+            runtime.handle_events();
+        }
+
+        drop(handle);
+        registry.delete(profile).unwrap();
     }
 
     /// Whether `key`'s native session is open in the runtime, and so holds its profile's lease.
@@ -1370,7 +1454,8 @@ mod two_profiles {
         runtime.handle_events();
         let tx = TabId::next();
         open_tab(&handle, tx);
-        assert!(deliver(runtime, fake).is_empty());
+        let opened = deliver(runtime, fake);
+        assert!(opened.is_empty(), "{opened:?}");
         handle.send(Command::View(
             tx,
             ViewCommand::Resize {
