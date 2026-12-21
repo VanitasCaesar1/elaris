@@ -1,0 +1,152 @@
+name: Linux browser profile paths
+
+# Throwaway evidence job: install real browsers on Linux, open each once, record where it
+# writes its profile, then ask Elaris's importer (upstream main) whether it finds that data.
+on:
+  push:
+    branches: [ci/linux-browser-paths]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ELARIS_REF: 5906816d
+  BOOKMARKS_JSON: '{"roots":{"bookmark_bar":{"type":"folder","name":"Bar","children":[{"type":"url","name":"Example","url":"https://example.com/"}]},"other":{"type":"folder","name":"Other","children":[]},"synced":{"type":"folder","name":"Mobile","children":[]}},"version":1}'
+
+jobs:
+  paths:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 50
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: obliqueco/elaris
+          ref: ${{ env.ELARIS_REF }}
+          path: elaris
+          persist-credentials: false
+
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth dbus-x11 libwayland-dev libxkbcommon-dev pkg-config \
+            libgtk-3-0t64 libasound2t64 libdbus-glib-1-2 libnss3 libgbm1 flatpak || sudo apt-get install -y xvfb flatpak
+          # Ubuntu blocks unprivileged user namespaces, which Flatpak's sandbox needs.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          lsb_release -a || cat /etc/os-release
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.98.0
+
+      - name: Build the importer probe
+        working-directory: elaris
+        run: |
+          mkdir -p crates/elaris-bookmark-import/examples
+          cat > crates/elaris-bookmark-import/examples/probe.rs <<'EOF'
+          use elaris_bookmark_import::Source;
+
+          fn main() {
+              let wanted: Vec<String> = std::env::args().skip(1).collect();
+              for source in Source::ALL {
+                  if !wanted.iter().any(|w| w.eq_ignore_ascii_case(source.label())) {
+                      continue;
+                  }
+                  let bookmarks = match source.load() {
+                      Ok(import) => format!("FOUND {} links", import.link_count()),
+                      Err(error) => format!("NOT FOUND ({error})"),
+                  };
+                  println!(
+                      "elaris {:<8} desktop entry: {:?} | bookmarks: {} | history: {}",
+                      source.label(),
+                      source.app(),
+                      bookmarks,
+                      if source.has_history() { "FOUND" } else { "NOT FOUND" },
+                  );
+              }
+          }
+          EOF
+          cargo update --workspace
+          cargo build -p elaris-bookmark-import --example probe
+          cp target/debug/examples/probe "$RUNNER_TEMP/probe"
+
+      - name: Helium (official tarball)
+        continue-on-error: true
+        run: |
+          set -x
+          H="$RUNNER_TEMP/home-helium"; mkdir -p "$H"
+          gh release view -R imputnet/helium-linux --json tagName,assets --jq '.tagName, (.assets[].name)'
+          ASSET=$(gh release view -R imputnet/helium-linux --json assets --jq '[.assets[].name | select(test("x86_64.*\\.tar\\.xz$"))][0]')
+          gh release download -R imputnet/helium-linux --pattern "$ASSET" --dir "$RUNNER_TEMP/helium-dl"
+          mkdir -p "$RUNNER_TEMP/helium" && tar xf "$RUNNER_TEMP/helium-dl/$ASSET" -C "$RUNNER_TEMP/helium"
+          BIN=$(find "$RUNNER_TEMP/helium" -maxdepth 3 -type f \( -name helium -o -name chrome \) -perm -u+x | head -1)
+          echo "binary: $BIN"; "$BIN" --version || true
+          env -u XDG_CONFIG_HOME -u XDG_DATA_HOME HOME="$H" timeout 25 xvfb-run -a "$BIN" --no-sandbox --no-first-run --disable-gpu about:blank || true
+          echo "== folders Helium created under ~/.config"; find "$H/.config" -maxdepth 2 -type d | sort
+          D=$(find "$H/.config" -maxdepth 2 -type d -name Default | head -1); echo "profile: $D"
+          # Chromium writes Bookmarks only after a change, so put one in Helium's real profile folder.
+          [ -n "$D" ] && printf '%s' "$BOOKMARKS_JSON" > "$D/Bookmarks"
+          echo "== Elaris main against Helium's real folder"
+          env -u XDG_CONFIG_HOME -u XDG_DATA_HOME HOME="$H" "$RUNNER_TEMP/probe" Helium
+          echo "== Same, with ~/.config/helium pointing at Helium's folder (what the one-word fix does)"
+          ln -s "$(basename "$(dirname "$D")")" "$H/.config/helium" && env -u XDG_CONFIG_HOME -u XDG_DATA_HOME HOME="$H" "$RUNNER_TEMP/probe" Helium
+
+      - name: Firefox (latest Mozilla tarball, new account)
+        continue-on-error: true
+        run: |
+          set -x
+          H="$RUNNER_TEMP/home-firefox"; mkdir -p "$H"
+          curl -fsSL -o "$RUNNER_TEMP/firefox.tar" "https://download.mozilla.org/?product=firefox-latest-ssl&os=linux64&lang=en-US"
+          tar xf "$RUNNER_TEMP/firefox.tar" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/firefox/firefox" --version
+          env -u XDG_CONFIG_HOME -u XDG_DATA_HOME HOME="$H" timeout 120 "$RUNNER_TEMP/firefox/firefox" --headless --screenshot "$RUNNER_TEMP/ff.png" about:blank || true
+          echo "== places.sqlite files"; find "$H" -name places.sqlite | sort
+          echo "== ~/.mozilla exists?"; ls -d "$H/.mozilla" 2>&1 || true
+          env -u XDG_CONFIG_HOME -u XDG_DATA_HOME HOME="$H" "$RUNNER_TEMP/probe" Firefox
+
+      - name: Zen (official tarball, new account)
+        continue-on-error: true
+        run: |
+          set -x
+          H="$RUNNER_TEMP/home-zen"; mkdir -p "$H"
+          gh release view -R zen-browser/desktop --json tagName,assets --jq '.tagName, (.assets[].name)'
+          gh release download -R zen-browser/desktop --pattern 'zen.linux-x86_64.tar.xz' --dir "$RUNNER_TEMP/zen-dl"
+          tar xf "$RUNNER_TEMP/zen-dl/zen.linux-x86_64.tar.xz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/zen/zen" --version || true
+          env -u XDG_CONFIG_HOME -u XDG_DATA_HOME HOME="$H" timeout 120 "$RUNNER_TEMP/zen/zen" --headless --screenshot "$RUNNER_TEMP/zen.png" about:blank || true
+          echo "== places.sqlite files"; find "$H" -name places.sqlite | sort
+          echo "== ~/.zen exists?"; ls -d "$H/.zen" 2>&1 || true
+          env -u XDG_CONFIG_HOME -u XDG_DATA_HOME HOME="$H" "$RUNNER_TEMP/probe" Zen
+
+      - name: Firefox and Chromium (Snap)
+        continue-on-error: true
+        run: |
+          set -x
+          echo "== before"; ls -d ~/.mozilla ~/snap 2>&1 || true
+          sudo snap install firefox
+          sudo snap install chromium
+          snap list
+          timeout 120 snap run firefox --headless --screenshot /tmp/snapff.png about:blank || true
+          timeout 25 xvfb-run -a snap run chromium --no-first-run --disable-gpu about:blank || true
+          echo "== snap desktop entries"; ls /var/lib/snapd/desktop/applications/ || true
+          echo "== Firefox places.sqlite under ~/snap"; find ~/snap -name places.sqlite | sort
+          echo "== Chromium profile folders under ~/snap"; find ~/snap/chromium -maxdepth 4 -type d -name Default | sort
+          D=$(find ~/snap/chromium -maxdepth 4 -type d -name Default | head -1)
+          [ -n "$D" ] && printf '%s' "$BOOKMARKS_JSON" > "$D/Bookmarks"
+          echo "XDG_DATA_DIRS=$XDG_DATA_DIRS"
+          echo "== Elaris main, with snapd's desktop folder on XDG_DATA_DIRS as a snap session has it"
+          XDG_DATA_DIRS="/usr/local/share:/usr/share:/var/lib/snapd/desktop" "$RUNNER_TEMP/probe" Firefox Chromium
+
+      - name: Zen (Flatpak from Flathub)
+        continue-on-error: true
+        run: |
+          set -x
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub app.zen_browser.zen
+          flatpak info --user app.zen_browser.zen | head -5
+          timeout 150 dbus-run-session -- flatpak run --user app.zen_browser.zen --headless --screenshot /tmp/zenflat.png about:blank || true
+          echo "== places.sqlite under ~/.var/app"; find ~/.var/app -name places.sqlite | sort
+          echo "== Flatpak desktop entries"; ls ~/.local/share/flatpak/exports/share/applications/ || true
+          echo "== Elaris main"; "$RUNNER_TEMP/probe" Zen
