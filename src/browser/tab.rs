@@ -10,7 +10,7 @@ pub(crate) use elaris_session::find::FindState;
 use elaris_session::internal::InternalRoute;
 use elaris_session::spaces::SpaceId;
 pub(crate) use elaris_session::tabs::{FolderId, TabId, TabSection};
-use elaris_ui::Pixels;
+use elaris_ui::{Pixels, ScrollMemory};
 use std::sync::OnceLock;
 
 /// How far and how fast scrolling must go to fold the floating toolbar. Returning takes more
@@ -301,7 +301,15 @@ impl Tab {
 
     pub(crate) fn history_route(&self, steps: isize) -> Option<&InternalRoute> {
         let trail = &self.internal_trail;
-        trail.routes.get(trail.index.checked_add_signed(steps)?)
+        let visit = trail.visits.get(trail.index.checked_add_signed(steps)?)?;
+        Some(&visit.route)
+    }
+
+    /// Where the internal page on this tab is scrolled. Each entry of the trail has its own, so
+    /// Back, Forward and coming back to the tab find a page as it was left.
+    pub(crate) fn page_scroll(&self) -> Option<&ScrollMemory> {
+        self.internal.as_ref()?;
+        Some(&self.internal_trail.visit()?.scroll)
     }
 
     /// Moves `steps` through the internal pages shown here; false when there is nowhere to go.
@@ -1029,10 +1037,25 @@ impl LoadProgress {
     }
 }
 
-/// The internal routes a tab has shown, and where it is among them.
+/// An internal page a tab has shown.
+struct Visit {
+    route: InternalRoute,
+    scroll: ScrollMemory,
+}
+
+impl Visit {
+    fn new(route: InternalRoute) -> Self {
+        Self {
+            route,
+            scroll: ScrollMemory::new(),
+        }
+    }
+}
+
+/// The internal pages a tab has shown, and where it is among them.
 #[derive(Default)]
 pub(crate) struct Trail {
-    routes: Vec<InternalRoute>,
+    visits: Vec<Visit>,
     index: usize,
     /// The website this trail's last page was left for with Back, which Forward loads again.
     web_forward: Option<String>,
@@ -1041,7 +1064,7 @@ pub(crate) struct Trail {
 impl Trail {
     fn new(route: InternalRoute) -> Self {
         Self {
-            routes: vec![route],
+            visits: vec![Visit::new(route)],
             index: 0,
             web_forward: None,
         }
@@ -1050,44 +1073,48 @@ impl Trail {
     /// Drops the pages Forward would have returned to, then adds `route`.
     fn push(&mut self, route: InternalRoute) {
         self.web_forward = None;
-        if self.routes.get(self.index) == Some(&route) {
+        if self.current() == Some(&route) {
             return;
         }
-        self.routes
-            .truncate(self.index + usize::from(!self.routes.is_empty()));
-        self.routes.push(route);
-        self.index = self.routes.len() - 1;
+        self.visits
+            .truncate(self.index + usize::from(!self.visits.is_empty()));
+        self.visits.push(Visit::new(route));
+        self.index = self.visits.len() - 1;
     }
 
     fn is_empty(&self) -> bool {
-        self.routes.is_empty()
+        self.visits.is_empty()
+    }
+
+    fn visit(&self) -> Option<&Visit> {
+        self.visits.get(self.index)
     }
 
     fn current(&self) -> Option<&InternalRoute> {
-        self.routes.get(self.index)
+        self.visit().map(|visit| &visit.route)
     }
 
     /// Drops the entries after the current one.
     fn truncate_forward(&mut self) {
-        self.routes.truncate(self.index + 1);
+        self.visits.truncate(self.index + 1);
     }
 
     fn replace(&mut self, route: InternalRoute) {
-        match self.routes.get_mut(self.index) {
-            Some(current) => *current = route,
+        match self.visits.get_mut(self.index) {
+            Some(current) => current.route = route,
             None => self.push(route),
         }
     }
 
     fn step(&mut self, steps: isize) -> Option<InternalRoute> {
         let index = self.index.checked_add_signed(steps)?;
-        let route = self.routes.get(index)?.clone();
+        let route = self.visits.get(index)?.route.clone();
         self.index = index;
         Some(route)
     }
 
     fn can_step(&self) -> (bool, bool) {
-        (self.index > 0, self.index + 1 < self.routes.len())
+        (self.index > 0, self.index + 1 < self.visits.len())
     }
 }
 

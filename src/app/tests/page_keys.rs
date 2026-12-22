@@ -15,10 +15,10 @@ use elaris_ui::{Cx, El, Env, Mods, Runtime};
 use std::cell::Cell;
 
 const TABS: &str = "tabs-scroll";
-const SIZE: (f32, f32) = (1100.0, 640.0);
+pub(super) const SIZE: (f32, f32) = (1100.0, 640.0);
 
 /// The address, scroll region and search field of the pages that can outgrow their pane.
-const PAGES: [[&str; 3]; 4] = [
+pub(super) const PAGES: [[&str; 3]; 4] = [
     ["elaris://history", HISTORY_SCROLL, HISTORY_SEARCH],
     ["elaris://bookmarks", BOOKMARKS_SCROLL, BOOKMARKS_SEARCH],
     ["elaris://downloads", DOWNLOADS_SCROLL, DOWNLOADS_SEARCH],
@@ -38,8 +38,8 @@ fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
     crate::ui::view(state, cx)
 }
 
-/// A window on `page` with `rows` visits, bookmarks and downloads, and more tabs than fit.
-fn window(page: &str, rows: u64, size: (f32, f32)) -> Runtime<AppState> {
+/// A window's state on `page`, with `rows` visits, bookmarks and downloads, and more tabs than fit.
+pub(super) fn state(page: &str, rows: u64) -> AppState {
     let mut state = AppState::new(Some(page));
     let tab = state.browser.active_tab().unwrap().id();
     for index in 0..30 {
@@ -70,14 +70,18 @@ fn window(page: &str, rows: u64, size: (f32, f32)) -> Runtime<AppState> {
             Ok(())
         })
         .unwrap();
-    let mut window = Runtime::new(state, view, size, Env::new(false, 1.0));
+    state
+}
+
+fn window(page: &str, rows: u64, size: (f32, f32)) -> Runtime<AppState> {
+    let mut window = Runtime::new(state(page, rows), view, size, Env::new(false, 1.0));
     window.on_key = Some(crate::shortcuts::on_key);
     settle(&mut window);
     window
 }
 
 /// Draws frames until nothing moves, for two thirds of a second at most.
-fn settle(window: &mut Runtime<AppState>) {
+pub(super) fn settle(window: &mut Runtime<AppState>) {
     let mut still = 0;
     for _ in 0..20 {
         let moving = window.frame(1.0 / 30.0);
@@ -109,7 +113,7 @@ fn press_with(window: &mut Runtime<AppState>, key: Key, shift: bool) {
     settle(window);
 }
 
-fn rect(window: &Runtime<AppState>, key: &str) -> [f32; 4] {
+pub(super) fn rect(window: &Runtime<AppState>, key: &str) -> [f32; 4] {
     window
         .presented(key)
         .unwrap_or_else(|| panic!("no {key}"))
@@ -123,7 +127,7 @@ fn point_at(window: &mut Runtime<AppState>, key: &str) {
 }
 
 /// How far the scroll region keyed `key` has carried its content.
-fn scrolled(window: &Runtime<AppState>, key: &str) -> f32 {
+pub(super) fn scrolled(window: &Runtime<AppState>, key: &str) -> f32 {
     let all = window.elements();
     let region = all
         .iter()
