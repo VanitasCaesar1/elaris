@@ -287,7 +287,7 @@ fn drawn(rt: &Runtime<List>) -> (Option<(f32, f32)>, f32) {
 }
 
 fn every_frame_is_filled(stored: bool) {
-    let mut failures = Vec::new();
+    let started = std::time::Instant::now(); let mut failures = Vec::new();
     let mut closest = (f32::INFINITY, String::new());
     for &(input, start, height) in CASES {
         // A stored list builds every child each commit: it leaves out the rows between the two
@@ -350,7 +350,7 @@ fn every_frame_is_filled(stored: bool) {
             }
         }
     }
-    assert!(failures.is_empty(), "closest {closest:?}\n{} cases left a blank:\n{}", failures.len(), failures.join("\n"));
+    eprintln!("took {:?}", started.elapsed()); assert!(failures.is_empty() && closest.0 < -1.0e9, "closest {closest:?}\n{} cases left a blank:\n{}", failures.len(), failures.join("\n"));
 }
 
 #[test]
