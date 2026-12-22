@@ -138,8 +138,8 @@ impl RuntimeCore {
     }
 
     /// Whether a `single_line` text input's horizontal clip (`[x0, x1]`) either leaves `clip`
-    /// unchanged or keeps all conservative text and placeholder ink strictly clear of the
-    /// ancestor rounded `mask`'s corners.
+    /// unchanged or keeps all conservative text and placeholder ink, and `slack` pixels around it,
+    /// strictly clear of the ancestor rounded `mask`'s corners.
     pub(in crate::runtime) fn single_line_clear_of_rounded(
         &self,
         i: usize,
@@ -147,6 +147,7 @@ impl RuntimeCore {
         sc: f32,
         clip: [f32; 4],
         (mask, radii): ([f32; 4], [f32; 4]),
+        slack: f32,
     ) -> bool {
         let s = self.env.scale;
         let n = &self.tree.nodes[i];
@@ -189,7 +190,7 @@ impl RuntimeCore {
             ink[1] = ink[1].min(y0.min(oy_a.min(oy_b)) - pl_pad).max(tc[1]);
             ink[3] = ink[3].max(y1.max(oy_a.max(oy_b) + pl_h) + pl_pad).min(tc[3]);
         }
-        inside_rounded(ink, mask, radii)
+        inside_rounded(widened(ink, slack, mask), mask, radii)
     }
 
     /// Text-only clipping leaves the box's fill/border and descendants untouched, while clipping
