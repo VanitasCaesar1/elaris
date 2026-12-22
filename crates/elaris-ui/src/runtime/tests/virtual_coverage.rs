@@ -299,9 +299,6 @@ fn failing(cases: &[(Input, Start, f32)], stored: bool, heights: Heights) -> (Ve
     let mut closest = (f32::INFINITY, String::new());
     for &(input, start, height) in cases {
         for cadence in [Cadence::Hz60, Cadence::Hz120, Cadence::Hitch] {
-            if stored && cadence == Cadence::Hz120 {
-                continue;
-            }
             let case = format!("{input:?} from {start:?}, viewport {height}, {heights:?} rows, {cadence:?}");
             let stick_bottom = matches!(input, Input::Appends | Input::AppendsWhileFlinging);
             let list = List { rows: ROWS, heights, stored, stick_bottom };
@@ -582,6 +579,19 @@ fn probe_a_row_above_a_reader_past_the_lists_end() {
         }
         let by = if wraps { "the window narrowing" } else { "its own change" };
         out.push(format!("PAGE row 33 taller by {by}: the view moved {furthest:.1} pt; {before:?} became {:?}", page_tops(&rt)));
+    }
+    panic!("probe\n{}", out.join("\n"));
+}
+
+/// The stored list over every height at every frame rate, the combinations the table leaves out.
+#[test]
+fn probe_stored_lists_in_full() {
+    let mut out = Vec::new();
+    for heights in [Heights::Even, Heights::Mixed, Heights::Small] {
+        let started = std::time::Instant::now();
+        let (failures, closest) = failing(CASES, true, heights);
+        out.push(format!("LEFTOUT stored {heights:?} rows: {} failures, closest {closest:?}, took {:?}", failures.len(), started.elapsed()));
+        out.extend(failures.into_iter().map(|f| format!("LEFTOUT   {f}")));
     }
     panic!("probe\n{}", out.join("\n"));
 }
