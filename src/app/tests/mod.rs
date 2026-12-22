@@ -41,6 +41,7 @@ mod folder_states;
 mod folders;
 mod fullscreen;
 mod history;
+mod layers;
 mod memory_saver;
 mod omnibox;
 mod omnibox_cache;
