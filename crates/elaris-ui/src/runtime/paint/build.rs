@@ -3,6 +3,7 @@ use super::*;
 
 mod finish;
 mod layers;
+pub(super) use layers::strip_round_mask;
 pub(in crate::runtime) mod pose;
 mod primitives;
 pub(in crate::runtime) mod subtree;
