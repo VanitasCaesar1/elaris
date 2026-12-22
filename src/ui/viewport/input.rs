@@ -112,9 +112,9 @@ pub(in crate::ui) fn page_key(state: &mut AppState, key: &KeyEvent, tx: &mut Tx)
         return true;
     }
     // A keyboard jump to the start puts the first line back below a floating toolbar.
-    if matches!(key.key, Key::Home | Key::PageUp) || (key.key == Key::Up && !datalist) {
-        super::toolbar::jumped_to_top(state, id, tx);
-    }
+    let toolbar_moved = (matches!(key.key, Key::Home | Key::PageUp)
+        || (key.key == Key::Up && !datalist))
+        && super::toolbar::jumped_to_top(state, id, tx);
     // Shift Command V pastes plain text. The engine would paste the clipboard it last saw instead.
     if key.mods.cmd
         && key.mods.shift
@@ -144,6 +144,7 @@ pub(in crate::ui) fn page_key(state: &mut AppState, key: &KeyEvent, tx: &mut Tx)
         };
         if let Some(edit) = edit {
             state.browser.send(id, ViewCommand::Edit(edit));
+            tx.live_only();
             return true;
         }
     }
@@ -153,7 +154,12 @@ pub(in crate::ui) fn page_key(state: &mut AppState, key: &KeyEvent, tx: &mut Tx)
         state
             .browser
             .send(id, ViewCommand::Edit(Edit::Commit(s.clone())));
+        tx.live_only();
         return true;
+    }
+    // Only the engine needs a key: what it does to the page comes back as an update.
+    if !toolbar_moved {
+        tx.live_only();
     }
     state
         .browser
