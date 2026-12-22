@@ -77,7 +77,13 @@ impl RuntimeCore {
             self.input_drag(x, y, drag_move);
             return;
         }
-        let Some(i) = self.live_index(&path) else { return };
+        let Some(i) = self.live_index(&path) else {
+            if is_drag && drag_move && self.in_scrolled_out_row(&path) {
+                let d = self.scrolled_out_drag(Phase::Move, d, at, (x, y));
+                self.frame.queue.push(Action::Drag(path, d, button));
+            }
+            return;
+        };
         let (id, r, has_drag) = (self.tree.nodes[i].id, self.tree.nodes[i].target, is_drag && self.drags_with(i, button));
         // A hit rect is where the element was drawn (after scrolling); `target` is its
         // unscrolled layout rect, kept only for elements that were never drawn. Only the
