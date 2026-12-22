@@ -82,7 +82,8 @@ pub(super) struct PageAction {
 }
 
 enum Frame {
-    Custom(fn(&mut PageContext) -> El),
+    /// A page that draws its own frame, with the key of its scroll region if it has one.
+    Custom(fn(&mut PageContext) -> El, Option<&'static str>),
     Standard(fn(&mut PageContext) -> PageLayout),
 }
 
@@ -95,11 +96,11 @@ struct Page {
 fn page(page: InternalPage) -> Page {
     match page {
         InternalPage::NewTab => Page {
-            view: Frame::Custom(new_tab::view),
+            view: Frame::Custom(new_tab::view, None),
             actions: &[],
         },
         InternalPage::Settings => Page {
-            view: Frame::Custom(settings::view),
+            view: Frame::Custom(settings::view, Some(settings::SCROLL)),
             actions: settings::ACTIONS,
         },
         InternalPage::History => Page {
@@ -155,6 +156,7 @@ pub(crate) use self::settings::ABOUT_CATEGORY as SETTINGS_ABOUT;
 pub(crate) use self::settings::settings_categories;
 pub(crate) use self::settings::{category_for as settings_category, route_for as settings_route};
 
+/// The page at `route`, and the key of the region in it that scrolls, for the pane to name.
 pub(crate) fn view(
     state: &AppState,
     rune: &mut Cx<AppState>,
@@ -163,7 +165,7 @@ pub(crate) fn view(
     overlays: &mut Vec<El>,
     reduced_motion: bool,
     side: usize,
-) -> El {
+) -> (El, Option<&'static str>) {
     let pane_width = state.browser.pane_width(side);
     let mut cx = PageContext {
         rune,
@@ -177,16 +179,18 @@ pub(crate) fn view(
         compact: pane_width > 0.0 && pane_width < theme::PAGE_COMPACT_BREAKPOINT,
         side_nav: pane_width <= 0.0 || pane_width >= theme::PAGE_NAV_BREAKPOINT,
     };
-    let content = match route.page() {
-        Some(page_id) => match page(page_id).view {
-            Frame::Custom(render) => render(&mut cx),
-            Frame::Standard(render) => render(&mut cx).view(route.title(), theme, cx.side_nav),
-        },
-        None => not_found(&route.address(), theme).view(route.title(), theme, cx.side_nav),
+    let standard = |layout: PageLayout, side_nav| {
+        let region = layout.scroll_key;
+        (layout.view(route.title(), theme, side_nav), Some(region))
+    };
+    let (content, region) = match route.page().map(|id| page(id).view) {
+        Some(Frame::Custom(render, region)) => (render(&mut cx), region),
+        Some(Frame::Standard(render)) => standard(render(&mut cx), cx.side_nav),
+        None => standard(not_found(&route.address(), theme), cx.side_nav),
     };
     // In very narrow split panes, keep controls reachable without collapsing
     // their labels or allowing adjacent targets to overlap.
-    if pane_width > 0.0 && pane_width < theme::PAGE_MIN_WIDTH {
+    let content = if pane_width > 0.0 && pane_width < theme::PAGE_MIN_WIDTH {
         elaris_ui::row()
             .key("internal-overflow")
             .w_full()
@@ -195,7 +199,8 @@ pub(crate) fn view(
             .child(content.min_w(theme::PAGE_MIN_WIDTH))
     } else {
         content
-    }
+    };
+    (content, region)
 }
 
 fn not_found(address: &str, theme: &Theme) -> PageLayout {
