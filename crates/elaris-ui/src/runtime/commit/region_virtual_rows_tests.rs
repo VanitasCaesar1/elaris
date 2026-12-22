@@ -581,6 +581,34 @@ fn mounted_row_focus_and_selection_keep_virtual_rows_until_scrolled_offscreen() 
 }
 
 #[test]
+fn a_focused_control_scrolled_offscreen_keeps_virtual_rows() {
+    let mut rt = Runtime::new(
+        PaneState::new(LayoutShape::WrappedListOnly, true),
+        pane_view,
+        (480.0, 500.0),
+        Env::new(true, 1.0),
+    );
+    settle(&mut rt);
+    rt.update(|_, tx| tx.focus("row-1", true));
+    rt.frame(1.0 / 60.0);
+    let (vx, vy) = rt.find("sc").expect("scroll");
+    for _ in 0..25 {
+        rt.wheel(vx, vy, -300.0);
+        rt.frame(1.0 / 60.0);
+    }
+    settle(&mut rt);
+    assert!(rt.find("row-1/lbl").is_none(), "row-1 scrolled out of mounted window");
+    assert!(rt.kbd.focus.path().is_some_and(|p| p.ends_with("row-1")), "and keeps focus");
+
+    step_counter(&mut rt, |s| *s.counter += 1);
+    let _ = rt.state.take_row_builds();
+    for k in 0..4 {
+        step_counter(&mut rt, |s| *s.counter += 1);
+        assert_eq!(rt.state.take_row_builds(), 0, "an unrelated commit {k} builds no row");
+    }
+}
+
+#[test]
 fn offscreen_focused_row_input_still_receives_typing_and_sibling_lists_keep_independently() {
     // 1. Focused Tracked text_input in row-2 scrolled offscreen stays live in virtual_inputs.
     let mut rt = Runtime::new(
