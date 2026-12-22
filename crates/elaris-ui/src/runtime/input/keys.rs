@@ -35,6 +35,10 @@ impl RuntimeCore {
         if let Some(layer) = active_layer && layer_scope.is_none() && self.run_key_layer(app, layer, ev, one) {
             return Handled;
         }
+        // After the layer's refusal: a key it takes leaves the list behind it where it is.
+        if self.build_focused_row(app, ev) { return Handled; }
+        // Building the row commits, which can renumber the layer's node.
+        let layer_scope = self.active_key_layer().filter(|&l| self.focus_inside_layer(l));
         if self.element_key_preview(app, ev, one, layer_scope) { return Handled; }
         if self.element_key(app, ev, one, layer_scope) { return Handled; }
         one.physical_key = None;
@@ -519,20 +523,8 @@ impl RuntimeCore {
     /// Runs for focused text fields too (including one scrolled out of a virtual list), stops at
     /// an active modal or inert boundary, and never runs on key-up.
     pub(in crate::runtime) fn element_key_preview(&mut self, app: &mut dyn AppDriver, ev: &KeyEvent, tx: &mut Tx, layer_scope: Option<usize>) -> bool {
-        let i = match self.focused_index() {
-            Some(i) if self.can_focus(i) || (self.is_active_modal(i) && self.reachable(i)) => i,
-            None if self.focused_input().is_some() => {
-                let Some(path) = self.kbd.focus.path() else { return false };
-                let Some(anc) = std::iter::successors(path.rsplit_once('/').map(|(head, _)| head), |p| p.rsplit_once('/').map(|(head, _)| head))
-                    .find_map(|p| self.node_index(p))
-                else {
-                    return false;
-                };
-                if !self.reachable(anc) { return false; }
-                anc
-            }
-            _ => return false,
-        };
+        let Some(i) = self.focus_anchor() else { return false };
+        if !self.focus_usable() && !(self.is_active_modal(i) && self.reachable(i)) { return false; }
         let mut handlers: Vec<_> = std::iter::successors(Some(i), |&j| self.tree.nodes[j].parent)
             .take_while(|&j| self.allowed(j) && !self.subtree_exiting(j) && layer_scope.is_none_or(|l| self.node_inside_layer(j, l)))
             .filter_map(|j| self.tree.nodes[j].focus.key_preview.clone())
@@ -542,10 +534,11 @@ impl RuntimeCore {
     }
 
     /// `El::on_key` handlers on the focused element and its ancestors, innermost first. A
-    /// focused text field's keys stay its own.
+    /// focused text field's keys stay its own. While a focused control's virtual row is scrolled
+    /// out, its ancestors still hear them.
     pub(in crate::runtime) fn element_key(&mut self, app: &mut dyn AppDriver, ev: &KeyEvent, tx: &mut Tx, layer_scope: Option<usize>) -> bool {
-        let Some(i) = self.focused_index() else { return false };
-        if !self.can_focus(i) || self.focused_input().is_some() { return false; }
+        let Some(i) = self.focus_anchor() else { return false };
+        if !self.focus_usable() || self.focused_input().is_some() { return false; }
         let handlers: Vec<_> = std::iter::successors(Some(i), |&j| self.tree.nodes[j].parent)
             .take_while(|&j| self.allowed(j) && !self.subtree_exiting(j) && layer_scope.is_none_or(|l| self.node_inside_layer(j, l)))
             .filter_map(|j| self.tree.nodes[j].focus.key.clone())
@@ -601,6 +594,26 @@ impl RuntimeCore {
     #[inline]
     pub(crate) fn focused_index(&self) -> Option<usize> {
         self.kbd.focused_index(&self.tree)
+    }
+
+    /// Where focus is in the tree: [`Self::focused_index`], or, while the focused element's
+    /// virtual row is scrolled out and has no node, its nearest ancestor that has one.
+    pub(crate) fn focus_anchor(&self) -> Option<usize> {
+        self.focused_index().or_else(|| {
+            let path = self.kbd.focus.path()?;
+            if self.focused_input().is_none() && self.unbuilt_row_lists(path).next().is_none() { return None; }
+            std::iter::successors(path.rsplit_once('/'), |(head, _)| head.rsplit_once('/'))
+                .find_map(|(head, _)| self.node_index(head))
+        })
+    }
+
+    /// Whether the focused element can hold focus where it is, by its list while its virtual row
+    /// is scrolled out.
+    pub(in crate::runtime) fn focus_usable(&self) -> bool {
+        match self.focused_index() {
+            Some(i) => self.can_focus(i),
+            None => self.focus_anchor().is_some_and(|i| self.reachable(i)),
+        }
     }
 
     pub fn key(&mut self, ev: KeyEvent) {
