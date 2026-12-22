@@ -168,12 +168,12 @@ impl El {
     /// width), as CSS `overflow-anchor: auto` does in a browser. The anchor is the first
     /// eligible child drawn in the view, or within a child that starts above the view (including
     /// a tall mounted [`El::virtual_rows`] row), its first surviving visible descendant, and so
-    /// on down. Elements marked [`El::no_scroll_anchor`] and their subtrees are skipped. It
-    /// holds only while the viewport is still and scrolled off its top, and not following its
-    /// bottom (`stick_bottom`): at the very top new content above shows. A
-    /// [`Tx::keep_on_screen`] in the same commit wins, and so does a scroll. Whole-row
-    /// [`El::virtual_rows`] lists keep their first visible row on their own unless opted out
-    /// with [`El::no_scroll_anchor`].
+    /// on down. Elements marked [`El::no_scroll_anchor`] and their subtrees are skipped, also
+    /// when the commit itself marks them. It holds only while the viewport is still and
+    /// scrolled off its top, and not following its bottom (`stick_bottom`): at the very top new
+    /// content above shows. A [`Tx::keep_on_screen`] in the same commit wins, and so does a
+    /// scroll. Whole-row [`El::virtual_rows`] lists keep their first visible row on their own
+    /// unless opted out with [`El::no_scroll_anchor`].
     pub fn scroll_anchor(mut self) -> Self {
         let edges = &mut self.cold_mut().scroll_edges;
         edges.anchor = true;
@@ -185,7 +185,8 @@ impl El {
     /// - On a row or descendant inside an [`El::scroll_anchor`] viewport or a virtual list
     ///   ([`El::virtual_rows`] / [`El::virtualize`]), excludes this element and its subtree from
     ///   anchor selection (for example, a top loading placeholder so prepending older rows
-    ///   anchors to the first real row beneath it).
+    ///   anchors to the first real row beneath it, or a row a change moves to the front of the
+    ///   list, so the view stays with the rows it left).
     /// - On a [`El::virtual_rows`] / [`El::virtualize`] container or its scroll viewport,
     ///   disables automatic scroll anchoring for that list (for example, a live search list that
     ///   streams new hits in at the top at offset 0).
