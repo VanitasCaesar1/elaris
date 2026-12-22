@@ -714,3 +714,71 @@ fn open_tab_details_fill_all_duplicate_bookmarks_without_overwriting_names() {
     assert!(bookmarks.get(second).unwrap().favicon.is_some());
     assert!(bookmarks.get(unrelated).unwrap().favicon.is_none());
 }
+
+/// The bookmarks page with its third bookmark focused and scrolled away, and that row's key.
+fn focused_bookmark_scrolled_away() -> (elaris_ui::Runtime<AppState>, String) {
+    use elaris_ui::{Env, Runtime};
+
+    let mut state = AppState::new(Some("elaris://bookmarks"));
+    state
+        .change_bookmarks(|bookmarks| {
+            for index in 0..500 {
+                let url = format!("https://example.com/{index}");
+                bookmarks.add_link(BookmarkId::BAR, &format!("Link {index}"), &url, index)?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    let mut runtime = Runtime::new(
+        state,
+        crate::ui::view,
+        (1280.0, 860.0),
+        Env::new(false, 1.0),
+    );
+    runtime.frame(0.0);
+    let row = runtime
+        .elements()
+        .into_iter()
+        .filter_map(|element| element.key)
+        .filter(|key| key.starts_with("bookmarks-row-"))
+        .nth(2)
+        .expect("a bookmark row");
+    runtime.update(|_, tx| tx.focus(row.clone(), true));
+    runtime.frame(0.0);
+    for _ in 0..80 {
+        runtime.wheel(800.0, 600.0, -60.0);
+        runtime.frame(1.0 / 60.0);
+    }
+    assert!(
+        runtime.find(&row).is_none(),
+        "the focused row scrolled away"
+    );
+    (runtime, row)
+}
+
+/// Presses Return, and returns the address the active tab is on then.
+fn url_after_return(runtime: &mut elaris_ui::Runtime<AppState>) -> String {
+    runtime.key(elaris_ui::KeyEvent {
+        key: elaris_ui::Key::Enter,
+        mods: Default::default(),
+    });
+    runtime.frame(0.0);
+    runtime.state.browser.active_tab().unwrap().url.clone()
+}
+
+#[test]
+fn return_opens_the_focused_bookmark_after_the_list_scrolls_away() {
+    let (mut runtime, _) = focused_bookmark_scrolled_away();
+    assert_eq!(url_after_return(&mut runtime), "https://example.com/2");
+}
+
+#[test]
+fn return_shows_the_next_bookmark_when_the_focused_one_was_deleted_elsewhere() {
+    let (mut runtime, row) = focused_bookmark_scrolled_away();
+    let id = runtime.state.bookmarks().bar()[2].id;
+    assert_eq!(row, format!("bookmarks-row-{}", id.get()));
+    runtime.update(move |state, _| state.remove_bookmark(id));
+    runtime.frame(0.0);
+    assert_eq!(url_after_return(&mut runtime), "elaris://bookmarks");
+    assert_eq!(url_after_return(&mut runtime), "https://example.com/3");
+}
