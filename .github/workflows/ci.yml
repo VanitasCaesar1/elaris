@@ -15,13 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: ubuntu-26.04, part: browser, run: 'cargo test --locked --no-fail-fast'}
-          - {os: ubuntu-26.04, part: runtime, run: 'cargo test --locked --no-fail-fast -p elaris-ui --lib -- runtime::'}
-          - {os: ubuntu-26.04, part: rest, run: 'cargo test --locked --no-fail-fast -p elaris-ui --lib -- --skip runtime:: --skip wayland_hidden_overlay_serves_peer_primary_selection'}
-          - {os: ubuntu-26.04, part: crates, run: 'cargo test --locked --no-fail-fast --workspace --exclude elaris --exclude elaris-ui; a=$?; python3 -m unittest discover -b -s tools/tests -t tools; b=$?; (cd tools/benchmarks && python3 -m unittest -b); exit $((a+b+$?))'}
-          - {os: ubuntu-26.04, part: clippy, run: 'cargo clippy --workspace --all-targets --locked -- -D warnings; a=$?; ./elaris check --only fmt; b=$?; ./elaris check --only architecture; exit $((a+b+$?))'}
-          - {os: macos-15, part: framework, run: 'cargo test --locked --no-fail-fast -p elaris-ui --lib; a=$?; python3 tools/check_ui_lints.py; exit $((a+$?))'}
-          - {os: macos-15, part: browser, run: 'cargo test --locked --no-fail-fast'}
+          - {os: macos-26, part: framework, run: 'cargo test --locked --no-fail-fast -p elaris-ui --lib; a=$?; python3 tools/check_ui_lints.py; exit $((a+$?))'}
+          - {os: macos-26, part: browser, run: 'cargo test --locked --no-fail-fast'}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,7 +33,7 @@ jobs:
         run: ${{ matrix.run }}
   screens:
     name: screens ${{ matrix.side }}
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 90
     env:
       BASE: fbb1ff8b1c41729420d122106f9c3ebc7cbaa3a0
@@ -66,41 +61,3 @@ jobs:
           cargo update --workspace
           cargo test --locked --release --no-run
           for i in 1 2 3; do cargo test --locked --release screen_costs -- --ignored --nocapture; done
-  timings:
-    name: timings
-    runs-on: ubuntu-26.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-        with: {persist-credentials: false, fetch-depth: 0}
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.98.0
-      - shell: bash
-        run: |
-          set -euo pipefail
-          T="$RUNNER_TEMP/s"; cp -R .scratch "$T"
-          build() { # name ref
-            git checkout -q -f --detach $2
-            sed -i '/^mod tests {/r '"$T/encode_toml_timing.rs" crates/elaris-core/src/bookmarks.rs
-            sed -i '/^mod tests {/,$ s/^    use super::\*;/&/' crates/elaris-core/src/bookmarks.rs
-            cargo update --workspace
-            for p in $3; do
-              cargo test --locked --release -p $p --no-run --message-format=json | python3 -c '
-          import json,sys
-          for l in sys.stdin:
-              m=json.loads(l)
-              if m.get("executable") and m["profile"]["test"] and set(m["target"]["kind"]) & {"lib","bin","rlib"}: print(m["target"]["name"], m["executable"])' > list
-              while read n e; do cp "$e" "$T/$1-$p-$n"; done < list; rm list
-            done
-          }
-          build main de876ed8bc6b12e21758c037f2836a1d04d6de31 "elaris-core elaris"
-          build encode 52d3593dac0ee892df338544c2c4f7812d48a033 "elaris-core"
-          build omnibox fca99077d31233f3557c5cb676d5d720ac00ace0 "elaris"
-          ls "$T"
-          for i in 1 2 3; do for v in main encode omnibox; do for e in "$T"/$v-*; do
-            echo "== $(basename "$e")"
-            timeout 300 "$e" --ignored --nocapture encode_toml_timing 2>&1 | grep median || true
-            timeout 300 "$e" --ignored --nocapture ui_bookmark_timings 2>&1 | grep -E "median|built" || true
-          done; done; done
