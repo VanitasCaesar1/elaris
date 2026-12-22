@@ -6,8 +6,12 @@ use crate::tab::{Tab, TabId, TabSection};
 use elaris_session::{
     PinnedPage, Restore, Session, SessionFolder, SessionIdentity, SessionSplit, SessionTab,
 };
+use elaris_ui::Tx;
 
 use std::sync::Arc;
+
+/// The least time between two saves made only for titles or icons.
+const TITLE_SAVE_SECONDS: f64 = 5.0;
 
 impl super::AppState {
     pub(super) fn restore_session(&mut self, session: &Session) {
@@ -216,16 +220,36 @@ impl super::AppState {
         if self.session_persistence_blocked() {
             return;
         }
-        let revision = self.browser.session_revision();
-        if revision == self.saved_session_revision {
+        if self.browser.session_revision() == self.saved_session_revision
+            && self.browser.title_revision() == self.saved_title_revision
+        {
             return;
         }
         let session = self.session_snapshot();
         if self.last_saved_session.as_ref() != Some(&session) {
             self.queue_session(session);
         } else {
-            self.saved_session_revision = revision;
+            self.mark_session_saved();
         }
+    }
+
+    /// The save `poll` makes. A change to only titles or icons is saved at most once every
+    /// `TITLE_SAVE_SECONDS`, so a ticking page doesn't keep rewriting the session file.
+    /// Anything else saves at once and takes the waiting titles with it.
+    pub(super) fn poll_session_save(&mut self, clock: f64, tx: &mut Tx) {
+        let only_titles = self.browser.session_revision() == self.saved_session_revision
+            && self.browser.title_revision() != self.saved_title_revision;
+        if !only_titles || self.session_persistence_blocked() {
+            self.persist_session_if_changed();
+            return;
+        }
+        if clock < self.title_save_due {
+            // Saves the last title even if the page then goes quiet.
+            tx.wake_at(self.title_save_due);
+            return;
+        }
+        self.persist_session_if_changed();
+        self.title_save_due = clock + TITLE_SAVE_SECONDS;
     }
 
     pub(super) fn persist_session(&mut self) {
@@ -361,6 +385,11 @@ impl super::AppState {
             super::store_window_session(&self.shared, self.window_id, session.clone(), storage);
             self.last_saved_session = Some(session);
         }
+        self.mark_session_saved();
+    }
+
+    fn mark_session_saved(&mut self) {
         self.saved_session_revision = self.browser.session_revision();
+        self.saved_title_revision = self.browser.title_revision();
     }
 }
