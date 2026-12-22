@@ -149,11 +149,17 @@ impl RuntimeCore {
     fn send_press_repeat(&mut self, path: &str) {
         let Some(held) = self.pointer.press.held().filter(|h| h.path == path) else { return };
         let (d, at, button) = (held.drag, held.at, held.button);
-        let Some(i) = self.live_index(path) else { return };
         let (x, y) = self.pointer.pos.unwrap_or(at);
-        let [lx, ly] = self.to_local(i, x, y);
-        let (dx, dy) = (x - at.0, y - at.1);
-        self.frame.queue.push(Action::DragRepeat(path.to_owned(), Drag { phase: Phase::Move, x: lx, y: ly, dx, dy, window: [x, y], screen: self.screen_at(x, y), ..d }, button));
+        let d = if let Some(i) = self.live_index(path) {
+            let [lx, ly] = self.to_local(i, x, y);
+            let (dx, dy) = (x - at.0, y - at.1);
+            Drag { phase: Phase::Move, x: lx, y: ly, dx, dy, window: [x, y], screen: self.screen_at(x, y), ..d }
+        } else if self.in_scrolled_out_row(path) {
+            self.scrolled_out_drag(Phase::Move, d, at, (x, y))
+        } else {
+            return;
+        };
+        self.frame.queue.push(Action::DragRepeat(path.to_owned(), d, button));
     }
 }
 

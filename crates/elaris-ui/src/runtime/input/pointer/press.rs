@@ -346,7 +346,14 @@ impl RuntimeCore {
             }
             return moved;
         }
-        let Some(i) = self.live_index(&path) else { return moved };
+        let Some(i) = self.live_index(&path) else {
+            if let Some(handler) = drag_handler.filter(|_| self.in_scrolled_out_row(&path)) {
+                let d = self.scrolled_out_drag(Phase::Up, d, at, (x, y));
+                self.pointer.push_drag_gone(path.clone(), handler, false);
+                self.frame.queue.push(Action::Drag(path, d, button));
+            }
+            return moved;
+        };
         let n = &self.tree.nodes[i];
         // A button the element didn't opt in to is the middle button's click on a link or on
         // `on_middle_press`: neither its `on_press` nor its `on_drag` hears it. Secondary
