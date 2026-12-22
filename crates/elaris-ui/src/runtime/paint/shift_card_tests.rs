@@ -1,7 +1,7 @@
 //! Scrolling rounded cards and rows with hidden hover buttons: both copy, and copy exactly.
 
 use super::*;
-use crate::{Color, Cx, El, Env, Runtime, ScrollSpec, TextStyle, col, el, row, text};
+use crate::{Color, Cx, El, Env, GesturePhase, Runtime, ScrollSpec, TextStyle, WheelEvent, col, el, row, text};
 
 const SIZE: (f32, f32) = (400.0, 500.0);
 
@@ -17,6 +17,8 @@ struct Page {
     faded: bool,
     /// The scroll area reaches past the bottom of the window.
     tall: bool,
+    /// Rows with tooltips, drop targets and native input regions, and one of the last outside.
+    noted: bool,
     /// Bare cards whose rounded clip cuts a press area, a tooltip or a drop target, in place
     /// of the cards.
     overhang: bool,
@@ -119,6 +121,12 @@ fn cards(page: &Page, _: &mut Cx<Page>) -> El {
             .child(label(format!("a longer row {card}.{line}")).truncate().w(90.0))
             .child(el().size(24.0, 16.0).radius(4.0).clip_rounded(4.0).fill(grey(0.4)).child(cap))
             .child(row().key("tools").hover_group().group_opacity(0.0, 1.0).child(hidden));
+        let row = match (page.noted, line) {
+            (true, 0) => row.on_drop_files(|_: &mut Page, _, _| {}),
+            (true, 1) => row.help("a row"),
+            (true, _) if card.is_multiple_of(4) => row.child(el().key("native").size(8.0, 8.0).hit()),
+            _ => row,
+        };
         if page.plain_rows { row } else { row.hover_group() }
     };
     let mut content = if page.sideways { row() } else { col().w_full() }.px(12.0).py(8.0).gap(9.5);
@@ -148,11 +156,12 @@ fn cards(page: &Page, _: &mut Cx<Page>) -> El {
     let scroll = if page.sideways { scroll.scroll_x() } else { scroll.scroll(ScrollSpec { stick_bottom: false }) };
     let scroll = if page.faded { scroll.scroll_edge_fade(24.0) } else { scroll }.child(content);
     let outer = if page.grouped { col().hover_group() } else { col() };
-    outer.child(if page.tall {
+    let outer = outer.child(if page.tall {
         el().absolute(0.0, 0.0).child(scroll)
     } else {
         el().size(SIZE.0, SIZE.1).clip_rounded(14.0).child(scroll)
-    })
+    });
+    if page.noted { outer.child(el().key("still").absolute(2.0, 2.0).size(12.0, 12.0).hit()) } else { outer }
 }
 
 fn assert_same(copy: &Runtime<Page>, fresh: &Runtime<Page>, at: &str) {
@@ -173,15 +182,14 @@ fn assert_same(copy: &Runtime<Page>, fresh: &Runtime<Page>, at: &str) {
             near(a.1, b.1, "a hit");
         }
     }
-    assert_eq!((copy.hit.help_hits.len(), copy.hit.drop_hits.len()), (fresh.hit.help_hits.len(), fresh.hit.drop_hits.len()), "{at}: tooltip and drop counts");
-    for (a, b) in copy.hit.help_hits.iter().zip(&fresh.hit.help_hits) {
-        assert_eq!((a.0, a.2, a.3), (b.0, b.2, b.3), "{at}: tooltip order");
-        near(a.1, b.1, "a tooltip");
-    }
-    for (a, b) in copy.hit.drop_hits.iter().zip(&fresh.hit.drop_hits) {
-        assert_eq!((a.0, a.2), (b.0, b.2), "{at}: drop order");
-        near(a.1, b.1, "a drop target");
-    }
+    let (a, b) = (&copy.hit.help_hits, &fresh.hit.help_hits);
+    assert_eq!(a.iter().map(|h| (h.0, h.2, h.3)).collect::<Vec<_>>(), b.iter().map(|h| (h.0, h.2, h.3)).collect::<Vec<_>>(), "{at}: tooltips");
+    a.iter().zip(b).for_each(|(a, b)| near(a.1, b.1, "a tooltip"));
+    let (a, b) = (&copy.hit.drop_hits, &fresh.hit.drop_hits);
+    assert_eq!(a.iter().map(|h| (h.0, h.2)).collect::<Vec<_>>(), b.iter().map(|h| (h.0, h.2)).collect::<Vec<_>>(), "{at}: drop targets");
+    a.iter().zip(b).for_each(|(a, b)| near(a.1, b.1, "a drop target"));
+    assert_eq!(copy.hit.overlay_hits.len(), fresh.hit.overlay_hits.len(), "{at}: input region count");
+    copy.hit.overlay_hits.iter().zip(&fresh.hit.overlay_hits).for_each(|(a, b)| near(*a, *b, "an input region"));
     assert_eq!(copy.paint.seen, fresh.paint.seen, "{at}: seen");
     assert_eq!(copy.paint.drawn_scale, fresh.paint.drawn_scale, "{at}: drawn scale");
     assert_eq!(copy.tree.nodes.len(), fresh.tree.nodes.len(), "{at}: node count");
@@ -202,6 +210,30 @@ fn assert_same(copy: &Runtime<Page>, fresh: &Runtime<Page>, at: &str) {
     }
 }
 
+/// A runtime that copies what it can and one that paints everything, at rest.
+fn both(page: Page, scale: f32) -> [Runtime<Page>; 2] {
+    let mut both = [(); 2].map(|_| {
+        let mut rt = Runtime::new(page, cards, SIZE, Env::new(true, scale));
+        rt.set_trackpad_momentum(true);
+        for _ in 0..4 {
+            rt.frame(1.0 / 60.0);
+        }
+        rt
+    });
+    both[0].paint.keep.force_copy = true;
+    both
+}
+
+/// Does `input` to both runtimes, paints a frame of each and compares them.
+fn step_both(rts: &mut [Runtime<Page>; 2], input: impl Fn(&mut Runtime<Page>), at: &str) {
+    rts.iter_mut().for_each(&input);
+    let [copy, fresh] = rts;
+    copy.frame(1.0 / 60.0);
+    fresh.paint.keep.off_once = true;
+    fresh.frame(1.0 / 60.0);
+    assert_same(copy, fresh, at);
+}
+
 /// Scrolls a copying and a repainting runtime alike, and returns how many nodes each frame after
 /// the first copied, in tenths of them all. Some of them must have been drawn from a copy.
 fn scroll_both(page: Page, scale: f32, steps: impl Iterator<Item = f32>) -> Vec<usize> {
@@ -212,31 +244,22 @@ fn scroll_both(page: Page, scale: f32, steps: impl Iterator<Item = f32>) -> Vec<
 
 /// `scroll_both`, with how many nodes in sight a scroll drew from copies.
 fn scroll_and_count(page: Page, scale: f32, steps: impl Iterator<Item = f32>) -> (Vec<usize>, usize) {
-    let [mut copy, mut fresh] = [(); 2].map(|_| {
-        let mut rt = Runtime::new(page, cards, SIZE, Env::new(true, scale));
-        for _ in 0..4 {
-            rt.frame(1.0 / 60.0);
-        }
-        rt
-    });
-    copy.paint.keep.force_copy = true;
+    let mut rts = both(page, scale);
     let (mut copied, mut scrolled) = (Vec::new(), 0);
     for (step, to) in steps.enumerate() {
-        for rt in [&mut copy, &mut fresh] {
-            rt.update_if(|_, tx| {
-                let (x, y) = if page.sideways { (to, 0.0) } else { (0.0, to) };
-                tx.scroll_to_instant("scroll", x, y);
-                false
-            });
-        }
-        copy.frame(1.0 / 60.0);
-        fresh.paint.keep.off_once = true;
-        fresh.frame(1.0 / 60.0);
-        assert_same(&copy, &fresh, &format!("scale {scale}, step {step} to {to}"));
-        copied.push(copy.paint.keep.last_kept * 10 / copy.tree.nodes.len());
-        scrolled += copy.paint.keep.last_shifted;
+        let (x, y) = if page.sideways { (to, 0.0) } else { (0.0, to) };
+        step_both(&mut rts, |rt| scroll_to(rt, x, y), &format!("scale {scale}, step {step} to {to}"));
+        copied.push(rts[0].paint.keep.last_kept * 10 / rts[0].tree.nodes.len());
+        scrolled += rts[0].paint.keep.last_shifted;
     }
     (copied.split_off(1), scrolled)
+}
+
+fn scroll_to(rt: &mut Runtime<Page>, x: f32, y: f32) {
+    rt.update_if(|_, tx| {
+        tx.scroll_to_instant("scroll", x, y);
+        false
+    });
 }
 
 /// Down and back up again, `by` points a frame.
@@ -410,5 +433,86 @@ fn a_wrong_clip_handed_down_by_a_copy_is_caught() {
         }
         scroll(&mut rt, 27.0);
         assert!(rt.paint.keep.verify_mismatches > 0, "scale {scale}: the wrong clip went unnoticed");
+    }
+}
+
+/// Part of a two-finger swipe on a trackpad, where the pointer rests.
+fn swipe(rt: &mut Runtime<Page>, dy: f32, phase: GesturePhase) {
+    rt.wheel_event(WheelEvent::new(0.0, dy).at(150.0, 200.0).phase(phase).precise(true));
+}
+
+/// Where the element `key` is drawn, as `[x, y, w, h]` in points.
+fn rect_of(rt: &Runtime<Page>, key: &str) -> [f32; 4] {
+    let r = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).unwrap().rect;
+    [r[0], r[1], r[2], r[3]]
+}
+
+#[test]
+fn copies_match_while_a_wheel_and_a_trackpad_pull_past_both_ends() {
+    for scale in [1.0, 1.25, 2.0] {
+        let mut rts = both(Page { noted: true, ..Page::default() }, scale);
+        step_both(&mut rts, |rt| rt.pointer_move(150.0, 200.0), "the pointer comes to rest");
+        let (mut over_top, mut under_end, mut scrolled) = (false, false, 0);
+        for (end, pull) in [(0.0, 1.0), (100_000.0, -1.0)] {
+            step_both(&mut rts, |rt| scroll_to(rt, 0.0, end), &format!("scale {scale}, to {end}"));
+            for round in 0..2 {
+                for step in 0..90 {
+                    let at = format!("scale {scale}, pull {pull}, round {round}, step {step}");
+                    step_both(&mut rts, |rt| match (round, step) {
+                        // Notches of a mouse wheel, past the end and back.
+                        (0, 0..6) => rt.wheel(150.0, 200.0, 60.0 * pull),
+                        (0, 30..34) => rt.wheel(150.0, 200.0, -40.0 * pull),
+                        // A swipe that stretches the edge and lets go.
+                        (1, 0..16) => swipe(rt, 17.3 * pull, if step == 0 { GesturePhase::Began } else { GesturePhase::Moved }),
+                        (1, 16) => swipe(rt, 0.0, GesturePhase::Ended),
+                        _ => {}
+                    }, &at);
+                    scrolled += rts[0].paint.keep.last_shifted;
+                    over_top |= pull > 0.0 && rect_of(&rts[0], "card-0")[1] > 9.0;
+                    let last = rect_of(&rts[0], "card-23");
+                    under_end |= pull < 0.0 && last[1] + last[3] < SIZE.1 - 9.0;
+                }
+            }
+        }
+        assert!(over_top && under_end, "scale {scale}: pulled past the top {over_top}, past the end {under_end}");
+        assert!(scrolled > 0, "scale {scale}: no scroll was drawn from a copy");
+    }
+}
+
+#[test]
+fn copies_match_through_a_seeded_walk() {
+    const SEED: u64 = 0x5ca1_ab1e_0dd5;
+    for scale in [1.0, 1.25, 2.0] {
+        let mut rts = both(Page { noted: true, ..Page::default() }, scale);
+        let mut state = SEED;
+        let mut random = |below: u64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state % below
+        };
+        let (mut scrolled, mut swiping) = (0, false);
+        for step in 0..320 {
+            let at = format!("seed {SEED:#x}, scale {scale}, step {step}");
+            let kind = random(16);
+            let by = random(1200) as f32 / 8.0 - 75.0;
+            let (x, y) = (random(SIZE.0 as u64) as f32, random(SIZE.1 as u64) as f32);
+            let began = kind == 9 && !swiping;
+            let ended = kind == 10 && swiping;
+            swiping = (swiping || began) && !ended;
+            let jump = random(1800) as f32 + random(4) as f32 * 0.25;
+            step_both(&mut rts, |rt| match kind {
+                0 => rt.pointer_move(x, y),
+                1 => rt.pointer_leave(),
+                2..=4 => rt.wheel(150.0, 200.0, by),
+                5 => scroll_to(rt, 0.0, jump),
+                9 if began => rt.wheel_began(),
+                10 if ended => rt.wheel_ended(),
+                11..=14 => rt.wheel_xy(150.0, 200.0, 0.0, by / 4.0),
+                _ => {}
+            }, &at);
+            scrolled += rts[0].paint.keep.last_shifted;
+        }
+        assert!(scrolled > 0, "seed {SEED:#x}, scale {scale}: no scroll was drawn from a copy");
     }
 }
