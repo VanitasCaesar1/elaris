@@ -76,7 +76,7 @@ pub(super) struct NodeLayers<'a> {
 }
 
 #[inline(always)]
-fn strip_round_mask(clip: &mut [f32; 4], round: &mut Option<([f32; 4], [f32; 4])>) {
+pub(in crate::runtime::paint) fn strip_round_mask(clip: &mut [f32; 4], round: &mut Option<([f32; 4], [f32; 4])>) {
     if let Some((mask, radii)) = *round {
         let e = radii.map(crate::render::corner_extent);
         let (left, right, top, bottom) = (e[0].max(e[3]), e[1].max(e[2]), e[0].max(e[1]), e[2].max(e[3]));
@@ -375,6 +375,10 @@ impl RuntimeCore {
         strip_round_mask(clip, rounded);
         if !open_cache {
             strip_round_mask(clip, &mut own_round);
+        }
+        // Nothing shows through an empty clip, so an element out of sight needs no masks.
+        if clip[2] <= clip[0] || clip[3] <= clip[1] {
+            *rounded = None;
         }
         // Everything this element draws is cut to its own mask. Where that lies clear of the
         // ancestor's corners, the ancestor's mask can't touch it and needs no composite.
