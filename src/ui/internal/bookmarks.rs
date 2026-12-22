@@ -218,6 +218,7 @@ pub(super) fn view(cx: &mut PageContext) -> PageLayout {
         .description("Your saved pages, in folders.")
         .toolbar(toolbar)
         .nav(folder_tree(state, &bookmarks, folder.id, theme))
+        .shows((folder.id.get(), query))
 }
 
 fn row_key(id: BookmarkId) -> String {
