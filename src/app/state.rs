@@ -331,7 +331,7 @@ pub(crate) struct AppState {
     /// The default browser being read or changed away from the UI thread.
     pub(super) default_browser_work: elaris_ui::Latest<DefaultBrowserAnswer>,
     /// Whether that work is a change whose result has not been taken yet.
-    pub(super) default_browser_setting: bool,
+    pub(crate) default_browser_setting: bool,
     #[cfg(feature = "ladybird-bridge")]
     pub(super) storage_error: Option<String>,
     pub(super) last_saved_session: Option<Session>,

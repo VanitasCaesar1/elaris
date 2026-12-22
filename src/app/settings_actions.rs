@@ -490,6 +490,7 @@ impl super::AppState {
             return;
         }
         self.default_browser_setting = true;
+        self.default_browser_error = None;
         self.default_browser_work
             .request((set, query), |(set, query)| {
                 let set = set();
