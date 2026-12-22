@@ -334,6 +334,7 @@ fn same_handlers(
         on_mount,
         drawn_rect,
         on_scroll_offset,
+        scroll_memory,
         selection_copy,
         selection_copy_html,
         on_selection_change,
@@ -421,6 +422,11 @@ fn same_handlers(
             _ => false,
         }
         && opt_rc_eq(&a.on_scroll_offset, on_scroll_offset)
+        && match (&a.scroll_memory, scroll_memory) {
+            (None, None) => true,
+            (Some((ma, sa)), Some((mb, sb))) => sa == sb && ma.is(&mb.id()),
+            _ => false,
+        }
         && opt_rc_eq(&a.selection_copy, selection_copy)
         && opt_rc_eq(&a.selection_copy_html, selection_copy_html)
         && opt_rc_eq(&a.on_selection_change, on_selection_change)
