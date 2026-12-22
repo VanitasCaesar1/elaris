@@ -3,56 +3,30 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-env:
-  CARGO_INCREMENTAL: "0"
+  actions: read
 jobs:
-  build:
-    name: build ${{ matrix.side }}
+  turns:
+    name: ${{ matrix.n }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 60
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {side: main, ref: de876ed8bc6b12e21758c037f2836a1d04d6de31}
-          - {side: rounded, ref: 5a8e1fc2033b9963cfbc978cc7ef8656626108b7}
-          - {side: cards, ref: 35417982313ddeeffe93519e707a57ce9a620940}
-          - {side: hover, ref: 4aaa17d5bfe74738acb878ab645ad831bfa4efd3}
-    steps:
-      - uses: actions/checkout@v4
-        with: {persist-credentials: false, fetch-depth: 0}
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.98.0
-      - shell: bash
-        run: |
-          set -euo pipefail
-          cp -R .scratch "$RUNNER_TEMP/s"
-          git checkout -q --detach ${{ matrix.ref }}
-          git checkout -q fbb1ff8b1c41729420d122106f9c3ebc7cbaa3a0 -- src/app/tests/screen_costs.rs src/app/tests/mod.rs
-          python3 "$RUNNER_TEMP/s/ci-patch.py"
-          cargo update --workspace
-          e=$(cargo test --locked --release --bin elaris --no-run 2>&1 | tee /dev/stderr | sed -n 's/.*Executable.*(\(.*\))/\1/p'); mkdir "$RUNNER_TEMP/bin"; cp "$e" "$RUNNER_TEMP/bin/${{ matrix.side }}"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: bin-${{ matrix.side }}
-          path: ${{ runner.temp }}/bin
-          retention-days: 2
-  turns:
-    needs: build
-    runs-on: ubuntu-26.04
-    timeout-minutes: 60
+        n: [settings-scroll, settings-scroll-fraction, settings-hover, tabs-scroll, tabs-scroll-icons, tabs-scroll-fraction, tabs-hover, tabs-hover-icons, tabs-idle, bookmarks-scroll, omnibox-typing]
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
       - uses: actions/download-artifact@v4
-        with: {path: bin, merge-multiple: true}
+        with:
+          path: bin
+          merge-multiple: true
+          run-id: 51115408822
+          github-token: ${{ github.token }}
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev libvulkan1 mesa-vulkan-drivers
       - shell: bash
         run: |
-          chmod +x bin/*
-          for i in 1 2 3 4 5; do for v in main rounded cards hover; do for n in settings-scroll settings-scroll-fraction settings-hover tabs-scroll tabs-scroll-icons tabs-scroll-fraction tabs-hover tabs-hover-icons tabs-idle bookmarks-scroll omnibox-typing; do
+          chmod +x bin/*; n=${{ matrix.n }}
+          for i in 1 2 3 4 5; do for v in main rounded cards hover; do
             ELARIS_SCREEN_COSTS=$n bin/$v screen_costs --ignored --nocapture 2>/dev/null | grep "^$n " | sed "s/^/$v /" >> out.txt
-          done; done; done
-          python3 .scratch/summary.py
+          done; done
+          sed 's/^/RAW /' out.txt; python3 .scratch/summary.py
