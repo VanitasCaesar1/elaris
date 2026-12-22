@@ -5,6 +5,7 @@ use elaris_core::settings::SidebarSide;
 use elaris_ui::Mods;
 
 mod close_motion;
+mod drag_scroll;
 mod reveal;
 
 #[test]
