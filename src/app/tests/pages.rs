@@ -245,6 +245,110 @@ fn thousands_of_downloads_mount_only_a_window_of_rows_and_scroll_to_the_rest() {
     assert_ne!(first, last, "scrolling mounts different rows");
 }
 
+/// The Downloads page with one download per status, oldest first, settled at its top.
+fn downloads_with(
+    statuses: &[elaris_core::downloads::Status],
+) -> (
+    elaris_ui::Runtime<AppState>,
+    Vec<elaris_core::downloads::DownloadId>,
+    crate::engine::FakeEngine,
+) {
+    use elaris_core::downloads::{Download, DownloadId, Request};
+    let mut state = AppState::new(Some("elaris://downloads"));
+    let (engine, fake) = crate::engine::Engine::fake();
+    state.browser.connect(engine);
+    let ids = statuses
+        .iter()
+        .map(|status| {
+            let url = "https://example.com/big.iso";
+            let request = Request::new(url);
+            let id = DownloadId::next().unwrap();
+            let mut download = Download::pending(id, &request, url.to_owned());
+            download.status = *status;
+            state.browser.seed_download(download);
+            id
+        })
+        .collect();
+    let mut runtime = elaris_ui::Runtime::new(
+        state,
+        crate::ui::view,
+        (900.0, 860.0),
+        elaris_ui::Env::default(),
+    );
+    for _ in 0..40 {
+        runtime.frame(0.016);
+    }
+    (runtime, ids, fake)
+}
+
+/// Presses a failed download's Retry, which replaces it with a new download in progress.
+fn retry(runtime: &mut elaris_ui::Runtime<AppState>, failed: elaris_core::downloads::DownloadId) {
+    let retry = format!("download-action-{}-Retry download", failed.get());
+    let (x, y) = runtime.find(&retry).expect("the failed row offers Retry");
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    runtime.frame(0.016);
+    let downloads = runtime.state.browser.downloads();
+    assert!(downloads.iter().all(|download| download.id != failed));
+}
+
+/// Where each heading of the Downloads list starts in the window, top to bottom.
+fn download_headings(runtime: &elaris_ui::Runtime<AppState>) -> Vec<(String, f32)> {
+    let mut headings: Vec<(String, f32)> = runtime
+        .elements()
+        .into_iter()
+        .filter(|element| !element.exiting)
+        .filter_map(|element| Some((element.text?, element.rect[1])))
+        .filter(|(text, _)| text == "In progress" || text == "Earlier")
+        .collect();
+    headings.sort_by(|a, b| a.1.total_cmp(&b.1));
+    headings
+}
+
+#[test]
+fn retrying_a_download_keeps_the_earlier_heading() {
+    use elaris_core::downloads::Status;
+    let (mut runtime, ids, _fake) =
+        downloads_with(&[Status::Downloading, Status::Failed, Status::Completed]);
+    let headings = |runtime: &elaris_ui::Runtime<AppState>| {
+        let mut keys: Vec<String> = runtime
+            .elements()
+            .into_iter()
+            .filter_map(|element| element.key)
+            .filter(|key| key.starts_with("downloads-heading-"))
+            .collect();
+        keys.sort();
+        keys
+    };
+    let before = headings(&runtime);
+    assert_eq!(before.len(), 2);
+    retry(&mut runtime, ids[1]);
+    assert_eq!(headings(&runtime), before);
+    let earlier = runtime
+        .elements()
+        .into_iter()
+        .filter(|element| element.text.as_deref() == Some("Earlier"))
+        .count();
+    assert_eq!(earlier, 1);
+}
+
+#[test]
+fn a_download_retried_at_the_top_of_the_page_shows_its_progress_there() {
+    use elaris_core::downloads::Status;
+    // The newest comes first, so the failed one is the first row under Earlier.
+    let mut statuses = vec![Status::Completed; 30];
+    statuses.push(Status::Failed);
+    let (mut runtime, ids, _fake) = downloads_with(&statuses);
+    let before = download_headings(&runtime);
+    assert_eq!(before.len(), 1, "{before:?}");
+    retry(&mut runtime, ids[30]);
+    page_settles(&mut runtime);
+    let after = download_headings(&runtime);
+    let titles: Vec<&str> = after.iter().map(|(title, _)| title.as_str()).collect();
+    assert_eq!(titles, ["In progress", "Earlier"]);
+    assert_eq!(after[0].1, before[0].1, "the new group starts at the top");
+}
+
 #[test]
 fn thousands_of_bookmarks_mount_a_window_of_rows_and_the_open_menu_stays_anchored() {
     let mut state = AppState::new(Some("elaris://bookmarks"));
