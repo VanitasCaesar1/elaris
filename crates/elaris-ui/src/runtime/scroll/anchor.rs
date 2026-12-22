@@ -45,7 +45,7 @@ impl RuntimeCore {
             let candidates = self.anchor_candidates(s);
             let Some((&first, rest)) = candidates.split_first() else { continue };
             let fallbacks = rest.iter().map(|&i| self.build_keep_candidate(i, s)).collect();
-            keeps.push(self.build_keep(first, s, fallbacks));
+            keeps.push(sticky::Keep { automatic: true, ..self.build_keep(first, s, fallbacks) });
         }
         for keep in keeps {
             self.scroll.requests.step(requests::Event::Arrive(requests::Request::Capture(keep)));
@@ -158,3 +158,7 @@ impl RuntimeCore {
         false
     }
 }
+
+#[cfg(test)]
+#[path = "anchor_tests.rs"]
+mod tests;
