@@ -55,7 +55,9 @@ fn list(state: &AppState, theme: &Theme, reduced: bool) -> El {
             theme::DOWNLOAD_ROW_HEIGHT,
             |state: &AppState, index| match state.downloads_page.item(index) {
                 Some(Item::Download(download)) => format!("download-{}", download.id.get()).into(),
-                _ => format!("downloads-heading-{index}").into(),
+                // By title: a heading's index moves with the number of active downloads.
+                Some(Item::Heading(title)) => format!("downloads-heading-{title}").into(),
+                None => format!("downloads-row-missing-{index}").into(),
             },
             move |state: &AppState, index| match state.downloads_page.item(index) {
                 Some(Item::Heading(title)) => heading(title, &rows),
