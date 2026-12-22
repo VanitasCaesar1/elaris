@@ -109,6 +109,23 @@ pub(in crate::ui) fn attach(tab: El, id: TabId) -> El {
             .tab(id)
             .map(crate::tab::Tab::section)
             .is_some_and(|section| {
+                // Rows and tiles light themselves. Only a split's panes, and the strip's icons that
+                // grow to hold a button, are read back by their key.
+                let split = state.browser.splits().any(|split| split.contains(id));
+                let read_back = if state.horizontal_tabs() {
+                    split || !crate::ui::horizontal_tabs::full_tab(state, section)
+                } else {
+                    split && section != crate::tab::TabSection::Favourite
+                };
+                if inside && !read_back {
+                    // A folder, divider or pane this tab takes over from must lose its highlight.
+                    let lit = state.hover_highlight.take().is_some();
+                    if lit {
+                        tx.animated();
+                    }
+                    return lit;
+                }
+                // Any tab's leave forgets its key: it may have just left its split.
                 let key = crate::ui::sidebar::tabs::tab_key(state, id, section);
                 hover_highlight::update(state, &key, inside, tx)
             });
