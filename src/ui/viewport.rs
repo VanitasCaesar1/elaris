@@ -12,6 +12,8 @@ mod overlay;
 mod page;
 mod panes;
 mod picker;
+#[cfg(test)]
+mod review_tests;
 mod toolbar;
 
 pub(crate) use arrange::{PaneDrag, PaneHandle, poll_handle};
