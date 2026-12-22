@@ -379,3 +379,71 @@ fn a_moving_caret_takes_the_input_method_with_it_without_a_rebuild() {
     let peek = window.runtime.state.browser.input_page().unwrap();
     follow_the_caret(&mut window, peek);
 }
+
+/// Moves the pointer from the list row `from` to the row `to`, then within it, and checks that
+/// only the move that selects a row runs the view.
+fn rest_on_row(window: &mut Window, from: &str, to: &str) {
+    let center = |window: &Window, key: &str| {
+        let ([x, y, w, h], _) = window.runtime.presented(key).expect(key);
+        [x + w / 2.0, y + h / 2.0]
+    };
+    let [x, y] = center(window, from);
+    window.runtime.pointer_move(x, y);
+    window.settle();
+    let [x, y] = center(window, to);
+    assert!(
+        window.builds(|ui| ui.pointer_move(x, y)) > 0,
+        "{to} is selected"
+    );
+    window.settle();
+    assert_eq!(
+        window.builds(|ui| ui.pointer_move(x + 2.0, y)),
+        0,
+        "a move within {to} rebuilt the window"
+    );
+}
+
+#[test]
+fn a_pointer_resting_on_a_selected_list_row_does_not_rebuild_the_window() {
+    // The recent tabs' switcher.
+    let mut state = AppState::new(Some("a.example"));
+    let a = state.browser.active_tab().unwrap().id();
+    state.browser.open_tab("b.example").unwrap();
+    let c = state.browser.open_tab("c.example").unwrap();
+    let mut window = Window::new(state);
+    window.click(PAGE);
+    let control = Mods {
+        ctrl: true,
+        ..Mods::default()
+    };
+    window.builds(|ui| ui.key(key(Key::Tab, control)));
+    window.settle();
+    let row = |id: TabId| format!("quick-tab-{}", id.raw());
+    rest_on_row(&mut window, &row(a), &row(c));
+
+    // The tabs of a collapsed folder.
+    let mut state = AppState::new(Some("outside.example"));
+    let outside = state.browser.active_tab().unwrap().id();
+    let inside = ["one.example", "two.example"].map(|url| state.browser.open_tab(url).unwrap());
+    let folder = state.browser.create_folder(&inside, "Work").unwrap();
+    state.browser.set_folder_collapsed(folder, true);
+    state.browser.activate_tab(outside);
+    let mut window = Window::new(state);
+    let header = format!("folder-{}", folder.raw());
+    let ([x, y, w, h], _) = window.runtime.presented(&header).unwrap();
+    window.runtime.pointer_move(x + w / 2.0, y + h / 2.0);
+    window.settle();
+    let row = |id: TabId| format!("folder-panel-tab-{}", id.raw());
+    rest_on_row(&mut window, &row(inside[0]), &row(inside[1]));
+
+    // The tabs an empty split pane offers.
+    let mut state = AppState::new(Some("a.example"));
+    let a = state.browser.active_tab().unwrap().id();
+    let b = state.browser.open_tab("b.example").unwrap();
+    let c = state.browser.open_tab("c.example").unwrap();
+    state.browser.activate_tab(a);
+    state.begin_split_picker(a, 1);
+    let mut window = Window::new(state);
+    let row = |id: TabId| format!("split-choice-{}", id.raw());
+    rest_on_row(&mut window, &row(b), &row(c));
+}
