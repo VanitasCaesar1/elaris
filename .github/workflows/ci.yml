@@ -10,13 +10,13 @@ jobs:
   test:
     name: ${{ matrix.os }} ${{ matrix.part }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {os: macos-26, part: framework, run: 'cargo test --locked --no-fail-fast -p elaris-ui --lib; a=$?; python3 tools/check_ui_lints.py; exit $((a+$?))'}
-          - {os: macos-26, part: browser, run: 'cargo test --locked --no-fail-fast'}
+          - {os: macos-26-intel, part: framework, run: 'cargo test --locked --no-fail-fast -p elaris-ui --lib; a=$?; python3 tools/check_ui_lints.py; exit $((a+$?))'}
+          - {os: macos-26-intel, part: browser, run: 'cargo test --locked --no-fail-fast'}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,8 +33,8 @@ jobs:
         run: ${{ matrix.run }}
   screens:
     name: screens ${{ matrix.side }}
-    runs-on: macos-26
-    timeout-minutes: 90
+    runs-on: macos-26-intel
+    timeout-minutes: 150
     env:
       BASE: fbb1ff8b1c41729420d122106f9c3ebc7cbaa3a0
     strategy:
