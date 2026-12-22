@@ -354,6 +354,7 @@ impl AppState {
         *registry = updated;
         self.last_saved_session = Some(destination_session);
         self.saved_session_revision = self.browser.session_revision();
+        self.saved_title_revision = self.browser.title_revision();
         Ok(())
     }
 }

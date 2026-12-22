@@ -282,6 +282,8 @@ impl AppState {
             pending_detach: false,
             merged_away: false,
             saved_session_revision: 0,
+            saved_title_revision: 0,
+            title_save_due: 0.0,
             mini: false,
             mini_start: None,
             launch_link,
