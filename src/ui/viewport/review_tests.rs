@@ -363,6 +363,8 @@ impl Shot {
             elements: ui
                 .elements()
                 .iter()
+                // The change lays this one out at the page's corner and moves it by an offset.
+                .filter(|e| !e.path.ends_with("ime-caret"))
                 .map(|e| {
                     format!(
                         "{} at {:?} drawn {:?} text {:?} opacity {:.3} fill {:?} focused {}",
@@ -664,6 +666,31 @@ fn b_random_input_leaves_nothing_stale() {
             window.runtime.frame(0.0);
             let after = Shot::of(&window.runtime);
             println!("INPUT seed={seed} step={step} {input}");
+            // Steps where the two versions drew something else in the first run.
+            if [
+                (1, 124),
+                (2, 42),
+                (2, 43),
+                (15, 130),
+                (26, 130),
+                (26, 131),
+                (26, 138),
+                (27, 193),
+                (30, 95),
+            ]
+            .contains(&(seed, step))
+            {
+                for (at, b) in before.drawn.iter().enumerate() {
+                    let f = |v: [u32; 4]| v.map(f32::from_bits);
+                    println!(
+                        "INSTANCE seed={seed} step={step} {at} rect {:?} fill {:?} border {:?} params {:?}",
+                        f(b[0]),
+                        f(b[2]),
+                        f(b[3]),
+                        f(b[4])
+                    );
+                }
+            }
             shown += &format!("{:04x}", mark(&before.elements));
             drawn += &format!("{:04x}", mark(&before.drawn));
             places += &format!("{:04x}", mark(&before.ime.map(|v| v.map(f32::to_bits))));
@@ -706,5 +733,72 @@ fn c_random_input_under_the_debug_check() {
         for warning in window.runtime.live_only_warnings() {
             println!("WARNED seed={seed} {warning}");
         }
+    }
+}
+
+/// Whether a history swipe can be in progress over a page and over Peek.
+#[test]
+fn f_swipes() {
+    println!();
+    let mut window = Window::new(AppState::new(Some("https://a.example")), 1.0);
+    window.click(PAGE);
+    let page = window.runtime.state.browser.input_page().unwrap();
+    swipe(&mut window, page, "page");
+    window.open_peek();
+    window.settle();
+    let peek = window.runtime.state.browser.input_page().unwrap();
+    println!(
+        "SWIPE Peek opened over it: {:?}",
+        window
+            .runtime
+            .state
+            .browser
+            .swipe()
+            .map(|swipe| swipe.progress)
+    );
+    swipe(&mut window, peek, "Peek");
+}
+
+fn swipe(window: &mut Window, tab: TabId, place: &str) {
+    let [x, y] = PAGE;
+    window.report(
+        tab,
+        TabUpdate::History {
+            back: true,
+            forward: true,
+        },
+    );
+    window.settle();
+    let wheel = |window: &mut Window, dx: f32, phase: GesturePhase| {
+        BUILDS.set(0);
+        window
+            .runtime
+            .wheel_event(WheelEvent::new(dx, 0.0).at(x, y).precise(true).phase(phase));
+        window.runtime.frame(0.016);
+        println!(
+            "SWIPE {place} {phase:?} {dx}: view ran {} times, swipe {:?}",
+            BUILDS.get(),
+            window
+                .runtime
+                .state
+                .browser
+                .swipe()
+                .map(|swipe| (swipe.tab == tab, swipe.progress))
+        );
+    };
+    wheel(window, 0.0, GesturePhase::Began);
+    wheel(window, 30.0, GesturePhase::Moved);
+    for _ in 0..2 {
+        window.report(
+            tab,
+            TabUpdate::WheelResult {
+                cancelled: false,
+                scrolled_horizontally: false,
+            },
+        );
+    }
+    window.runtime.frame(0.016);
+    for _ in 0..3 {
+        wheel(window, 30.0, GesturePhase::Moved);
     }
 }
