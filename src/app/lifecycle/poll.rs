@@ -351,7 +351,8 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         || shelf_settled
         || toolbar_changed
         || preview_changed
-        || history_changed
+        // Only the suggestions show it, and opening them reads it afresh.
+        || (history_changed && state.omnibox.open)
         || history_page_changed
         || task_manager_changed
         || extensions_changed
