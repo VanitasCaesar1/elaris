@@ -274,7 +274,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     }
     record_history_updates(state, &polled);
     refresh_find_after_navigation(state, &polled);
-    state.persist_session_if_changed();
+    state.poll_session_save(clock, tx);
     let (history_page_changed, history_changed) = poll_history(state, &polled, tx);
     if history_changed {
         state.complete_pending_omnibox();

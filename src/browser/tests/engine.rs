@@ -852,23 +852,24 @@ fn repeated_page_details_do_not_invalidate_session_or_suggestions() {
     };
     send_details();
     browser.poll();
-    let revisions = (browser.tabs_revision(), browser.session_revision());
+    let revisions = |browser: &Browser| {
+        (
+            browser.tabs_revision(),
+            browser.session_revision(),
+            browser.title_revision(),
+        )
+    };
+    let before = revisions(&browser);
     send_details();
     assert!(!browser.poll().changed);
-    assert_eq!(
-        (browser.tabs_revision(), browser.session_revision()),
-        revisions
-    );
+    assert_eq!(revisions(&browser), before);
     fake.updates
         .send(Update::Tab(id, TabUpdate::Loading(true)))
         .unwrap();
     browser.poll();
     send_details();
     assert!(browser.poll().changed);
-    assert_eq!(
-        (browser.tabs_revision(), browser.session_revision()),
-        revisions
-    );
+    assert_eq!(revisions(&browser), before);
 }
 
 #[test]
