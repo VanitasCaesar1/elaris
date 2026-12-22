@@ -233,3 +233,33 @@ fn a_row_with_an_image_repaints_its_box_and_icon_and_copies_the_rest() {
         assert_eq!(rt.paint.keep.last_kept, 3, "the label, the hidden button and what hides it, at {to}");
     }
 }
+
+#[test]
+fn a_wrong_clip_handed_down_by_a_copy_is_caught() {
+    for scale in [2.0, 1.25] {
+        let mut rt = Runtime::new(Page::default(), cards, SIZE, Env::new(true, scale));
+        for _ in 0..4 {
+            rt.frame(1.0 / 60.0);
+        }
+        rt.paint.keep.allow_check_mismatch = true;
+        let scroll = |rt: &mut Runtime<Page>, to: f32| {
+            rt.update_if(|_, tx| {
+                tx.scroll_to_instant("scroll", 0.0, to);
+                false
+            });
+            rt.frame(1.0 / 60.0);
+        };
+        scroll(&mut rt, 9.0);
+        scroll(&mut rt, 18.0);
+        assert_eq!(rt.paint.keep.verify_mismatches, 0, "scale {scale}: an honest copy");
+        // The next paint copies from what each node last inherited: spoil that for every leaf.
+        let count = rt.tree.nodes.len();
+        for i in 0..count {
+            if rt.tree.nodes.get(i + 1).is_none_or(|next| next.parent != Some(i)) {
+                rt.paint.inh_scratch[i].clip[0] += 1.0;
+            }
+        }
+        scroll(&mut rt, 27.0);
+        assert!(rt.paint.keep.verify_mismatches > 0, "scale {scale}: the wrong clip went unnoticed");
+    }
+}
