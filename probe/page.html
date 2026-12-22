@@ -1,0 +1,31 @@
+<!doctype html><title>probe</title><body><script>
+const clips = [
+  ["h264-aac.mp4", 'video/mp4; codecs="avc1.64001f, mp4a.40.2"'],
+  ["h264-only.mp4", 'video/mp4; codecs="avc1.64001f"'],
+  ["hevc.mp4", 'video/mp4; codecs="hvc1.1.6.L93.B0"'],
+  ["vp9-opus.webm", 'video/webm; codecs="vp9, opus"'],
+  ["av1.mp4", 'video/mp4; codecs="av01.0.04M.08"'],
+  ["aac.m4a", 'audio/mp4; codecs="mp4a.40.2"'],
+  ["mp3.mp3", 'audio/mpeg'],
+];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function probe([file, type]) {
+  const video = document.createElement("video");
+  video.muted = true; video.playsInline = true; document.body.append(video);
+  const row = {file, canPlay: video.canPlayType(type)};
+  try { row.mse = MediaSource.isTypeSupported(type); } catch (e) { row.mse = String(e); }
+  let error = "";
+  video.onerror = () => error = `code ${video.error.code}: ${video.error.message}`;
+  video.src = "/media/" + file;
+  video.play().catch(e => row.play = String(e));
+  for (let i = 0; i < 60 && !error && video.currentTime < 0.5; i++) await wait(100);
+  Object.assign(row, {played: +video.currentTime.toFixed(2), size: video.videoWidth + "x" + video.videoHeight, error});
+  video.remove();
+  return row;
+}
+(async () => {
+  const rows = [];
+  for (const clip of clips) rows.push(await probe(clip));
+  await fetch("/report", {method: "POST", body: JSON.stringify(rows)});
+})();
+</script>
