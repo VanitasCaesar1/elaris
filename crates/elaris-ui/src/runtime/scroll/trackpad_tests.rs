@@ -665,3 +665,111 @@ fn wayland_layer_shell_finger_scroll_coasts_and_bounces_end_to_end() {
     settle(&mut rt, 400);
     assert!(scroll_offset(&rt, "list").0 > 1000.0, "layer-shell finger swipe must coast naturally, got {}", scroll_offset(&rt, "list").0);
 }
+
+/// 100 rows of 40 points down the list keyed `list` and across the strip keyed `strip`.
+fn rows_view(_: &(), _: &mut Cx<()>) -> El {
+    col().size(300.0, 400.0)
+        .child((0..100).fold(col().key("list").size(300.0, 300.0).scroll(ScrollSpec { stick_bottom: false }), |list, i| {
+            list.child(el().key(format!("row-{i}")).w_full().h(40.0).min_h(40.0))
+        }))
+        .child((0..100).fold(row().key("strip").size(300.0, 100.0).scroll_x(), |strip, i| {
+            strip.child(el().key(format!("cell-{i}")).h_full().w(40.0).min_w(40.0))
+        }))
+}
+
+/// Who carries a swipe on once the fingers lift.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Momentum {
+    /// The runtime coasts (Linux).
+    Runtime,
+    /// The platform sends the deltas (macOS).
+    Platform,
+}
+
+/// Swipes the list (or the strip) 40 points a frame for four frames, fingers still down unless
+/// `lift`, asks for `request` and lets the swipe run on. Returns where it stood when asked, the
+/// frame after, and at rest.
+fn ask_mid_swipe(momentum: Momentum, across: bool, lift: bool, request: impl Fn(&mut crate::Tx)) -> (f64, f64, f64) {
+    let mut rt = Runtime::new((), rows_view, (300.0, 400.0), Env::new(true, 1.0));
+    match momentum {
+        Momentum::Runtime => rt.set_trackpad_momentum(true),
+        Momentum::Platform => rt.core_mut().enable_host_trackpad(),
+    }
+    rt.frame(0.0);
+    let swipe = |rt: &mut Runtime<()>, by: f32, phase: GesturePhase, fling: bool| {
+        let ev = if across { WheelEvent::new(by, 0.0).at(150.0, 350.0) } else { WheelEvent::new(0.0, by).at(150.0, 150.0) };
+        rt.wheel_event(ev.phase(phase).precise(true).momentum(fling));
+        rt.frame(DT);
+    };
+    let at = |rt: &Runtime<()>| if across { scroll_offset(rt, "strip").1 } else { scroll_offset(rt, "list").0 };
+    swipe(&mut rt, -40.0, GesturePhase::Began, false);
+    for _ in 0..3 { swipe(&mut rt, -40.0, GesturePhase::Moved, false); }
+    let platform = lift && momentum == Momentum::Platform;
+    if lift { swipe(&mut rt, 0.0, GesturePhase::Ended, false); }
+    if platform { swipe(&mut rt, -40.0, GesturePhase::Began, true); }
+    let asked_at = at(&rt);
+    rt.update(|_, tx| request(tx));
+    rt.frame(DT);
+    let landed = at(&rt);
+    for _ in 0..10 {
+        if platform { swipe(&mut rt, -40.0, GesturePhase::Moved, true) } else { rt.frame(DT); }
+    }
+    if platform { swipe(&mut rt, 0.0, GesturePhase::Ended, true); }
+    settle(&mut rt, 400);
+    (asked_at, landed, at(&rt))
+}
+
+#[test]
+fn a_request_to_scroll_takes_over_a_swipe_and_its_momentum() {
+    type Ask = fn(&mut crate::Tx);
+    // Where each lands: a place in the list, or so far from where it was asked.
+    let asks: [(&str, Ask, Option<f64>, f64); 8] = [
+        ("reveal", |tx| tx.scroll_into_view("row-70"), Some(2_540.0), 0.0),
+        ("reveal back up", |tx| tx.scroll_into_view("row-0"), Some(0.0), 0.0),
+        ("centre", |tx| tx.scroll_center("row-60"), Some(2_270.0), 0.0),
+        ("glide to the end", |tx| tx.scroll_to_bottom("list"), Some(3_700.0), 0.0),
+        ("jump to the end", |tx| tx.scroll_to_bottom_instant("list"), Some(3_700.0), 0.0),
+        ("jump to a row", |tx| tx.scroll_key_to("row-50", 0.0), Some(2_000.0), 0.0),
+        ("page", |tx| tx.scroll_page("list", 1), None, 270.0),
+        ("jump", |tx| tx.scroll_to_y("list", 1_000.0), Some(1_000.0), 0.0),
+    ];
+    for momentum in [Momentum::Runtime, Momentum::Platform] {
+        for lift in [true, false] {
+            for (name, ask, to, by) in asks {
+                let (asked_at, landed, rest) = ask_mid_swipe(momentum, false, lift, ask);
+                let to = to.unwrap_or(asked_at + by);
+                let case = format!("{name}, {momentum:?}, lift {lift}: asked at {asked_at}, then {landed}, at rest {rest}");
+                assert!((rest - to).abs() < 0.5, "{case}");
+                if !matches!(name, "centre" | "glide to the end") { assert!((landed - to).abs() < 0.5, "{case}"); }
+            }
+            let (asked_at, landed, rest) = ask_mid_swipe(momentum, true, lift, |tx| tx.scroll_into_view("cell-70"));
+            assert!((rest - 2_540.0).abs() < 0.5 && (landed - 2_540.0).abs() < 0.5, "across, {momentum:?}, lift {lift}: asked at {asked_at}, then {landed}, at rest {rest}");
+        }
+    }
+}
+
+#[test]
+fn a_swipe_goes_on_from_where_a_reveal_put_the_list() {
+    for momentum in [Momentum::Runtime, Momentum::Platform] {
+        let mut rt = Runtime::new((), rows_view, (300.0, 400.0), Env::new(true, 1.0));
+        match momentum {
+            Momentum::Runtime => rt.set_trackpad_momentum(true),
+            Momentum::Platform => rt.core_mut().enable_host_trackpad(),
+        }
+        rt.frame(0.0);
+        let swipe = |rt: &mut Runtime<()>, phase: GesturePhase| {
+            rt.wheel_event(WheelEvent::new(0.0, -40.0).at(150.0, 150.0).phase(phase).precise(true));
+            rt.frame(DT);
+        };
+        swipe(&mut rt, GesturePhase::Began);
+        swipe(&mut rt, GesturePhase::Moved);
+        // A row in view already leaves the swipe alone, and one that isn't moves the list once.
+        rt.update(|_, tx| tx.scroll_into_view("row-4"));
+        swipe(&mut rt, GesturePhase::Moved);
+        assert!((scroll_offset(&rt, "list").0 - 120.0).abs() < 0.5, "{momentum:?}: {}", scroll_offset(&rt, "list").0);
+        rt.update(|_, tx| tx.scroll_into_view("row-70"));
+        rt.frame(DT);
+        swipe(&mut rt, GesturePhase::Moved);
+        assert!((scroll_offset(&rt, "list").0 - 2_580.0).abs() < 0.5, "{momentum:?}: {}", scroll_offset(&rt, "list").0);
+    }
+}
