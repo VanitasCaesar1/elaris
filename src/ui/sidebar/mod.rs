@@ -40,6 +40,9 @@ pub(crate) struct SidebarState {
     pub(crate) collapsed: bool,
     pub(crate) pending_background_rows: Vec<crate::tab::TabId>,
     scrub: Option<(crate::tab::TabId, f64)>,
+    /// The tab, its space and whether the sidebar floated when the list was last asked to show the
+    /// tab's row, or `None` while there is no row to show.
+    revealed: Option<(crate::tab::TabId, elaris_session::spaces::SpaceId, bool)>,
     /// Collapsed, but floating over the page while the pointer is on it.
     pub(in crate::ui) peeking: bool,
     /// The floating sidebar is sliding out and still owns its native glass surface.
@@ -84,6 +87,7 @@ impl Default for SidebarState {
             collapsed: false,
             pending_background_rows: Vec::new(),
             scrub: None,
+            revealed: None,
             peeking: false,
             peek_closing: false,
             peek_close_revision: 0,
