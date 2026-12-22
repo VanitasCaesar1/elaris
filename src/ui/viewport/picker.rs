@@ -65,7 +65,10 @@ pub(super) fn view(state: &AppState, theme: &Theme, side: usize) -> El {
         let id = tab.id();
         let selected = state.split_selection == index;
         let entry = tab_entry(choice_key(tab), tab, selected, theme).on_pointer_move_local(
-            move |state: &mut AppState, _, _| {
+            move |state: &mut AppState, _, tx| {
+                if state.split_selection == index {
+                    tx.live_only();
+                }
                 state.split_selection = index;
             },
         );
