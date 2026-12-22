@@ -231,6 +231,7 @@ pub use el::hairline;
 pub use el::icon;
 pub use el::layout_watch::ScrollPos;
 pub use el::layout_watch::ScrollSource;
+pub use el::scroll_memory::ScrollMemory;
 pub use el::motion::MotionIntent;
 pub use el::positioned_text;
 pub use el::rich;
