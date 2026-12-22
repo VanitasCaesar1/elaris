@@ -203,6 +203,8 @@ pub(super) fn view(cx: &mut PageContext) -> PageLayout {
         "Pages you have visited, newest first."
     })
     .toolbar(toolbar)
+    .shows((history.archive, &history.input.text, history.previous.len()))
+    .anchored()
 }
 
 /// The header's trailing controls: selection actions while any row is ticked, otherwise Clear.
@@ -594,6 +596,12 @@ fn entry_row(
     } else {
         // Folds shut on the fade's own timing, instead of waiting out the stack's hold.
         row.fold_glide(theme::TAB_PRESENCE_MOTION)
+    };
+    // The view stays with the rows around it, rather than go with it to the front of the list.
+    let row = if state.history_page.revisited.contains(&entry.url) {
+        row.no_scroll_anchor()
+    } else {
+        row
     };
     row.children((!first).then(|| widgets::separator(theme)))
         .child(content)
