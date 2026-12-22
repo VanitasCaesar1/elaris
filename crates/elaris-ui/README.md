@@ -153,7 +153,10 @@ consumes them:
     passed up.
 12. **Selectable text copy:** `Cmd/Ctrl+A` and `Cmd/Ctrl+C` on active read-only selections.
 13. **Viewport paging:** `PageUp`, `PageDown`, `Home`, and `End` scroll the nearest overflowing
-    scroll viewport around focus, the pointer, or the tree.
+    scroll viewport around focus, the pointer, or the tree. `El::keys_scroll("list")` names the
+    one they scroll with focus in a pane whose list lies beside the focus, such as under its search
+    field, and then never one the pointer isn't at. While a viewport or an element that names one
+    has focus itself, `Up`, `Down`, `Space`, and `Shift+Space` scroll it too.
 
 ### Windows, trays, overlays, and media
 
