@@ -2,12 +2,13 @@
 
 ## Scope and environment
 
-The offscreen numbers are in [Offscreen workload matrix](#offscreen-workload-matrix),
-with their own environment. The rest of this page is an earlier source review of
+The offscreen numbers are in [Offscreen workload matrix](#offscreen-workload-matrix)
+and those from a real window in [Presentation in a window](#presentation-in-a-window),
+each with its own environment. The rest of this page is an earlier source review of
 `main` at `4eeb08bee` (macOS arm64, Apple M5 MacBook Air,
 macOS 27.2.1; built-in Retina display 2880 × 1864; refresh rate unavailable).
-Ladybird is pinned and was not rebuilt. No benchmark window has been opened, so
-nothing here measures presentation or a page's own content.
+Ladybird is pinned and was not rebuilt. Every number here is from a UI-only build,
+so nothing measures a page's own content.
 
 ## Frame path
 
@@ -36,8 +37,7 @@ and the renderer retains reusable resources. Existing frame captures also show
 that idle scheduling, animation activity, and independently changing native
 surfaces have separate request attribution. The offscreen matrix adds one
 measured cost: layers for rounded cards inside a rounded viewport. No renderer
-optimization is part of this page. Presentation intervals, deadlines and idle CPU
-are still unmeasured.
+optimization is part of this page. Idle CPU is still unmeasured.
 
 ## Offscreen workload matrix
 
@@ -119,10 +119,41 @@ thousands of instructions. View rebuilds are per frame; layers are the most any 
 
 ### Not covered
 
-Linux and Vulkan, Intel and discrete GPUs, presentation and frame pacing (both need a window), page
-content, and drawing only the changed part of a window. Browser windows are transparent, so ordinary
+Linux and Vulkan, Intel and discrete GPUs, page content, and drawing only the changed part of a window. Browser windows are transparent, so ordinary
 frames redraw whole; only frames driven by nothing but a loop, such as a loading spinner, can redraw
 a part. The call counts and instructions are macOS only.
+
+## Presentation in a window
+
+`window_pacing.py` opens Elaris with a new profile, replays the same scrolling or hovering inside its
+window for seven seconds, and reports the last five from the app's own capture.
+
+```sh
+cargo build --release --locked --features elaris-ui/frame-profile
+python3 tools/benchmarks/window_pacing.py OUT main=target/release/elaris
+```
+
+`main` at `c1e8209e`, UI-only, on the Mac mini above with a 1920 × 1080 display at 1x and 100 Hz, and a
+960 × 1050 window. Tab scenes have 60 tabs and the bookmark scene 5,000 bookmarks. Each value is the
+median of three runs, with their range.
+
+| Scene | CPU ms p50 | CPU ms p95 | GPU ms p95 | Long intervals |
+| --- | ---: | ---: | ---: | ---: |
+| settings-scroll | 1.02 (0.70–1.09) | 1.33 (0.98–1.55) | 1.46 (1.43–1.52) | 2 of 1,498 |
+| tabs-scroll | 0.61 (0.48–1.31) | 1.54 (1.11–3.15) | – | 14 of 1,486 |
+| tabs-hover | 0.41 (0.22–0.93) | 1.12 (0.95–3.07) | – | 4 of 1,497 |
+| bookmarks-scroll | 1.31 (0.61–2.02) | 2.25 (0.86–2.90) | – | 10 of 1,490 |
+
+A long interval is over one and a half refreshes: the previous frame stayed on screen for another one.
+None lasted longer than two refreshes. Over its three runs every scene kept 99% of its intervals to one
+refresh; the worst single run, of tabs-scroll, kept 97%.
+The slowest 5% of frames start at 3.2 ms of CPU or less in every run, a third of the 10 ms available.
+
+Other apps were running, with a load average between 4 and 11, so CPU times vary by up to four times
+between runs, and most long intervals fall in one run of a scene. Compare builds by alternating them, as
+the script does. The app recorded GPU times only for settings-scroll.
+The capture's `missed_deadline` isn't used: a frame that arrives one refresh after its target can
+still arrive in step with the frames around it.
 
 ## Phase 9 compositor notes
 
