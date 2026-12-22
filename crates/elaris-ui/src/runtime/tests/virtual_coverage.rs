@@ -585,3 +585,16 @@ fn probe_a_row_above_a_reader_past_the_lists_end() {
     }
     panic!("probe\n{}", out.join("\n"));
 }
+
+/// How close a mounted edge comes to the viewport's in each input of the table, one at a time.
+#[test]
+fn probe_margins_by_input() {
+    let mut out = Vec::new();
+    for (stored, heights) in [(false, Heights::Even), (false, Heights::Mixed), (true, Heights::Even)] {
+        for case in CASES.iter().filter(|c| c.2 == 300.0) {
+            let (failures, (margin, at)) = failing(std::slice::from_ref(case), stored, heights);
+            out.push(format!("MARGIN stored {stored}: {margin:.1} pt, {at}, {} failures", failures.len()));
+        }
+    }
+    panic!("probe\n{}", out.join("\n"));
+}
