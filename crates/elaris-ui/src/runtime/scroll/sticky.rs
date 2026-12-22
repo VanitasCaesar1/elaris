@@ -593,6 +593,7 @@ impl RuntimeCore {
                 && n.path.as_bytes().get(viewport.len()) == Some(&b'/'));
             within && (self.scene.store().is_animating(n.id, prop::FRAME)
                 || self.scene.store().is_animating(n.id, prop::TRAVEL)
+                || self.changes_places(n)
                 || self.motion.grows.get(&n.id).is_some_and(|g| g.moving())
                 || self.scroll.scrolls.get(&n.id).is_some_and(|st| st.slack.moving()))
         });
@@ -603,6 +604,12 @@ impl RuntimeCore {
         // subtree moves with its target in it.
         requests.step(requests::Finish { animating, gliding, mounted: |r: &Reveal| self.reveal_mounted(r) });
         self.scroll.requests = requests;
+    }
+
+    /// Whether `n` is a growth row still sliding to the place a new order gave it, which it does
+    /// on its offset (`slide_reordered`).
+    fn changes_places(&self, n: &Node) -> bool {
+        n.parent.is_some_and(|p| self.tree.nodes[p].growth.is_some()) && self.scene.store().is_animating(n.id, prop::OFFSET)
     }
 
     /// Whether node `i` is reveal `r`'s target element.
