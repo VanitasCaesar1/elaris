@@ -6,6 +6,8 @@ const VIEW: f32 = 400.0;
 
 struct S {
     rows: Vec<u32>,
+    /// Rows marked `no_scroll_anchor`.
+    marked: Vec<u32>,
     /// The row shown 20 points down by its own `El::offset`.
     nudged: Option<u32>,
 }
@@ -15,6 +17,7 @@ fn view(s: &S, _: &mut Cx<S>) -> El {
         // A row cut off by the top anchors by what is inside it.
         let parts = [("head", 0.75), ("foot", 0.25)].map(|(part, share)| el().key(format!("{part}-{row}")).w_full().h(ROW * share));
         let el = col().key(format!("row-{row}")).w_full().children(parts);
+        let el = if s.marked.contains(&row) { el.no_scroll_anchor() } else { el };
         if s.nudged == Some(row) { el.offset(0.0, 20.0) } else { el }
     });
     col().key("list").size(300.0, VIEW).scroll(ScrollSpec::default()).scroll_anchor()
@@ -23,7 +26,7 @@ fn view(s: &S, _: &mut Cx<S>) -> El {
 
 /// A list of 100 rows with the top edge of its view a quarter into `row-25`.
 fn window() -> Runtime<S> {
-    let mut rt = Runtime::new(S { rows: (0..100).collect(), nudged: None }, view, (300.0, VIEW), Env::default());
+    let mut rt = Runtime::new(S { rows: (0..100).collect(), marked: Vec::new(), nudged: None }, view, (300.0, VIEW), Env::default());
     rt.frame(DT);
     rt.update(|_, tx| tx.scroll_to_instant("list", 0.0, 1010.0));
     for _ in 0..60 {
@@ -127,4 +130,53 @@ fn a_row_the_app_moves_by_its_offset_takes_no_view_along() {
     // The first frame may follow it; the rest of the way it moves alone.
     assert!((top_of(&rt, 26) - 30.0).abs() < 2.0, "row 26 went to {}", top_of(&rt, 26));
     assert!((top_of(&rt, 25) - 10.0).abs() < 2.0, "row 25 went to {}", top_of(&rt, 25));
+}
+
+#[test]
+fn a_view_stays_with_the_rows_a_marked_one_left() {
+    // Marked by the change that moves it, the held row goes alone: the next one holds.
+    let mut rt = window();
+    rt.update(|s, _| {
+        to_the_front(&mut s.rows, 25);
+        s.marked = vec![25];
+    });
+    assert_holds(&mut rt, 26, 30.0);
+    // The mark goes without moving anything.
+    rt.update(|s, _| s.marked.clear());
+    assert_holds(&mut rt, 26, 30.0);
+
+    // So it goes with several, and with rows added above at the same time.
+    let mut rt = window();
+    rt.update(|s, _| {
+        for row in [27, 25, 26] {
+            to_the_front(&mut s.rows, row);
+        }
+        s.rows.splice(0..0, 200..205);
+        s.marked = vec![25, 26, 27];
+    });
+    assert_holds(&mut rt, 28, 110.0);
+}
+
+#[test]
+fn a_view_with_every_row_marked_holds_none() {
+    let mut rt = window();
+    rt.update(|s, _| {
+        s.marked = s.rows.clone();
+        s.rows.splice(0..0, 200..203);
+    });
+    for _ in 0..60 {
+        rt.frame(DT);
+    }
+    assert!((top_of(&rt, 25) - (3.0 * ROW - 10.0)).abs() < 0.51, "the offset stayed, so the rows moved down");
+}
+
+#[test]
+fn a_row_asked_to_keep_its_place_keeps_it_marked_or_not() {
+    let mut rt = window();
+    rt.update(|s, tx| {
+        s.marked = vec![26];
+        s.rows.splice(0..0, 200..203);
+        tx.keep_on_screen("row-26");
+    });
+    assert_holds(&mut rt, 26, 30.0);
 }
