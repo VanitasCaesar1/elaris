@@ -441,7 +441,7 @@ impl GpuSurface {
     }
 
     #[cfg(all(target_os = "linux", any(test, feature = "ladybird-bridge")))]
-    pub(super) fn set_bitmap(&self, bitmap: bool) {
+    pub(crate) fn set_bitmap(&self, bitmap: bool) {
         if self.linux().bitmap.swap(bitmap, Ordering::AcqRel) == bitmap {
             return;
         }

@@ -708,3 +708,113 @@ fn c_random_input_under_the_debug_check() {
         }
     }
 }
+
+fn shows_bitmap_element(window: &Window) -> bool {
+    window
+        .runtime
+        .elements()
+        .iter()
+        .any(|e| e.key.as_deref() == Some("page-pixels-surface"))
+}
+
+/// The engine thread switches a page from GPU frames to bitmaps while the user types.
+#[test]
+fn d_bitmaps_while_typing() {
+    println!();
+    let mut window = Window::new(AppState::new(Some("input.example")), 1.0);
+    let surface = window
+        .runtime
+        .state
+        .browser
+        .active_tab()
+        .unwrap()
+        .surface
+        .clone();
+    surface.fake_frame();
+    window.click(PAGE);
+    println!(
+        "BITMAP gpu={} at first: bitmap element {}",
+        surface.gpu.is_some(),
+        shows_bitmap_element(&window)
+    );
+    let Some(gpu) = &surface.gpu else { return };
+    gpu.set_bitmap(true);
+    surface.fake_frame();
+    window.settle();
+    println!(
+        "BITMAP a second and a half after the switch: bitmap element {}",
+        shows_bitmap_element(&window)
+    );
+    let [x, y] = PAGE;
+    window
+        .runtime
+        .wheel_event(WheelEvent::new(0.0, -12.0).at(x, y));
+    window.runtime.frame(0.016);
+    window.runtime.pointer_move(x + 4.0, y + 4.0);
+    window.runtime.frame(0.016);
+    println!(
+        "BITMAP after a wheel and a pointer move: bitmap element {}",
+        shows_bitmap_element(&window)
+    );
+    for n in 1..=5 {
+        window.runtime.key(plain(Key::Text("a".into())));
+        window.runtime.frame(0.016);
+        window.runtime.key_up(plain(Key::Text("a".into())));
+        window.runtime.frame(0.016);
+        println!(
+            "BITMAP after letter {n}: bitmap element {}",
+            shows_bitmap_element(&window)
+        );
+    }
+    window.runtime.pointer_down(x, y);
+    window.runtime.frame(0.016);
+    println!(
+        "BITMAP after a press: bitmap element {}",
+        shows_bitmap_element(&window)
+    );
+}
+
+/// The input method's place as the page's pane moves, the window resizes and the display changes.
+#[test]
+fn e_caret_follows_the_pane() {
+    println!();
+    let mut window = Window::new(AppState::new(Some("input.example")), 2.0);
+    window.click(PAGE);
+    let tab = window.runtime.state.browser.input_page().unwrap();
+    let place = |window: &mut Window, what: &str| {
+        window.runtime.frame(0.016);
+        let first = window.runtime.ime_area;
+        window.settle();
+        println!(
+            "PLACE {what}: first frame {first:?}, settled {:?}",
+            window.runtime.ime_area
+        );
+    };
+    for (what, rect) in [
+        ("appears", [40, 80, 4, 32]),
+        ("moves", [240, 180, 4, 32]),
+        ("moves back", [40, 80, 4, 32]),
+        ("moves again", [300, 200, 4, 32]),
+    ] {
+        window.report(tab, TabUpdate::ImeCaret(Some(rect)));
+        place(&mut window, what);
+    }
+    window
+        .runtime
+        .update(|state, _| state.sidebar.collapsed = true);
+    place(&mut window, "sidebar hidden");
+    window
+        .runtime
+        .update(|state, _| state.sidebar.collapsed = false);
+    place(&mut window, "sidebar shown");
+    window.runtime.set_viewport((900.0, 600.0), 2.0);
+    place(&mut window, "window resized");
+    window.runtime.set_viewport((900.0, 600.0), 1.0);
+    place(&mut window, "display of scale 1");
+    window.report(tab, TabUpdate::ImeCaret(Some([150, 100, 2, 16])));
+    place(&mut window, "reported at scale 1");
+    window.report(tab, TabUpdate::ImeCaret(Some([170, 100, 2, 16])));
+    place(&mut window, "moves at scale 1");
+    window.report(tab, TabUpdate::ImeCaret(Some([170, 140, 2, 24])));
+    place(&mut window, "page zoomed");
+}
