@@ -290,8 +290,9 @@ fn list(
                     reduced,
                     state.downloads_shelf.selected == Some(row_index),
                 )
-                .on_hover_change(move |state: &mut AppState, inside, tx| {
-                    if inside && state.downloads_shelf.selected != Some(row_index) {
+                // As in the omnibox, only a pointer that moves picks a row.
+                .on_pointer_move_local(move |state: &mut AppState, _, tx| {
+                    if state.downloads_shelf.selected != Some(row_index) {
                         state.downloads_shelf.selected = Some(row_index);
                         tx.animated();
                     } else {
