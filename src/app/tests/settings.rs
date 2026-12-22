@@ -710,6 +710,65 @@ fn await_default_browser(state: &mut AppState) {
 }
 
 #[test]
+fn make_default_shows_that_it_is_working_until_it_answers() {
+    let mut state = AppState::new(Some("elaris://settings"));
+    state.default_browser = Some(false);
+    state.default_browser_error = Some("refused".to_owned());
+    let mut runtime = elaris_ui::Runtime::new(
+        state,
+        crate::ui::view,
+        (1280.0, 860.0),
+        elaris_ui::Env::new(false, 1.0),
+    );
+    let shows = |runtime: &elaris_ui::Runtime<AppState>, wanted: &str| {
+        runtime
+            .elements()
+            .iter()
+            .any(|element| !element.exiting && element.text.as_deref() == Some(wanted))
+    };
+    // Whether Make Default can be reached, which a disabled button cannot.
+    let enabled = |runtime: &elaris_ui::Runtime<AppState>| {
+        runtime
+            .elements()
+            .iter()
+            .find(|element| {
+                !element.exiting
+                    && element.role == "button"
+                    && element.label.as_deref() == Some("Make Default")
+            })
+            .expect("a Make Default button")
+            .focusable
+    };
+    let working = "Making Elaris the default browser…";
+    runtime.frame(0.0);
+    assert!(shows(&runtime, "refused"));
+    assert!(enabled(&runtime));
+
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    runtime.update(move |state, _| {
+        state.change_default_browser(
+            move || {
+                held.recv().unwrap();
+                Err("refused again".to_owned())
+            },
+            || unreachable!("a failed change is not followed by a query"),
+        );
+    });
+    runtime.frame(0.016);
+    assert!(shows(&runtime, working));
+    assert!(!shows(&runtime, "refused"));
+    assert!(!enabled(&runtime));
+
+    release.send(()).unwrap();
+    await_default_browser(&mut runtime.state);
+    runtime.invalidate();
+    runtime.frame(0.016);
+    assert!(!shows(&runtime, working));
+    assert!(shows(&runtime, "refused again"));
+    assert!(enabled(&runtime));
+}
+
+#[test]
 fn a_default_browser_query_keeps_the_previous_answer_until_it_returns() {
     let mut state = AppState::new(None);
     state.default_browser = Some(true);
