@@ -197,6 +197,25 @@ jobs:
           trap 'ccache --show-stats || true' EXIT
           runuser -u elaris-builder -- ./elaris build --jobs 4
 
+      - name: Save Ladybird dependency and compiler caches
+        if: >-
+          always() && steps.native-cache.outputs.cache-hit != 'true' &&
+          (steps.build.outcome == 'success' || steps.build.outcome == 'failure')
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            .git/modules/Build/caches/vcpkg-binary-cache
+            .ccache
+          # Partial builds can seed a retry without occupying the complete key.
+          key: ${{ steps.native-cache.outputs.cache-primary-key }}${{ steps.build.outcome == 'failure' && '-partial' || '' }}
+
+      - name: Build the session probes the tests link against
+        timeout-minutes: 10
+        run: |
+          runuser -u elaris-builder -- cmake --build build/cpp-ladybird --parallel 4 --target \
+            elaris_ladybird_smoke elaris_ladybird_download_smoke
+          ls build/cpp-ladybird/probes
+
       - name: Repeat two_profiles with and without the fix
         timeout-minutes: 60
         env:
@@ -246,15 +265,3 @@ jobs:
             build/cpp-ladybird/CMakeFiles/CMakeConfigureLog.yaml
             build/cpp-ladybird/Testing/Temporary/LastTest.log
             /tmp/elaris-xvfb.log
-
-      - name: Save Ladybird dependency and compiler caches
-        if: >-
-          always() && github.ref == 'refs/heads/main' && steps.native-cache.outputs.cache-hit != 'true' &&
-          (steps.build.outcome == 'success' || steps.build.outcome == 'failure')
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            .git/modules/Build/caches/vcpkg-binary-cache
-            .ccache
-          # Partial builds can seed a retry without occupying the complete key.
-          key: ${{ steps.native-cache.outputs.cache-primary-key }}${{ steps.build.outcome == 'failure' && '-partial' || '' }}
