@@ -68,7 +68,9 @@ pub(super) fn view(cx: &mut PageContext) -> PageLayout {
         Button::new("New Folder")
             .variant(ButtonVariant::Ghost)
             .disabled(!state.bookmarks_ready())
-            .on_press(move |state: &mut AppState| state.add_bookmark_folder(new_folder_in))
+            .on_press_tx(move |state: &mut AppState, tx| {
+                state.add_bookmark_folder(new_folder_in, tx)
+            })
             .build(kit),
     );
     let mut content = col()
@@ -135,6 +137,7 @@ pub(super) fn view(cx: &mut PageContext) -> PageLayout {
             row_menu(state, &bookmarks, open, theme, cx.overlays);
         }
         let rows = Rc::new(theme.clone());
+        let pane = crate::ui::viewport::pane_key(cx.side);
         let searching = !query.is_empty();
         let list = col()
             .key("bookmarks-rows")
@@ -159,7 +162,8 @@ pub(super) fn view(cx: &mut PageContext) -> PageLayout {
                         .id(index)
                         .and_then(|id| bookmarks.get(id))
                         .map_or_else(el, |item| {
-                            bookmark_row(state, &bookmarks, item, searching, &rows, &mut Vec::new())
+                            let overlays = &mut Vec::new();
+                            bookmark_row(state, &bookmarks, item, searching, pane, &rows, overlays)
                         })
                 },
             )
@@ -186,6 +190,7 @@ fn search(state: &AppState, theme: &Theme) -> El {
         "Search bookmarks",
         |state| &mut state.bookmarks.page.search,
     )
+    .on_input_change(AppState::bookmarks_search_changed)
     .on_input_key(|_: &mut AppState, event, tx| {
         if event.key == Key::Escape {
             tx.focus(crate::ui::VIEWPORT, false);
@@ -200,7 +205,10 @@ fn search(state: &AppState, theme: &Theme) -> El {
         BOOKMARKS_SEARCH,
         "bookmarks-search-clear",
         !page.search.text.is_empty(),
-        |state, _| state.bookmarks.page.search.clear(),
+        |state, tx| {
+            state.bookmarks.page.search.clear();
+            state.bookmarks_search_changed(tx);
+        },
     )
     .max_w(SEARCH_WIDTH)
     .shrink()
@@ -234,10 +242,7 @@ fn folder_tree(bookmarks: &Bookmarks, open: BookmarkId, theme: &Theme) -> El {
             .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)
             .hover(theme.hover)
             .press(theme.press)
-            .on_press(move |state: &mut AppState| {
-                state.bookmarks.page.folder = id;
-                state.bookmarks.page.search = Default::default();
-            })
+            .on_press_tx(move |state: &mut AppState, tx| state.show_bookmark_folder(id, tx))
             .child(
                 icon(&icons::FOLDER, theme::ICON)
                     .color(if selected { theme.accent } else { theme.icon })
@@ -260,13 +265,14 @@ fn folder_tree(bookmarks: &Bookmarks, open: BookmarkId, theme: &Theme) -> El {
     tree
 }
 
-/// One bookmark: a link opens on press, a folder opens in the list. Its menu edits, moves and
-/// removes it.
+/// One bookmark of the list in `pane`: a link opens on press, a folder opens in the list. Its menu
+/// edits, moves and removes it.
 fn bookmark_row(
     state: &AppState,
     bookmarks: &Bookmarks,
     bookmark: &Bookmark,
     searching: bool,
+    pane: &'static str,
     theme: &Theme,
     overlays: &mut Vec<El>,
 ) -> El {
@@ -332,10 +338,7 @@ fn bookmark_row(
         .child(name)
         .child(row_menu(state, bookmarks, bookmark, theme, overlays));
     if folder {
-        row.on_press(move |state: &mut AppState| {
-            state.bookmarks.page.folder = id;
-            state.bookmarks.page.search = Default::default();
-        })
+        row.on_press_tx(move |state: &mut AppState, tx| state.enter_bookmark_folder(id, pane, tx))
     } else {
         row.on_press_tx(move |state: &mut AppState, tx| state.open_bookmark(id, false, tx))
             .on_middle_press(move |state: &mut AppState, tx| state.open_bookmark(id, true, tx))
