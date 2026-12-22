@@ -122,10 +122,10 @@ pub(in crate::runtime) struct PaintKeep {
     verify_shift: Vec<Option<shift::ShiftPlan>>,
     verify_span: (usize, usize),
     /// Tests: execute actual keep copies instead of the debug-only verify pass.
-    #[cfg(test)]
+    #[cfg(any(test, debug_assertions))]
     pub(in crate::runtime) force_copy: bool,
     /// Tests: nodes copied (or verified as copyable) in the last paint.
-    #[cfg(test)]
+    #[cfg(any(test, debug_assertions))]
     pub(in crate::runtime) last_kept: usize,
     /// Tests: suppress strict-mode panic in `record_mismatch` when intentionally probing a mismatch.
     #[cfg(test)]
@@ -458,9 +458,9 @@ impl RuntimeCore {
         let r = k.prev[o];
         let end = k.end[i] as usize;
         if !r.keep || r.end as usize - o != end - i { return None; }
-        #[cfg(test)]
+        #[cfg(any(test, debug_assertions))]
         let force_copy = k.force_copy;
-        #[cfg(not(test))]
+        #[cfg(not(any(test, debug_assertions)))]
         let force_copy = false;
         if r.inh == inh {
             if cfg!(debug_assertions) && !force_copy {
@@ -695,7 +695,7 @@ impl RuntimeCore {
             open.push(i);
         }
         for r in open.drain(..) { k.recs[r].end = n as u32; }
-        #[cfg(test)]
+        #[cfg(any(test, debug_assertions))]
         {
             k.last_kept = k.kept;
         }
@@ -752,6 +752,8 @@ mod shift;
 #[path = "slide.rs"]
 mod slide;
 pub(in crate::runtime) use shift::ShiftNode;
+#[cfg(any(test, debug_assertions))]
+pub(super) use shift::is_pow2_scale;
 
 impl PaintKeep {
     /// Releases excess capacity in `PaintKeep`'s stale swap buffers and live record arrays at rest
