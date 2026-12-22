@@ -472,7 +472,7 @@ impl Measurement<'_> {
             let focused = v
                 .focused_row
                 .as_deref()
-                .filter(|_| self.focused.is_some_and(under))
+                .filter(|_| !v.focused_control && self.focused.is_some_and(under))
                 .and_then(|key| v.index_of(key))
                 .filter(|&i| !v.is_mounted(i));
             let pinned_rows: Vec<usize> = v

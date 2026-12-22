@@ -72,8 +72,12 @@ pub(crate) struct VirtualList {
     pub shown: HashSet<String>,
     /// The rows drawn inside the viewport on the last frame (`Runtime::note_drawn_rows`).
     pub drawn: Vec<String>,
-    /// The row holding the focused element, kept while that row is scrolled out.
+    /// The row holding the focused element, kept while that row is scrolled out, and after focus
+    /// leaves a control there.
     pub focused_row: Option<String>,
+    /// What holds focus in `focused_row` isn't a text field, which reports its own focus while
+    /// it is unbuilt.
+    pub focused_control: bool,
     /// Offscreen row state for text selection: the rows its anchor and focus pin, their texts
     /// and their row source, plus the kept rows a stored list builds from.
     pub selection: crate::runtime::selectable::virtual_selection::PinnedSelection,
