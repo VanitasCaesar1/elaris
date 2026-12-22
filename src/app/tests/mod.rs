@@ -47,6 +47,7 @@ mod omnibox_keywords;
 mod page_keys;
 mod page_menu;
 mod page_paste;
+mod page_scroll;
 mod page_undo;
 mod pages;
 mod passkey_sheet;
