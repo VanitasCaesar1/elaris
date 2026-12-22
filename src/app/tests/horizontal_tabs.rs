@@ -561,3 +561,52 @@ fn clicking_a_pane_of_a_split_in_the_strip_activates_that_pane() {
     click(&mut window, &horizontal_tabs::key(second));
     assert_eq!(active(&window), second);
 }
+
+#[test]
+fn an_icon_in_the_strip_grows_under_the_pointer_and_full_tabs_rebuild_nothing() {
+    use elaris_core::settings::PinnedClose;
+    let mut state = AppState::new(Some("tab-0.example"));
+    let mut tabs = vec![state.browser.active_tab().unwrap().id()];
+    for index in 1..6 {
+        let url = format!("tab-{index}.example");
+        tabs.push(state.browser.open_tab(&url).unwrap());
+    }
+    let [favourite, pinned] = [tabs.pop().unwrap(), tabs.pop().unwrap()];
+    for (id, section) in [
+        (favourite, TabSection::Favourite),
+        (pinned, TabSection::Pinned),
+    ] {
+        state.browser.move_tab_to(id, section, 0).unwrap();
+    }
+    state.browser.activate_tab(tabs[0]);
+    state.set_tab_layout(TabLayout::Horizontal);
+    state.set_horizontal_full_pinned_tabs(false);
+    state.settings.pinned_close = PinnedClose::Close;
+    let mut window = runtime(state, 1400.0);
+    // Debug builds re-run the view after some live-only events, which would count as rebuilds.
+    window.check_live_only(false);
+    settle(&mut window);
+    let width = |window: &Runtime<AppState>, id| rect(window, &horizontal_tabs::key(id))[2];
+    let hover = |window: &mut Runtime<AppState>, id| {
+        let [x, y] = center(rect(window, &horizontal_tabs::key(id)));
+        window.pointer_move(x, y);
+    };
+
+    for id in [favourite, pinned] {
+        assert_eq!(width(&window, id), theme::HORIZONTAL_COMPACT_TAB);
+        hover(&mut window, id);
+        settle(&mut window);
+        assert_eq!(width(&window, id), theme::HORIZONTAL_CLOSE_TAB);
+        rect(&window, &format!("close-{}", id.raw()));
+        hover(&mut window, tabs[0]);
+        settle(&mut window);
+        assert_eq!(width(&window, id), theme::HORIZONTAL_COMPACT_TAB);
+    }
+
+    let before = window.stats.commits;
+    for id in &tabs[1..] {
+        hover(&mut window, *id);
+        window.frame(0.005);
+    }
+    assert_eq!(window.stats.commits, before);
+}
