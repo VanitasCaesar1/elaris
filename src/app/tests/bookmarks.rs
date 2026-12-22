@@ -745,3 +745,176 @@ fn return_shows_the_next_bookmark_when_the_focused_one_was_deleted_elsewhere() {
     assert_eq!(url_after_return(&mut runtime), "elaris://bookmarks");
     assert_eq!(url_after_return(&mut runtime), "https://example.com/3");
 }
+
+/// The pages the engine was asked to load since the last look, with their views.
+fn page_loads(fake: &crate::engine::FakeEngine) -> Vec<(TabId, String)> {
+    fake.commands
+        .try_iter()
+        .filter_map(|command| match command {
+            crate::engine::Command::View(id, crate::engine::ViewCommand::Load(url)) => {
+                Some((id, url))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn draw(runtime: &mut elaris_ui::Runtime<AppState>) {
+    for _ in 0..40 {
+        runtime.frame(0.016);
+    }
+}
+
+fn scroll_bookmarks(runtime: &mut elaris_ui::Runtime<AppState>, y: f32) {
+    runtime.update(|_, tx| tx.scroll_to_instant(crate::ui::BOOKMARKS_SCROLL, 0.0, y));
+    draw(runtime);
+}
+
+/// The bookmarks page with `count` links without a title or icon in the bar, and as many in
+/// Other Bookmarks, once its rows have settled.
+fn bookmarks_page_with_links(
+    count: usize,
+) -> (elaris_ui::Runtime<AppState>, crate::engine::FakeEngine) {
+    let mut state = AppState::new(Some("elaris://bookmarks"));
+    let (engine, fake) = crate::engine::Engine::fake();
+    state.browser.connect(engine);
+    {
+        let mut bookmarks = state.bookmarks();
+        for (folder, host) in [(BookmarkId::BAR, "bar"), (BookmarkId::OTHER, "other")] {
+            for index in 0..count {
+                let url = format!("https://{host}.example/{index}");
+                bookmarks.add_link(folder, "", &url, 0).unwrap();
+            }
+        }
+    }
+    let mut runtime = elaris_ui::Runtime::new(
+        state,
+        crate::ui::view,
+        (900.0, 600.0),
+        elaris_ui::Env::default(),
+    );
+    draw(&mut runtime);
+    (runtime, fake)
+}
+
+/// The addresses of the rows the bookmarks page has on screen.
+fn addresses_in_view(state: &AppState) -> Vec<String> {
+    let rows = state.bookmarks.page.rows_in_view();
+    rows.iter()
+        .filter_map(|row| row.url().map(str::to_owned))
+        .collect()
+}
+
+/// Polls until no more pages load, answering each with a title and icon, and returns their
+/// addresses in the order they loaded. No frame is drawn in between.
+fn fetch_all(state: &mut AppState, fake: &crate::engine::FakeEngine) -> Vec<String> {
+    let mut fetched = Vec::new();
+    let mut polled = crate::browser::Polled::default();
+    loop {
+        state.poll_bookmark_details(&polled, &mut Tx::default());
+        let loads = page_loads(fake);
+        if loads.is_empty() {
+            return fetched;
+        }
+        assert!(loads.len() <= 2, "{loads:?}");
+        for (id, url) in loads {
+            for update in [
+                crate::engine::TabUpdate::Title("Page".into()),
+                crate::engine::TabUpdate::Favicon(Some(elaris::engine_api::Favicon {
+                    width: 1,
+                    height: 1,
+                    rgba: vec![1, 2, 3, 4],
+                })),
+            ] {
+                fake.updates
+                    .send(crate::engine::Update::Tab(id, update))
+                    .unwrap();
+            }
+            fetched.push(url);
+        }
+        polled = state.browser.poll();
+    }
+}
+
+#[test]
+fn scrolling_a_long_folder_fetches_only_the_rows_left_on_screen() {
+    let (mut runtime, fake) = bookmarks_page_with_links(1_000);
+    for step in 1..=10_u16 {
+        scroll_bookmarks(&mut runtime, f32::from(step) * 1_000.0);
+    }
+    scroll_bookmarks(&mut runtime, 1.0e6);
+    let in_view = addresses_in_view(&runtime.state);
+    assert!(in_view.contains(&"https://bar.example/999".to_owned()));
+    assert!(in_view.len() < 30, "{in_view:?}");
+    assert_eq!(fetch_all(&mut runtime.state, &fake), in_view);
+}
+
+#[test]
+fn scrolling_or_opening_a_folder_asks_for_a_poll() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let (mut runtime, fake) = bookmarks_page_with_links(100);
+    let woken = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&woken);
+    runtime.state.window_waker = Some(Arc::new(move || flag.store(true, Ordering::SeqCst)));
+
+    scroll_bookmarks(&mut runtime, 1.0e6);
+    assert!(woken.load(Ordering::SeqCst), "after scrolling");
+    scroll_bookmarks(&mut runtime, 0.0);
+
+    // As long as the bar and also at its top, so the same range of rows is in view.
+    woken.store(false, Ordering::SeqCst);
+    runtime.update(|state, _| state.bookmarks.page.folder = BookmarkId::OTHER);
+    draw(&mut runtime);
+    assert!(woken.load(Ordering::SeqCst), "after opening a folder");
+    let in_view = addresses_in_view(&runtime.state);
+    assert_eq!(in_view[0], "https://other.example/0");
+    assert_eq!(fetch_all(&mut runtime.state, &fake), in_view);
+}
+
+#[test]
+fn a_poll_before_the_opened_folder_is_drawn_fetches_none_of_its_rows() {
+    let (mut runtime, fake) = bookmarks_page_with_links(100);
+    scroll_bookmarks(&mut runtime, 1.0e6);
+    runtime.update(|state, tx| {
+        state.bookmarks.page.folder = BookmarkId::OTHER;
+        tx.scroll_to_instant(crate::ui::BOOKMARKS_SCROLL, 0.0, 0.0);
+        // The poll that follows a press runs before the view does.
+        state.poll_bookmark_details(&crate::browser::Polled::default(), tx);
+    });
+    assert!(page_loads(&fake).is_empty());
+    draw(&mut runtime);
+    let fetched = fetch_all(&mut runtime.state, &fake);
+    assert_eq!(fetched, addresses_in_view(&runtime.state));
+    assert_eq!(fetched[0], "https://other.example/0");
+}
+
+#[test]
+fn leaving_a_folder_and_returning_within_a_frame_still_fetches_its_rows() {
+    let (mut runtime, fake) = bookmarks_page_with_links(100);
+    let in_view = addresses_in_view(&runtime.state);
+    assert_eq!(in_view[0], "https://bar.example/0");
+    // The list draws the same rows as before, so it does not report them again.
+    runtime.update(|state, tx| {
+        for folder in [BookmarkId::OTHER, BookmarkId::BAR] {
+            state.bookmarks.page.folder = folder;
+            state.poll_bookmark_details(&crate::browser::Polled::default(), tx);
+        }
+    });
+    draw(&mut runtime);
+    assert_eq!(fetch_all(&mut runtime.state, &fake), in_view);
+}
+
+#[test]
+fn a_hidden_window_fetches_nothing_until_it_shows() {
+    let (mut runtime, fake) = bookmarks_page_with_links(3);
+    let poll = |state: &mut AppState, tx: &mut Tx| {
+        state.poll_bookmark_details(&crate::browser::Polled::default(), tx);
+    };
+    runtime.set_live_visible(false);
+    runtime.update(poll);
+    assert!(page_loads(&fake).is_empty());
+    runtime.set_live_visible(true);
+    runtime.update(poll);
+    assert_eq!(page_loads(&fake).len(), 2);
+}

@@ -4,6 +4,7 @@
 //! and opening a bookmark. Bookmarks are saved links, apart from Favourites, which are live tabs;
 //! a bookmark can be added to Favourites, and a tab bookmarked.
 
+use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -112,9 +113,19 @@ struct RowList {
     selected: std::collections::HashSet<BookmarkId>,
     anchor: Option<BookmarkId>,
     dialog: Option<SelectionDialog>,
+    /// The rows on screen when the list last reported them, and the bookmarks they showed.
+    visible: (Range<usize>, Vec<BookmarkId>),
 }
 
 impl Page {
+    /// The folder the page shows: the one it opened, or the bar once that is gone.
+    pub(crate) fn shown_folder<'a>(&self, bookmarks: &'a Bookmarks) -> &'a Bookmark {
+        bookmarks
+            .get(self.folder)
+            .filter(|folder| folder.is_folder())
+            .unwrap_or(bookmarks.roots()[0])
+    }
+
     /// Brings the list up to date with `folder` and `query` (a search when not blank) over
     /// `bookmarks`, and returns how many rows it has.
     pub(crate) fn refresh(
@@ -157,6 +168,17 @@ impl Page {
         let at = rows.iter().position(|row| row.id == id)?;
         let at = if below { at + 1 } else { at.checked_sub(1)? };
         rows.get(at).map(|row| row.id)
+    }
+
+    /// The bookmarks on screen. The poll that follows a press runs before the list reports the
+    /// rows of the folder or search it opened, so rows that show another bookmark by then are
+    /// left out.
+    pub(crate) fn rows_in_view(&self) -> Vec<Arc<Bookmark>> {
+        let list = self.list.borrow();
+        let (rows, shown) = &list.visible;
+        let rows = list.rows.get(rows.clone()).unwrap_or_default();
+        let still_there = rows.iter().zip(shown).filter(|(row, id)| row.id == **id);
+        still_there.map(|(row, _)| Arc::clone(row)).collect()
     }
 }
 
@@ -483,7 +505,7 @@ impl AppState {
 
     /// Fills in bookmarks' missing titles and icons: from what fetched pages found, from open tabs
     /// showing bookmarked pages, and by fetching the pages of bookmarks on show that still lack
-    /// them. Reports whether any changed.
+    /// them, unless no one can see the window. Reports whether any changed.
     pub(super) fn poll_bookmark_details(&mut self, polled: &Polled, tx: &mut Tx) -> bool {
         if self.browser.private || !self.bookmarks_ready() {
             return false;
@@ -541,14 +563,15 @@ impl AppState {
                 self.bookmarks_changed();
             }
         }
-        let wanted = self.bookmarks_on_show();
-        let mut fetched = self.bookmarks.list.fetched_pages();
-        for url in wanted {
-            if !fetched.contains_key(&url) && self.browser.fetch_page(&url) {
-                fetched.insert(url, self.window_id);
+        if tx.window_visible() && self.browser.can_fetch() {
+            let wanted = self.bookmarks_on_show();
+            let mut fetched = self.bookmarks.list.fetched_pages();
+            for url in wanted {
+                if !fetched.contains_key(&url) && self.browser.fetch_page(&url) {
+                    fetched.insert(url, self.window_id);
+                }
             }
         }
-        drop(fetched);
         if self.browser.fetching() {
             tx.wake_after(std::time::Duration::from_millis(500));
         }
@@ -571,14 +594,25 @@ impl AppState {
         }
     }
 
+    /// Notes the rows of the bookmarks page on screen, and asks for a poll to fetch their pages.
+    pub(crate) fn bookmark_rows_in_view(&mut self, rows: Range<usize>) {
+        let list = self.bookmarks.page.list.get_mut();
+        let shown = list.rows.get(rows.clone()).unwrap_or_default();
+        list.visible = (rows, shown.iter().map(|row| row.id).collect());
+        // The list reports after the frame's poll, to a handler that has no `Tx`.
+        if let Some(waker) = &self.window_waker {
+            waker();
+        }
+    }
+
     /// The addresses of links on show in the sidebar's menu or the bookmarks page that
-    /// still lack a title or icon.
+    /// still lack a title or icon. Of the page's rows, only those on screen.
     fn bookmarks_on_show(&self) -> Vec<String> {
         let bookmarks = self.bookmarks();
-        let mut shown: Vec<&Arc<Bookmark>> = Vec::new();
+        let mut shown: Vec<Arc<Bookmark>> = Vec::new();
         let menu_open = self.bookmarks.sidebar_menu || !self.bookmarks.open_folders.is_empty();
         if menu_open {
-            shown.extend(bookmarks.bar());
+            shown.extend_from_slice(bookmarks.bar());
         }
         if let Some(folder) = self
             .bookmarks
@@ -586,7 +620,7 @@ impl AppState {
             .last()
             .and_then(|id| bookmarks.get(*id))
         {
-            shown.extend(folder.children());
+            shown.extend_from_slice(folder.children());
         }
         let on_page = self.browser.active_tab().is_some_and(|tab| {
             tab.internal
@@ -595,14 +629,11 @@ impl AppState {
                 ))
         });
         if on_page {
-            let query = self.bookmarks.page.search.text.trim();
-            if query.is_empty() {
-                if let Some(folder) = bookmarks.get(self.bookmarks.page.folder) {
-                    shown.extend(folder.children());
-                }
-            } else {
-                shown.extend(bookmarks.search(query));
-            }
+            let page = &self.bookmarks.page;
+            let folder = page.shown_folder(&bookmarks);
+            let query = page.search.text.trim();
+            page.refresh(&bookmarks, self.bookmarks_revision(), folder, query);
+            shown.extend(page.rows_in_view());
         }
         shown
             .into_iter()
