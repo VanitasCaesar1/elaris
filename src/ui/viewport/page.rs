@@ -204,6 +204,10 @@ pub(super) fn page(
                     drag.clicks,
                 );
             }
+            // A press can move focus. A release comes once a click, so it rebuilds too.
+            if drag.phase == Phase::Move {
+                tx.live_only();
+            }
         })
         .on_pointer_move_local(move |state: &mut AppState, pointer, tx| {
             let mut changed = super::arrange::track_grip(state, side, Some(pointer.y));
@@ -265,6 +269,7 @@ pub(super) fn page(
                     }
                 } else {
                     state.browser.pinch_page(id, magnify, tx.mods());
+                    tx.live_only();
                 }
                 true
             } else {
@@ -320,6 +325,7 @@ pub(super) fn page(
             }
         })
         .on_key_up(move |state: &mut AppState, key, tx| {
+            tx.live_only();
             state.browser.focused_side() == side
                 && !internal
                 && state.browser.key(key, false, false, tx.physical_key())
