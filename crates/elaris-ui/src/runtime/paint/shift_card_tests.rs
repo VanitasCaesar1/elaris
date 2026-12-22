@@ -1,7 +1,7 @@
 //! Scrolling rounded cards and rows with hidden hover buttons: both copy, and copy exactly.
 
 use super::*;
-use crate::{Color, Cx, El, Env, Runtime, ScrollSpec, TextStyle, col, el, row, text};
+use crate::{Color, Cx, El, Env, GesturePhase, Runtime, ScrollSpec, TextStyle, WheelEvent, col, el, row, text};
 
 const SIZE: (f32, f32) = (400.0, 500.0);
 
@@ -50,7 +50,7 @@ fn cards(page: &Page, _: &mut Cx<Page>) -> El {
         let row = match (page.noted, line) {
             (true, 0) => row.on_drop_files(|_: &mut Page, _, _| {}),
             (true, 1) => row.help("a row"),
-            (true, _) if card % 4 == 0 => row.child(el().key("native").size(8.0, 8.0).hit()),
+            (true, _) if card.is_multiple_of(4) => row.child(el().key("native").size(8.0, 8.0).hit()),
             _ => row,
         };
         if page.plain_rows { row } else { row.hover_group() }
@@ -260,6 +260,11 @@ fn a_wrong_clip_handed_down_by_a_copy_is_caught() {
     }
 }
 
+/// Part of a two-finger swipe on a trackpad, where the pointer rests.
+fn swipe(rt: &mut Runtime<Page>, dy: f32, phase: GesturePhase) {
+    rt.wheel_event(WheelEvent::new(0.0, dy).at(150.0, 200.0).phase(phase).precise(true));
+}
+
 /// Where the element `key` is drawn, as `[x, y, w, h]` in points.
 fn rect_of(rt: &Runtime<Page>, key: &str) -> [f32; 4] {
     let r = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).unwrap().rect;
@@ -282,9 +287,8 @@ fn copies_match_while_a_wheel_and_a_trackpad_pull_past_both_ends() {
                         (0, 0..6) => rt.wheel(150.0, 200.0, 60.0 * pull),
                         (0, 30..34) => rt.wheel(150.0, 200.0, -40.0 * pull),
                         // A swipe that stretches the edge and lets go.
-                        (1, 0) => rt.wheel_began(),
-                        (1, 1..16) => rt.wheel_xy(150.0, 200.0, 0.0, 17.3 * pull),
-                        (1, 16) => rt.wheel_ended(),
+                        (1, 0..16) => swipe(rt, 17.3 * pull, if step == 0 { GesturePhase::Began } else { GesturePhase::Moved }),
+                        (1, 16) => swipe(rt, 0.0, GesturePhase::Ended),
                         _ => {}
                     }, &at);
                     copied += rts[0].paint.keep.last_kept;
@@ -355,4 +359,32 @@ fn a_frame_drawn_from_copies_is_checked_against_a_full_paint() {
     rt.instances[0].rect[0] += 1.0;
     let found = rt.check_painted_copies().expect("a moved instance went unnoticed");
     assert!(found.starts_with("an instance"), "{found}");
+}
+fn dbg_at(rt: &Runtime<Page>, what: &str) {
+    let scrolls: Vec<_> = rt.scroll.scrolls.values().map(|s| (s.offset, s.max)).collect();
+    let dys: Vec<_> = rt.tree.nodes.iter().zip(&rt.paint.inh_scratch).filter(|(n, _)| n.path.as_str().ends_with("scroll/#0")).map(|(_, h)| h.dy).collect();
+    eprintln!("DBG {what}: scrolls {scrolls:?} dy {dys:?} kept {} card0 {:?}", rt.paint.keep.last_kept, rt.elements().into_iter().find(|e| e.key.as_deref() == Some("card-0")).map(|e| e.rect));
+}
+
+#[test]
+fn zz_dbg_scrolling() {
+    for scale in [2.0, 1.25] {
+        for changed in [false, true] {
+            let mut rt = Runtime::new(Page::default(), cards, SIZE, Env::new(true, scale));
+            for _ in 0..4 {
+                rt.frame(1.0 / 60.0);
+            }
+            dbg_at(&rt, "rest");
+            for to in [9.0, 18.0, 700.0] {
+                let out = rt.update_if(|_, tx| {
+                    tx.scroll_to_instant("scroll", 0.0, to);
+                    changed
+                });
+                let a = rt.frame(1.0 / 60.0);
+                dbg_at(&rt, &format!("{scale} changed {changed} to {to} stale {out} frame {a}"));
+                let b = rt.frame(1.0 / 60.0);
+                dbg_at(&rt, &format!("again frame {b}"));
+            }
+        }
+    }
 }
