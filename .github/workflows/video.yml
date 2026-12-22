@@ -1,0 +1,42 @@
+name: Video formats in the released packages
+on: {push: {branches: [scratch/video-694]}}
+permissions: {contents: read}
+jobs:
+  play:
+    name: ${{ matrix.image }} + ${{ matrix.extra }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {image: "ubuntu:24.04", extra: none}
+          - {image: "ubuntu:24.04", extra: libavcodec60}
+          - {image: "ubuntu:26.04", extra: none}
+          - {image: "ubuntu:26.04", extra: ffmpeg}
+          - {image: "debian:trixie", extra: ffmpeg}
+          - {image: "fedora:44", extra: none}
+          - {image: "fedora:44", extra: libavcodec-free}
+          - {image: "fedora:44", extra: libavcodec-free openh264}
+          - {image: "fedora:44", extra: rpmfusion}
+          - {image: "archlinux:latest", extra: none}
+          - {image: "archlinux:latest", extra: ffmpeg}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the released package
+        run: |
+          case '${{ matrix.image }}' in ubuntu*|debian*) k=deb;; fedora*) k=rpm;; *) k=tar.gz;; esac
+          base=https://github.com/elarisbrowser/elaris/releases/download/v0.1.0/Elaris-0.1.0-linux-x86_64.$k
+          curl -sfL "$base" -o Elaris-0.1.0-linux-x86_64.$k; curl -sfL "$base.sha256" | sha256sum -c -; mv Elaris-0.1.0-linux-x86_64.$k elaris.$k
+      - name: Make the clips
+        run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null; mkdir media; cd media
+          v='-f lavfi -i testsrc2=s=640x360:r=30:d=4'; a='-f lavfi -i sine=440:d=4'; f="ffmpeg -loglevel error -y"
+          $f $v $a -c:v libx264 -pix_fmt yuv420p -c:a aac -movflags +faststart h264-aac.mp4
+          $f $v -c:v libx264 -pix_fmt yuv420p -movflags +faststart h264-only.mp4
+          $f $v -c:v libx265 -x265-params log-level=error -pix_fmt yuv420p -tag:v hvc1 -movflags +faststart hevc.mp4
+          $f $v $a -c:v libvpx-vp9 -c:a libopus vp9-opus.webm
+          $f $v -c:v libsvtav1 -pix_fmt yuv420p -movflags +faststart av1.mp4
+          $f $a -c:a aac -movflags +faststart aac.m4a; $f $a mp3.mp3; ls -l
+      - name: Play them
+        run: docker run --rm --privileged --shm-size 1g -v "$PWD:/probe" -e CASE='${{ matrix.image }} + ${{ matrix.extra }}' '${{ matrix.image }}' sh /probe/case.sh '${{ matrix.image }}' '${{ matrix.extra }}'
