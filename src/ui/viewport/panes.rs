@@ -26,7 +26,7 @@ pub(crate) fn page_focus_key(browser: &Browser) -> &'static str {
     }
 }
 
-pub(super) fn pane_key(side: usize) -> &'static str {
+pub(in crate::ui) fn pane_key(side: usize) -> &'static str {
     PANE_KEYS
         .get(side)
         .copied()
