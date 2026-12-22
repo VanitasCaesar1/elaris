@@ -1,7 +1,7 @@
 //! Scrolling rounded cards and rows with hidden hover buttons: both copy, and copy exactly.
 
 use super::*;
-use crate::{Color, Cx, El, Env, Runtime, ScrollSpec, TextStyle, col, el, row, text};
+use crate::{Color, Cx, El, Env, GesturePhase, Runtime, ScrollSpec, TextStyle, WheelEvent, col, el, row, text};
 
 const SIZE: (f32, f32) = (400.0, 500.0);
 
@@ -50,7 +50,7 @@ fn cards(page: &Page, _: &mut Cx<Page>) -> El {
         let row = match (page.noted, line) {
             (true, 0) => row.on_drop_files(|_: &mut Page, _, _| {}),
             (true, 1) => row.help("a row"),
-            (true, _) if card % 4 == 0 => row.child(el().key("native").size(8.0, 8.0).hit()),
+            (true, _) if card.is_multiple_of(4) => row.child(el().key("native").size(8.0, 8.0).hit()),
             _ => row,
         };
         if page.plain_rows { row } else { row.hover_group() }
@@ -77,7 +77,7 @@ fn cards(page: &Page, _: &mut Cx<Page>) -> El {
         }
     }
     let height = if page.tall { SIZE.1 + 400.0 } else { SIZE.1 };
-    let scroll = el().key("scroll").size(SIZE.0, height);
+    let scroll = if page.sideways { row() } else { col() }.key("scroll").size(SIZE.0, height);
     let scroll = if page.sideways { scroll.scroll_x() } else { scroll.scroll(ScrollSpec { stick_bottom: false }) };
     let scroll = if page.faded { scroll.scroll_edge_fade(24.0) } else { scroll }.child(content);
     let outer = if page.grouped { col().hover_group() } else { col() };
@@ -90,6 +90,8 @@ fn cards(page: &Page, _: &mut Cx<Page>) -> El {
 }
 
 fn assert_same(copy: &Runtime<Page>, fresh: &Runtime<Page>, at: &str) {
+    // A page that can't scroll would compare a still frame with itself.
+    assert!(fresh.scroll.scrolls.values().any(|s| s.max > 1000.0), "{at}: nothing to scroll");
     assert_eq!(fresh.core().differs_from(&copy.core().painted()), None, "{at}");
 }
 
@@ -260,6 +262,11 @@ fn a_wrong_clip_handed_down_by_a_copy_is_caught() {
     }
 }
 
+/// Part of a two-finger swipe on a trackpad, where the pointer rests.
+fn swipe(rt: &mut Runtime<Page>, dy: f32, phase: GesturePhase) {
+    rt.wheel_event(WheelEvent::new(0.0, dy).at(150.0, 200.0).phase(phase).precise(true));
+}
+
 /// Where the element `key` is drawn, as `[x, y, w, h]` in points.
 fn rect_of(rt: &Runtime<Page>, key: &str) -> [f32; 4] {
     let r = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).unwrap().rect;
@@ -282,9 +289,8 @@ fn copies_match_while_a_wheel_and_a_trackpad_pull_past_both_ends() {
                         (0, 0..6) => rt.wheel(150.0, 200.0, 60.0 * pull),
                         (0, 30..34) => rt.wheel(150.0, 200.0, -40.0 * pull),
                         // A swipe that stretches the edge and lets go.
-                        (1, 0) => rt.wheel_began(),
-                        (1, 1..16) => rt.wheel_xy(150.0, 200.0, 0.0, 17.3 * pull),
-                        (1, 16) => rt.wheel_ended(),
+                        (1, 0..16) => swipe(rt, 17.3 * pull, if step == 0 { GesturePhase::Began } else { GesturePhase::Moved }),
+                        (1, 16) => swipe(rt, 0.0, GesturePhase::Ended),
                         _ => {}
                     }, &at);
                     copied += rts[0].paint.keep.last_kept;
