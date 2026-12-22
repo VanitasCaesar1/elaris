@@ -31,6 +31,35 @@ impl RuntimeCore {
         p == root || root.is_empty() || (p.len() > root.len() && p.starts_with(root) && p.as_bytes()[root.len()] == b'/')
     }
 
+    /// Scrolls the focused control's virtual row back in when `ev` acts on it, so the key finds it
+    /// there: Tab, Return, Space, and what navigates a focus group ([`Self::focus_key`]). Other
+    /// keys, such as Page Down in a plain list, go on scrolling from where the list is, and a text
+    /// field hears what is typed without its row. True when the control turned out to be gone, or
+    /// its row, and `ev` would have pressed it: it must not press what took focus instead.
+    pub(in crate::runtime) fn build_focused_row(&mut self, app: &mut dyn AppDriver, ev: &KeyEvent) -> bool {
+        if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo || self.focused_index().is_some() { return false; }
+        let Some(path) = self.kbd.focus.owned() else { return false };
+        let Some((list, heir)) = self.unbuilt_row_lists(&path)
+            .find_map(|(list, v)| Some((self.tree.find_path(list, |_| true)?, v.focus_heir(list)))) else { return false };
+        let role = self.tree.nodes[list].focus.group.then_some(list).or_else(|| self.focus_group(list))
+            .map(|g| self.tree.nodes[g].role);
+        let typed = matches!(&ev.key, Key::Text(t) if !t.trim().is_empty());
+        let press = ev.key == Key::Enter || ev.key == Key::Text(" ".into());
+        let acts = match ev.key {
+            Key::Tab => true,
+            _ if self.commit.virtual_inputs.contains_key(&path) || (ev.mods.shift && !typed) => false,
+            _ if press => true,
+            Key::Up | Key::Down | Key::Home | Key::End => role.is_some(),
+            Key::Left | Key::Right => role.is_some_and(|r| !VERTICAL_ROLES.contains(&r)),
+            Key::PageUp | Key::PageDown => role.is_some_and(|r| PAGED_ROLES.contains(&r)),
+            _ => typed && role.is_some_and(|r| TYPE_SELECT_ROLES.contains(&r)),
+        };
+        if !acts { return false; }
+        self.reveal_row(app, &crate::runtime::ScrollReveal::into_view(None, heir.unwrap_or_else(|| path.clone())), true);
+        self.step_scroll(0.0);
+        press && !self.kbd.focus.is(&path)
+    }
+
     /// Runs `layer`'s `El::key_layer` handler, returning whether it consumed `ev`.
     pub(in crate::runtime) fn run_key_layer(&mut self, app: &mut dyn AppDriver, layer: usize, ev: &KeyEvent, tx: &mut Tx) -> bool {
         let Some(f) = self.tree.nodes[layer].handlers.get().and_then(|h| h.key_layer.clone()) else { return false };
@@ -118,7 +147,7 @@ impl RuntimeCore {
             .filter_map(|i| order.iter().copied().find(|&j| path_inside(&self.tree.nodes, j, i)).map(|first| (i, first)))
             .collect();
         if marks.is_empty() { return false; }
-        let here = self.focused_index().and_then(|f| marks.iter().rposition(|&(m, _)| path_inside(&self.tree.nodes, f, m)));
+        let here = self.focus_anchor().and_then(|f| marks.iter().rposition(|&(m, _)| path_inside(&self.tree.nodes, f, m)));
         let next = match here {
             Some(k) if back => (k + marks.len() - 1) % marks.len(),
             Some(k) => (k + 1) % marks.len(),
@@ -187,7 +216,7 @@ impl RuntimeCore {
             // from an element outside the Tab order (`tab_index(-1)`, a region a request focused),
             // it goes on from that element's place, as a browser's does.
             let from = self.kbd.focus.tab_start().filter(|_| self.commit.defaults.web_focus).and_then(|p| self.tree.find_path(p, |_| true))
-                .or_else(|| self.focused_index().filter(|_| current.is_none()));
+                .or_else(|| self.focus_anchor().filter(|_| current.is_none()));
             let next = match (current, from) {
                 (Some(i), _) if ev.mods.shift => (i + order.len() - 1) % order.len(),
                 (Some(i), _) => (i + 1) % order.len(),
