@@ -3,7 +3,7 @@ use super::*;
 
 /// Seconds after a commit before debug builds check a `Tx::live_only` event (`skip_view`).
 #[cfg(debug_assertions)]
-const LIVE_ONLY_CHECK: f64 = 0.25;
+const LIVE_ONLY_CHECK: f64 = 0.0;
 
 impl RuntimeCore {
     /// Events whose handler called [`Tx::live_only`] and so didn't re-run the view, since the
