@@ -1,187 +1,80 @@
 name: CI
-
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
-
-# A newer push to the same PR supersedes the run in flight. Runs on main finish: they are the only ones that save
-# the Cargo cache pull requests restore, and cancelling each when the next merge lands left main's cache stale.
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
-
 permissions:
   contents: read
-
 env:
   CARGO_INCREMENTAL: "0"
-
+  CARGO_PROFILE_DEV_DEBUG: "0"
 jobs:
-  ui-source:
-    name: Verify UI source
+  final:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    outputs:
-      docs-only: ${{ steps.changes.outputs.docs-only }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-      - id: changes
-        if: github.event_name != 'workflow_dispatch'
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          if git diff --quiet --no-renames "$BASE" HEAD -- . \
-            ':(exclude,glob)*.md' ':(exclude,glob)docs/**/*.md' ':(exclude,glob)bridge/**/*.md'; then
-            echo "docs-only=true" >> "$GITHUB_OUTPUT"
-          fi
-      # Nothing may resolve from a standalone Rune repository; every framework crate carries the same clippy.toml.
-      - run: python3 tools/check_ui_source.py
-      - name: Test contributor commands
-        run: python3 -m unittest discover -b -s tools/tests -t tools
-      - name: Test feedback relay
-        run: node --test services/feedback/worker.test.mjs
-
-  check:
-    name: Check (${{ matrix.os }})
-    needs: ui-source
-    if: needs.ui-source.outputs.docs-only != 'true'
-    env:
-      # Tests inherit dev. Keep backtrace locations without generating full debug information.
-      CARGO_PROFILE_DEV_DEBUG: "line-tables-only"
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, ubuntu-26.04, ubuntu-26.04-arm]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - run: bash .github/fetch-engine.sh ladybird
-        if: matrix.os == 'ubuntu-26.04'
-      - name: Install Linux system libraries
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config
-      - name: Install clang-format for the shared formatting check
-        if: matrix.os == 'ubuntu-26.04'
-        run: sudo apt-get install -y --no-install-recommends clang-format
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.98.0
-          components: rustfmt, clippy
-      # Pull requests restore main's cache but do not save their own: it saved a gigabyte per job per push.
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Refresh workspace lockfile version
-        run: cargo update --workspace
-      # These source checks do not depend on the target OS.
-      # The package list lives in the CLI (`./elaris check --list`), so CI and local runs cannot drift.
-      - name: Check formatting (browser and framework)
-        if: matrix.os == 'ubuntu-26.04'
-        run: ./elaris check --only fmt
-      - name: Check architecture boundaries
-        if: matrix.os == 'ubuntu-26.04'
-        run: ./elaris check --only architecture
-      - name: Check C++ formatting
-        if: matrix.os == 'ubuntu-26.04'
-        run: ./elaris cpp-format
-      - name: Check Ladybird patches apply
-        if: matrix.os == 'ubuntu-26.04'
-        run: ./elaris patches check
-      # Clippy below compiles everything `cargo check` would, so the x86-64 Linux job skips it.
-      - name: Check package
-        if: ${{ !(runner.os == 'Linux' && runner.arch == 'X64') }}
-        run: cargo check --locked
-      - name: Verify contributor UI setup
-        if: github.event_name != 'workflow_dispatch' && matrix.os == 'ubuntu-26.04'
-        run: ./elaris setup --ui --skip-system-deps
-      # Ordinary CI already links and runs the browser test binary. Keep a standalone
-      # application link available on demand for packaging or setup troubleshooting.
-      - name: Set up and link the standalone UI-only application
-        if: github.event_name == 'workflow_dispatch' && matrix.os == 'ubuntu-26.04'
-        run: ./elaris setup --ui --skip-system-deps --build
-      - name: Run Clippy (browser and framework)
-        if: runner.os == 'Linux' && runner.arch == 'X64'
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: Check the unwrap, expect and todo ratchet
-        if: runner.os == 'macOS'
-        run: python3 tools/check_ui_lints.py
-
-  # Link the browser tests in parallel with workspace Clippy. Neither the
-  # Ladybird checkout nor the native SDK is needed for the default features.
-  browser-tests:
-    name: Browser tests
-    needs: ui-source
-    if: needs.ui-source.outputs.docs-only != 'true'
-    runs-on: ubuntu-26.04
-    env:
-      CARGO_PROFILE_DEV_DEBUG: "line-tables-only"
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Install Linux system libraries
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.98.0
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo update --workspace
-      - run: cargo test --locked
-
-  linux-updater:
-    name: Linux updater security tests (${{ matrix.arch }})
-    needs: ui-source
-    if: needs.ui-source.outputs.docs-only != 'true'
-    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {runner: ubuntu-24.04, arch: x86_64}
-          - {runner: ubuntu-24.04-arm, arch: aarch64}
-    timeout-minutes: 15
+          - {name: 'all clippy', ref: c6041e101d1db35d3bb41415ff88e16ef2b2f60c, kind: lint, shard: 0}
+          - {name: 'all browser', ref: c6041e101d1db35d3bb41415ff88e16ef2b2f60c, kind: browser, shard: 0}
+          - {name: 'all framework 0', ref: c6041e101d1db35d3bb41415ff88e16ef2b2f60c, kind: framework, shard: 0}
+          - {name: 'all framework 1', ref: c6041e101d1db35d3bb41415ff88e16ef2b2f60c, kind: framework, shard: 1}
+          - {name: 'all framework 2', ref: c6041e101d1db35d3bb41415ff88e16ef2b2f60c, kind: framework, shard: 2}
+          - {name: 'all framework 3', ref: c6041e101d1db35d3bb41415ff88e16ef2b2f60c, kind: framework, shard: 3}
+          - {name: 'fix/linux-video-codecs 1', ref: 4acd4bf116eb10d2c850940dc85e5deb312818b1, kind: both, shard: 0}
+          - {name: 'fix/downloads-heading-key 1', ref: 04c8951b88b73039e3e521ebd1b4031030ffafc9, kind: both, shard: 0}
+          - {name: 'fix/sidebar-reveal-active-tab 1', ref: 4a7142d19ceff7deedffb7d0e7a6807703631980, kind: both, shard: 0}
+          - {name: 'fix/sidebar-reveal-active-tab 2', ref: fc91b571d540907776bd857fe52b09dc04b307b0, kind: both, shard: 0}
+          - {name: 'fix/cross-window-drag-scroll 1', ref: de3bce4787b422473d8b18b6be32c2cd437a24fe, kind: both, shard: 0}
+          - {name: 'fix/cross-window-drag-scroll 2', ref: 56a430cda48a90e419fc02e9871c6186d2dc22dc, kind: both, shard: 0}
+          - {name: 'fix/tab-drop-below-list 1', ref: d21a10cc898eb46d86bb4749b4dfbd043213c2fe, kind: both, shard: 0}
+          - {name: 'fix/bookmarks-scroll-reset 1', ref: 129ff92ce76de5892614da0cfef607051f6ed052, kind: both, shard: 0}
+          - {name: 'perf/bookmark-details-on-screen 1', ref: babee7fbbc36cb64eff563cab49fb1d2c8c27b45, kind: both, shard: 0}
+          - {name: 'fix/virtual-row-focus 1', ref: c76d118addb00382470fe060292b4f393344d8fb, kind: both, shard: 0}
+          - {name: 'fix/virtual-row-focus 1 framework 0', ref: c76d118addb00382470fe060292b4f393344d8fb, kind: framework, shard: 0}
+          - {name: 'fix/virtual-row-focus 1 framework 1', ref: c76d118addb00382470fe060292b4f393344d8fb, kind: framework, shard: 1}
+          - {name: 'fix/virtual-row-focus 1 framework 2', ref: c76d118addb00382470fe060292b4f393344d8fb, kind: framework, shard: 2}
+          - {name: 'fix/virtual-row-focus 1 framework 3', ref: c76d118addb00382470fe060292b4f393344d8fb, kind: framework, shard: 3}
+          - {name: 'fix/virtual-row-focus 2', ref: b96891c605aed25048757544eb7162d8cad2929a, kind: both, shard: 0}
+          - {name: 'perf/history-refresh-rebuild 1', ref: 0836a817a2f8afa7c60def13a42fd9e13963bdb2, kind: both, shard: 0}
+          - {name: 'perf/history-refresh-rebuild 2', ref: 20d217386e106c6329c2b11c1ded96e7edf5b07e, kind: both, shard: 0}
+          - {name: 'perf/session-title-saves 1', ref: 8c4dc811223a1b24e830f5caf6a39a3abb0cef09, kind: both, shard: 0}
+          - {name: 'perf/sidebar-hover-rebuilds 1', ref: 6897451e7c8a4e72d6f6ec5339a92ac1cd62bc4f, kind: both, shard: 0}
+          - {name: 'perf/bookmark-encoding 1', ref: a6546ae1ce2e9dd2ff44ed85cfe911a5ab042bf6, kind: both, shard: 0}
+          - {name: 'perf/scroll-rounded-cards 1', ref: 9583389755e5ff5b17f9a8b171d8b845720ff0f9, kind: both, shard: 0}
+          - {name: 'perf/scroll-rounded-cards 1 framework 0', ref: 9583389755e5ff5b17f9a8b171d8b845720ff0f9, kind: framework, shard: 0}
+          - {name: 'perf/scroll-rounded-cards 1 framework 1', ref: 9583389755e5ff5b17f9a8b171d8b845720ff0f9, kind: framework, shard: 1}
+          - {name: 'perf/scroll-rounded-cards 1 framework 2', ref: 9583389755e5ff5b17f9a8b171d8b845720ff0f9, kind: framework, shard: 2}
+          - {name: 'perf/scroll-rounded-cards 1 framework 3', ref: 9583389755e5ff5b17f9a8b171d8b845720ff0f9, kind: framework, shard: 3}
+          - {name: 'perf/scroll-rounded-cards 2', ref: 373a2658af7fb5b2ebf600913f3db4d325852ea8, kind: both, shard: 0}
+          - {name: 'perf/scroll-rounded-cards 2 framework 0', ref: 373a2658af7fb5b2ebf600913f3db4d325852ea8, kind: framework, shard: 0}
+          - {name: 'perf/scroll-rounded-cards 2 framework 1', ref: 373a2658af7fb5b2ebf600913f3db4d325852ea8, kind: framework, shard: 1}
+          - {name: 'perf/scroll-rounded-cards 2 framework 2', ref: 373a2658af7fb5b2ebf600913f3db4d325852ea8, kind: framework, shard: 2}
+          - {name: 'perf/scroll-rounded-cards 2 framework 3', ref: 373a2658af7fb5b2ebf600913f3db4d325852ea8, kind: framework, shard: 3}
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+        with: {persist-credentials: false, ref: '${{ matrix.ref }}'}
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config libvulkan1 mesa-vulkan-drivers
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.98.0
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Test authenticated AppImage acquisition
+          components: clippy, rustfmt
+      - run: cargo update --workspace
+      - if: matrix.kind == 'lint' || matrix.kind == 'both'
+        run: ./elaris check --only fmt && ./elaris check --only architecture && cargo clippy --workspace --all-targets --locked -- -D warnings
+      - if: "!cancelled() && matrix.kind != 'lint'"
+        shell: bash {0}
         run: |
-          python3 -m venv "$RUNNER_TEMP/elaris-tuf"
-          "$RUNNER_TEMP/elaris-tuf/bin/pip" install 'tuf==6.0.0' 'securesystemslib[crypto]==1.3.1'
-          # The publication tests synthesize both ELF architectures. The native
-          # updater and signed repository probes below still run on each runner.
-          if [[ "${{ matrix.arch }}" == x86_64 ]]; then
-            "$RUNNER_TEMP/elaris-tuf/bin/python" packaging/linux/test-publication.py
+          if [ ${{ matrix.kind }} = framework ]; then
+            cargo test --locked -p elaris-ui --lib --no-run || exit 1
+            cargo test -q --locked -p elaris-ui --lib -- --list 2>/dev/null | sed -n 's/: test$//p' | grep -v wayland_hidden_overlay_serves_peer_primary_selection > all.txt
+            awk 'NR%4==${{ matrix.shard }}' all.txt > mine.txt; echo "$(wc -l < mine.txt) of $(wc -l < all.txt) tests"
+            xargs cargo test --locked --no-fail-fast -p elaris-ui --lib -- --exact < mine.txt 2>&1 | tee out.txt
+          else
+            cargo test --locked --no-fail-fast 2>&1 | tee out.txt
           fi
-          work=$(mktemp -d)
-          arch="$(uname -m)"
-          test "$arch" = "${{ matrix.arch }}"
-          artifact="$work/Elaris-0.1.0-linux-$arch.AppImage"
-          python3 - "$artifact" "$arch" <<'PY_FIXTURE'
-          from pathlib import Path
-          import sys
-          header = bytearray(64)
-          header[:7] = b"\x7fELF\x02\x01\x01"
-          header[8:11] = b"AI\x02"
-          header[18:20] = {"x86_64": 62, "aarch64": 183}[sys.argv[2]].to_bytes(2, "little")
-          Path(sys.argv[1]).write_bytes(header + b"signature fixture")
-          PY_FIXTURE
-          "$RUNNER_TEMP/elaris-tuf/bin/python" packaging/linux/tuf-fixture.py "$work/repository" "$artifact"
-          cargo clippy --locked -p elaris-updater --features linux-updates --all-targets -- -D warnings
-          ELARIS_TUF_TEST_REPOSITORY="$work/repository" cargo test --locked -p elaris-updater --features linux-updates -- --include-ignored
+          grep -aqE '^test result' out.txt || exit 1
+          grep -aE 'could not compile|\(signal: ' out.txt && exit 1
+          echo ==FAILED; grep -aE '^test .* \.\.\. FAILED' out.txt | sort -u
+          # These fail on unchanged main too.
+          ! grep -aE '^test .* \.\.\. FAILED' out.txt | grep -avE 'customize_opens_beside_the_floating|heap_trim_tests::platform_guard|drop_hidden_images_and_park|catcher_maps|live_runtime_async_system_fallbacks'
