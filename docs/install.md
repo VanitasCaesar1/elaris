@@ -31,6 +31,25 @@ Run `uname -m` and choose the package and checksum ending in the matching archit
 
 In the commands below, replace `<version>` with the version in your filename (without the tag's leading `v`).
 
+### Video and audio formats
+
+Elaris plays VP9, AV1, Opus and MP3 by itself. For H.264 and HEVC video and AAC audio, which many sites use, it needs
+your system's FFmpeg, version 6 to 9. The `.deb` and `.rpm` recommend it, so `apt` and `dnf` normally install it
+with Elaris. If you use the AppImage or the tarball, or your videos don't play, install it and restart Elaris:
+
+```sh
+# Ubuntu and Debian
+sudo apt install ffmpeg
+
+# Fedora
+sudo dnf install libavcodec-free
+
+# Arch
+sudo pacman -S ffmpeg
+```
+
+Fedora's `libavcodec-free` has no HEVC. RPM Fusion's `ffmpeg-libs` does.
+
 ### Linux packages
 
 Choose the `.deb` or `.rpm` matching `uname -m`. Verify its checksum above,

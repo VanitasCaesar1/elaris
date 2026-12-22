@@ -92,6 +92,10 @@ class PackageIntegration(unittest.TestCase):
                 self.assertIn("libc.so.6(", requirements)
                 self.assertIn("vulkan-loader", requirements)
                 self.assertNotIn(lib.name, requirements)
+                self.assertNotIn("libavcodec", requirements)
+                self.assertEqual(query("--recommends").strip(),
+                                 "(libavcodec.so.63()(64bit) or libavcodec.so.62()(64bit) or "
+                                 "libavcodec.so.61()(64bit) or libavcodec.so.60()(64bit))")
                 self.assertNotIn(lib.name, query("--provides"))
                 self.assertIn("/usr/share/licenses/elaris/LICENSE", query("--list"))
                 self.assertIn("/usr/bin/elaris root:root\n", query("--qf", "[%{FILENAMES} %{FILEUSERNAME}:%{FILEGROUPNAME}\n]"))

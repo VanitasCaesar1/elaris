@@ -12,7 +12,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from native_package import stage_prefix, validate_prefix
+from native_package import SYSTEM_LIBAVCODEC_MAJORS, stage_prefix, validate_prefix
 
 ARCHES = {"x86_64": "amd64", "aarch64": "arm64"}
 PART = r"(?:0|[1-9][0-9]*)"
@@ -78,10 +78,11 @@ def build(prefix: Path, output: Path, version: str, arch: str) -> Path:
                            "libxcursor1", "libxi6", "libxrandr2", "libxkbcommon-x11-0"):
             if not any(re.match(rf"{dependency}(?:[\s:]|$)", clause) for clause in deps):
                 deps.append(dependency)
+        codecs = " | ".join(f"libavcodec{major}" for major in SYSTEM_LIBAVCODEC_MAJORS)
         (metadata / "control").write_text(
             f"Package: elaris\nVersion: {package_version}\nArchitecture: {deb_arch}\n"
             "Section: web\nPriority: optional\nMaintainer: Elaris Browser <info@elarisbrowser.com>\n"
-            f"Depends: {', '.join(deps)}\nHomepage: https://elarisbrowser.com\n"
+            f"Depends: {', '.join(deps)}\nRecommends: {codecs}\nHomepage: https://elarisbrowser.com\n"
             "Description: Elaris web browser\n A desktop web browser powered by Ladybird.\n",
             encoding="utf-8",
         )

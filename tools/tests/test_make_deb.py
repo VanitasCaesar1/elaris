@@ -115,6 +115,7 @@ class PackageIntegration(unittest.TestCase):
             self.assertIn(f"Architecture: {make_deb.ARCHES[arch]}\n", fields)
             self.assertIn("Depends: ca-certificates, libvulkan1, libwayland-client0, libx11-6, libx11-xcb1, "
                           "libxcursor1, libxi6, libxrandr2, libxkbcommon-x11-0\n", fields)
+            self.assertIn("Recommends: libavcodec63 | libavcodec62 | libavcodec61 | libavcodec60\n", fields)
             listing = subprocess.check_output(["dpkg-deb", "--contents", package], text=True)
             self.assertIn("root/root", listing)
             self.assertNotIn(" ./usr/lib/libelaris-fixture", listing)
