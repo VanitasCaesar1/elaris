@@ -2,7 +2,7 @@
 
 //! Persistent favourites and the scrollable pinned and regular tab lists.
 
-use elaris_ui::{El, GrowthSpec, MotionSource, ScrollSpec, col};
+use elaris_ui::{El, GrowthSpec, MotionSource, ScrollSpec, Tx, col};
 
 use crate::app::AppState;
 use crate::tab::{Tab, TabSection};
@@ -117,6 +117,30 @@ pub(in crate::ui) fn tab_key(id: crate::tab::TabId, section: TabSection) -> Stri
     } else {
         format!("tab-{}", id.raw())
     }
+}
+
+/// Scrolls the active tab's row into view when the tab or the space changes, or when peeking or a
+/// fullscreen page has built the list anew, and only then, so a list scrolled away by hand stays
+/// there. Returns whether it asked.
+pub(crate) fn reveal_active(state: &mut AppState, tx: &mut Tx) -> bool {
+    // A drag scrolls the list itself.
+    if state.tab_drag.drag_over() {
+        return false;
+    }
+    // A fullscreen page takes the sidebar's place, and its list with it.
+    let tab = state.browser.active_tab().filter(|tab| !tab.web_fullscreen);
+    let space = state.browser.active_space();
+    // The pointer can come back to a closing panel, which still holds the same list.
+    let peeking = state.sidebar.peeking || state.sidebar.peek_closing;
+    let shown = tab.map(|tab| (tab.id(), space, peeking));
+    if state.sidebar.revealed == shown {
+        return false;
+    }
+    state.sidebar.revealed = shown;
+    let Some(tab) = tab else { return false };
+    // A favourite has no row in the list, so its request finds nothing and moves nothing.
+    tx.scroll_into_view_in("tabs-scroll", tab_key(tab.id(), tab.section()));
+    true
 }
 
 pub(super) fn view(
