@@ -47,6 +47,7 @@ impl Browser {
         // Page events often arrive in bursts. A preceding event may have closed or
         // reordered tabs, so only reuse the position while the identity still matches.
         let mut last_index = 0;
+        let scale = self.window.scale.get();
         for update in updates {
             if let Update::ViewReset(id, epoch) = &update {
                 if let Some(tab) = self.tab_mut(*id)
@@ -114,6 +115,7 @@ impl Browser {
                                 polled.changed = true;
                             } else {
                                 polled.changed |= peek.page.update(update);
+                                peek.page.place_ime_caret(scale);
                             }
                         }
                         continue;
@@ -182,6 +184,7 @@ impl Browser {
                         polled.crashed.push((id, crash.clone()));
                     }
                     polled.changed |= tab.update(update);
+                    tab.place_ime_caret(scale);
                     if committed {
                         polled
                             .committed
