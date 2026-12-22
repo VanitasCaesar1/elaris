@@ -159,23 +159,30 @@ pub(crate) fn suggestions(
 
     // Bookmarks come only for something typed, ahead of plain visits. A bookmark whose site
     // starts with what was typed is the top hit, so Enter opens it.
-    let mut matching_bookmarks: Vec<_> = bookmarks
+    let parts: Vec<_> = folded.split_whitespace().collect();
+    let mut matching_bookmarks = Vec::with_capacity(MAX_BOOKMARK_SUGGESTIONS);
+    for bookmark in bookmarks
         .iter()
         .take(if query.is_empty() { 0 } else { bookmarks.len() })
         .filter(|bookmark| !open_urls.contains(bookmark.url.as_str()))
-        .filter_map(|bookmark| {
-            let score = bookmark_score(&folded, bookmark)?;
-            let visits = history_visits
-                .get(bookmark.url.as_str())
-                .copied()
-                .unwrap_or_default();
-            Some((score, visits, bookmark))
-        })
-        .collect();
-    matching_bookmarks.sort_by(|(left, left_visits, _), (right, right_visits, _)| {
-        left.cmp(right).then_with(|| right_visits.cmp(left_visits))
-    });
-    matching_bookmarks.truncate(MAX_BOOKMARK_SUGGESTIONS);
+    {
+        let Some(score) = bookmark_score(&folded, &parts, bookmark) else {
+            continue;
+        };
+        let visits = history_visits
+            .get(bookmark.url.as_str())
+            .copied()
+            .unwrap_or_default();
+        let at = matching_bookmarks.partition_point(|&(other, count, _)| {
+            other < score || (other == score && count >= visits)
+        });
+        if at < MAX_BOOKMARK_SUGGESTIONS {
+            if matching_bookmarks.len() == MAX_BOOKMARK_SUGGESTIONS {
+                matching_bookmarks.pop();
+            }
+            matching_bookmarks.insert(at, (score, visits, bookmark));
+        }
+    }
     let shown_bookmarks: HashSet<&str> = matching_bookmarks
         .iter()
         .map(|(_, _, bookmark)| bookmark.url.as_str())
@@ -352,6 +359,7 @@ pub(crate) fn bookmark_suggestions(
     history: &[HistoryEntry],
 ) -> Vec<Suggestion> {
     let folded = query.trim().to_lowercase();
+    let parts: Vec<_> = folded.split_whitespace().collect();
     let history_visits = visit_counts(history);
     let mut open_tabs: HashMap<&str, &Tab> = HashMap::with_capacity(tabs.len());
     for tab in tabs {
@@ -363,7 +371,7 @@ pub(crate) fn bookmark_suggestions(
             let score = if folded.is_empty() {
                 BookmarkMatch::Site
             } else {
-                bookmark_score(&folded, bookmark)?
+                bookmark_score(&folded, &parts, bookmark)?
             };
             let visits = history_visits
                 .get(bookmark.url.as_str())
@@ -765,6 +773,24 @@ mod tests {
                 .iter()
                 .all(|s| s.glyph != Glyph::Bookmark)
         );
+    }
+
+    #[test]
+    fn a_late_better_bookmark_displaces_only_the_last_tie() {
+        let bookmarks = ["one", "two", "three", "four", "five"].map(|name| {
+            hint(
+                &format!("Docs {name}"),
+                &format!("https://{name}.example/"),
+                "",
+            )
+        });
+        let history = [visit("Docs five", "https://five.example/", 7)];
+        let titles: Vec<_> = find("docs", &bookmarks, &history)
+            .into_iter()
+            .filter(|s| s.glyph == Glyph::Bookmark)
+            .map(|s| s.title)
+            .collect();
+        assert_eq!(titles, ["Docs five", "Docs one", "Docs two"]);
     }
 
     #[test]

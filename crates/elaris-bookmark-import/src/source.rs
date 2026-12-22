@@ -2,10 +2,11 @@
 
 //! The browsers Elaris imports from, and where each keeps its bookmarks.
 
+mod installed;
+
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 use crate::{Error, Import, MAX_FILE_BYTES, arc, ardia, chromium, firefox, safari};
 
@@ -70,78 +71,24 @@ impl Source {
         }
     }
 
-    /// The installed app: its bundle on macOS, its desktop entry on Linux. Its icon comes from
-    /// here, and a browser without one isn't offered during setup.
-    pub fn app(self) -> Option<PathBuf> {
-        let home = PathBuf::from(std::env::var_os("HOME")?);
-        if cfg!(target_os = "macos") {
-            let names: &[&str] = match self {
-                Self::Arc => &["Arc"],
-                Self::Dia => &["Dia"],
-                Self::Ardia => &["Ardia"],
-                Self::Helium => &["Helium"],
-                Self::Chrome => &["Google Chrome"],
-                Self::Safari => &["Safari"],
-                Self::Firefox => &["Firefox"],
-                Self::Brave => &["Brave Browser"],
-                Self::Edge => &["Microsoft Edge"],
-                Self::Vivaldi => &["Vivaldi"],
-                Self::Opera => &["Opera"],
-                Self::Chromium => &["Chromium"],
-                Self::Zen => &["Zen", "Zen Browser"],
-                Self::LibreWolf => &["LibreWolf"],
-                Self::Waterfox => &["Waterfox"],
-                Self::Floorp => &["Floorp"],
-            };
-            let roots = [PathBuf::from("/Applications"), home.join("Applications")];
-            return roots.iter().find_map(|root| {
-                names
-                    .iter()
-                    .map(|name| root.join(format!("{name}.app")))
-                    .find(|path| path.is_dir())
-            });
-        }
-        let entries: &[&str] = match self {
-            Self::Helium => &["helium"],
-            Self::Chrome => &["google-chrome"],
-            Self::Firefox => &["firefox", "org.mozilla.firefox"],
-            Self::Brave => &["brave-browser", "com.brave.Browser"],
-            Self::Edge => &["microsoft-edge", "com.microsoft.Edge"],
-            Self::Vivaldi => &["vivaldi-stable", "com.vivaldi.Vivaldi"],
-            Self::Opera => &["opera", "com.opera.Opera"],
-            Self::Chromium => &["chromium", "chromium-browser", "org.chromium.Chromium"],
-            Self::Zen => &["zen", "app.zen_browser.zen"],
-            Self::LibreWolf => &["librewolf", "io.gitlab.librewolf-community"],
-            Self::Waterfox => &["waterfox", "net.waterfox.waterfox"],
-            Self::Floorp => &["floorp", "one.ablaze.floorp"],
-            Self::Arc | Self::Dia | Self::Ardia | Self::Safari => &[],
-        };
-        let data = std::env::var_os("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home.join(".local/share"));
-        let mut dirs = vec![
-            data.join("applications"),
-            data.join("flatpak/exports/share/applications"),
-        ];
-        let system = std::env::var("XDG_DATA_DIRS")
-            .unwrap_or_else(|_| "/usr/local/share:/usr/share".to_owned());
-        dirs.extend(
-            system
-                .split(':')
-                .map(|dir| Path::new(dir).join("applications")),
-        );
-        dirs.push(PathBuf::from("/var/lib/flatpak/exports/share/applications"));
-        dirs.iter().find_map(|dir| {
-            entries
-                .iter()
-                .map(|entry| dir.join(format!("{entry}.desktop")))
-                .find(|path| path.is_file())
-        })
-    }
-
-    /// Whether this browser's bookmarks are on this device.
+    /// Whether this browser has data that can be imported.
     pub fn is_available(self) -> bool {
-        self.find().is_some()
+        if self == Self::Dia && self.app().is_some() {
+            return true;
+        }
+        if let Some(data) = self.chromium_data() {
+            if self == Self::Arc && self.find().is_some()
+                || self == Self::Dia
+                    && data
+                        .parent()
+                        .is_some_and(|dir| dir.join("StorableProfileContainers.json").is_file())
+            {
+                return true;
+            }
+            return CHROMIUM_FILES.iter().any(|file| data.join(file).exists())
+                || last_profile(&data, chromium_name, CHROMIUM_FILES).is_some();
+        }
+        self.find().is_some() || self.tab_file().is_some() || self.has_history()
     }
 
     /// Reads this browser's bookmarks.
@@ -174,7 +121,7 @@ impl Source {
     }
 
     /// The file holding the bookmarks, when it exists.
-    fn find(self) -> Option<PathBuf> {
+    pub(crate) fn find(self) -> Option<PathBuf> {
         let home = PathBuf::from(std::env::var_os("HOME")?);
         let support = support_dir(&home);
         match self {
@@ -223,8 +170,11 @@ impl Source {
         }
     }
 
-    /// The most recently used `places.sqlite` of Firefox or a fork of it.
     pub(crate) fn places(self) -> Option<PathBuf> {
+        existing(self.firefox_profile()?.join("places.sqlite"))
+    }
+
+    pub(crate) fn firefox_profile(self) -> Option<PathBuf> {
         let home = PathBuf::from(std::env::var_os("HOME")?);
         let support = support_dir(&home);
         // Firefox forks keep profiles under their own name: in Application Support on macOS,
@@ -242,7 +192,15 @@ impl Source {
         } else {
             home.join(linux_dir)
         };
-        newest(profile_files(&profiles, |_| true, "places.sqlite"))
+        last_profile(
+            &profiles,
+            |_| true,
+            &[
+                "places.sqlite",
+                "sessionstore.jsonlz4",
+                "sessionstore-backups/recovery.jsonlz4",
+            ],
+        )
     }
 }
 
@@ -257,27 +215,51 @@ pub(crate) fn support_dir(home: &Path) -> PathBuf {
     }
 }
 
-/// `file` from the most recently used profile in a Chromium user data directory. Opera keeps
-/// its one profile in the directory itself.
 pub(crate) fn chromium_file(data: &Path, file: &str) -> Option<PathBuf> {
-    newest(profile_files(
-        data,
-        |name| name == "Default" || name.starts_with("Profile "),
-        file,
-    ))
-    .or_else(|| existing(data.join(file)))
+    existing(chromium_profile(data)?.join(file))
 }
 
-/// `file` inside each subdirectory of `dir` whose name passes `keep`, where it exists.
-fn profile_files(dir: &Path, keep: impl Fn(&str) -> bool, file: &str) -> Vec<PathBuf> {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    entries
+const CHROMIUM_FILES: &[&str] = &[
+    "Bookmarks",
+    "History",
+    "Sessions",
+    "Current Session",
+    "Last Session",
+    "tabs.db",
+];
+
+fn chromium_name(name: &str) -> bool {
+    name == "Default" || name.starts_with("Profile ") && !name.contains(['/', '\\'])
+}
+
+pub(crate) fn chromium_profile(data: &Path) -> Option<PathBuf> {
+    if let Ok(bytes) = read_limited(&data.join("Local State"))
+        && let Ok(state) = serde_json::from_slice::<serde_json::Value>(&bytes)
+        && let Some(name) = state.pointer("/profile/last_used").and_then(|v| v.as_str())
+        && chromium_name(name)
+        && data.join(name).is_dir()
+    {
+        return Some(data.join(name));
+    }
+    last_profile(data, chromium_name, CHROMIUM_FILES)
+        .or_else(|| data.is_dir().then(|| data.to_owned()))
+}
+
+fn last_profile(dir: &Path, keep: impl Fn(&str) -> bool, files: &[&str]) -> Option<PathBuf> {
+    fs::read_dir(dir)
+        .ok()?
         .flatten()
         .filter(|entry| keep(&entry.file_name().to_string_lossy()))
-        .filter_map(|entry| existing(entry.path().join(file)))
-        .collect()
+        .filter_map(|entry| {
+            let path = entry.path();
+            let modified = files
+                .iter()
+                .filter_map(|file| path.join(file).metadata().ok()?.modified().ok())
+                .max()?;
+            Some((modified, path))
+        })
+        .max()
+        .map(|(_, path)| path)
 }
 
 fn existing(path: PathBuf) -> Option<PathBuf> {
@@ -291,14 +273,6 @@ fn protected(path: PathBuf) -> Option<PathBuf> {
         Ok(meta) => meta.is_file().then_some(path),
         Err(error) => (error.kind() == io::ErrorKind::PermissionDenied).then_some(path),
     }
-}
-
-fn newest(paths: Vec<PathBuf>) -> Option<PathBuf> {
-    paths.into_iter().max_by_key(|path| {
-        fs::metadata(path)
-            .and_then(|meta| meta.modified())
-            .unwrap_or(SystemTime::UNIX_EPOCH)
-    })
 }
 
 fn readable(path: &Path) -> bool {
