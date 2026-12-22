@@ -168,6 +168,15 @@ mod tests {
         assert_eq!(history.search("example", 10)[0].title, "After");
         assert!(!history.has_search("unused"));
 
+        // A page that reports the same title again leaves the cache as it is.
+        let revision = history.revision();
+        history
+            .update_title("https://example.com/", "After")
+            .unwrap();
+        storage.flush_on_close().unwrap();
+        assert_eq!(history.revision(), revision);
+        assert!(history.has_search("example"));
+
         // A request behind a visit must observe that visit, even if the cache is still fresh now.
         history
             .record_visit("https://example.org/", "Another")
