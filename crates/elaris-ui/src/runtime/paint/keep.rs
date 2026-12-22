@@ -462,6 +462,7 @@ impl RuntimeCore {
         let force_copy = k.force_copy;
         #[cfg(not(any(test, debug_assertions)))]
         let force_copy = false;
+        if cfg!(test) && std::env::var_os("DBGKEEP").is_some() { eprintln!("DBG node {} same {} force {}", self.tree.nodes[i].path.as_str(), r.inh == inh, force_copy); }
         if r.inh == inh {
             if cfg!(debug_assertions) && !force_copy {
                 // Checked as one: what it holds paints as it does, inside it.
@@ -479,7 +480,9 @@ impl RuntimeCore {
             return Some(end - i);
         }
         let pcold = pcold_buf.unwrap_or_else(|| self.paint.inh_cold_of(pinh));
-        let plan = shift::plan(self, i, o, pinh, pcold, inh, inh_base)?;
+        let plan = shift::plan(self, i, o, pinh, pcold, inh, inh_base);
+        if cfg!(test) && std::env::var_os("DBGKEEP").is_some() { eprintln!("DBG plan {} {}", self.tree.nodes[i].path.as_str(), plan.is_some()); }
+        let plan = plan?;
         if cfg!(debug_assertions) && !force_copy {
             let (a, b) = self.paint.keep.verify_span;
             if !(a..b).contains(&i) {
