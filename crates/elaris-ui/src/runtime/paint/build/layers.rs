@@ -135,15 +135,27 @@ impl paint_state::PaintState {
                 sink.commit_gen, ac, start, surface_start, sink.glyph_count,
             );
         } else {
-            let before = sink.instances.len();
-            let opacity = sink.instances[start].fill[3];
-            crate::render::end_layer(sink.instances, sink.surfaces, sink.marks, start, surface_start);
-            if sink.instances.len() < before {
-                self.keep.cycles.layer_folded(start, opacity);
-            }
+            self.end_scope(sink.instances, sink.surfaces, sink.marks, start, surface_start);
         }
     }
 
+    /// Ends the scope opened at instance `start` in the stream, folded into what it drew where that
+    /// looks the same (`render::end_layer`).
+    pub(in crate::runtime::paint) fn end_scope(
+        &mut self,
+        instances: &mut Vec<Instance>,
+        surfaces: &mut [crate::native_surface::SurfaceDraw],
+        marks: &mut Vec<u32>,
+        start: usize,
+        surface_start: usize,
+    ) {
+        let (before, opacity) = (instances.len(), instances[start].fill[3]);
+        let several = !self.keep.cycles.redraws_after(start);
+        crate::render::end_layer(instances, surfaces, marks, start, surface_start, several);
+        if instances.len() < before {
+            self.keep.cycles.layer_folded(start, opacity);
+        }
+    }
 }
 
 impl RuntimeCore {

@@ -8,6 +8,7 @@ use bytemuck::{Pod, Zeroable};
 use super::{Blend, LayerSpec, layer_blur};
 
 mod bounds;
+mod fold;
 mod place;
 
 pub(crate) use bounds::turned_bounds;
@@ -201,7 +202,12 @@ const KIND_SLOT_LUT: [Option<Kind>; 30] = {
 /// gives per-side widths `[top, right, bottom, left]`; `params.x` is then the widest.
 pub const KIND_RECT: f32 = Kind::Rect.as_f32();
 pub const KIND_SHADOW: f32 = Kind::Shadow.as_f32();
+/// A letter or an icon. From the atlas, `radii.x` is 1 for a subpixel mask and `radii.y` is
+/// [`LETTER`] for a letter of a text, which no shader reads. From its outline (`radii.w > 0`,
+/// letters only) `radii` holds the pen, scale and zoom.
 pub const KIND_GLYPH: f32 = Kind::Glyph.as_f32();
+/// `radii.y` of a text's atlas glyph ([`Instance::is_letter`]); an icon's is 0.
+pub(crate) const LETTER: f32 = 1.0;
 /// Inset shadow inside a rounded rect: `params.x` spread, `params.z` sigma, `uv.xy` offset.
 pub const KIND_INSET: f32 = Kind::Inset.as_f32();
 /// Rounded rect with a vertical gradient: `fill` at the top, `uv` (premultiplied) at the bottom.
@@ -469,6 +475,11 @@ impl Instance {
         Some(effect_mark(self))
     }
 
+    /// Whether this is a letter of a text, rather than an icon or anything else.
+    pub(crate) fn is_letter(&self) -> bool {
+        self.params[1] == KIND_GLYPH && (self.radii[3] > 0.0 || self.radii[1] == LETTER)
+    }
+
     /// Scales only the colour and opacity fields of this instance by `opacity`, leaving
     /// non-colour payloads (outline glyph records, wrapped-image placement rects, layer pivots,
     /// effect marks, wrap modes, etc.) untouched. Mirrors `crates/elaris-ui-gpu/src/springs.wgsl`.
@@ -512,12 +523,18 @@ pub(crate) fn unpack_u64_f32(a: [f32; 4]) -> u64 {
         | ((a[3] as u64 & 0xFFFF) << 48)
 }
 
-/// Close a runtime scope, folding empty/single-draw groups back into the direct path. Only the
-/// last one or two records move, so video insertions before this scope keep their indices.
-pub(crate) fn end_layer(instances: &mut Vec<Instance>, surfaces: &mut [crate::native_surface::SurfaceDraw], marks: &mut Vec<u32>, start: usize, surface_start: usize) {
+/// Close a runtime scope, folding it back into the direct path when it is empty, holds a single
+/// draw or, with `several`, holds draws that keep clear of each other (`fold::fold_group`). Only
+/// the scope's own records move, so video insertions before it keep their indices.
+pub(crate) fn end_layer(instances: &mut Vec<Instance>, surfaces: &mut [crate::native_surface::SurfaceDraw], marks: &mut Vec<u32>, start: usize, surface_start: usize, several: bool) {
     let primitives = instances.len() - start - 1;
     let videos = surfaces.len() - surface_start;
     let scope = instances[start];
+    if several && primitives > 1 && videos == 0 && fold::fold_group(&scope, &mut instances[start + 1..]) {
+        instances.remove(start);
+        if marks.len() > start { marks.remove(start); }
+        return;
+    }
     let unmasked = if primitives == 1 {
         instances[start + 1].clip == NO_CLIP && instances[start + 1].fade == [0; 4]
     } else if videos == 1 {

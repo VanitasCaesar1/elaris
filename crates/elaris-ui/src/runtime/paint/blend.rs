@@ -131,7 +131,7 @@ pub(crate) fn glyph(q: &GlyphQuad, fill: [f32; 4], clip: [f32; 4], fade: [f32; 4
     Instance {
         rect: q.rect,
         // `radii.x` marks a subpixel mask, three texels a pixel (outline.wgsl's `lcd_mask`).
-        radii: [q.lcd as u8 as f32, 0.0, 0.0, 0.0],
+        radii: [q.lcd as u8 as f32, crate::render::LETTER, 0.0, 0.0],
         fill,
         border: [0.0; 4],
         params: [0.0, KIND_GLYPH, page, 1.0],
