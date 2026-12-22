@@ -12,3 +12,12 @@ s=s.replace('''        state.browser.activate_tab(active);
 ''',1)
 s=s.replace('if down { -9.0 } else { 9.0 }','{ let d = if name.contains("fraction") { 3.640625 } else { 9.0 }; if down { -d } else { d } }')
 open(p,'w').write(s)
+s=open(p).read()
+old='                hash.write(&target.read(device));'
+assert old in s
+s=s.replace(old,'''                let pixels = target.read(device);
+                hash.write(&pixels);
+                if let Ok(dir) = std::env::var("DUMP") {
+                    std::fs::write(format!("{dir}/{name}-{frame:04}.raw"), &pixels).unwrap();
+                }''')
+open(p,'w').write(s)
