@@ -53,6 +53,19 @@ impl RuntimeCore {
             || self.virtual_items_changed()
     }
 
+    /// Whether `path` lies in a row a virtual list on screen still has, but has scrolled out of
+    /// its window: nothing is built there, though the row isn't gone.
+    pub(in crate::runtime) fn in_scrolled_out_row(&self, path: &str) -> bool {
+        self.commit.virtuals.iter().any(|(list, v)| {
+            let row = path.strip_prefix(list.as_str())
+                .and_then(|rest| rest.strip_prefix('/'))
+                .and_then(|rest| rest.split('/').next())
+                .and_then(element_path::decode_key_segment);
+            row.and_then(|row| v.index_of(&row)).is_some_and(|i| !v.is_mounted(i))
+                && self.live_index(list).is_some_and(|i| self.allowed(i))
+        })
+    }
+
     fn virtual_items_changed(&self) -> bool {
         if self.commit.virtual_items.is_empty() {
             return false;
