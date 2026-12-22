@@ -90,43 +90,7 @@ fn cards(page: &Page, _: &mut Cx<Page>) -> El {
 }
 
 fn assert_same(copy: &Runtime<Page>, fresh: &Runtime<Page>, at: &str) {
-    let bytes = |rt: &Runtime<Page>| bytemuck::cast_slice::<Instance, u8>(&rt.instances).to_vec();
-    assert_eq!(bytes(copy), bytes(fresh), "{at}: instances");
-    // Points at a fractional display scale round a little differently each time they move, as in
-    // `check_shifted`. What cuts the pixels still has to be exact.
-    let slack = if is_pow2_scale(copy.env.scale) { 0.0 } else { 1e-3 };
-    let near = |a: [f32; 4], b: [f32; 4], what: &str| {
-        assert!((0..4).all(|e| a[e] == b[e] || (a[e] - b[e]).abs() <= slack), "{at}: {what}: {a:?}, not {b:?}");
-    };
-    for (copied, painted) in [(&copy.hit.hits, &fresh.hit.hits), (&copy.hit.wheel_hits, &fresh.hit.wheel_hits)] {
-        assert_eq!(copied.len(), painted.len(), "{at}: hit count");
-        for (a, b) in copied.iter().zip(painted) {
-            assert_eq!(a.0, b.0, "{at}: hit order");
-            near(a.1, b.1, "a hit");
-        }
-    }
-    let (a, b) = (&copy.hit.help_hits, &fresh.hit.help_hits);
-    assert_eq!(a.iter().map(|h| (h.0, h.2, h.3)).collect::<Vec<_>>(), b.iter().map(|h| (h.0, h.2, h.3)).collect::<Vec<_>>(), "{at}: tooltips");
-    a.iter().zip(b).for_each(|(a, b)| near(a.1, b.1, "a tooltip"));
-    let (a, b) = (&copy.hit.drop_hits, &fresh.hit.drop_hits);
-    assert_eq!(a.iter().map(|h| (h.0, h.2)).collect::<Vec<_>>(), b.iter().map(|h| (h.0, h.2)).collect::<Vec<_>>(), "{at}: drop targets");
-    a.iter().zip(b).for_each(|(a, b)| near(a.1, b.1, "a drop target"));
-    assert_eq!(copy.hit.overlay_hits.len(), fresh.hit.overlay_hits.len(), "{at}: input region count");
-    copy.hit.overlay_hits.iter().zip(&fresh.hit.overlay_hits).for_each(|(a, b)| near(*a, *b, "an input region"));
-    assert_eq!(copy.paint.seen, fresh.paint.seen, "{at}: seen");
-    assert_eq!(copy.paint.drawn_scale, fresh.paint.drawn_scale, "{at}: drawn scale");
-    assert_eq!(copy.tree.nodes.len(), fresh.tree.nodes.len(), "{at}: node count");
-    for (i, node) in copy.tree.nodes.iter().enumerate() {
-        near(copy.paint.drawn[i], fresh.paint.drawn[i], &format!("where {} is", node.path));
-        let state = |rt: &Runtime<Page>| {
-            let inh = rt.paint.inh_scratch[i];
-            let cold = rt.paint.inh_cold_of(&inh);
-            ((inh.clip, inh.paint_clip, inh.opacity, cold.rounded, cold.group_hidden), cold.group_rect)
-        };
-        let ((cut, group), (fresh_cut, fresh_group)) = (state(copy), state(fresh));
-        assert_eq!(cut, fresh_cut, "{at}: what {} hands down", node.path);
-        near(group, fresh_group, &format!("the hover group of {}", node.path));
-    }
+    assert_eq!(fresh.core().differs_from(&copy.core().painted()), None, "{at}");
 }
 
 /// A runtime that copies what it can and one that paints everything, at rest.
@@ -371,4 +335,24 @@ fn copies_match_through_a_seeded_walk() {
         }
         assert!(copied > 0, "seed {SEED:#x}, scale {scale}: nothing was copied");
     }
+}
+
+#[test]
+fn a_frame_drawn_from_copies_is_checked_against_a_full_paint() {
+    let mut rt = Runtime::new(Page::default(), cards, SIZE, Env::new(true, 1.25));
+    rt.set_paint_copies(true);
+    for _ in 0..4 {
+        rt.frame(1.0 / 60.0);
+    }
+    scroll_to(&mut rt, 0.0, 700.0);
+    rt.frame(1.0 / 60.0);
+    scroll_to(&mut rt, 0.0, 709.0);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.painted_copies() > 0, "nothing was copied");
+    assert_eq!(rt.check_painted_copies(), None);
+    scroll_to(&mut rt, 0.0, 718.0);
+    rt.frame(1.0 / 60.0);
+    rt.instances[0].rect[0] += 1.0;
+    let found = rt.check_painted_copies().expect("a moved instance went unnoticed");
+    assert!(found.starts_with("an instance"), "{found}");
 }
