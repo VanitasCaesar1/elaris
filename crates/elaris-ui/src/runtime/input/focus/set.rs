@@ -37,6 +37,20 @@ impl RuntimeCore {
         merge(&mut self.frame.pending, std::mem::take(cb_tx));
     }
 
+    /// Keeps what hears focus leave `path` as its row scrolls out of a virtual list and its nodes
+    /// go: focus stays there, and may leave before the row is built again. These are the row's
+    /// last handlers, so one should capture its key, not its index: rows may move meanwhile.
+    pub(super) fn keep_leave_handlers(&mut self, path: &str, new_nodes: &[Node]) {
+        let mut kept = Vec::new();
+        for n in self.tree.nodes.iter().filter(|n| path_holds(&n.path, path) && !new_nodes.iter().any(|m| m.path == n.path)) {
+            let Some(h) = n.handlers.get() else { continue };
+            if n.path == path && let Some(f) = &h.on_focus_change { kept.push((n.path.clone(), false, f.clone())); }
+            if let Some(f) = &h.on_focus_within_change { kept.push((n.path.clone(), true, f.clone())); }
+        }
+        // Later commits have no old nodes to read; what the first one kept stands.
+        if !kept.is_empty() { self.kbd.unbuilt_leave = kept; }
+    }
+
     /// Delivers `El::on_focus_change` and `El::on_focus_within_change` for a transition from
     /// `old_path` to the current `self.kbd.focus.path()`, leaves before enters, innermost first.
     pub(super) fn notify_focus_change(&mut self, app: &mut dyn AppDriver, old_path: Option<&str>, old_nodes: Option<&[Node]>) -> Option<(bool, Tx)> {
@@ -52,6 +66,7 @@ impl RuntimeCore {
                     .find(|&(i, n)| n.path == path && (allow_old || old_nodes.is_some() || !self.subtree_exiting(i)))
                     .and_then(|(_, n)| pick(n))
                     .or_else(|| allow_old.then(|| old_nodes?.iter().find(|n| !n.is_moved_stub() && n.path == path).and_then(pick)).flatten())
+                    .or_else(|| allow_old.then(|| self.kbd.unbuilt_leave.iter().find(|(p, w, _)| p == path && *w == within).map(|(.., f)| f.clone())).flatten())
             };
             let mut out = Vec::new();
             if let Some(old) = old_path {
@@ -70,6 +85,7 @@ impl RuntimeCore {
             }
             out
         };
+        self.kbd.unbuilt_leave.clear();
         if calls.is_empty() { return None; }
         let mut out = Tx::default();
         let mut dirty = false;
@@ -236,6 +252,18 @@ impl RuntimeCore {
         // `Tx::blur` says nothing has focus: it hands nothing on, unlike Escape or a deleted row.
         if self.kbd.focus.path().is_none() && !self.kbd.focus.handoff() { return None; }
         let Some(at) = self.tree.find_path(gone, |_| true) else {
+            // The control's virtual row was scrolled out and is built again, without the control or
+            // with one that can't take focus. The row's first control does, else a neighbour's.
+            let row_back = self.commit.virtuals.iter()
+                .filter(|(_, v)| v.focused_control && self.kbd.focus.path().is_some())
+                .filter_map(|(list, _)| Some((list.len() + 1, gone.strip_prefix(list.as_str())?.strip_prefix('/')?)))
+                .max_by_key(|&(start, _)| start)
+                .map(|(start, rest)| &gone[..start + rest.find('/').unwrap_or(rest.len())])
+                .filter(|&row| nodes.iter().any(|n| n.path == row));
+            if let Some(row) = row_back {
+                let still_here = nodes.iter().any(|n| n.path == gone);
+                return self.fallback_in_new(gone, nodes).or_else(|| (!still_here).then(|| self.fallback_in_new(row, nodes)).flatten());
+            }
             // An offscreen field had no layout node. Only a moved node lost its path, or one whose
             // rebuilt replacement took it over: a control rebuilt disabled (Send as its prompt
             // sends) still has to hand focus on, which `fallback_in_new` does from the new tree.

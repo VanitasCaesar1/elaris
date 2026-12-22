@@ -109,7 +109,7 @@ impl RuntimeCore {
     /// Innermost active modal layer containing the current focus, if any.
     #[inline]
     pub(in crate::runtime) fn focused_modal_layer(&self) -> Option<usize> {
-        self.focused_index().and_then(|f| self.modal_containing(f))
+        self.focus_anchor().and_then(|f| self.modal_containing(f))
     }
 
     /// Modal layer currently trapping Tab (and owning app-level paste): the innermost active modal
@@ -124,7 +124,7 @@ impl RuntimeCore {
     /// modal when nothing is focused.
     #[inline]
     pub(in crate::runtime) fn escape_modal(&self) -> Option<usize> {
-        if self.focused_index().is_some() {
+        if self.focus_anchor().is_some() {
             self.focused_modal_layer().or_else(|| self.window_modal())
         } else {
             self.active_modal()
@@ -199,7 +199,7 @@ impl RuntimeCore {
     }
 
     /// Shown, sized, not exiting and not behind a modal.
-    pub(in crate::runtime::input) fn reachable(&self, i: usize) -> bool {
+    pub(in crate::runtime) fn reachable(&self, i: usize) -> bool {
         self.allowed(i)
             && node_sized(&self.tree.nodes, i)
             && !self.subtree_exiting(i)
