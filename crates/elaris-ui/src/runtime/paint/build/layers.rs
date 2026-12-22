@@ -601,3 +601,7 @@ impl RuntimeCore {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "layers_tests.rs"]
+mod tests;
