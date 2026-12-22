@@ -331,7 +331,7 @@ fn every_frame_is_filled(stored: bool) {
             }
         }
     }
-    assert!(failures.is_empty(), "closest {closest:?}\n{} cases left a blank:\n{}", failures.len(), failures.join("\n"));
+    assert!(failures.is_empty() && closest.0 < -1.0e9, "closest {closest:?}\n{} cases left a blank:\n{}", failures.len(), failures.join("\n"));
 }
 
 #[test]
