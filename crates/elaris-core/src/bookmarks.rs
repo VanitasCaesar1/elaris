@@ -166,7 +166,13 @@ mod hex {
     use std::sync::Arc;
 
     pub(super) fn encode(bytes: &[u8]) -> String {
-        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        let mut text = String::with_capacity(bytes.len().saturating_mul(2));
+        for &byte in bytes {
+            text.push(HEX[usize::from(byte >> 4)] as char);
+            text.push(HEX[usize::from(byte & 0x0f)] as char);
+        }
+        text
     }
 
     pub(super) fn decode(text: &str) -> Result<Vec<u8>, &'static str> {
@@ -538,6 +544,16 @@ fn find(node: &Bookmark, id: BookmarkId) -> Option<&Bookmark> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn icon_bytes_encode_as_two_lowercase_digits_each() {
+        let bytes: Vec<u8> = (0..=255).collect();
+        let text = hex::encode(&bytes);
+        let expected: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+        assert_eq!(text, expected);
+        assert_eq!(hex::decode(&text).unwrap(), bytes);
+        assert_eq!(hex::encode(&[]), "");
+    }
 
     fn sample() -> (Bookmarks, BookmarkId, BookmarkId, BookmarkId) {
         let mut bookmarks = Bookmarks::default();
