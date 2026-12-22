@@ -518,7 +518,13 @@ impl RuntimeCore {
 
     /// The node holding keyboard focus, when it is in the sent tree.
     pub(super) fn a11y_focus_now(&self) -> AkId {
-        let Some(i) = self.focused_index() else { return ROOT };
+        let Some(i) = self.focused_index() else {
+            // While the focused element's virtual row is scrolled out, what stands in for it.
+            return std::iter::successors(self.focus_anchor(), |&j| self.tree.nodes[j].parent)
+                .map(|j| element_id(self.tree.nodes[j].id))
+                .find(|id| self.host.a11y().is_some_and(|t| t.sent.contains_key(&id.0)))
+                .unwrap_or(ROOT);
+        };
         let n = &self.tree.nodes[i];
         if self.a11y_graft_waiting(i) { return ROOT; }
         let id = self.link_focus().filter(|&k| n.text.as_ref().is_some_and(|t| k < t.cold.links.len()))

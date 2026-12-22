@@ -186,12 +186,12 @@ impl RuntimeCore {
             if removed > 0 {
                 let outermost = outermost.cloned();
                 let top_new = *new_layers.last().unwrap();
-                let inside_top = self.focused_index().is_some_and(|j| self.modal_own_member(top_new, j));
+                let inside_top = self.focus_anchor().is_some_and(|j| self.modal_own_member(top_new, j));
                 let carried = outermost.as_ref().and_then(|l| l.restore.as_ref())
-                    .filter(|p| self.node_index(p).is_some_and(|idx| self.can_focus_unblocked(idx)))
+                    .filter(|p| self.node_index(p).is_some_and(|idx| self.can_focus_unblocked(idx)) || self.unbuilt_control_list(p).is_some())
                     .cloned();
                 let fallback = (!inside_top && !returned).then(|| self.kbd.focus.owned()).flatten()
-                    .filter(|p| self.node_index(p).is_some_and(|idx| self.can_focus_unblocked(idx)));
+                    .filter(|p| self.node_index(p).is_some_and(|idx| self.can_focus_unblocked(idx)) || self.unbuilt_control_list(p).is_some());
                 let restore = carried.or(fallback);
                 let carried_pointer_menu = outermost.is_some_and(|l| l.opened == Opened::PointerMenu);
                 let first_path = self.tree.nodes[first_new].path.clone();
@@ -218,7 +218,7 @@ impl RuntimeCore {
                     cb_dirty |= self.modal_step(app, ModalEvent::Opened { path, restore: None, opened });
                 }
                 let top_path = self.tree.nodes[top_new].path.clone();
-                if !self.focused_index().is_some_and(|j| self.modal_own_member(top_new, j)) {
+                if !self.focus_anchor().is_some_and(|j| self.modal_own_member(top_new, j)) {
                     cb_dirty |= self.modal_step(app, ModalEvent::FocusOutside { path: top_path });
                 }
                 return cb_dirty;
@@ -227,14 +227,14 @@ impl RuntimeCore {
         // Exiting visuals are already inert, so a closing modal counts as gone.
         while let Some(top) = self.kbd.modal_top().map(str::to_owned).filter(|p| self.node(p).is_none()) {
             let inside = |f: &str| f.strip_prefix(top.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
-            let kept = self.kbd.focus.path().is_some_and(|f| !inside(f) && self.node_index(f).is_some_and(|i| self.can_focus(i)));
+            let kept = self.kbd.focus.path().is_some_and(|f| !inside(f)) && self.focus_usable();
             cb_dirty |= self.modal_step(app, ModalEvent::TopRemoved { kept });
         }
         // Also prune any non-top unmounted modals (e.g. one pane's scoped modal closing while
         // another pane's scoped modal remains open).
         for gone in self.kbd.modal_gone_paths(|p| self.node(p).is_none()) {
             let inside = |f: &str| f.strip_prefix(gone.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
-            let kept = self.kbd.focus.path().is_some_and(|f| !inside(f) && self.node_index(f).is_some_and(|i| self.can_focus(i)));
+            let kept = self.kbd.focus.path().is_some_and(|f| !inside(f)) && self.focus_usable();
             cb_dirty |= self.modal_step(app, ModalEvent::Removed { path: gone, kept });
         }
         let layers: Vec<(usize, bool)> = match self.kbd.modal_scope.as_ref() {
@@ -244,7 +244,7 @@ impl RuntimeCore {
         for (i, scoped) in layers {
             let path = self.tree.nodes[i].path.clone();
             let was_new = !self.kbd.modal_holds(&path);
-            let inside = self.focused_index().is_some_and(|j| self.modal_own_member(i, j));
+            let inside = self.focus_anchor().is_some_and(|j| self.modal_own_member(i, j));
             if was_new {
                 // A field in the modal that asked for focus took it earlier in this commit, or a
                 // closing menu handed focus back to its trigger as its pick opened this modal
@@ -257,15 +257,15 @@ impl RuntimeCore {
                     cb_dirty |= self.modal_step(app, ModalEvent::FocusOutside { path });
                 }
             } else if !scoped {
-                if !self.focused_index().is_some_and(|j| self.allowed(j)) {
+                if !self.focus_anchor().is_some_and(|j| self.allowed(j)) {
                     cb_dirty |= self.modal_step(app, ModalEvent::FocusOutside { path });
                 }
             } else {
                 // Scoped modal already open: allow focus to remain on controls outside its host,
                 // but rescue focus if it is on an inert node or if a focused control inside this
                 // modal unmounted during the commit.
-                let focused_disallowed = self.focused_index().is_some_and(|j| !self.allowed(j));
-                let lost_inside = self.focused_index().is_none()
+                let focused_disallowed = self.focus_anchor().is_some_and(|j| !self.allowed(j));
+                let lost_inside = self.focus_anchor().is_none()
                     && self.kbd.focus_before_commit.as_deref().is_some_and(|p| {
                         p.strip_prefix(path.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
                     });
@@ -297,7 +297,8 @@ impl RuntimeCore {
                     }
                 }
                 ModalEffect::Return { restore, ring } => {
-                    let restore = restore.filter(|p| self.node_index(p).is_some_and(|i| self.can_focus(i)));
+                    let restore = restore.filter(|p| self.node_index(p).is_some_and(|i| self.can_focus(i))
+                        || self.unbuilt_control_list(p).is_some_and(|i| self.reachable(i)));
                     self.kbd.focus_lost_dirty = false;
                     let cb = self.set_focus_notifying(app, restore, ring && self.kbd.focus.keyboard()).1;
                     if self.kbd.focus.path().is_none() {

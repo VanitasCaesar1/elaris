@@ -581,10 +581,17 @@ impl RuntimeCore {
         if self.commit.virtuals.is_empty() { return; }
         for (path, v) in self.commit.virtuals.iter_mut() {
             let Some(rest) = self.kbd.focus.path().and_then(|f| f.strip_prefix(path.as_str())).and_then(|r| r.strip_prefix('/')) else {
-                v.focused_row = None;
+                // A control scrolled out keeps its place, for a closing modal to return focus to.
+                if !(v.focused_control && v.focused_row.as_deref().and_then(|k| v.index_of(k)).is_some_and(|i| !v.is_mounted(i))) {
+                    v.focused_row = None;
+                    v.focused_control = false;
+                    v.focus_left = None;
+                }
                 continue;
             };
             if let Some(mut i) = focused {
+                v.focused_control = self.tree.nodes[i].input.is_none();
+                v.focus_left = None;
                 while let Some(p) = self.tree.nodes[i].parent {
                     if self.tree.nodes[p].path == *path {
                         v.focused_row = self.tree.nodes[i].key.clone();
@@ -595,9 +602,10 @@ impl RuntimeCore {
             } else {
                 let seg = rest.split('/').next().unwrap_or(rest);
                 let decoded = super::path::decode_key_segment(seg);
-                let matches = |k: &str| decoded.as_deref() == Some(k);
-                if !v.focused_row.as_deref().is_some_and(matches) {
-                    v.focused_row = v.keys.iter().find(|k| matches(k)).cloned();
+                if !decoded.as_deref().is_some_and(|row| v.focused_in(row)) {
+                    v.focused_row = v.keys.iter().find(|k| decoded.as_deref() == Some(k.as_str())).cloned();
+                    v.focused_control = false;
+                    v.focus_left = None;
                 }
             }
         }
