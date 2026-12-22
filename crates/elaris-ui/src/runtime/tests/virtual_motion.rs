@@ -1,5 +1,5 @@
 //! Virtual rows inserted or removed above a reader whom a pan, a fling or a wheel is moving, rows
-//! growing above a stretched pan, and the end of a very long list.
+//! above a reader measured for the first time or grown, and the end of a very long list.
 
 use super::*;
 use crate::el::{GrowthSpec, ScrollSpec};
@@ -190,6 +190,13 @@ enum Host {
     Linux,
 }
 
+#[derive(Clone, Copy, Debug)]
+enum Input {
+    Momentum,
+    Wheel,
+    Touch,
+}
+
 fn host(rt: &mut Runtime<List>, host: Host) {
     match host {
         Host::Mac => rt.core_mut().enable_host_trackpad(),
@@ -198,9 +205,79 @@ fn host(rt: &mut Runtime<List>, host: Host) {
     rt.pointer_move(150.0, 150.0);
 }
 
+/// Frame `frame` of an input moving `by` points a frame toward the start (negative: the end).
+fn drive(rt: &mut Runtime<List>, on: Host, input: Input, by: f32, frame: usize) {
+    let swipe = |dy: f32, phase: GesturePhase| WheelEvent::new(0.0, dy).at(150.0, 150.0).phase(phase).precise(true);
+    let time = frame as f64 * DT;
+    match input {
+        Input::Momentum => match frame {
+            0 => rt.wheel_event(swipe(by, GesturePhase::Began)),
+            1..=4 => rt.wheel_event(swipe(by, GesturePhase::Moved)),
+            5 => rt.wheel_event(swipe(0.0, GesturePhase::Ended)),
+            // Linux coasts by itself; macOS sends the momentum.
+            6 if on == Host::Mac => rt.wheel_event(swipe(by, GesturePhase::Began).momentum(true)),
+            _ if on == Host::Mac => rt.wheel_event(swipe(by * 0.97_f32.powi(frame as i32 - 6), GesturePhase::Moved).momentum(true)),
+            _ => {}
+        },
+        Input::Wheel => {
+            if frame < 20 {
+                rt.wheel_event(WheelEvent::new(0.0, by).at(150.0, 150.0).notch(true));
+            }
+        }
+        Input::Touch => match frame {
+            0 => rt.touch(1, TouchPhase::Started, 150.0, 150.0, time),
+            1..=8 => rt.touch(1, TouchPhase::Moved, 150.0, 150.0 + by * frame as f32, time),
+            9 => rt.touch(1, TouchPhase::Ended, 150.0, 150.0 + by * 8.0, time - DT),
+            _ => {}
+        },
+    }
+}
+
 /// The rows in view, each as `(id, top)`.
 fn in_view(rt: &Runtime<List>) -> Vec<(u32, f32)> {
     mounted(rt).into_iter().filter(|r| r.1 + r.2 > 0.0 && r.1 < 300.0).map(|r| (r.0, r.1)).collect()
+}
+
+#[test]
+fn rows_first_measured_above_a_reader_moving_up_leave_the_motion_alone() {
+    for on in [Host::Mac, Host::Linux] {
+        for input in [Input::Momentum, Input::Wheel, Input::Touch] {
+            // From the end, and from the middle.
+            for from in [1.0e8, 30_000.0] {
+                for by in [40.0, 130.0] {
+                    let case = format!("{on:?} {input:?} at {by} from {from}");
+                    let (mut rt, mut even) = (list_at(2_000, from), scrolled(List { ids: (0..2_000).collect(), even: true, grown: 0 }, from));
+                    host(&mut rt, on);
+                    host(&mut even, on);
+                    let first_at_start = in_view(&rt)[0].0;
+                    let (mut went, mut wanted) = (0.0, 0.0);
+                    for frame in 0..40 {
+                        let (shown, was) = (in_view(&rt), offset(&even));
+                        drive(&mut rt, on, input, by, frame);
+                        drive(&mut even, on, input, by, frame);
+                        rt.frame(DT);
+                        even.frame(DT);
+                        // A list with nothing to correct moves by the control's own step.
+                        let step = (was - offset(&even)) as f32;
+                        let now = mounted(&rt);
+                        let mut moved = None;
+                        for (id, top) in shown {
+                            // A row the step took past the mounted window has nothing to compare.
+                            let Some(row) = now.iter().find(|r| r.0 == id) else { continue };
+                            assert!((row.1 - top - step).abs() <= 0.5, "{case} frame {frame}, row {id}: {top} to {}, step {step}", row.1);
+                            moved = Some(row.1 - top);
+                        }
+                        went += moved.unwrap_or_else(|| panic!("{case} frame {frame}: no row stayed to compare"));
+                        wanted += step;
+                    }
+                    assert!((went - wanted).abs() <= 0.5, "{case}: went {went}, the control {wanted}");
+                    assert!(wanted > 200.0, "{case}: moved {wanted}");
+                    let first = in_view(&rt)[0].0;
+                    assert!(first + 8 <= first_at_start, "{case}: rows never measured came into view, {first_at_start} to {first}");
+                }
+            }
+        }
+    }
 }
 
 /// What makes the rows above a stretched pan measure taller than the estimate.
