@@ -1,9 +1,11 @@
 //! Virtual lists keep the view filled while they move: every frame of every way a list scrolls is
-//! drawn with rows wherever the list's content reaches into the viewport.
+//! drawn with rows wherever the list's content reaches into the viewport. In the ordinary cases the
+//! rows picked before a frame's scroll step are enough; elsewhere the frame mounts more after it.
 
 use super::*;
 use crate::el::{GrowthSpec, ScrollSpec};
 use crate::frame::clock::advance_by;
+use crate::runtime::frame::LATE_FILLS;
 use crate::{GesturePhase, Key, KeyEvent, Mods, TouchPhase, WheelEvent};
 
 /// Rows at the start, enough that the fastest fling stays clear of the far end.
@@ -317,11 +319,19 @@ fn every_frame_is_filled(stored: bool) {
                 }
                 rt.pointer_move(150.0, 50.0);
                 let (mut time, mut travel) = (0.0, 0.0);
+                // A short list's half viewport of new rows, or rows far under their estimate, can
+                // be less than one step scrolls; a far jump lands on rows never measured.
+                let picked_in_time = height == 300.0 && !matches!(heights, Heights::Small);
                 for frame in 0..FRAMES {
                     let gap = cadence.gap(frame);
                     let before = offset(&rt);
                     deliver(&mut rt, input, frame, time, time + gap);
+                    let late = LATE_FILLS.get();
                     advance_by(&mut rt, gap);
+                    if picked_in_time && LATE_FILLS.get() != late {
+                        failures.push(format!("{case}, frame {frame}: the step scrolled past the rows picked for it"));
+                        break;
+                    }
                     travel += (offset(&rt) - before).abs();
                     time += gap;
                     let (blank, margin) = drawn(&rt);

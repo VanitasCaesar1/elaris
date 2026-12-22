@@ -1,6 +1,12 @@
 //! Frame loop, clocks, wake deadlines, request latching and motion/paint-order stepping.
 use super::*;
 
+#[cfg(test)]
+thread_local! {
+    /// Frames on this thread that mounted rows again after their scroll step.
+    pub(in crate::runtime) static LATE_FILLS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
 pub(in crate::runtime) mod drain;
 mod latch;
 mod motion;
@@ -699,6 +705,8 @@ impl RuntimeCore {
         // Rows were picked before that step scrolled, from heights not all measured: a viewport
         // it left partly blank gets its rows now, and is drawn again.
         if self.virtual_viewport_uncovered() {
+            #[cfg(test)]
+            LATE_FILLS.set(LATE_FILLS.get() + 1);
             self.commit_virtual_scroll(app, &Tx::default());
             animating |= self.step_motion(app, 0.0, instant_scroll);
         }
