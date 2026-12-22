@@ -75,6 +75,9 @@ impl El {
     /// labels, unless [`El::virtual_row_labels`] gives them. A [`memo`](crate::memo()) inside
     /// `build` keeps its subtree while the row stays built; a row built again after scrolling
     /// out builds afresh.
+    /// A drag that began in a row goes on once the row scrolls out, heard by the handler the row
+    /// last had: follow it by [`Drag::window_point`](crate::Drag::window_point), as there is no row
+    /// to measure from.
     ///
     /// Handlers in a row must find their item by its key or id, never by `i`. An index is only
     /// where the item sat when the row was built: a row kept by `memo` keeps its handlers while
