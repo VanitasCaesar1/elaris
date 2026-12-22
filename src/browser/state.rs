@@ -140,6 +140,9 @@ pub(crate) struct Browser {
     pub(super) last_poll: Option<Instant>,
     /// Changes to the fields saved in a browser session.
     pub(super) session_revision: u64,
+    /// Changes to only a saved tab's title or icon. A page can make one every second, so
+    /// these are saved less often than the rest of the session.
+    pub(super) title_revision: u64,
     /// Pages loading in hidden views for their title and icon.
     pub(super) fetches: Vec<super::fetch::Fetch>,
 }
@@ -219,6 +222,7 @@ impl Default for Browser {
             },
             last_poll: None,
             session_revision: 0,
+            title_revision: 0,
             fetches: Vec::new(),
         }
     }
@@ -231,6 +235,14 @@ impl Browser {
 
     pub(crate) fn session_revision(&self) -> u64 {
         self.session_revision
+    }
+
+    pub(super) fn mark_title_changed(&mut self) {
+        self.title_revision = self.title_revision.wrapping_add(1);
+    }
+
+    pub(crate) fn title_revision(&self) -> u64 {
+        self.title_revision
     }
 
     pub(crate) fn transfer_buffer(&self) -> Self {
