@@ -775,6 +775,36 @@ fn a_request_for_a_row_in_view_ends_what_is_left_of_a_flick() {
 }
 
 #[test]
+fn a_request_ends_a_flick_in_a_list_that_gets_shorter() {
+    fn view(rows: &usize, _: &mut Cx<usize>) -> El {
+        let rows = (0..*rows).map(|i| el().key(format!("row-{i}")).w_full().h(100.0));
+        col().size(300.0, 300.0).child(col().key("list").size(300.0, 300.0).scroll(ScrollSpec { stick_bottom: false })
+            .child(col().key("rows").w_full().growth(crate::GrowthSpec::default()).children(rows)))
+    }
+    let mut rt = Runtime::new(20usize, view, (300.0, 300.0), Env::new(true, 1.0));
+    rt.core_mut().enable_host_trackpad();
+    rt.frame(0.0);
+    rt.update(|_, tx| tx.scroll_to_y("list", 1_700.0));
+    settle(&mut rt, 400);
+    let swipe = |rt: &mut Runtime<usize>, by: f32, phase: GesturePhase, fling: bool| {
+        rt.wheel_event(WheelEvent::new(0.0, by).at(150.0, 150.0).phase(phase).precise(true).momentum(fling));
+        rt.frame(DT);
+    };
+    swipe(&mut rt, 40.0, GesturePhase::Began, false);
+    swipe(&mut rt, 40.0, GesturePhase::Moved, false);
+    swipe(&mut rt, 0.0, GesturePhase::Ended, false);
+    swipe(&mut rt, 40.0, GesturePhase::Began, true);
+    assert_eq!(scroll_offset(&rt, "list").0, 1_580.0);
+    // The list now ends at 1,400, with its last row in view all the way there.
+    rt.update(|rows, tx| { *rows = 17; tx.scroll_into_view("row-16"); });
+    rt.frame(DT);
+    for _ in 0..10 { swipe(&mut rt, 40.0, GesturePhase::Moved, true); }
+    swipe(&mut rt, 0.0, GesturePhase::Ended, true);
+    settle(&mut rt, 400);
+    assert!((scroll_offset(&rt, "list").0 - 1_400.0).abs() < 0.5, "{}", scroll_offset(&rt, "list").0);
+}
+
+#[test]
 fn a_swipe_goes_on_from_where_a_reveal_put_the_list() {
     for momentum in [Momentum::Runtime, Momentum::Platform] {
         let mut rt = Runtime::new((), rows_view, (300.0, 400.0), Env::new(true, 1.0));
