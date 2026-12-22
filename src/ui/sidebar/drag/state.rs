@@ -341,6 +341,22 @@ impl TabDragState {
         (top..top + height).contains(&(y + h / 2.0))
     }
 
+    /// How tall the list is.
+    pub(crate) fn list_height(&self) -> f32 {
+        self.viewport.map_or(0.0, |[_, _, _, height]| height)
+    }
+
+    /// Whether the list has got too short for `tab`'s row, all of which showed in it, as far as it
+    /// is scrolled, while it was `before` tall.
+    pub(crate) fn row_cut_off(&self, tab: TabId, before: f32) -> bool {
+        let (Some([_, top, _, height]), Some([_, y, _, h])) = (self.viewport, self.tab_rect(tab))
+        else {
+            return false;
+        };
+        let end = y + h - top;
+        y >= top - 0.5 && end <= before + 0.5 && end > height + 0.5
+    }
+
     pub(crate) fn record_placeholder(&mut self, section: TabSection, rect: [f32; 4]) {
         if valid_rect(rect) {
             self.placeholder = Some((section, rect));
