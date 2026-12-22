@@ -74,7 +74,8 @@ impl RuntimeCore {
         let Some(i) = self.tree.id_of_path(path).and_then(|id| self.tree.index_of_id(id)) else { return false };
         if self.subtree_exiting(i) { return false; }
         let (offset, pinned) = self.tree.virtual_window_offset(&self.scroll.scrolls, v);
-        v.viewport_uncovered(offset, pinned)
+        // Scratch: blind to rows missing above the first one mounted.
+        v.viewport_uncovered(offset.max(v.pad_top + v.before), pinned)
     }
 
     /// Scans live, non-exiting virtual lists with `on_visible_rows` whose visible range changed
