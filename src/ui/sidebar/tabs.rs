@@ -199,6 +199,7 @@ pub(super) fn view(
     }
 
     let scroll_live = state.tab_drag.scroll_live();
+    let note_scroll = state.sidebar.reveal.watch();
     let scroll = col()
         .key("tabs-scroll")
         .w_full()
@@ -208,6 +209,10 @@ pub(super) fn view(
             stick_bottom: false,
         })
         .on_layout_tx(move |state: &mut AppState, rect, tx| {
+            // This frame's poll, which keeps the active row in view, has run already.
+            if rect[3] < state.tab_drag.list_height() {
+                tx.request_poll();
+            }
             state.tab_drag.set_viewport(rect);
             // Without the section, its last place takes no drops.
             if !has_pinned && !pin_spot {
@@ -221,6 +226,7 @@ pub(super) fn view(
         })
         .on_scroll_offset(move |position| {
             scroll_live.set([position.offset[1], position.max[1]]);
+            note_scroll(position);
         })
         .on_secondary_press(|state: &mut AppState, press, _| {
             state.open_context_menu(None, press);
