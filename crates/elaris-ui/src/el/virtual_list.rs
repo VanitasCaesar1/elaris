@@ -85,6 +85,8 @@ pub(crate) struct VirtualList {
     /// Offscreen row state for text selection: the rows its anchor and focus pin, their texts
     /// and their row source, plus the kept rows a stored list builds from.
     pub selection: crate::runtime::selectable::virtual_selection::PinnedSelection,
+    /// The row `El::virtual_selected_row` names, for Tab to find while it isn't mounted.
+    pub selected: Option<Rc<str>>,
     /// The selected row on the last commit of an `El::reveal_selected(true)` stack.
     pub selected_row: Option<String>,
     pub reveal_selected: Option<String>,
