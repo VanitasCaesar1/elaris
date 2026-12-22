@@ -6,6 +6,7 @@
 //! - `header`: the titlebar row, its sidebar toggle and navigation buttons. The window draws it
 //!   over the sidebar, so it stays when the sidebar collapses.
 //! - `tabs`: the tab list and the new-tab button.
+//! - `reveal`: scrolling the tab list to a row.
 //! - `resize`: dragging the sidebar's edge.
 
 pub(crate) mod drag;
@@ -14,6 +15,7 @@ pub(crate) mod header;
 pub(crate) mod hover;
 mod player;
 pub(crate) mod resize;
+pub(crate) mod reveal;
 pub(crate) mod spaces;
 pub(super) mod tabs;
 
@@ -40,6 +42,7 @@ pub(crate) struct SidebarState {
     pub(crate) collapsed: bool,
     pub(crate) pending_background_rows: Vec<crate::tab::TabId>,
     scrub: Option<(crate::tab::TabId, f64)>,
+    reveal: reveal::Reveal,
     /// Collapsed, but floating over the page while the pointer is on it.
     pub(in crate::ui) peeking: bool,
     /// The floating sidebar is sliding out and still owns its native glass surface.
@@ -84,6 +87,7 @@ impl Default for SidebarState {
             collapsed: false,
             pending_background_rows: Vec::new(),
             scrub: None,
+            reveal: reveal::Reveal::default(),
             peeking: false,
             peek_closing: false,
             peek_close_revision: 0,
@@ -569,7 +573,7 @@ fn body(
             let width = state.sidebar.width;
             move |state: &mut AppState, wheel, tx| state.space_swipe(&wheel, width, tx)
         });
-    body = body.children(spaces::edge(state, theme));
+    body = reveal::follow_pointer(body, state).children(spaces::edge(state, theme));
     // The page that makes a space takes the sidebar over: what is under it fades out rather than
     // showing through, which on glass it would.
     let making = state.making_space();

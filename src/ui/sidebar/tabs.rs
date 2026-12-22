@@ -199,6 +199,7 @@ pub(super) fn view(
     }
 
     let scroll_live = state.tab_drag.scroll_live();
+    let note_scroll = state.sidebar.reveal.watch();
     let scroll = col()
         .key("tabs-scroll")
         .w_full()
@@ -221,6 +222,7 @@ pub(super) fn view(
         })
         .on_scroll_offset(move |position| {
             scroll_live.set([position.offset[1], position.max[1]]);
+            note_scroll(position);
         })
         .on_secondary_press(|state: &mut AppState, press, _| {
             state.open_context_menu(None, press);

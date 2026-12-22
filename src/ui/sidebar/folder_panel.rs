@@ -11,6 +11,7 @@ use elaris_ui::{
 };
 
 use super::hover::{self, OPEN_DELAY, SWITCH_DELAY};
+use super::reveal::Row;
 use super::tabs::{dim_if_asleep, folder_key};
 use crate::app::AppState;
 use crate::tab::{FolderId, Tab, TabId};
@@ -119,35 +120,42 @@ fn entry_key(id: TabId) -> String {
     format!("folder-panel-tab-{}", id.raw())
 }
 
+/// The pointer is on `folder`'s header, whose panel opens if it stays.
+pub(super) fn enter(state: &mut AppState, folder: FolderId, tx: &mut Tx) {
+    let now = tx.clock();
+    let open = allowed(state) && valid(state, folder, false);
+    let panel = &mut state.sidebar.folder_panel;
+    if panel.shown == Some(folder) {
+        panel.over_header = true;
+        if !panel.engaged {
+            panel.due = None;
+        }
+    } else if open && !panel.engaged {
+        panel.candidate = Some(folder);
+        panel.due = Some(
+            now + if panel.shown.is_some() {
+                SWITCH_DELAY
+            } else {
+                OPEN_DELAY
+            },
+        );
+    }
+    wake(state, tx);
+}
+
 /// Follows the pointer over `folder`'s header, for its panel and the tint over its tabs.
 pub(in crate::ui) fn attach(header: El, folder: FolderId) -> El {
     header.on_hover_change(move |state: &mut AppState, inside, tx| {
         let now = tx.clock();
         let tinted =
             crate::ui::components::hover_highlight::update(state, &folder_key(folder), inside, tx);
-        let collapsed = state
-            .browser
-            .folder(folder)
-            .is_some_and(|found| found.collapsed);
-        let open = allowed(state) && collapsed && valid(state, folder, false);
-        let panel = &mut state.sidebar.folder_panel;
         if inside {
-            if panel.shown == Some(folder) {
-                panel.over_header = true;
-                if !panel.engaged {
-                    panel.due = None;
-                }
-            } else if open && !panel.engaged {
-                panel.candidate = Some(folder);
-                panel.due = Some(
-                    now + if panel.shown.is_some() {
-                        SWITCH_DELAY
-                    } else {
-                        OPEN_DELAY
-                    },
-                );
+            if !state.sidebar.reveal.rests_on(Row::Folder(folder)) {
+                enter(state, folder, tx);
             }
         } else {
+            state.sidebar.reveal.left(Row::Folder(folder));
+            let panel = &mut state.sidebar.folder_panel;
             if panel.candidate == Some(folder) {
                 panel.candidate = None;
                 panel.due = None;
@@ -156,8 +164,8 @@ pub(in crate::ui) fn attach(header: El, folder: FolderId) -> El {
                 panel.over_header = false;
             }
             panel.schedule_close(now);
+            wake(state, tx);
         }
-        wake(state, tx);
         if !tinted {
             tx.live_only();
         }
