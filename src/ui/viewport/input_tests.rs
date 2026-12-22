@@ -340,6 +340,19 @@ fn follow_the_caret(window: &mut Window, tab: TabId) {
         "a caret appears"
     );
     window.settle();
+    {
+        let page = window.runtime.state.browser.page(tab).unwrap();
+        println!(
+            "DIAG loading={} committed={:?} error={:?} url={:?}",
+            page.loading, page.committed_url, page.error, page.url
+        );
+        for element in window.runtime.elements() {
+            if element.key.as_deref().is_some_and(|key| key.contains("peek") || key.contains("caret")) {
+                println!("DIAG element {:?} {:?} exiting={}", element.key, element.rect, element.exiting);
+            }
+        }
+        println!("DIAG area={:?}", window.runtime.ime_area);
+    }
     let [x, y, w, h] = window.runtime.ime_area.expect("the caret's place");
     assert_eq!([w, h], [2.0, 16.0]);
     assert_eq!(
