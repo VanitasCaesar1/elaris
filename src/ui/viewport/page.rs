@@ -84,6 +84,21 @@ pub(in crate::ui) fn page_hover(page: El, tab: &crate::tab::Tab, theme: &Theme) 
     )
 }
 
+/// The element the input method's window follows, over the page's caret. It is laid out at the
+/// page's corner and moved by a live offset, so a caret that only moves needs no rebuild.
+pub(in crate::ui) fn ime_caret(key: &'static str, tab: &crate::tab::Tab, scale: f32) -> Option<El> {
+    let [.., w, h] = tab.ime_caret?.map(|v| v as f32 / scale);
+    // The display's scale can have changed since the engine's report.
+    tab.place_ime_caret(scale);
+    Some(
+        el().key(key)
+            .absolute(0.0, 0.0)
+            .live_offset(&tab.ime_caret_at)
+            .size(w.max(1.0), h.max(1.0))
+            .ime_cursor(),
+    )
+}
+
 /// The interactive page content above the pane's backing surface.
 pub(super) fn page(
     state: &AppState,
@@ -117,15 +132,8 @@ pub(super) fn page(
             && !state.omnibox.open
             && !state.page_menu.open()
             && state.browser.page_focused()
-            && let Some(rect) = tab.ime_caret
         {
-            let [x, y, w, h] = rect.map(|v| v as f32 / state.browser.scale());
-            page = page.child(
-                el().key("page-ime-caret")
-                    .absolute(x, y)
-                    .size(w.max(1.0), h.max(1.0))
-                    .ime_cursor(),
-            );
+            page = page.children(ime_caret("page-ime-caret", tab, state.browser.scale()));
         }
         if !internal {
             page = page_hover(page, tab, theme);
