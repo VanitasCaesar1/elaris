@@ -34,6 +34,7 @@ const SCREENS: &[&str] = &[
     "tabs-switch-300",
     "tabs-loading-1",
     "tabs-loading-300",
+    "tabs-loading-1000",
     // A trackpad pull past the top and its return.
     "tabs-bounce-60",
     "settings-bounce",
