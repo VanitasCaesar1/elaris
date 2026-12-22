@@ -6,6 +6,8 @@ mod arrange;
 mod crash;
 mod divider;
 mod input;
+#[cfg(test)]
+mod input_tests;
 mod layout;
 pub(crate) mod menu;
 mod overlay;
