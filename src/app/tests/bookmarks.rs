@@ -697,3 +697,50 @@ fn a_hidden_window_fetches_nothing_until_it_shows() {
     runtime.update(poll);
     assert_eq!(page_loads(&fake).len(), 2);
 }
+
+#[test]
+fn return_opens_the_focused_bookmark_after_the_list_scrolls_away() {
+    use elaris_ui::{Env, Key, KeyEvent, Runtime};
+
+    let mut state = AppState::new(Some("elaris://bookmarks"));
+    state
+        .change_bookmarks(|bookmarks| {
+            for index in 0..500 {
+                let url = format!("https://example.com/{index}");
+                bookmarks.add_link(BookmarkId::BAR, &format!("Link {index}"), &url, index)?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    let mut runtime = Runtime::new(
+        state,
+        crate::ui::view,
+        (1280.0, 860.0),
+        Env::new(false, 1.0),
+    );
+    runtime.frame(0.0);
+    let row = runtime
+        .elements()
+        .into_iter()
+        .filter_map(|element| element.key)
+        .filter(|key| key.starts_with("bookmarks-row-"))
+        .nth(2)
+        .expect("a bookmark row");
+    runtime.update(|_, tx| tx.focus(row.clone(), true));
+    runtime.frame(0.0);
+    for _ in 0..80 {
+        runtime.wheel(800.0, 600.0, -60.0);
+        runtime.frame(1.0 / 60.0);
+    }
+    assert!(
+        runtime.find(&row).is_none(),
+        "the focused row scrolled away"
+    );
+    runtime.key(KeyEvent {
+        key: Key::Enter,
+        mods: Default::default(),
+    });
+    runtime.frame(0.0);
+    let opened = runtime.state.browser.active_tab().unwrap().url.clone();
+    assert_eq!(opened, "https://example.com/2");
+}
