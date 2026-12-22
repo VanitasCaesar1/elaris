@@ -4,6 +4,7 @@
 //! and opening a bookmark. Bookmarks are saved links, apart from Favourites, which are live tabs;
 //! a bookmark can be added to Favourites, and a tab bookmarked.
 
+use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -102,9 +103,19 @@ pub(crate) struct Page {
 struct RowList {
     key: Option<(BookmarkId, String, u64)>,
     ids: Vec<BookmarkId>,
+    /// The bookmarks whose rows were on screen when the list last reported them.
+    visible: Vec<BookmarkId>,
 }
 
 impl Page {
+    /// The folder the page shows: the one it opened, or the bar once that is gone.
+    pub(crate) fn open_folder<'a>(&self, bookmarks: &'a Bookmarks) -> &'a Bookmark {
+        bookmarks
+            .get(self.folder)
+            .filter(|folder| folder.is_folder())
+            .unwrap_or(bookmarks.roots()[0])
+    }
+
     /// Brings the list up to date with `folder` and `query` (a search when not blank) over
     /// `bookmarks`, and returns how many rows it has.
     pub(crate) fn refresh(
@@ -129,6 +140,14 @@ impl Page {
 
     pub(crate) fn id(&self, index: usize) -> Option<BookmarkId> {
         self.list.borrow().ids.get(index).copied()
+    }
+
+    /// The bookmarks on screen. The poll that follows a press runs before the list reports the
+    /// rows of the folder or search it opened, so the ones it no longer lists are left out.
+    pub(crate) fn rows_in_view(&self) -> Vec<BookmarkId> {
+        let list = self.list.borrow();
+        let listed = |id: &BookmarkId| list.ids.contains(id);
+        list.visible.iter().copied().filter(listed).collect()
     }
 }
 
@@ -381,7 +400,7 @@ impl AppState {
 
     /// Fills in bookmarks' missing titles and icons: from what fetched pages found, from open tabs
     /// showing bookmarked pages, and by fetching the pages of bookmarks on show that still lack
-    /// them. Reports whether any changed.
+    /// them, unless no one can see the window. Reports whether any changed.
     pub(super) fn poll_bookmark_details(&mut self, polled: &Polled, tx: &mut Tx) -> bool {
         if self.browser.private || !self.bookmarks_ready() {
             return false;
@@ -439,14 +458,15 @@ impl AppState {
                 self.bookmarks_changed();
             }
         }
-        let wanted = self.bookmarks_on_show();
-        let mut fetched = self.bookmarks.list.fetched_pages();
-        for url in wanted {
-            if !fetched.contains_key(&url) && self.browser.fetch_page(&url) {
-                fetched.insert(url, self.window_id);
+        if tx.window_visible() && self.browser.can_fetch() {
+            let wanted = self.bookmarks_on_show();
+            let mut fetched = self.bookmarks.list.fetched_pages();
+            for url in wanted {
+                if !fetched.contains_key(&url) && self.browser.fetch_page(&url) {
+                    fetched.insert(url, self.window_id);
+                }
             }
         }
-        drop(fetched);
         if self.browser.fetching() {
             tx.wake_after(std::time::Duration::from_millis(500));
         }
@@ -469,8 +489,18 @@ impl AppState {
         }
     }
 
+    /// Notes the rows of the bookmarks page on screen, and asks for a poll to fetch their pages.
+    pub(crate) fn bookmark_rows_in_view(&mut self, rows: Range<usize>) {
+        let list = self.bookmarks.page.list.get_mut();
+        list.visible = list.ids.get(rows).unwrap_or_default().to_vec();
+        // The list reports after the frame's poll, to a handler that has no `Tx`.
+        if let Some(waker) = &self.window_waker {
+            waker();
+        }
+    }
+
     /// The addresses of links on show in the sidebar's menu or the bookmarks page that
-    /// still lack a title or icon.
+    /// still lack a title or icon. Of the page's rows, only those on screen.
     fn bookmarks_on_show(&self) -> Vec<String> {
         let bookmarks = self.bookmarks();
         let mut shown: Vec<&Bookmark> = Vec::new();
@@ -493,14 +523,12 @@ impl AppState {
                 ))
         });
         if on_page {
-            let query = self.bookmarks.page.search.text.trim();
-            if query.is_empty() {
-                if let Some(folder) = bookmarks.get(self.bookmarks.page.folder) {
-                    shown.extend(folder.children());
-                }
-            } else {
-                shown.extend(bookmarks.search(query));
-            }
+            let page = &self.bookmarks.page;
+            let folder = page.open_folder(&bookmarks);
+            let query = page.search.text.trim();
+            page.refresh(&bookmarks, self.bookmarks_revision(), folder, query);
+            let in_view = page.rows_in_view();
+            shown.extend(in_view.into_iter().filter_map(|id| bookmarks.get(id)));
         }
         shown
             .into_iter()
