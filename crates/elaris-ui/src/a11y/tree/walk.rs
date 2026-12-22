@@ -161,6 +161,12 @@ impl RuntimeCore {
             w.gone |= self.a11y_graft_tree(i).is_some();
             walk[i] = w;
         }
+        // While the focused element's virtual row is scrolled out, what stands in for it.
+        if focused.is_none() {
+            focus = std::iter::successors(self.focus_anchor(), |&j| self.tree.nodes[j].parent)
+                .find_map(|j| slots.iter().find(|s| s.element == Some(j)).map(|s| s.id))
+                .unwrap_or(ROOT);
+        }
         // The root: its title, size, scale and the tooltip showing.
         let tip = self.help_tooltip().map_or(0, |(t, r)| mix(hash_str(t), r.iter().fold(0, |h, v| mix(h, v.to_bits() as u64))));
         let title = self.host.window_title.current().map_or(0, hash_str);
