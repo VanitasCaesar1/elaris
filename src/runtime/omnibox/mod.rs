@@ -3,6 +3,7 @@
 //! Omnibox state, typed actions, and deterministic suggestions from local browser data.
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 mod editor;
 pub(crate) use editor::{Completion, Mode, Scope, State};
@@ -20,13 +21,36 @@ const MAX_BOOKMARK_SCOPE_RESULTS: usize = 50;
 /// takes over Enter.
 const MIN_TOP_HIT_LENGTH: usize = 2;
 
-/// A bookmark as the omnibox matches it.
+/// A bookmark as the omnibox matches it, its text folded once rather than on each keystroke.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct BookmarkHint {
     pub(crate) title: String,
     pub(crate) url: String,
     /// The folders it sits in, such as "Bookmarks Bar News", which a query can name.
     pub(crate) folders: String,
+    folded_title: String,
+    folded_url: String,
+    /// Shared by the bookmarks of one folder.
+    folded_folders: Rc<str>,
+}
+
+impl BookmarkHint {
+    /// `folded_folders` is `folders` lower-cased.
+    pub(crate) fn new(
+        title: String,
+        url: String,
+        folders: String,
+        folded_folders: Rc<str>,
+    ) -> Self {
+        Self {
+            folded_title: title.to_lowercase(),
+            folded_url: url.to_ascii_lowercase(),
+            title,
+            url,
+            folders,
+            folded_folders,
+        }
+    }
 }
 
 /// How well a bookmark matches, best first.
@@ -345,7 +369,7 @@ pub(crate) fn bookmark_suggestions(
                 .get(bookmark.url.as_str())
                 .copied()
                 .unwrap_or_default();
-            Some((score, visits, bookmark.title.to_lowercase(), bookmark))
+            Some((score, visits, bookmark.folded_title.as_str(), bookmark))
         })
         .collect();
     matching.sort_by(
@@ -549,18 +573,17 @@ fn same_page(left: &str, right: &str) -> bool {
 
 /// How a bookmark matches the lower-cased query, if it does.
 fn bookmark_score(query: &str, bookmark: &BookmarkHint) -> Option<BookmarkMatch> {
-    let url = bookmark.url.to_ascii_lowercase();
-    let host = address::host_for_address(&url);
+    let url = bookmark.folded_url.as_str();
+    let host = address::host_for_address(url);
     let site = host.strip_prefix("www.").unwrap_or(host);
     if !query.contains(' ') && (site.starts_with(query) || host.starts_with(query)) {
         return Some(BookmarkMatch::Site);
     }
-    let title = bookmark.title.to_lowercase();
+    let title = bookmark.folded_title.as_str();
     if title.starts_with(query) {
         return Some(BookmarkMatch::Title);
     }
-    let folders = bookmark.folders.to_lowercase();
-    let fields = [title.as_str(), folders.as_str(), url.as_str()];
+    let fields = [title, &*bookmark.folded_folders, url];
     if query.split_whitespace().all(|part| {
         fields.iter().any(|field| {
             field.contains(part)
@@ -623,11 +646,12 @@ mod tests {
     }
 
     fn hint(title: &str, url: &str, folders: &str) -> BookmarkHint {
-        BookmarkHint {
-            title: title.into(),
-            url: url.into(),
-            folders: folders.into(),
-        }
+        BookmarkHint::new(
+            title.into(),
+            url.into(),
+            folders.into(),
+            folders.to_lowercase().into(),
+        )
     }
 
     fn visit(title: &str, url: &str, visit_count: u64) -> HistoryEntry {
@@ -1115,15 +1139,56 @@ mod tests {
     }
 
     #[test]
+    fn folded_bookmark_text_matches_without_regard_to_case() {
+        use BookmarkMatch::{Address, Site, Title, Words};
+        let page = "https://WWW.Docs.example/Book";
+        for (title, url, folders, query, expected) in [
+            ("The Rust Book", page, "Reading", "DOCS", Some(Site)),
+            ("The Rust Book", page, "Reading", "the RUST", Some(Title)),
+            (
+                "The Rust Book",
+                page,
+                "Reading",
+                "reading rust",
+                Some(Words),
+            ),
+            ("The Rust Book", page, "Reading", "ocs.ex", Some(Address)),
+            ("The Rust Book", page, "Reading", "zig", None),
+            // A capital sigma ending a word folds to the final form, which the other form misses.
+            ("ΟΔΟΣ", page, "", "ΟΔΟΣ", Some(Title)),
+            ("ΟΔΟΣ", page, "", "οδοσ", None),
+            ("", page, "ΟΔΟΣ Daily", "daily οδος", Some(Words)),
+            // A dotted capital I folds to an i and a combining dot, which a plain i misses.
+            ("İstanbul", page, "", "İSTANBUL", Some(Title)),
+            ("İstanbul", page, "", "istanbul", None),
+        ] {
+            let found = bookmark_score(&query.to_lowercase(), &hint(title, url, folders));
+            assert_eq!(
+                found, expected,
+                "{query:?} against {title:?} in {folders:?}"
+            );
+        }
+    }
+
+    #[test]
     #[ignore = "ui_only timing probe, run with --nocapture"]
     fn ui_bookmark_timings() {
-        let bookmarks: Vec<_> = (0..5000)
-            .map(|i| BookmarkHint {
-                title: format!("Reading list item {i}"),
-                url: format!("https://example.com/articles/{i}"),
-                folders: "Bookmarks Bar Reading".into(),
+        let links: Vec<_> = (0..5000)
+            .map(|i| {
+                (
+                    format!("Reading list item {i}"),
+                    format!("https://example.com/articles/{i}"),
+                )
             })
             .collect();
+        let folders = "Bookmarks Bar Reading";
+        let start = std::time::Instant::now();
+        let folded: Rc<str> = folders.to_lowercase().into();
+        let bookmarks: Vec<_> = links
+            .into_iter()
+            .map(|(title, url)| BookmarkHint::new(title, url, folders.into(), folded.clone()))
+            .collect();
+        eprintln!("bookmark hints built in {:?}", start.elapsed());
         for query in ["rust", "list"] {
             let mut samples = Vec::new();
             for _ in 0..101 {
@@ -1141,7 +1206,7 @@ mod tests {
             }
             samples.sort_unstable();
             eprintln!(
-                "bookmark {query} median {:?} p95 {:?}",
+                "bookmark keystroke {query} median {:?} p95 {:?}",
                 samples[50], samples[95]
             );
         }
