@@ -175,6 +175,7 @@ pub(super) fn view(cx: &mut PageContext) -> PageLayout {
         .description("Your saved pages, in folders.")
         .toolbar(toolbar)
         .nav(folder_tree(&bookmarks, folder.id, theme))
+        .shows((folder.id.get(), query))
 }
 
 fn search(state: &AppState, theme: &Theme) -> El {

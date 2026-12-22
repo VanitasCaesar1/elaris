@@ -15,10 +15,10 @@ use elaris_ui::{Cx, El, Env, Mods, Runtime};
 use std::cell::Cell;
 
 const TABS: &str = "tabs-scroll";
-const SIZE: (f32, f32) = (1100.0, 640.0);
+pub(super) const SIZE: (f32, f32) = (1100.0, 640.0);
 
 /// The address, scroll region and search field of the pages that can outgrow their pane.
-const PAGES: [[&str; 3]; 4] = [
+pub(super) const PAGES: [[&str; 3]; 4] = [
     ["elaris://history", HISTORY_SCROLL, HISTORY_SEARCH],
     ["elaris://bookmarks", BOOKMARKS_SCROLL, BOOKMARKS_SEARCH],
     ["elaris://downloads", DOWNLOADS_SCROLL, DOWNLOADS_SEARCH],
@@ -39,7 +39,7 @@ fn view(state: &AppState, cx: &mut Cx<AppState>) -> El {
 }
 
 /// A window on `page` with `rows` visits, bookmarks and downloads, and more tabs than fit.
-fn window(page: &str, rows: u64, size: (f32, f32)) -> Runtime<AppState> {
+pub(super) fn window(page: &str, rows: u64, size: (f32, f32)) -> Runtime<AppState> {
     let mut state = AppState::new(Some(page));
     let tab = state.browser.active_tab().unwrap().id();
     for index in 0..60 {
@@ -76,7 +76,7 @@ fn window(page: &str, rows: u64, size: (f32, f32)) -> Runtime<AppState> {
     window
 }
 
-fn settle(window: &mut Runtime<AppState>) {
+pub(super) fn settle(window: &mut Runtime<AppState>) {
     for _ in 0..40 {
         window.frame(1.0 / 60.0);
     }
@@ -103,7 +103,7 @@ fn press_with(window: &mut Runtime<AppState>, key: Key, shift: bool) {
     settle(window);
 }
 
-fn rect(window: &Runtime<AppState>, key: &str) -> [f32; 4] {
+pub(super) fn rect(window: &Runtime<AppState>, key: &str) -> [f32; 4] {
     window
         .presented(key)
         .unwrap_or_else(|| panic!("no {key}"))
@@ -117,7 +117,7 @@ fn point_at(window: &mut Runtime<AppState>, key: &str) {
 }
 
 /// How far the scroll region keyed `key` has carried its content.
-fn scrolled(window: &Runtime<AppState>, key: &str) -> f32 {
+pub(super) fn scrolled(window: &Runtime<AppState>, key: &str) -> f32 {
     let all = window.elements();
     let region = all
         .iter()

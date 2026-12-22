@@ -23,10 +23,11 @@ mod settings;
 mod task_manager;
 use crate::ui::components::widgets;
 
-use elaris_ui::{Cx, El, Tx};
+use elaris_ui::{Cx, El, ScrollMemory, Tx};
 use elaris_ui_kit::Kit;
 
 use crate::app::AppState;
+use crate::tab::Tab;
 use crate::ui::{
     icons,
     theme::{self, Theme},
@@ -41,6 +42,8 @@ pub(crate) struct PageContext<'a> {
     side: usize,
     pub(crate) state: &'a AppState,
     pub(crate) route: &'a InternalRoute,
+    /// Where this visit of the page was left, for the regions of it that scroll.
+    scroll: Option<&'a ScrollMemory>,
     pub(crate) theme: &'a Theme,
     /// Rune Kit palette seeded from the page's grouped surface.
     pub(crate) kit: Kit,
@@ -167,11 +170,14 @@ pub(crate) fn view(
     side: usize,
 ) -> (El, Option<&'static str>) {
     let pane_width = state.browser.pane_width(side);
+    let tab = state.browser.visible_tabs()[side].and_then(|id| state.browser.tab(id));
+    let scroll = tab.and_then(Tab::page_scroll);
     let mut cx = PageContext {
         rune,
         side,
         state,
         route,
+        scroll,
         theme,
         kit: theme.kit(theme.settings_surface),
         overlays,
@@ -181,7 +187,8 @@ pub(crate) fn view(
     };
     let standard = |layout: PageLayout, side_nav| {
         let region = layout.scroll_key;
-        (layout.view(route.title(), theme, side_nav), Some(region))
+        let page = layout.view(route.title(), theme, side_nav, scroll);
+        (page, Some(region))
     };
     let (content, region) = match route.page().map(|id| page(id).view) {
         Some(Frame::Custom(render, region)) => (render(&mut cx), region),
@@ -191,12 +198,13 @@ pub(crate) fn view(
     // In very narrow split panes, keep controls reachable without collapsing
     // their labels or allowing adjacent targets to overlap.
     let content = if pane_width > 0.0 && pane_width < theme::PAGE_MIN_WIDTH {
-        elaris_ui::row()
+        let sideways = elaris_ui::row()
             .key("internal-overflow")
             .w_full()
             .h_full()
             .scroll_x()
-            .child(content.min_w(theme::PAGE_MIN_WIDTH))
+            .child(content.min_w(theme::PAGE_MIN_WIDTH));
+        layout::remembered(sideways, scroll, ())
     } else {
         content
     };
