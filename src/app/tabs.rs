@@ -323,8 +323,13 @@ impl super::AppState {
     /// without `refresh_active_page`: the engine opened or closed one, say, or its space was
     /// deleted. Whether it closed anything.
     pub(crate) fn sync_page_ui(&mut self) -> bool {
-        // The rest of a split can close and leave this pane alone, without a handle or its menu.
-        let orphaned = self.pane_menu.is_some() && self.browser.displayed_split().is_none();
+        // A pane's handle, which its menu hangs from, goes when the pane closes, when the rest of
+        // its split does, and while an empty pane waits for a tab.
+        let orphaned = self.pane_menu.is_some_and(|tab| {
+            !self.browser.displayed_split().is_some_and(|split| {
+                split.contains(tab) && split.panes().iter().all(Option::is_some)
+            })
+        });
         if orphaned {
             self.pane_menu = None;
         }

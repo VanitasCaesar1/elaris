@@ -873,6 +873,28 @@ fn a_pane_menu_closes_with_its_split() {
     }
 }
 
+/// In a split of three, the split outlives the closed pane, and the active page does not change.
+#[test]
+fn a_pane_menu_closes_with_its_pane_while_the_split_stays() {
+    let mut state = AppState::new(Some("a.example"));
+    let a = state.browser.active_tab().unwrap().id();
+    let b = state.browser.open_tab("b.example").unwrap();
+    let c = state.browser.open_tab("c.example").unwrap();
+    state.set_split_view_limit(3);
+    state.browser.split = crate::browser::split::Split::of(&[a, b, c], 0.5);
+    state.activate(a);
+    state.sync_page_ui();
+    state.pane_menu = Some(c);
+    assert!(!state.sync_page_ui());
+    assert_eq!(state.pane_menu, Some(c), "stays with its pane");
+
+    state.close_now(c);
+    assert!(state.sync_page_ui());
+    assert_eq!(state.browser.visible_tabs(), [Some(a), Some(b)]);
+    assert_eq!(state.browser.active_tab().unwrap().id(), a);
+    assert_eq!(state.pane_menu, None);
+}
+
 /// Back from a tab a link opened closes it and shows the page with the link. History, beside the
 /// closed tab, is active in between and has no Find.
 #[test]
