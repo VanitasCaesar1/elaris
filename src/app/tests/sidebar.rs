@@ -5,6 +5,7 @@ use elaris_core::settings::SidebarSide;
 use elaris_ui::Mods;
 
 mod close_motion;
+mod drag_scroll;
 
 #[test]
 fn layout_submenu_stays_open_across_parent_rows_until_the_pointer_turns_away() {
