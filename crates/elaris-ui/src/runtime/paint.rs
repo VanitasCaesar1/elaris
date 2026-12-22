@@ -19,6 +19,7 @@ pub(super) mod keep;
 pub(super) mod pixel_snap;
 pub(super) mod quads;
 pub(super) mod raster_check;
+mod probe;
 pub(super) mod shadow;
 pub(super) mod shape;
 pub(super) mod slots;

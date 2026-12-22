@@ -19,6 +19,12 @@ use super::*;
 
 static EPOCH: AtomicU32 = AtomicU32::new(1);
 
+thread_local! {
+    /// Scratch: nodes copied from where they were to where they scrolled, and paints begun.
+    pub(in crate::runtime) static PROBE_SHIFTED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(in crate::runtime) static PROBE_PAINTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// A new commit epoch for a node built from its element.
 pub(in crate::runtime) fn next_epoch() -> u32 {
     EPOCH.fetch_add(1, Ordering::Relaxed)
@@ -294,6 +300,7 @@ impl RuntimeCore {
     /// Whether this paint copies what it can, from the window's shared state, and if so which
     /// of its subtrees are as last paint left them.
     pub(in crate::runtime) fn keep_begin(&mut self, tree_order: bool, vp: [f32; 4], default_ring: Option<usize>, sel: &[(usize, usize, usize)], marks: &[(usize, usize, usize)]) {
+        PROBE_PAINTS.with(|c| c.set(c.get() + 1));
         let second = self.paint.keep.painted == self.paint.keep.frame;
         self.paint.keep.painted = self.paint.keep.frame;
         // Paint goes depth first, siblings in paint order (`update_layer_paint_order`), so a subtree

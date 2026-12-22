@@ -102,6 +102,16 @@ impl<S: 'static> Runtime<S> {
     #[doc(hidden)]
     pub fn set_paint_copies(&mut self, on: bool) { self.core_mut().paint.keep.force_copy = on; }
 
+    /// Scratch: nodes copied to where they scrolled and paints begun, since this was last asked.
+    #[doc(hidden)]
+    pub fn probe_counts(&self) -> (usize, usize) {
+        (super::keep::PROBE_SHIFTED.with(std::cell::Cell::take), super::keep::PROBE_PAINTS.with(std::cell::Cell::take))
+    }
+
+    /// Scratch: whether the next frame is told to paint all.
+    #[doc(hidden)]
+    pub fn probe_off_once(&self) -> bool { self.core().paint.keep.off_once }
+
     /// How many nodes the last paint copied.
     #[doc(hidden)]
     pub fn painted_copies(&self) -> usize { self.core().paint.keep.last_kept }
@@ -113,6 +123,7 @@ impl<S: 'static> Runtime<S> {
         let copied = core.painted();
         core.paint.keep.off_once = true;
         core.build();
+        if std::env::var_os("PROBE_RESET_OFF").is_some() { core.paint.keep.off_once = false; }
         core.differs_from(&copied)
     }
 }

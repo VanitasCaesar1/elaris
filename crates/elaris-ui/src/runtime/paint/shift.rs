@@ -12,6 +12,12 @@ use crate::render::{KIND_LAYER, KIND_LAYER_END};
 use super::content::clip::trim_round_mask;
 use super::*;
 
+/// Scratch: which guard to leave out (`PROBE_MUT`).
+fn probe_mut(name: &str) -> bool {
+    static MUT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    MUT.get_or_init(|| std::env::var("PROBE_MUT").unwrap_or_default()) == name
+}
+
 pub(super) const ANY_SEEN: u8 = 1 << 0;
 pub(super) const SHIFT_VIS: u8 = 1 << 1;
 pub(super) const SHIFT_OFF: u8 = 1 << 2;
@@ -226,10 +232,10 @@ pub(super) fn fold_into_parent(nodes: &[Node], shift: &mut [ShiftRec], rec: Pain
     parent.cull = union_bounds(parent.cull, child.cull);
     parent.flags |= child.flags & (ANY_SEEN | INNER_CLIP | INNER_HOVER | CLIP_NEAR | HAS_HIT);
     // What cuts a hidden group is the closest one above, which moves with it if copied too.
-    if !(nodes[p].vis.tracks_hover_paint() || nodes[p].vis_flags.hover_group()) {
+    if probe_mut("foldgroup") || !(nodes[p].vis.tracks_hover_paint() || nodes[p].vis_flags.hover_group()) {
         parent.flags |= child.flags & CUT_GROUP;
     }
-    if (nodes[p].vis.clip.is_some() || nodes[p].vis.clip_radius.is_some()) && (child.flags & HAS_HIT) != 0 {
+    if !probe_mut("hitclip") && (nodes[p].vis.clip.is_some() || nodes[p].vis.clip_radius.is_some()) && (child.flags & HAS_HIT) != 0 {
         parent.flags |= CLIP_NEAR;
     }
     parent.flags &= child.flags | !(SHIFT_VIS | SHIFT_OFF);
@@ -244,6 +250,7 @@ fn still_edges(by: [f32; 2], clips: [([f32; 4], [f32; 4]); 2], round: (RoundClip
         let with_it = moved(was);
         for edge in 0..4 {
             if now[edge] == was[edge] {
+                if probe_mut("still") { continue; }
                 area[edge] = if edge < 2 { area[edge].max(now[edge]) } else { area[edge].min(now[edge]) };
             } else if now[edge] != with_it[edge] {
                 return None;
@@ -253,7 +260,7 @@ fn still_edges(by: [f32; 2], clips: [([f32; 4], [f32; 4]); 2], round: (RoundClip
     // Rounded corners are packed with the clip they round, so the two move as one.
     let (was, now) = round;
     let [_, (was_clip, clip)] = clips;
-    let as_one = was == now || (now.is_some() && now == was.map(|(mask, radii)| (moved(mask), radii)) && clip == moved(was_clip));
+    let as_one = was == now || (now.is_some() && now == was.map(|(mask, radii)| (moved(mask), radii)) && (probe_mut("asone") || clip == moved(was_clip)));
     as_one.then_some(area)
 }
 
@@ -268,6 +275,7 @@ pub(super) fn plan(
     inh_full: u64,
     inh_base: u64,
 ) -> Option<ShiftPlan> {
+    if probe_mut("noshift") { return None; }
     let k = &rt.paint.keep;
     let r = k.prev[o];
     let sr = k.prev_shift[o];
@@ -327,7 +335,7 @@ pub(super) fn plan(
         return None;
     };
     // What cuts a hover group from outside has to move with it.
-    if (sr.flags & CUT_GROUP) != 0 && !group_rect_moved && pcold.group_rect != inh::DEFAULT_GROUP_RECT {
+    if !probe_mut("cutgroup") && (sr.flags & CUT_GROUP) != 0 && !group_rect_moved && pcold.group_rect != inh::DEFAULT_GROUP_RECT {
         return None;
     }
     let s = rt.env.scale;
@@ -382,10 +390,10 @@ pub(super) fn plan(
             (0..2).any(|axis| area[axis + 2] < clip[axis] - pad || area[axis] > clip[axis + 2] + pad)
         };
         let clear = |clip: [f32; 4], area| clip[2] <= clip[0] || clip[3] <= clip[1] || apart(clip, area);
-        if (sr.flags & INNER_CLIP) != 0 && !(clear(was_paint_clip, sr.cull) && clear(vis_clip, now)) {
+        if !probe_mut("clear") && (sr.flags & INNER_CLIP) != 0 && !(clear(was_paint_clip, sr.cull) && clear(vis_clip, now)) {
             return None;
         }
-        if was_rounded.is_some() != rounded.is_some() {
+        if !probe_mut("roundsome") && was_rounded.is_some() != rounded.is_some() {
             return None;
         }
         if clip_has_area {
@@ -399,7 +407,7 @@ pub(super) fn plan(
         if (sr.flags & SHIFT_VIS) == 0 {
             return None;
         }
-        if (sr.flags & CLIP_NEAR) != 0 && (shift_x != ddx_px || shift_y != ddy_px) {
+        if !probe_mut("near") && (sr.flags & CLIP_NEAR) != 0 && (shift_x != ddx_px || shift_y != ddy_px) {
             return None;
         }
         // `safe` keeps the entire shifted subtree clear of inherited soft-edge fades (where
@@ -412,13 +420,13 @@ pub(super) fn plan(
             vp,
         )?;
         if clips_moved {
-            if pcold.paint_fade != [0.0; 4] || pcold.fade != [0.0; 4] {
+            if !probe_mut("fade") && (pcold.paint_fade != [0.0; 4] || pcold.fade != [0.0; 4]) {
                 return None;
             }
             // A clip lands on whole pixels, which the hits it cuts may not have moved by.
             let has_hit = r.hits[0] != r.hits[1] || r.wheel[0] != r.wheel[1] || r.help[0] != r.help[1] || r.drop[0] != r.drop[1];
             let cut = |axis: usize| sr.bounds[axis] < was_clip[axis] + pad || sr.bounds[axis + 2] > was_clip[axis + 2] - pad;
-            if has_hit && ((shift_x != ddx_px && cut(0)) || (shift_y != ddy_px && cut(1))) {
+            if !probe_mut("hits") && has_hit && ((shift_x != ddx_px && cut(0)) || (shift_y != ddy_px && cut(1))) {
                 return None;
             }
         }
@@ -430,7 +438,7 @@ pub(super) fn plan(
             if w[2] > 0.0 { safe[2] = safe[2].min(origin[2] - w[2]); }
             if w[3] > 0.0 { safe[3] = safe[3].min(origin[3] - w[3]); }
         }
-        if rounded == was_rounded && let Some((mask, radii)) = rounded {
+        if !probe_mut("corners") && rounded == was_rounded && let Some((mask, radii)) = rounded {
             let e = radii.map(crate::render::corner_extent);
             if ddx != 0.0 {
                 safe[0] = safe[0].max(mask[0] + e[0].max(e[3]));
@@ -788,6 +796,7 @@ pub(super) fn copy_shifted(rt: &mut RuntimeCore, i: usize, o: usize, end: usize,
         fold_into_parent(&rt.tree.nodes, &mut k.shift, closed, i, p);
     }
     k.kept += len;
+    super::PROBE_SHIFTED.with(|c| c.set(c.get() + len));
 }
 
 /// Fractional-scale rounding tolerance for `check_shifted`: preserves the `1e-4` pt floor near
@@ -964,3 +973,6 @@ mod shadow_tests;
 #[cfg(test)]
 #[path = "shift_unsnapped_tests.rs"]
 mod unsnapped_tests;
+#[cfg(test)]
+#[path = "probe_copy_tests.rs"]
+mod probe_tests;

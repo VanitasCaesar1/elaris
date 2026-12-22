@@ -1,0 +1,120 @@
+//! Scratch probe: random nested clips drawn with every layer, and with the ones a paint keeps.
+use super::*;
+use super::tests::pixels;
+use crate::{Color, Cx, El, Env, Runtime, TextEdit, TextStyle, el, text, text_input};
+
+struct Rng(u64);
+
+impl Rng {
+    fn new(seed: u64) -> Self {
+        let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+        for _ in 0..8 { rng.step(); }
+        rng
+    }
+    fn step(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+    fn below(&mut self, n: u64) -> u64 { (self.step() >> 20) % n }
+    fn one_in(&mut self, n: u64) -> bool { self.below(n) == 0 }
+    fn pick(&mut self, of: &[f32]) -> f32 { of[self.below(of.len() as u64) as usize] }
+}
+
+type State = (u64, bool, TextEdit);
+
+fn colour(rng: &mut Rng) -> Color {
+    let (r, g, b) = (rng.pick(&[0.0, 0.2, 0.7, 1.0]), rng.pick(&[0.0, 0.3, 0.8, 1.0]), rng.pick(&[0.0, 0.4, 0.9]));
+    Color { r, g, b, a: 1.0 }
+}
+
+fn clipped(rng: &mut Rng, e: El) -> El {
+    match rng.below(12) {
+        0 => e.clip_soft(0.0),
+        1 => e.clip_rounded(0.0),
+        2 | 3 => e.clip_rounded(rng.pick(&[3.0, 6.0, 8.0, 12.0, 16.0, 24.0, 60.0])),
+        4 | 5 => e.clip_rounded(rng.pick(&[4.0, 8.0, 12.0, 16.0])).continuous_corners(),
+        6 => e.clip_corners([10.0, 4.0, 10.0, 4.0]),
+        7 => e.clip_corners([12.0, 12.0, 0.0, 0.0]),
+        8 => e.clip_corners([16.0, 0.0, 16.0, 0.0]).continuous_corners(),
+        _ => e,
+    }
+}
+
+fn node(rng: &mut Rng, edit: &TextEdit, words: bool, depth: u64) -> El {
+    let (x, y) = (rng.pick(&[-6.0, 0.0, 0.0, 1.0, 2.0, 4.0, 5.0, 6.0, 10.0, 16.5]), rng.pick(&[-6.0, 0.0, 0.0, 1.0, 2.0, 4.0, 5.0, 6.0, 12.0, 20.5]));
+    if words && rng.one_in(3) {
+        let style = TextStyle::new(rng.pick(&[11.0, 14.0, 20.0]), 700.0);
+        let (w, h) = (rng.pick(&[6.0, 40.0, 80.0, 120.3]), rng.pick(&[14.0, 20.0, 30.0]));
+        let t = if rng.one_in(3) {
+            text_input(edit, style).single_line()
+        } else {
+            let t = text("MMjgMMÅMMMMMMMMMM").font(style).color(Color::WHITE);
+            if rng.one_in(2) { t.truncate() } else { t.truncate_fade() }
+        };
+        return t.size(w, h).absolute(x, y);
+    }
+    let (w, h) = (rng.pick(&[20.0, 40.0, 64.0, 90.0, 120.0, 150.0, 164.0]), rng.pick(&[16.0, 24.0, 40.0, 60.0, 90.0, 114.0]));
+    let mut e = el().size(w, h).absolute(x, y);
+    if rng.one_in(2) { let c = colour(rng); e = e.fill(c); }
+    if depth == 0 { let c = colour(rng); return e.fill(c); }
+    if rng.one_in(6) { e = e.shadow(2.0, 6.0, Color::BLACK.alpha(0.5)); }
+    if rng.one_in(8) { let c = colour(rng); e = e.outline(2.0, 1.0, c); }
+    if rng.one_in(5) { let c = colour(rng); e = e.radius(8.0).border(1.0, c); }
+    e = clipped(rng, e);
+    for _ in 0..1 + rng.below(3) { e = e.child(node(rng, edit, words, depth - 1)); }
+    e
+}
+
+fn view(s: &State, _: &mut Cx<State>) -> El {
+    let mut rng = Rng::new(s.0);
+    let rng = &mut rng;
+    let mut page = clipped(rng, el().size(164.0, 114.0).absolute(8.0, 8.0));
+    for _ in 0..2 + rng.below(3) { page = page.child(node(rng, &s.2, s.1, 3)); }
+    el().child(page)
+}
+
+#[test]
+fn probe_random_nested_clips_draw_like_every_layer() {
+    let gpu = Gpu::test_headless().expect("a GPU");
+    let seeds = std::env::var("PROBE_SEEDS").ok().and_then(|v| v.parse().ok()).unwrap_or(400u64);
+    for words in [false, true] {
+        let mut worst: Vec<(u8, String)> = Vec::new();
+        let (mut kept, mut every, mut most_of) = (0, 0, [0usize; 256]);
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            let size = ((180.0 * scale) as u32, (130.0 * scale) as u32);
+            let target = Offscreen::new(&gpu.device, size.0, size.1);
+            let mut renderer = Renderer::new(&gpu.device, OFFSCREEN_FORMAT);
+            for seed in 1..=seeds {
+                let mut counts = [0usize; 2];
+                let frames = [false, true].map(|all| {
+                    crate::render::PROBE_ALL_LAYERS.with(|c| c.set(all));
+                    let mut rt = Runtime::new((seed, words, TextEdit::new("MMMMMMMMjgMMM")), view, (180.0, 130.0), Env::new(true, scale));
+                    rt.frame(0.0);
+                    counts[usize::from(all)] = rt.instances.iter().filter(|i| i.params[1] == KIND_LAYER).count();
+                    renderer.prepare(&gpu.device, &gpu.queue, &mut rt.text.atlas, &rt.instances, size);
+                    pixels(&gpu, &renderer, &target)
+                });
+                crate::render::PROBE_ALL_LAYERS.with(|c| c.set(false));
+                let (mut most, mut at, mut over) = (0u8, 0usize, 0usize);
+                for (k, (a, b)) in frames[0].iter().zip(&frames[1]).enumerate() {
+                    let d = a.abs_diff(*b);
+                    if d > most { (most, at) = (d, k); }
+                    over += usize::from(d > 2);
+                }
+                most_of[most as usize] += 1;
+                kept += counts[0];
+                every += counts[1];
+                if most > 2 {
+                    let p = at / 4;
+                    worst.push((most, format!("seed {seed} scale {scale}: off by {most} at ({}, {}) byte {}, {over} bytes off by over 2, layers {} of {}", p % size.0 as usize, p / size.0 as usize, at % 4, counts[0], counts[1])));
+                }
+            }
+        }
+        worst.sort_by(|a, b| b.0.cmp(&a.0));
+        let spread: Vec<_> = most_of.iter().enumerate().filter(|(_, n)| **n > 0).map(|(d, n)| format!("{d}:{n}")).collect();
+        println!("PROBE nested clips, words {words}: {kept} layers kept of {every}; frames by their largest difference {}", spread.join(" "));
+        for (_, w) in worst.iter().take(25) { println!("PROBE   {w}"); }
+    }
+}

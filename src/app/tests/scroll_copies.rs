@@ -42,7 +42,11 @@ fn scroll_and_check(runtime: &mut Runtime<AppState>, list: &str, scale: f32) {
             tx.scroll_to_instant(list.to_owned(), 0.0, to);
             false
         });
+        let off = runtime.probe_off_once();
+        runtime.probe_counts();
         runtime.frame(1.0 / 60.0);
+        let (shifted, paints) = runtime.probe_counts();
+        println!("PROBE {list} {scale}x step {step:02} copied {:4} shifted {shifted:4} of {:4} paints {paints} told-to-paint-all {off} checked {}", runtime.painted_copies(), runtime.elements().len(), step % 3 == 2);
         frames_copied += usize::from(runtime.painted_copies() > 0);
         // Not every frame, so that copies are also made from copies.
         if step % 3 == 2 {

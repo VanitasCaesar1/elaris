@@ -357,8 +357,9 @@ impl RuntimeCore {
         let (mut hit_fade, mut hit_origin) = (pcold.fade, pcold.fade_origin);
         inherit_fade(&mut hit_fade, &mut hit_origin, *fade_origin, *fade);
         // Strip or trim rounded masks whose corners are cleared by the rectangular clip.
-        trim_round_mask(clip, rounded, true);
-        if !open_cache && trim_round_mask(clip, &mut own_round, false) {
+        let all_layers = crate::render::PROBE_ALL_LAYERS.with(std::cell::Cell::get);
+        if !all_layers { trim_round_mask(clip, rounded, true); }
+        if !all_layers && !open_cache && trim_round_mask(clip, &mut own_round, false) {
             // `own_round` simplified to a plain rectangle; re-check the ancestor mask against it.
             trim_round_mask(clip, rounded, true);
         }
@@ -383,7 +384,7 @@ impl RuntimeCore {
         // Drop a redundant ancestor rounded mask when a nested rounded clip is geometrically
         // contained inside it (or disjoint from it) before checking rectangular cuts or opening
         // an isolating layer.
-        if !open_cache && let (Some(outer), Some(inner)) = (*rounded, own_round) {
+        if !all_layers && !open_cache && let (Some(outer), Some(inner)) = (*rounded, own_round) {
             let cut = intersect(outer.0, inner.0);
             if cut[2] <= cut[0] || cut[3] <= cut[1] {
                 *clip = intersect(*clip, cut);
@@ -442,7 +443,9 @@ impl RuntimeCore {
             let trunc_clip = (!single_line && text_clip.is_none())
                 .then(|| self.truncate_clip(i, (r, r_exact), sc, *clip))
                 .flatten();
-            let clear = if single_line {
+            let clear = if all_layers {
+                false
+            } else if single_line {
                 !is_flight && self.single_line_clear_of_rounded(i, (r, r_exact), sc, *clip, (mask, radii))
             } else if let Some(tc) = text_clip.map(|(tc, ..)| tc).or(trunc_clip) {
                 tc == *clip || inside_rounded(self.text_ink_bounds(i, (r, r_exact), sc, tc), mask, radii)
@@ -601,3 +604,7 @@ impl RuntimeCore {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "layers_tests.rs"]
+mod tests;
