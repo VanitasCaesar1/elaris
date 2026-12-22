@@ -246,6 +246,60 @@ fn thousands_of_downloads_mount_only_a_window_of_rows_and_scroll_to_the_rest() {
 }
 
 #[test]
+fn retrying_a_download_keeps_the_earlier_heading() {
+    use elaris_core::downloads::{Download, DownloadId, Request, Status};
+    let mut state = AppState::new(Some("elaris://downloads"));
+    let (engine, _fake) = crate::engine::Engine::fake();
+    state.browser.connect(engine);
+    let statuses = [Status::Downloading, Status::Failed, Status::Completed];
+    let [_, failed, _] = statuses.map(|status| {
+        let url = "https://example.com/big.iso";
+        let request = Request::new(url);
+        let id = DownloadId::next().unwrap();
+        let mut download = Download::pending(id, &request, url.to_owned());
+        download.status = status;
+        state.browser.seed_download(download);
+        id
+    });
+    let mut runtime = elaris_ui::Runtime::new(
+        state,
+        crate::ui::view,
+        (900.0, 860.0),
+        elaris_ui::Env::default(),
+    );
+    for _ in 0..40 {
+        runtime.frame(0.016);
+    }
+    let headings = |runtime: &elaris_ui::Runtime<AppState>| {
+        let mut keys: Vec<String> = runtime
+            .elements()
+            .into_iter()
+            .filter_map(|element| element.key)
+            .filter(|key| key.starts_with("downloads-heading-"))
+            .collect();
+        keys.sort();
+        keys
+    };
+    let before = headings(&runtime);
+    assert_eq!(before.len(), 2);
+
+    let retry = format!("download-action-{}-Retry download", failed.get());
+    let (x, y) = runtime.find(&retry).expect("the failed row offers Retry");
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    runtime.frame(0.016);
+    let downloads = runtime.state.browser.downloads();
+    assert!(downloads.iter().all(|download| download.id != failed));
+    assert_eq!(headings(&runtime), before);
+    let earlier = runtime
+        .elements()
+        .into_iter()
+        .filter(|element| element.text.as_deref() == Some("Earlier"))
+        .count();
+    assert_eq!(earlier, 1);
+}
+
+#[test]
 fn thousands_of_bookmarks_mount_a_window_of_rows_and_the_open_menu_stays_anchored() {
     let mut state = AppState::new(Some("elaris://bookmarks"));
     state
