@@ -294,14 +294,16 @@ impl super::AppState {
         fn walk(
             node: &elaris_core::bookmarks::Bookmark,
             path: &mut String,
+            folded: &Rc<str>,
             hints: &mut Vec<omnibox::BookmarkHint>,
         ) {
             if let Some(url) = node.url() {
-                hints.push(omnibox::BookmarkHint {
-                    title: node.title.clone(),
-                    url: url.to_owned(),
-                    folders: path.clone(),
-                });
+                hints.push(omnibox::BookmarkHint::new(
+                    node.title.clone(),
+                    url.to_owned(),
+                    path.clone(),
+                    folded.clone(),
+                ));
                 return;
             }
             let length = path.len();
@@ -309,15 +311,18 @@ impl super::AppState {
                 path.push(' ');
             }
             path.push_str(node.label());
+            // The whole path, since how a letter folds can depend on its neighbours.
+            let folded: Rc<str> = path.to_lowercase().into();
             for child in node.children() {
-                walk(child, path, hints);
+                walk(child, path, &folded, hints);
             }
             path.truncate(length);
         }
         let mut hints = Vec::new();
         let mut path = String::new();
+        let folded: Rc<str> = Rc::from("");
         for root in self.bookmarks().roots() {
-            walk(root, &mut path, &mut hints);
+            walk(root, &mut path, &folded, &mut hints);
         }
         let hints: Rc<[omnibox::BookmarkHint]> = hints.into();
         *self.bookmark_hint_cache.borrow_mut() = Some((revision, hints.clone()));
@@ -483,15 +488,20 @@ mod tests {
             let bookmarks = state.bookmarks();
             bookmarks
                 .links()
-                .map(|link| omnibox::BookmarkHint {
-                    title: link.title.clone(),
-                    url: link.url().unwrap().to_owned(),
-                    folders: bookmarks
+                .map(|link| {
+                    let folders = bookmarks
                         .path(link.id)
                         .iter()
                         .map(|folder| folder.label())
                         .collect::<Vec<_>>()
-                        .join(" "),
+                        .join(" ");
+                    let folded = folders.to_lowercase().into();
+                    omnibox::BookmarkHint::new(
+                        link.title.clone(),
+                        link.url().unwrap().to_owned(),
+                        folders,
+                        folded,
+                    )
                 })
                 .collect()
         };
