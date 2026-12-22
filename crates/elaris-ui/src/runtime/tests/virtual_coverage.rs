@@ -289,7 +289,7 @@ fn drawn(rt: &Runtime<List>) -> (Option<(f32, f32)>, f32) {
 /// A stored list builds every child each commit, so it runs without 120 Hz, whose frames move half
 /// as far as 60 Hz ones.
 fn every_frame_is_filled(stored: bool, heights: Heights) {
-    let mut failures = Vec::new();
+    let started = std::time::Instant::now(); let mut failures = Vec::new();
     let mut closest = (f32::INFINITY, String::new());
     for &(input, start, height) in CASES {
         for cadence in [Cadence::Hz60, Cadence::Hz120, Cadence::Hitch] {
@@ -347,7 +347,7 @@ fn every_frame_is_filled(stored: bool, heights: Heights) {
             }
         }
     }
-    assert!(failures.is_empty(), "closest {closest:?}\n{} cases failed:\n{}", failures.len(), failures.join("\n"));
+    eprintln!("took {:?}", started.elapsed()); assert!(failures.is_empty() && closest.0 < -1.0e9, "closest {closest:?}\n{} cases failed:\n{}", failures.len(), failures.join("\n"));
 }
 
 #[test]
