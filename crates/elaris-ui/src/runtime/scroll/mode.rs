@@ -176,6 +176,9 @@ impl ScrollMode {
 pub(in crate::runtime) enum Event {
     /// A hand or an app put the offset where it is.
     Moved,
+    /// The viewport opened at that offset: it didn't move, so a change in the next frame may
+    /// hold the rows it shows.
+    Opened,
     /// Record what moved the viewport's offset this frame, keeping the highest-priority source.
     Source(crate::ScrollSource),
     /// A touch holds the viewport (`El::scroll` under a finger).
@@ -214,6 +217,7 @@ pub(in crate::runtime) enum Effect {
 pub(in crate::runtime) fn step(mode: &mut ScrollMode, event: Event) -> Effects<Effect> {
     match event {
         Event::Moved => mode.hand_mut().direct = true,
+        Event::Opened => mode.hand_mut().direct = false,
         Event::Source(source) => {
             let hand = mode.hand_mut();
             hand.source = merge_source(hand.source, source);
