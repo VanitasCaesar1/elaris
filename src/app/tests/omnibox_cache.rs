@@ -137,6 +137,44 @@ fn a_history_revision_change_invalidates() {
 }
 
 #[test]
+fn a_saved_visit_rebuilds_the_window_only_while_suggestions_show() {
+    let _registry = super::session_registry_guard();
+    let paths = temp_paths();
+    let data = paths.application_dir.clone();
+    let mut state = AppState::new(None);
+    state.storage = Some(std::sync::Arc::new(
+        Storage::open(paths).expect("open isolated history profile"),
+    ));
+    let env = elaris_ui::Env::new(false, 1.0);
+    let mut window = elaris_ui::Runtime::new(state, crate::ui::view, (960.0, 640.0), env);
+    window.poll = Some(crate::app::poll);
+    // The view builds that follow each of several saves of the visit a page load makes. Tests
+    // running alongside can cause one too, so with the omnibox closed one save without any is
+    // proof.
+    let builds = |window: &mut elaris_ui::Runtime<AppState>| {
+        [(); 20].map(|()| {
+            window.frame(0.0);
+            let storage = window.state.storage.clone().unwrap();
+            let revision = storage.history().revision();
+            storage
+                .history()
+                .record_visit("https://github.com/", "GitHub")
+                .unwrap();
+            storage.flush_on_close().unwrap();
+            assert_ne!(storage.history().revision(), revision);
+            let before = window.stats.rebuilds;
+            window.frame(0.0);
+            window.stats.rebuilds - before
+        })
+    };
+    assert!(builds(&mut window).contains(&0));
+    window.update(|state, _| state.open_omnibox(omnibox::Mode::New));
+    assert!(!builds(&mut window).contains(&0));
+    drop(window);
+    std::fs::remove_dir_all(data).expect("remove isolated history profile");
+}
+
+#[test]
 fn private_omnibox_does_not_read_normal_history_or_send_queries_to_history_search() {
     let paths = temp_paths();
     let data = paths.application_dir.clone();
