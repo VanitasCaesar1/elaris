@@ -168,7 +168,7 @@ impl RuntimeCore {
                 let (i, [_, y0, _, y1]) = self.highlight_target_in(&self.tree.nodes, scope, key)?;
                 (!self.subtree_exiting(i)).then_some((i, y0, (y1 - y0).max(0.0), false))
             });
-        let geometry = target_node.and_then(|(i, target_top, target_h, is_whole_node)| {
+        let built = target_node.and_then(|(i, target_top, target_h, is_whole_node)| {
             let s = self.viewport_of(i).filter(|&s| in_scope(&self.tree.nodes[s].path, scope))?;
             let parent = &self.tree.nodes[s];
             let (laid_top, laid_h) = (target_top - parent.target[1], target_h);
@@ -197,7 +197,9 @@ impl RuntimeCore {
                 .unwrap_or((laid_top, laid_h));
             let laid_end = self.scroll_children(s).map(|c| self.tree.nodes[c].target[3] - parent.target[1]).reduce(f32::max).unwrap_or(0.0);
             Some((parent.path.clone(), f64::from(top), f64::from(height), f64::from(parent.local.h), f64::from(laid_top), f64::from(laid_h), f64::from(laid_end)))
-        }).or_else(|| {
+        });
+        let on_screen = built.is_some();
+        let geometry = built.or_else(|| {
             let (v, index) = self.resolve_virtual_row(scope, key)?;
             if v.horizontal { return None; }
             let top = f64::from(v.top + v.pad_top + v.item_offset(index));
@@ -218,11 +220,21 @@ impl RuntimeCore {
         let Some(scroll) = self.scroll.scrolls.get_mut(&id) else { return (false, None) };
         let was = first.then_some(Was { id, offset: scroll.offset, glide: scroll.glide(), viewport });
         scroll.max = max;
-        if first { scroll.halt(); }
-        let offset = place(center, scroll.offset, top, height, viewport, margin).clamp(0.0, scroll.max);
         let laid_max = (laid_end - viewport).max(0.0);
-        let laid_to = place(center, scroll.offset, laid_top, laid_h, viewport, margin).clamp(0.0, laid_max);
-        let at_end = stick && (scroll.pinned() || offset >= scroll.max - 0.5) && laid_to >= laid_max - 0.5;
+        let laid_to = place(center, scroll.offset, laid_top, laid_h, viewport, margin);
+        let drawn_to = place(center, scroll.offset, top, height, viewport, margin);
+        let at_end = stick && (scroll.pinned() || drawn_to.clamp(0.0, max) >= max - 0.5) && laid_to.clamp(0.0, laid_max) >= laid_max - 0.5;
+        // A row that shows already, both where it is drawn and where the layout puts it, has
+        // nothing to wait for. A request kept for it would hold the viewport, and the content
+        // could no longer end below it in a glide (`ease_to_shrunk_end`), which leaves it in view.
+        let shows = |to: f64| (to.clamp(0.0, laid_max.max(max)) - scroll.offset).abs() < 0.5;
+        if first && on_screen && !at_end && shows(drawn_to) && shows(laid_to) {
+            if !matches!(scroll.mode, ScrollMode::Glide { to: GlideTo::ShrunkEnd(_), .. }) { scroll.mode = scroll.mode.to_rest(); }
+            self.scroll.requests.step(requests::Event::Stop { viewport: &path });
+            return (false, was);
+        }
+        if first { scroll.halt(); }
+        let offset = drawn_to.clamp(0.0, max);
         let effects = self.scroll.requests.step(requests::Event::Place { first, scope, key, viewport: &path,
             center, at_end, from: scroll.offset, to: offset });
         let Some(effect) = effects.into_iter().next() else { return (false, was) };
