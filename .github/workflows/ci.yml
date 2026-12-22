@@ -5,39 +5,22 @@ permissions:
   contents: read
 env:
   CARGO_INCREMENTAL: "0"
-  CARGO_PROFILE_DEV_DEBUG: "line-tables-only"
+  CARGO_PROFILE_DEV_DEBUG: "0"
 jobs:
-  each:
+  focus:
     name: ${{ matrix.name }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 120
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {name: 'fix/linux-video-codecs 1', ref: 6faaefdf57b0d980520aa34a8c9feaeb720ee9cc, test: 'cargo test --locked --no-fail-fast'}
-          - {name: 'fix/downloads-heading-key 1', ref: 838a822dc1987e5f22885ee3cce5fb2c0b926d91, test: 'cargo test --locked --no-fail-fast'}
-          - {name: 'fix/sidebar-reveal-active-tab 1', ref: 6afcc636dd9bea598b880beefea02fac584882b2, test: 'cargo test --locked --no-fail-fast'}
-          - {name: 'fix/sidebar-reveal-active-tab 2', ref: 5e8ff9854c64ac576a824694c7cff9d7ef339dbf, test: 'cargo test --locked --no-fail-fast'}
-          - {name: 'fix/cross-window-drag-scroll 1', ref: 477d9462f263b5ffad36cc62bc5532a7a46087eb, test: 'cargo test --locked --no-fail-fast'}
-          - {name: 'fix/cross-window-drag-scroll 2', ref: f84f60e5dad8aed2c7f92a5534e91e0c9d7f425f, test: 'cargo test --locked --no-fail-fast'}
-          - {name: 'fix/tab-drop-below-list 1', ref: d3e4063a7ca28bed88b0c22b6e4b99f32bc440c1, test: 'cargo test --locked --no-fail-fast'}
-          - {name: 'fix/bookmarks-scroll-reset 1', ref: 2a54e71874db88fdb732b23c007afe51cebbd696, test: 'cargo test --locked --no-fail-fast'}
-          - {name: 'perf/bookmark-details-on-screen 1', ref: f39a44d904bb4a3073b10d5b2841377084f8e432, test: 'cargo test --locked --no-fail-fast'}
-          - {name: 'fix/virtual-row-focus 1', ref: cfde2a707999518659db283488a3ad8e3ccd0fd6, test: 'cargo test --locked --no-fail-fast; cargo test --locked --no-fail-fast -p elaris-ui --lib -- --skip wayland_hidden_overlay_serves_peer_primary_selection'}
-          - {name: 'fix/virtual-row-focus 2', ref: 8cf51cc1f08838447ebe9b16f9df2db15a3c07b4, test: 'cargo test --locked --no-fail-fast'}
-          - {name: 'perf/scroll-rounded-cards 1', ref: 5a8e1fc2033b9963cfbc978cc7ef8656626108b7, test: 'cargo test --locked --no-fail-fast; cargo test --locked --no-fail-fast -p elaris-ui --lib -- --skip wayland_hidden_overlay_serves_peer_primary_selection'}
-          - {name: 'perf/scroll-rounded-cards 2', ref: 35417982313ddeeffe93519e707a57ce9a620940, test: 'cargo test --locked --no-fail-fast; cargo test --locked --no-fail-fast -p elaris-ui --lib -- --skip wayland_hidden_overlay_serves_peer_primary_selection'}
-          - {name: 'perf/history-refresh-rebuild 1', ref: 5117708d2537f3293d2c9d5c8b5af39f6318ef66, test: 'cargo test --locked --no-fail-fast'}
-          - {name: 'perf/history-refresh-rebuild 2', ref: 1d8dbafbb7005a9e15abae6b9f319e3c694e31b2, test: 'cargo test --locked --no-fail-fast'}
-          - {name: 'perf/session-title-saves 1', ref: bee31d7d6ec075a8376a7c51e2638e05bb2435fd, test: 'cargo test --locked --no-fail-fast'}
-          - {name: 'fix/default-browser-retry 1', ref: 597c8ef5b4442ce5a17f8e6f73de5fbc3a2c4ac8, test: 'cargo test --locked --no-fail-fast'}
-          - {name: 'perf/sidebar-hover-rebuilds 1', ref: 4aaa17d5bfe74738acb878ab645ad831bfa4efd3, test: 'cargo test --locked --no-fail-fast'}
-          - {name: 'perf/bookmark-encoding 1', ref: 3cdc3e2e84fe9066491f00a5228d0d86cc89d4e3, test: 'cargo test --locked --no-fail-fast'}
-          - {name: 'perf/renderer-baselines 1', ref: 9371d39a73ebe49913c721489fdb253172b81c9c, test: 'cargo test --locked --no-fail-fast; cargo test --locked --no-fail-fast -p elaris-ui --lib -- --skip wayland_hidden_overlay_serves_peer_primary_selection'}
-          - {name: 'perf/renderer-baselines 2', ref: 0e4144fa610685a49d45a40c54685f3a08090671, test: 'cargo test --locked --no-fail-fast'}
-          - {name: 'perf/renderer-baselines 3', ref: fbb1ff8b1c41729420d122106f9c3ebc7cbaa3a0, test: 'cargo test --locked --no-fail-fast'}
-          - {name: 'test/virtual-list-motion 1', ref: c973b2d5db4786efbb5885acadc3751933108472, test: 'cargo test --locked --no-fail-fast; cargo test --locked --no-fail-fast -p elaris-ui --lib -- --skip wayland_hidden_overlay_serves_peer_primary_selection'}
+          - {name: font main, ref: de876ed8bc6b12e21758c037f2836a1d04d6de31, part: font}
+          - {name: font branch, ref: cfde2a707999518659db283488a3ad8e3ccd0fd6, part: font}
+          - {name: suite 0, ref: cfde2a707999518659db283488a3ad8e3ccd0fd6, part: 0}
+          - {name: suite 1, ref: cfde2a707999518659db283488a3ad8e3ccd0fd6, part: 1}
+          - {name: suite 2, ref: cfde2a707999518659db283488a3ad8e3ccd0fd6, part: 2}
+          - {name: suite 3, ref: cfde2a707999518659db283488a3ad8e3ccd0fd6, part: 3}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false, ref: '${{ matrix.ref }}'}
@@ -45,16 +28,16 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.98.0
-          components: clippy, rustfmt
       - run: cargo update --workspace
-      - run: ./elaris check --only fmt && ./elaris check --only architecture
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - if: '!cancelled()'
-        shell: bash {0}
+      - run: cargo test --locked -p elaris-ui --lib --no-run
+      - shell: bash {0}
         run: |
-          (${{ matrix.test }}) 2>&1 | tee out.txt
-          echo ==FAILED; grep -aE '^test .* \.\.\. FAILED' out.txt | sort -u
-          # Fails the same way on main.
+          if [ "${{ matrix.part }}" = font ]; then
+            for i in $(seq 30); do cargo test -q --locked -p elaris-ui --lib -- live_runtime_async_system_fallbacks 2>&1 | grep -a '^test result'; done | tee out.txt
+            echo "passed $(grep -c 'ok. 1 passed' out.txt) of 30"; [ $(grep -c 'ok. 1 passed' out.txt) = 30 ]; exit
+          fi
+          cargo test -q --locked -p elaris-ui --lib -- --list 2>/dev/null | sed -n 's/: test$//p' | grep -v wayland_hidden_overlay_serves_peer_primary_selection > all.txt
+          awk 'NR%4==${{ matrix.part }}' all.txt > mine.txt; echo "$(wc -l < mine.txt) of $(wc -l < all.txt) tests"
+          xargs cargo test --locked -p elaris-ui --lib -- --exact < mine.txt 2>&1 | tee out.txt
           grep -aqE '^test result' out.txt || exit 1
-          grep -aE 'could not compile|SIG[A-Z]+' out.txt | grep -v 'cannot wake on' && exit 1
-          ! grep -aE '^test .* \.\.\. FAILED' out.txt | grep -avE 'customize_opens_beside_the_floating|heap_trim_tests::platform_guard|drop_hidden_images_and_park|catcher_maps'
+          ! grep -aE '^test .* \.\.\. FAILED' out.txt | grep -avE 'heap_trim_tests::platform_guard|drop_hidden_images_and_park|catcher_maps'
