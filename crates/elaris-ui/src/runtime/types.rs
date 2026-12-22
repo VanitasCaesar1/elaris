@@ -438,6 +438,8 @@ pub(crate) struct ScrollState {
     /// What `El::on_scroll_offset` has been told, and which handler heard it
     /// (`runtime/scroll/watch.rs`).
     pub(super) watch: super::scroll_watch::Watch,
+    /// The memory it opened from (`runtime/scroll/memory.rs`).
+    pub(super) recalled: super::scroll::memory::Recalled,
     /// The spring `Tx::scroll_to_with` gave the running glide, on both axes; `GLIDE` when none.
     pub(super) spring: Option<elaris_ui_motion::Spring>,
     /// An app's instant scroll (`Tx::scroll_to_instant` and the like) landed less than
