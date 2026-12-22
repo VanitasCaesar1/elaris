@@ -7,12 +7,14 @@ use std::cell::Cell;
 use elaris::engine_api::{Edit, MouseKind};
 use elaris_core::settings::{AddressBarPosition, CompactToolbarStyle};
 use elaris_ui::{
-    Env, Key, KeyEvent, MagnifyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime, WheelEvent,
+    Env, Ime, Key, KeyEvent, MagnifyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime,
+    WheelEvent,
 };
 
 use crate::app::AppState;
 use crate::browser::split::Split;
-use crate::engine::{Command, Engine, FakeEngine, Update, ViewCommand};
+use crate::engine::{Command, Engine, FakeEngine, TabUpdate, Update, ViewCommand};
+use crate::tab::TabId;
 
 thread_local! {
     static BUILDS: Cell<usize> = const { Cell::new(0) };
@@ -29,7 +31,11 @@ struct Window {
 }
 
 impl Window {
-    fn new(mut state: AppState) -> Self {
+    fn new(state: AppState) -> Self {
+        Self::at_scale(state, 1.0)
+    }
+
+    fn at_scale(mut state: AppState, scale: f32) -> Self {
         let (engine, fake) = Engine::fake();
         state.browser.connect(engine);
         let mut runtime = Runtime::new(
@@ -39,7 +45,7 @@ impl Window {
                 crate::ui::view(state, cx)
             },
             (1080.0, 720.0),
-            Env::new(false, 1.0),
+            Env::new(false, scale),
         );
         runtime.poll = Some(crate::app::poll);
         runtime.set_system_reduced_motion(true);
@@ -72,6 +78,17 @@ impl Window {
         BUILDS.get()
     }
 
+    /// Has the engine report `tab`'s caret, in device pixels, and returns how often the view ran.
+    fn report_caret(&mut self, tab: TabId, rect: Option<[i32; 4]>) -> usize {
+        self.fake
+            .updates
+            .send(Update::Tab(tab, TabUpdate::ImeCaret(rect)))
+            .unwrap();
+        let builds = self.builds(|_| {});
+        self.frame();
+        builds
+    }
+
     fn commands(&self) -> Vec<ViewCommand> {
         self.fake
             .commands
@@ -94,12 +111,21 @@ impl Window {
 
     fn open_peek(&mut self) {
         let source = self.runtime.state.browser.active_tab().unwrap().id();
+        let url = "https://preview.example/";
         self.fake
             .updates
-            .send(Update::Peek(source, "https://preview.example/".into(), 1))
+            .send(Update::Peek(source, url.into(), 1))
             .unwrap();
         self.settle();
-        assert!(self.runtime.state.browser.peek.is_some());
+        let peek = self.runtime.state.browser.peek.as_ref().unwrap().page.id();
+        // Peek shows a status in place of its page until the page has loaded.
+        for update in [
+            TabUpdate::NavigationCommitted(url.into()),
+            TabUpdate::Loading(false),
+        ] {
+            self.fake.updates.send(Update::Tab(peek, update)).unwrap();
+        }
+        self.settle();
     }
 }
 
@@ -317,4 +343,89 @@ fn home_rebuilds_the_window_when_it_brings_the_toolbar_back() {
     assert!(shrunk(&window));
     assert!(window.builds(|ui| ui.key(plain(Key::Home))) > 0);
     assert!(!shrunk(&window));
+}
+
+/// Checks that the input method is told the place of each caret `tab` reports, that its text
+/// reaches the engine, and that only a caret that appears, goes away or changes size runs the view.
+fn follow_the_caret(window: &mut Window, tab: TabId) {
+    assert!(
+        window.report_caret(tab, Some([40, 80, 4, 32])) > 0,
+        "a caret appears"
+    );
+    window.settle();
+    let [x, y, w, h] = window.runtime.ime_area.expect("the caret's place");
+    assert_eq!([w, h], [2.0, 16.0]);
+    assert_eq!(
+        window.report_caret(tab, Some([240, 180, 4, 32])),
+        0,
+        "a caret moves"
+    );
+    assert_eq!(window.runtime.ime_area, Some([x + 100.0, y + 50.0, w, h]));
+    window.commands();
+    for event in [
+        Ime::Preedit("か".into(), None, Vec::new()),
+        Ime::Preedit("かな".into(), None, Vec::new()),
+        Ime::Commit("仮名".into()),
+    ] {
+        assert_eq!(window.builds(|ui| ui.ime(event)), 0, "composed text");
+    }
+    let edits = ["か", "かな"].map(|text| Edit::Mark(text.into()));
+    let commit = Edit::Commit("仮名".into());
+    assert_eq!(
+        window.commands(),
+        edits
+            .into_iter()
+            .chain([commit])
+            .map(ViewCommand::Edit)
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        window.report_caret(tab, Some([240, 180, 4, 48])) > 0,
+        "a caret grows"
+    );
+    assert_eq!(
+        window.runtime.ime_area,
+        Some([x + 100.0, y + 50.0, w, 24.0])
+    );
+    assert!(window.report_caret(tab, None) > 0, "a caret goes away");
+    assert_eq!(window.runtime.ime_area, None);
+}
+
+#[test]
+fn a_moving_caret_takes_the_input_method_with_it_without_a_rebuild() {
+    let mut window = Window::at_scale(AppState::new(Some("input.example")), 2.0);
+    window.click(PAGE);
+    let page = window.runtime.state.browser.active_tab().unwrap().id();
+    follow_the_caret(&mut window, page);
+    window.open_peek();
+    let peek = window.runtime.state.browser.input_page().unwrap();
+    follow_the_caret(&mut window, peek);
+}
+
+#[test]
+fn the_input_method_follows_a_caret_as_its_pane_moves_and_the_scale_changes() {
+    let mut window = Window::at_scale(AppState::new(Some("input.example")), 2.0);
+    window.click(PAGE);
+    let page = window.runtime.state.browser.active_tab().unwrap().id();
+    window.report_caret(page, Some([40, 80, 4, 32]));
+    // Settles, checks the caret's place over the page and returns the page's left edge.
+    let check = |window: &mut Window, scale: f32, what: &str| {
+        window.settle();
+        let pane = window.runtime.presented(crate::ui::VIEWPORT);
+        let ([left, top, ..], _) = pane.expect("the page's pane");
+        let [x, y, ..] = window.runtime.ime_area.expect("the caret's place");
+        let error = [x - left - 40.0 / scale, y - top - 80.0 / scale];
+        assert!(error.iter().all(|v| v.abs() < 0.01), "{what}: {error:?}");
+        left
+    };
+    let left = check(&mut window, 2.0, "a caret appears");
+    window
+        .runtime
+        .update(|state, _| state.sidebar.collapsed = true);
+    assert!(
+        check(&mut window, 2.0, "the sidebar hides") < left,
+        "the page moved"
+    );
+    window.runtime.set_viewport((900.0, 600.0), 1.0);
+    check(&mut window, 1.0, "the display's scale changes");
 }
