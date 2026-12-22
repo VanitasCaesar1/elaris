@@ -335,6 +335,9 @@ pub(crate) struct KeyboardState {
     /// Focused text fields that unmounted without being blurred: while another field holds focus,
     /// remounting one with its old `focused = true` flag does not steal focus back.
     pub(super) unmounted_focused: Vec<std::sync::Weak<crate::edit::History>>,
+    /// `El::on_focus_change` (`false`) and `El::on_focus_within_change` (`true`) handlers around
+    /// the focused control, by path, while its virtual row is scrolled out.
+    pub(super) unbuilt_leave: Vec<(String, bool, crate::el::WindowFocusFn)>,
     /// Requested flags last synced per bound input path, paired with a commit generation for O(1)
     /// pruning when inputs unmount.
     pub(super) synced_inputs: rustc_hash::FxHashMap<String, (SyncedInputFlags, u64)>,
@@ -394,6 +397,7 @@ impl KeyboardState {
             focus_returned: false,
             last_key_consumed: false,
             unmounted_focused: Vec::new(),
+            unbuilt_leave: Vec::new(),
             synced_inputs: rustc_hash::FxHashMap::default(),
             synced_inputs_gen: 0,
             modal_scope: None,
