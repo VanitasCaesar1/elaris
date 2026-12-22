@@ -134,7 +134,9 @@ pub(super) fn profile_switch(cx: &mut PageContext) -> Vec<El> {
 }
 
 fn default_browser(cx: &PageContext) -> El {
+    let working = cx.state.default_browser_setting;
     let description = match (&cx.state.default_browser_error, cx.state.default_browser) {
+        _ if working => "Making Elaris the default browser…",
         (Some(error), _) => error.as_str(),
         (None, Some(true)) => "Elaris opens web links from other apps.",
         (None, _) => DEFAULT_BROWSER.description,
@@ -146,6 +148,7 @@ fn default_browser(cx: &PageContext) -> El {
     } else {
         Button::new("Make Default")
             .variant(ButtonVariant::Neutral)
+            .disabled(working)
             .on_press(|state: &mut AppState| state.make_default_browser())
             .build(&cx.kit)
     };
