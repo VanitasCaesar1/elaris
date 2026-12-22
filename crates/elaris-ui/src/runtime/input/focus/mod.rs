@@ -7,6 +7,7 @@ mod keys;
 mod query;
 mod set;
 mod sync;
+mod unbuilt;
 
 /// Groups whose items stack vertically: only Up and Down move between them.
 const VERTICAL_ROLES: [&str; 4] = ["menu", "listbox", "list", "tree"];
@@ -400,6 +401,10 @@ mod change_tests;
 #[cfg(test)]
 #[path = "../focus_tab_view_tests.rs"]
 mod tab_view_tests;
+
+#[cfg(test)]
+#[path = "../focus_unbuilt_tests.rs"]
+mod unbuilt_tests;
 
 #[cfg(test)]
 #[path = "../focus_tracked_tests.rs"]

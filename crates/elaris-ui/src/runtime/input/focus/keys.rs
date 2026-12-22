@@ -1,5 +1,6 @@
 //! Focus keys: default buttons, Tab, landmark cycling, group navigation and type-select.
 
+use super::unbuilt::{Stop, Target};
 use super::*;
 
 impl RuntimeCore {
@@ -157,8 +158,7 @@ impl RuntimeCore {
         let (mark, first) = marks[next];
         let remembered = self.kbd.focus.scope_memory(&self.tree.nodes[mark].path)
             .and_then(|p| order.iter().copied().find(|&j| self.tree.nodes[j].path == p));
-        let target = remembered.unwrap_or(first);
-        self.focus_and_reveal(app, target, tx);
+        if let Some(target) = remembered.or_else(|| self.selected_stop(app, first)) { self.focus_and_reveal(app, target, tx); }
         true
     }
 
@@ -230,6 +230,7 @@ impl RuntimeCore {
             } else {
                 order[next]
             };
+            let Some(target) = self.selected_stop(app, target) else { return true };
             self.focus_and_reveal(app, target, tx);
             self.edit.enter_links(&self.tree.nodes[target], ev.mods.shift);
             return true;
@@ -267,41 +268,60 @@ impl RuntimeCore {
             && let Some(g) = self.focus_group(i).or_else(|| self.tree.nodes[i].focus.group.then_some(i))
                 .filter(|&g| layer_scope.is_none_or(|l| self.node_inside_layer(g, l)))
         {
-            let items: Vec<_> = (0..self.tree.nodes.len()).filter(|&j| self.can_focus(j) && self.focus_group(j) == Some(g)).collect();
-            if !items.is_empty() {
+            let stops = self.group_stops(g);
+            if !stops.is_empty() {
                 let vertical = VERTICAL_ROLES.contains(&self.tree.nodes[g].role);
                 // A right-to-left row's first item is at its right: Left goes on to the next.
                 let (back, ahead) = if self.tree.nodes[g].flow == crate::el::Flow::Rtl { (Key::Right, Key::Left) } else { (Key::Left, Key::Right) };
                 let backward = matches!(ev.key, Key::Up) || (!vertical && ev.key == back);
                 let forward = matches!(ev.key, Key::Down) || (!vertical && ev.key == ahead);
-                let pos = items.iter().position(|&j| j == i);
+                let (pos, last) = (stops.iter().position(|(_, stop)| *stop == Stop::Item(i)), stops.len() - 1);
                 let page = matches!(ev.key, Key::PageUp | Key::PageDown) && PAGED_ROLES.contains(&self.tree.nodes[g].role);
-                let next = if backward || forward || page || matches!(ev.key, Key::Home | Key::End) {
+                // Coming to a stop from after it. Unbuilt rows are entered at their last then.
+                let from_end = match (pos, &ev.key) {
+                    (_, Key::Home) | (None, Key::PageUp) | (Some(_), Key::PageDown) => false,
+                    (_, Key::End) | (None, Key::PageDown) | (Some(_), Key::PageUp) => true,
+                    _ => backward,
+                };
+                let mut typed = String::new();
+                let target = if backward || forward || page || matches!(ev.key, Key::Home | Key::End) {
                     self.kbd.type_select.reset();
-                    Some(match (pos, &ev.key) {
+                    let next = match (pos, &ev.key) {
                         (_, Key::Home) => 0,
-                        (_, Key::End) => items.len() - 1,
+                        (_, Key::End) => last,
                         (None, Key::PageUp) => 0,
-                        (None, Key::PageDown) => items.len() - 1,
+                        (None, Key::PageDown) => last,
                         (None, _) if forward => 0,
-                        (None, _) => items.len() - 1,
-                        (Some(pos), Key::PageUp | Key::PageDown) => self.page_item(&items, pos, ev.key == Key::PageDown),
+                        (None, _) => last,
+                        (Some(pos), Key::PageUp | Key::PageDown) => self.page_stop(&stops, pos, ev.key == Key::PageDown),
                         // A highlight the user cannot see yet appears where it is (a popup's checked
                         // item, else the first) before arrows move it; Up from nothing is the last.
                         (Some(pos), _) if self.tree.nodes[i].focus.highlight.is_some() && !shown =>
-                            if backward && !self.tree.nodes[i].focus.selected { items.len() - 1 } else { pos },
+                            if backward && !self.tree.nodes[i].focus.selected { last } else { pos },
                         (Some(pos), _) if CLAMPED_ROLES.contains(&self.tree.nodes[g].role) =>
-                            if backward { pos.saturating_sub(1) } else { (pos + 1).min(items.len() - 1) },
-                        (Some(pos), _) if backward => (pos + items.len() - 1) % items.len(),
-                        (Some(pos), _) => (pos + 1) % items.len(),
-                    })
+                            if backward { pos.saturating_sub(1) } else { (pos + 1).min(last) },
+                        (Some(pos), _) if backward => (pos + last) % stops.len(),
+                        (Some(pos), _) => (pos + 1) % stops.len(),
+                    };
+                    Some(stops[next].1.target(from_end))
                 } else if let Key::Text(t) = &ev.key && TYPE_SELECT_ROLES.contains(&self.tree.nodes[g].role) && !t.trim().is_empty() {
                     let now = self.now_clock();
-                    self.kbd.type_select(&self.tree.nodes, &items, pos, t, now)
+                    let cycles;
+                    (typed, cycles) = self.kbd.type_select(t, now);
+                    self.typed_target(&*app, &stops, pos, &typed, cycles)
                 } else { None };
-                if let Some(next) = next {
-                    let n = &self.tree.nodes[items[next]];
-                    let follows = n.role == "radio" || n.role == "tab" || self.tree.nodes[g].focus.follows;
+                if let Some(target) = target {
+                    let follows = self.tree.nodes[g].focus.follows;
+                    let item = match target {
+                        Target::Item(item) => item,
+                        Target::Row { list, row } => {
+                            let named = |n: &Node| !typed.is_empty() && unbuilt::label_starts(n.label.as_deref(), &typed);
+                            let Some(item) = self.build_stop(app, list, row, from_end, named) else { return true };
+                            item
+                        }
+                    };
+                    let n = &self.tree.nodes[item];
+                    let follows = n.role == "radio" || n.role == "tab" || follows;
                     let action = follows.then(|| n.handlers.on_press.clone()).flatten();
                     let path = n.path.clone();
                     self.set_focus(app, Some(path.clone()), true);
@@ -337,40 +357,39 @@ impl RuntimeCore {
         false
     }
 
-    /// The item Page Down (or Up) moves to from `items[pos]`: the farthest one still inside a
-    /// viewport's height of it, as a list's highlight pages in AppKit, at least one item on and
+    /// The stop Page Down (or Up) moves to from item `stops[pos]`: the farthest item still inside
+    /// a viewport's height of it, as a list's highlight pages in AppKit, at least one stop on and
     /// stopping at the ends. Without a scroll view around it, the last (or first).
-    fn page_item(&self, items: &[usize], pos: usize, down: bool) -> usize {
-        let at = &self.tree.nodes[items[pos]];
+    fn page_stop(&self, stops: &[(usize, Stop)], pos: usize, down: bool) -> usize {
+        let last = stops.len() - 1;
+        let Stop::Item(at) = stops[pos].1 else { return pos };
+        let at = &self.tree.nodes[at];
         let page = std::iter::successors(at.parent, |&p| self.tree.nodes[p].parent)
             .find(|&p| self.tree.nodes[p].scroll.is_some()).map_or(f32::INFINITY, |v| self.tree.nodes[v].local.h);
         let within = |j: &usize| {
-            let n = &self.tree.nodes[items[*j]];
+            let Stop::Item(item) = stops[*j].1 else { return false };
+            let n = &self.tree.nodes[item];
             if down { n.target[3] - at.target[1] <= page + 0.5 } else { at.target[3] - n.target[1] <= page + 0.5 }
         };
-        let far = if down { (pos..items.len()).take_while(within).last() } else { (0..=pos).rev().take_while(within).last() };
+        let far = if down { (pos..=last).take_while(within).last() } else { (0..=pos).rev().take_while(within).last() };
         match far.filter(|&j| j != pos) {
             Some(j) => j,
-            None if down => (pos + 1).min(items.len() - 1),
+            None if down => (pos + 1).min(last),
             None => pos.saturating_sub(1),
         }
     }
 }
 
 impl focus_machine::KeyboardState {
-    /// Type-select: the typed prefix picks the first item whose label starts with it. A
-    /// repeated letter cycles the items starting with it. The prefix resets after a pause.
-    /// When `pos` is `None` (focus is on the group container itself), search starts at index 0.
-    pub(in crate::runtime::input) fn type_select(&mut self, nodes: &[Node], items: &[usize], pos: Option<usize>, typed: &str, now: f64) -> Option<usize> {
+    /// Type-select: the prefix to look for once `typed` arrives, and whether it is one letter
+    /// repeated, which cycles the items starting with it instead of picking the first. The
+    /// prefix resets after a pause.
+    pub(in crate::runtime::input) fn type_select(&mut self, typed: &str, now: f64) -> (String, bool) {
         let buffer = self.type_select.typed(typed, now).to_owned();
-        let label = |j: usize| nodes[items[j]].label.as_deref().unwrap_or("").to_lowercase();
-        let first = buffer.chars().next()?;
-        let cycle = buffer.chars().all(|c| c == first);
-        let order = (0..items.len()).map(|k| match pos {
-            Some(p) if cycle => (p + 1 + k) % items.len(),
-            _ => k,
-        });
-        let prefix = if cycle { first.to_string() } else { buffer.clone() };
-        order.into_iter().find(|&j| label(j).starts_with(&prefix))
+        let mut letters = buffer.chars();
+        match letters.next() {
+            Some(first) if letters.all(|c| c == first) => (first.to_string(), true),
+            _ => (buffer, false),
+        }
     }
 }

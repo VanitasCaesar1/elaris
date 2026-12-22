@@ -304,10 +304,11 @@ impl El {
         }
         self
     }
-    /// On an [`El::virtual_rows`] list with [`El::reveal_selected`], the key of its selected row
-    /// (the key `virtual_rows` gives it), or `None`: when it changes the list scrolls that row
+    /// On an [`El::virtual_rows`] list, the key of its selected row (the key `virtual_rows` gives
+    /// it), or `None`. With [`El::reveal_selected`], when it changes the list scrolls that row
     /// into view, built or not, as an eager list does its [`El::focus_selected`] row. Frames
-    /// dispatching `on_hover` don't scroll, as there.
+    /// dispatching `on_hover` don't scroll, as there. In an [`El::focus_group`], Tab into the
+    /// group comes to this row, built or not.
     ///
     /// ```
     /// # use elaris_ui::{GrowthSpec, ScrollSpec, col, text};
