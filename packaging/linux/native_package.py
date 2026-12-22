@@ -14,6 +14,11 @@ ASSETS = Path(__file__).resolve().parent
 ROOT = ASSETS.parents[1]
 APPLICATION = "org.elarisbrowser.Elaris"
 
+# Ladybird's bundled FFmpeg has no H.264, HEVC or AAC. Its media processes decode those with the system's libavcodec,
+# trying these major versions in this order (FFmpegFunctions.h and SystemFFmpeg.cpp in LibMediaCodecs/FFmpeg). They
+# load it with dlopen, so no dependency scan finds it, and the browser runs without it, so packages only recommend it.
+SYSTEM_LIBAVCODEC_MAJORS = (63, 62, 61, 60)
+
 
 def validate_prefix(prefix: Path, arch: str) -> None:
     # The release builder creates regular files; do not follow links into the build host

@@ -13,7 +13,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from native_package import APPLICATION, ROOT, stage_prefix, validate_prefix
+from native_package import APPLICATION, ROOT, SYSTEM_LIBAVCODEC_MAJORS, stage_prefix, validate_prefix
 
 ARCHES = ("x86_64", "aarch64")
 PART = r"(?:0|[1-9][0-9]*)"
@@ -52,6 +52,8 @@ def private_requires_filter(private: Path, elfdeps: Path) -> str:
 
 
 def spec_text(version: str, arch: str, lib_dir: str, excludes: str) -> str:
+    # The library's own name matches both Fedora's libavcodec-free and RPM Fusion's ffmpeg-libs.
+    codecs = " or ".join(f"libavcodec.so.{major}()(64bit)" for major in SYSTEM_LIBAVCODEC_MAJORS)
     return f"""%global debug_package %{{nil}}
 %global _build_id_links none
 %global __provides_exclude_from ^/usr/{lib_dir}/elaris/
@@ -71,6 +73,7 @@ Requires: libXcursor%{{?_isa}}
 Requires: libXi%{{?_isa}}
 Requires: libXrandr%{{?_isa}}
 Requires: libxkbcommon-x11%{{?_isa}}
+Recommends: ({codecs})
 
 %description
 A desktop web browser powered by Ladybird.
