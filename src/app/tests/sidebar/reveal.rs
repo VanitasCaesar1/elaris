@@ -182,6 +182,89 @@ fn coming_back_to_a_space_scrolls_to_its_active_tab() {
     assert!(in_view(&window, last));
 }
 
+/// The pages drawn beside the list show the rows the list itself did or will, so neither jumps
+/// when one takes the other's place part-way through the slide.
+#[test]
+fn swiping_between_spaces_keeps_each_list_where_it_is() {
+    let mut state = AppState::new(Some("tab-0.example"));
+    let home = state.browser.spaces().first();
+    let work = state.browser.create_space("Work", None, None).unwrap();
+    let (state, tabs) = many_tabs(state);
+    let mut window = window(state);
+    let last = tabs[TABS - 1];
+    select_last(&mut window);
+    run(&mut window);
+    let ghost_top = |window: &Runtime<AppState>| {
+        let ghost = format!("ghost-{}", last.raw());
+        window.presented(&ghost).unwrap().0[1]
+    };
+
+    let left = row_top(&window, last);
+    window.update(|state, tx| state.switch_space(work, tx));
+    window.frame(0.0);
+    // The page's spacing differs by a few points from the list's.
+    assert!((ghost_top(&window) - left).abs() < crate::ui::theme::ROW_HEIGHT / 2.0);
+    run(&mut window);
+
+    // One event has no flick velocity. At half-speed tracking, this moves the page 60%.
+    let travel = window.state.sidebar.width * 1.2;
+    let pad = |dx, phase| {
+        WheelEvent::new(dx, 0.0)
+            .phase(phase)
+            .precise(true)
+            .at(100.0, 300.0)
+    };
+    window.wheel_event(pad(travel, GesturePhase::Began));
+    window.frame(1.0 / 60.0);
+    let held = ghost_top(&window);
+    window.wheel_event(pad(0.0, GesturePhase::Ended));
+    window.frame(0.0);
+    assert_eq!(window.state.browser.active_space(), home);
+    assert!(in_view(&window, last));
+    assert!((row_top(&window, last) - held).abs() < 1.0);
+}
+
+/// An abandoned swipe leaves its side behind, and a jump can put another space on that side.
+#[test]
+fn a_second_swipe_to_the_same_side_scrolls_the_space_it_pulls_in() {
+    let mut state = AppState::new(Some("tab-0.example"));
+    let home = state.browser.spaces().first();
+    let work = state.browser.create_space("Work", None, None).unwrap();
+    let far = state.browser.create_space("Far", None, None).unwrap();
+    state.browser.focus_space(work);
+    let jump = state.browser.open_tab("work.example").unwrap();
+    state.browser.focus_space(far);
+    let (mut state, tabs) = many_tabs(state);
+    let last = *tabs.last().unwrap();
+    state.activate(last);
+    state.browser.focus_space(home);
+    let mut window = window(state);
+    let pull = -window.state.sidebar.width * 0.2;
+    let pad = |dx, phase| {
+        WheelEvent::new(dx, 0.0)
+            .phase(phase)
+            .precise(true)
+            .at(100.0, 300.0)
+    };
+
+    window.wheel_event(pad(pull, GesturePhase::Began));
+    window.frame(1.0 / 60.0);
+    window.wheel_event(pad(0.0, GesturePhase::Ended));
+    run(&mut window);
+    assert_eq!(window.state.browser.active_space(), home);
+
+    window.update(|state, _| state.activate(jump));
+    run(&mut window);
+    assert_eq!(window.state.browser.active_space(), work);
+
+    window.wheel_event(pad(pull, GesturePhase::Began));
+    window.frame(1.0 / 60.0);
+    let [_, top, _, height] = window.presented("space-ghost").unwrap().0;
+    let ghost = format!("ghost-{}", last.raw());
+    let [_, y, _, h] = window.presented(&ghost).unwrap().0;
+    assert!(y >= top - 0.5 && y + h <= top + height + 0.5);
+}
+
 #[test]
 fn a_peeking_sidebar_opens_at_the_active_tab() {
     let (mut state, tabs) = many_tabs(AppState::new(Some("tab-0.example")));
