@@ -158,6 +158,7 @@ pub(super) fn view(cx: &mut PageContext) -> PageLayout {
     PageLayout::new(TASK_MANAGER_SCROLL, &icons::ACTIVITY, content)
         .description("What each page and browser process is using.")
         .toolbar(toolbar)
+        .shows(&page.input.text)
 }
 
 /// This window's web pages, with what each uses and whether Memory Saver lets it sleep.
