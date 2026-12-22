@@ -227,6 +227,46 @@ impl AppState {
         changed
     }
 
+    /// [`Self::poll_bookmarks`], showing the page from the top when a reload moved it to the bar.
+    pub(super) fn poll_bookmarks_page(&mut self, tx: &mut Tx) -> bool {
+        let folder = self.bookmarks.page.folder;
+        let changed = self.poll_bookmarks();
+        if self.bookmarks.page.folder != folder {
+            tx.scroll_to_instant(crate::ui::BOOKMARKS_SCROLL, 0.0, 0.0);
+        }
+        changed
+    }
+
+    /// Opens `folder` on the bookmarks page, leaving any search.
+    pub(crate) fn show_bookmark_folder(&mut self, folder: BookmarkId, tx: &mut Tx) {
+        self.bookmarks.page.folder = folder;
+        self.bookmarks.page.search = Default::default();
+        self.bookmarks_search_changed(tx);
+    }
+
+    /// Opens `folder` from its row in the list. The row goes with the list it was in, so the
+    /// keyboard goes on from the folder's first bookmark, or from the folder in the tree when
+    /// nothing is in it. After a click nothing has focus, or Space would open a row nobody chose.
+    pub(crate) fn enter_bookmark_folder(&mut self, folder: BookmarkId, tx: &mut Tx) {
+        self.show_bookmark_folder(folder, tx);
+        if !tx.by_keys() {
+            tx.blur();
+            return;
+        }
+        let first = self
+            .bookmarks()
+            .get(folder)
+            .and_then(|folder| folder.children().first())
+            .map(|bookmark| format!("bookmarks-row-{}", bookmark.id.get()));
+        let next = first.unwrap_or_else(|| format!("bookmarks-folder-{}", folder.get()));
+        tx.focus_when_shown(next, true);
+    }
+
+    pub(crate) fn bookmarks_search_changed(&mut self, tx: &mut Tx) {
+        tx.instant();
+        tx.scroll_to_instant(crate::ui::BOOKMARKS_SCROLL, 0.0, 0.0);
+    }
+
     fn prune_bookmark_icons(&self) {
         if self.bookmarks.icons.borrow().is_empty() {
             return;
@@ -288,7 +328,7 @@ impl AppState {
                     .reload_revision
                     .fetch_add(1, Ordering::Relaxed);
                 self.bookmarks_changed();
-                self.poll_bookmarks();
+                self.poll_bookmarks_page(tx);
                 self.toasts.show(tx, "Bookmarks reloaded");
             }
             Err(error) => self.bookmarks.error = Some(error),
@@ -575,7 +615,15 @@ impl AppState {
         };
         self.toasts.show(tx, message);
         open_bookmarks(self, tx);
-        self.bookmarks.page.folder = BookmarkId::OTHER;
+        self.name_new_bookmark_folder(BookmarkId::OTHER, folder, tx);
+    }
+
+    /// Scrolls the bookmarks page to `folder`, just made in `parent`, and opens the editor to
+    /// name it. A search is cleared first, as its results list no folders.
+    fn name_new_bookmark_folder(&mut self, parent: BookmarkId, folder: BookmarkId, tx: &mut Tx) {
+        self.bookmarks.page.folder = parent;
+        self.bookmarks.page.search = Default::default();
+        tx.scroll_into_view(format!("bookmarks-row-{}", folder.get()));
         self.edit_bookmark(folder, BookmarkEditorOrigin::Page);
     }
 
@@ -675,11 +723,11 @@ impl AppState {
     }
 
     /// Adds a folder to the end of `parent` and opens the editor to name it.
-    pub(crate) fn add_bookmark_folder(&mut self, parent: BookmarkId) {
+    pub(crate) fn add_bookmark_folder(&mut self, parent: BookmarkId, tx: &mut Tx) {
         if let Some(id) =
             self.change_bookmarks(|bookmarks| bookmarks.add_folder(parent, "New Folder", now()))
         {
-            self.edit_bookmark(id, BookmarkEditorOrigin::Page);
+            self.name_new_bookmark_folder(parent, id, tx);
         }
     }
 
