@@ -134,7 +134,9 @@ impl RuntimeCore {
                 && (node_sized(nodes, j) || nodes[j].input.is_some())
                 && node_visible(nodes, j)
                 && !ancestor_disabled(nodes, j))
-                || self.commit.virtual_inputs.get(p).is_some_and(|i| i.edit.focused))).flatten())
+                || self.commit.virtual_inputs.get(p).is_some_and(|i| i.edit.focused)
+                || self.unbuilt_row_lists(p).any(|(list, v)| v.focused_control && (0..nodes.len()).any(|j| nodes[j].path == list
+                    && !nodes[j].inert && !nodes[j].focus.disabled && node_visible(nodes, j) && !ancestor_disabled(nodes, j))))).flatten())
             .or_else(|| (!blurred).then(|| requested.into_iter().next().or_else(|| virtual_req().min_by_key(|&(p, _)| p)).map(|(p, _)| p.to_owned())).flatten())
             .or_else(|| (!blurred).then(|| self.focus_fallback(nodes)).flatten());
         // State may have deleted a row. Only the new view's accessors are valid now.
@@ -149,6 +151,9 @@ impl RuntimeCore {
         if asked.is_none() && let Some(owed) = waits { self.kbd.focus_owed = Some(owed); }
         let old_path = self.kbd.focus.owned();
         let moved = old_path.as_deref() != next.as_deref();
+        if !moved && let Some(p) = next.as_deref() {
+            if nodes.iter().any(|n| n.path == p) { self.kbd.unbuilt_leave.clear(); } else { self.keep_leave_handlers(p, nodes); }
+        }
         let was_built = std::mem::replace(&mut self.tree.built, false);
         std::mem::swap(&mut self.tree.nodes, nodes);
         self.nodes_replaced();
@@ -191,9 +196,14 @@ impl RuntimeCore {
     /// In a group whose selection follows focus, focus follows selection too: when the app
     /// selects another item (a shortcut, say), focus in that group moves to it.
     pub(in crate::runtime) fn sync_follows(&mut self, app: &mut dyn AppDriver) -> bool {
-        let Some(i) = self.focused_index() else { return false };
-        if self.tree.nodes[i].input.is_some() || self.tree.nodes[i].focus.selected { return false; }
-        let Some(g) = self.focus_group(i).filter(|&g| self.tree.nodes[g].focus.follows) else { return false };
+        let group = match self.focused_index() {
+            Some(i) if self.tree.nodes[i].input.is_some() || self.tree.nodes[i].focus.selected => None,
+            Some(i) => self.focus_group(i),
+            // Its row is scrolled out: the group is around or on the list.
+            None if self.focused_input().is_some() => None,
+            None => self.focus_anchor().and_then(|i| self.tree.nodes[i].focus.group.then_some(i).or_else(|| self.focus_group(i))),
+        };
+        let Some(g) = group.filter(|&g| self.tree.nodes[g].focus.follows) else { return false };
         let Some(j) = (0..self.tree.nodes.len())
             .find(|&j| self.tree.nodes[j].focus.selected && self.focus_group(j) == Some(g) && self.can_focus(j)) else { return false };
         let path = self.tree.nodes[j].path.clone();
