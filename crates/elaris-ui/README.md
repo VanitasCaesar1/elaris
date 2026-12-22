@@ -71,6 +71,9 @@ layout width unless `.border_layout()` is set.
   `.scroll(..)` inside an unbounded auto-height ancestor collapses to `0 pt`. Bound an ancestor's
   height (`.h(..)` or `.h_full()`) and add `.min_h(0.0)` on every intermediate flex column above
   the scroll viewport.
+- **Coming back to a scrolled page:** a viewport's offset leaves the tree with it. Give the
+  viewports of a page a `ScrollMemory` the app keeps for that page (`.scroll_memory(&memory,
+  shows)`), and they open where they were left, at the same row of a virtual list.
 - **Truncation:** `.shrink()`, `.truncate()`, `.truncate_middle()`, `.truncate_head()`, and
   `.truncate_fade()` set `flex-shrink: 1` and lower automatic `min-width` to `0`.
 - **Overlays and sticky headers:** `.anchored*` positions popovers and menus against an anchor
