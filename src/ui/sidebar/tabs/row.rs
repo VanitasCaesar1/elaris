@@ -42,6 +42,7 @@ fn close_motion(state: &AppState, id: TabId, tx: &mut elaris_ui::Tx) {
 }
 
 pub(in crate::ui) fn close_pressed(state: &mut AppState, id: TabId, tx: &mut elaris_ui::Tx) {
+    state.sidebar.reveal.close_pressed(id);
     state.close(id);
     close_motion(state, id, tx);
 }
@@ -72,6 +73,7 @@ pub(in crate::ui) fn end_button(
             .no_focus_ring()
             .on_press_tx(move |state: &mut AppState, tx| {
                 if action == EndAction::CloseNow {
+                    state.sidebar.reveal.close_pressed(id);
                     state.close_now(id);
                     close_motion(state, id, tx);
                 } else {
