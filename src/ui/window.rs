@@ -139,9 +139,11 @@ fn layout(
     let titlebar_inset = cx.titlebar_inset();
     #[cfg(elaris_ui = "linux")]
     let titlebar_inset = 0.0;
+    // With focus in the toolbar the page keys are the page's, as they are in the page itself: they
+    // never page the tab list.
     let mut window = toolbar::track_drags(
         state,
-        surface(state, theme, cx.env().scale, cx.system_dark()),
+        surface(state, theme, cx.env().scale, cx.system_dark()).keys_scroll(super::VIEWPORT),
     );
     window = sidebar::observe_edges(window, state, window_size);
     if fullscreen {
