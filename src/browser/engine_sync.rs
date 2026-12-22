@@ -185,6 +185,8 @@ impl Browser {
                         tab.awaiting_close = false;
                     }
                     let title_reported = matches!(&update, crate::engine::TabUpdate::Title(_));
+                    let title_or_icon =
+                        title_reported || matches!(&update, crate::engine::TabUpdate::Favicon(_));
                     if let crate::engine::TabUpdate::Crashed(Some(crash)) = &update {
                         // The reason only: the page's address stays out of logs.
                         let reason = if crash.out_of_memory {
@@ -213,7 +215,11 @@ impl Browser {
                             .push((tab.committed_url.clone(), tab.title.clone()));
                     }
                     if session_changed {
-                        self.mark_session_changed();
+                        if title_or_icon {
+                            self.mark_title_changed();
+                        } else {
+                            self.mark_session_changed();
+                        }
                     }
                     if committed {
                         self.apply_committed_zoom(id);
