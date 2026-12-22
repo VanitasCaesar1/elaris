@@ -69,7 +69,9 @@ impl El {
     /// built rows only. A focused field in a row that scrolls out keeps its focus and typing (its
     /// row is built for that, not mounted); a field focused from state in a row that isn't built
     /// takes focus once the row is. Any other focused control keeps focus without its row being
-    /// built, and Tab, Return, Space or its focus group's keys scroll it back. A
+    /// built, and Tab, Return, Space or its focus group's keys scroll it back. In an
+    /// [`El::focus_group`], arrows, Home, End and typed letters reach every row: the one they go
+    /// to is built and scrolled to first (a letter may build rows to read their labels). A
     /// [`memo`](crate::memo()) inside `build` keeps its subtree while the row stays built; a row
     /// built again after scrolling out builds afresh.
     ///
