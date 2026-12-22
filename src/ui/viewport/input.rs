@@ -215,5 +215,6 @@ pub(crate) fn ime(state: &mut AppState, event: &Ime, tx: &mut Tx) -> bool {
         _ => return false,
     };
     state.browser.send(tab.id(), ViewCommand::Edit(edit));
+    tx.live_only();
     true
 }
