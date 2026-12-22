@@ -122,10 +122,10 @@ pub(in crate::runtime) struct PaintKeep {
     verify_shift: Vec<Option<shift::ShiftPlan>>,
     verify_span: (usize, usize),
     /// Tests: execute actual keep copies instead of the debug-only verify pass.
-    #[cfg(test)]
+    #[cfg(any(test, debug_assertions))]
     pub(in crate::runtime) force_copy: bool,
     /// Tests: nodes copied (or verified as copyable) in the last paint.
-    #[cfg(test)]
+    #[cfg(any(test, debug_assertions))]
     pub(in crate::runtime) last_kept: usize,
     /// Tests: suppress strict-mode panic in `record_mismatch` when intentionally probing a mismatch.
     #[cfg(test)]
@@ -139,7 +139,7 @@ pub(in crate::runtime) struct PaintKeep {
     /// Of the nodes copied, those in sight whose copy was moved by a scroll.
     shifted: usize,
     /// Tests: `shifted` of the last paint.
-    #[cfg(test)]
+    #[cfg(any(test, debug_assertions))]
     pub(in crate::runtime) last_shifted: usize,
     /// The next paint paints everything (the raster check's fresh paint).
     pub(in crate::runtime) off_once: bool,
@@ -464,9 +464,9 @@ impl RuntimeCore {
         let r = k.prev[o];
         let end = k.end[i] as usize;
         if !r.keep || r.end as usize - o != end - i { return None; }
-        #[cfg(test)]
+        #[cfg(any(test, debug_assertions))]
         let force_copy = k.force_copy;
-        #[cfg(not(test))]
+        #[cfg(not(any(test, debug_assertions)))]
         let force_copy = false;
         if r.inh == inh {
             if cfg!(debug_assertions) && !force_copy {
@@ -685,7 +685,7 @@ impl RuntimeCore {
         let k = &mut self.paint.keep;
         k.moved.clear();
         // Before the way out: a paint that records nothing copied nothing.
-        #[cfg(test)]
+        #[cfg(any(test, debug_assertions))]
         {
             (k.last_kept, k.last_shifted) = (k.kept, k.shifted);
         }
@@ -759,6 +759,8 @@ mod shift;
 #[path = "slide.rs"]
 mod slide;
 pub(in crate::runtime) use shift::ShiftNode;
+#[cfg(any(test, debug_assertions))]
+pub(super) use shift::is_pow2_scale;
 
 impl PaintKeep {
     /// Releases excess capacity in `PaintKeep`'s stale swap buffers and live record arrays at rest
