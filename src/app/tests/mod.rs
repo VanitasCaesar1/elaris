@@ -40,6 +40,7 @@ mod folder_states;
 mod folders;
 mod fullscreen;
 mod history;
+mod list_keys;
 mod memory_saver;
 mod omnibox;
 mod omnibox_cache;
