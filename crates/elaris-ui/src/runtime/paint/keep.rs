@@ -63,6 +63,13 @@ impl Default for PaintRec {
     }
 }
 
+impl PaintKeep {
+    pub(in crate::runtime) fn walk_who(&self, at: usize) -> Vec<usize> {
+        let holds = |r: &PaintRec| (r.inst[0] as usize) <= at && at < r.inst[1] as usize;
+        self.recs.iter().enumerate().filter(|(_, r)| holds(r)).map(|(i, _)| i).collect()
+    }
+}
+
 #[derive(Default)]
 pub(in crate::runtime) struct PaintKeep {
     pub(in crate::runtime) cycles: cycle::CyclePaint,

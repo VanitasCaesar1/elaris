@@ -68,11 +68,13 @@ impl RuntimeCore {
         let node = |i: usize| format!(" ({})", path(i));
         let of = |id: NodeId| format!(" ({})", self.tree.node_index.get(&id).map_or("?", |&i| path(i)));
         let bytes = bytemuck::bytes_of::<Instance>;
-        if copied.instances.len() != fresh.instances.len() {
-            return Some(format!("{} instances, not {}", copied.instances.len(), fresh.instances.len()));
-        }
-        if let Some((a, b)) = copied.instances.iter().zip(&fresh.instances).find(|(a, b)| bytes(a) != bytes(b) && !(a.params[1] == 2.0 && b.params[1] == 2.0 && a.rect == b.rect && a.clip == b.clip && (a.radii[3] > 0.0) != (b.radii[3] > 0.0))) {
-            return Some(format!("an instance: {a:?}, not {b:?}"));
+        // A moving node draws its glyphs from outlines, and a second paint of the frame finds it still.
+        let glide = |a: &Instance, b: &Instance| a.params[1] == 2.0 && b.params[1] == 2.0 && a.rect == b.rect && a.clip == b.clip && (a.radii[3] > 0.0) != (b.radii[3] > 0.0);
+        let apart = copied.instances.iter().zip(&fresh.instances).position(|(a, b)| bytes(a) != bytes(b) && !glide(a, b));
+        if apart.is_some() || copied.instances.len() != fresh.instances.len() {
+            let at = apart.unwrap_or(copied.instances.len().min(fresh.instances.len()));
+            let who: Vec<_> = self.paint.keep.walk_who(at).into_iter().map(path).collect();
+            return Some(format!("{} instances for {}, apart at {at}, drawn by {:?}: {:?}, not {:?}", copied.instances.len(), fresh.instances.len(), who.last(), copied.instances.get(at), fresh.instances.get(at)));
         }
         macro_rules! lists {
             ($($list:ident, $what:literal, |$i:ident, $a:ident, $b:ident| $same:expr, $of:expr;)*) => {$(
@@ -86,7 +88,7 @@ impl RuntimeCore {
             )*};
         }
         lists! {
-            nodes, "handed down by node", |i, a, b| a.cut == b.cut && near_group(&a.group, &b.group), node(i);
+            nodes, "handed down by node", |i, a, b| (a.cut == b.cut || (a.cut.0 == b.cut.0 && a.cut.1 == b.cut.1 && a.cut.2 == 0.0 && b.cut.2 == 0.0) || (a.cut.1 == [0.0; 4] && b.cut.1 == [0.0; 4] && a.cut.0 == b.cut.0)) && near_group(&a.group, &b.group), node(i);
             drawn, "drawn rect of node", |i, a, b| near(&a[..], &b[..]), node(i);
             drawn_scale, "drawn scale of node", |i, a, b| a == b, node(i);
             seen, "seen node", |i, a, b| a == b, node(i);

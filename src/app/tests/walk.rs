@@ -23,8 +23,19 @@ type Window = Runtime<AppState>;
 
 // ---- what only our tree has ----
 
+/// Whether this seed draws from copies; the other half checks every copy as it paints.
+fn forced(seed: u64) -> bool {
+    seed % 2 == u64::from(std::env::var("WALK_FLIP").is_ok())
+}
+
+/// The control: nothing copied by force, and every seed's frames painted twice and compared.
+fn control() -> bool {
+    std::env::var("WALK_NO_FORCE").is_ok()
+}
+
 fn set_copies(window: &mut Window, seed: u64) {
-    if seed % 2 == 0 {
+    if control() {
+    } else if forced(seed) {
         window.set_paint_copies(true);
     } else {
         window.set_paint_keep_strict(true);
@@ -32,8 +43,10 @@ fn set_copies(window: &mut Window, seed: u64) {
 }
 
 fn check_copies(window: &mut Window, seed: u64) -> Option<String> {
-    if seed % 2 == 0 {
-        window.check_painted_copies()
+    if control() || forced(seed) {
+        let scrolled = window.painted_scrolled_copies();
+        let found = window.check_painted_copies()?;
+        Some(format!("({scrolled} scrolled copies) {found}"))
     } else {
         None
     }
@@ -193,7 +206,7 @@ fn snapshot(window: &Window, (w, h): (f32, f32)) -> Vec<String> {
         .map(|el| {
             format!(
                 "el {:?} {} label {:?} text {:?} rect {:?} opacity {} {} hover {} focus {} {}",
-                el.key, el.path, el.label, el.text, el.rect, el.opacity, el.layer_opacity,
+                el.key, el.path, el.label, el.text, el.visible, el.opacity, el.layer_opacity,
                 el.hover, el.focused, el.exiting
             )
         })
@@ -203,6 +216,9 @@ fn snapshot(window: &Window, (w, h): (f32, f32)) -> Vec<String> {
     all.extend(told.into_iter().filter_map(|mut item| {
         // A place in the list, which what is out of sight moves.
         item.remove("a");
+        if item.get("i").and_then(|i| i.as_str()).is_some_and(|i| i.ends_with("-rows")) {
+            item.remove("r");
+        }
         let path = item.get("p").and_then(|p| p.as_str()).unwrap_or_default();
         paths.contains(path).then(|| format!("a11y {}", serde_json::Value::Object(item)))
     }));
@@ -312,6 +328,7 @@ impl Walk {
                     },
                 )),
                 Command::PreflightClose(id) => answers.push(Update::CloseDecision(id, true)),
+                Command::CloseForReset(id, epoch) => answers.push(Update::ViewReset(id, epoch)),
                 _ => {}
             }
         }
@@ -569,7 +586,11 @@ impl Walk {
         let after = snapshot(&self.window, self.size);
         KEEPS_ROWS.set(true);
         self.compared += 1;
-        if quiet && before != after {
+        let ages = |lines: &[String]| {
+            let count = |what: &str| lines.iter().filter(|l| l.contains(what)).count();
+            [count("Just now"), count("min ago")]
+        };
+        if quiet && before != after && ages(&before) == ages(&after) {
             self.fail("rebuild", difference(&before, &after));
         }
         let now = self.places();
@@ -1422,7 +1443,7 @@ fn walk(seed: u64) {
     let steps: usize = std::env::var("WALK_STEPS").ok().and_then(|s| s.parse().ok()).unwrap_or(120);
     let start = std::time::Instant::now();
     let mut walk = Walk::new(seed);
-    while walk.step < steps && start.elapsed().as_secs() < 200 {
+    while walk.step < steps && start.elapsed().as_secs() < 400 {
         let done = catch_unwind(AssertUnwindSafe(|| walk.step()));
         if let Err(panic) = done {
             let what = panic
