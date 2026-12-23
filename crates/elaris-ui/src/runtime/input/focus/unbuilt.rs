@@ -128,9 +128,13 @@ impl RuntimeCore {
     }
 
     /// Whether an item in row `row` of the virtual list at node `list`, which has no nodes, is
-    /// labelled with `prefix` first. A row built by index is built for this and dropped.
+    /// labelled with `prefix` first. Without [`El::virtual_row_labels`] a row built by index is
+    /// built for this and dropped.
     fn unbuilt_label_starts(&self, app: &dyn ViewDriver, list: usize, row: usize, prefix: &str) -> bool {
         let Some(v) = self.commit.virtuals.get(&self.tree.nodes[list].path) else { return false };
+        if let Some(labels) = &v.row_labels {
+            return label_starts(Some(&labels.get(app.states_ref(), row)), prefix);
+        }
         match v.selection.pins.source() {
             Some(Source::Rebuild(rows)) => self.item_label_starts(&(rows.build)(app.states_ref(), row), prefix),
             Some(Source::Stored) => v.selection.stored.get(&row).is_some_and(|el| self.item_label_starts(el, prefix)),
@@ -153,5 +157,8 @@ impl RuntimeCore {
 
 /// Whether `label` starts with `prefix`, which is lowercase already.
 pub(super) fn label_starts(label: Option<&str>, prefix: &str) -> bool {
-    label.unwrap_or("").to_lowercase().starts_with(prefix)
+    let label = label.unwrap_or("");
+    // Most labels in a long list part at the first letter, before a lowercase copy is made.
+    let first = |text: &str| text.chars().next().and_then(|c| c.to_lowercase().next());
+    first(label) == first(prefix) && label.to_lowercase().starts_with(prefix)
 }

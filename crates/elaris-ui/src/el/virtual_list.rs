@@ -64,6 +64,9 @@ pub(crate) struct VirtualList {
     /// App-supplied accessibility set position callback (`El::virtual_row_set_pos`), invoked
     /// only for mounted rows during a11y passes.
     pub(crate) set_pos: Option<crate::el::virtual_rows::RowSetPos>,
+    /// App-supplied searchable label callback (`El::virtual_row_labels`), asked for the rows
+    /// without nodes a letter typed in a focus group passes.
+    pub(crate) row_labels: Option<crate::el::virtual_rows::RowLabels>,
     /// Ordered-set item counts across all eager `El::virtualize` children (when `set_pos` is
     /// unset), computed before offscreen rows are culled.
     pub(crate) eager_set_items: Option<crate::el::virtual_rows::EagerSetItems>,
