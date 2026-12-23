@@ -113,7 +113,7 @@ pub(crate) fn reveal_active(state: &mut AppState, tx: &mut Tx) -> bool {
         folder: tab.folder(),
         leader: split_leader(state, tab),
         // The pointer can come back to a closing panel, which still holds the same list.
-        floating: state.sidebar.peeking || state.sidebar.peek_closing,
+        floating: state.sidebar.floats(),
     });
     let on_sidebar = pointer_on_sidebar(state);
     let height = state.tab_drag.list_height();
