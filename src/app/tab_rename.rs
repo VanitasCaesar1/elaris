@@ -28,6 +28,7 @@ impl AppState {
         self.tab_name_input = input;
         self.tab_name_start = name;
         self.renaming_tab = Some(tab);
+        crate::ui::reveal_tab(self, tab, tx);
         let ring = tx.by_keys();
         tx.focus(rename_key(tab), ring);
     }
