@@ -15,6 +15,8 @@ pub(super) const INNER_CLIP: u8 = 1 << 3;
 pub(super) const INNER_HOVER: u8 = 1 << 4;
 pub(super) const CLIP_HIT: u8 = 1 << 5;
 pub(super) const HAS_HIT: u8 = 1 << 6;
+/// Its hover group hides something in this subtree: where the group ends clips where that hits.
+pub(super) const INNER_GROUP_HIDDEN: u8 = 1 << 7;
 
 const EMPTY_BOUNDS: [f32; 4] = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
 
@@ -59,7 +61,7 @@ pub(in crate::runtime) struct ShiftNode {
     pub(in crate::runtime) isolate: bool,
     pub(in crate::runtime) unmasked: bool,
     pub(in crate::runtime) hover_owner: bool,
-    pub(in crate::runtime) effective_opacity: f32,
+    pub(in crate::runtime) group_hidden: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -121,6 +123,9 @@ pub(super) fn note_painted(rt: &mut RuntimeCore, i: usize, info: ShiftNode) {
     );
     bounds = union_bounds(bounds, info.rect_pt.map(|v| v * s));
 
+    // A hidden hover owner, a button its row's group shows on hover, may still be copied: only
+    // `group_hidden` clips a group or hit rect to the one around it (`build/finish.rs`), and
+    // `plan` turns those down unless that rect moves along.
     let common_ok = !info.isolate
         && n.vis.cutouts.is_empty()
         && n.vis.clip_radius.is_none()
@@ -128,7 +133,6 @@ pub(super) fn note_painted(rt: &mut RuntimeCore, i: usize, info: ShiftNode) {
         && info.unmasked
         && !n.collapsing
         && n.vis.clip.is_none_or(|f| f == [0.0; 4])
-        && !(info.hover_owner && info.effective_opacity <= 0.001)
         && n.vis.cold.get().is_none_or(|c| c.paint_contain.is_none());
 
     let mut shift_vis = common_ok
@@ -175,6 +179,7 @@ pub(super) fn note_painted(rt: &mut RuntimeCore, i: usize, info: ShiftNode) {
     if shift_off { flags |= SHIFT_OFF; }
     if inner_clip { flags |= INNER_CLIP; }
     if info.hover_owner { flags |= INNER_HOVER; }
+    if info.group_hidden { flags |= INNER_GROUP_HIDDEN; }
 
     let sr = &mut rt.paint.keep.shift[i];
     sr.bounds = bounds;
@@ -203,7 +208,7 @@ pub(super) fn fold_into_parent(nodes: &[Node], shift: &mut [ShiftRec], rec: Pain
     let parent = &mut shift[p];
     parent.bounds = union_bounds(parent.bounds, child.bounds);
     parent.cull = union_bounds(parent.cull, child.cull);
-    parent.flags |= child.flags & (ANY_SEEN | INNER_CLIP | INNER_HOVER | CLIP_HIT | HAS_HIT);
+    parent.flags |= child.flags & (ANY_SEEN | INNER_CLIP | INNER_HOVER | CLIP_HIT | HAS_HIT | INNER_GROUP_HIDDEN);
     if nodes[p].vis.clip.is_some() && (child.flags & HAS_HIT) != 0 {
         parent.flags |= CLIP_HIT;
     }
@@ -255,13 +260,20 @@ pub(super) fn plan(
         let po = o - (i - p);
         k.inh[po].cold.checked_sub(1).map_or(inh::DEFAULT_GROUP_RECT, |c| k.inh_cold[c as usize].group_rect)
     });
+    // Without a group around it the rect is infinite, which moves along with anything.
+    let group_rect_rigid =
+        pcold.group_rect == [old_group_rect[0] + ddx, old_group_rect[1] + ddy, old_group_rect[2] + ddx, old_group_rect[3] + ddy];
     let group_rect_moved = if pcold.group_rect == old_group_rect {
         false
-    } else if pcold.group_rect == [old_group_rect[0] + ddx, old_group_rect[1] + ddy, old_group_rect[2] + ddx, old_group_rect[3] + ddy] {
+    } else if group_rect_rigid {
         true
     } else {
         return None;
     };
+    // What a group hides hits only inside it, so that part grows or shrinks when the group stays put.
+    if !group_rect_rigid && (pcold.group_hidden || (sr.flags & INNER_GROUP_HIDDEN) != 0) {
+        return None;
+    }
     let s = rt.env.scale;
     // Scroll offsets (`st.drawn`, `st.drawn_x`) and virtual-window origins (`row_dy[ci]`) sit on
     // the 1/64 px grid; continuous spring `row_dy` shifts do not and must paint fresh so
@@ -299,6 +311,7 @@ pub(super) fn plan(
     let mode = if (sr.flags & ANY_SEEN) == 0 {
         if (sr.flags & SHIFT_OFF) == 0
             || r.inst[0] != r.inst[1]
+            || r.images[0] != r.images[1]
             || r.hits[0] != r.hits[1]
             || r.wheel[0] != r.wheel[1]
             || r.help[0] != r.help[1]
@@ -476,7 +489,7 @@ pub(super) fn copy_shifted(rt: &mut RuntimeCore, i: usize, o: usize, end: usize,
     k.open.pop();
     let r = k.prev[o];
     let range = |a: [u32; 2]| a[0] as usize..a[1] as usize;
-    let at = [rt.instances.len(), rt.hit.hits.len(), rt.hit.overlay_hits.len(), k.pages.len()];
+    let at = [rt.instances.len(), rt.hit.hits.len(), rt.hit.overlay_hits.len(), k.pages.len(), k.images.len()];
     let at_wheel = rt.hit.wheel_hits.len();
     let (at_help, at_drop) = (rt.hit.help_hits.len(), rt.hit.drop_hits.len());
 
@@ -507,6 +520,7 @@ pub(super) fn copy_shifted(rt: &mut RuntimeCore, i: usize, o: usize, end: usize,
         for &(page, texels) in &k.prev_pages[pages] {
             rt.text.touch_quad(page, texels);
         }
+        k.images.extend_from_slice(&k.prev_images[range(r.images)]);
         *glyph_count += (r.glyphs[1] - r.glyphs[0]) as usize;
     }
 
@@ -648,6 +662,7 @@ pub(super) fn copy_shifted(rt: &mut RuntimeCore, i: usize, o: usize, end: usize,
             help: shift_range(p.help, r.help[0], at_help),
             drop: shift_range(p.drop, r.drop[0], at_drop),
             pages: shift_range(p.pages, r.pages[0], at[3]),
+            images: shift_range(p.images, r.images[0], at[4]),
             glyphs: shift_range(p.glyphs, r.glyphs[0], glyphs as usize),
             ..p
         };
@@ -702,6 +717,11 @@ pub(super) fn check_shifted(rt: &mut RuntimeCore, r: usize, o: usize, plan: Shif
         let same = painted.len() == kept.len() && painted.iter().zip(kept).all(|(p, q)| {
             let mut expected = *q;
             shift_instance(&mut expected, &plan);
+            // Where a wrapped picture's tile starts is its box's corner plus a part of the tile:
+            // moving that sum rounds unlike adding the part to the moved corner.
+            if p.params[1] == KIND_IMAGE && (0..2).all(|e| near_coord(p.border[e], expected.border[e], q.border[e])) {
+                (expected.border[0], expected.border[1]) = (p.border[0], p.border[1]);
+            }
             bytes(std::slice::from_ref(p)) == bytes(std::slice::from_ref(&expected))
         });
         if !same { differ.push("instances"); }
@@ -769,7 +789,8 @@ pub(super) fn check_shifted(rt: &mut RuntimeCore, r: usize, o: usize, plan: Shif
     if rt.hit.overlay_hits[range(now.overlay)] != k.overlay[range(was.overlay)] { differ.push("overlay hits"); }
     if now.glyphs[1] - now.glyphs[0] != was.glyphs[1] - was.glyphs[0] { differ.push("glyph count"); }
     if k.pages[range(now.pages)] != k.prev_pages[range(was.pages)] { differ.push("atlas pages"); }
-    if !differ.is_empty() {
+    if k.images[range(now.images)] != k.prev_images[range(was.images)] { differ.push("held images"); }
+    if !differ.is_empty() && !(plan.mode == ShiftMode::Visible && rt.held_images_raced(was.images, &differ)) {
         let path = rt.tree.nodes[r].path.as_str();
         rt.paint.keep.record_mismatch(true, path, &differ);
     }
@@ -787,3 +808,6 @@ mod shadow_tests;
 #[cfg(test)]
 #[path = "shift_unsnapped_tests.rs"]
 mod unsnapped_tests;
+#[cfg(test)]
+#[path = "shift_hidden_hover_tests.rs"]
+mod hidden_hover_tests;
