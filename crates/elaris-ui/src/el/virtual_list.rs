@@ -164,13 +164,13 @@ const OVERSCAN: f32 = 2.0;
 /// Maximum opt-in overscan (`El::virtual_overscan`), in viewports either side.
 pub(crate) const MAX_OVERSCAN: f32 = 8.0;
 /// An index-built list moves its window once the viewport comes this close to its edge.
-const INDEXED_EDGE: f32 = 1.75;
+const INDEXED_EDGE: f32 = 0.01;
 /// An eager `El::virtualize` list moves its window once the viewport comes this close to its edge.
 const EAGER_EDGE: f32 = 0.5;
 /// How much of an index-built list's overscan, in viewports per side, may be new in one commit.
 /// Rows past it mount over the next frames, so a jump or a prepended page doesn't shape it all
 /// in one frame.
-const INDEXED_BUDGET: f32 = 0.5;
+const INDEXED_BUDGET: f32 = 0.01;
 /// The fewest rows a list pinned to its end keeps mounted above the end when `El::virtual_overscan` is unset.
 const PINNED_ROWS: usize = 32;
 
