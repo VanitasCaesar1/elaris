@@ -106,7 +106,7 @@ pub(crate) struct Page {
 #[derive(Default)]
 struct RowList {
     key: Option<(BookmarkId, String, u64)>,
-    ids: Vec<BookmarkId>,
+    rows: Vec<Arc<Bookmark>>,
     selected: std::collections::HashSet<BookmarkId>,
     anchor: Option<BookmarkId>,
     dialog: Option<SelectionDialog>,
@@ -125,19 +125,20 @@ impl Page {
         let key = (folder.id, query.to_owned(), revision);
         let mut list = self.list.borrow_mut();
         if list.key.as_ref() != Some(&key) {
-            list.ids = if query.is_empty() {
-                folder.children().iter().map(|child| child.id).collect()
+            list.rows = if query.is_empty() {
+                folder.children().to_vec()
             } else {
-                bookmarks.search(query).iter().map(|item| item.id).collect()
+                bookmarks.search(query).into_iter().cloned().collect()
             };
             list.prune_selection();
             list.key = Some(key);
         }
-        list.ids.len()
+        list.rows.len()
     }
 
-    pub(crate) fn id(&self, index: usize) -> Option<BookmarkId> {
-        self.list.borrow().ids.get(index).copied()
+    /// The bookmark in row `index`.
+    pub(crate) fn row(&self, index: usize) -> Option<Arc<Bookmark>> {
+        self.list.borrow().rows.get(index).cloned()
     }
 }
 
@@ -416,7 +417,7 @@ impl AppState {
             let needed: std::collections::HashSet<_> = bookmarks
                 .links()
                 .filter(|link| link.missing_details())
-                .filter_map(Bookmark::url)
+                .filter_map(|link| link.url())
                 .collect();
             for tab in self.browser.tabs() {
                 if tab.loading || tab.is_internal() {
@@ -507,7 +508,7 @@ impl AppState {
             return Vec::new();
         }
         let bookmarks = self.bookmarks();
-        let mut shown: Vec<&Bookmark> = Vec::new();
+        let mut shown: Vec<&Arc<Bookmark>> = Vec::new();
         if menu_open {
             shown.extend(bookmarks.bar());
         }

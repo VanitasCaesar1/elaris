@@ -94,7 +94,7 @@ pub(super) fn attach(
     let tree = matches!(site, Site::Tree(_));
     let folder = item.is_folder();
     let parent = state.bookmarks.page.folder;
-    let nested = tree && item.children().iter().any(Bookmark::is_folder);
+    let nested = tree && item.children().iter().any(|child| child.is_folder());
     if !id.is_root() && !matches!(site, Site::End) {
         element = element
             .on_drag_payload(move |state: &AppState| {
