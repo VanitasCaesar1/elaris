@@ -107,6 +107,8 @@ pub(crate) struct Page {
 struct RowList {
     key: Option<(BookmarkId, String, u64)>,
     rows: Vec<Arc<Bookmark>>,
+    /// The folders each found item is in; empty when a folder is listed.
+    folders: Vec<Arc<str>>,
     selected: std::collections::HashSet<BookmarkId>,
     anchor: Option<BookmarkId>,
     dialog: Option<SelectionDialog>,
@@ -125,10 +127,12 @@ impl Page {
         let key = (folder.id, query.to_owned(), revision);
         let mut list = self.list.borrow_mut();
         if list.key.as_ref() != Some(&key) {
-            list.rows = if query.is_empty() {
-                folder.children().to_vec()
+            (list.rows, list.folders) = if query.is_empty() {
+                (folder.children().to_vec(), Vec::new())
             } else {
-                bookmarks.search(query).into_iter().cloned().collect()
+                let found: Vec<_> = bookmarks.search(query).into_iter().cloned().collect();
+                let folders = folders_of(bookmarks, &found);
+                (found, folders)
             };
             list.prune_selection();
             list.key = Some(key);
@@ -140,6 +144,42 @@ impl Page {
     pub(crate) fn row(&self, index: usize) -> Option<Arc<Bookmark>> {
         self.list.borrow().rows.get(index).cloned()
     }
+
+    /// The folders the item found in row `index` is in, such as "Bookmarks Bar › News"; none when
+    /// the page lists a folder.
+    pub(crate) fn folders(&self, index: usize) -> Option<Arc<str>> {
+        self.list.borrow().folders.get(index).cloned()
+    }
+}
+
+/// The folders each item a search found is in, from its root down. The items come in the order the
+/// folders hold them, so one walk names the folders of all of them.
+fn folders_of(bookmarks: &Bookmarks, found: &[Arc<Bookmark>]) -> Vec<Arc<str>> {
+    fn walk(
+        folder: &Bookmark,
+        path: &Arc<str>,
+        found: &[Arc<Bookmark>],
+        named: &mut Vec<Arc<str>>,
+    ) {
+        for child in folder.children() {
+            if found
+                .get(named.len())
+                .is_some_and(|item| item.id == child.id)
+            {
+                named.push(Arc::clone(path));
+            }
+            if child.is_folder() {
+                let path = Arc::from(format!("{path} › {}", child.label()));
+                walk(child, &path, found, named);
+            }
+        }
+    }
+    let mut named = Vec::with_capacity(found.len());
+    for root in bookmarks.roots() {
+        walk(root, &Arc::from(root.label()), found, &mut named);
+    }
+    debug_assert_eq!(named.len(), found.len(), "a found item's folders");
+    named
 }
 
 impl Default for Page {

@@ -141,6 +141,71 @@ fn the_page_shows_every_change_to_what_it_lists() {
     }
 }
 
+/// A search finds links in every folder, so each row names the folders its link is in.
+#[test]
+fn a_found_bookmark_names_the_folders_it_is_in() {
+    let mut state = AppState::new(Some("elaris://bookmarks"));
+    let news = state
+        .change_bookmarks(|bookmarks| {
+            let bar = BookmarkId::BAR;
+            let news = bookmarks.add_folder(BookmarkId::OTHER, "News", 0)?;
+            let local = bookmarks.add_folder(news, "Local", 0)?;
+            let empty = bookmarks.add_folder(news, "Empty", 0)?;
+            for (at, folder) in [bar, news, local, news, BookmarkId::OTHER, local, bar]
+                .into_iter()
+                .enumerate()
+            {
+                let url = format!("https://example.com/{at}");
+                bookmarks.add_link(folder, &format!("Link {at}"), &url, 0)?;
+            }
+            // Links come before and after a folder that has its own.
+            bookmarks.move_to(local, news, 1)?;
+            bookmarks.move_to(empty, news, 0)?;
+            Ok(news)
+        })
+        .unwrap();
+    let mut window = elaris_ui::Runtime::new(
+        state,
+        crate::ui::view,
+        (1000.0, 700.0),
+        elaris_ui::Env::default(),
+    );
+    let check = |window: &mut elaris_ui::Runtime<AppState>, query: &str, links: usize| {
+        window.update(|state, _| state.bookmarks.page.search.replace_text(query));
+        for _ in 0..3 {
+            window.frame(0.5);
+        }
+        let shown: Vec<String> = window
+            .elements()
+            .into_iter()
+            .filter(|element| !element.exiting)
+            .filter_map(|element| element.text)
+            .filter(|text| text.contains(" · https://"))
+            .collect();
+        let bookmarks = window.state.bookmarks();
+        let expected: Vec<String> = bookmarks
+            .search(query)
+            .iter()
+            .filter_map(|item| {
+                let folders = bookmarks.path(item.id);
+                let folders: Vec<_> = folders.iter().map(|folder| folder.label()).collect();
+                Some(format!("{} · {}", folders.join(" › "), item.url()?))
+            })
+            .collect();
+        assert_eq!(shown, expected, "{query}");
+        assert_eq!(shown.len(), links, "{query}");
+    };
+    check(&mut window, "link", 7);
+    // This finds a folder too, among the links.
+    check(&mut window, "l", 7);
+    check(&mut window, "link 5", 1);
+    window.update(|state, _| {
+        state.change_bookmarks(|bookmarks| bookmarks.edit(news, "Papers", None));
+    });
+    check(&mut window, "link 5", 1);
+    check(&mut window, "example", 7);
+}
+
 #[test]
 fn removing_a_bookmark_closes_its_editor() {
     let mut state = AppState::new(Some("https://example.com/"));
