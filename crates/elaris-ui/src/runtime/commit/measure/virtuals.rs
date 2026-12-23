@@ -325,6 +325,8 @@ impl Measurement<'_> {
         }
         v.indexed = source.is_some();
         v.set_pos = el.cold.virtual_row_set_pos.clone();
+        v.row_labels = el.cold.virtual_row_labels.clone();
+        v.selected = el.cold.focus.selected_row.clone().flatten();
         v.eager_set_items = (source.is_none() && v.set_pos.is_none())
             .then(|| crate::el::virtual_rows::EagerSetItems::from_children(&el.children));
         #[cfg(debug_assertions)]
@@ -591,7 +593,7 @@ impl Measurement<'_> {
                 };
                 // A focused field's row and a selection's pinned end rows are built unmounted.
                 let under = |f: &str| f.strip_prefix(path).is_some_and(|rest| rest.starts_with('/'));
-                let focused = v.focused_row.as_deref().filter(|_| self.focused.is_some_and(under))
+                let focused = v.focused_row.as_deref().filter(|_| !v.focused_control && self.focused.is_some_and(under))
                     .and_then(|key| v.index_of(key)).filter(|&i| !v.is_mounted(i));
                 let pinned: Vec<usize> = v.selection.pins.rows().iter()
                     .filter_map(|key| v.index_of(key))
@@ -733,11 +735,12 @@ impl OwnedScrollCtx {
     }
 }
 
+/// Whether a focused text field's row is scrolled out: it is built for what the field holds.
 fn has_offscreen_focus(v: &crate::el::virtual_list::VirtualList, list_path: &str, focused: Option<&str>) -> bool {
     let under = |f: &str| f.strip_prefix(list_path).is_some_and(|rest| rest.starts_with('/'));
     v.focused_row
         .as_deref()
-        .filter(|_| focused.is_some_and(under))
+        .filter(|_| !v.focused_control && focused.is_some_and(under))
         .and_then(|key| v.index_of(key))
         .is_some_and(|i| !v.is_mounted(i))
 }
