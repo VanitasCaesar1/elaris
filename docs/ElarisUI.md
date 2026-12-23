@@ -90,6 +90,7 @@ or upstream split a file we edited, the patch stops mid-way. Resolve it, `git am
 | 2026-12-14 | `5fb2efd92` | fix(scroll): include viewport end padding in scroll range (#7454) | `3d685b881` |
 | 2026-12-19 | `890c1b2ce` | fix(rune-runtime): advance Bézier WheelEase on first positive frame (#9982) | `462aa4157` |
 | 2026-12-09 | `6c8b876cd` | fix(wayland): handle wl_pointer::axis_value120 on top-level windows (#5157) (only the phases of touchpad swipes) | `667f548a7` |
+| 2026-12-14 | `0e988b0e7` | fix(ime): honor Tx::live_only in App::on_ime (without the iOS keyboard targets) | `7ed37fa64` |
 
 ### Desktop ports, 2026-12-22
 
