@@ -80,7 +80,17 @@ impl RuntimeCore {
         }
         let n = &self.tree.nodes[i];
         if w > 0.0 && h > 0.0 && let Some(pixels) = &n.vis.pixels {
-            let (rect, crop, border, wrap_param, mip_size, fit_radii) = if let Some(([rx, ry, rw, rh], wrap)) = n.vis.pixels_wrap {
+            let fit_for = |size: (u32, u32)| {
+                let snap_u = if snaps && cover.is_none() { (1.0 - (sc - 1.0).abs() * 32.0).clamp(0.0, 1.0) } else { 0.0 };
+                let (rect, crop) = crate::pixels::fit_in(n.vis.pixels_fit, n.vis.surface_place, [r[0], r[1], w, h], size, snap_u);
+                let span = [crop[2] - crop[0], crop[3] - crop[1]];
+                // The mip covers the whole image's drawn size, not just its visible window.
+                let mip = if span[0] > 0.0 && span[1] > 0.0 { [rect[2] / span[0], rect[3] / span[1]] } else { [0.0; 2] };
+                (rect, crop, mip)
+            };
+            // The image size its box was fitted to, when the fit depends on one.
+            let mut fitted_to = None;
+            let (mut rect, mut crop, border, wrap_param, mip_size, fit_radii) = if let Some(([rx, ry, rw, rh], wrap)) = n.vis.pixels_wrap {
                 let (bx, by, bw, bh) = (r[0] + rx * k_px, r[1] + ry * k_px, rw * k_px, rh * k_px);
                 let ok = bw > 0.0 && bh > 0.0 && bx.is_finite() && by.is_finite() && bw.is_finite() && bh.is_finite();
                 let mode = match wrap {
@@ -91,22 +101,31 @@ impl RuntimeCore {
                 let span = if ok { [0.0, 0.0, 1.0, 1.0] } else { [0.0; 4] };
                 ([r[0], r[1], w, h], span, [bx, by, bw, bh], mode, [bw, bh], false)
             } else {
-                let snap_u = if snaps && cover.is_none() { (1.0 - (sc - 1.0).abs() * 32.0).clamp(0.0, 1.0) } else { 0.0 };
-                let (rect, crop) = crate::pixels::fit_in(n.vis.pixels_fit, n.vis.surface_place, [r[0], r[1], w, h], pixels.size(), snap_u);
-                let span = [crop[2] - crop[0], crop[3] - crop[1]];
-                // The mip covers the whole image's drawn size, not just its visible window.
-                let mip = if span[0] > 0.0 && span[1] > 0.0 { [rect[2] / span[0], rect[3] / span[1]] } else { [0.0; 2] };
+                let size = pixels.size();
+                fitted_to = n.vis.pixels_fit.map(|_| size);
+                let (rect, crop, mip) = fit_for(size);
                 (rect, crop, [0.0; 4], 1.0, mip, n.vis.pixels_fit.is_some())
             };
-            let span = [crop[2] - crop[0], crop[3] - crop[1]];
+            let mut span = [crop[2] - crop[0], crop[3] - crop[1]];
             if rect[2] > 0.0 && rect[3] > 0.0 && span[0] > 0.0 && span[1] > 0.0
-                && let Some((image, next)) = self.images.place_at_filtered(
+                && let Some((image, next, mut held)) = self.images.place_at_filtered_held(
                     pixels,
                     mip_size,
                     Some(now),
                     n.vis.image_filter,
                 )
             {
+                // Another thread can give the image a new size after it was fitted and before it
+                // was placed. Fit what was placed, and paint it again next time: a copy would keep
+                // the mip chosen for the old size.
+                if let (Some(fitted), Some(placed)) = (fitted_to, held.as_ref().map(crate::pixels::Held::size))
+                    && fitted != placed
+                {
+                    (rect, crop, _) = fit_for(placed);
+                    span = [crop[2] - crop[0], crop[3] - crop[1]];
+                    held = None;
+                }
+                self.paint.node_image = held.map_or(paint_keep::NodeImage::Unkeepable, paint_keep::NodeImage::Held);
                 let image_filter = n.vis.image_filter;
                 let pixels_tint = n.vis.pixels_tint;
                 if let Some(at) = next {
@@ -137,6 +156,8 @@ impl RuntimeCore {
                     clip,
                     fade: crate::render::pack_fade(fade, clip, clip),
                 });
+            } else {
+                self.paint.node_image = paint_keep::NodeImage::Unkeepable;
             }
         }
     }
