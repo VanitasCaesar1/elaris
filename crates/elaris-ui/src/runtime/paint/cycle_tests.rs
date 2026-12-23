@@ -867,3 +867,30 @@ fn paint_cycle_tick_refuses_while_store_track_running() {
     rt.motion.set_loop_wake((0.0, 0.0));
     assert!(!rt.core_mut().paint_cycle_tick(), "paint_cycle_tick refuses while a store track is running");
 }
+
+#[test]
+fn fold_review_capturing_a_faded_group_leaves_the_windows_slides_alone() {
+    fn view(_: &(), _: &mut Cx<()>) -> El {
+        let w = 24.0f32;
+        let spec = |a: f32, b: f32| elaris_ui_motion::LoopSpec::slide(1.0, [a, 0.0], [b, 0.0]).easing(elaris_ui_motion::Easing::LINEAR);
+        let lit = el().absolute(0.0, 0.0).w(w).h(12.0).looping(spec(1.0, -40.0 / w))
+            .children((0..5).map(|k| el().absolute(8.0 * k as f32, 0.0).size(5.0, 12.0).fill(Color::WHITE)));
+        let shimmer = el().absolute(0.0, 0.0).w(w).h(12.0).clip_fade(6.0, 0.0, 6.0, 0.0).looping(spec(-1.0, 40.0 / w)).child(lit);
+        let part = |x: f32| el().absolute(x, 0.0).size(10.0, 10.0).fill(Color::WHITE);
+        el().size(100.0, 60.0)
+            .child(el().absolute(10.0, 10.0).size(40.0, 12.0).child(shimmer))
+            .child(el().key("card").absolute(10.0, 30.0).size(60.0, 16.0).child(
+                el().absolute(0.0, 0.0).size(60.0, 16.0).opacity(0.5).child(part(0.0)).child(part(30.0)),
+            ))
+    }
+    let mut rt = Runtime::new((), view, (100.0, 60.0), Env::new(true, 1.0));
+    assert!(rt.frame(0.0));
+    assert!(rt.frame(1.0 / 60.0));
+    let slides = |rt: &mut Runtime<()>| rt.core_mut().paint.keep.cycles.slides.iter().map(|s| s.instances.clone()).collect::<Vec<_>>();
+    let before = slides(&mut rt);
+    rt.core_mut().prepare_subtree_capture("card").unwrap();
+    let after = slides(&mut rt);
+    eprintln!("FOLD-REVIEW slides before a capture {before:?}, after {after:?}");
+    assert!(!before.is_empty());
+    assert_eq!(before, after);
+}

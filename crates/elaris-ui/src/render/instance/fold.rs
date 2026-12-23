@@ -7,11 +7,20 @@
 
 use super::{Instance, Kind, NO_CLIP};
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// The most shapes compared with each other. A group of more keeps its layer.
 const MOST_SHAPES: usize = 16;
 
 /// Folds `scope` into its `draws` if that looks the same, else changes nothing.
 pub(super) fn fold_group(scope: &Instance, draws: &mut [Instance]) -> bool {
+    #[cfg(test)]
+    if OFF.get() {
+        return false;
+    }
     // A blur, an additive, cached or shaded composite, a turn, a hole and rounded corners take the
     // finished layer.
     let plain = scope.params[0] == 0.0
