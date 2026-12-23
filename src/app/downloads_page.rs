@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use elaris_core::downloads::Download;
+use elaris_core::downloads::{Download, DownloadId};
 use elaris_session::internal::{InternalPage, InternalRoute};
 use elaris_ui::{TextEdit, Tx};
 
@@ -25,11 +25,22 @@ pub(crate) enum Item {
     Download(Download),
 }
 
+impl Item {
+    fn id(&self) -> Option<DownloadId> {
+        match self {
+            Self::Heading(_) => None,
+            Self::Download(download) => Some(download.id),
+        }
+    }
+}
+
 /// The list as last built, which rows are addressed in by index. Rebuilt when the filter or the
 /// downloads change, from the view, so it never goes stale however the page was opened.
 #[derive(Default)]
 struct Cache {
     key: Option<(String, u64, bool)>,
+    /// Counts the times the rows were listed anew.
+    version: u64,
     items: Vec<Item>,
     total: usize,
     active: usize,
@@ -87,6 +98,7 @@ impl DownloadsPage {
             }
             (cache.headings, cache.positions) = (headings, Rc::new(positions));
             cache.key = Some(key);
+            cache.version += 1;
         }
         (cache.total, cache.active)
     }
@@ -95,8 +107,42 @@ impl DownloadsPage {
         self.cache.borrow().items.len()
     }
 
+    /// Changes whenever the rows are listed anew.
+    pub(crate) fn version(&self) -> u64 {
+        self.cache.borrow().version
+    }
+
     pub(crate) fn item(&self, index: usize) -> Option<Item> {
         self.cache.borrow().items.get(index).cloned()
+    }
+
+    /// The download a row shows; none for a heading.
+    pub(crate) fn id(&self, index: usize) -> Option<DownloadId> {
+        self.cache.borrow().items.get(index)?.id()
+    }
+
+    /// The first download listed.
+    pub(crate) fn first(&self) -> Option<DownloadId> {
+        self.cache.borrow().items.iter().find_map(Item::id)
+    }
+
+    /// The download listed below (or above) `id`.
+    pub(crate) fn beside(&self, id: DownloadId, below: bool) -> Option<DownloadId> {
+        let items = &self.cache.borrow().items;
+        let at = items.iter().position(|item| item.id() == Some(id))?;
+        if below {
+            items[at + 1..].iter().find_map(Item::id)
+        } else {
+            items[..at].iter().rev().find_map(Item::id)
+        }
+    }
+
+    /// The file name in row `index`; none for a heading.
+    pub(crate) fn name(&self, index: usize) -> Option<String> {
+        match self.cache.borrow().items.get(index)? {
+            Item::Heading(_) => None,
+            Item::Download(download) => Some(download.filename.clone()),
+        }
     }
 
     pub(crate) fn heading_rows(&self) -> Vec<usize> {

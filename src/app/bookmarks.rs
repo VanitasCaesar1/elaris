@@ -101,7 +101,9 @@ pub(crate) struct Page {
 #[derive(Default)]
 struct RowList {
     key: Option<(BookmarkId, String, u64)>,
-    ids: Vec<BookmarkId>,
+    rows: Vec<Arc<Bookmark>>,
+    /// The folders each found link is in; empty when a folder is listed.
+    folders: Vec<Arc<str>>,
 }
 
 impl Page {
@@ -117,19 +119,65 @@ impl Page {
         let key = (folder.id, query.to_owned(), revision);
         let mut list = self.list.borrow_mut();
         if list.key.as_ref() != Some(&key) {
-            list.ids = if query.is_empty() {
-                folder.children().iter().map(|child| child.id).collect()
+            (list.rows, list.folders) = if query.is_empty() {
+                (folder.children().to_vec(), Vec::new())
             } else {
-                bookmarks.search(query).iter().map(|link| link.id).collect()
+                let found: Vec<_> = bookmarks.search(query).into_iter().cloned().collect();
+                let folders = folders_of(bookmarks, &found);
+                (found, folders)
             };
             list.key = Some(key);
         }
-        list.ids.len()
+        list.rows.len()
     }
 
-    pub(crate) fn id(&self, index: usize) -> Option<BookmarkId> {
-        self.list.borrow().ids.get(index).copied()
+    /// The bookmark in row `index`.
+    pub(crate) fn row(&self, index: usize) -> Option<Arc<Bookmark>> {
+        self.list.borrow().rows.get(index).cloned()
     }
+
+    /// The folders the link found in row `index` is in, such as "Bookmarks Bar › News"; none when
+    /// the page lists a folder.
+    pub(crate) fn folders(&self, index: usize) -> Option<Arc<str>> {
+        self.list.borrow().folders.get(index).cloned()
+    }
+
+    /// The bookmark in the row below (or above) that of `id`.
+    pub(crate) fn beside(&self, id: BookmarkId, below: bool) -> Option<BookmarkId> {
+        let rows = &self.list.borrow().rows;
+        let at = rows.iter().position(|row| row.id == id)?;
+        let at = if below { at + 1 } else { at.checked_sub(1)? };
+        rows.get(at).map(|row| row.id)
+    }
+}
+
+/// The folders each of the links a search found is in, from its root down. The links come in the
+/// order the folders hold them, so one walk names the folders of all of them.
+fn folders_of(bookmarks: &Bookmarks, found: &[Arc<Bookmark>]) -> Vec<Arc<str>> {
+    fn walk(
+        folder: &Bookmark,
+        path: &Arc<str>,
+        found: &[Arc<Bookmark>],
+        named: &mut Vec<Arc<str>>,
+    ) {
+        for child in folder.children() {
+            if child.is_folder() {
+                let path = Arc::from(format!("{path} › {}", child.label()));
+                walk(child, &path, found, named);
+            } else if found
+                .get(named.len())
+                .is_some_and(|link| link.id == child.id)
+            {
+                named.push(Arc::clone(path));
+            }
+        }
+    }
+    let mut named = Vec::with_capacity(found.len());
+    for root in bookmarks.roots() {
+        walk(root, &Arc::from(root.label()), found, &mut named);
+    }
+    debug_assert_eq!(named.len(), found.len(), "a found link's folders");
+    named
 }
 
 impl Default for Page {
@@ -403,7 +451,7 @@ impl AppState {
             let needed: std::collections::HashSet<_> = bookmarks
                 .links()
                 .filter(|link| link.missing_details())
-                .filter_map(Bookmark::url)
+                .filter_map(|link| link.url())
                 .collect();
             for tab in self.browser.tabs() {
                 if tab.loading || tab.is_internal() {
@@ -473,7 +521,7 @@ impl AppState {
     /// still lack a title or icon.
     fn bookmarks_on_show(&self) -> Vec<String> {
         let bookmarks = self.bookmarks();
-        let mut shown: Vec<&Bookmark> = Vec::new();
+        let mut shown: Vec<&Arc<Bookmark>> = Vec::new();
         let menu_open = self.bookmarks.sidebar_menu || !self.bookmarks.open_folders.is_empty();
         if menu_open {
             shown.extend(bookmarks.bar());
