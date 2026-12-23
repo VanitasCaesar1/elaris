@@ -210,6 +210,7 @@ pub(crate) fn ardia_dir(home: &Path) -> PathBuf {
         return support_dir(home).join("com.ardia.browser");
     }
     std::env::var_os("XDG_DATA_HOME")
+        .filter(|dir| !dir.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| home.join(".local/share"))
         .join("ardia-gpui")
