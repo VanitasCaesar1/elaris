@@ -44,7 +44,7 @@ impl RuntimeCore {
         let observers = self.node_lists();
         if observers.on_visible.is_empty() && self.commit.visible_fired_empty() { return false; }
         let (last, mut seen) = self.commit.take_visible_fired();
-        let mut queued = false;
+        let (from, mut repeated) = (self.frame.queue.len(), false);
         // A page draws a band that starts above the window and ends below it; what's on screen is
         // the window inside the band, not the band.
         let (top, view) = self.page_window();
@@ -65,15 +65,12 @@ impl RuntimeCore {
                         (self.viewport.0, view),
                     )
                 };
-            seen.insert(n.id, on);
-            if last.get(&n.id).copied().unwrap_or(false) != on {
-                let path = n.path.clone();
-                self.frame.queue.retain(|a| !matches!(a, Action::Visible(p, _) if *p == path));
-                self.frame.queue.push(Action::Visible(path, on));
-                queued = true;
-            }
+            repeated |= seen.insert(n.id, on).is_some();
+            if last.get(&n.id).copied().unwrap_or(false) != on { self.frame.queue.push(Action::Visible(n.path.clone(), on)); }
         }
         self.commit.set_visible_fired(seen, last);
+        let queued = self.frame.queue.len() > from;
+        self.frame.queue.replace_reports(from, repeated);
         queued
     }
 }
