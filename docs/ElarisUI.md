@@ -85,6 +85,7 @@ or upstream split a file we edited, the patch stops mid-way. Resolve it, `git am
 | 2026-12-12 | `29b16bfc5` | perf(ui): avoid allocating tooltip targets on pointer probes (borrowed tooltip target probes only) | `a4094a15e` |
 | 2026-12-11 | `bf4d06412` | fix(ui): snap layout when interface zoom changes | `849d65644` |
 | 2026-12-16 | `7f2ff73b6` | perf(text): avoid per-cubic allocations when smoothing macOS glyphs | `0be04adf1` |
+| 2026-12-21 | `05a30afee` | fix(scroll): prune scroll state when a keyed element stops scrolling (#11361) | `b76ab5fae` |
 
 ### Desktop ports, 2026-12-22
 
