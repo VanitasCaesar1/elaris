@@ -6,6 +6,7 @@
 //! - `header`: the titlebar row, its sidebar toggle and navigation buttons. The window draws it
 //!   over the sidebar, so it stays when the sidebar collapses.
 //! - `tabs`: the tab list and the new-tab button.
+//! - `reveal`: scrolling the tab list to a row.
 //! - `resize`: dragging the sidebar's edge.
 
 pub(crate) mod drag;
@@ -14,6 +15,7 @@ pub(crate) mod header;
 pub(crate) mod hover;
 mod player;
 pub(crate) mod resize;
+pub(crate) mod reveal;
 pub(crate) mod spaces;
 pub(super) mod tabs;
 
@@ -40,6 +42,7 @@ pub(crate) struct SidebarState {
     pub(crate) collapsed: bool,
     pub(crate) pending_background_rows: Vec<crate::tab::TabId>,
     scrub: Option<(crate::tab::TabId, f64)>,
+    reveal: reveal::Reveal,
     /// Collapsed, but floating over the page while the pointer is on it.
     pub(in crate::ui) peeking: bool,
     /// The floating sidebar is sliding out and still owns its native glass surface.
@@ -48,6 +51,9 @@ pub(crate) struct SidebarState {
     peek_close_revision: u64,
     /// A hovered panel being pinned into the expanded sidebar.
     pub(in crate::ui) promoting_peek: bool,
+    /// The sidebar was shown with its floating panel still sliding out, and is yet to mount the
+    /// contents it takes over from it.
+    taking_over: bool,
     /// The pointer is on the floating sidebar.
     pub(in crate::ui) peek_inside: bool,
     /// The last pointer position was in the strip that opens the sidebar.
@@ -84,10 +90,12 @@ impl Default for SidebarState {
             collapsed: false,
             pending_background_rows: Vec::new(),
             scrub: None,
+            reveal: reveal::Reveal::default(),
             peeking: false,
             peek_closing: false,
             peek_close_revision: 0,
             promoting_peek: false,
+            taking_over: false,
             peek_inside: false,
             peek_at_edge: false,
             peek_hide_at: None,
@@ -118,6 +126,11 @@ impl SidebarState {
             ..Self::default()
         }
     }
+
+    /// Whether the floating panel holds the sidebar's contents, open or still sliding out.
+    fn floats(&self) -> bool {
+        self.collapsed && (self.peeking || self.peek_closing)
+    }
 }
 
 /// Shows or hides the sidebar as the user asked, and remembers it.
@@ -145,6 +158,7 @@ pub(crate) fn flip(state: &mut AppState, tx: &mut Tx) {
     let was_collapsed = state.sidebar.collapsed;
     let promoting_peek = was_collapsed && state.sidebar.peeking;
     state.sidebar.promoting_peek = promoting_peek;
+    state.sidebar.taking_over = state.sidebar.floats() && !promoting_peek;
     state.sidebar.collapsed = !was_collapsed;
     state.sidebar.peeking = false;
     state.sidebar.peek_closing = false;
@@ -174,7 +188,9 @@ pub(crate) fn view(
     let collapsed = state.sidebar.collapsed;
     let native_address_glass =
         !collapsed && cfg!(elaris_ui = "macos") && !cx.system_reduced_transparency();
-    let surface = (!state.sidebar.peeking).then(|| {
+    // The floating panel holds the contents until it has slid out. The rows of a second tab list
+    // here would tell a drag where they are too, and what they said would outlast them.
+    let surface = (!state.sidebar.floats()).then(|| {
         let mut surface = col()
             .key("sidebar-surface")
             .w_full()
@@ -192,6 +208,15 @@ pub(crate) fn view(
             surface = surface
                 .matched("sidebar-surface")
                 .matched_motion(theme::SIDEBAR_TOGGLE);
+        }
+        if state.sidebar.taking_over {
+            // They were in view a moment ago, so they come with the sidebar rather than fade in.
+            surface = surface
+                .instant_entrances()
+                .on_mount(|state: &mut AppState, tx| {
+                    state.sidebar.taking_over = false;
+                    tx.live_only();
+                });
         }
         surface
     });
@@ -213,7 +238,6 @@ pub(crate) fn view(
                 tx.animated();
             }
         })
-        // While it peeks, the floating panel holds the body.
         .children(surface)
         .children(super::spaces::creator(state, theme, overlays));
     let sidebar = if collapsed {
@@ -569,7 +593,7 @@ fn body(
             let width = state.sidebar.width;
             move |state: &mut AppState, wheel, tx| state.space_swipe(&wheel, width, tx)
         });
-    body = body.children(spaces::edge(state, theme));
+    body = reveal::follow_pointer(body, state).children(spaces::edge(state, theme));
     // The page that makes a space takes the sidebar over: what is under it fades out rather than
     // showing through, which on glass it would.
     let making = state.making_space();
