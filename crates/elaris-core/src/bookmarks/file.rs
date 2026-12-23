@@ -3,6 +3,7 @@
 //! The editable bookmarks format. Entries are ordered by their position in each list.
 
 use std::io;
+use std::sync::Arc;
 
 use toml_edit::{ArrayOfTables, DocumentMut, InlineTable, Item, Table, value};
 
@@ -43,13 +44,13 @@ impl Bookmarks {
         for (key, root) in [("bar", &mut bookmarks.bar), ("other", &mut bookmarks.other)] {
             let entries = decode_entries(doc.get(key), &mut bookmarks.next_id, 0)
                 .map_err(|error| invalid(format!("{key}: {error}")))?;
-            root.kind = Kind::Folder { children: entries };
+            Arc::make_mut(root).kind = Kind::Folder { children: entries };
         }
         Ok(bookmarks)
     }
 }
 
-fn encode_entries(entries: &[Bookmark]) -> ArrayOfTables {
+fn encode_entries(entries: &[Arc<Bookmark>]) -> ArrayOfTables {
     let mut list = ArrayOfTables::new();
     for entry in entries {
         let mut table = Table::new();
@@ -81,7 +82,7 @@ fn decode_entries(
     entries: Option<&Item>,
     next_id: &mut u64,
     depth: u32,
-) -> io::Result<Vec<Bookmark>> {
+) -> io::Result<Vec<Arc<Bookmark>>> {
     let Some(entries) = entries else {
         return Ok(Vec::new());
     };
@@ -98,6 +99,7 @@ fn decode_entries(
         .enumerate()
         .map(|(index, entry)| {
             decode_entry(entry, next_id, depth)
+                .map(Arc::new)
                 .map_err(|error| invalid(format!("entry {}: {error}", index + 1)))
         })
         .collect()

@@ -848,3 +848,44 @@ fn a_merged_cells_row_and_column_spans_reach_accesskit_and_follow_changes() {
     mirror.apply(link.service(&mut rt, "Window").expect("the span changed"));
     assert_eq!(mirror.by_key("merged").unwrap().1.row_span(), Some(3));
 }
+
+#[test]
+fn focus_in_a_virtual_row_scrolled_out_is_reported_on_its_list() {
+    fn view(_: &(), _: &mut Cx<()>) -> El {
+        col().size(200.0, 200.0).scroll(crate::ScrollSpec { stick_bottom: false }).child(
+            col().key("rows").role("listbox").label("Files").growth(crate::GrowthSpec::default())
+                .virtual_rows(1000, 40.0, |_: &(), i| format!("r{i}").into(), |_: &(), i| {
+                    crate::el().role("option").label(format!("File {i}")).focusable(true).h(40.0)
+                }),
+        )
+    }
+    let mut rt = Runtime::new((), view, (200.0, 200.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    rt.update(|_, tx| tx.focus("r1", true));
+    rt.frame(1.0 / 60.0);
+    let mut link = AccessibilityLink::new();
+    link.activate();
+    let mut mirror = AdapterMirror::default();
+    mirror.init(link.service(&mut rt, "Window").expect("initial tree"));
+    let list = mirror.by_key("rows").unwrap().0;
+
+    for _ in 0..40 {
+        rt.wheel(100.0, 100.0, -40.0);
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(rt.find("r1").is_none(), "the focused row scrolled out");
+    let away = link.service(&mut rt, "Window").expect("the rows changed");
+    assert_eq!(away.focus, list);
+    mirror.apply(away);
+    assert_eq!(rt.accessibility_tree().focus, list);
+    rt.wheel(100.0, 100.0, -4.0);
+    rt.frame(1.0 / 60.0);
+    assert_eq!(link.service(&mut rt, "Window").expect("the list scrolled").focus, list);
+
+    rt.wheel(100.0, 100.0, 20_000.0);
+    for _ in 0..10 { rt.frame(1.0 / 60.0); }
+    let back = link.service(&mut rt, "Window").expect("the row is back");
+    let focus = back.focus;
+    mirror.apply(back);
+    assert_eq!(mirror.by_key("r1").map(|(id, _)| id), Some(focus));
+}
