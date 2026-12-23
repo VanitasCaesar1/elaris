@@ -604,6 +604,73 @@ fn a_focused_field_in_a_row_scrolled_out_keeps_typing() {
 }
 
 #[test]
+fn a_focused_control_in_a_row_scrolled_out_keeps_focus_and_its_keys() {
+    use crate::{Key, KeyEvent};
+    fn view(_: &Vec<usize>, _: &mut Cx<Vec<usize>>) -> El {
+        col().key("viewport").size(200.0, 200.0).scroll(ScrollSpec { stick_bottom: false })
+            .child(col().key("rows").w_full().growth(GrowthSpec::default()).virtual_rows(1000, 40.0,
+                |_: &Vec<usize>, i| format!("row-{i}").into(),
+                |_: &Vec<usize>, i| el().size(200.0, 40.0).focusable(true).on_press(move |s: &mut Vec<usize>| s.push(i))))
+    }
+    let mut rt = Runtime::new(Vec::new(), view, (200.0, 200.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    let key = |rt: &mut Runtime<Vec<usize>>, key: Key| {
+        rt.key(KeyEvent { key, mods: Default::default() });
+        until_idle(rt);
+    };
+    let scroll = |rt: &mut Runtime<Vec<usize>>, by: f32| {
+        for _ in 0..60 {
+            rt.wheel(100.0, 100.0, by);
+            rt.frame(1.0 / 60.0);
+        }
+        until_idle(rt);
+    };
+    key(&mut rt, Key::Tab);
+    key(&mut rt, Key::Tab);
+    scroll(&mut rt, -40.0);
+    key(&mut rt, Key::Text(" ".into()));
+    assert_eq!(rt.state, [1], "Space presses the focused row");
+    // Focus moves without a commit of its own, then the list scrolls: the new row is the one kept.
+    scroll(&mut rt, 400.0);
+    key(&mut rt, Key::Tab);
+    scroll(&mut rt, -40.0);
+    key(&mut rt, Key::Text(" ".into()));
+    assert_eq!(rt.state, [1, 2]);
+}
+
+#[test]
+fn a_focused_controls_row_goes_once_focus_moves_beside_the_list() {
+    // The app keeps row 12, which is in the window all along and so leaves the slot free.
+    fn view(modal: &bool, _: &mut Cx<bool>) -> El {
+        let list = col().key("viewport").size(200.0, 200.0).scroll(ScrollSpec { stick_bottom: false })
+            .child(col().key("rows").w_full().growth(GrowthSpec::default()).virtual_rows(1000, 40.0,
+                |_: &bool, i| format!("row-{i}").into(),
+                |_: &bool, _| el().size(200.0, 40.0).focusable(true)).virtual_keep_row(Some(12)));
+        let pane = col().key("pane").size(200.0, 240.0).child(list).child(el().key("beside").size(200.0, 40.0).focusable(true));
+        if *modal { pane.modal(false, |_: &mut bool| {}) } else { pane }
+    }
+    for (modal, resized) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut rt = Runtime::new(modal, view, (200.0, 240.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.update(|_, tx| tx.focus("row-0", true));
+        rt.frame(0.0);
+        for _ in 0..20 {
+            rt.wheel(100.0, 100.0, -40.0);
+            rt.frame(1.0 / 60.0);
+        }
+        until_idle(&mut rt);
+        assert!(rt.find("row-0").is_some(), "modal {modal}: kept while focused");
+        rt.pointer_down(100.0, 220.0);
+        if resized { rt.set_viewport((200.0, 260.0), 1.0); }
+        rt.frame(1.0 / 60.0);
+        until_idle(&mut rt);
+        assert_eq!(rt.presented_focus_key(), Some("beside"));
+        assert!(rt.find("row-0").is_none(), "modal {modal}, resized {resized}");
+        assert!(rt.find("row-12").is_some());
+    }
+}
+
+#[test]
 fn a_version_skips_checking_every_key_until_it_changes() {
     thread_local! { static KEYS: Cell<usize> = const { Cell::new(0) }; }
     // (tick, version, key prefix, count)
