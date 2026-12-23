@@ -138,6 +138,76 @@ fn virtual_sticky_headers_use_remount_fast_path_and_reuse_pinned_header() {
     assert_eq!(rt.commit.virtuals[list_path].pinned_header, None, "back at top, header 0 is in range");
 }
 
+/// Whether header `key`, 30 points tall, is drawn at the viewport's top or, where that is higher,
+/// right above header `next`.
+fn stops_at<S>(rt: &Runtime<S>, key: &str, next: &str) -> Result<(), String> {
+    let elements = rt.elements();
+    let top = |key: &str| elements.iter().find(|e| e.key.as_deref() == Some(key)).expect(key).rect[1];
+    let (at, place) = (top(key), (top(next) - 30.0).min(0.0));
+    if (at - place).abs() < 0.5 { Ok(()) } else { Err(format!("{key} is drawn at {at}, not {place}")) }
+}
+
+/// A header above the rows on screen is as tall as estimated until a jump into its section builds
+/// it, and the rows drawn with it were placed by the estimate.
+#[test]
+fn a_header_first_built_above_the_window_stops_at_the_next() {
+    let mut rt = Runtime::new((), sticky_remount_view, (320.0, 200.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    // Row 100, the header over the place this lands on, is taken for 24 points.
+    let next = 30.0 + 99.0 * 24.0 + 100.0 * 24.0;
+    rt.update(move |_, tx| tx.scroll_to_instant("scroll", 0.0, next - 12.0));
+    rt.frame(1.0 / 120.0);
+    while rt.frame(1.0 / 120.0) {}
+    assert_eq!(rt.commit.virtuals["#0/scroll/rows"].pinned_header, Some(100));
+    assert_eq!(stops_at(&rt, "r100", "r200"), Ok(()));
+}
+
+/// Rows of two sections, the first of `self.0` rows, under a header each, following their end.
+struct Sections(usize);
+
+fn sections_view(s: &Sections, _: &mut Cx<Sections>) -> El {
+    let rows = col()
+        .key("rows")
+        .w_full()
+        .growth(GrowthSpec::default())
+        .virtual_rows(
+            s.0 + 9,
+            24.0,
+            |s: &Sections, i| {
+                Cow::Owned(match i {
+                    0 => "first".into(),
+                    i if i <= s.0 => format!("a{i}"),
+                    i if i == s.0 + 1 => "second".into(),
+                    i => format!("b{}", i - s.0),
+                })
+            },
+            |s: &Sections, i| row().w_full().h(if i == 0 || i == s.0 + 1 { 30.0 } else { 24.0 }),
+        )
+        .virtual_sticky_headers([0, s.0 + 1]);
+    col().w_full().h_full().child(col().key("scroll").w_full().h_full().scroll(ScrollSpec { stick_bottom: true }).child(rows))
+}
+
+#[test]
+fn a_header_stops_at_the_next_while_rows_between_them_grow_and_fold() {
+    // The second section leaves 12 points of the first in view above it.
+    let mut rt = Runtime::new(Sections(20), sections_view, (320.0, 210.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    while rt.frame(1.0 / 120.0) {}
+    assert_eq!(stops_at(&rt, "first", "second"), Ok(()));
+    for rows in [23, 20] {
+        rt.update(move |s, _| s.0 = rows);
+        let (mut frames, mut moving) = (0, 0);
+        loop {
+            let more = rt.frame(1.0 / 120.0);
+            assert_eq!(stops_at(&rt, "first", "second"), Ok(()), "{rows} rows, frame {frames}");
+            frames += 1;
+            moving += usize::from(rt.motion.grows.values().any(|g| g.moving()));
+            if !more { break; }
+        }
+        assert!(moving > 1, "{rows} rows are there at once");
+    }
+}
+
 #[test]
 fn virtual_sticky_headers_paint_keep_and_shift_are_bit_exact() {
     let mut rt = Runtime::new((), sticky_remount_view, (320.0, 200.0), Env::new(true, 1.0));
