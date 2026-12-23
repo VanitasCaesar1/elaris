@@ -93,6 +93,7 @@ or upstream split a file we edited, the patch stops mid-way. Resolve it, `git am
 | 2026-12-14 | `0e988b0e7` | fix(ime): honor Tx::live_only in App::on_ime (without the iOS keyboard targets) | `7ed37fa64` |
 | 2026-12-06 | `68f14e1e5` | perf(rune,rune-text,rune-motion): cut FrameStage::Apply and text-cache end_commit overhead (growing and folding rows only) | `f1418521a` |
 | 2026-12-13 | `70c45995b` | fix(motion): keep folds, fades and streaming content in sync (group opacity's fade only) | `ffb36602c` |
+| 2026-12-10 | `70ba2fed2` | fix(paint,text): invalidate PaintKeep on mid-frame atlas eviction and block caching missed glyphs (#5596) (without the idle paint stamp) | `f7b9124cd` |
 
 ### Desktop ports, 2026-12-22
 
