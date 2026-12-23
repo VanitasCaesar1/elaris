@@ -64,6 +64,9 @@ pub(crate) struct VirtualList {
     /// App-supplied accessibility set position callback (`El::virtual_row_set_pos`), invoked
     /// only for mounted rows during a11y passes.
     pub(crate) set_pos: Option<crate::el::virtual_rows::RowSetPos>,
+    /// App-supplied searchable label callback (`El::virtual_row_labels`), asked for the rows
+    /// without nodes a letter typed in a focus group passes.
+    pub(crate) row_labels: Option<crate::el::virtual_rows::RowLabels>,
     /// Ordered-set item counts across all eager `El::virtualize` children (when `set_pos` is
     /// unset), computed before offscreen rows are culled.
     pub(crate) eager_set_items: Option<crate::el::virtual_rows::EagerSetItems>,
@@ -72,11 +75,21 @@ pub(crate) struct VirtualList {
     pub shown: HashSet<String>,
     /// The rows drawn inside the viewport on the last frame (`Runtime::note_drawn_rows`).
     pub drawn: Vec<String>,
-    /// The row holding the focused element, kept while that row is scrolled out.
+    /// The row holding the focused element, kept while that row is scrolled out, and after focus
+    /// leaves a control there.
     pub focused_row: Option<String>,
+    /// What holds focus in `focused_row` isn't a text field, which reports its own focus while
+    /// it is unbuilt.
+    pub focused_control: bool,
+    /// The row the focused control was in, once that row has left the list while scrolled out:
+    /// `focused_row` is then the one that takes focus when it is built
+    /// ([`Self::focus_heir`]).
+    pub focus_left: Option<String>,
     /// Offscreen row state for text selection: the rows its anchor and focus pin, their texts
     /// and their row source, plus the kept rows a stored list builds from.
     pub selection: crate::runtime::selectable::virtual_selection::PinnedSelection,
+    /// The row `El::virtual_selected_row` names, for Tab to find while it isn't mounted.
+    pub selected: Option<Rc<str>>,
     /// The selected row on the last commit of an `El::reveal_selected(true)` stack.
     pub selected_row: Option<String>,
     pub reveal_selected: Option<String>,
@@ -304,8 +317,38 @@ impl VirtualList {
             measured = vec![None; row_len];
             heights = vec![self.estimate; row_len];
         }
+        if !all_existed { self.refocus(&keys, &places); }
         self.finish_rekey(keys, places, measured, row_no_anchor, born, heights);
         (anchor, renamed)
+    }
+
+    /// The rows are about to be `keys`. When the scrolled-out row with the focused control isn't
+    /// one of them, the next row that stays is to take focus, else the one before it, else (every
+    /// row is new, as after a reload) the one now in its place. A row that comes back keeps it.
+    fn refocus(&mut self, keys: &[String], places: &Places) {
+        if !self.focused_control { return; }
+        if let Some(back) = self.focus_left.take_if(|left| places.get(keys, left).is_some()) {
+            self.focused_row = Some(back);
+            return;
+        }
+        let gone = self.focused_row.as_deref().filter(|row| places.get(keys, row).is_none());
+        let Some(row) = gone.and_then(|row| self.index_of(row)).filter(|&i| !self.is_mounted(i)) else { return };
+        let stays = |&i: &usize| places.get(keys, &self.keys[i]).is_some();
+        let next = (row + 1..self.keys.len()).find(stays).or_else(|| (0..row).rev().find(stays)).map(|i| &self.keys[i])
+            .or_else(|| keys.get(row).or(keys.last())).cloned();
+        let left = std::mem::replace(&mut self.focused_row, next);
+        if self.focus_left.is_none() { self.focus_left = left; }
+    }
+
+    /// Whether the focused control is, or was before its row left the list, in row `key`.
+    pub fn focused_in(&self, key: &str) -> bool {
+        self.focus_left.as_deref().or(self.focused_row.as_deref()) == Some(key)
+    }
+
+    /// The row to take focus from one that left this list, at `path`.
+    pub fn focus_heir(&self, path: &str) -> Option<String> {
+        let row = self.focused_row.as_deref().filter(|_| self.focus_left.is_some())?;
+        Some(crate::runtime::element_path::child_path(path, row))
     }
 
     #[allow(clippy::too_many_arguments)]
