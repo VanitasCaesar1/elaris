@@ -46,6 +46,7 @@ pub(super) fn populate(
         width,
         step: folder_indent_step(lines.deepest, width),
         reduced_motion,
+        colours: theme.digest(),
         lines,
     });
     let navigation = Rc::clone(&layout);
@@ -53,7 +54,9 @@ pub(super) fn populate(
         super::navigation::move_focus(&navigation.lines, section, state, event, tx)
     });
     if count < WINDOWED_ROWS {
-        return rows.children((0..count).map(|index| layout.row(state, index, theme)));
+        return rows
+            .number_items()
+            .children((0..count).map(|index| layout.row(state, index, theme)));
     }
     let keys = Rc::clone(&layout);
     let visible = Rc::clone(&layout);
@@ -68,6 +71,7 @@ pub(super) fn populate(
     )
     .virtual_rows_version(version)
     .virtual_keep_row(held)
+    .virtual_row_set_pos(move |index| Some((index + 1, Some(count))))
     .virtual_overscan(theme::LIST_OVERSCAN, theme::LIST_REMOUNT_EDGE)
     .on_visible_rows(move |state: &mut AppState, range| {
         visible.lines.retain_visible(&mut state.tab_drag, range);
@@ -81,10 +85,20 @@ struct Layout {
     width: f32,
     step: f32,
     reduced_motion: bool,
+    /// Stands for the theme in what a kept row is compared by.
+    colours: u64,
     lines: Lines,
 }
 
 impl Layout {
+    fn look<'a>(&self, state: &'a AppState, id: TabId) -> Option<TabLook<'a>> {
+        let tab = self.lines.tab(&state.browser, id)?;
+        let active = Some(id) == self.active;
+        Some(TabLook::of(state, tab, self.section, active))
+    }
+
+    /// What the row at `index` holds, unless it is a tab on its own: [`Layout::row`] keeps those,
+    /// and only one being renamed gets here.
     fn content(
         &self,
         state: &AppState,
@@ -111,17 +125,9 @@ impl Layout {
         };
         let motion = theme::spatial_motion(self.reduced_motion, theme::TAB_REORDER_MOTION);
         match (item, state.tab_drag.dragged_folder()) {
-            (PreviewItem::Tab(id), _) => {
-                self.lines.tab(&state.browser, id).map_or_else(el, |tab| {
-                    let active = Some(id) == self.active;
-                    let look = TabLook::of(state, tab, section, active, index, count);
-                    if tab_name::renaming(state, id) {
-                        look.renamed_row(state, theme)
-                    } else {
-                        look.row(theme)
-                    }
-                })
-            }
+            (PreviewItem::Tab(id), _) => self
+                .look(state, id)
+                .map_or_else(el, |look| look.renamed_row(state, theme)),
             (PreviewItem::SourceSlot(_), Some(dragged)) => {
                 folder_slot(dragged, false, index, count, motion, theme)
             }
@@ -177,6 +183,13 @@ impl Layout {
                 .collect(),
             reduced_motion: self.reduced_motion,
         };
+        if let RowKind::Item(PreviewItem::Tab(id)) = line.kind
+            && line.split.is_none()
+            && !tab_name::renaming(state, id)
+            && let Some(look) = self.look(state, id)
+        {
+            return holder.hold_tab(&look, theme, self.colours);
+        }
         holder.hold(self.content(state, index, width, next_depth, theme), theme)
     }
 }
