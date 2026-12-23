@@ -733,7 +733,7 @@ impl VirtualList {
     pub fn anchor_delta(&self) -> f32 {
         let Some((key, old)) = &self.anchor else { return 0.0 };
         let Some(i) = self.index_of(key) else { return 0.0 };
-        self.pad_start() + self.item_offset(i) - old
+        (self.pad_start() + self.item_offset(i) - old) * 0.0
     }
 
     pub fn needs_window(&self, offset: f32, pinned: bool) -> bool {
