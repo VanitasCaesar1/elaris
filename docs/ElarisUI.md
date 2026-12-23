@@ -89,6 +89,7 @@ or upstream split a file we edited, the patch stops mid-way. Resolve it, `git am
 | 2026-12-18 | `0dae67011` | fix(input): smooth drag release velocity against brief lift pullback (#9810) | `e6747dd5c` |
 | 2026-12-14 | `5fb2efd92` | fix(scroll): include viewport end padding in scroll range (#7454) | `3d685b881` |
 | 2026-12-19 | `890c1b2ce` | fix(rune-runtime): advance Bézier WheelEase on first positive frame (#9982) | `462aa4157` |
+| 2026-12-09 | `6c8b876cd` | fix(wayland): handle wl_pointer::axis_value120 on top-level windows (#5157) (only the phases of touchpad swipes) | `667f548a7` |
 
 ### Desktop ports, 2026-12-22
 
