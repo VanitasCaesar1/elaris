@@ -156,7 +156,7 @@ pub(super) fn note_painted(rt: &mut RuntimeCore, i: usize, info: ShiftNode) {
         && !n.cold.get().is_some_and(|c| c.help_open)
         && !matches!(n.text_layout.as_ref(), Some(TextLayout::Paragraphs(p)) if p.waiting())
         && !n.vis_flags.hit();
-    let shift_off = common_ok && !info.isolate;
+    let shift_off = common_ok;
 
     if info.visible
         && let (Some(spec), Some(laid)) = (&n.text, &n.text_layout)
