@@ -33,15 +33,6 @@ impl types::TreeState {
         }
     }
 
-    /// The key of the row of the list at `path` that node `i` lies in.
-    pub(in crate::runtime) fn row_of(&self, path: &str, mut i: usize) -> Option<&str> {
-        while let Some(p) = self.nodes[i].parent {
-            if self.nodes[p].path == path { return self.nodes[i].key.as_deref(); }
-            i = p;
-        }
-        None
-    }
-
     /// A list's scroll offset within its window, and whether that viewport is pinned to its end.
     #[inline]
     pub(in crate::runtime) fn virtual_window_offset(
@@ -58,19 +49,8 @@ impl types::TreeState {
 
 impl RuntimeCore {
     pub(in crate::runtime) fn virtual_window_changed(&self) -> bool {
-        self.commit.virtuals.iter().any(|(path, v)| self.wants_window(path, v) || self.keeps_unfocused_row(path, v))
+        self.commit.virtuals.iter().any(|(path, v)| self.wants_window(path, v))
             || self.virtual_items_changed()
-    }
-
-    /// Whether a list still mounts, outside its window, the row of a control focus has left.
-    fn keeps_unfocused_row(&self, path: &str, v: &crate::el::virtual_list::VirtualList) -> bool {
-        let Some(kept) = v.mounted_for_focus() else { return false };
-        // A dialog returns focus where it was (`track_focused_rows`).
-        if self.kbd.modal_scope.is_some() { return false; }
-        let Some(i) = self.tree.id_of_path(path).and_then(|id| self.tree.index_of_id(id)) else { return false };
-        if self.subtree_exiting(i) { return false; }
-        let focused = self.kbd.focus.path().and_then(|f| self.tree.find_path(f, |_| true));
-        focused.and_then(|i| self.tree.row_of(path, i)) != Some(kept)
     }
 
     fn virtual_items_changed(&self) -> bool {
