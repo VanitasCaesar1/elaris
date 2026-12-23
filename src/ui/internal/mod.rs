@@ -12,6 +12,7 @@ mod menu;
 
 mod about;
 mod bookmarks;
+pub(crate) use bookmarks::focus_row as focus_bookmark_row;
 mod clear_data;
 mod downloads;
 mod extensions;
