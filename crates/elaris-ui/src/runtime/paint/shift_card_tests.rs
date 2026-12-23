@@ -34,6 +34,8 @@ struct Page {
     clipped_rows: bool,
     /// Rows that fade as one: two that keep a layer, and one whose draws keep clear.
     faded_rows: bool,
+    /// Hover groups just as big as the still one around them, in place of the cards.
+    full_rows: bool,
 }
 
 fn grey(v: f32) -> Color {
@@ -97,6 +99,17 @@ fn clipped_rows() -> El {
     el().size(200.0, 200.0).clip_rounded(8.0).child(scroll)
 }
 
+/// Hover groups that fill the still one around them, so that at rest both cut to the same rect.
+fn full_rows() -> El {
+    let rows = (0..6).fold(col().w_full(), |rows, _| {
+        let hidden = |at: usize| el().absolute(10.0, 20.0 * at as f32).size(16.0, 16.0).fill(grey(0.6)).on_press(|_: &mut Page| {});
+        let tools = (0..20).fold(row().absolute(0.0, 0.0).group_opacity(0.0, 1.0), |tools, at| tools.child(hidden(at)));
+        rows.child(el().w_full().h(SIZE.1).hover_group().fill(grey(0.2)).child(tools))
+    });
+    let scroll = col().key("scroll").size(SIZE.0, SIZE.1).scroll(ScrollSpec { stick_bottom: false }).child(rows);
+    el().size(SIZE.0, SIZE.1).hover_group().child(scroll)
+}
+
 /// Lists that scroll inside one that scrolls: a row moves by both, and what cuts it by one.
 fn nested_lists() -> El {
     let list = |at: usize| {
@@ -129,6 +142,9 @@ fn cards(page: &Page, _: &mut Cx<Page>) -> El {
     }
     if page.clipped_rows {
         return clipped_rows();
+    }
+    if page.full_rows {
+        return full_rows();
     }
     let line = |card: usize, line: usize| {
         let hidden = el().key("close").size(16.0, 16.0).fill(grey(0.6)).on_press(|_: &mut Page| {});
@@ -271,6 +287,45 @@ fn rounded_cards_copy_as_they_scroll() {
     for (scale, by) in [(1.0, 9.0), (2.0, 9.0), (2.0, 3.640625)] {
         let copied = scroll_both(Page::default(), scale, there_and_back(700.0, by));
         assert_copies(&copied, 8, &format!("scale {scale} by {by}"));
+    }
+}
+
+/// The next paint copies a node only if it would inherit what its record says, so a copy has to
+/// leave the record a paint would have.
+#[test]
+fn a_copy_records_what_a_paint_records() {
+    // How far each is scrolled already: at 1,660 points a card taller than the window fills it, so
+    // only its rounded corners move and not what it cuts.
+    let pages = [
+        ("cards", Page::default(), 700.0),
+        ("a card taller than the window", Page::default(), 1660.0),
+        ("cards in a still hover group", Page { grouped: true, ..Page::default() }, 700.0),
+        ("hover groups as big as the one around them", Page { full_rows: true, ..Page::default() }, 0.0),
+        ("rows that are no hover groups", Page { plain_rows: true, ..Page::default() }, 700.0),
+        ("noted rows", Page { noted: true, ..Page::default() }, 700.0),
+        ("nested lists", Page { nested: true, ..Page::default() }, 700.0),
+        ("faded rows", Page { faded_rows: true, ..Page::default() }, 700.0),
+        ("clipped rows", Page { clipped_rows: true, ..Page::default() }, 700.0),
+    ];
+    for (what, page, from) in pages {
+        let mut rts = both(page, 2.0);
+        let mut compared = 0;
+        for step in 0..12 {
+            step_both(&mut rts, |rt| scroll_to(rt, 0.0, from + 9.0 * step as f32), what);
+            // The first may be a jump, which paints.
+            if step == 0 { continue; }
+            let [copy, fresh] = rts.each_ref().map(|rt| rt.core());
+            for i in 1..fresh.tree.nodes.len() {
+                // What is out of sight may be handed what only a paint resets (`differs_from`).
+                let seen = fresh.paint.seen[fresh.tree.nodes[i].parent.unwrap()];
+                let (kept, painted) = (&copy.paint.keep, &fresh.paint.keep);
+                if !seen || !kept.recs[i].keep || !painted.recs[i].keep { continue; }
+                let record = |k: &super::PaintKeep| (k.recs[i].inh, k.shift[i].inh_base, k.shift[i].origin);
+                assert_eq!(record(kept), record(painted), "{what}, step {step}: {}", fresh.tree.nodes[i].path);
+                compared += 1;
+            }
+        }
+        assert!(compared > 500, "{what}: compared {compared} records");
     }
 }
 
