@@ -585,3 +585,106 @@ fn probe_a_row_above_a_reader_past_the_lists_end() {
     }
     panic!("probe\n{}", out.join("\n"));
 }
+
+/// 30 point rows, as estimated.
+struct Feed {
+    rows: usize,
+    fades: bool,
+}
+
+fn feed_view(s: &Feed, _: &mut Cx<Feed>) -> El {
+    let rows = col().key("rows").w_full().growth(GrowthSpec::default()).virtual_rows(
+        s.rows, 30.0, |_: &Feed, i| format!("row-{i}").into(),
+        |s: &Feed, _| {
+            let row = el().w_full().h(30.0);
+            if s.fades { row.transition(crate::Transition::opacity()) } else { row }
+        },
+    );
+    col().w_full().h_full().child(
+        col().key("scroll").w_full().h_full().scroll(ScrollSpec { stick_bottom: false }).child(rows),
+    )
+}
+
+/// A fling or a wheel in a list, rows joining its far end in every frame when `joins`: how much of
+/// the viewport each frame leaves blank, and how much shows only rows under half opacity.
+fn feed(name: &str, height: f32, notches: bool, joins: bool, reduced: bool, fades: bool) -> String {
+    let mut rt = Runtime::new(Feed { rows: ROWS, fades }, feed_view, (300.0, height), Env::new(true, 2.0));
+    if reduced {
+        rt.set_system_reduced_motion(true);
+    }
+    rt.set_trackpad_momentum(true);
+    rt.frame(0.0);
+    rt.update(|_, tx| tx.scroll_to_instant("scroll", 0.0, 3_000.0));
+    for _ in 0..60 {
+        advance_by(&mut rt, 1.0 / 60.0);
+    }
+    rt.pointer_move(150.0, 50.0);
+    let gap = 1.0 / 60.0_f32;
+    let mut lines = Vec::new();
+    let (mut faint_frames, mut most_faint, mut most_blank, mut fills) = (0, 0.0_f32, 0.0_f32, 0);
+    let at = |rt: &Runtime<Feed>| rt.scroll.scrolls.values().next().expect("one viewport").offset;
+    let from = at(&rt);
+    for frame in 0..60 {
+        if notches {
+            if frame < 30 {
+                for _ in 0..if frame % 3 == 2 { 1 } else { 2 } {
+                    rt.wheel_event(wheel(-120.0).notch(true));
+                }
+            }
+        } else {
+            match frame {
+                0 => rt.wheel_event(wheel(-9_000.0 * gap).phase(GesturePhase::Began).precise(true)),
+                1..=6 => rt.wheel_event(wheel(-9_000.0 * gap).phase(GesturePhase::Moved).precise(true)),
+                7 => rt.wheel_event(wheel(0.0).phase(GesturePhase::Ended).precise(true)),
+                _ => {}
+            }
+        }
+        if joins && frame >= 2 {
+            rt.update(|s, _| s.rows += 3);
+        }
+        let late = LATE_FILLS.get();
+        advance_by(&mut rt, f64::from(gap));
+        let filled = LATE_FILLS.get() - late;
+        fills += filled;
+        let mut rows: Vec<(f32, f32, f32)> = rt.elements().into_iter().filter(|e| !e.exiting)
+            .filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("row-")))
+            .map(|e| (e.rect[1].max(0.0), (e.rect[1] + e.rect[3]).min(height), e.opacity))
+            .filter(|r| r.1 > r.0).collect();
+        rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let (mut y, mut blank, mut faint) = (0.0_f32, 0.0_f32, 0.0_f32);
+        for r in &rows {
+            blank += (r.0 - y).max(0.0);
+            y = y.max(r.1);
+            if r.2 < 0.5 { faint += r.1 - r.0; }
+        }
+        blank += (height - y).max(0.0);
+        let faintest = rows.iter().fold(1.0_f32, |a, r| a.min(r.2));
+        if faint > 0.5 { faint_frames += 1; }
+        most_faint = most_faint.max(faint);
+        most_blank = most_blank.max(blank);
+        if (faint > 0.5 || blank > 0.5) && lines.len() < 6 {
+            lines.push(format!("FEED   frame {frame}: blank {blank:.1}, under half opacity {faint:.1} of {height}, faintest {faintest:.2}, second draws {filled}"));
+        }
+    }
+    let went = at(&rt) - from;
+    lines.insert(0, format!("FEED {name}: went {went:.0}, second draws {fills}, frames with a faint strip {faint_frames}, largest {most_faint:.1}, largest blank {most_blank:.1}"));
+    lines.join("\n")
+}
+
+#[test]
+fn probe_rows_joining_while_a_list_moves() {
+    let mut out = Vec::new();
+    for (height, notches) in [(100.0, false), (100.0, true), (300.0, false), (300.0, true)] {
+        let by = if notches { "wheel" } else { "fling" };
+        for (what, joins, reduced, fades) in [
+            ("plain rows, rows joining", true, false, false),
+            ("rows that fade in, none joining", false, false, true),
+            ("rows that fade in, rows joining", true, false, true),
+            ("reduced motion, none joining", false, true, false),
+            ("reduced motion, rows joining", true, true, false),
+        ] {
+            out.push(feed(&format!("{by}, viewport {height}, {what}"), height, notches, joins, reduced, fades));
+        }
+    }
+    panic!("probe\n{}", out.join("\n"));
+}
