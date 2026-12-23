@@ -32,6 +32,8 @@ struct Page {
     nested: bool,
     /// Rows with a square clip each, many of them out of sight, in place of the cards.
     clipped_rows: bool,
+    /// Rows that fade as one: two that keep a layer, and one whose draws keep clear.
+    faded_rows: bool,
 }
 
 fn grey(v: f32) -> Color {
@@ -132,6 +134,7 @@ fn cards(page: &Page, _: &mut Cx<Page>) -> El {
         let hidden = el().key("close").size(16.0, 16.0).fill(grey(0.6)).on_press(|_: &mut Page| {});
         // The cap overhangs the tile that rounds it, and has square and rounded clips of its own.
         let cap = el().absolute(-5.0, 0.0).size(34.0, 16.0).clip_rounded(8.0).child(el().size(12.0, 12.0).clip_rounded(0.0).child(label("K".into())));
+        let tools = row().key("tools").hover_group().group_opacity(0.0, 1.0).child(hidden);
         let row = row()
             .key(format!("row-{line}"))
             .w_full()
@@ -139,9 +142,18 @@ fn cards(page: &Page, _: &mut Cx<Page>) -> El {
             .px(8.0)
             .gap(6.0)
             .center_y()
-            .child(label(format!("a longer row {card}.{line}")).truncate().w(90.0))
+            .child(label(format!("a longer row {card}.{line}")).truncate().w(90.0));
+        if page.faded_rows && line == 2 {
+            return row.opacity(0.5).child(el().size(24.0, 16.0).fill(grey(0.4)));
+        }
+        let row = row
             .child(el().size(24.0, 16.0).radius(4.0).clip_rounded(4.0).fill(grey(0.4)).child(cap))
-            .child(row().key("tools").hover_group().group_opacity(0.0, 1.0).child(hidden));
+            .child(tools);
+        let row = match (page.faded_rows, line) {
+            (true, 0) => row.opacity(0.5),
+            (true, _) => row.layer_opacity(0.6).fill(grey(0.3)),
+            _ => row,
+        };
         let row = match (page.noted, line) {
             (true, 0) => row.on_drop_files(|_: &mut Page, _, _| {}),
             (true, 1) => row.help("a row"),
@@ -262,6 +274,40 @@ fn rounded_cards_copy_as_they_scroll() {
     }
 }
 
+/// The next paint copies a node only if it would inherit what its record says, so a copy has to
+/// leave the record a paint would have.
+#[test]
+fn a_copy_records_what_a_paint_records() {
+    let pages = [
+        ("cards", Page::default()),
+        ("cards in a still hover group", Page { grouped: true, ..Page::default() }),
+        ("rows that are no hover groups", Page { plain_rows: true, ..Page::default() }),
+        ("noted rows", Page { noted: true, ..Page::default() }),
+        ("nested lists", Page { nested: true, ..Page::default() }),
+        ("faded rows", Page { faded_rows: true, ..Page::default() }),
+        ("clipped rows", Page { clipped_rows: true, ..Page::default() }),
+    ];
+    for (what, page) in pages {
+        let mut rts = both(page, 2.0);
+        let mut compared = 0;
+        for step in 0..12 {
+            step_both(&mut rts, |rt| scroll_to(rt, 0.0, 700.0 + 9.0 * step as f32), what);
+            if step == 0 { continue; }
+            let [copy, fresh] = rts.each_ref().map(|rt| rt.core());
+            for i in 1..fresh.tree.nodes.len() {
+                // What is out of sight may be handed what only a paint resets (`differs_from`).
+                let seen = fresh.paint.seen[fresh.tree.nodes[i].parent.unwrap()];
+                let (kept, painted) = (&copy.paint.keep, &fresh.paint.keep);
+                if !seen || !kept.recs[i].keep || !painted.recs[i].keep { continue; }
+                let record = |k: &super::PaintKeep| (k.recs[i].inh, k.shift[i].inh_base, k.shift[i].origin);
+                assert_eq!(record(kept), record(painted), "{what}, step {step}: {}", fresh.tree.nodes[i].path);
+                compared += 1;
+            }
+        }
+        assert!(compared > 500, "{what}: compared {compared} records");
+    }
+}
+
 #[test]
 fn cards_match_at_fractional_display_scales() {
     for scale in [1.25, 4.0 / 3.0, 1.5] {
@@ -269,6 +315,18 @@ fn cards_match_at_fractional_display_scales() {
             let copied = scroll_both(Page::default(), scale, (0..40).map(|step| 700.0 + by * step as f32));
             assert_copies(&copied, 5, &format!("scale {scale} by {by}"));
         }
+    }
+}
+
+#[test]
+fn faded_rows_match_as_their_cards_scroll() {
+    let page = Page { faded_rows: true, ..Page::default() };
+    for (scale, by, least) in [(1.0, 9.0, 8), (2.0, 9.0, 8), (2.0, 3.640625, 8), (1.25, 9.0, 5), (1.5, 3.640625, 5)] {
+        let copied = scroll_both(page, scale, there_and_back(700.0, by));
+        assert_copies(&copied, least, &format!("scale {scale} by {by}"));
+    }
+    for page in [Page { faded: true, ..page }, Page { grouped: true, plain_rows: true, ..page }, Page { sideways: true, ..page }] {
+        scroll_both(page, 2.0, there_and_back(700.0, 9.0));
     }
 }
 
@@ -423,8 +481,8 @@ fn rect_of(rt: &Runtime<Page>, key: &str) -> [f32; 4] {
 
 #[test]
 fn copies_match_while_a_wheel_and_a_trackpad_pull_past_both_ends() {
-    for scale in [1.0, 1.25, 2.0] {
-        let mut rts = both(Page { noted: true, ..Page::default() }, scale);
+    for (scale, faded_rows) in [(1.0, false), (1.25, false), (2.0, false), (1.25, true), (2.0, true)] {
+        let mut rts = both(Page { noted: true, faded_rows, ..Page::default() }, scale);
         step_both(&mut rts, |rt| rt.pointer_move(150.0, 200.0), "the pointer comes to rest");
         let (mut over_top, mut under_end, mut scrolled) = (false, false, 0);
         for (end, pull) in [(0.0, 1.0), (100_000.0, -1.0)] {
@@ -456,8 +514,8 @@ fn copies_match_while_a_wheel_and_a_trackpad_pull_past_both_ends() {
 #[test]
 fn copies_match_through_a_seeded_walk() {
     const SEED: u64 = 0x5ca1_ab1e_0dd5;
-    for scale in [1.0, 1.25, 2.0] {
-        let mut rts = both(Page { noted: true, ..Page::default() }, scale);
+    for (scale, faded_rows) in [(1.0, false), (1.25, false), (2.0, false), (1.0, true), (1.25, true), (2.0, true)] {
+        let mut rts = both(Page { noted: true, faded_rows, ..Page::default() }, scale);
         let mut state = SEED;
         let mut random = |below: u64| {
             state ^= state << 13;
@@ -467,7 +525,7 @@ fn copies_match_through_a_seeded_walk() {
         };
         let (mut scrolled, mut swiping) = (0, false);
         for step in 0..320 {
-            let at = format!("seed {SEED:#x}, scale {scale}, step {step}");
+            let at = format!("seed {SEED:#x}, scale {scale}, faded {faded_rows}, step {step}");
             let kind = random(16);
             let by = random(1200) as f32 / 8.0 - 75.0;
             let (x, y) = (random(SIZE.0 as u64) as f32, random(SIZE.1 as u64) as f32);
