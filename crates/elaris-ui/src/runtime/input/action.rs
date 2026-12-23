@@ -163,7 +163,29 @@ impl ActionQueue {
     pub(in crate::runtime) fn has_input(&self) -> bool { self.0.iter().any(|q| q.input) }
     pub(in crate::runtime) fn len(&self) -> usize { self.0.len() }
     pub(in crate::runtime) fn is_empty(&self) -> bool { self.0.is_empty() }
-    pub(in crate::runtime) fn retain(&mut self, mut keep: impl FnMut(&Action) -> bool) { self.0.retain(|q| keep(&q.action)); }
+    pub(in crate::runtime) fn retain(&mut self, mut keep: impl FnMut(&Action) -> bool) {
+        #[cfg(test)]
+        note_looks(self.0.len());
+        self.0.retain(|q| keep(&q.action));
+    }
+    /// Makes each report queued since `from`, all of one kind, replace the older one of that kind
+    /// for its element, as if queueing it had dropped that one first. One pass over the queue, so
+    /// a frame that moves every row of a long list stays linear in its rows. `repeated`: two of
+    /// them may be for the same element.
+    pub(in crate::runtime) fn replace_reports(&mut self, from: usize, repeated: bool) {
+        let Some(kind) = self.0.get(from).map(|q| std::mem::discriminant(&q.action)) else { return };
+        #[cfg(test)]
+        note_looks(self.0.len());
+        if !repeated && !self.0[..from].iter().any(|q| std::mem::discriminant(&q.action) == kind) { return; }
+        let mut latest = HashSet::default();
+        let mut keep: Vec<bool> = self.0.iter().enumerate().rev().map(|(i, q)| match report_path(&q.action, kind) {
+            Some(path) if i >= from => latest.insert(path),
+            Some(path) => !latest.contains(path),
+            None => true,
+        }).collect();
+        // `keep` runs from the last action back to the first.
+        self.0.retain(|_| keep.pop() == Some(true));
+    }
     pub(in crate::runtime) fn remove(&mut self, index: usize) -> Action { self.0.remove(index).action }
     pub(in crate::runtime) fn into_vec(self) -> Vec<Queued> { self.0 }
     pub(in crate::runtime) fn split_off(&mut self, at: usize) -> Vec<Queued> { self.0.split_off(at) }
@@ -200,6 +222,16 @@ impl IntoIterator for ActionQueue {
     type Item = Queued;
     type IntoIter = std::vec::IntoIter<Queued>;
     fn into_iter(self) -> Self::IntoIter { self.0.into_iter() }
+}
+
+/// The element `action` reports on, if it is a report of that `kind`: where layout or drawing put
+/// the element, or whether it's on screen.
+fn report_path(action: &Action, kind: std::mem::Discriminant<Action>) -> Option<&str> {
+    match action {
+        _ if std::mem::discriminant(action) != kind => None,
+        Action::Layout(path, _) | Action::ScreenLayout(path, _) | Action::DrawnLayout(path, ..) | Action::Visible(path, _) => Some(path),
+        _ => None,
+    }
 }
 
 /// The handler an event goes to, when its `Tx::live_only` can keep the event from committing.
@@ -871,8 +903,29 @@ fn reads_text_layout(action: &Action) -> bool {
 }
 
 #[cfg(test)]
+thread_local! {
+    static LOOKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+fn note_looks(actions: usize) {
+    LOOKS.with(|c| c.set(c.get() + actions));
+}
+
+/// How many queued actions `f` looks at to find the ones it drops.
+#[cfg(test)]
+fn count_looks<R>(f: impl FnOnce() -> R) -> (R, usize) {
+    LOOKS.with(|c| c.set(0));
+    let out = f();
+    (out, LOOKS.with(|c| c.get()))
+}
+
+#[cfg(test)]
 #[path = "action_merge_tests.rs"]
 mod merge_tests;
+#[cfg(test)]
+#[path = "action_report_tests.rs"]
+mod report_tests;
 #[cfg(test)]
 #[path = "action_tests.rs"]
 mod tests;
