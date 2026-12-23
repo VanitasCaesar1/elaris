@@ -250,6 +250,20 @@ impl Node {
         &mut self.cold
     }
 
+    /// The padding and border this scroll viewport keeps below `child`, one of its children: its
+    /// range ends with them, as in CSS. A child placed outside the flow has none.
+    #[inline]
+    pub(super) fn end_inset_y(&self, child: &Node) -> f32 {
+        if child.in_flow { self.inset[3].max(0.0) } else { 0.0 }
+    }
+
+    /// [`Self::end_inset_y`] past a child's right edge, or its left one right to left.
+    #[inline]
+    pub(super) fn end_inset_x(&self, child: &Node) -> f32 {
+        let side = match self.flow { crate::el::Flow::Ltr => 2, crate::el::Flow::Rtl => 0 };
+        if child.in_flow { self.inset[side].max(0.0) } else { 0.0 }
+    }
+
     /// Whether a live `Rect` binding (`El::live_rect`) owns this node's scene frame.
     #[inline]
     pub(super) fn has_live_rect(&self) -> bool {
