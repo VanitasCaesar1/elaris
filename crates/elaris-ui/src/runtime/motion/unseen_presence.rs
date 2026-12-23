@@ -217,10 +217,10 @@ impl RuntimeCore {
                     let children = || (i + 1..nodes.len()).take_while(|&j| nodes[j].parent >= Some(i)).filter(|&j| nodes[j].parent == Some(i));
                     let max_x = match (n.scroll_axes.x(), st.x.flow) {
                         (false, _) => 0.0,
-                        (true, Flow::Ltr) => children().fold(0.0_f32, |m, c| m.max(nodes[c].target[2] - n.target[2])),
-                        (true, Flow::Rtl) => children().fold(0.0_f32, |m, c| m.max(n.target[0] - nodes[c].target[0])),
+                        (true, Flow::Ltr) => children().fold(0.0_f32, |m, c| m.max(nodes[c].target[2] - n.target[2] + n.end_inset_x(&nodes[c]))),
+                        (true, Flow::Rtl) => children().fold(0.0_f32, |m, c| m.max(n.target[0] - nodes[c].target[0] + n.end_inset_x(&nodes[c]))),
                     };
-                    let max_y = if n.scroll_axes.y() { children().fold(0.0_f32, |m, c| m.max(nodes[c].target[3] - n.target[3])) } else { 0.0 };
+                    let max_y = if n.scroll_axes.y() { children().fold(0.0_f32, |m, c| m.max(nodes[c].target[3] - n.target[3] + n.end_inset_y(&nodes[c]))) } else { 0.0 };
                     let ox0 = st.x.shift() as f32;
                     let ox1 = match st.x.flow { Flow::Ltr => ox0.clamp(0.0, max_x), Flow::Rtl => ox0.clamp(-max_x, 0.0) };
                     let oy0 = (st.offset as f32 + st.slack.height()).max(0.0);
