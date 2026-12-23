@@ -417,3 +417,82 @@ fn page_wheels_reach_the_engine_without_rebuilding_chrome() {
     assert_eq!(wheels.count(), 10);
     assert_eq!(BUILDS.get(), 0);
 }
+
+// The engine thread switches a page between GPU frames and bitmaps on its own.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_page_that_switches_between_gpu_frames_and_bitmaps_is_shown_without_input() {
+    use crate::engine::{Engine, TabUpdate, Update};
+    use elaris_ui::{Env, Runtime};
+
+    let mut state = AppState::new(Some("bitmap.example"));
+    let source = state.browser.active_tab().unwrap().id();
+    let surface = &mut state.browser.tab_mut(source).unwrap().surface;
+    surface.share_with_gpu();
+    let surface = surface.clone();
+    surface.fake_frame();
+    let (engine, fake) = Engine::fake();
+    state.browser.connect(engine);
+    let mut window = Runtime::new(
+        state,
+        |state, cx| crate::ui::view(state, cx),
+        (1080.0, 720.0),
+        Env::default(),
+    );
+    window.poll = Some(crate::app::poll);
+    window.set_system_reduced_motion(true);
+    let settle = |window: &mut Runtime<AppState>| {
+        for _ in 0..60 {
+            window.frame(0.016);
+        }
+    };
+    // How many pages are shown from the GPU's buffers.
+    let native = |window: &Runtime<AppState>| {
+        let elements = window.elements();
+        elements
+            .iter()
+            .filter(|element| element.key.as_deref() == Some("page-native-surface"))
+            .count()
+    };
+    settle(&mut window);
+    assert_eq!(native(&window), 1);
+    for (bitmap, shown) in [(true, 0), (false, 1), (true, 0)] {
+        surface.fake_bitmap(bitmap);
+        settle(&mut window);
+        assert_eq!(native(&window), shown, "the page, bitmap {bitmap}");
+    }
+
+    let url = "https://preview.example/";
+    fake.updates
+        .send(Update::Peek(source, url.into(), 1))
+        .unwrap();
+    settle(&mut window);
+    let peek = window.state.browser.peek.as_ref().unwrap().page.id();
+    for update in [
+        TabUpdate::NavigationCommitted(url.into()),
+        TabUpdate::Loading(false),
+    ] {
+        fake.updates.send(Update::Tab(peek, update)).unwrap();
+    }
+    window.update(|state, _| {
+        let surface = &mut state.browser.peek.as_mut().unwrap().page.surface;
+        surface.share_with_gpu();
+        surface.fake_frame();
+    });
+    settle(&mut window);
+    let surface = window
+        .state
+        .browser
+        .peek
+        .as_ref()
+        .unwrap()
+        .page
+        .surface
+        .clone();
+    assert_eq!(native(&window), 1);
+    for (bitmap, shown) in [(true, 0), (false, 1)] {
+        surface.fake_bitmap(bitmap);
+        settle(&mut window);
+        assert_eq!(native(&window), shown, "Peek, bitmap {bitmap}");
+    }
+}
