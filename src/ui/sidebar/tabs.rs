@@ -12,6 +12,7 @@ use elaris_core::settings::NewTabPosition;
 mod context_menu;
 mod drag_handler;
 mod folder;
+mod holder;
 mod icon;
 mod overlay;
 mod placeholder;
