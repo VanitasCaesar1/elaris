@@ -3,6 +3,7 @@
 //! The editable bookmarks format. Entries are ordered by their position in each list.
 
 use std::io;
+use std::sync::Arc;
 
 use toml_edit::{ArrayOfTables, DocumentMut, InlineTable, Item, Table, value};
 
@@ -43,7 +44,7 @@ impl Bookmarks {
         for (key, root) in [("bar", &mut bookmarks.bar), ("other", &mut bookmarks.other)] {
             let entries = decode_entries(doc.get(key), &mut bookmarks.next_id, 0)
                 .map_err(|error| invalid(format!("{key}: {error}")))?;
-            root.kind = Kind::Folder { children: entries };
+            Arc::make_mut(root).kind = Kind::Folder { children: entries };
         }
         Ok(bookmarks)
     }

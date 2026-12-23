@@ -218,20 +218,23 @@ impl std::fmt::Display for Error {
 pub struct Bookmarks {
     version: u32,
     next_id: u64,
-    bar: Bookmark,
-    other: Bookmark,
+    // Copies share these until one of them changes, so a view can take its own on every redraw.
+    bar: Arc<Bookmark>,
+    other: Arc<Bookmark>,
 }
 
 impl Default for Bookmarks {
     fn default() -> Self {
-        let folder = |id, title: &str| Bookmark {
-            id,
-            title: title.to_owned(),
-            added: 0,
-            favicon: None,
-            kind: Kind::Folder {
-                children: Vec::new(),
-            },
+        let folder = |id, title: &str| {
+            Arc::new(Bookmark {
+                id,
+                title: title.to_owned(),
+                added: 0,
+                favicon: None,
+                kind: Kind::Folder {
+                    children: Vec::new(),
+                },
+            })
         };
         Self {
             version: VERSION,
@@ -272,7 +275,10 @@ impl Bookmarks {
     pub fn path(&self, id: BookmarkId) -> Vec<&Bookmark> {
         let mut path = Vec::new();
         let mut current = id;
-        while let Some((parent, _)) = self.parent(current) {
+        // Looking for a root's parent would walk every bookmark there is.
+        while !current.is_root()
+            && let Some((parent, _)) = self.parent(current)
+        {
             path.extend(self.get(parent));
             current = parent;
         }
@@ -287,7 +293,7 @@ impl Bookmarks {
 
     /// Every link, depth first, as they are listed.
     pub fn links(&self) -> impl Iterator<Item = &Bookmark> {
-        let mut stack: Vec<&Bookmark> = vec![&self.other, &self.bar];
+        let mut stack: Vec<&Bookmark> = vec![&*self.other, &*self.bar];
         std::iter::from_fn(move || {
             while let Some(node) = stack.pop() {
                 if node.is_folder() {
@@ -428,7 +434,8 @@ impl Bookmarks {
             }
             changed
         }
-        walk(&mut self.bar, url, title, favicon) | walk(&mut self.other, url, title, favicon)
+        walk(Arc::make_mut(&mut self.bar), url, title, favicon)
+            | walk(Arc::make_mut(&mut self.other), url, title, favicon)
     }
 
     /// Renames a bookmark, and changes a link's address when `url` is given.
@@ -496,7 +503,8 @@ impl Bookmarks {
                 .iter_mut()
                 .find_map(|child| find_mut(child, id))
         }
-        find_mut(&mut self.bar, id).or_else(|| find_mut(&mut self.other, id))
+        find_mut(Arc::make_mut(&mut self.bar), id)
+            .or_else(|| find_mut(Arc::make_mut(&mut self.other), id))
     }
 
     /// The legacy JSON format, retained for migration tests.
@@ -574,6 +582,23 @@ mod tests {
     }
 
     #[test]
+    fn copies_share_their_bookmarks_until_one_of_them_changes() {
+        let (bookmarks, _, bbc, docs) = sample();
+        let mut copy = bookmarks.clone();
+        for id in [bbc, docs] {
+            assert!(std::ptr::eq(
+                bookmarks.get(id).unwrap(),
+                copy.get(id).unwrap()
+            ));
+        }
+        copy.edit(bbc, "BBC News", None).unwrap();
+        copy.remove(docs).unwrap();
+        assert_eq!(bookmarks.get(bbc).unwrap().title, "BBC");
+        assert_eq!(copy.get(bbc).unwrap().title, "BBC News");
+        assert!(bookmarks.get(docs).is_some() && copy.get(docs).is_none());
+    }
+
+    #[test]
     fn links_are_listed_bar_first_and_found_by_address_and_words() {
         let (bookmarks, _, bbc, docs) = sample();
         let links: Vec<_> = bookmarks.links().map(|link| link.id).collect();
@@ -602,6 +627,7 @@ mod tests {
             bookmarks.path(bbc).iter().map(|f| f.id).collect::<Vec<_>>(),
             [BookmarkId::BAR, news]
         );
+        assert!(bookmarks.path(BookmarkId::OTHER).is_empty());
         let folders: Vec<_> = bookmarks
             .folders()
             .iter()
