@@ -49,6 +49,8 @@ fn list(state: &AppState, theme: &Theme, reduced: bool) -> El {
         .key("downloads-rows")
         .w_full()
         .growth(GrowthSpec::default())
+        // At the top of the page, a download that starts shows above the finished ones.
+        .scroll_anchor()
         .role("list")
         .label("Downloads")
         .focus_group()
@@ -57,7 +59,11 @@ fn list(state: &AppState, theme: &Theme, reduced: bool) -> El {
             theme::DOWNLOAD_ROW_HEIGHT,
             |state: &AppState, index| match state.downloads_page.id(index) {
                 Some(id) => page_row_key(id).into(),
-                None => format!("downloads-heading-{index}").into(),
+                // By title: a heading's index moves with the number of active downloads.
+                None => match state.downloads_page.item(index) {
+                    Some(Item::Heading(title)) => format!("downloads-heading-{title}").into(),
+                    _ => format!("downloads-row-missing-{index}").into(),
+                },
             },
             move |state: &AppState, index| match state.downloads_page.item(index) {
                 Some(Item::Heading(title)) => heading(title, &rows),
