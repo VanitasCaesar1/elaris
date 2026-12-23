@@ -48,7 +48,7 @@ pub(in crate::ui) fn close_pressed(state: &mut AppState, id: TabId, tx: &mut ela
 }
 
 /// What the action button at the end of a tab does.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum EndAction {
     /// Closes as the pinned close setting says, which for this tab closes it.
     Close,
@@ -271,7 +271,10 @@ pub(super) fn favourite_split_tile(
     tile
 }
 
-/// Everything a tab's row in the pinned or regular list shows, apart from the theme.
+/// Everything a tab's row in the pinned or regular list shows, apart from the theme. The list
+/// keeps a row it has drawn while this stays the same, so [`TabLook::row`] gets nothing else to
+/// draw from: what a row shows has to be compared here first.
+#[derive(Hash)]
 pub(super) struct TabLook<'a> {
     pub(super) id: TabId,
     section: TabSection,

@@ -122,6 +122,12 @@ impl SidebarState {
             ..Self::default()
         }
     }
+
+    /// Whether the window holds two copies of the tab list: the floating panel's, sliding out,
+    /// and the one that waits where the sidebar docks.
+    fn holds_two_lists(&self) -> bool {
+        self.collapsed && self.peek_closing && !self.peeking
+    }
 }
 
 /// Shows or hides the sidebar as the user asked, and remembers it.
