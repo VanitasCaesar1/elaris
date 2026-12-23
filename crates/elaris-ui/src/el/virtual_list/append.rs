@@ -175,10 +175,11 @@ impl VirtualList {
     }
 
     /// [`VirtualList::at`], noting whether a nested list lies wholly above the viewport's top
-    /// and so anchors nothing (`select`, `hold` and the commits that anchor the reader).
+    /// and whether the list's start shows ([`VirtualList::anchors`]).
     pub fn locate(&mut self, scroll: f32, pinned: bool) -> (f32, bool) {
         let at = self.at(scroll, pinned);
         self.passed = self.nested && at.0 >= self.extent();
+        self.start_shows = scroll <= self.top + 0.5;
         at
     }
 
@@ -186,5 +187,12 @@ impl VirtualList {
     /// ([`VirtualList::locate`]).
     pub fn passed(&self) -> bool {
         self.passed
+    }
+
+    /// Whether the list, where it was last located, keeps its first row in view in place as the
+    /// rows above it change: not `pinned` to its end, nor passed, nor opted out, nor, with
+    /// `El::scroll_anchor`, while its start shows.
+    pub fn anchors(&self, pinned: bool) -> bool {
+        !(pinned || self.passed || self.no_anchor || self.anchor_past_start && self.start_shows)
     }
 }
