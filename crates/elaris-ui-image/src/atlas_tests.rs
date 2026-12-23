@@ -667,3 +667,13 @@ fn held_confirms_unchanged_still_and_rejects_updates_eviction_relocate_and_anima
     assert!(next_anim.is_some());
     assert_eq!(held_anim, None, "animated image must not return Held");
 }
+
+#[test]
+fn held_knows_the_whole_images_size_whichever_mip_went_up() {
+    let mut atlas = ImageAtlas::default();
+    let image = Pixels::new();
+    image.store_mips(Arc::new(crate::mip_chain(64, 32, &[9, 8, 7, 255].repeat(64 * 32)).unwrap()));
+    let (placed, _, held) = atlas.place_at_filtered_held(&image, [16.0, 8.0], Some(0.0), ImageFilter::Linear).unwrap();
+    assert_eq!(placed.rect[2..], [16, 8], "a small drawing goes up as a smaller mip");
+    assert_eq!(held.expect("still image yields Held").size(), (64, 32));
+}
