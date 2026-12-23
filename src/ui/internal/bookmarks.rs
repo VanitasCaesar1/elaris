@@ -158,6 +158,8 @@ pub(super) fn view(cx: &mut PageContext) -> PageLayout {
                     })
                 },
             )
+            // What the rows were listed by, so their keys are read again only when it changes.
+            .virtual_rows_version((folder.id, query, state.bookmarks_revision()))
             .virtual_row_set_pos(move |index| Some((index + 1, Some(count))));
         content = content.child(widgets::section(
             "bookmarks-list",
