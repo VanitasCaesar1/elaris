@@ -2335,3 +2335,188 @@ fn a_spaces_search_engine_survives_a_restart() {
     let space = restored.browser.spaces().get(id).unwrap();
     assert_eq!(space.search_engine.as_deref(), Some("brave"));
 }
+
+/// Reports `title` for `tab` as its page would, polls the window at `clock` and waits for
+/// what that queued to be written.
+fn report_title(
+    window: &mut elaris_ui::Runtime<AppState>,
+    fake: &crate::engine::FakeEngine,
+    tab: crate::tab::TabId,
+    title: Option<&str>,
+    clock: f64,
+) {
+    if let Some(title) = title {
+        fake.updates
+            .send(crate::engine::Update::Tab(
+                tab,
+                crate::engine::TabUpdate::Title(title.into()),
+            ))
+            .unwrap();
+    }
+    window.update(|state, tx| {
+        crate::app::poll(state, clock, tx);
+    });
+    let storage = window.state.storage.as_ref().unwrap();
+    storage.flush_on_close().expect("flush session writes");
+}
+
+#[test]
+fn a_ticking_title_is_saved_once_an_interval_and_the_last_one_is_kept() {
+    let _registry = super::session_registry_guard();
+    let (root, paths, storage) = closed_window_storage("ticking-title");
+    let mut state = window_with_tabs(&storage, "ticking-title");
+    let (engine, fake) = crate::engine::Engine::fake();
+    state.browser.connect(engine);
+    let tab = state.browser.tabs()[0].id();
+    let env = elaris_ui::Env::new(false, 1.0);
+    let mut window = elaris_ui::Runtime::new(state, crate::ui::view, (960.0, 640.0), env);
+    report_title(&mut window, &fake, tab, None, 0.0);
+    let writes = || storage.queue_metrics().session_writes;
+    let saved = || std::fs::read_to_string(&paths.session_file).expect("read session file");
+    let before = writes();
+
+    // The first change after a quiet period saves at once, and later ones wait.
+    report_title(&mut window, &fake, tab, Some("tick-first"), 1.0);
+    assert_eq!(writes(), before + 1);
+    assert!(saved().contains("\"tick-first\""));
+    for step in 1..40 {
+        let title = format!("tick-{step}");
+        report_title(
+            &mut window,
+            &fake,
+            tab,
+            Some(&title),
+            1.0 + f64::from(step) * 0.1,
+        );
+    }
+    assert_eq!(writes(), before + 1);
+
+    // The page goes quiet, and a poll once the save is due writes its last title.
+    report_title(&mut window, &fake, tab, None, 6.0);
+    assert_eq!(writes(), before + 2);
+    assert!(saved().contains("\"tick-39\""));
+
+    forget_registered(window.state.window_id);
+    drop(window);
+    drop(storage);
+    std::fs::remove_dir_all(root).expect("remove profile");
+}
+
+#[test]
+fn an_idle_window_wakes_to_save_its_last_title() {
+    let _registry = super::session_registry_guard();
+    let (root, paths, storage) = closed_window_storage("idle-title");
+    let mut state = window_with_tabs(&storage, "idle-title");
+    let (engine, fake) = crate::engine::Engine::fake();
+    state.browser.connect(engine);
+    let tab = state.browser.tabs()[0].id();
+    let env = elaris_ui::Env::new(false, 1.0);
+    let mut window = elaris_ui::Runtime::new(state, crate::ui::view, (960.0, 640.0), env);
+    window.poll = Some(crate::app::poll);
+    window.frame(0.0);
+    window.frame(1.0);
+    let saved = || {
+        storage.flush_on_close().expect("flush session writes");
+        std::fs::read_to_string(&paths.session_file).expect("read session file")
+    };
+    let report = |title: &str| {
+        fake.updates
+            .send(crate::engine::Update::Tab(
+                tab,
+                crate::engine::TabUpdate::Title(title.into()),
+            ))
+            .unwrap();
+    };
+    report("tick-first");
+    window.frame(0.0);
+    assert!(saved().contains("\"tick-first\""));
+    report("tick-last");
+    window.frame(0.0);
+    assert!(!saved().contains("\"tick-last\""));
+
+    // Only the frames the window asks for, as an idle one gets. The save is due at 6.0.
+    while window.clock < 6.0 {
+        let due = window.wake_deadline().expect("a wake is asked for");
+        // Allows for rounding in the summed frame clock.
+        assert!(due <= 6.001, "no wake by the time the save is due: {due}");
+        window.frame((due - window.clock).max(1.0 / 60.0));
+    }
+    assert!(saved().contains("\"tick-last\""));
+
+    forget_registered(window.state.window_id);
+    drop(window);
+    drop(storage);
+    std::fs::remove_dir_all(root).expect("remove profile");
+}
+
+#[test]
+fn a_waiting_title_is_saved_with_other_changes_and_on_quit() {
+    let _registry = super::session_registry_guard();
+    let (root, paths, storage) = closed_window_storage("waiting-title");
+    let mut state = window_with_tabs(&storage, "waiting-title");
+    let (engine, fake) = crate::engine::Engine::fake();
+    state.browser.connect(engine);
+    let tab = state.browser.tabs()[0].id();
+    let env = elaris_ui::Env::new(false, 1.0);
+    let mut window = elaris_ui::Runtime::new(state, crate::ui::view, (960.0, 640.0), env);
+    report_title(&mut window, &fake, tab, None, 0.0);
+    report_title(&mut window, &fake, tab, Some("tick-first"), 1.0);
+    let writes = || storage.queue_metrics().session_writes;
+    let saved = || std::fs::read_to_string(&paths.session_file).expect("read session file");
+    let before = writes();
+
+    report_title(&mut window, &fake, tab, Some("tick-waiting"), 2.0);
+    assert_eq!(writes(), before);
+    // A new tab saves at once and takes the waiting title with it.
+    window
+        .state
+        .browser
+        .open_tab("https://waiting-title-c.example/")
+        .expect("open a tab");
+    report_title(&mut window, &fake, tab, None, 3.0);
+    assert_eq!(writes(), before + 1);
+    assert!(saved().contains("\"tick-waiting\""));
+    assert!(saved().contains("waiting-title-c.example"));
+
+    report_title(&mut window, &fake, tab, Some("tick-quit"), 4.0);
+    assert_eq!(writes(), before + 1);
+    crate::app::shut_down(&mut window.state, &mut Tx::default());
+    storage.flush_on_close().expect("flush session writes");
+    assert!(saved().contains("\"tick-quit\""));
+
+    forget_registered(window.state.window_id);
+    drop(window);
+    drop(storage);
+    std::fs::remove_dir_all(root).expect("remove profile");
+}
+
+#[test]
+fn a_waiting_title_is_saved_when_its_window_closes() {
+    let _registry = super::session_registry_guard();
+    let (root, paths, storage) = closed_window_storage("closing-title");
+    let mut state = window_with_tabs(&storage, "closing-title");
+    let (engine, fake) = crate::engine::Engine::fake();
+    state.browser.connect(engine);
+    let tab = state.browser.tabs()[0].id();
+    state.title_save_due = 6.0;
+    fake.updates
+        .send(crate::engine::Update::Tab(
+            tab,
+            crate::engine::TabUpdate::Title("tick-closing".into()),
+        ))
+        .unwrap();
+    state.browser.poll();
+    state.poll_session_save(1.0, &mut Tx::default());
+    storage.flush_on_close().expect("flush session writes");
+    let saved = || std::fs::read_to_string(&paths.session_file).expect("read session file");
+    assert!(!saved().contains("\"tick-closing\""), "{}", saved());
+
+    crate::app::window_closed(&mut state, &mut Tx::default());
+    storage.flush_on_close().expect("flush session writes");
+    assert!(saved().contains("\"tick-closing\""), "{}", saved());
+
+    forget_registered(state.window_id);
+    drop(state);
+    drop(storage);
+    std::fs::remove_dir_all(root).expect("remove profile");
+}
