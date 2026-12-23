@@ -90,6 +90,18 @@ or upstream split a file we edited, the patch stops mid-way. Resolve it, `git am
 | 2026-12-14 | `5fb2efd92` | fix(scroll): include viewport end padding in scroll range (#7454) | `e6cc39bc6` |
 | 2026-12-19 | `890c1b2ce` | fix(rune-runtime): advance Bézier WheelEase on first positive frame (#9982) | `9ed072e4a` |
 | 2026-12-09 | `6c8b876cd` | fix(wayland): handle wl_pointer::axis_value120 on top-level windows (#5157) (only the phases of touchpad swipes) | `b8d838e42` |
+| 2026-12-14 | `0e988b0e7` | fix(ime): honor Tx::live_only in App::on_ime (without the iOS keyboard targets) | `2342dc650` |
+| 2026-12-06 | `68f14e1e5` | perf(rune,rune-text,rune-motion): cut FrameStage::Apply and text-cache end_commit overhead (growing and folding rows only) | `ae7ba9480` |
+| 2026-12-13 | `70c45995b` | fix(motion): keep folds, fades and streaming content in sync (group opacity's fade only) | `97be1e938` |
+| 2026-12-10 | `70ba2fed2` | fix(paint,text): invalidate PaintKeep on mid-frame atlas eviction and block caching missed glyphs (#5596) (without the idle paint stamp) | `4c48c3f72` |
+| 2026-12-08 | `4185f3af6` | fix(paint): disable PaintKeep inside rotated layers (turn_index != 0) (#4495) | `79e90ca84` |
+| 2026-12-04 | `f118ed6f0` | fix(paint): allow paint keep to copy unchanged still El::pixels subtrees (#3540) | `bf12fba7f` |
+| 2026-12-07 | `a7ac3f5cc` | fix(paint): re-check ImageAtlas::can_hold before reporting debug keep_check mismatch (without Pixels::update_rects) | `d9835a8bf` |
+| 2026-12-22 | `6af4d3bbc` | perf(runtime-paint): preserve shift reuse across resting hidden hover-owner nodes (adapted to Elaris) | `4e638d43f` |
+| 2026-12-06 | `9e0b8f494` | fix(text): stop shaving ascenders on faded, live and grid text (without per-line layout overrides) | `07814747e` |
+| 2026-12-09 | `5a2d75fe8` | perf(paint): skip redundant layers inside rounded clips (desktop paths present here) | `d9d99e707` |
+| 2026-12-08 | `df014adfd` | perf(paint): extend loop_step to TRACKS/LIVE/SCROLL and relax PaintKeep::shift (only the part that moves layers) | `801aab841` |
+| 2026-12-09 | `69fda7880` | perf(render): reuse unchanged isolated layer targets and pin Vulkan Layer composites (only the reuse) | `b4d7b5591` |
 
 ### Desktop ports, 2026-12-22
 
