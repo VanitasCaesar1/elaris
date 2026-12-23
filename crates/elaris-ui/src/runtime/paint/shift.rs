@@ -422,7 +422,7 @@ pub(super) fn plan(
             // A clip lands on whole pixels, which the hits it cuts may not have moved by.
             let has_hit = r.hits[0] != r.hits[1] || r.wheel[0] != r.wheel[1] || r.help[0] != r.help[1] || r.drop[0] != r.drop[1];
             let cut = |axis: usize| sr.bounds[axis] < was_clip[axis] + pad || sr.bounds[axis + 2] > was_clip[axis + 2] - pad;
-            if has_hit && ((shift_x != ddx_px && cut(0)) || (shift_y != ddy_px && cut(1))) {
+            if has_hit && inh_base == 0 && ((shift_x != ddx_px && cut(0)) || (shift_y != ddy_px && cut(1))) {
                 return None;
             }
         }
