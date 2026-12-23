@@ -329,8 +329,9 @@ impl Renderer {
         self.draw_load(encoder, view, wgpu::LoadOp::Clear(clear), timestamps);
     }
 
-    fn draw_load(&self, encoder: &mut wgpu::CommandEncoder, view: &wgpu::TextureView, load: wgpu::LoadOp<wgpu::Color>, timestamps: Option<wgpu::RenderPassTimestampWrites<'_>>) {
-        let timestamps = timestamps.or_else(|| self.surfaces.as_ref().and_then(|s| s.timestamp_writes()));
+    /// This frame's GPU timer: its first pass writes the beginning and its last the end.
+    fn frame_timestamps(&self) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
+        let timestamps = self.surfaces.as_ref().and_then(|s| s.timestamp_writes());
         #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
         let timestamps = timestamps.or_else(|| {
             self.gpu_timestamp_timer
@@ -338,6 +339,18 @@ impl Renderer {
                 .zip(self.gpu_timestamp_frame.as_ref())
                 .map(|(timer, frame)| timer.timestamp_writes(frame))
         });
+        timestamps
+    }
+
+    /// `frame_timestamps` while the frame is recorded (`request_gpu_timing`), else None.
+    pub(super) fn requested_timestamps(&self) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
+        #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+        if self.gpu_timing_requested { return self.frame_timestamps(); }
+        None
+    }
+
+    fn draw_load(&self, encoder: &mut wgpu::CommandEncoder, view: &wgpu::TextureView, load: wgpu::LoadOp<wgpu::Color>, timestamps: Option<wgpu::RenderPassTimestampWrites<'_>>) {
+        let timestamps = timestamps.or_else(|| self.frame_timestamps());
         self.encode_layers_timed(encoder, timestamps.as_ref(), &mut |_, _| {});
         let timestamps = timestamps.map(|mut t| {
             if self.layer_stats().extra_passes > 0 { t.beginning_of_pass_write_index = None; }

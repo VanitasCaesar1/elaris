@@ -600,13 +600,17 @@ impl Renderer {
         #[cfg(not(target_arch = "wasm32"))]
         let mut pixel = if looped && partial { d.pixel.take() } else { None };
         drop(guard);
+        let timestamps = if partial { self.requested_timestamps() } else { None };
         if partial {
             // No layer reaches the rectangles: their targets aren't drawn from, nor made again.
             // The uploads go into this encoder ahead of the pass either way (`encode_layers_timed`
             // flushes them too), not in a submission of their own: a submit costs the CPU about as
             // much as the rest of a loop-only frame.
-            if runs.as_ref().is_none_or(|r| r.is_empty()) || layers_reached { self.encode_layers_timed(encoder, None, hook); } else { self.flush_uploads(encoder); }
+            let layers = runs.as_ref().is_none_or(|r| r.is_empty()) || layers_reached;
+            if layers { self.encode_layers_timed(encoder, timestamps.as_ref(), hook); } else { self.flush_uploads(encoder); }
             self.submit_uploads();
+            // A layer's pass comes before this one and wrote the beginning already.
+            let first = !(layers && timestamps.is_some() && self.layer_stats().extra_passes > 0);
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("frame (damage)"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -616,7 +620,7 @@ impl Renderer {
                     ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
                 })],
                 depth_stencil_attachment: None,
-                timestamp_writes: None,
+                timestamp_writes: timestamp_ends(timestamps.as_ref(), first, can_copy),
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
@@ -678,7 +682,7 @@ impl Renderer {
                     },
                 })],
                 depth_stencil_attachment: None,
-                timestamp_writes: None,
+                timestamp_writes: timestamp_ends(timestamps.as_ref(), false, true),
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
@@ -693,6 +697,17 @@ impl Renderer {
         d.drawn = Some(Ok(if partial { KeptDraw::Partial } else { KeptDraw::Whole }));
         true
     }
+}
+
+/// What one pass of a frame timed by `frame` writes: the beginning if it comes `first`, the end if
+/// it comes `last`.
+fn timestamp_ends<'a>(frame: Option<&wgpu::RenderPassTimestampWrites<'a>>, first: bool, last: bool) -> Option<wgpu::RenderPassTimestampWrites<'a>> {
+    let frame = frame.filter(|_| first || last)?;
+    Some(wgpu::RenderPassTimestampWrites {
+        query_set: frame.query_set,
+        beginning_of_pass_write_index: frame.beginning_of_pass_write_index.filter(|_| first),
+        end_of_pass_write_index: frame.end_of_pass_write_index.filter(|_| last),
+    })
 }
 
 /// A loop-only frame's rectangles, the runs drawn in each, and whether a layer is among them.
