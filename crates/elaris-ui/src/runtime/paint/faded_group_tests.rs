@@ -408,3 +408,51 @@ fn a_loop_in_a_faded_row_rests_once_its_list_scrolls_it_away() {
         assert_eq!(rt.frame(DT), moves, "scrolled by {to}");
     }
 }
+
+/// Scratch: how far off the bars of touching pairs can be.
+#[test]
+fn zz_worst_pairs() {
+    let Some(gpu) = Gpu::test_headless() else { return };
+    let mut renderer = Renderer::new(&gpu.device, OFFSCREEN_FORMAT);
+    const WORDS: [&str; 34] = [
+        "Microsoft Office", "Offers", "Staff picks", "Traffic", "Effort", "Coffee shop", "Twitter", "Attic", "Craft",
+        "Fjord ff", "Off-white", "Buffer", "Raffle", "Diff", "Stuff", "Cliff", "Sheriff", "Tariff", "__init__",
+        "Affinity", "Offline", "fft", "AVATAR", "Wavy", "Ty", "f)", "(j)", "T. Yo Te", "7/4 1/2", "of T", "rt vy ry", "ffff ffff", "fj ft tf tt", "Weekly planning",
+    ];
+    for smoothing in [FontSmoothing::WindfoilChromium, FontSmoothing::On] {
+        for scale in [1.0f32, 1.25, 1.5, 2.0] {
+            let mut found = Vec::new();
+            for words in WORDS {
+                let size = ((200.0 * scale) as u32, (100.0 * scale) as u32);
+                let state = Window { picture: picture(), opacity: 1.0, top: 24.0, label: LABEL, words };
+                let mut rt = Runtime::new(state, window, (200.0, 100.0), Env::new(true, scale));
+                rt.set_respect_user_font_smoothing(false);
+                rt.set_font_smoothing(smoothing);
+                rt.frame(0.0);
+                let plain = rt.instances.clone();
+                rt.update(|s, _| s.opacity = 0.5);
+                rt.frame(DT);
+                let folded = rt.instances.clone();
+                if layers(&folded) != 0 {
+                    println!("PAIRS {smoothing:?} {scale} {words:?} keeps its layer");
+                    continue;
+                }
+                let row = &plain[1..];
+                let whole = [0.0, 0.0, size.0 as f32, size.1 as f32];
+                let mut marker = Instance::begin_layer(whole, row[0].clip, LayerSpec { opacity: 0.5, ..Default::default() });
+                marker.fade = row[0].fade;
+                let mut layered = vec![plain[0], marker];
+                layered.extend(row.iter().map(|draw| Instance { clip: NO_CLIP, fade: [0; 4], ..*draw }));
+                layered.push(Instance::end_layer());
+                let (asleep, _) = drawn(&gpu, &mut renderer, &mut rt, &folded, size);
+                let (wanted, _) = drawn(&gpu, &mut renderer, &mut rt, &layered, size);
+                let off: Vec<u8> = asleep.as_chunks::<4>().0.iter().zip(wanted.as_chunks::<4>().0)
+                    .map(|(a, b)| a.iter().zip(b).map(|(a, b)| a.abs_diff(*b)).max().unwrap()).collect();
+                let over = |by: u8| off.iter().filter(|&&d| d > by).count();
+                found.push((off.iter().copied().max().unwrap(), over(2), over(8), over(16), over(24), over(32), words));
+            }
+            found.sort_by(|a, b| b.cmp(a));
+            println!("PAIRS {smoothing:?} {scale}: {:?}", &found[..8]);
+        }
+    }
+}
