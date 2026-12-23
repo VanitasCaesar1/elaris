@@ -196,6 +196,7 @@ impl RuntimeCore {
                     tx.follow_edge = false;
                     *ran_layout = false;
                 } else if !tx.reveals_asked().is_empty() {
+                    self.recall_scrolls(app);
                     self.drop_scroll_holds();
                     for r in tx.take_cold(|cold| &mut cold.scroll_to) { self.reveal_row(app, &r, tx.commit.snaps()); }
                 }
