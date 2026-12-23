@@ -6,13 +6,13 @@
 use elaris_ui::tok::{space, type_};
 use std::rc::Rc;
 
-use elaris_ui::{El, GrowthSpec, Key, col, el, icon, row, text};
+use elaris_ui::{El, GrowthSpec, Key, Mods, Tx, col, el, icon, row, text};
 use elaris_ui_kit::{Button, ButtonVariant, Dialog};
 
 use crate::app::{AppState, BookmarkEditorOrigin};
 use crate::shortcuts::Shortcut;
-use crate::ui::components::controls;
 use crate::ui::components::menu::{Menu, MenuItem};
+use crate::ui::components::{controls, row_keys};
 use crate::ui::icons;
 use crate::ui::theme::{self, Theme};
 use crate::ui::{BOOKMARKS_SCROLL, BOOKMARKS_SEARCH};
@@ -144,11 +144,12 @@ pub(super) fn view(cx: &mut PageContext) -> PageLayout {
             .growth(GrowthSpec::default())
             .role("list")
             .label(title.clone())
+            .focus_group()
             .virtual_rows(
                 count,
                 theme::TASK_MANAGER_ROW_HEIGHT,
                 |state: &AppState, index| match state.bookmarks.page.row(index) {
-                    Some(item) => format!("bookmarks-row-{}", item.id.get()).into(),
+                    Some(item) => row_key(item.id).into(),
                     None => format!("bookmarks-row-missing-{index}").into(),
                 },
                 move |state: &AppState, index| {
@@ -160,6 +161,11 @@ pub(super) fn view(cx: &mut PageContext) -> PageLayout {
             )
             // What the rows were listed by, so their keys are read again only when it changes.
             .virtual_rows_version((folder.id, query, state.bookmarks_revision()))
+            .virtual_row_labels(|state: &AppState, index| {
+                let row = state.bookmarks.page.row(index);
+                row.map_or_else(String::new, |item| item.label().to_owned())
+                    .into()
+            })
             .virtual_row_set_pos(move |index| Some((index + 1, Some(count))));
         content = content.child(widgets::section(
             "bookmarks-list",
@@ -174,6 +180,31 @@ pub(super) fn view(cx: &mut PageContext) -> PageLayout {
         .nav(folder_tree(&bookmarks, folder.id, theme))
 }
 
+fn row_key(id: BookmarkId) -> String {
+    format!("bookmarks-row-{}", id.get())
+}
+
+fn more_key(id: BookmarkId) -> String {
+    format!("bookmarks-more-{}", id.get())
+}
+
+fn menu_key(id: BookmarkId) -> String {
+    format!("bookmarks-menu-{}", id.get())
+}
+
+/// Focuses the first row of the More menu of `id`.
+fn enter_menu(tx: &mut Tx, id: BookmarkId) {
+    tx.focus_when_shown(format!("{}-menu", menu_key(id)), true);
+}
+
+/// Focuses the row of `id`, or the search field when the list has none to go to.
+fn focus_row(tx: &mut Tx, id: Option<BookmarkId>) {
+    match id {
+        Some(id) => row_keys::focus(tx, row_key(id)),
+        None => tx.focus(BOOKMARKS_SEARCH, true),
+    }
+}
+
 fn search(state: &AppState, theme: &Theme) -> El {
     let page = &state.bookmarks.page;
     let field = widgets::search_editor(
@@ -183,9 +214,15 @@ fn search(state: &AppState, theme: &Theme) -> El {
         "Search bookmarks",
         |state| &mut state.bookmarks.page.search,
     )
-    .on_input_key(|_: &mut AppState, event, tx| {
+    .on_input_key(|state: &mut AppState, event, tx| {
         if event.key == Key::Escape {
             tx.focus(crate::ui::VIEWPORT, false);
+            true
+        } else if matches!(event.key, Key::Down | Key::Enter)
+            && event.mods == Mods::default()
+            && let Some(first) = state.bookmarks.page.row(0)
+        {
+            focus_row(tx, Some(first.id));
             true
         } else {
             false
@@ -210,7 +247,8 @@ fn folder_tree(bookmarks: &Bookmarks, open: BookmarkId, theme: &Theme) -> El {
         .w_full()
         .gap(theme::PAGE_NAV_GAP)
         .role("tree")
-        .label("Bookmark folders");
+        .label("Bookmark folders")
+        .focus_group();
     for (depth, folder) in bookmarks.folders() {
         let id = folder.id;
         let selected = id == open;
@@ -228,6 +266,7 @@ fn folder_tree(bookmarks: &Bookmarks, open: BookmarkId, theme: &Theme) -> El {
             .label(folder.label())
             .checked(selected)
             .focusable(true)
+            .focus_selected(selected)
             .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)
             .hover(theme.hover)
             .press(theme.press)
@@ -313,7 +352,7 @@ fn bookmark_row(
         );
     let folder = bookmark.is_folder();
     let row = row()
-        .key(format!("bookmarks-row-{}", id.get()))
+        .key(row_key(id))
         .w_full()
         .h(theme::TASK_MANAGER_ROW_HEIGHT)
         .center_y()
@@ -326,12 +365,32 @@ fn bookmark_row(
         .focus_ring(theme::FOCUS_WIDTH, -1.0, theme.focus)
         .role("button")
         .label(bookmark.label())
+        .on_key(move |state: &mut AppState, event, tx| {
+            if let Some(open) = state.bookmarks.row_menu
+                && matches!(event.key, Key::Up | Key::Down)
+            {
+                enter_menu(tx, open);
+                return true;
+            }
+            let stops = [row_key(id), more_key(id)];
+            row_keys::arrows(event, tx, &stops, BOOKMARKS_SEARCH, |below| {
+                state.bookmarks.page.beside(id, below).map(row_key)
+            })
+        })
         .child(name)
         .child(row_menu(state, bookmarks, bookmark, theme, overlays));
     if folder {
-        row.on_press(move |state: &mut AppState| {
+        row.on_press_tx(move |state: &mut AppState, tx| {
             state.bookmarks.page.folder = id;
             state.bookmarks.page.search = Default::default();
+            // The row makes way for what's in the folder, so the keyboard goes on from there.
+            if tx.by_keys() {
+                let bookmarks = state.bookmarks();
+                let first = bookmarks
+                    .get(id)
+                    .and_then(|folder| folder.children().first());
+                focus_row(tx, first.map(|bookmark| bookmark.id));
+            }
         })
     } else {
         row.on_press_tx(move |state: &mut AppState, tx| state.open_bookmark(id, false, tx))
@@ -350,17 +409,21 @@ fn row_menu(
     let id = bookmark.id;
     let open = state.bookmarks.row_menu == Some(id);
     let trigger = controls::icon_button(
-        &format!("bookmarks-more-{}", id.get()),
+        &more_key(id),
         &format!("More for {}", bookmark.label()),
         &icons::MORE,
         theme::CLOSE_BUTTON,
         theme,
     )
-    .focusable(true)
-    .on_press(move |state: &mut AppState| {
+    // Right from the row goes here, so the list is one Tab stop.
+    .tab_index(-1)
+    .on_press_tx(move |state: &mut AppState, tx| {
         state.bookmarks.row_menu = (state.bookmarks.row_menu != Some(id)).then_some(id);
+        if state.bookmarks.row_menu.is_some() && tx.by_keys() {
+            enter_menu(tx, id);
+        }
     });
-    let mut menu = Menu::new(format!("bookmarks-menu-{}", id.get()))
+    let mut menu = Menu::new(menu_key(id))
         .trigger(trigger)
         .open(open)
         .on_close(|state: &mut AppState| state.bookmarks.row_menu = None);
@@ -424,6 +487,11 @@ fn row_menu(
         .item(MenuItem::new("Delete").icon(&icons::CLOSE).on_select_tx(
             move |state: &mut AppState, tx| {
                 close(state);
+                // The row leaves with the button that opened this, so the keyboard goes on beside it.
+                if tx.by_keys() {
+                    let page = &state.bookmarks.page;
+                    focus_row(tx, page.beside(id, true).or_else(|| page.beside(id, false)));
+                }
                 state.remove_bookmark_with_toast(id, tx);
             },
         ));

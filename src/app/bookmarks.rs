@@ -131,6 +131,14 @@ impl Page {
     pub(crate) fn row(&self, index: usize) -> Option<Arc<Bookmark>> {
         self.list.borrow().rows.get(index).cloned()
     }
+
+    /// The bookmark in the row below (or above) that of `id`.
+    pub(crate) fn beside(&self, id: BookmarkId, below: bool) -> Option<BookmarkId> {
+        let rows = &self.list.borrow().rows;
+        let at = rows.iter().position(|row| row.id == id)?;
+        let at = if below { at + 1 } else { at.checked_sub(1)? };
+        rows.get(at).map(|row| row.id)
+    }
 }
 
 impl Default for Page {
