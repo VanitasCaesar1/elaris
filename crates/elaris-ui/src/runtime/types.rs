@@ -68,6 +68,8 @@ pub(crate) struct NodeCold {
     /// `El::wheel_scrolls`: the viewport a wheel over this node scrolls, in place of what it
     /// starts on.
     pub(super) wheel_scrolls: Option<Box<str>>,
+    /// `El::keys_scroll`: the viewport the page keys scroll while this node has focus in it.
+    pub(super) keys_scroll: Option<Box<str>>,
     /// `El::sticky_top`, `El::sticky_bottom` and `El::stuck_shadow`.
     pub(super) sticky: Option<Box<crate::el::Sticky>>,
     pub(super) growth: Option<Box<GrowthSpec>>,
@@ -125,6 +127,7 @@ impl crate::cold::Empty for NodeCold {
         scroll_axes: crate::el::ScrollAxes::Y,
         scroll_edges: crate::el::ScrollEdges { fade: 0.0, fade_style: crate::el::FadeStyle::SMOOTH, margin: 0.0, anchor: false, no_anchor: false, overscroll_x: crate::OverscrollBehavior::Auto, overscroll_y: crate::OverscrollBehavior::Auto },
         wheel_scrolls: None,
+        keys_scroll: None,
         sticky: None,
         growth: None,
         folds_from_bottom: false,
@@ -435,6 +438,8 @@ pub(crate) struct ScrollState {
     /// What `El::on_scroll_offset` has been told, and which handler heard it
     /// (`runtime/scroll/watch.rs`).
     pub(super) watch: super::scroll_watch::Watch,
+    /// The memory it opened from (`runtime/scroll/memory.rs`).
+    pub(super) recalled: super::scroll::memory::Recalled,
     /// The spring `Tx::scroll_to_with` gave the running glide, on both axes; `GLIDE` when none.
     pub(super) spring: Option<elaris_ui_motion::Spring>,
     /// An app's instant scroll (`Tx::scroll_to_instant` and the like) landed less than

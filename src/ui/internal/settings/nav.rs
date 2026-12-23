@@ -7,6 +7,7 @@ use elaris_ui::{Color, El, Icon, Spring, col, el, icon, row, text};
 
 use crate::app::AppState;
 use crate::ui::internal::PageContext;
+use crate::ui::internal::layout::remembered;
 use crate::ui::theme;
 
 use super::entry::Category;
@@ -61,12 +62,13 @@ pub(super) fn nav(categories: &[Category], selected: &str, cx: &PageContext) -> 
     let list = if cx.side_nav {
         list
     } else {
-        row()
+        let strip = row()
             .w_full()
             .h(height)
             .scroll_x()
             .scroll_edge_fade(space::S2)
-            .child(list)
+            .child(list);
+        remembered(strip, Some(&cx.state.settings_scroll), ())
     };
     col()
         .key("page-nav")

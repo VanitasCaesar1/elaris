@@ -2,15 +2,21 @@
 
 //! The shared frame around every native page: header, optional toolbar and scrolling content.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
+
 use elaris_ui::tok::type_;
-use elaris_ui::{El, Icon, ScrollSpec, Transition, col, icon, row, text};
+use elaris_ui::{El, Icon, ScrollMemory, ScrollSpec, Transition, col, icon, row, text};
 
 use crate::ui::theme::{self, Theme};
 
 /// What a page renderer returns; the frame supplies the title, alignment and scrolling.
 pub(super) struct PageLayout {
     /// A stable key for the scroll region, so scroll position survives re-renders.
-    scroll_key: &'static str,
+    pub(super) scroll_key: &'static str,
+    /// See [`Self::shows`].
+    shows: u64,
+    /// See [`Self::anchored`].
+    anchored: bool,
     icon: &'static Icon,
     /// Controls that stay pinned under the title while the content scrolls.
     toolbar: Option<El>,
@@ -26,6 +32,8 @@ impl PageLayout {
     pub(super) fn new(scroll_key: &'static str, icon: &'static Icon, content: El) -> Self {
         Self {
             scroll_key,
+            shows: 0,
+            anchored: false,
             icon,
             toolbar: None,
             description: None,
@@ -49,7 +57,29 @@ impl PageLayout {
         self
     }
 
-    pub(super) fn view(self, title: &str, theme: &Theme, side_nav: bool) -> El {
+    /// What the page lists, if that can change while it is open: its folder, its search. The page
+    /// opens where it was left only while it still lists the same.
+    pub(super) fn shows(mut self, what: impl Hash) -> Self {
+        self.shows = hash(what);
+        self
+    }
+
+    /// Holds the rows in view while others come and go above them. Lists built with
+    /// `virtual_rows` do so on their own.
+    pub(super) fn anchored(mut self) -> Self {
+        self.anchored = true;
+        self
+    }
+
+    /// `scroll` is where the page was left (`Tab::page_scroll`).
+    pub(super) fn view(
+        self,
+        title: &str,
+        theme: &Theme,
+        side_nav: bool,
+        scroll: Option<&ScrollMemory>,
+    ) -> El {
+        let shows = self.shows;
         let (side, top) = match self.nav {
             Some(nav) if side_nav => (Some(nav), None),
             nav => (None, nav),
@@ -69,8 +99,8 @@ impl PageLayout {
             // Swapping categories replaces the content outright rather than overlapping it.
             .child_exit(Transition::none())
             .child(self.content);
-        let scroll = |body: El| {
-            col()
+        let region = |body: El| {
+            let region = col()
                 .key(self.scroll_key)
                 .w_full()
                 .grow(1.0)
@@ -78,10 +108,16 @@ impl PageLayout {
                 .scroll(ScrollSpec {
                     stick_bottom: false,
                 })
-                .child(body)
+                .child(body);
+            let region = remembered(region, scroll, shows);
+            if self.anchored {
+                region.scroll_anchor()
+            } else {
+                region
+            }
         };
         let Some(nav) = side else {
-            return col()
+            let page = col()
                 .key("internal-page")
                 .w_full()
                 .h_full()
@@ -90,7 +126,8 @@ impl PageLayout {
                     stick_bottom: false,
                 })
                 .child(centered(header, theme::PAGE_CONTENT_WIDTH))
-                .child(scroll(centered(body, theme::PAGE_CONTENT_WIDTH)));
+                .child(region(centered(body, theme::PAGE_CONTENT_WIDTH)));
+            return remembered(page, scroll, shows);
         };
         // Master-detail: the navigation stays put at the left from the top of the page, and the
         // title, filter and list share one column beside it.
@@ -104,7 +141,8 @@ impl PageLayout {
                 stick_bottom: false,
             })
             .child(header)
-            .child(scroll(body));
+            .child(region(body));
+        let detail = remembered(detail, scroll, shows);
         let nav = col()
             .key("internal-page-nav")
             .w(theme::PAGE_NAV_WIDTH)
@@ -115,6 +153,7 @@ impl PageLayout {
                 stick_bottom: false,
             })
             .child(nav);
+        let nav = remembered(nav, scroll, ());
         col()
             .key("internal-page")
             .w_full()
@@ -134,6 +173,21 @@ impl PageLayout {
                 ),
             )
     }
+}
+
+/// Opens `viewport` where `scroll` last saw it, if it listed what it `shows` then too: `()` where
+/// that never changes.
+pub(super) fn remembered(viewport: El, scroll: Option<&ScrollMemory>, shows: impl Hash) -> El {
+    match scroll {
+        Some(scroll) => viewport.scroll_memory(scroll, hash(shows)),
+        None => viewport,
+    }
+}
+
+fn hash(value: impl Hash) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    value.hash(&mut hasher);
+    hasher.finish()
 }
 
 /// A page's title with its icon, and the line saying what the page is for.

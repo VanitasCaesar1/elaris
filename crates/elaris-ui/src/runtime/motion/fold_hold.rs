@@ -138,6 +138,7 @@ impl RuntimeCore {
                 virtual_row: None,
                 hold: None,
                 fallbacks: Vec::new(),
+                automatic: false,
             })));
         }
         // How far below the viewport's top the fold's top showed: its header rises that far.
