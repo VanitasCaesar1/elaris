@@ -50,10 +50,7 @@ pub(super) fn view(cx: &mut PageContext) -> PageLayout {
     }
     let bookmarks = state.bookmarks().clone();
     let page = &state.bookmarks.page;
-    let folder = bookmarks
-        .get(page.folder)
-        .filter(|folder| folder.is_folder())
-        .unwrap_or(bookmarks.roots()[0]);
+    let folder = page.open_folder(&bookmarks);
     let query = page.search.text.trim();
     let new_folder_in = folder.id;
     let toolbar = if cx.compact {
@@ -171,7 +168,11 @@ pub(super) fn view(cx: &mut PageContext) -> PageLayout {
                 row.map_or_else(String::new, |item| item.label().to_owned())
                     .into()
             })
-            .virtual_row_set_pos(move |index| Some((index + 1, Some(count))));
+            .virtual_row_set_pos(move |index| Some((index + 1, Some(count))))
+            .on_visible_rows(|state: &mut AppState, rows| {
+                state.bookmark_rows_in_view(rows);
+                false
+            });
         content = content.child(widgets::section(
             "bookmarks-list",
             &title,
