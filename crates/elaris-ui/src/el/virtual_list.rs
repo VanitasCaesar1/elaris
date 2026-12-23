@@ -440,6 +440,8 @@ impl VirtualList {
         }
     }
 
+    pub fn gap(&self) -> f32 { self.gap }
+
     pub fn set_gap(&mut self, gap: f32) {
         if gap != self.gap {
             self.gap = gap;
@@ -469,13 +471,19 @@ impl VirtualList {
     /// the bottom of the entire list for the final section. `None` when `header_index` is not a
     /// registered sticky header.
     pub(crate) fn section_end(&self, header_index: usize) -> Option<f32> {
+        // The rows are laid out from `before`: a height measured above them since, such as that of
+        // a pinned header built for the first time, hasn't moved them.
+        let moves = self.before - self.prefix(self.mounted_row_range().start);
+        Some(self.row_end(self.section_end_row(header_index)?) + moves)
+    }
+
+    /// The next sticky header after sticky header `header_index`, or the number of rows for the
+    /// final section. `None` when `header_index` is not a registered sticky header.
+    pub(crate) fn section_end_row(&self, header_index: usize) -> Option<usize> {
         let hs = self.sticky_headers.as_deref()?;
-        if header_index >= self.keys.len() {
-            return None;
-        }
-        let pos = hs.binary_search(&header_index).ok()?;
-        let end_row = hs.get(pos + 1).copied().filter(|&nh| nh < self.keys.len()).unwrap_or(self.keys.len());
-        Some(self.row_end(end_row))
+        let rows = self.keys.len();
+        let pos = hs.binary_search(&header_index).ok().filter(|_| header_index < rows)?;
+        Some(hs.get(pos + 1).copied().filter(|&next| next < rows).unwrap_or(rows))
     }
 
     /// The single sticky section header strictly above `self.range.start` that must stay mounted
