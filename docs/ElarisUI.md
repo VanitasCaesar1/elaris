@@ -99,6 +99,7 @@ or upstream split a file we edited, the patch stops mid-way. Resolve it, `git am
 | 2026-12-22 | `6af4d3bbc` | perf(runtime-paint): preserve shift reuse across resting hidden hover-owner nodes (adapted to Elaris) | `fa0d7d906` |
 | 2026-12-06 | `9e0b8f494` | fix(text): stop shaving ascenders on faded, live and grid text (without per-line layout overrides) | `9f2161e99` |
 | 2026-12-09 | `5a2d75fe8` | perf(paint): skip redundant layers inside rounded clips (desktop paths present here) | `ed804373b` |
+| 2026-12-08 | `df014adfd` | perf(paint): extend loop_step to TRACKS/LIVE/SCROLL and relax PaintKeep::shift (only the part that moves layers) | `59b865604` |
 
 ### Desktop ports, 2026-12-22
 
