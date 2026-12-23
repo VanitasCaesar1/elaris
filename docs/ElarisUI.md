@@ -101,6 +101,7 @@ or upstream split a file we edited, the patch stops mid-way. Resolve it, `git am
 | 2026-12-06 | `9e0b8f494` | fix(text): stop shaving ascenders on faded, live and grid text (without per-line layout overrides) | `a9d9e6993` |
 | 2026-12-09 | `5a2d75fe8` | perf(paint): skip redundant layers inside rounded clips (desktop paths present here) | `e7797b56c` |
 | 2026-12-08 | `df014adfd` | perf(paint): extend loop_step to TRACKS/LIVE/SCROLL and relax PaintKeep::shift (only the part that moves layers) | `3f5eafae8` |
+| 2026-12-09 | `69fda7880` | perf(render): reuse unchanged isolated layer targets and pin Vulkan Layer composites (only the reuse) | `70064e485` |
 
 ### Desktop ports, 2026-12-22
 
