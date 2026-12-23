@@ -170,6 +170,7 @@ impl RuntimeCore {
         }
         animating |= edge.queued;
         self.laid_autoscroll();
+        self.remember_scrolls();
         self.report_at_bottom();
         animating |= self.report_visible_rows();
         self.report_layout();
