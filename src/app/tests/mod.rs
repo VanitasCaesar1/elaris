@@ -57,6 +57,7 @@ mod passkey_shots;
 mod passport;
 mod pinned_tabs;
 mod pointer_lock;
+mod probe_app;
 mod profiles;
 mod resting_pointer;
 mod screen_costs;
