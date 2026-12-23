@@ -304,7 +304,10 @@ impl Walk {
     }
 
     fn fail(&mut self, kind: &str, what: String) {
-        if self.failures.iter().any(|(k, _)| k == kind) {
+        // Every frame that differs from its second paint is listed, to hold against the control.
+        let kind = &if kind == "copies" { format!("copies@{}", self.step) } else { kind.to_owned() };
+        let listed = self.failures.iter().filter(|(k, _)| k.starts_with("copies@")).count();
+        if self.failures.iter().any(|(k, _)| k == kind) || kind.starts_with("copies@") && listed >= 12 {
             return;
         }
         let log: Vec<_> = self.log.iter().cloned().collect();
