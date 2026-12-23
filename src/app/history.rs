@@ -2,9 +2,9 @@
 
 //! State and storage coordination for the native latest-visited list.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
-use elaris_core::history::{Cursor, Page};
+use elaris_core::history::{Cursor, Page, PageEntry};
 use elaris_ui::{TextEdit, Tx};
 
 use super::AppState;
@@ -33,6 +33,8 @@ pub(crate) struct HistoryPage {
     pub(crate) previous: Vec<Cursor>,
     /// Addresses ticked for removal on the current page.
     pub(crate) selected: BTreeSet<String>,
+    /// Addresses the last answer moved to the front of the list: visited since the one before.
+    pub(crate) revisited: BTreeSet<String>,
     revision: u64,
 }
 
@@ -53,11 +55,35 @@ impl HistoryPage {
         }
         self.loading = false;
         match result {
-            Ok(page) => self.page = Some(page),
+            Ok(page) => {
+                self.revisited = self
+                    .page
+                    .as_ref()
+                    .map_or_else(BTreeSet::new, |before| revisited(before, &page));
+                self.page = Some(page);
+            }
             Err(error) => self.load_error = Some(error),
         }
         true
     }
+}
+
+/// The addresses in both pages with a later visit in `now`.
+fn revisited(before: &Page, now: &Page) -> BTreeSet<String> {
+    let visited = |row: &PageEntry| row.entry.last_visited;
+    let before: HashMap<&str, i64> = before
+        .entries
+        .iter()
+        .map(|row| (row.entry.url.as_str(), visited(row)))
+        .collect();
+    now.entries
+        .iter()
+        .filter(|row| {
+            let earlier = before.get(row.entry.url.as_str());
+            earlier.is_some_and(|earlier| visited(row) > *earlier)
+        })
+        .map(|row| row.entry.url.clone())
+        .collect()
 }
 
 impl AppState {
