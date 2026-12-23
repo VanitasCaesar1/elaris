@@ -260,6 +260,7 @@ impl RuntimeCore {
                     self.paint.glyph_scratch.clear();
                 }
             }
+            let pass = self.instances.len();
             let zoom = if let (Some(r), Some((_, at))) = (&n.run_layout, &spec.cold.advance_in)
                 && let Some(x) = r.x(*at)
             {
@@ -470,6 +471,8 @@ impl RuntimeCore {
                     self.paint.text_quads.remove(node, piece_index);
                 }
             }
+            // After the cache took them: it may leave out other letters at the start next time.
+            blend::begin_letters(&mut self.instances[pass..], &spec.content);
         }
     }
 }

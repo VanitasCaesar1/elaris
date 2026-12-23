@@ -478,7 +478,7 @@ impl Instance {
 
     /// Whether this is a letter of a text, rather than an icon or anything else.
     pub(crate) fn is_letter(&self) -> bool {
-        self.params[1] == KIND_GLYPH && (self.radii[3] > 0.0 || self.radii[1] == LETTER)
+        self.params[1] == KIND_GLYPH && self.radii[3] == 0.0 && self.radii[1] == LETTER
     }
 
     /// Scales only the colour and opacity fields of this instance by `opacity`, leaving

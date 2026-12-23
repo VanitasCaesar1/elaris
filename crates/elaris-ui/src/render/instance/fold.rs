@@ -51,17 +51,23 @@ fn clipped(draw: &Instance) -> bool {
 fn apart(draws: &[Instance]) -> bool {
     let mut shapes = [[0.0f32; 4]; MOST_SHAPES];
     let mut count = 0;
-    // The last draw, if it was a letter of the last shape.
+    // The last draw, if it was a glyph: a marked letter may go on with it.
     let mut letter: Option<[f32; 4]> = None;
     for draw in draws {
         if matches!(draw.kind(), None | Some(Kind::Layer | Kind::LayerEnd | Kind::Effect | Kind::BackdropBlur)) {
             return false;
         }
-        let at = draw.layer_bounds();
-        if at[0] >= at[2] || at[1] >= at[3] {
-            continue;
+        let mut at = draw.layer_bounds();
+        if clipped(draw) {
+            at = [at[0].floor(), at[1].floor(), at[2].ceil(), at[3].ceil()];
         }
         let is_letter = draw.is_letter();
+        if at[0] >= at[2] || at[1] >= at[3] {
+            if !is_letter {
+                letter = None;
+            }
+            continue;
+        }
         if is_letter && letter.is_some_and(|last| continues(shapes[count - 1], last, at)) {
             let line = &mut shapes[count - 1];
             *line = [line[0].min(at[0]), line[1].min(at[1]), line[2].max(at[2]), line[3].max(at[3])];
@@ -72,7 +78,7 @@ fn apart(draws: &[Instance]) -> bool {
             shapes[count] = at;
             count += 1;
         }
-        letter = is_letter.then_some(at);
+        letter = (draw.kind() == Some(Kind::Glyph)).then_some(at);
     }
     // A line has grown since it was compared.
     (1..count).all(|k| shapes[..k].iter().all(|shape| !meet(*shape, shapes[k])))
