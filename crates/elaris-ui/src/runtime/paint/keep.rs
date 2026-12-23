@@ -687,7 +687,7 @@ impl RuntimeCore {
         // Before the way out: a paint that records nothing copied nothing.
         #[cfg(any(test, debug_assertions))]
         {
-            (k.last_kept, k.last_shifted) = (k.kept, k.shifted);
+            if k.recording { (k.last_kept, k.last_shifted) = (k.kept, k.shifted); }
         }
         if !k.recording {
             k.recs.clear();
