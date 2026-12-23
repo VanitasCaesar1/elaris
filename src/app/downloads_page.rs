@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use elaris_core::downloads::Download;
+use elaris_core::downloads::{Download, DownloadId};
 use elaris_session::internal::{InternalPage, InternalRoute};
 use elaris_ui::{TextEdit, Tx};
 
@@ -23,6 +23,15 @@ pub(crate) type Positions = Vec<Option<(usize, Option<usize>)>>;
 pub(crate) enum Item {
     Heading(&'static str),
     Download(Download),
+}
+
+impl Item {
+    fn id(&self) -> Option<DownloadId> {
+        match self {
+            Self::Heading(_) => None,
+            Self::Download(download) => Some(download.id),
+        }
+    }
 }
 
 /// The list as last built, which rows are addressed in by index. Rebuilt when the filter or the
@@ -97,6 +106,22 @@ impl DownloadsPage {
 
     pub(crate) fn item(&self, index: usize) -> Option<Item> {
         self.cache.borrow().items.get(index).cloned()
+    }
+
+    /// The first download listed.
+    pub(crate) fn first(&self) -> Option<DownloadId> {
+        self.cache.borrow().items.iter().find_map(Item::id)
+    }
+
+    /// The download listed below (or above) `id`.
+    pub(crate) fn beside(&self, id: DownloadId, below: bool) -> Option<DownloadId> {
+        let items = &self.cache.borrow().items;
+        let at = items.iter().position(|item| item.id() == Some(id))?;
+        if below {
+            items[at + 1..].iter().find_map(Item::id)
+        } else {
+            items[..at].iter().rev().find_map(Item::id)
+        }
     }
 
     pub(crate) fn heading_rows(&self) -> Vec<usize> {

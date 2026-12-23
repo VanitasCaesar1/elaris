@@ -6,15 +6,16 @@
 use std::rc::Rc;
 
 use elaris_ui::tok::{space, type_};
-use elaris_ui::{El, GrowthSpec, Key, col, el, row, text};
+use elaris_ui::{El, GrowthSpec, Key, KeyEvent, Mods, Tx, col, el, row, text};
 use elaris_ui_kit::{Button, ButtonVariant};
 
 use crate::app::AppState;
 use crate::app::downloads_page::Item;
-use crate::ui::components::widgets;
-use crate::ui::downloads::download_row;
+use crate::ui::components::{row_keys, widgets};
+use crate::ui::downloads::{Action, download_row, page_row_key};
 use crate::ui::theme::{self, Theme};
 use crate::ui::{DOWNLOADS_SCROLL, DOWNLOADS_SEARCH, icons};
+use elaris_core::downloads::Download;
 
 use super::PageContext;
 use super::layout::PageLayout;
@@ -50,17 +51,23 @@ fn list(state: &AppState, theme: &Theme, reduced: bool) -> El {
         .growth(GrowthSpec::default())
         .role("list")
         .label("Downloads")
+        .focus_group()
         .virtual_rows(
             state.downloads_page.len(),
             theme::DOWNLOAD_ROW_HEIGHT,
             |state: &AppState, index| match state.downloads_page.item(index) {
-                Some(Item::Download(download)) => format!("download-{}", download.id.get()).into(),
+                Some(Item::Download(download)) => page_row_key(download.id).into(),
                 _ => format!("downloads-heading-{index}").into(),
             },
             move |state: &AppState, index| match state.downloads_page.item(index) {
                 Some(Item::Heading(title)) => heading(title, &rows),
                 Some(Item::Download(download)) => {
-                    download_row(state, &download, &rows, reduced, false)
+                    download_row(state, &download, &rows, reduced, None)
+                        .focusable(true)
+                        // Return and Delete act on the focused row, which only the keyboard shows.
+                        .keyboard_focus_only()
+                        .focus_ring(theme::FOCUS_WIDTH, -1.0, rows.focus)
+                        .on_key(keys(&download))
                 }
                 None => el(),
             },
@@ -68,6 +75,35 @@ fn list(state: &AppState, theme: &Theme, reduced: bool) -> El {
         .virtual_sticky_headers(headings)
         .virtual_row_set_pos(move |index| positions.get(index).copied().flatten());
     widgets::group(theme).child(list)
+}
+
+/// The keys of `download`'s row: Return opens it, continues it or tries it again, Delete cancels it
+/// or takes it off the list, and the arrows go on to its buttons.
+fn keys(download: &Download) -> impl Fn(&mut AppState, &KeyEvent, &mut Tx) -> bool + 'static {
+    let id = download.id;
+    let actions = Action::of(download);
+    let (on_return, on_delete) = (Action::on_return(download), Action::on_delete(download));
+    move |state, event, tx| {
+        let mut stops = vec![page_row_key(id)];
+        let action = match event.key {
+            Key::Enter => on_return,
+            Key::Backspace | Key::Delete => on_delete,
+            _ => None,
+        };
+        if let Some(action) = action
+            && event.mods == Mods::default()
+            && tx.focused() == Some(stops[0].as_str())
+        {
+            if !tx.key_repeat() {
+                action.run(state, id, tx);
+            }
+            return true;
+        }
+        stops.extend(actions.iter().map(|action| action.page_key(id)));
+        row_keys::arrows(event, tx, &stops, DOWNLOADS_SEARCH, |below| {
+            state.downloads_page.beside(id, below).map(page_row_key)
+        })
+    }
 }
 
 fn heading(title: &str, theme: &Theme) -> El {
@@ -130,9 +166,15 @@ fn search(state: &AppState, theme: &Theme) -> El {
         |state| &mut state.downloads_page.input,
     )
     .on_input_change(AppState::downloads_filter_changed)
-    .on_input_key(|_: &mut AppState, event, tx| {
+    .on_input_key(|state: &mut AppState, event, tx| {
         if event.key == Key::Escape {
             tx.focus(crate::ui::VIEWPORT, false);
+            true
+        } else if matches!(event.key, Key::Down | Key::Enter)
+            && event.mods == Mods::default()
+            && let Some(first) = state.downloads_page.first()
+        {
+            row_keys::focus(tx, page_row_key(first));
             true
         } else {
             false
