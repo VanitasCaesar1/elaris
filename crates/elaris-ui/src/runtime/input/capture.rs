@@ -392,8 +392,9 @@ pub(in crate::runtime) struct PointerState {
     pub(in crate::runtime) link_hover: Option<Box<HoveredLink>>,
     /// `on_link_hover` handlers of elements whose leave was queued when they left or switched.
     link_hover_gone: Vec<(String, crate::el::LinkHoverFn)>,
-    /// `on_drag` handlers of cancelled drags, kept so the queued cancelled `Up` still reaches them.
-    drag_gone: Vec<(String, crate::el::DragFn)>,
+    /// `on_drag` handlers of drags that ended with nothing built to hear it, kept so the queued
+    /// `Up` still reaches them, and whether that `Up` is a cancelled one.
+    drag_gone: Vec<(String, crate::el::DragFn, bool)>,
     /// The presses counted into `Drag::clicks`.
     press_clicks: crate::runtime::press_run::PressRun,
     /// The held press's drag repeat (`Tx::drag_repeat_after`).
@@ -659,13 +660,20 @@ impl PointerState {
     }
 
     #[inline]
-    pub(super) fn push_drag_gone(&mut self, path: String, f: crate::el::DragFn) {
-        self.drag_gone.push((path, f));
+    pub(super) fn push_drag_gone(&mut self, path: String, f: crate::el::DragFn, cancelled: bool) {
+        self.drag_gone.push((path, f, cancelled));
     }
 
     #[inline]
-    pub(super) fn take_drag_gone(&mut self, path: &str) -> Option<crate::el::DragFn> {
-        self.drag_gone.iter().position(|g| g.0 == path).map(|i| self.drag_gone.remove(i).1)
+    pub(super) fn take_drag_gone(&mut self, path: &str, cancelled: bool) -> Option<crate::el::DragFn> {
+        self.drag_gone.iter().position(|g| g.0 == path && g.2 == cancelled).map(|i| self.drag_gone.remove(i).1)
+    }
+
+    /// The handler of `path`'s drag while its row is scrolled out: held, or released since but
+    /// with reports still queued ahead of its `Up`.
+    pub(super) fn scrolled_out_drag_fn(&self, path: &str) -> Option<crate::el::DragFn> {
+        let held = self.press.held().filter(|h| h.path == path).and_then(|h| h.drag_handler.clone());
+        held.or_else(|| self.drag_gone.iter().find(|g| g.0 == path && !g.2).map(|g| g.1.clone()))
     }
 
     #[cfg(all(test, target_os = "macos"))]
