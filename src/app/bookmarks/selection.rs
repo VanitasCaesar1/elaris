@@ -74,6 +74,16 @@ impl Page {
         self.list.borrow().selected.clone()
     }
 
+    /// The bookmarks the page lists, from the last of `ids` down and then from it up: the order in
+    /// which to look for one to go on from once `ids` are gone.
+    pub(crate) fn rows_around(&self, ids: &HashSet<BookmarkId>) -> Vec<BookmarkId> {
+        let rows = &self.list.borrow().rows;
+        let last = rows.iter().rposition(|row| ids.contains(&row.id));
+        let (above, below) = rows.split_at(last.unwrap_or(0));
+        let around = below.iter().chain(above.iter().rev());
+        around.map(|row| row.id).collect()
+    }
+
     pub(crate) fn can_open_selection(&self, bookmarks: &Bookmarks) -> bool {
         let list = self.list.borrow();
         !list.selected.is_empty() && bookmarks.selected_urls(&list.selected).next().is_some()
@@ -187,14 +197,33 @@ impl AppState {
         }
     }
 
+    /// After a deletion from the keyboard, goes on from the first of `rows` that is still there. A
+    /// search lists a folder's bookmarks below it, and they leave with it.
+    pub(crate) fn focus_a_bookmark_left(&self, rows: &[BookmarkId], tx: &mut Tx) {
+        if !tx.by_keys() {
+            return;
+        }
+        let bookmarks = self.bookmarks();
+        let folders = bookmarks.folders().into_iter().map(|(_, folder)| folder.id);
+        let left: HashSet<_> = bookmarks
+            .links()
+            .map(|link| link.id)
+            .chain(folders)
+            .collect();
+        let next = rows.iter().find(|id| left.contains(id)).copied();
+        crate::ui::internal::focus_bookmark_row(tx, next);
+    }
+
     pub(crate) fn confirm_delete_bookmarks(&mut self, tx: &mut Tx) {
         let ids = self.bookmarks.page.selection();
+        let around = self.bookmarks.page.rows_around(&ids);
         self.bookmarks.page.set_dialog(None);
         if self
             .change_bookmarks(|bookmarks| bookmarks.remove_many(&ids))
             .is_some()
         {
             self.bookmarks.page.clear_selection();
+            self.focus_a_bookmark_left(&around, tx);
             self.toasts.show(
                 tx,
                 if ids.len() == 1 {

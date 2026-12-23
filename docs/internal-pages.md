@@ -106,9 +106,15 @@ shared parts: `layout::header`, `widgets::section`, `widgets::group`, `widgets::
 Downloads and Bookmarks are virtualised with `virtual_rows`: only the rows in the viewport are
 built, so opening and scrolling cost the same at 5,000 entries as at 50 (see
 `docs/benchmarks/internal-pages.md`). Both cache their row ids by filter and revision and keep
-stable row keys, so selection and scroll position survive a rebuild. Rows outside the window do not
-exist for Tab order or assistive technology; keep the focused row inside the window when moving.
-History pages through the database instead, because its source is a cursor, not a list in memory.
+stable row keys, so selection and scroll position survive a rebuild. History pages through the
+database instead, because its source is a cursor, not a list in memory.
+
+Rows outside the window do not exist for assistive technology. The keyboard reaches them all the
+same: each list is a `focus_group`, so it is one Tab stop, and its arrows, Home, End and typed letters
+build the row they go to. Give its rows' names in `virtual_row_labels`, or a typed letter builds every
+row it passes to read them. A row that holds buttons keeps them out of the Tab order
+(`tab_index(-1)`) and leads to them with `row_keys::arrows`. To send focus to a row from elsewhere,
+use `row_keys::focus`, which scrolls to it and waits until it is built.
 
 ## Verifying
 
