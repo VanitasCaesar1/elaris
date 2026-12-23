@@ -77,7 +77,7 @@ impl RuntimeCore {
         let Some(held) = self.drop_press() else { return false };
         if held.button == crate::PointerButton::Secondary { self.pointer.clear_secondary(); }
         let d = Drag { phase: Phase::Up, x: lx, y: ly, dx, dy, cancelled: true, escaped, window: [x, y], screen, ..held.drag };
-        self.pointer.push_drag_gone(held.path.clone(), handler);
+        self.pointer.push_drag_gone(held.path.clone(), handler, true);
         self.frame.queue.push(Action::Drag(held.path, d, held.button));
         self.pointer.end_press_repeat();
         true
@@ -106,9 +106,27 @@ impl RuntimeCore {
         (!already_live).then(|| next.path.clone())
     }
 
+    /// A held drag's report while its row is scrolled out of a virtual list. Nothing is laid out
+    /// there to measure from, so the local point follows the hand from where the press began.
+    pub(in crate::runtime) fn scrolled_out_drag(&self, phase: Phase, d: Drag, at: (f32, f32), (x, y): (f32, f32)) -> Drag {
+        let (dx, dy) = (x - at.0, y - at.1);
+        Drag { phase, x: d.start_x + dx, y: d.start_y + dy, dx, dy, window: [x, y], screen: self.screen_at(x, y), ..d }
+    }
+
+    /// The handler a queued report of `path`'s drag runs. A cancel brings the one it had. A row
+    /// scrolled out of a virtual list has the one it was last built with.
+    pub(in crate::runtime) fn drag_fn(&mut self, path: &str, d: &Drag) -> Option<crate::el::DragFn> {
+        let ended = (d.phase == Phase::Up).then(|| self.pointer.take_drag_gone(path, d.cancelled)).flatten();
+        if d.cancelled && ended.is_some() { return ended; }
+        match self.node(path) {
+            Some(n) => n.handlers.on_drag.clone(),
+            None => ended.or_else(|| self.pointer.scrolled_out_drag_fn(path)),
+        }
+    }
+
     /// After a commit: a held drag whose element left the tree, started exiting, turned inert
     /// or stopped dragging ends with a cancelled `Phase::Up`; one that stayed live refreshes
-    /// its fallback handler from the new view.
+    /// its fallback handler from the new view. One whose row a virtual list scrolled out goes on.
     pub(in crate::runtime) fn sync_held_drag(&mut self) {
         self.sync_held_edge_drag();
         let Some((path, button)) = self.pointer.press.held()
@@ -125,6 +143,7 @@ impl RuntimeCore {
             }
             return;
         }
+        if self.in_scrolled_out_row(&path) { return; }
         self.cancel_drag();
     }
 
