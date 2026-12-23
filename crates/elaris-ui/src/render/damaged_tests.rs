@@ -1174,3 +1174,78 @@ fn gather_bounds_and_merge_min_waste_prebin_1000_disjoint_rects_with_full_covera
         assert!(col_rects.iter().any(|o| rect_contains(o, r)), "missed collinear rect after cap {r:?}");
     }
 }
+
+/// A partial frame's GPU time runs from its first pass (a layer's, when one is drawn again) to its
+/// last (the blit, when the target takes no copy). It is only asked for while frames are recorded.
+#[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
+#[test]
+fn a_partial_frame_is_timed_on_the_gpu_while_it_is_recorded() {
+    use crate::Cycle;
+    use std::time::Duration;
+
+    let Some(gpu) = Gpu::test_headless() else { return };
+    if !gpu.device.features().contains(wgpu::Features::TIMESTAMP_QUERY) { return; }
+    const SIZE: (u32, u32) = (160, 80);
+    const STOPS: &[(f32, f32)] = &[(0.0, 0.2), (0.5, 1.0), (1.0, 0.2)];
+    fn view(layer: &bool, _: &mut Cx<bool>) -> El {
+        let sheet = || el().absolute(0.0, 0.0).size(30.0, 30.0).fill(Color::WHITE);
+        // Two sheets that overlap, faded as one: a layer.
+        let faded = el().absolute(100.0, 10.0).size(40.0, 40.0).opacity(0.5).child(sheet()).child(sheet().corner(8.0));
+        let spin = el().key("spin").absolute(10.0, 10.0).size(20.0, 20.0).fill(Color::WHITE).a11y_hidden()
+            .cycle(Cycle { period: 1.0, phase: 0.0, stops: STOPS, still: 0.5, fps: Cycle::DISPLAY_RATE });
+        el().w_full().h_full().fill(Color { r: 0.1, g: 0.1, b: 0.12, a: 1.0 }).child(spin).children(layer.then_some(faded))
+    }
+
+    // The whole window drawn again, without a layer and with one, and only a loop beside a layer.
+    for (layer, looped) in [(false, false), (true, false), (true, true)] {
+        for (copy_dst, recorded) in [(true, true), (false, true), (true, false)] {
+            let case = format!("layer={layer}, looped={looped}, copy_dst={copy_dst}, recorded={recorded}");
+            let start = crate::time::now();
+            let mut rt = Runtime::new(layer, view, (SIZE.0 as f32, SIZE.1 as f32), Env::new(true, 1.0));
+            rt.wall_start = Some(start);
+            rt.frame(0.0);
+            let mut renderer = Renderer::new(&gpu.device, OFFSCREEN_FORMAT);
+            // One frame drawn whole, one that brings the kept frame up to date, and the partial one.
+            for n in 0..3 {
+                rt.wall_start = Some(start - Duration::from_millis(250 * n));
+                let patched = (looped && n > 0).then(|| rt.core_mut().loop_step(1.0 / 60.0).expect("the loop steps"));
+                let clear = rt.clear_color();
+                renderer.request_gpu_timing(&gpu.device, recorded && n == 2);
+                renderer.set_fade_stops(rt.fade_stops());
+                renderer.next_instances(rt.core().paint_count(), patched.clone());
+                if let Some(patched) = &patched {
+                    renderer.arm_loop(&gpu.device, &gpu.queue, rt.core().paint_count(), &rt.instances, patched, clear, SIZE, OFFSCREEN_FORMAT, copy_dst).expect("a loop-only frame");
+                } else if n > 0 {
+                    renderer.arm_damage(&gpu.device, &gpu.queue, &[[0, 0, SIZE.0, SIZE.1]], clear, SIZE, OFFSCREEN_FORMAT, copy_dst);
+                }
+                renderer.prepare_ui(&gpu.device, &gpu.queue, &mut rt.text.atlas, &rt.instances, SIZE);
+                assert_eq!(renderer.layer_stats().extra_passes, usize::from(layer), "{case}, frame {n}");
+
+                let target = gpu.device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("timed-damage-target"),
+                    size: wgpu::Extent3d { width: SIZE.0, height: SIZE.1, depth_or_array_layers: 1 },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: OFFSCREEN_FORMAT,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT | if copy_dst { wgpu::TextureUsages::COPY_DST } else { wgpu::TextureUsages::empty() },
+                    view_formats: &[],
+                });
+                let mut encoder = gpu.device.create_command_encoder(&Default::default());
+                renderer.write_gpu_command_buffer_start(&mut encoder);
+                renderer.draw(&mut encoder, &target.create_view(&Default::default()), clear);
+                let drawn = [Err("not armed"), Ok(KeptDraw::Whole), Ok(KeptDraw::Partial)][n as usize];
+                assert_eq!(renderer.damage_drawn(), drawn, "{case}, frame {n}");
+                let (sent, received) = std::sync::mpsc::channel();
+                renderer.submit_profiled(&gpu.queue, encoder, move |timing| { sent.send(timing).ok(); });
+                let timing = received.recv_timeout(Duration::from_secs(10)).expect("a finished frame");
+                assert_eq!(timing.render_pass.is_some(), recorded && n == 2, "{case}, frame {n}");
+                if let Some(passes) = timing.render_pass {
+                    // An end without its beginning would count from the clock's own start.
+                    assert!(passes < Duration::from_secs(5), "{case}: {passes:?}");
+                    assert!(timing.command_buffer.is_none_or(|whole| whole >= passes), "{case}: {timing:?}");
+                }
+            }
+        }
+    }
+}
