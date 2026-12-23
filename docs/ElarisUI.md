@@ -86,6 +86,7 @@ or upstream split a file we edited, the patch stops mid-way. Resolve it, `git am
 | 2026-12-11 | `bf4d06412` | fix(ui): snap layout when interface zoom changes | `849d65644` |
 | 2026-12-16 | `7f2ff73b6` | perf(text): avoid per-cubic allocations when smoothing macOS glyphs | `0be04adf1` |
 | 2026-12-11 | `8b117985d` | feat(focus): support Arrow, Home/End, Page, and type-select across unmounted virtual_rows (row labels only) | `9a1e1f16b` |
+| 2026-12-14 | `0e988b0e7` | fix(ime): honor Tx::live_only in App::on_ime (without the iOS keyboard targets) | `7ed37fa64` |
 
 ### Desktop ports, 2026-12-22
 
