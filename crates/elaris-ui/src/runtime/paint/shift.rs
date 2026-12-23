@@ -234,7 +234,7 @@ pub(super) fn fold_into_parent(nodes: &[Node], shift: &mut [ShiftRec], rec: Pain
     if !(nodes[p].vis.tracks_hover_paint() || nodes[p].vis_flags.hover_group()) {
         parent.flags |= child.flags & CUT_GROUP;
     }
-    if (nodes[p].vis.clip.is_some() || nodes[p].vis.clip_radius.is_some()) && (child.flags & HAS_HIT) != 0 {
+    if (nodes[p].vis.clip.is_some() || nodes[p].vis.clip_radius.is_some()) && (child.flags & HAS_HIT) != 0 && child.flags == 0 {
         parent.flags |= CLIP_NEAR;
     }
     parent.flags &= child.flags | !(SHIFT_VIS | SHIFT_OFF);
