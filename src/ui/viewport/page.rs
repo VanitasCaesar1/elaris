@@ -84,6 +84,21 @@ pub(in crate::ui) fn page_hover(page: El, tab: &crate::tab::Tab, theme: &Theme) 
     )
 }
 
+/// The element the input method's window follows, over the page's caret. It is laid out at the
+/// page's corner and moved by a live offset, so a caret that only moves needs no rebuild.
+pub(in crate::ui) fn ime_caret(key: &'static str, tab: &crate::tab::Tab, scale: f32) -> Option<El> {
+    let [.., w, h] = tab.ime_caret?.map(|v| v as f32 / scale);
+    // The display's scale can have changed since the engine's report.
+    tab.place_ime_caret(scale);
+    Some(
+        el().key(key)
+            .absolute(0.0, 0.0)
+            .live_offset(&tab.ime_caret_at)
+            .size(w.max(1.0), h.max(1.0))
+            .ime_cursor(),
+    )
+}
+
 /// The interactive page content above the pane's backing surface.
 pub(super) fn page(
     state: &AppState,
@@ -114,15 +129,8 @@ pub(super) fn page(
             && !state.omnibox.open
             && !state.page_menu.open()
             && state.browser.page_focused()
-            && let Some(rect) = tab.ime_caret
         {
-            let [x, y, w, h] = rect.map(|v| v as f32 / state.browser.scale());
-            page = page.child(
-                el().key("page-ime-caret")
-                    .absolute(x, y)
-                    .size(w.max(1.0), h.max(1.0))
-                    .ime_cursor(),
-            );
+            page = page.children(ime_caret("page-ime-caret", tab, state.browser.scale()));
         }
         if !internal {
             page = page_hover(page, tab, theme);
@@ -201,6 +209,10 @@ pub(super) fn page(
                     drag.clicks,
                 );
             }
+            // A press can move focus. A release comes once a click, so it rebuilds too.
+            if drag.phase == Phase::Move {
+                tx.live_only();
+            }
         })
         .on_pointer_move_local(move |state: &mut AppState, pointer, tx| {
             let mut changed = super::arrange::track_grip(state, side, Some(pointer.y));
@@ -262,6 +274,7 @@ pub(super) fn page(
                     }
                 } else {
                     state.browser.pinch_page(id, magnify, tx.mods());
+                    tx.live_only();
                 }
                 true
             } else {
@@ -317,6 +330,7 @@ pub(super) fn page(
             }
         })
         .on_key_up(move |state: &mut AppState, key, tx| {
+            tx.live_only();
             state.browser.focused_side() == side
                 && !internal
                 && state.browser.key(key, false, false, tx.physical_key())
@@ -421,4 +435,86 @@ fn page_wheels_reach_the_engine_without_rebuilding_chrome() {
     });
     assert_eq!(wheels.count(), 10);
     assert_eq!(BUILDS.get(), 0);
+}
+
+// The engine thread switches a page between GPU frames and bitmaps on its own.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_page_that_switches_between_gpu_frames_and_bitmaps_is_shown_without_input() {
+    use crate::engine::{Engine, TabUpdate, Update};
+    use elaris_ui::{Env, Runtime};
+
+    let mut state = AppState::new(Some("bitmap.example"));
+    let source = state.browser.active_tab().unwrap().id();
+    let surface = &mut state.browser.tab_mut(source).unwrap().surface;
+    surface.share_with_gpu();
+    let surface = surface.clone();
+    surface.fake_frame();
+    let (engine, fake) = Engine::fake();
+    state.browser.connect(engine);
+    let mut window = Runtime::new(state, crate::ui::view, (1080.0, 720.0), Env::default());
+    window.poll = Some(crate::app::poll);
+    window.set_system_reduced_motion(true);
+    let settle = |window: &mut Runtime<AppState>| {
+        for _ in 0..60 {
+            window.frame(0.016);
+        }
+    };
+    // How many pages are drawn from a copy of their pixels.
+    let copied = |window: &Runtime<AppState>| {
+        let elements = window.elements();
+        elements
+            .iter()
+            .filter(|element| element.key.as_deref() == Some("page-pixels-surface"))
+            .count()
+    };
+    settle(&mut window);
+    assert_eq!(copied(&window), 0);
+    for bitmap in [true, false] {
+        surface.fake_bitmap(bitmap);
+        settle(&mut window);
+        assert_eq!(
+            copied(&window),
+            usize::from(bitmap),
+            "the page, bitmap {bitmap}"
+        );
+    }
+
+    let url = "https://preview.example/";
+    fake.updates
+        .send(Update::Peek(source, url.into(), 1))
+        .unwrap();
+    settle(&mut window);
+    let peek = window.state.browser.peek.as_ref().unwrap().page.id();
+    for update in [
+        TabUpdate::NavigationCommitted(url.into()),
+        TabUpdate::Loading(false),
+    ] {
+        fake.updates.send(Update::Tab(peek, update)).unwrap();
+    }
+    window.update(|state, _| {
+        let surface = &mut state.browser.peek.as_mut().unwrap().page.surface;
+        surface.share_with_gpu();
+        surface.fake_frame();
+    });
+    settle(&mut window);
+    let surface = window
+        .state
+        .browser
+        .peek
+        .as_ref()
+        .unwrap()
+        .page
+        .surface
+        .clone();
+    assert_eq!(copied(&window), 0);
+    for bitmap in [true, false] {
+        surface.fake_bitmap(bitmap);
+        settle(&mut window);
+        assert_eq!(
+            copied(&window),
+            usize::from(bitmap),
+            "Peek, bitmap {bitmap}"
+        );
+    }
 }
