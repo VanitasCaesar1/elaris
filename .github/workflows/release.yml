@@ -141,6 +141,8 @@ jobs:
       - name: Install Linux system libraries
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config
       - name: Check formatting, Clippy and tests
+        env:
+          RUNE_PAINT_KEEP_STRICT: "1"
         run: |
           cargo fmt -- --check
           cargo clippy --all-targets --locked -- -D warnings
