@@ -138,3 +138,46 @@ fn nothing_that_happens_once_takes_more_layers_than_its_picture_needs() {
         shown.max().unwrap()
     });
 }
+
+/// Scratch: how many of the layers each frame draws hold just what they held in the frame before.
+#[test]
+fn zz_layers_drawn_again() {
+    use std::hash::{Hash, Hasher};
+    for &(name, _) in SCREENS.iter().chain(ACTIONS) {
+        let once = ACTIONS.iter().any(|(other, _)| *other == name);
+        let mut window = window(screen(name));
+        most_layers(&mut window, 30);
+        let (mut before, mut drawn, mut again, mut frames) = (Vec::new(), 0, 0, 0);
+        for step in 0..if once { 4 * 60 } else { 90 } {
+            if once && step % 60 == 0 {
+                window.update(|state, _| act(name, state, step / 60));
+            } else if !once {
+                drive(name, &mut window, step);
+            }
+            let moving = window.frame(1.0 / 60.0);
+            if once && !moving {
+                continue;
+            }
+            frames += 1;
+            let mut open = Vec::new();
+            let mut held = Vec::new();
+            for draw in &window.instances {
+                match draw.kind() {
+                    Some(Kind::Layer) => open.push(std::hash::DefaultHasher::new()),
+                    Some(Kind::LayerEnd) => held.push(open.pop().unwrap().finish()),
+                    _ => {
+                        for layer in &mut open {
+                            format!("{draw:?}").hash(layer);
+                        }
+                    }
+                }
+            }
+            drawn += held.len();
+            again += held.iter().filter(|layer| before.contains(*layer)).count();
+            before = held;
+        }
+        println!(
+            "LAYER {name}: {drawn} drawn in {frames} frames, {again} of them hold what they held a frame before"
+        );
+    }
+}
