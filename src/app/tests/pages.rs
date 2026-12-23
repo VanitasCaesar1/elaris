@@ -296,6 +296,83 @@ fn thousands_of_bookmarks_mount_a_window_of_rows_and_the_open_menu_stays_anchore
     );
 }
 
+/// The Bookmarks page with 40 links in the Bookmarks Bar, settled at the top of its list.
+fn forty_bookmarks() -> (
+    elaris_ui::Runtime<AppState>,
+    Vec<elaris_core::bookmarks::BookmarkId>,
+) {
+    let bar = elaris_core::bookmarks::BookmarkId::BAR;
+    let mut state = AppState::new(Some("elaris://bookmarks"));
+    let ids = state
+        .change_bookmarks(|bookmarks| {
+            (0..40u64)
+                .map(|index| {
+                    let url = format!("https://example.com/{index}");
+                    bookmarks.add_link(bar, &format!("Link {index}"), &url, index)
+                })
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .unwrap();
+    let mut runtime = elaris_ui::Runtime::new(
+        state,
+        crate::ui::view,
+        (900.0, 600.0),
+        elaris_ui::Env::new(true, 1.0),
+    );
+    bookmarks_settle(&mut runtime);
+    (runtime, ids)
+}
+
+fn bookmarks_settle(runtime: &mut elaris_ui::Runtime<AppState>) {
+    for _ in 0..40 {
+        runtime.frame(0.016);
+    }
+}
+
+/// Where a bookmark's row starts in the window.
+fn bookmark_top(
+    runtime: &elaris_ui::Runtime<AppState>,
+    id: elaris_core::bookmarks::BookmarkId,
+) -> f32 {
+    let key = format!("bookmarks-row-{}", id.get());
+    let row = runtime
+        .elements()
+        .into_iter()
+        .find(|element| element.key.as_deref() == Some(key.as_str()) && !element.exiting);
+    row.unwrap_or_else(|| panic!("{key} is built")).rect[1]
+}
+
+#[test]
+fn a_bookmark_moved_up_to_the_first_row_shows_there() {
+    let bar = elaris_core::bookmarks::BookmarkId::BAR;
+    let (mut runtime, ids) = forty_bookmarks();
+    let first = bookmark_top(&runtime, ids[0]);
+    let second = bookmark_top(&runtime, ids[1]);
+    runtime.update(|state, _| state.move_bookmark(ids[30], bar, 0));
+    bookmarks_settle(&mut runtime);
+    assert_eq!(bookmark_top(&runtime, ids[30]), first);
+    assert_eq!(bookmark_top(&runtime, ids[0]), second);
+
+    // Further down, the rows being read keep their place.
+    runtime.update(|_, tx| tx.scroll_to_instant(crate::ui::BOOKMARKS_SCROLL, 0.0, 400.0));
+    bookmarks_settle(&mut runtime);
+    let read = bookmark_top(&runtime, ids[14]);
+    runtime.update(|state, _| state.move_bookmark(ids[31], bar, 0));
+    bookmarks_settle(&mut runtime);
+    assert_eq!(bookmark_top(&runtime, ids[14]), read);
+}
+
+#[test]
+fn a_bookmark_search_with_more_matches_starts_at_the_first() {
+    let (mut runtime, ids) = forty_bookmarks();
+    runtime.update(|state, _| state.bookmarks.page.search.replace_text("Link 7"));
+    bookmarks_settle(&mut runtime);
+    let first = bookmark_top(&runtime, ids[7]);
+    runtime.update(|state, _| state.bookmarks.page.search.replace_text("Link"));
+    bookmarks_settle(&mut runtime);
+    assert_eq!(bookmark_top(&runtime, ids[0]), first);
+}
+
 #[test]
 fn compact_toolbar_replaces_the_previous_pane_on_the_first_frame() {
     use elaris_core::settings::{AddressBarPosition, CompactToolbarStyle};
