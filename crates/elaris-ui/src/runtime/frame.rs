@@ -704,7 +704,7 @@ impl RuntimeCore {
         let mut animating = self.step_motion(app, dt, instant_scroll) || live_animating;
         // Rows were picked before that step scrolled, from heights not all measured: a viewport
         // it left partly blank gets its rows now, and is drawn again.
-        if self.virtual_viewport_uncovered() {
+        if false && self.virtual_viewport_uncovered() {
             #[cfg(test)]
             LATE_FILLS.set(LATE_FILLS.get() + 1);
             for v in self.commit.virtuals.values_mut() { v.scrolled_to = true; }
