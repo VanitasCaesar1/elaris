@@ -1512,3 +1512,4 @@ mod slots_tests;
 #[cfg(test)]
 #[path = "pixels_tests.rs"]
 mod tests;
+#[cfg(test)] #[path = "atlas_probe_tests.rs"] mod atlas_probe_tests;
