@@ -274,7 +274,6 @@ pub(super) fn favourite_split_tile(
 /// Everything a tab's row in the pinned or regular list shows, apart from the theme. The list
 /// keeps a row it has drawn while this stays the same, so [`TabLook::row`] gets nothing else to
 /// draw from: what a row shows has to be compared here first.
-#[derive(Hash)]
 pub(super) struct TabLook<'a> {
     pub(super) id: TabId,
     section: TabSection,
@@ -295,6 +294,14 @@ pub(super) struct TabLook<'a> {
     selected: bool,
     /// Shown in the split on screen, by a mark of its own.
     marked: bool,
+}
+
+impl std::hash::Hash for TabLook<'_> {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        let Self { id, section, active, index, count, label: _, title: _, mark, speaker, asleep, left_page, action, lifted, selected, marked } = self;
+        (id, section, active, index, count, mark, speaker, asleep, left_page).hash(state);
+        (action, lifted, selected, marked).hash(state);
+    }
 }
 
 impl<'a> TabLook<'a> {
