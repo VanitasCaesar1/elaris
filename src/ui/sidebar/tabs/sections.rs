@@ -3,12 +3,13 @@
 //! Section rendering for the sidebar: the favourites grid, the pinned and regular tab lists, and their dividers and new-tab button.
 
 use elaris_ui::tok::type_;
-use elaris_ui::{El, GrowthSpec, MotionSource, Transition, col, el, icon, row, text};
+use elaris_ui::{El, GrowthSpec, MotionSource, col, el, icon, row, text};
 
 use super::folder::{folder_header, folder_key, folder_slot};
+use super::holder::{Holder, Tint};
 use super::placeholder::{drop_placeholder, pin_spot, source_placeholder};
-use super::row::{favourite_split_tile, favourite_tile, tab_row};
-use super::split::{TabRowStyle, view as split_tab_group};
+use super::row::{TabLook, favourite_split_tile, favourite_tile};
+use super::split::view as split_tab_group;
 use crate::app;
 use crate::app::AppState;
 use crate::tab::{FolderId, TabId, TabSection};
@@ -20,6 +21,7 @@ use crate::ui::sidebar::drag::{
     PreviewItem, RowKind, favourite_columns, favourite_row_ranges, favourite_tile_width,
 };
 use crate::ui::split_tabs::{Unit, units};
+use crate::ui::tab_name;
 use crate::ui::theme::{self, Theme};
 
 pub(super) fn favourites(
@@ -243,7 +245,6 @@ pub(super) fn section_rows(
         TabSection::Regular | TabSection::Favourite => ("regular-rows", "regular-section", "Tabs"),
     };
     let motion = theme::spatial_motion(reduced_motion, theme::TAB_REORDER_MOTION);
-    let fold = theme::spatial_motion(reduced_motion, theme::TAB_FOLD_MOTION);
     let section_holder = col().key(section_key).w_full();
     // Measure the actual rows for drops, not the spacing the holder folds with.
     let mut rows = col()
@@ -331,66 +332,96 @@ pub(super) fn section_rows(
         .count();
     let deepest = visible.iter().map(|line| line.depth).max().unwrap_or(0);
     let step = folder_indent_step(deepest, content_width);
+    // A kept row belongs to one place in the window, so none is kept while there are two lists.
+    let colours = (!state.sidebar.holds_two_lists()).then(|| theme.digest());
     let mut index = 0;
     let mut visible = visible.into_iter().peekable();
-    // The folders the current line sits in, outermost first, with their depths.
-    let mut folders: Vec<(FolderId, usize)> = Vec::new();
+    // The folders the current line sits in, outermost first, with their depths and whether the
+    // pointer lights up their blocks.
+    let mut folders: Vec<(FolderId, usize, bool)> = Vec::new();
     while let Some(line) = visible.next() {
         let indent = line.depth as f32 * step;
         let row_width = (content_width - indent).max(0.0);
         while folders
             .last()
-            .is_some_and(|&(_, depth)| depth >= line.depth)
+            .is_some_and(|&(_, depth, _)| depth >= line.depth)
         {
             folders.pop();
         }
         if let RowKind::Header(folder) = line.kind {
-            folders.push((folder, line.depth));
+            let lit = !state.tab_drag.is_dragging() && hovered(state, &folder_key(folder));
+            folders.push((folder, line.depth, lit));
         }
-        let element = match line.kind {
+        let next_depth = visible.peek().map(|next| next.depth);
+        let holder = Holder {
+            key: line_key(state, section, line.kind, dragged_folder, ""),
+            first: index == 0,
+            in_folder: line.depth > 0,
+            inset: (indent > 0.0).then_some([indent, row_width]),
+            tints: folders
+                .iter()
+                .map(|&(folder, depth, lit)| Tint {
+                    folder,
+                    indent: depth as f32 * step,
+                    header: line.kind == RowKind::Header(folder),
+                    last: next_depth.is_none_or(|next| next <= depth),
+                    lit,
+                })
+                .collect(),
+            reduced_motion,
+        };
+        let hold = |row| holder.hold(row, theme);
+        let held = match line.kind {
             RowKind::Header(folder) => {
                 let Some(folder) = state.browser.folder(folder) else {
                     continue;
                 };
-                let showing_children = visible.peek().is_some_and(|next| next.depth > line.depth);
-                folder_header(state, folder, showing_children, index, count, theme)
+                let showing_children = next_depth.is_some_and(|next| next > line.depth);
+                hold(folder_header(
+                    state,
+                    folder,
+                    showing_children,
+                    index,
+                    count,
+                    theme,
+                ))
             }
             RowKind::Item(item) => {
                 let Some(unit) = unit_at.get(&item).map(|at| &units[*at]) else {
                     continue;
                 };
                 match unit {
-                    Unit::Split(split) => {
-                        split_tab_group(state, section, split, index, count, row_width, theme)
-                    }
+                    Unit::Split(split) => hold(split_tab_group(
+                        state, section, split, index, count, row_width, theme,
+                    )),
                     Unit::Item(item) => match (*item, dragged_folder) {
-                        (PreviewItem::Tab(id), _) => tabs.get(&id).map_or_else(el, |tab| {
-                            tab_row(
-                                state,
-                                tab,
-                                section,
-                                Some(id) == active,
-                                index,
-                                count,
-                                theme,
-                                TabRowStyle::Standalone,
-                            )
-                        }),
+                        (PreviewItem::Tab(id), _) => {
+                            let Some(tab) = tabs.get(&id) else {
+                                continue;
+                            };
+                            let look =
+                                TabLook::of(state, tab, section, Some(id) == active, index, count);
+                            if tab_name::renaming(state, id) {
+                                hold(look.renamed_row(state, theme))
+                            } else {
+                                holder.hold_tab(&look, theme, colours)
+                            }
+                        }
                         (PreviewItem::SourceSlot(_), Some(dragged)) => {
-                            folder_slot(dragged, false, index, count, motion, theme)
+                            hold(folder_slot(dragged, false, index, count, motion, theme))
                         }
                         (PreviewItem::DropSlot(_, true), Some(dragged)) => {
-                            folder_slot(dragged, true, index, count, motion, theme)
+                            hold(folder_slot(dragged, true, index, count, motion, theme))
                         }
-                        (PreviewItem::SourceSlot(id), None) => source_placeholder(
+                        (PreviewItem::SourceSlot(id), None) => hold(source_placeholder(
                             id,
                             state.tab_drag.members(id),
                             section,
                             index,
                             count,
                             0.0,
-                        ),
-                        (PreviewItem::DropSlot(id, same_section), _) => drop_placeholder(
+                        )),
+                        (PreviewItem::DropSlot(id, same_section), _) => hold(drop_placeholder(
                             id,
                             state.tab_drag.members(id),
                             same_section,
@@ -400,67 +431,13 @@ pub(super) fn section_rows(
                             0.0,
                             motion,
                             theme,
-                        ),
+                        )),
                     },
                 }
             }
         };
-        let element = if indent > 0.0 {
-            element.w(row_width).ml(indent)
-        } else {
-            element
-        };
-        // Each row carries the gap above it, so a row folding shut takes its gap along and the
-        // rows below never jump by it. The partial row slides behind the top of its holder.
-        let element = if line.depth > 0 {
-            element.ride_bottom(f32::NEG_INFINITY)
-        } else {
-            element
-        };
-        let key = line_key(state, section, line.kind, dragged_folder, "");
-        let gap = if index == 0 { 0.0 } else { theme::TAB_GAP };
-        let next_depth = visible.peek().map(|next| next.depth);
-        // Each folder the row sits in paints its part of that folder's block under the row: from
-        // the folder's indent, over the gap above (except at the header), rounded at the block's
-        // ends. It takes no layout, so hovering moves nothing, and only its colour changes.
-        let tints = folders.iter().map(|&(folder, depth)| {
-            let header = line.kind == RowKind::Header(folder);
-            let last = next_depth.is_none_or(|next| next <= depth);
-            let r = theme::ROW_RADIUS;
-            let (top, bottom) = (if header { r } else { 0.0 }, if last { r } else { 0.0 });
-            let lit = !state.tab_drag.is_dragging() && hovered(state, &folder_key(folder));
-            let tint = theme
-                .hover
-                .alpha(if lit { theme.hover.a * 0.75 } else { 0.0 });
-            el().key(format!("{key}-tint-{}", folder.raw()))
-                .pin(
-                    Some(depth as f32 * step),
-                    Some(if header { gap } else { 0.0 }),
-                    Some(0.0),
-                    Some(0.0),
-                )
-                .fill(tint)
-                .corners([top, top, bottom, bottom])
-                .continuous_corners()
-        });
-        let tints: Vec<_> = tints.collect();
-        let holder = col()
-            .key(key)
-            .w_full()
-            .pt(gap)
-            .children(tints)
-            .child(element)
-            .fold_glide(fold);
-        let holder = if line.depth > 0 && !reduced_motion {
-            holder
-                .fold_feather(0.0)
-                .clip_soft(0.0)
-                .transition(Transition::identity().fade_last(0.01))
-        } else {
-            holder
-        };
         index += 1;
-        rows = rows.child(holder);
+        rows = rows.child(held);
     }
     section_holder.child(rows)
 }
