@@ -121,6 +121,30 @@ impl DownloadsPage {
         self.cache.borrow().items.get(index)?.id()
     }
 
+    /// The first download listed.
+    pub(crate) fn first(&self) -> Option<DownloadId> {
+        self.cache.borrow().items.iter().find_map(Item::id)
+    }
+
+    /// The download listed below (or above) `id`.
+    pub(crate) fn beside(&self, id: DownloadId, below: bool) -> Option<DownloadId> {
+        let items = &self.cache.borrow().items;
+        let at = items.iter().position(|item| item.id() == Some(id))?;
+        if below {
+            items[at + 1..].iter().find_map(Item::id)
+        } else {
+            items[..at].iter().rev().find_map(Item::id)
+        }
+    }
+
+    /// The file name in row `index`; none for a heading.
+    pub(crate) fn name(&self, index: usize) -> Option<String> {
+        match self.cache.borrow().items.get(index)? {
+            Item::Heading(_) => None,
+            Item::Download(download) => Some(download.filename.clone()),
+        }
+    }
+
     pub(crate) fn heading_rows(&self) -> Vec<usize> {
         self.cache.borrow().headings.clone()
     }
