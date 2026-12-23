@@ -76,6 +76,8 @@ enum Input {
     HomeEnd,
     Glides,
     Jumps,
+    /// The same jumps under reduced motion, a row joining the list with each.
+    JumpsAsRowsJoin,
     /// A scroll bar dragged from one end to the other in five frames, and back.
     Bar,
     /// The window grows from the viewport's height to 1,200 points.
@@ -129,6 +131,7 @@ const CASES: &[(Input, Start, f32)] = &[
     (Input::HomeEnd, Start::Middle, 300.0),
     (Input::Glides, Start::Middle, 300.0),
     (Input::Jumps, Start::Middle, 300.0),
+    (Input::JumpsAsRowsJoin, Start::Middle, 300.0),
     (Input::Bar, Start::Top, 300.0),
     (Input::Grows, Start::Middle, 300.0),
     (Input::FlingWhileGrowing, Start::Middle, 300.0),
@@ -145,6 +148,9 @@ const CASES: &[(Input, Start, f32)] = &[
     (Input::Fling { down: false }, Start::Middle, 100.0),
     (Input::Touch { down: true }, Start::Middle, 100.0),
     (Input::Notches { down: true }, Start::Middle, 100.0),
+    (Input::Momentum { speed: 8_000.0, down: false }, Start::Middle, 100.0),
+    (Input::Touch { down: false }, Start::Middle, 100.0),
+    (Input::Notches { down: false }, Start::Middle, 100.0),
 ];
 
 fn offset(rt: &Runtime<List>) -> f64 {
@@ -212,9 +218,12 @@ fn deliver(rt: &mut Runtime<List>, input: Input, frame: usize, from: f64, to: f6
             32 => rt.update(|_, tx| tx.scroll_to("scroll", 0.0, 0.0)),
             _ => {}
         },
-        Input::Jumps => {
+        Input::Jumps | Input::JumpsAsRowsJoin => {
             if let Some(y) = match frame { 5 => Some(1.0e8), 20 => Some(0.0), 35 => Some(12_000.0), 36 => Some(3_000.0), _ => None } {
-                rt.update(|_, tx| tx.scroll_to_instant("scroll", 0.0, y));
+                rt.update(|s, tx| {
+                    if input == Input::JumpsAsRowsJoin { s.rows += 1; }
+                    tx.scroll_to_instant("scroll", 0.0, y);
+                });
             }
         }
         Input::Bar => {
@@ -255,7 +264,8 @@ fn fling(rt: &mut Runtime<List>, sign: f32, frame: usize, gap: f32) {
 fn drawn(rt: &Runtime<List>) -> (Option<(f32, f32)>, f32) {
     let (mut view, mut list) = (None, None);
     let mut rows = Vec::new();
-    for e in rt.elements().into_iter().filter(|e| !e.exiting) {
+    // A row fading in from nothing leaves its place as blank as a missing one.
+    for e in rt.elements().into_iter().filter(|e| !e.exiting && e.opacity > 0.5) {
         let span = (e.rect[1], e.rect[1] + e.rect[3]);
         match e.key.as_deref() {
             Some("scroll") => view = Some(span),
@@ -270,7 +280,9 @@ fn drawn(rt: &Runtime<List>) -> (Option<(f32, f32)>, f32) {
     }
     let (view, list) = (view.expect("viewport"), list.expect("list"));
     rows.sort_by(|a, b| a.1.0.total_cmp(&b.1.0));
-    let (top, bottom) = (view.0.max(list.0), view.1.min(list.1));
+    // The list is drawn from its first mounted row, so rows missing above that one don't show in its frame.
+    let goes_on_above = rows.first().is_some_and(|r| r.0 > 0);
+    let (top, bottom) = (if goes_on_above { view.0 } else { view.0.max(list.0) }, view.1.min(list.1));
     let (mut y, mut blank) = (top, None);
     for &(_, (from, to)) in &rows {
         if from > y + 0.5 && y < bottom - 0.5 {
@@ -286,16 +298,11 @@ fn drawn(rt: &Runtime<List>) -> (Option<(f32, f32)>, f32) {
     (blank, above.min(below))
 }
 
-/// A stored list builds every child each commit, so it runs without 120 Hz, whose frames move half
-/// as far as 60 Hz ones.
 fn every_frame_is_filled(stored: bool, heights: Heights) {
     let mut failures = Vec::new();
     let mut closest = (f32::INFINITY, String::new());
     for &(input, start, height) in CASES {
         for cadence in [Cadence::Hz60, Cadence::Hz120, Cadence::Hitch] {
-            if stored && cadence == Cadence::Hz120 {
-                continue;
-            }
             let case = format!("{input:?} from {start:?}, viewport {height}, {heights:?} rows, {cadence:?}");
             let stick_bottom = matches!(input, Input::Appends | Input::AppendsWhileFlinging);
             let list = List { rows: ROWS, heights, stored, stick_bottom };
@@ -303,6 +310,9 @@ fn every_frame_is_filled(stored: bool, heights: Heights) {
             match input {
                 Input::Momentum { .. } => rt.core_mut().enable_host_trackpad(),
                 _ => rt.set_trackpad_momentum(true),
+            }
+            if input == Input::JumpsAsRowsJoin {
+                rt.set_system_reduced_motion(true);
             }
             rt.frame(0.0);
             let y = match start {

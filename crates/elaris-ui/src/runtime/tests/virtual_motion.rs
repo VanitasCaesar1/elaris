@@ -348,3 +348,36 @@ fn rows_measuring_taller_above_a_stretched_pan_leave_the_view_under_the_finger()
         }
     }
 }
+
+/// 40 rows above 200 points of other content. Row 33 wraps onto more lines in a narrow window.
+fn page_view(_: &(), _: &mut Cx<()>) -> El {
+    let rows = col().key("rows").w_full().growth(GrowthSpec::default()).virtual_rows(
+        40, 30.0, |_: &(), i| format!("row-{i}").into(),
+        |_: &(), i| if i == 33 { col().w_full().child(crate::text("word ".repeat(24)).wrap()) } else { el().w_full().h(30.0) },
+    );
+    col().w_full().h_full().child(
+        col().key("scroll").w_full().h_full().scroll(ScrollSpec { stick_bottom: false })
+            .child(rows).child(el().key("foot").w_full().h(200.0)),
+    )
+}
+
+#[test]
+fn a_row_wrapping_above_a_reader_past_the_lists_end_leaves_the_rows_in_view() {
+    let mut rt = Runtime::new((), page_view, (900.0, 300.0), Env::new(true, 2.0));
+    rt.frame(0.0);
+    for y in [1.0e8, 1_085.0] {
+        rt.update(|_, tx| tx.scroll_to_instant("scroll", 0.0, y));
+        for _ in 0..40 {
+            rt.frame(DT);
+        }
+    }
+    let top = |rt: &Runtime<()>, key: &str| rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).expect("mounted").rect[1];
+    let was = top(&rt, "row-37");
+    assert!((0.0..300.0).contains(&was) && top(&rt, "foot") < 300.0, "row 37 and what follows the list show: {was}");
+    rt.set_viewport((300.0, 300.0), 2.0);
+    for frame in 0..40 {
+        rt.frame(DT);
+        let now = top(&rt, "row-37");
+        assert!((now - was).abs() <= 0.5, "frame {frame}: row 37 went from {was} to {now}");
+    }
+}

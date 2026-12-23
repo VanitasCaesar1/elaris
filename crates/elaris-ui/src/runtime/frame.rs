@@ -707,6 +707,8 @@ impl RuntimeCore {
         if self.virtual_viewport_uncovered() {
             #[cfg(test)]
             LATE_FILLS.set(LATE_FILLS.get() + 1);
+            // The frame's change has mounted its rows: these were scrolled to, and none fades in.
+            for v in self.commit.virtuals.values_mut() { v.frame_begins(); }
             self.commit_virtual_scroll(app, &Tx::default());
             animating |= self.step_motion(app, 0.0, instant_scroll);
         }
