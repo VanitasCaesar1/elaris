@@ -312,6 +312,10 @@ pub(crate) struct AppState {
     pub(super) merged_away: bool,
     /// Browser revision represented by `last_saved_session`.
     pub(super) saved_session_revision: u64,
+    /// The browser's title revision represented by `last_saved_session`.
+    pub(super) saved_title_revision: u64,
+    /// The window clock before which a change to only titles or icons waits to be saved.
+    pub(super) title_save_due: f64,
     /// Whether this is a compact single-page window rather than a full browser window.
     pub(super) mini: bool,
     /// What a mini window opens as soon as it can.
