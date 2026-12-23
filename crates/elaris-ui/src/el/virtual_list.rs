@@ -119,6 +119,11 @@ pub(crate) struct VirtualList {
     gap: f32,
     /// `El::no_scroll_anchor` on the virtual list or its scroll viewport: disables anchoring.
     pub no_anchor: bool,
+    /// `El::scroll_anchor` on the virtual list or its scroll viewport: anchors only once the
+    /// list's start has scrolled out of view.
+    pub anchor_past_start: bool,
+    /// Whether the list's start shows where its viewport last stood ([`VirtualList::locate`]).
+    start_shows: bool,
     pub anchor: Option<(String, f32)>,
     anchor_offset: Option<f32>,
     /// The `El::virtual_rows_version` that `keys` came with.
@@ -698,7 +703,7 @@ impl VirtualList {
         (start, end) = (lo, hi);
         // A row still at its estimate grows or shrinks once measured; anchoring to it would move
         // the measured rows below, such as the reader's row under a page that just landed.
-        let disable = pinned || self.passed || self.no_anchor;
+        let disable = !self.anchors(pinned);
         self.anchor_offset = (!disable).then_some(offset);
         self.anchor = if disable { None } else { self.anchor_at(offset) };
         if pinned {
@@ -713,7 +718,7 @@ impl VirtualList {
     /// [`select`](Self::select) does, and re-derives the space before and after them.
     pub fn hold(&mut self, offset: f32, pinned: bool) {
         let offset = if pinned { self.max_offset() } else { offset.min(self.max_offset()) };
-        let disable = pinned || self.passed || self.no_anchor;
+        let disable = !self.anchors(pinned);
         self.anchor_offset = (!disable).then_some(offset);
         self.anchor = if disable { None } else { self.anchor_at(offset) };
         let rows = self.row_count();
