@@ -38,11 +38,15 @@ pub(super) fn webpage(id: TabId) -> El {
                 let [left, top, _, _] = state.split_rect;
                 state.browser.record_peek_origin(id, [x - left, y - top]);
             }
+            if drag.phase == Phase::Move {
+                tx.live_only();
+            }
         })
         .on_pointer_move_local(move |state: &mut AppState, pointer, tx| {
             state
                 .browser
                 .hover_page(id, MouseKind::Move, [pointer.x, pointer.y], tx.mods());
+            tx.live_only();
         })
         .on_hover_change(move |state: &mut AppState, inside, tx| {
             if !inside {
@@ -51,16 +55,21 @@ pub(super) fn webpage(id: TabId) -> El {
                     .hover_page(id, MouseKind::Leave, [0.0; 2], tx.mods());
             }
         })
-        .on_wheel(move |state: &mut AppState, wheel, _| {
+        .on_wheel(move |state: &mut AppState, wheel, tx| {
+            tx.live_only();
             state.browser.wheel_page(id, wheel);
             true
         })
         .on_magnify(move |state: &mut AppState, magnify, tx| {
             state.browser.pinch_page(id, magnify, tx.mods());
+            if !magnify.wheel {
+                tx.live_only();
+            }
             true
         })
         .on_key(viewport::page_key)
         .on_key_up(|state: &mut AppState, key, tx| {
+            tx.live_only();
             state.browser.key(key, false, false, tx.physical_key())
         })
 }

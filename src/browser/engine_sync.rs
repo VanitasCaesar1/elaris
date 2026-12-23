@@ -47,6 +47,7 @@ impl Browser {
         // Page events often arrive in bursts. A preceding event may have closed or
         // reordered tabs, so only reuse the position while the identity still matches.
         let mut last_index = 0;
+        let scale = self.window.scale.get();
         for update in updates {
             if let Update::ViewReset(id, epoch) = &update {
                 if let Some(tab) = self.tab_mut(*id)
@@ -114,6 +115,7 @@ impl Browser {
                                 polled.changed = true;
                             } else {
                                 polled.changed |= peek.page.update(update);
+                                peek.page.place_ime_caret(scale);
                             }
                         }
                         continue;
@@ -184,6 +186,7 @@ impl Browser {
                         polled.crashed.push((id, crash.clone()));
                     }
                     polled.changed |= tab.update(update);
+                    tab.place_ime_caret(scale);
                     if committed {
                         polled
                             .committed
@@ -394,11 +397,16 @@ impl Browser {
                     crate::startup_perf::mark_once("first_usable_webview_frame");
                 }
                 polled.animating |= std::mem::replace(&mut tab.engine.frames, frames) != frames;
+                // The view picks the element that shows the page by this.
+                let bitmap = tab.surface.shows_bitmap();
+                polled.changed |= std::mem::replace(&mut tab.engine.bitmap, bitmap) != bitmap;
             }
         }
         if let Some(peek) = &mut self.peek {
             let frames = peek.page.surface.frames();
             polled.animating |= std::mem::replace(&mut peek.page.engine.frames, frames) != frames;
+            let bitmap = peek.page.surface.shows_bitmap();
+            polled.changed |= std::mem::replace(&mut peek.page.engine.bitmap, bitmap) != bitmap;
         }
         if self.take_download_change() {
             polled.changed = true;
