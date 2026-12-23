@@ -97,6 +97,8 @@ or upstream split a file we edited, the patch stops mid-way. Resolve it, `git am
 | 2026-12-04 | `f118ed6f0` | fix(paint): allow paint keep to copy unchanged still El::pixels subtrees (#3540) | `ffbcc6041` |
 | 2026-12-07 | `a7ac3f5cc` | fix(paint): re-check ImageAtlas::can_hold before reporting debug keep_check mismatch (without Pixels::update_rects) | `ed4a1546f` |
 | 2026-12-22 | `6af4d3bbc` | perf(runtime-paint): preserve shift reuse across resting hidden hover-owner nodes (adapted to Elaris) | `a86d65aa8` |
+| 2026-12-06 | `9e0b8f494` | fix(text): stop shaving ascenders on faded, live and grid text (without per-line layout overrides) | `279da5c6d` |
+| 2026-12-09 | `5a2d75fe8` | perf(paint): skip redundant layers inside rounded clips (desktop paths present here) | `33b2fefc8` |
 
 ### Desktop ports, 2026-12-22
 
