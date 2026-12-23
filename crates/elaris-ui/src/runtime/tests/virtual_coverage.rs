@@ -152,6 +152,7 @@ const CASES: &[(Input, Start, f32)] = &[
     (Input::Momentum { speed: 8_000.0, down: false }, Start::Middle, 100.0),
     (Input::Touch { down: false }, Start::Middle, 100.0),
     (Input::Notches { down: false }, Start::Middle, 100.0),
+    (Input::AppendsWhileFlinging, Start::End, 100.0),
 ];
 
 fn offset(rt: &Runtime<List>) -> f64 {
