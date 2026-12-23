@@ -196,7 +196,6 @@ pub(crate) fn view(
                 theme,
                 overlays,
                 reduced_motion,
-                cx.window_size().1,
                 native_address_glass,
                 (!theme::glass(&state.look())).then_some(cx),
             ));
@@ -422,7 +421,6 @@ pub(crate) fn peek(
         theme,
         overlays,
         reduced_motion,
-        height,
         false,
         Some(cx),
     )))
@@ -582,7 +580,6 @@ fn body(
     theme: &Theme,
     overlays: &mut Vec<El>,
     reduced_motion: bool,
-    height: f32,
     native_address_glass: bool,
     native_glass_cx: Option<&mut Cx<AppState>>,
 ) -> El {
@@ -640,7 +637,6 @@ fn body(
         state,
         theme,
         reduced_motion,
-        height,
         overlays,
     )))
     .children(super::downloads::strip(state, theme, reduced_motion))
