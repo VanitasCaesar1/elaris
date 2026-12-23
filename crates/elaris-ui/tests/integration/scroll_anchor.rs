@@ -245,6 +245,79 @@ fn no_scroll_anchor_on_virtual_rows_list_or_viewport_reveals_prepends_at_offset_
 }
 
 #[test]
+fn scroll_anchor_on_virtual_rows_list_or_viewport_holds_only_past_the_lists_start() {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum On {
+        Neither,
+        List,
+        Viewport,
+    }
+    struct S {
+        front: usize,
+        on: On,
+        /// Height of what comes before the list in its viewport.
+        head: f32,
+    }
+    const ROW: f32 = 26.0;
+    fn key(s: &S, i: usize) -> String {
+        if i < s.front { format!("a{}", s.front - 1 - i) } else { format!("b{:02}", i - s.front) }
+    }
+    fn view(s: &S, _: &mut Cx<S>) -> El {
+        // Taller than their estimate, so added rows are measured after they take their place.
+        let mut list = col().key("rows").w_full().growth(GrowthSpec::default())
+            .virtual_rows(s.front + 40, 20.0, |s: &S, i| key(s, i).into(), |_: &S, _| el().w_full().h(ROW));
+        let mut vp = col().key("vp").size(300.0, 200.0).scroll(ScrollSpec::default());
+        if s.on == On::List { list = list.scroll_anchor(); }
+        if s.on == On::Viewport { vp = vp.scroll_anchor(); }
+        vp.child(el().key("head").w_full().h(s.head)).child(list)
+    }
+    // What comes before the list, how far the viewport is scrolled, and whether the list's
+    // start shows there.
+    for (head, at, start_shows) in [
+        (0.0, 0.0, true),
+        (0.0, 30.0, false),
+        (24.0, 0.0, true),
+        (24.0, 10.0, true),
+        (24.0, 60.0, false),
+        (120.0, 70.0, true),
+        (120.0, 300.0, false),
+    ] {
+        for on in [On::Neither, On::List, On::Viewport] {
+            let case = format!("{on:?}, {head} pt before the list, scrolled {at} pt");
+            let mut rt = Runtime::new(S { front: 0, on, head }, view, (300.0, 200.0), Env::new(true, 1.0));
+            rt.frame(0.0);
+            rt.update(move |_, tx| tx.scroll_to_instant("vp", 0.0, at));
+            for _ in 0..4 { rt.frame(0.016); }
+            let y = |rt: &Runtime<S>, k: &str| {
+                rt.elements().into_iter().find(|e| e.key.as_deref() == Some(k) && !e.exiting).map(|e| e.rect[1])
+            };
+            // A row that shows whole.
+            let row = ((at - head).max(0.0) / ROW).ceil() as usize + 1;
+            let shown = format!("b{row:02}");
+            let was = y(&rt, &shown).unwrap();
+            assert!((was - (head + row as f32 * ROW - at)).abs() < 0.5, "{case}: {shown} starts at {was}");
+            rt.update(|s, _| s.front = 2);
+            let holds = on == On::Neither || !start_shows;
+            let want = if holds { was } else { was + 2.0 * ROW };
+            // A viewport scrolled a little way into what comes before the list holds that in
+            // place, and the added rows grow there. In every other case the rows land at once.
+            let grows = !holds && on == On::Viewport && at > 0.0;
+            let mut last = if grows { was } else { want };
+            for frame in 0..60 {
+                rt.frame(0.016);
+                let now = y(&rt, &shown).unwrap();
+                assert!(now > last - 0.5 && now < want + 0.5, "{case}: {shown} went from {last} to {now} on frame {frame}, on its way to {want}");
+                last = now;
+                if !holds {
+                    assert_eq!(y(&rt, "a1"), Some(head - at), "{case}: the added row takes the list's start");
+                }
+            }
+            assert!((last - want).abs() < 0.5, "{case}: {shown} went from {was} to {last}, not {want}");
+        }
+    }
+}
+
+#[test]
 fn no_scroll_anchor_handles_empty_list_and_all_excluded_rows() {
     struct S {
         keys: Vec<String>,
