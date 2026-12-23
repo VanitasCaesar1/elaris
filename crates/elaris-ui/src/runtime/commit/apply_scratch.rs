@@ -2,13 +2,6 @@
 //! previous commit's `Node` buffer without walking `moved` memo spans.
 use super::*;
 
-#[inline]
-pub(in crate::runtime) fn take_cleared<T>(v: &mut Vec<T>) -> Vec<T> {
-    let mut out = std::mem::take(v);
-    out.clear();
-    out
-}
-
 #[derive(Default)]
 pub(crate) struct ApplyScratch {
     pub(in crate::runtime) culled: Vec<bool>,
@@ -17,7 +10,6 @@ pub(crate) struct ApplyScratch {
     pub(in crate::runtime) new_ids: Vec<NodeId>,
     pub(in crate::runtime) new_set: HashSet<NodeId>,
     pub(in crate::runtime) order: Vec<NodeId>,
-    pub(in crate::runtime) order_seen: HashSet<NodeId>,
     pub(in crate::runtime) time_scales: Vec<f32>,
     pub(in crate::runtime) arrivals: Vec<(Rc<str>, usize, bool)>,
     pub(in crate::runtime) mounted: Vec<bool>,
@@ -30,11 +22,6 @@ pub(crate) struct ApplyScratch {
     pub(in crate::runtime) old_ids: Vec<NodeId>,
     pub(in crate::runtime) moved_spans: Vec<(usize, usize)>,
     pub(in crate::runtime) remap: Vec<Option<usize>>,
-    /// Shared lazily-built index of `self.tree.nodes` (`old_nodes`) across `apply` passes.
-    pub(in crate::runtime) old_finder: paint_tracks::Finder,
-    /// Reusable buffer for removed nodes needing `hover_pruned` notification; always cleared
-    /// before `apply` returns so no old `Node`s or references are retained between commits.
-    pub(in crate::runtime) pruned: Vec<Node>,
     /// What `unseen_before_and_after` works in.
     pub(in crate::runtime) unseen: crate::runtime::motion::unseen_presence::UnseenScratch,
 }
@@ -49,8 +36,6 @@ impl ApplyScratch {
         self.new_set.clear();
         shrink_set(&mut self.new_set, 64);
         shrink_clear(&mut self.order, 64);
-        self.order_seen.clear();
-        shrink_set(&mut self.order_seen, 64);
         shrink_clear(&mut self.time_scales, 64);
         shrink_clear(&mut self.arrivals, 64);
         shrink_clear(&mut self.mounted, 64);
@@ -62,8 +47,6 @@ impl ApplyScratch {
         shrink_clear(&mut self.old_ids, 64);
         shrink_clear(&mut self.moved_spans, 64);
         shrink_clear(&mut self.remap, 64);
-        self.old_finder.rest();
-        shrink_clear(&mut self.pruned, 16);
         self.unseen.rest();
     }
 }

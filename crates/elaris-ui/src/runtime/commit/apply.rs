@@ -93,7 +93,8 @@ impl RuntimeCore {
                     || (n.input.is_none() && n.text.as_ref().is_some_and(|t| t.redacted && t.cold.secure_revealed))
             })
             .map(|n| n.id).collect();
-        let mut concealed = apply_scratch::take_cleared(&mut scratch.concealed);
+        let mut concealed = std::mem::take(&mut scratch.concealed);
+        concealed.clear();
         let concealing = if !revealed.is_empty() {
             concealed.resize(nodes.len(), false);
             for (i, n) in nodes.iter().enumerate() {
@@ -131,9 +132,8 @@ impl RuntimeCore {
         let new_fit_offset = nodes.first().map_or(0.0, |r| self.fit_anchor_offset_for(r.local.h, anchor));
         let fit_shift = old_fit_offset - new_fit_offset;
         if self.host.content_sizing.fits_any() && let Some(root) = nodes.first() { self.fit_window((root.local.w, root.local.h), tx, first); }
-        scratch.old_finder.reset();
         let mut held = std::mem::take(&mut scratch.held);
-        let holds = self.motion.landing_holds(&nodes, &self.tree.nodes, self.paint.seen(), &self.scene, !instant && !tx.relayout && !tx.window_step, self.reduced_motion, &mut held, &mut scratch.old_finder);
+        let holds = self.motion.landing_holds(&nodes, &self.tree.nodes, self.paint.seen(), &self.scene, !instant && !tx.relayout && !tx.window_step, self.reduced_motion, &mut held);
 
         // What drew nothing last frame has no exit to show (`unseen_presence.rs`).
         let any_gone = self.tree.nodes.iter().any(|o| !self.tree.node_index.contains_key(&o.id));
@@ -155,29 +155,36 @@ impl RuntimeCore {
 
         // Put nodes on their subtree's clock before this commit animates them.
         let time_scaled = self.motion.time_scaled() || nodes.iter().any(|n| n.time_scale != 1.0);
-        let mut time_scales = apply_scratch::take_cleared(&mut scratch.time_scales);
+        let mut time_scales = std::mem::take(&mut scratch.time_scales);
+        time_scales.clear();
         if time_scaled { self.motion.sync_time_scales(&mut self.scene, &nodes, &mut time_scales, false); }
 
         let can_skip_apply = !first && !tx.commit.lands() && !concealing && reduced_motion_unchanged && anchor_unchanged && !self.scene.tracing();
         let mut skip_spans = std::mem::take(&mut self.commit.memo.skip_scratch);
         self.commit.clean_apply_spans(&self.tree, &self.scene, &self.motion, &nodes, &memo_reused, can_skip_apply && fit_ride == 0.0, |i| self.reorder_jump(&nodes, i), &mut skip_spans);
-        let unseen = self.unseen_before_and_after(&nodes, &skip_spans, &mut scratch.unseen, &mut scratch.old_finder);
+        let unseen = self.unseen_before_and_after(&nodes, &skip_spans, &mut scratch.unseen);
         // `El::matched` elements of this tree: (id, index, newly mounted).
-        let mut arrivals = apply_scratch::take_cleared(&mut scratch.arrivals);
-        let mut mounted = apply_scratch::take_cleared(&mut scratch.mounted);
+        let mut arrivals = std::mem::take(&mut scratch.arrivals);
+        arrivals.clear();
+        let mut mounted = std::mem::take(&mut scratch.mounted);
+        mounted.clear();
         // A flight this commit would re-aim that has as good as landed lands instead and rides
         // its parent, rather than set off again on a path that doesn't.
         let landing = if self.motion.flying.is_empty() { Vec::new() } else { self.motion.landing_flights(&self.scene, self.env.scale) };
         let mut landed = false;
         // Nodes this commit slid from where they were drawn, or under an ancestor that slid.
-        let mut slid = apply_scratch::take_cleared(&mut scratch.slid);
+        let mut slid = std::mem::take(&mut scratch.slid);
+        slid.clear();
         // How far the top of each node's contents moved down in its growth row (drawn less new).
-        let mut top_moved = apply_scratch::take_cleared(&mut scratch.top_moved);
+        let mut top_moved = std::mem::take(&mut scratch.top_moved);
+        top_moved.clear();
         let has_virtuals = !self.commit.virtuals.is_empty();
         // Bottom/centre-anchored fitted window: children ride their parent's anchored vertical
         // edge recursively so content whose distance to the anchored edge is unchanged stays still.
-        let mut rides_y = apply_scratch::take_cleared(&mut scratch.rides_y);
-        let mut parent_dh = apply_scratch::take_cleared(&mut scratch.parent_dh);
+        let mut rides_y = std::mem::take(&mut scratch.rides_y);
+        rides_y.clear();
+        let mut parent_dh = std::mem::take(&mut scratch.parent_dh);
+        parent_dh.clear();
         if fit_ride != 0.0 && nodes.len() > 1 {
             rides_y.resize(nodes.len(), false);
             for idx in 1..nodes.len() {
@@ -204,8 +211,7 @@ impl RuntimeCore {
         if !first && fit_shift != 0.0 && let Some(root) = nodes.first() && self.scene.contains(root.id) && !self.is_exiting(root.id) {
             self.scene.translate_root_y(root.id, fit_shift);
         }
-        let last = &mut scratch.old_finder;
-        last.rewind();
+        let mut last = paint_tracks::Finder::default();
         let mut skip_cursor = 0usize;
         // A crossing carries its paint and exits; a resizing row carries its inset. Its
         // stationary neighbour only rounds a changed corner, not its opacity or contents.
@@ -678,7 +684,6 @@ impl RuntimeCore {
             }
         }
 
-        scratch.old_finder.reset();
         // Removed nodes stay mounted in `Scene` until their exit transition settles at opacity 0.
         let present_len = nodes.len();
         let mut old_nodes = std::mem::take(&mut self.tree.nodes);
@@ -687,15 +692,13 @@ impl RuntimeCore {
         if !any_gone {
             old_nodes = apply_scratch::clear_old_nodes(old_nodes, &memo_reused, &mut scratch.moved_spans);
         } else {
-            let mut pruned = apply_scratch::take_cleared(&mut scratch.pruned);
+            let mut pruned = Vec::new();
             exits::retire_removed_nodes(
                 &mut self.tree.node_index, &mut self.scene, &taffy, &self.commit.virtuals, &self.motion.flying,
                 &mut self.text, self.env.scale, self.reduced_motion,
                 &mut nodes, &mut old_nodes, present_len, tx, instant, &drew_nothing, &exit_parents, &mut scratch, &mut pruned,
             );
             for old in &pruned { self.hover_pruned(old); }
-            pruned.clear();
-            scratch.pruned = pruned;
         }
         self.tree.spare_nodes = old_nodes;
 

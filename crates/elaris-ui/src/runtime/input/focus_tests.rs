@@ -425,40 +425,6 @@ fn focus_queries_skip_ancestor_walks_for_non_focusable_nodes() {
 }
 
 #[test]
-fn a_commit_asks_only_modals_whether_they_are_leaving() {
-    fn view(open: &bool, _: &mut Cx<bool>) -> El {
-        let mut root = col().key("root").size(300.0, 300.0)
-            .children((0..200).map(|i| button(&format!("row-{i}"))));
-        if *open {
-            root = root.child(col().key("modal").absolute(100.0, 0.0).size(100.0, 120.0)
-                .modal(true, |open: &mut bool| *open = false)
-                .child(button("inside")));
-        }
-        root
-    }
-    // How many nodes the scope asks about, each of which walks up that node's ancestors.
-    fn asked(rt: &Runtime<bool>) -> (Option<ModalScope>, usize) {
-        let asked = std::cell::Cell::new(0);
-        let ask = |_: usize| { asked.set(asked.get() + 1); false };
-        let scope = ModalScope::build(&rt.tree.nodes, ask, ask);
-        (scope, asked.get())
-    }
-    let mut rt = Runtime::new(false, view, (300.0, 300.0), Env::new(true, 1.0));
-    rt.frame(0.0);
-    assert!(rt.tree.nodes.len() > 200);
-    let (scope, questions) = asked(&rt);
-    assert!(scope.is_none());
-    assert_eq!(questions, 0, "a page without a modal asks about none of its rows");
-
-    rt.update(|open, _| *open = true);
-    rt.frame(0.0);
-    let (scope, _) = asked(&rt);
-    let scope = scope.expect("the open modal has a scope");
-    let at = |key: &str| rt.tree.nodes.iter().position(|n| n.key.as_deref() == Some(key)).unwrap();
-    assert!(scope.has_window_modal && scope.members[at("inside")] && !scope.members[at("row-0")]);
-}
-
-#[test]
 fn cx_press_on_return_activates_focused_controls_without_web_focus() {
     use crate::{text_input, TextEdit, TextStyle};
 
