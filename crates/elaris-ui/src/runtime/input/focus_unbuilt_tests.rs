@@ -16,12 +16,15 @@ struct S {
     overscan: Option<(f32, f32)>,
     selected: Option<usize>,
     headers: Vec<usize>,
+    /// The list gives its rows' labels (`El::virtual_row_labels`).
+    labels: bool,
+    built: std::cell::Cell<usize>,
     pressed: Vec<String>,
 }
 
 impl Default for S {
     fn default() -> Self {
-        S { rows: 1000, role: "listbox", eager: false, overscan: None, selected: None, headers: Vec::new(), pressed: Vec::new() }
+        S { rows: 1000, role: "listbox", eager: false, overscan: None, selected: None, headers: Vec::new(), labels: false, built: Default::default(), pressed: Vec::new() }
     }
 }
 
@@ -41,6 +44,7 @@ fn button(name: String, selected: bool) -> El {
 }
 
 fn list_row(s: &S, i: usize) -> El {
+    s.built.set(s.built.get() + 1);
     row().h(ROW).w_full().children(names(i).into_iter().map(|name| {
         let control = button(name, s.selected == Some(i));
         if s.role == "tablist" { control.role("tab") } else { control }
@@ -55,6 +59,11 @@ fn view(s: &S, _: &mut Cx<S>) -> El {
         rows.virtualize(ROW).children((0..s.rows).map(|i| list_row(s, i).key(format!("r{i}"))))
     } else {
         rows.virtual_rows(s.rows, ROW, |_: &S, i| format!("r{i}").into(), list_row)
+    };
+    let rows = if s.labels {
+        rows.virtual_row_labels(|_: &S, i| names(i).pop().unwrap_or_default().into())
+    } else {
+        rows
     };
     let rows = match s.overscan { Some((over, edge)) => rows.virtual_overscan(over, edge), None => rows };
     col().size(200.0, 240.0)
@@ -154,8 +163,9 @@ fn a_row_with_two_controls_is_entered_at_the_near_one() {
 
 #[test]
 fn typed_letters_find_a_row_that_is_not_built() {
-    for (role, eager) in [("listbox", false), ("listbox", true), ("tablist", false)] {
-        let mut rt = runtime(S { role, eager, ..S::default() });
+    for (role, eager, labels) in [("listbox", false, false), ("listbox", true, false), ("tablist", false, false), ("listbox", false, true)] {
+        let what = format!("{role}, eager={eager}, labels={labels}");
+        let mut rt = runtime(S { role, eager, labels, ..S::default() });
         focus_on(&mut rt, "Row 1");
         assert!(rt.find("Zebra").is_none() && rt.find("Zebu").is_none());
         let typed = |rt: &mut Runtime<S>, letters: &str| {
@@ -163,18 +173,21 @@ fn typed_letters_find_a_row_that_is_not_built() {
             for letter in letters.chars() { press(rt, Key::Text(letter.into())); }
         };
         typed(&mut rt, "z");
-        assert_eq!(focused(&rt), "Zebra", "{role}, eager={eager}");
+        assert_eq!(focused(&rt), "Zebra", "{what}");
         typed(&mut rt, "z");
-        assert_eq!(focused(&rt), "Zebu", "{role}, eager={eager}: the letter again goes on");
+        assert_eq!(focused(&rt), "Zebu", "{what}: the letter again goes on");
         typed(&mut rt, "z");
-        assert_eq!(focused(&rt), "Zebra", "{role}, eager={eager}: and around");
+        assert_eq!(focused(&rt), "Zebra", "{what}: and around");
         if role == "tablist" { assert_eq!(rt.state.pressed, ["Zebra", "Zebu", "Zebra"]); }
         typed(&mut rt, "r905");
-        assert_eq!(focused(&rt), "R905", "{role}, eager={eager}: the control the letters name");
+        assert_eq!(focused(&rt), "R905", "{what}: the control the letters name");
         typed(&mut rt, "zebu");
-        assert_eq!(focused(&rt), "Zebu", "{role}, eager={eager}");
+        assert_eq!(focused(&rt), "Zebu", "{what}");
+        let built = rt.state.built.get();
         typed(&mut rt, "q");
-        assert_eq!(focused(&rt), "Zebu", "{role}, eager={eager}: nothing starts with it");
+        assert_eq!(focused(&rt), "Zebu", "{what}: nothing starts with it");
+        let built = rt.state.built.get() - built;
+        assert!(!labels || built < 100, "{what}: a letter built {built} rows to read their labels");
     }
 }
 
