@@ -56,6 +56,7 @@ fn scroll_and_check(runtime: &mut Runtime<AppState>, list: &str, scale: f32) {
             assert_ne!(rects(runtime), resting, "{list} did not scroll");
         }
     }
+    eprintln!("COUNT {list} {scale} {frames_copied}");
     // The sidebar and toolbar stand still, so only copies that the scroll moved count. Far from
     // every frame has one: by parts of a pixel, what a clip cuts around a hit repaints.
     assert!(
