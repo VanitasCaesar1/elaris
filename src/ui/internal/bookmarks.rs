@@ -175,6 +175,8 @@ pub(super) fn view(cx: &mut PageContext) -> PageLayout {
             .py(space::S1)
             .gap(space::S1)
             .growth(GrowthSpec::default())
+            // At the top of the list, a bookmark that becomes the first shows.
+            .scroll_anchor()
             .role("list")
             .label(title.clone())
             .focus_group()
