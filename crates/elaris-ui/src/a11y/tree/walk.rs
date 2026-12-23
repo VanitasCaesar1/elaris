@@ -5,56 +5,7 @@ use accesskit::{Affine, Node as AkNode, NodeId as AkId, Rect as AkRect, Role};
 use super::{ANNOUNCER, Found, ROOT, Slot, TOOLTIP, Walk, element_id, hash_str, link_id, mix, rect, round};
 use crate::runtime::RuntimeCore;
 
-/// The places [`El::number_items`](crate::El::number_items) gives the items of the lists that ask.
-#[derive(Default)]
-pub(crate) struct Numbered {
-    /// For each element, the closest such list around it and the 1-based place of the row it is
-    /// in. Empty when there is no such list.
-    places: Vec<Option<(usize, usize)>>,
-    /// How many rows each of the lists shows.
-    rows: rustc_hash::FxHashMap<usize, usize>,
-}
-
-impl Numbered {
-    /// The 1-based place of item `i` in `list` and how many rows that shows.
-    pub(crate) fn place(&self, i: usize, list: Option<usize>) -> Option<(usize, usize)> {
-        let (of, place) = (*self.places.get(i)?)?;
-        (Some(of) == list).then(|| (place, self.rows[&of]))
-    }
-}
-
 impl RuntimeCore {
-    /// Whether screen readers are not told of node `i` for a reason of its own.
-    fn a11y_left_out(&self, i: usize) -> bool {
-        let n = &self.tree.nodes[i];
-        n.is_moved_stub() || n.a11y.hidden || n.vis.opacity <= 0.01
-            || self.native_view_is_hosted(n.id) || self.is_exiting(n.id)
-            || !self.scene.contains(n.id)
-            || crate::runtime::is_elided_inline_child(&self.tree.nodes, i)
-    }
-
-    pub(crate) fn a11y_numbered(&self) -> Numbered {
-        let nodes = &self.tree.nodes;
-        let mut rows: rustc_hash::FxHashMap<usize, usize> = nodes.iter().enumerate()
-            .filter(|(_, n)| n.a11y.more.as_deref().is_some_and(|m| m.number_items) && !self.commit.virtuals.contains_key(&n.path))
-            .map(|(i, _)| (i, 0))
-            .collect();
-        if rows.is_empty() { return Numbered::default(); }
-        let mut places = vec![None; nodes.len()];
-        for (i, n) in nodes.iter().enumerate() {
-            let Some(p) = n.parent else { continue };
-            places[i] = match rows.get_mut(&p) {
-                Some(_) if self.a11y_left_out(i) => None,
-                Some(shown) => {
-                    *shown += 1;
-                    Some((p, *shown))
-                }
-                None => places[p],
-            };
-        }
-        Numbered { places, rows }
-    }
-
     /// Whether node `i`, inside the control at `slot`, would only say again what that control
     /// says: a text its name already holds, or a nameless part. Chromium makes a button's or a
     /// link's content one leaf; a reader moving item by item would hear its words twice. What
@@ -105,7 +56,6 @@ impl RuntimeCore {
         let mut focus = ROOT;
         let focused = self.focused_index();
         let content = self.a11y_content_prints();
-        let numbered = self.a11y_numbered();
         let mut spoken = rustc_hash::FxHashMap::default();
         // Behind an open modal the tree holds the modal, its ancestors, and (for an anchored
         // popup modal such as a menu or listbox) its anchor trigger and enclosing modal context.
@@ -132,7 +82,10 @@ impl RuntimeCore {
                 }
             }
             if !w.gone {
-                w.gone = self.a11y_left_out(i);
+                w.gone = n.is_moved_stub() || n.a11y.hidden || n.vis.opacity <= 0.01
+                    || self.native_view_is_hosted(n.id) || self.is_exiting(n.id)
+                    || !self.scene.contains(n.id)
+                    || crate::runtime::is_elided_inline_child(&self.tree.nodes, i);
             }
             if !w.gone && !w.modal_gone {
                 w.modal_gone = modal_mask.as_ref().is_some_and(|m| !m.visible(i));
@@ -165,9 +118,6 @@ impl RuntimeCore {
                     && n.a11y.more.as_ref().and_then(|m| m.set).is_none()
                 {
                     print = mix(print, pos.saturating_sub(1) as u64 + 1);
-                }
-                if is_set_item && let Some((pos, _)) = numbered.place(i, parent_element) {
-                    print = mix(print, pos as u64);
                 }
                 if role == Role::Row
                     && crate::a11y::roles::table_container(parent_role)
@@ -223,17 +173,13 @@ impl RuntimeCore {
         let said = u64::from(self.host.announcement.said());
         slots[0].print = [self.viewport.0.to_bits() as u64, self.viewport.1.to_bits() as u64, self.env.scale.to_bits() as u64, tip, title, said]
             .into_iter().fold(0, mix);
-        for s in &mut slots {
-            let rows = s.element.and_then(|i| numbered.rows.get(&i)).filter(|_| crate::a11y::roles::ordered_set(s.role));
-            if let Some(&rows) = rows.filter(|rows| **rows > 0) { s.set_size = Some((rows, 0)); }
-        }
         // Each node's children and set size are part of what it shows.
         let mut kid_prints = vec![0u64; slots.len()];
         for &(parent, id) in &kids { kid_prints[parent] = mix(kid_prints[parent], id.0); }
         for (k, s) in slots.iter_mut().enumerate() {
             s.print = mix(mix(s.print, kid_prints[k]), s.set_size.map_or(0, |(n, _)| n as u64 + 1));
         }
-        Found { slots, kids, focus, scrollers, long_fields, modal_hidden_live, numbered }
+        Found { slots, kids, focus, scrollers, long_fields, modal_hidden_live }
     }
 
     /// The nodes of `found` whose `changed` flag is set, built, with their lines and links:
@@ -299,12 +245,6 @@ impl RuntimeCore {
             let virtual_pos = is_set_item.then(|| self.a11y_virtual_set_pos(i, parent_role)).flatten();
             if let Some((pos, _, _)) = virtual_pos && node.position_in_set().is_none() {
                 node.set_position_in_set(pos.saturating_sub(1));
-            }
-            if is_set_item
-                && node.position_in_set().is_none()
-                && let Some((pos, _)) = found.numbered.place(i, parent_slot.element)
-            {
-                node.set_position_in_set(pos - 1);
             }
             if s.role == Role::Row
                 && node.row_index().is_none()

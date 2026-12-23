@@ -15,8 +15,6 @@ use crate::runtime::{HashMap, RuntimeCore};
 
 mod walk;
 
-pub(crate) use walk::Numbered;
-
 /// The window or overlay itself.
 pub(super) const ROOT: AkId = AkId(1);
 /// The help tooltip Rune draws, when one shows.
@@ -237,7 +235,6 @@ struct Found {
     long_fields: Vec<(usize, Walk, u64)>,
     /// Live roots omitted solely because an open modal hides them: `(ak_id, live_sig)`.
     modal_hidden_live: Vec<(u64, u64)>,
-    numbered: Numbered,
 }
 
 #[cfg(test)]

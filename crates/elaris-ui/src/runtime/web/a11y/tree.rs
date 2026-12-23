@@ -7,7 +7,7 @@ use super::{
     clean_slice, effective_live, family_name, finite_range, flow_name, patch, round1, takes_pointer,
     text_transform_name,
 };
-use crate::a11y::{roles, tree::Numbered};
+use crate::a11y::roles;
 use crate::el::Align;
 use crate::runtime::{RuntimeCore, text_height, text_y};
 
@@ -141,7 +141,6 @@ impl RuntimeCore {
         let ends = self.subtree_ends();
         let selects = self.page_text_selects();
         let modal_mask = self.a11y_modal_mask();
-        let numbered = self.a11y_numbered();
         // Open containers: (end of their node subtree, their item index).
         let mut open: Vec<(usize, usize)> = Vec::new();
         // Open scrollers and their drawn scroll shift [sx, sy] in view points: added back so
@@ -351,7 +350,7 @@ impl RuntimeCore {
                 let (named, help_as_name) = self.mirror_name_with_help(i, pres_text);
                 item.text = named.unwrap_or_default();
                 item.description = self.mirror_description(i, (!item.text.is_empty()).then_some(item.text.as_str()), help_as_name);
-                item.set = self.mirror_set_pos(i, &numbered);
+                item.set = self.mirror_set_pos(i);
                 item.aria = self.mirror_aria(i);
                 item.test_id = test_id;
                 if app_scroll {
@@ -478,7 +477,7 @@ impl RuntimeCore {
                     if let Some(role) = control_role {
                         item.role = Some(role);
                         if self.a11y_role(i).is_some_and(roles::selectable_item) { item.selected = Some(n.focus.selected); }
-                        item.set = self.mirror_set_pos(i, &numbered);
+                        item.set = self.mirror_set_pos(i);
                     }
                     let checked = n.a11y.checked
                         .or_else(|| (n.role == "radio").then_some(if n.focus.selected { crate::el::Checked::True } else { crate::el::Checked::False }));
@@ -716,15 +715,14 @@ impl RuntimeCore {
     }
 
     /// 1-based `(position, optional_size)` for a mirrored ordered-set item or focus proxy:
-    /// explicit `El::position_in_set` wins over the enclosing virtual list's position, or the
-    /// one in `numbered` ([`El::number_items`](crate::El::number_items)).
+    /// explicit `El::position_in_set` wins over the enclosing virtual list's position.
     /// `None` size maps to `aria-setsize="-1"` in `bridge.js`.
-    pub(super) fn mirror_set_pos(&self, i: usize, numbered: &Numbered) -> Option<(usize, Option<usize>)> {
+    pub(super) fn mirror_set_pos(&self, i: usize) -> Option<(usize, Option<usize>)> {
         let n = &self.tree.nodes[i];
         let role = self.a11y_role(i)?;
-        let (parent, parent_role) = std::iter::successors(n.parent, |&p| self.tree.nodes[p].parent)
-            .find_map(|p| Some((Some(p), self.a11y_role(p)?)))
-            .unwrap_or((None, accesskit::Role::Window));
+        let parent_role = std::iter::successors(n.parent, |&p| self.tree.nodes[p].parent)
+            .find_map(|p| self.a11y_role(p))
+            .unwrap_or(accesskit::Role::Window);
         if !roles::ordered_set_item_in(role, parent_role) {
             return None;
         }
@@ -734,7 +732,6 @@ impl RuntimeCore {
                 let (pos, size, _) = self.a11y_virtual_set_pos(i, parent_role)?;
                 Some((pos, size))
             })
-            .or_else(|| numbered.place(i, parent).map(|(pos, size)| (pos, Some(size))))
     }
 
     pub(super) fn mirror_aria(&self, i: usize) -> MirrorAria {

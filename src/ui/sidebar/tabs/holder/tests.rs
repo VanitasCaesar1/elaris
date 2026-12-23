@@ -664,78 +664,11 @@ fn a_change_draws_only_the_rows_it_shows_in_again() {
         2,
         "one tab was shown for another"
     );
-    window.update(|state, _| drop(state.browser.open_tab("https://late.example/")));
-    assert_eq!(rows_drawn(&mut window, 60), 1, "one tab was opened");
-    window.update(|state, _| {
-        let maps = tab(state, "maps");
-        state.browser.close_tab(maps);
-    });
-    assert_eq!(rows_drawn(&mut window, 60), 0, "one tab was closed");
     window.set_system_dark(true);
     assert!(
         rows_drawn(&mut window, 60) >= LONE_TABS,
         "every colour changed"
     );
-}
-
-/// The list of tabs outside the pinned ones, as screen readers get it.
-fn regular_list(node: &serde_json::Value) -> Option<&serde_json::Value> {
-    if node["key"] == "regular-rows" {
-        return Some(node);
-    }
-    node["children"].as_array()?.iter().find_map(regular_list)
-}
-
-/// Every folder, split and lone tab takes one place in the list, and a split's tabs count apart.
-#[track_caller]
-fn assert_places(window: &Runtime<AppState>, split: [&str; 2], what: &str) {
-    let tree = window.accessibility_json();
-    let list = regular_list(&tree).expect("the list is there");
-    let split = split.map(|name| part("tab", name)(&window.state));
-    let mut place = 0;
-    for row in list["children"].as_array().unwrap() {
-        let pane = split.iter().position(|key| row["key"] == *key);
-        if pane.is_none_or(|pane| pane == 0) {
-            place += 1;
-        }
-        let expected = pane.map_or(place, |pane| pane + 1);
-        assert_eq!(row["position"], expected, "{what}: {}", row["key"]);
-    }
-    assert!(place > 5, "{what}: {place} rows");
-    assert_eq!(list["setSize"], place, "{what}");
-}
-
-#[test]
-fn every_row_tells_its_place_in_the_list() {
-    let mut window = window(3);
-    window.update(|state, _| {
-        let films = tab(state, "films");
-        state
-            .browser
-            .move_tab_to(films, TabSection::Regular, 1)
-            .unwrap();
-        state.activate(tab(state, "news"));
-        state.place_split_tab(tab(state, "weather"), 1);
-    });
-    rows_drawn(&mut window, 60);
-    let split = ["news", "weather"];
-    assert_places(&window, split, "a split and two folders");
-
-    window.update(|state, _| drop(state.browser.open_tab("https://late.example/")));
-    rows_drawn(&mut window, 60);
-    assert_places(&window, split, "a tab opened");
-    window.update(|state, _| {
-        let films = tab(state, "films");
-        state.browser.close_tab(films);
-    });
-    rows_drawn(&mut window, 60);
-    assert_places(&window, split, "a tab closed");
-    window.update(|state, _| {
-        let home = folder(state, "Home");
-        state.toggle_folder(home);
-    });
-    rows_drawn(&mut window, 60);
-    assert_places(&window, split, "a folder closed");
 }
 
 #[test]

@@ -279,6 +279,9 @@ pub(super) struct TabLook<'a> {
     pub(super) id: TabId,
     section: TabSection,
     pub(super) active: bool,
+    /// Its place in the list, or among a split's panes, for screen readers.
+    index: usize,
+    count: usize,
     label: &'a str,
     title: &'a str,
     mark: Mark<'a>,
@@ -300,6 +303,8 @@ impl<'a> TabLook<'a> {
         tab: &'a Tab,
         section: TabSection,
         active: bool,
+        index: usize,
+        count: usize,
     ) -> Self {
         let id = tab.id();
         let left_page = (section == TabSection::Pinned && tab.left_pinned_page())
@@ -308,6 +313,8 @@ impl<'a> TabLook<'a> {
             id,
             section,
             active,
+            index,
+            count,
             label: tab.label(),
             title: tab.sidebar_title(),
             mark: Mark::of(state, tab),
@@ -409,6 +416,7 @@ impl<'a> TabLook<'a> {
             .focus_selected(self.active)
             .hover_group()
             .children(end)
+            .position_in_set(self.index + 1, self.count)
             .on_middle_press(move |state: &mut AppState, tx| close_pressed(state, id, tx))
             .on_secondary_press(move |state: &mut AppState, press, tx| {
                 open_tab_menu(state, id, press, &key, tx);

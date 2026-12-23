@@ -252,7 +252,6 @@ pub(super) fn section_rows(
         .folds_from_bottom()
         .role("tablist")
         .label(list_label)
-        .number_items()
         .focus_group()
         .w_full()
         .motion(motion)
@@ -399,7 +398,8 @@ pub(super) fn section_rows(
                             let Some(tab) = tabs.get(&id) else {
                                 continue;
                             };
-                            let look = TabLook::of(state, tab, section, Some(id) == active);
+                            let look =
+                                TabLook::of(state, tab, section, Some(id) == active, index, count);
                             if tab_name::renaming(state, id) {
                                 hold(look.renamed_row(state, theme))
                             } else {

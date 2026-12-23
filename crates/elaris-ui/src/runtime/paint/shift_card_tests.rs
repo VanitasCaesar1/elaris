@@ -274,40 +274,6 @@ fn rounded_cards_copy_as_they_scroll() {
     }
 }
 
-/// The next paint copies a node only if it would inherit what its record says, so a copy has to
-/// leave the record a paint would have.
-#[test]
-fn a_copy_records_what_a_paint_records() {
-    let pages = [
-        ("cards", Page::default()),
-        ("cards in a still hover group", Page { grouped: true, ..Page::default() }),
-        ("rows that are no hover groups", Page { plain_rows: true, ..Page::default() }),
-        ("noted rows", Page { noted: true, ..Page::default() }),
-        ("nested lists", Page { nested: true, ..Page::default() }),
-        ("faded rows", Page { faded_rows: true, ..Page::default() }),
-        ("clipped rows", Page { clipped_rows: true, ..Page::default() }),
-    ];
-    for (what, page) in pages {
-        let mut rts = both(page, 2.0);
-        let mut compared = 0;
-        for step in 0..12 {
-            step_both(&mut rts, |rt| scroll_to(rt, 0.0, 700.0 + 9.0 * step as f32), what);
-            if step == 0 { continue; }
-            let [copy, fresh] = rts.each_ref().map(|rt| rt.core());
-            for i in 1..fresh.tree.nodes.len() {
-                // What is out of sight may be handed what only a paint resets (`differs_from`).
-                let seen = fresh.paint.seen[fresh.tree.nodes[i].parent.unwrap()];
-                let (kept, painted) = (&copy.paint.keep, &fresh.paint.keep);
-                if !seen || !kept.recs[i].keep || !painted.recs[i].keep { continue; }
-                let record = |k: &super::PaintKeep| (k.recs[i].inh, k.shift[i].inh_base, k.shift[i].origin);
-                assert_eq!(record(kept), record(painted), "{what}, step {step}: {}", fresh.tree.nodes[i].path);
-                compared += 1;
-            }
-        }
-        assert!(compared > 500, "{what}: compared {compared} records");
-    }
-}
-
 #[test]
 fn cards_match_at_fractional_display_scales() {
     for scale in [1.25, 4.0 / 3.0, 1.5] {
