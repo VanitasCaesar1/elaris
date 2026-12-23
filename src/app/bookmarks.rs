@@ -574,14 +574,7 @@ impl AppState {
         };
         self.toasts.show(tx, message);
         open_bookmarks(self, tx);
-        self.name_new_bookmark_folder(BookmarkId::OTHER, folder, tx);
-    }
-
-    /// Scrolls the bookmarks page to `folder`, just made in `parent`, and opens the editor to
-    /// name it. A search is cleared first, as its results may leave the folder out.
-    fn name_new_bookmark_folder(&mut self, parent: BookmarkId, folder: BookmarkId, tx: &mut Tx) {
-        self.bookmarks.page.open_folder(parent);
-        tx.scroll_into_view(format!("bookmarks-row-{}", folder.get()));
+        self.bookmarks.page.open_folder(BookmarkId::OTHER);
         self.edit_bookmark(folder, BookmarkEditorOrigin::Page);
     }
 
@@ -681,11 +674,11 @@ impl AppState {
     }
 
     /// Adds a folder to the end of `parent` and opens the editor to name it.
-    pub(crate) fn add_bookmark_folder(&mut self, parent: BookmarkId, tx: &mut Tx) {
+    pub(crate) fn add_bookmark_folder(&mut self, parent: BookmarkId) {
         if let Some(id) =
             self.change_bookmarks(|bookmarks| bookmarks.add_folder(parent, "New Folder", now()))
         {
-            self.name_new_bookmark_folder(parent, id, tx);
+            self.edit_bookmark(id, BookmarkEditorOrigin::Page);
         }
     }
 
