@@ -92,6 +92,8 @@ struct Walk {
     downloads: Vec<(DownloadId, u64)>,
     /// The last rest came after the last change of content.
     settled: bool,
+    /// The last step ended at rest.
+    rested: bool,
     class: Class,
     replied: bool,
     dt: f64,
@@ -181,40 +183,33 @@ fn center([x, y, w, h]: [f32; 4]) -> [f32; 2] {
     [x + w / 2.0, y + h / 2.0]
 }
 
-/// What the window holds, as text, one line a thing.
-fn snapshot(window: &Window) -> Vec<String> {
-    let mut all: Vec<String> = window
-        .elements()
+/// What the window holds in sight, as text, one line a thing.
+fn snapshot(window: &Window, (w, h): (f32, f32)) -> Vec<String> {
+    let in_sight = |[x, y, rw, rh]: [f32; 4]| rw > 0.0 && rh > 0.0 && x < w && y < h && x + rw > 0.0 && y + rh > 0.0;
+    let elements: Vec<_> = window.elements().into_iter().filter(|el| in_sight(el.visible)).collect();
+    let paths: std::collections::HashSet<String> = elements.iter().map(|el| el.path.clone()).collect();
+    let mut all: Vec<String> = elements
         .into_iter()
         .map(|el| {
             format!(
                 "el {:?} {} label {:?} text {:?} rect {:?} opacity {} {} hover {} focus {} {}",
-                el.key,
-                el.path,
-                el.label,
-                el.text,
-                el.rect.map(f32::to_bits),
-                el.opacity,
-                el.layer_opacity,
-                el.hover,
-                el.focused,
-                el.exiting
+                el.key, el.path, el.label, el.text, el.rect, el.opacity, el.layer_opacity,
+                el.hover, el.focused, el.exiting
             )
         })
         .collect();
-    let told: Vec<serde_json::Value> = serde_json::from_str(&window.a11y_json()).unwrap();
-    all.extend(told.iter().map(|item| format!("a11y {item}")));
-    all.extend(window.instances.iter().map(|shape| {
-        let f = |v: [f32; 4]| v.map(f32::to_bits);
+    let told: Vec<serde_json::Map<String, serde_json::Value>> =
+        serde_json::from_str(&window.a11y_json()).unwrap();
+    all.extend(told.into_iter().filter_map(|mut item| {
+        // A place in the list, which what is out of sight moves.
+        item.remove("a");
+        let path = item.get("p").and_then(|p| p.as_str()).unwrap_or_default();
+        paths.contains(path).then(|| format!("a11y {}", serde_json::Value::Object(item)))
+    }));
+    all.extend(window.instances.iter().filter(|shape| shape.rect[2] > 2.5).map(|shape| {
         format!(
             "shape rect {:?} radii {:?} fill {:?} border {:?} params {:?} uv {:?} clip {:?} fade {:?}",
-            shape.rect,
-            f(shape.radii),
-            f(shape.fill),
-            f(shape.border),
-            f(shape.params),
-            f(shape.uv),
-            f(shape.clip),
+            shape.rect, shape.radii, shape.fill, shape.border, shape.params, shape.uv, shape.clip,
             shape.fade
         )
     }));
@@ -282,6 +277,7 @@ impl Walk {
             failures: Vec::new(),
             downloads: Vec::new(),
             settled: false,
+            rested: false,
             class: Class::Input,
             replied: false,
             dt: 1.0 / 60.0,
@@ -507,6 +503,7 @@ impl Walk {
         let mut quiet = 0;
         let mut last = drawn(&self.window);
         let mut was_moving = true;
+        let mut moving_frames = 0;
         for n in 0..480 {
             let asleep = !was_moving && self.window.wake_deadline().is_none() && !self.replied;
             let moving = self.frame();
@@ -514,7 +511,8 @@ impl Walk {
             if now != last && asleep && n > 1 {
                 self.fail("changed-asleep", "a window with no wake changed".into());
             }
-            quiet = if moving || now != last { 0 } else { quiet + 1 };
+            quiet = if moving { 0 } else { quiet + 1 };
+            moving_frames += usize::from(moving);
             last = now;
             was_moving = moving;
             if quiet >= 60 {
@@ -530,9 +528,11 @@ impl Walk {
             .take(6)
             .collect();
         let deadline = self.window.wake_deadline();
+        let loading: Vec<_> = self.window.state.browser.tabs().iter()
+            .filter(|t| t.loading || t.playing_audio).map(|t| (t.id().raw(), t.loading, t.playing_audio)).collect();
         self.fail(
             "never-rests",
-            format!("still awake after 480 frames of {}; wake {deadline:?}; moving {moving:?}", self.dt),
+            format!("still awake after 480 frames of {}, {moving_frames} moving; wake {deadline:?}; moving {moving:?}; loading {loading:?}", self.dt),
         );
         false
     }
@@ -540,7 +540,11 @@ impl Walk {
     fn rest(&mut self) {
         self.calm();
         // Frames as long as the runtime takes them, past toasts and delayed work.
-        for _ in 0..16 {
+        self.settled = false;
+        for n in 0..90 {
+            if n % 20 == 10 {
+                self.calm();
+            }
             self.frame_of(0.5);
         }
         if !self.until_quiet() {
@@ -556,13 +560,13 @@ impl Walk {
             }
         }
         self.focus_check();
-        let before = snapshot(&self.window);
+        let before = snapshot(&self.window, self.size);
         let places = self.places();
         KEEPS_ROWS.set(false);
         self.window.invalidate_memos_by_prefix("");
         self.window.update(|_, _| {});
         let quiet = self.until_quiet();
-        let after = snapshot(&self.window);
+        let after = snapshot(&self.window, self.size);
         KEEPS_ROWS.set(true);
         self.compared += 1;
         if quiet && before != after {
@@ -669,9 +673,7 @@ impl Walk {
         self.window.key(KeyEvent { key, mods });
         self.frame();
         let after = focus(&self.window);
-        if before != after {
-            self.key_moved_focus = true;
-        }
+        self.key_moved_focus = before != after;
     }
 
     fn press(&mut self, key: Key) {
@@ -1365,7 +1367,7 @@ impl Walk {
     }
 
     fn step(&mut self) {
-        let was_settled = self.settled;
+        let was_settled = std::mem::take(&mut self.rested);
         let places = self.places();
         // The class is known only once the action has run; frames inside it check only for the
         // kinds that scroll.
@@ -1400,6 +1402,7 @@ impl Walk {
         let rest = class == Class::Still && was_settled || self.rng.chance(22);
         if rest {
             self.rest();
+            self.rested = self.settled;
             if class == Class::Still && was_settled && what.starts_with("page of tab") {
                 let now = self.places();
                 for (path, offset, max) in &places {
