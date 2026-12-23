@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use elaris_core::downloads::Download;
+use elaris_core::downloads::{Download, DownloadId};
 use elaris_session::internal::{InternalPage, InternalRoute};
 use elaris_ui::{TextEdit, Tx};
 
@@ -30,6 +30,8 @@ pub(crate) enum Item {
 #[derive(Default)]
 struct Cache {
     key: Option<(String, u64, bool)>,
+    /// Counts the times the rows were listed anew.
+    version: u64,
     items: Vec<Item>,
     total: usize,
     active: usize,
@@ -87,6 +89,7 @@ impl DownloadsPage {
             }
             (cache.headings, cache.positions) = (headings, Rc::new(positions));
             cache.key = Some(key);
+            cache.version += 1;
         }
         (cache.total, cache.active)
     }
@@ -95,8 +98,21 @@ impl DownloadsPage {
         self.cache.borrow().items.len()
     }
 
+    /// Changes whenever the rows are listed anew.
+    pub(crate) fn version(&self) -> u64 {
+        self.cache.borrow().version
+    }
+
     pub(crate) fn item(&self, index: usize) -> Option<Item> {
         self.cache.borrow().items.get(index).cloned()
+    }
+
+    /// The download a row shows; none for a heading.
+    pub(crate) fn id(&self, index: usize) -> Option<DownloadId> {
+        match self.cache.borrow().items.get(index)? {
+            Item::Download(download) => Some(download.id),
+            Item::Heading(_) => None,
+        }
     }
 
     pub(crate) fn heading_rows(&self) -> Vec<usize> {
