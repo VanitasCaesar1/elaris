@@ -201,6 +201,39 @@ fn reordered_virtual_rows_slide_and_a_scroll_moves_none() {
     assert!(keys.iter().all(|k| !offset_tracked(&rt, k)), "a window shift slides no row");
 }
 
+/// A row asked for as it moves far up or down the list stays in view all the way to its new
+/// place: the list follows it as it slides, whether asked with the move or a frame later.
+#[test]
+fn a_revealed_row_stays_in_view_as_it_changes_places() {
+    type View = fn(&Rows, &mut Cx<Rows>) -> El;
+    let views: [(&str, View); 2] = [("a plain stack", |rows, cx| chat_in(rows, cx, false)), ("a virtual list", list)];
+    for (name, view) in views {
+        for (from, to, later) in [(29, 2, false), (29, 2, true), (0, 27, false), (0, 27, true)] {
+            let rows = (0..30).map(|i| (&*format!("r{i}").leak(), 40.0)).collect();
+            let mut rt = Runtime::new(rows, view, (300.0, 300.0), Env::new(true, 2.0));
+            rt.frame(0.0);
+            let key = rt.state[from].0;
+            let shows = |rt: &Runtime<Rows>| (-0.5..=260.5).contains(&y(rt, key));
+            rt.update(|_, tx| tx.scroll_into_view(key));
+            for _ in 0..240 { rt.frame(1.0 / 120.0); }
+            assert!(shows(&rt), "{name}: {from} shows before it moves");
+
+            rt.update(|rows, tx| {
+                let row = rows.remove(from);
+                rows.insert(to, row);
+                if !later { tx.scroll_into_view(key); }
+            });
+            rt.frame(1.0 / 120.0);
+            if later { rt.update(|_, tx| tx.scroll_into_view(key)); }
+            for frame in 0..120 {
+                rt.frame(1.0 / 120.0);
+                assert!(shows(&rt), "{name}: {from} to {to}, later {later}: at {} in frame {frame}", y(&rt, key));
+            }
+            assert!(rt.scroll.requests.is_empty(), "{name}: the request ends once the row is there");
+        }
+    }
+}
+
 #[test]
 fn a_row_that_moves_and_grows_slides_without_a_step() {
     // A delivered prompt grows from 53 to 77 pt and moves above the Working row in one commit.
