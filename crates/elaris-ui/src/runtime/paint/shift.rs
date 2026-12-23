@@ -792,3 +792,6 @@ mod unsnapped_tests;
 #[cfg(test)]
 #[path = "probe_copy_tests.rs"]
 mod probe_tests;
+#[cfg(test)]
+#[path = "shift_card_tests.rs"]
+mod card_tests;
