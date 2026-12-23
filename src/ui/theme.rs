@@ -9,6 +9,8 @@ pub(crate) use tokens::*;
 #[cfg(test)]
 mod tests;
 
+use std::hash::{DefaultHasher, Hash, Hasher};
+
 use elaris_ui::tok::radius;
 use elaris_ui::{Color, oklch, oklcha};
 use elaris_ui_kit::{
@@ -159,6 +161,98 @@ impl Theme {
         color.map_or(self.text_muted, |color| {
             folder_ink_on(color, self.dark, &surfaces)
         })
+    }
+
+    /// A number that stands for everything in the theme, for what is kept as drawn until it
+    /// changes. Naming every field here leaves none out.
+    pub(crate) fn digest(&self) -> u64 {
+        let Self {
+            dark,
+            window,
+            window_to,
+            page,
+            internal_page,
+            settings_surface,
+            settings_panel,
+            separator,
+            text,
+            text_muted,
+            icon,
+            accent,
+            build_badge_dev_fill,
+            build_badge_dev_text,
+            build_badge_alpha_fill,
+            build_badge_alpha_text,
+            build_badge_edge,
+            #[cfg(not(elaris_ui = "linux"))]
+            window_control,
+            address_field,
+            control_border,
+            focus,
+            danger,
+            selection,
+            hover,
+            press,
+            tab_active,
+            tab_active_shadow,
+            tab_drag,
+            tab_drop_indicator,
+            overlay_scrim,
+            overlay_panel,
+            overlay_glass,
+            overlay_border,
+            overlay_shadow,
+            overlay_selected,
+            overlay_well,
+            overlay_header,
+            overlay_control,
+            overlay_control_hover,
+            disabled_opacity,
+        } = self;
+        let mut hasher = DefaultHasher::new();
+        (dark, window_to, disabled_opacity.to_bits()).hash(&mut hasher);
+        #[cfg(not(elaris_ui = "linux"))]
+        window_control.hash(&mut hasher);
+        [
+            window,
+            page,
+            internal_page,
+            settings_surface,
+            settings_panel,
+            separator,
+            text,
+            text_muted,
+            icon,
+            accent,
+            build_badge_dev_fill,
+            build_badge_dev_text,
+            build_badge_alpha_fill,
+            build_badge_alpha_text,
+            build_badge_edge,
+            address_field,
+            control_border,
+            focus,
+            danger,
+            selection,
+            hover,
+            press,
+            tab_active,
+            tab_active_shadow,
+            tab_drag,
+            tab_drop_indicator,
+            overlay_scrim,
+            overlay_panel,
+            overlay_glass,
+            overlay_border,
+            overlay_shadow,
+            overlay_selected,
+            overlay_well,
+            overlay_header,
+            overlay_control,
+            overlay_control_hover,
+        ]
+        .hash(&mut hasher);
+        hasher.finish()
     }
 
     /// This theme for someone who asked the system for more contrast: copy that matters less reads
