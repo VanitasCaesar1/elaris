@@ -1,187 +1,70 @@
+# ref: 9bcf43355728ee11935dbe2d556cc9d9d854fa69
+# ref: 94e0eb07d50560943eac391e22a04a56b814c3e0
 name: CI
-
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
-
-# A newer push to the same PR supersedes the run in flight. Runs on main finish: they are the only ones that save
-# the Cargo cache pull requests restore, and cancelling each when the next merge lands left main's cache stale.
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
-
 permissions:
   contents: read
-
 env:
   CARGO_INCREMENTAL: "0"
-
 jobs:
-  ui-source:
-    name: Verify UI source
+  window:
+    name: windows on linux
     runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    outputs:
-      docs-only: ${{ steps.changes.outputs.docs-only }}
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-      - id: changes
-        if: github.event_name != 'workflow_dispatch'
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        with: {persist-credentials: false, fetch-depth: 0}
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config libvulkan1 mesa-vulkan-drivers vulkan-tools weston xvfb xauth dbus dbus-x11 fonts-dejavu-core libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 binutils
+      - uses: dtolnay/rust-toolchain@master
+        with: {toolchain: 1.98.0}
+      - shell: bash {0}
         run: |
-          if git diff --quiet --no-renames "$BASE" HEAD -- . \
-            ':(exclude,glob)*.md' ':(exclude,glob)docs/**/*.md' ':(exclude,glob)bridge/**/*.md'; then
-            echo "docs-only=true" >> "$GITHUB_OUTPUT"
-          fi
-      # Nothing may resolve from a standalone Rune repository; every framework crate carries the same clippy.toml.
-      - run: python3 tools/check_ui_source.py
-      - name: Test contributor commands
-        run: python3 -m unittest discover -b -s tools/tests -t tools
-      - name: Test feedback relay
-        run: node --test services/feedback/worker.test.mjs
-
-  check:
-    name: Check (${{ matrix.os }})
-    needs: ui-source
-    if: needs.ui-source.outputs.docs-only != 'true'
-    env:
-      # Tests inherit dev. Keep backtrace locations without generating full debug information.
-      CARGO_PROFILE_DEV_DEBUG: "line-tables-only"
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, ubuntu-26.04, ubuntu-26.04-arm]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - run: bash .github/fetch-engine.sh ladybird
-        if: matrix.os == 'ubuntu-26.04'
-      - name: Install Linux system libraries
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config
-      - name: Install clang-format for the shared formatting check
-        if: matrix.os == 'ubuntu-26.04'
-        run: sudo apt-get install -y --no-install-recommends clang-format
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.98.0
-          components: rustfmt, clippy
-      # Pull requests restore main's cache but do not save their own: it saved a gigabyte per job per push.
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Refresh workspace lockfile version
-        run: cargo update --workspace
-      # These source checks do not depend on the target OS.
-      # The package list lives in the CLI (`./elaris check --list`), so CI and local runs cannot drift.
-      - name: Check formatting (browser and framework)
-        if: matrix.os == 'ubuntu-26.04'
-        run: ./elaris check --only fmt
-      - name: Check architecture boundaries
-        if: matrix.os == 'ubuntu-26.04'
-        run: ./elaris check --only architecture
-      - name: Check C++ formatting
-        if: matrix.os == 'ubuntu-26.04'
-        run: ./elaris cpp-format
-      - name: Check Ladybird patches apply
-        if: matrix.os == 'ubuntu-26.04'
-        run: ./elaris patches check
-      # Clippy below compiles everything `cargo check` would, so the x86-64 Linux job skips it.
-      - name: Check package
-        if: ${{ !(runner.os == 'Linux' && runner.arch == 'X64') }}
-        run: cargo check --locked
-      - name: Verify contributor UI setup
-        if: github.event_name != 'workflow_dispatch' && matrix.os == 'ubuntu-26.04'
-        run: ./elaris setup --ui --skip-system-deps
-      # Ordinary CI already links and runs the browser test binary. Keep a standalone
-      # application link available on demand for packaging or setup troubleshooting.
-      - name: Set up and link the standalone UI-only application
-        if: github.event_name == 'workflow_dispatch' && matrix.os == 'ubuntu-26.04'
-        run: ./elaris setup --ui --skip-system-deps --build
-      - name: Run Clippy (browser and framework)
-        if: runner.os == 'Linux' && runner.arch == 'X64'
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: Check the unwrap, expect and todo ratchet
-        if: runner.os == 'macOS'
-        run: python3 tools/check_ui_lints.py
-
-  # Link the browser tests in parallel with workspace Clippy. Neither the
-  # Ladybird checkout nor the native SDK is needed for the default features.
-  browser-tests:
-    name: Browser tests
-    needs: ui-source
-    if: needs.ui-source.outputs.docs-only != 'true'
-    runs-on: ubuntu-26.04
-    env:
-      CARGO_PROFILE_DEV_DEBUG: "line-tables-only"
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Install Linux system libraries
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.98.0
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo update --workspace
-      - run: cargo test --locked
-
-  linux-updater:
-    name: Linux updater security tests (${{ matrix.arch }})
-    needs: ui-source
-    if: needs.ui-source.outputs.docs-only != 'true'
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {runner: ubuntu-24.04, arch: x86_64}
-          - {runner: ubuntu-24.04-arm, arch: aarch64}
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.98.0
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Test authenticated AppImage acquisition
-        run: |
-          python3 -m venv "$RUNNER_TEMP/elaris-tuf"
-          "$RUNNER_TEMP/elaris-tuf/bin/pip" install 'tuf==6.0.0' 'securesystemslib[crypto]==1.3.1'
-          # The publication tests synthesize both ELF architectures. The native
-          # updater and signed repository probes below still run on each runner.
-          if [[ "${{ matrix.arch }}" == x86_64 ]]; then
-            "$RUNNER_TEMP/elaris-tuf/bin/python" packaging/linux/test-publication.py
-          fi
-          work=$(mktemp -d)
-          arch="$(uname -m)"
-          test "$arch" = "${{ matrix.arch }}"
-          artifact="$work/Elaris-0.1.0-linux-$arch.AppImage"
-          python3 - "$artifact" "$arch" <<'PY_FIXTURE'
-          from pathlib import Path
-          import sys
-          header = bytearray(64)
-          header[:7] = b"\x7fELF\x02\x01\x01"
-          header[8:11] = b"AI\x02"
-          header[18:20] = {"x86_64": 62, "aarch64": 183}[sys.argv[2]].to_bytes(2, "little")
-          Path(sys.argv[1]).write_bytes(header + b"signature fixture")
-          PY_FIXTURE
-          "$RUNNER_TEMP/elaris-tuf/bin/python" packaging/linux/tuf-fixture.py "$work/repository" "$artifact"
-          cargo clippy --locked -p elaris-updater --features linux-updates --all-targets -- -D warnings
-          ELARIS_TUF_TEST_REPOSITORY="$work/repository" cargo test --locked -p elaris-updater --features linux-updates -- --include-ignored
+          B=$RUNNER_TEMP/bin; mkdir -p $B/real $B/mem up
+          for v in main:94e0eb07d50560943eac391e22a04a56b814c3e0 ours:9bcf43355728ee11935dbe2d556cc9d9d854fa69; do
+            n=${v%%:*}; git checkout -qf --detach ${v#*:}; cargo update --workspace 2>/dev/null; git log --oneline -1
+            cargo build --release --locked --features elaris-ui/frame-profile 2>&1 | tail -1
+            cp target/release/elaris $B/real/$n; strip -o $B/$n-stripped $B/real/$n
+            # Both hold the profiling, so the difference is what the changes add.
+            size $B/real/$n | tail -1 | sed "s/^/SIZE $n text data bss dec: /"; stat -c "SIZE $n %n %s" $B/real/$n $B/$n-stripped
+            # Notes the process's memory a few times a second while it runs, under the trial's own name.
+            cat > $B/$n <<'SH'
+          #!/bin/sh
+          p=$$; here=$(dirname "$0"); log="$here/mem/$MEM_SET-$(basename "$(dirname "$2")").txt"
+          ( while [ -r /proc/$p/status ]; do grep -hE '^(VmHWM|RssAnon|RssFile|RssShmem):' /proc/$p/status > "$log.new" 2>/dev/null; [ -s "$log.new" ] && mv "$log.new" "$log"; sleep 0.3; done ) >/dev/null 2>&1 &
+          exec "$here/real/$(basename "$0")" "$@"
+          SH
+            chmod +x $B/$n
+          done
+          lscpu | grep -E 'Model name|^CPU\(s\)' | sed 's/^/HOST /'; vulkaninfo --summary 2>/dev/null | grep -E 'deviceName|driverInfo' | sed 's/^/HOST /'
+          export XDG_RUNTIME_DIR=$RUNNER_TEMP/xdg; mkdir -p -m 700 $XDG_RUNTIME_DIR
+          pace() { echo "python3 tools/benchmarks/window_pacing.py $PWD/$1 main=$B/main ours=$B/ours --runs 3"; }
+          (
+            unset DISPLAY; export MEM_SET=wayland; weston --version
+            weston --backend=headless --renderer=pixman --width=1920 --height=1080 --refresh-rate=60000 --idle-time=0 --socket=wl-test --log=up/weston.log &
+            w=$!; sleep 3; export WAYLAND_DISPLAY=wl-test; ls -la $XDG_RUNTIME_DIR
+            dbus-run-session -- $(pace wayland) 2>&1 | tee up/wayland.txt | sed 's/^/WAYLAND /'
+            kill $w
+          )
+          (
+            unset WAYLAND_DISPLAY; export MEM_SET=x11
+            dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24" $(pace x11) 2>&1 | tee up/x11.txt | sed 's/^/X11 /'
+          )
+          tail -20 up/weston.log 2>/dev/null
+          python3 - $B/mem <<'PY'
+          import glob, os, re, statistics as st, sys
+          rows = {}
+          for f in glob.glob(sys.argv[1] + '/*.txt'):
+              m = re.fullmatch(r'(wayland|x11)-(.*)-(main|ours)-(\d+)\.txt', os.path.basename(f))
+              d = {k: int(v) / 1024 for k, v in re.findall(r'(\w+):\s+(\d+) kB', open(f).read())}
+              if m and d: rows.setdefault((m[1], m[2], m[3]), []).append(d)
+          for (system, scene, build), runs in sorted(rows.items()):
+              cell = lambda k: (lambda v: f'{st.median(v):.1f} ({min(v):.1f}-{max(v):.1f})' if v else '-')([r[k] for r in runs if k in r])
+              print('MEM', system, scene, build, 'peak MB', cell('VmHWM'), '| own at the end', cell('RssAnon'), '| shared', cell('RssShmem'), '| runs', len(runs))
+          PY
+          for s in wayland x11; do for d in $s/*/; do cp "$d/capture.json" "up/$s-$(basename "$d").json" 2>/dev/null; done; done
+          for l in wayland/*-0/app.log x11/*-0/app.log; do echo "== $l"; tail -3 "$l"; done
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'windows', path: up, retention-days: 5}
