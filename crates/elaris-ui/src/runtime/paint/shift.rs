@@ -416,7 +416,7 @@ pub(super) fn plan(
             vp,
         )?;
         if clips_moved {
-            if pcold.paint_fade != [0.0; 4] || pcold.fade != [0.0; 4] {
+            if pcold.paint_fade != [0.0; 4] && pcold.fade != [0.0; 4] && inh_base == 0 {
                 return None;
             }
             // A clip lands on whole pixels, which the hits it cuts may not have moved by.
