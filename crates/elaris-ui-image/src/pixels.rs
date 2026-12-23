@@ -618,7 +618,16 @@ pub struct Held {
     level: usize,
     generation: u64,
     limit: u32,
+    size: (u32, u32),
     placed: Placed,
+}
+
+impl Held {
+    /// The whole image's size when it was placed, whichever mip level went up.
+    #[doc(hidden)]
+    pub fn size(&self) -> (u32, u32) {
+        self.size
+    }
 }
 
 /// Whether `ImageAtlas` retains a full-page CPU copy (`ImagePage::data`) beside GPU textures.
@@ -916,7 +925,8 @@ impl ImageAtlas {
             page.dirty = Some(page.dirty.map_or((y0, y1), |(a, b)| (a.min(y0), b.max(y1))));
         }
         let placed = Placed { rect: [slot.x, slot.y, w, h], page: slot.page, premultiplied };
-        let held = (!animated).then_some(Held { id: pixels.id, level, generation, limit, placed });
+        let held =
+            (!animated).then_some(Held { id: pixels.id, level, generation, limit, size: (frame_w, frame_h), placed });
         Some((placed, next, held))
     }
 
