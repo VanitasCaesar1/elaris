@@ -605,9 +605,16 @@ fn feed_view(s: &Feed, _: &mut Cx<Feed>) -> El {
     )
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Joins {
+    Never,
+    Once,
+    Always,
+}
+
 /// A fling or a wheel in a list, rows joining its far end in every frame when `joins`: how much of
 /// the viewport each frame leaves blank, and how much shows only rows under half opacity.
-fn feed(name: &str, height: f32, notches: bool, joins: bool, reduced: bool, fades: bool) -> String {
+fn feed(name: &str, height: f32, notches: bool, joins: Joins, reduced: bool, fades: bool) -> String {
     let mut rt = Runtime::new(Feed { rows: ROWS, fades }, feed_view, (300.0, height), Env::new(true, 2.0));
     if reduced {
         rt.set_system_reduced_motion(true);
@@ -639,8 +646,11 @@ fn feed(name: &str, height: f32, notches: bool, joins: bool, reduced: bool, fade
                 _ => {}
             }
         }
-        if joins && frame >= 2 {
+        if joins == Joins::Always && frame >= 2 {
             rt.update(|s, _| s.rows += 3);
+        }
+        if joins == Joins::Once && frame == 12 {
+            rt.update(|s, _| s.rows += 1);
         }
         let late = LATE_FILLS.get();
         advance_by(&mut rt, f64::from(gap));
@@ -677,11 +687,13 @@ fn probe_rows_joining_while_a_list_moves() {
     for (height, notches) in [(100.0, false), (100.0, true), (300.0, false), (300.0, true)] {
         let by = if notches { "wheel" } else { "fling" };
         for (what, joins, reduced, fades) in [
-            ("plain rows, rows joining", true, false, false),
-            ("rows that fade in, none joining", false, false, true),
-            ("rows that fade in, rows joining", true, false, true),
-            ("reduced motion, none joining", false, true, false),
-            ("reduced motion, rows joining", true, true, false),
+            ("plain rows, rows joining", Joins::Always, false, false),
+            ("rows that fade in, none joining", Joins::Never, false, true),
+            ("rows that fade in, one row joining once", Joins::Once, false, true),
+            ("rows that fade in, rows joining", Joins::Always, false, true),
+            ("reduced motion, none joining", Joins::Never, true, false),
+            ("reduced motion, one row joining once", Joins::Once, true, false),
+            ("reduced motion, rows joining", Joins::Always, true, false),
         ] {
             out.push(feed(&format!("{by}, viewport {height}, {what}"), height, notches, joins, reduced, fades));
         }
