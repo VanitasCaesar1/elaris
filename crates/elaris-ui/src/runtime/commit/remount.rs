@@ -446,7 +446,7 @@ impl Measurement<'_> {
             let offset = if horizontal { old_scroll.map_or(0.0, |s| s.x.offset as f32) } else { old_scroll.map_or(0.0, |s| s.offset as f32) };
             v.viewport = if horizontal { self.nodes[scroll_idx].local.w } else { self.nodes[scroll_idx].local.h };
             let (mut offset, pinned) = v.locate(offset, held);
-            v.anchor = if pinned || v.passed() || v.no_anchor { None } else { v.first_visible(offset, |_| true) };
+            v.anchor = if v.anchors(pinned) { v.first_visible(offset, |_| true) } else { None };
             let owned = self.scroll_requests.owns(&v.scroll_path);
             let delta = if held || owned { 0.0 } else { v.anchor_delta() };
             offset = (offset + delta).max(0.0);
