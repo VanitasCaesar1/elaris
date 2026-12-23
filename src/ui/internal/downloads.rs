@@ -53,9 +53,9 @@ fn list(state: &AppState, theme: &Theme, reduced: bool) -> El {
         .virtual_rows(
             state.downloads_page.len(),
             theme::DOWNLOAD_ROW_HEIGHT,
-            |state: &AppState, index| match state.downloads_page.item(index) {
-                Some(Item::Download(download)) => format!("download-{}", download.id.get()).into(),
-                _ => format!("downloads-heading-{index}").into(),
+            |state: &AppState, index| match state.downloads_page.id(index) {
+                Some(id) => format!("download-{}", id.get()).into(),
+                None => format!("downloads-heading-{index}").into(),
             },
             move |state: &AppState, index| match state.downloads_page.item(index) {
                 Some(Item::Heading(title)) => heading(title, &rows),
@@ -65,6 +65,7 @@ fn list(state: &AppState, theme: &Theme, reduced: bool) -> El {
                 None => el(),
             },
         )
+        .virtual_rows_version(state.downloads_page.version())
         .virtual_sticky_headers(headings)
         .virtual_row_set_pos(move |index| positions.get(index).copied().flatten());
     widgets::group(theme).child(list)
