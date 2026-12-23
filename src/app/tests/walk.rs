@@ -27,6 +27,11 @@ fn check_copies(_: &mut Window, _: u64) -> Option<String> {
     None
 }
 
+fn show_folder(state: &mut AppState, folder: BookmarkId, _: &mut elaris_ui::Tx) {
+    state.bookmarks.page.folder = folder;
+    state.bookmarks.page.search = Default::default();
+}
+
 // ---- end ----
 
 struct Rng(u64);
@@ -1172,7 +1177,7 @@ impl Walk {
                 let link = self.rng.pick(&links);
                 match self.rng.below(5) {
                     0 => {
-                        self.change(move |state, tx| state.show_bookmark_folder(folder, tx));
+                        self.change(move |state, tx| show_folder(state, folder, tx));
                         (format!("show folder {}", folder.get()), Input)
                     }
                     1 => {
