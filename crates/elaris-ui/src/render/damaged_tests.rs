@@ -1174,3 +1174,65 @@ fn gather_bounds_and_merge_min_waste_prebin_1000_disjoint_rects_with_full_covera
         assert!(col_rects.iter().any(|o| rect_contains(o, r)), "missed collinear rect after cap {r:?}");
     }
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn fold_review_partial_redraws_follow_groups_between_fold_and_layer() {
+    use crate::window::damage::{Damage, GlyphAtlas, Plan};
+
+    let Some(gpu) = Gpu::test_headless() else { return };
+    static MARK: crate::Icon = crate::Icon {
+        name: "fold-review-damage",
+        view: 16.0,
+        body: r#"<path d="M3 8h10M8 3l5 5-5 5" stroke="currentColor" stroke-width="1.5" fill="none"/>"#,
+    };
+    // The row with a fill (9: none), every row's opacity, how far the list is scrolled, the order.
+    const STEPS: &[(usize, f32, f32, bool)] = &[
+        (9, 0.5, 0.0, false), (0, 0.5, 0.0, false), (1, 0.5, 0.0, false), (9, 0.5, 0.0, false), (9, 0.8, 0.0, false),
+        (2, 0.8, 0.0, false), (2, 1.0, 0.0, false), (2, 0.5, 0.0, false), (9, 0.5, 3.0, false), (1, 0.5, 7.5, false),
+        (1, 0.5, 7.5, true), (9, 0.5, 7.5, true), (9, 1.0, 0.0, true), (0, 0.5, 0.0, false), (9, 0.5, 0.0, true),
+    ];
+    fn view(step: &u8, _: &mut Cx<u8>) -> El {
+        let (filled, opacity, shift, swapped) = STEPS[*step as usize];
+        let grey = |v: f32| Color { r: v, g: v, b: v, a: 1.0 };
+        el().size(200.0, 120.0).fill(grey(0.15)).children((0..3usize).map(|at| {
+            let k = if swapped { 2 - at } else { at };
+            let row = el()
+                .key(format!("row-{k}"))
+                .absolute(4.0, 6.0 + 30.0 * at as f32 + shift)
+                .size(170.0, 26.0)
+                .opacity(opacity)
+                .opacity_motion(crate::Anim::INSTANT)
+                .child(crate::icon(&MARK, 16.0).color(Color::WHITE).absolute(6.0, 5.0))
+                .child(text(["AVATAR, Tyrol", "Weekly planning", "raffle (3)"][k]).font(crate::TextStyle::new(13.0, 530.0).lh(20.0)).color(Color::WHITE).absolute(30.0, 3.0));
+            if filled == k { row.fill(Color::WHITE.alpha(0.12)).radius(6.0) } else { row }
+        }))
+    }
+    let size = (200u32, 120u32);
+    let mut rt = Runtime::new(0u8, view, (size.0 as f32, size.1 as f32), Env::new(true, 1.0));
+    let mut renderer = Renderer::new(&gpu.device, OFFSCREEN_FORMAT);
+    let mut damage = Damage::default();
+    let mut partial = 0;
+    for next in [0u8, 0, 0].into_iter().chain(1..STEPS.len() as u8) {
+        rt.update(|s, tx| {
+            *s = next;
+            tx.instant();
+        });
+        rt.frame(0.0);
+        let plan = damage.plan(&rt.instances, size, rt.clear_color(), 1, GlyphAtlas::of(&rt.text.atlas), true);
+        let rects = match &plan {
+            Plan::Part { draw, .. } => Some(&draw[..]),
+            Plan::All(_) => None,
+        };
+        let (kept, drawn) = render_target_with_usage(&gpu, &mut renderer, &mut rt, size, OFFSCREEN_FORMAT, rects, true);
+        partial += usize::from(drawn == Ok(KeptDraw::Partial));
+        let mut fresh = Runtime::new(next, view, (size.0 as f32, size.1 as f32), Env::new(true, 1.0));
+        fresh.frame(0.0);
+        let (whole, _) = render_target_with_usage(&gpu, &mut Renderer::new(&gpu.device, OFFSCREEN_FORMAT), &mut fresh, size, OFFSCREEN_FORMAT, None, true);
+        let stale = kept.iter().zip(&whole).filter(|(a, b)| a.abs_diff(**b) > 1).count();
+        let layers = rt.instances.iter().filter(|draw| draw.kind() == Some(Kind::Layer)).count();
+        eprintln!("FOLD-REVIEW damage step={next} {:?} layers={layers} rects={rects:?} drawn={drawn:?} stale={stale}", STEPS[next as usize]);
+        assert_eq!(stale, 0, "step {next}: a partial redraw left stale bytes");
+    }
+    assert!(partial >= STEPS.len() - 3, "only {partial} partial redraws");
+}
