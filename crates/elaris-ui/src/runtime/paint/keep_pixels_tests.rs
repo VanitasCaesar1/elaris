@@ -619,3 +619,45 @@ fn threaded_pixels_updates_produce_zero_paint_keep_mismatches() {
     }
     assert_eq!(rt.paint_keep_mismatches(), 0);
 }
+
+/// A copy keeps what the last paint drew, so a box fitted to an image's old size must not be drawn
+/// with (and kept for) the frame that replaced it.
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn an_image_another_thread_resizes_is_fitted_to_the_frame_drawn() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    let px = solid_pixels(16, 16, [255; 4]);
+    let stop = Arc::new(AtomicBool::new(false));
+    let (worker_px, worker_stop) = (px.clone(), Arc::clone(&stop));
+    let worker = std::thread::spawn(move || {
+        while !worker_stop.load(Ordering::Relaxed) {
+            worker_px.set(8, 16, vec![255; 8 * 16 * 4]);
+            worker_px.set(16, 16, vec![255; 16 * 16 * 4]);
+        }
+    });
+
+    let view = |p: &Pixels, _: &mut Cx<Pixels>| {
+        col().child(el().size(64.0, 64.0).pixels_fit(p, SurfaceFit::Fit))
+    };
+    let mut rt = Runtime::new(px, view, (100.0, 100.0), Env::new(true, 1.0));
+    rt.core_mut().paint.keep.force_copy = true;
+    let (mut drawn, mut wrong) = (0, Vec::new());
+    for frame in 0..4000 {
+        rt.frame(1.0 / 60.0);
+        for q in rt.core().instances.iter().filter(|q| q.params[1] == crate::render::KIND_IMAGE) {
+            drawn += 1;
+            // Its box keeps the proportions of the texels it samples: the whole image.
+            if (q.rect[2] / q.rect[3] - q.uv[2] / q.uv[3]).abs() > 1e-3 {
+                wrong.push((frame, q.rect, q.uv));
+            }
+        }
+    }
+    stop.store(true, Ordering::Relaxed);
+    worker.join().expect("worker thread exited cleanly");
+    assert_eq!(drawn, 4000, "the image is drawn in every frame");
+    assert!(wrong.is_empty(), "{} frames drew the image out of proportion, first {:?}", wrong.len(), wrong[0]);
+}
