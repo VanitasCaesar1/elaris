@@ -143,7 +143,10 @@ pub(crate) struct Tab {
     custom_title: Option<String>,
     pub(crate) loading: bool,
     pub(crate) load_progress: LoadProgress,
+    /// The page's text caret, in device pixels.
     pub(crate) ime_caret: Option<[i32; 4]>,
+    /// Where the caret is drawn, in points from the page's corner.
+    pub(crate) ime_caret_at: elaris_ui::Live<[f32; 2]>,
     pub(crate) hovered_link: String,
     pub(crate) toolbar_fold: ToolbarFold,
     /// Whether the hovered-link bubble has moved to the right to stay clear of the pointer.
@@ -243,6 +246,8 @@ pub(crate) struct Applied {
     pub(crate) hosted: bool,
     /// The surface's frame count at the last poll.
     pub(crate) frames: u64,
+    /// Whether the surface showed bitmaps in place of GPU frames at the last poll.
+    pub(crate) bitmap: bool,
     /// Asked to sleep, and waiting for Ladybird's answer.
     pub(crate) sleep_requested: bool,
     /// The user asked for this sleep while Memory Saver's request was out, so it sleeps even if
@@ -404,6 +409,7 @@ impl Tab {
             loading: false,
             load_progress: LoadProgress::default(),
             ime_caret: None,
+            ime_caret_at: elaris_ui::Live::new([0.0; 2]),
             hovered_link: String::new(),
             toolbar_fold: ToolbarFold::default(),
             hovered_link_right: false,
@@ -652,6 +658,13 @@ impl Tab {
         std::mem::replace(&mut self.hovered_link_right, right) != right
     }
 
+    /// Moves the drawn caret to where the page's is, on a display of `scale`.
+    pub(crate) fn place_ime_caret(&self, scale: f32) {
+        if let Some([x, y, ..]) = self.ime_caret {
+            self.ime_caret_at.set([x, y].map(|v| v as f32 / scale));
+        }
+    }
+
     pub(crate) fn clear_page_hover(&mut self) {
         self.hovered_link_right = false;
         self.hovered_link.clear();
@@ -688,8 +701,10 @@ impl Tab {
             TabUpdate::FindResult { request_id, result } => {
                 return self.find.apply_result(request_id, result);
             }
+            // A caret that only moved is placed by `place_ime_caret`, without a rebuild.
             TabUpdate::ImeCaret(rect) => {
-                return std::mem::replace(&mut self.ime_caret, rect) != rect;
+                let size = |rect: Option<[i32; 4]>| rect.map(|[.., w, h]| [w, h]);
+                return size(std::mem::replace(&mut self.ime_caret, rect)) != size(rect);
             }
             TabUpdate::FullscreenAsked(active) => {
                 if active && !self.web_fullscreen && self.fullscreen_change.is_none() {
@@ -1293,6 +1308,8 @@ mod tests {
         }
         assert!(tab.update(TabUpdate::Cursor("IBeam".into())));
         assert!(tab.update(TabUpdate::HoveredLink(String::new())));
+        assert!(!tab.update(TabUpdate::ImeCaret(Some([30, 20, 1, 16]))));
+        assert!(tab.update(TabUpdate::ImeCaret(Some([30, 20, 1, 24]))));
         assert!(tab.update(TabUpdate::ImeCaret(None)));
     }
 }

@@ -143,6 +143,15 @@ impl Surface {
         false
     }
 
+    /// Whether the window draws the page from a copy of its pixels although the surface has a
+    /// GPU side.
+    pub(crate) fn shows_bitmap(&self) -> bool {
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        return self.gpu.as_ref().is_some_and(gpu::GpuSurface::shows_bitmap);
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        false
+    }
+
     pub(crate) fn request_preview_invalidation(&self) {
         self.top_edge.store(0, Ordering::Relaxed);
         self.preview_source.0.fetch_add(1, Ordering::Relaxed);
@@ -745,6 +754,21 @@ impl Surface {
     /// What the engine thread does as it shows a frame.
     pub(crate) fn fake_frame(&self) {
         self.count_frame();
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+impl Surface {
+    /// Gives the surface a GPU side, whether or not this machine shares frames with its GPU.
+    pub(crate) fn share_with_gpu(&mut self) {
+        self.gpu = Some(gpu::GpuSurface::new());
+    }
+
+    /// What the engine thread does as it switches the page's frames to or from bitmaps.
+    pub(crate) fn fake_bitmap(&self, bitmap: bool) {
+        if let Some(gpu) = &self.gpu {
+            gpu.set_bitmap(bitmap);
+        }
     }
 }
 
