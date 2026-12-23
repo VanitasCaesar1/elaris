@@ -291,6 +291,7 @@ impl RuntimeCore {
         let saved_icon_anim_wake = self.paint.icon_anim_wake;
         let saved_inh_cold_len = self.paint.inh_cold.len();
         let saved_turn_len = self.paint.turn_scratch.len();
+        let saved_cycles = std::mem::take(&mut self.paint.keep.cycles);
         let saved_unturned = std::mem::take(&mut self.paint.unturned_drawn);
         let saved_self_origin = std::mem::take(&mut self.paint.self_origin_delta);
         let saved_nodes: Vec<_> = order.iter().map(|&idx| (idx, self.paint.inh_scratch[idx], self.paint.drawn[idx], self.paint.drawn_scale[idx], self.paint.seen[idx])).collect();
@@ -327,6 +328,7 @@ impl RuntimeCore {
         self.paint.node_animated_icon = saved_node_animated_icon;
         self.paint.icon_anim_wake = saved_icon_anim_wake;
         self.paint.inh_cold.truncate(saved_inh_cold_len); self.paint.turn_scratch.truncate(saved_turn_len);
+        self.paint.keep.cycles = saved_cycles;
         self.paint.unturned_drawn = saved_unturned; self.paint.self_origin_delta = saved_self_origin;
         for (idx, inh, drawn, drawn_scale, seen) in saved_nodes {
             (self.paint.inh_scratch[idx], self.paint.drawn[idx], self.paint.drawn_scale[idx], self.paint.seen[idx]) = (inh, drawn, drawn_scale, seen);
