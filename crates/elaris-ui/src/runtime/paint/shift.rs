@@ -273,6 +273,9 @@ pub(super) fn plan(
     inh_base: u64,
 ) -> Option<ShiftPlan> {
     let k = &rt.paint.keep;
+    if k.on {
+        return None;
+    }
     let r = k.prev[o];
     let sr = k.prev_shift[o];
     if r.overlay[0] != r.overlay[1] {
