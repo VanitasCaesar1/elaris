@@ -23,6 +23,7 @@ impl Rng {
 }
 
 type State = (u64, bool, TextEdit);
+thread_local! { static WHOLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
 
 fn colour(rng: &mut Rng) -> Color {
     let (r, g, b) = (rng.pick(&[0.0, 0.2, 0.7, 1.0]), rng.pick(&[0.0, 0.3, 0.8, 1.0]), rng.pick(&[0.0, 0.4, 0.9]));
@@ -44,6 +45,7 @@ fn clipped(rng: &mut Rng, e: El) -> El {
 
 fn node(rng: &mut Rng, edit: &TextEdit, words: bool, depth: u64) -> El {
     let (x, y) = (rng.pick(&[-6.0, 0.0, 0.0, 1.0, 2.0, 4.0, 5.0, 6.0, 10.0, 16.5]), rng.pick(&[-6.0, 0.0, 0.0, 1.0, 2.0, 4.0, 5.0, 6.0, 12.0, 20.5]));
+    let (x, y) = if WHOLE.with(std::cell::Cell::get) { (x.floor(), y.floor()) } else { (x, y) };
     if words && rng.one_in(3) {
         let style = TextStyle::new(rng.pick(&[11.0, 14.0, 20.0]), 700.0);
         let (w, h) = (rng.pick(&[6.0, 40.0, 80.0, 120.3]), rng.pick(&[14.0, 20.0, 30.0]));
@@ -116,5 +118,59 @@ fn probe_random_nested_clips_draw_like_every_layer() {
         let spread: Vec<_> = most_of.iter().enumerate().filter(|(_, n)| **n > 0).map(|(d, n)| format!("{d}:{n}")).collect();
         println!("PROBE nested clips, words {words}: {kept} layers kept of {every}; frames by their largest difference {}", spread.join(" "));
         for (_, w) in worst.iter().take(25) { println!("PROBE   {w}"); }
+    }
+}
+
+fn shot(gpu: &Gpu, (renderer, target): (&mut Renderer, &Offscreen), seed: u64, scale: f32, all: bool) -> Vec<u8> {
+    let size = ((180.0 * scale) as u32, (130.0 * scale) as u32);
+    crate::render::PROBE_ALL_LAYERS.with(|c| c.set(all));
+    let mut rt = Runtime::new((seed, false, TextEdit::new("")), view, (180.0, 130.0), Env::new(true, scale));
+    rt.frame(0.0);
+    crate::render::PROBE_ALL_LAYERS.with(|c| c.set(false));
+    renderer.prepare(&gpu.device, &gpu.queue, &mut rt.text.atlas, &rt.instances, size);
+    pixels(gpu, renderer, target)
+}
+
+/// Whether a paint that leaves layers out is nearer the exact shapes than one with every layer.
+#[test]
+fn probe_masks_against_a_finer_render() {
+    let gpu = Gpu::test_headless().expect("a GPU");
+    WHOLE.with(|w| w.set(true));
+    for scale in [1.0f32, 2.0] {
+        let w = (180.0 * scale) as usize;
+        let mut renderer = Renderer::new(&gpu.device, OFFSCREEN_FORMAT);
+        let targets = [1.0, 4.0].map(|by| Offscreen::new(&gpu.device, (180.0 * scale * by) as u32, (130.0 * scale * by) as u32));
+        let (mut nearer, mut further, mut same) = ([0usize; 3], [0usize; 3], 0usize);
+        let (mut sum_kept, mut sum_every, mut worst) = (0u64, 0u64, Vec::new());
+        for seed in 1..=240u64 {
+            let kept = shot(&gpu, (&mut renderer, &targets[0]), seed, scale, false);
+            let every = shot(&gpu, (&mut renderer, &targets[0]), seed, scale, true);
+            if kept == every { same += 1; continue; }
+            let fine = shot(&gpu, (&mut renderer, &targets[1]), seed, scale * 4.0, true);
+            let mut most = (0i32, String::new());
+            for p in 0..kept.len() / 4 {
+                let at = p * 4;
+                let apart = (0..4).map(|c| i32::from(kept[at + c].abs_diff(every[at + c]))).max().unwrap();
+                if apart <= 4 { continue; }
+                let (x, y) = (p % w, p / w);
+                let exact: [f32; 4] = std::array::from_fn(|c| {
+                    let mut t = 0u32;
+                    for dy in 0..4 { for dx in 0..4 { t += u32::from(fine[((y * 4 + dy) * w * 4 + x * 4 + dx) * 4 + c]); } }
+                    t as f32 / 16.0
+                });
+                let off = |v: &[u8]| (0..4).map(|c| (f32::from(v[at + c]) - exact[c]).abs()).fold(0.0f32, f32::max);
+                let (k, e) = (off(&kept), off(&every));
+                sum_kept += k as u64;
+                sum_every += e as u64;
+                let band = if apart > 48 { 2 } else if apart > 16 { 1 } else { 0 };
+                if k <= e { nearer[band] += 1 } else { further[band] += 1 }
+                let by = (k - e) as i32;
+                if by > most.0 { most = (by, format!("seed {seed} at ({x}, {y}): kept {:?}, every layer {:?}, exact {:?}", &kept[at..at + 4], &every[at..at + 4], exact.map(|v| v.round()))); }
+            }
+            if most.0 > 0 { worst.push(most); }
+        }
+        worst.sort_by(|a, b| b.0.cmp(&a.0));
+        println!("PROBE masks at {scale}x: {same} of 240 the same; pixels the two draw 5-16, 17-48, over 48 levels apart: nearer the exact shapes without the layers {nearer:?}, further {further:?}; total distance {sum_kept} without, {sum_every} with every layer");
+        for w in worst.iter().take(8) { println!("PROBE   further by {}: {}", w.0, w.1); }
     }
 }

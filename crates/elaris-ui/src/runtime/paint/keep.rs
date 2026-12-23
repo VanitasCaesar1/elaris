@@ -22,6 +22,8 @@ static EPOCH: AtomicU32 = AtomicU32::new(1);
 thread_local! {
     /// Scratch: nodes copied from where they were to where they scrolled, and paints begun.
     pub(in crate::runtime) static PROBE_SHIFTED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Scratch: the copies of a frame: first node, one past the last, how, and the clip above.
+    pub(in crate::runtime) static PROBE_ROOTS: std::cell::RefCell<Vec<(usize, usize, &'static str, [f32; 4], [f32; 2], [usize; 2])>> = const { std::cell::RefCell::new(Vec::new()) };
     pub(in crate::runtime) static PROBE_PAINTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
@@ -481,7 +483,9 @@ impl RuntimeCore {
                 }
                 return None;
             }
+            let from = self.instances.len();
             self.keep_copy(i, o, end, glyph_count);
+            PROBE_ROOTS.with(|r| r.borrow_mut().push((i, end, "still copy", pinh.paint_clip, [0.0; 2], [from, self.instances.len()])));
             self.paint.keep.hi = self.paint.keep.hi.max(end);
             return Some(end - i);
         }
@@ -497,7 +501,10 @@ impl RuntimeCore {
             }
             return None;
         }
+        let how = if plan.mode == shift::ShiftMode::Visible { "copy in sight" } else { "copy out of sight" };
+        let (from, under, by) = (self.instances.len(), plan.outer_paint_clip, [plan.shift_x, plan.shift_y]);
         shift::copy_shifted(self, i, o, end, plan, glyph_count);
+        PROBE_ROOTS.with(|r| r.borrow_mut().push((i, end, how, under, by, [from, self.instances.len()])));
         self.paint.keep.hi = self.paint.keep.hi.max(end);
         Some(end - i)
     }
