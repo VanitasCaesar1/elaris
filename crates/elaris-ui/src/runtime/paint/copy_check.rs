@@ -66,8 +66,8 @@ impl RuntimeCore {
         if copied.instances.len() != fresh.instances.len() {
             return Some(format!("{} instances, not {}", copied.instances.len(), fresh.instances.len()));
         }
-        if let Some((a, b)) = copied.instances.iter().zip(&fresh.instances).find(|(a, b)| bytes(a) != bytes(b)) {
-            return Some(format!("an instance: {a:?}, not {b:?}"));
+        if let Some((at, (a, b))) = copied.instances.iter().zip(&fresh.instances).enumerate().find(|(_, (a, b))| bytes(a) != bytes(b)) {
+            return Some(format!("an instance #{at}: {a:?}, not {b:?}"));
         }
         macro_rules! lists {
             ($($list:ident, $what:literal, |$a:ident, $b:ident| $same:expr;)*) => {$(
@@ -80,17 +80,17 @@ impl RuntimeCore {
             )*};
         }
         lists! {
-            nodes, "handed down by node", |a, b| a.cut == b.cut && near_group(&a.group, &b.group);
-            drawn, "drawn rect of node", |a, b| near(&a[..], &b[..]);
-            drawn_scale, "drawn scale of node", |a, b| a == b;
-            seen, "seen node", |a, b| a == b;
-            sticky, "sticky frame", |a, b| near(&a[..], &b[..]);
             marks, "marks", |a, b| a == b;
             hits, "hits", |a, b| a.0 == b.0 && near(&a.1[..], &b.1[..]);
             wheel, "wheel hits", |a, b| a.0 == b.0 && near(&a.1[..], &b.1[..]);
             help, "tooltips", |a, b| (a.0, a.2, a.3) == (b.0, b.2, b.3) && near(&a.1[..], &b.1[..]);
             drop, "drop targets", |a, b| (a.0, a.2) == (b.0, b.2) && near(&a.1[..], &b.1[..]);
             overlay, "input regions", |a, b| near(&a[..], &b[..]);
+            seen, "seen node", |a, b| a == b;
+            drawn, "drawn rect of node", |a, b| near(&a[..], &b[..]);
+            drawn_scale, "drawn scale of node", |a, b| a == b;
+            sticky, "sticky frame", |a, b| near(&a[..], &b[..]);
+            nodes, "handed down by node", |a, b| a.cut == b.cut && near_group(&a.group, &b.group);
         }
         None
     }

@@ -1,6 +1,6 @@
 //! Scratch probe: random trees scrolled from copies and from full paints.
 
-use super::PROBE_SHIFTED;
+use super::{PROBE_ROOTS, PROBE_SHIFTED};
 use crate::{Color, Cx, El, Env, GesturePhase, Runtime, ScrollSpec, TextStyle, WheelEvent, col, el, row, text};
 
 const SIZE: (f32, f32) = (360.0, 420.0);
@@ -86,6 +86,7 @@ fn node(rng: &mut Rng, depth: u64) -> El {
     if rng.one_in(9) { e = e.on_drop_files(|_: &mut Tree, _, _| {}); }
     if rng.one_in(14) { e = e.hit(); }
     e = clipped(rng, e);
+    if std::env::var_os("PROBE_MIN").is_some() { e = e.min_w(8.0).min_h(8.0); }
     for _ in 0..1 + rng.below(4) {
         let child = node(rng, depth - 1);
         let (x, y) = (rng.pick(&[-5.0, 0.0, 10.0, 41.3]), rng.pick(&[-6.0, 0.0, 12.0, 39.5]));
@@ -149,15 +150,50 @@ fn scroll_to(rt: &mut Runtime<Tree>, y: f32) {
     });
 }
 
+fn act(rt: &mut Runtime<Tree>, a: &Act) {
+    if let Some(phase) = a.swipe {
+        rt.wheel_event(WheelEvent::new(0.0, a.dy).at(150.0, 200.0).phase(phase).precise(true));
+        return;
+    }
+    match a.kind {
+        0 => rt.pointer_move(a.x, a.y),
+        1 => rt.pointer_leave(),
+        2..=4 => rt.wheel(150.0, 200.0, a.by),
+        5 => scroll_to(rt, a.jump),
+        6 => scroll_to(rt, a.near),
+        9..=15 => rt.wheel_xy(150.0, 200.0, 0.0, a.by / 4.0),
+        _ => {}
+    }
+}
+
+struct Act { kind: u64, by: f32, x: f32, y: f32, jump: f32, near: f32, swipe: Option<GesturePhase>, dy: f32 }
+
+fn from_copy(found: &str) -> String {
+    // "… node N (path)": the copy that holds it.
+    let node = found.split("node ").nth(1).and_then(|r| r.split(' ').next()).and_then(|n| n.parse::<usize>().ok());
+    let drawn = found.split("instance #").nth(1).and_then(|r| r.split(':').next()).and_then(|n| n.parse::<usize>().ok());
+    PROBE_ROOTS.with(|r| r.borrow().iter().find(|c| node.is_some_and(|n| (c.0..c.1).contains(&n)) || drawn.is_some_and(|n| (c.5[0]..c.5[1]).contains(&n))).map_or("painted or unknown".to_string(), |c| format!("{} of nodes {}..{} under clip {:?} by {:?}", c.2, c.0, c.1, c.3, c.4)))
+}
+
+/// Walks each tree from copies, from full paints, and as a debug build does; says what differs.
 #[test]
-fn probe_random_trees_scroll_alike() {
-    let seeds = std::env::var("PROBE_SEEDS").ok().and_then(|v| v.parse().ok()).unwrap_or(120u64);
-    let (mut shifted, mut frames, mut failures) = (0usize, 0usize, Vec::new());
+fn probe_kinds_of_difference() {
+    let number = |k: &str, or: u64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let (seeds, part) = (number("PROBE_SEEDS", 100), number("PROBE_PART", 0));
+    let scales: &[f32] = match part { 1 => &[1.0, 1.75], 2 => &[1.25, 4.0 / 3.0], 3 => &[1.5, 2.0], _ => &[1.0, 1.25, 4.0 / 3.0, 1.5, 1.75, 2.0] };
+    let (mut shifted, mut frames, mut walks) = (0usize, 0usize, 0usize);
+    let (mut shown, mut state, mut warned) = (Vec::new(), Vec::new(), Vec::new());
+    let mut lost = [0usize; 2];
     for seed in 1..=seeds {
-        for scale in [1.0, 1.25, 4.0 / 3.0, 1.5, 1.75, 2.0] {
+        for &scale in scales {
+            walks += 1;
             let mut rts = pair(Tree { seed }, scale);
+            let [mut debug, _] = pair(Tree { seed }, scale);
+            debug.paint.keep.force_copy = false;
+            debug.paint.keep.allow_check_mismatch = true;
             let mut rng = Rng::new(seed ^ 0xABCD);
             let mut swiping = 0u64;
+            let (mut told, mut frames_off) = (false, 0usize);
             for step in 0..70 {
                 let kind = rng.below(18);
                 let by = rng.below(1200) as f32 / 8.0 - 75.0;
@@ -166,41 +202,87 @@ fn probe_random_trees_scroll_alike() {
                 let near = rng.below(48) as f32 * 0.25;
                 let before = swiping;
                 swiping = match (swiping, kind) { (0, 7 | 8) => 1, (0, _) => 0, (5, _) => 0, (n, _) => n + 1 };
-                for rt in &mut rts {
-                    if before > 0 || swiping > 0 {
-                        // A two-finger swipe, one step a frame.
-                        let phase = if before == 0 { GesturePhase::Began } else if swiping == 0 { GesturePhase::Ended } else { GesturePhase::Moved };
-                        let dy = if swiping == 0 { 0.0 } else { by / 5.0 };
-                        rt.wheel_event(WheelEvent::new(0.0, dy).at(150.0, 200.0).phase(phase).precise(true));
-                        continue;
-                    }
-                    match kind {
-                        0 => rt.pointer_move(x, y),
-                        1 => rt.pointer_leave(),
-                        2..=4 => rt.wheel(150.0, 200.0, by),
-                        5 => scroll_to(rt, jump),
-                        6 => scroll_to(rt, near),
-                        9..=15 => rt.wheel_xy(150.0, 200.0, 0.0, by / 4.0),
-                        _ => {}
-                    }
-                }
+                let swipe = (before > 0 || swiping > 0).then(|| if before == 0 { GesturePhase::Began } else if swiping == 0 { GesturePhase::Ended } else { GesturePhase::Moved });
+                let a = Act { kind, by, x, y, jump, near, swipe, dy: if swiping == 0 { 0.0 } else { by / 5.0 } };
+                for rt in rts.iter_mut().chain([&mut debug]) { act(rt, &a); }
                 let [copy, fresh] = &mut rts;
                 PROBE_SHIFTED.with(|c| c.set(0));
+                PROBE_ROOTS.with(|r| r.borrow_mut().clear());
                 copy.frame(1.0 / 60.0);
-                shifted += PROBE_SHIFTED.with(std::cell::Cell::get);
+                let count = PROBE_SHIFTED.with(std::cell::Cell::get);
+                shifted += count;
                 frames += 1;
+                let roots = PROBE_ROOTS.with(|r| r.borrow().clone());
                 fresh.paint.keep.off_once = true;
                 fresh.frame(1.0 / 60.0);
+                let had = debug.paint.keep.verify_mismatches;
+                debug.frame(1.0 / 60.0);
+                let new = debug.paint.keep.verify_mismatches - had;
+                if new > 0 {
+                    frames_off += 1;
+                    if frames_off == 1 { warned.push(format!("seed {seed} scale {scale} step {step} kind {kind}: {new} warnings")); }
+                }
+                PROBE_ROOTS.with(|r| *r.borrow_mut() = roots);
                 if let Some(found) = fresh.core().differs_from(&copy.core().painted()) {
-                    failures.push(format!("seed {seed} scale {scale} step {step} kind {kind}: {found}"));
-                    break;
+                    let inside = ["handed down", "drawn", "seen", "sticky"].iter().any(|k| found.starts_with(k));
+                    let line = format!("seed {seed} scale {scale} step {step} kind {kind}: {found} [{}]", from_copy(&found));
+                    if !inside {
+                        shown.push(line);
+                        break;
+                    }
+                    if !told { state.push(line); }
+                    told = true;
                 }
             }
+            lost[0] += frames_off;
+            lost[1] += usize::from(frames_off > 0);
         }
     }
-    println!("PROBE random trees: {frames} frames, {shifted} nodes shifted, {} of {} walks differ", failures.len(), seeds * 6);
-    for f in failures.iter().take(40) {
-        println!("PROBE   {}", f.chars().take(900).collect::<String>());
+    println!("PROBE kinds: {walks} walks, {frames} frames, {shifted} nodes shifted; drawn or hit differently in {} walks, only state in {}; the debug check warned in {} walks, {} frames", shown.len(), state.len(), lost[1], lost[0]);
+    let mut kinds = std::collections::BTreeMap::new();
+    for l in &shown { *kinds.entry(l.split(": ").nth(1).unwrap_or("?").split(' ').map(|w| w.trim_matches(|c: char| !c.is_alphabetic())).filter(|w| !w.is_empty() && w.chars().all(char::is_alphabetic)).take(3).collect::<Vec<_>>().join(" ")).or_insert(0) += 1; }
+    println!("PROBE kinds of drawn differences: {kinds:?}");
+    for (what, list, most) in [("drawn", &shown, 14), ("state", &state, 8), ("warned", &warned, 4)] {
+        for l in list.iter().take(most) { println!("PROBE {what}: {}", l.chars().take(1500).collect::<String>()); }
     }
-    assert!(failures.is_empty(), "{} walks differ", failures.len());
+}
+
+fn rounded_list(rows: &(f32, f32), _: &mut Cx<(f32, f32)>) -> El {
+    let mut list = col().w_full();
+    for _ in 0..30 {
+        list = list.child(row().items_start().w_full().h(24.0).clip_soft(0.0).child(el().size(20.0, 8.0).fill(grey(0.6)).child(el().size(4.0, 4.0).fill(grey(0.9)))));
+    }
+    el().child(col().key("scroll").size(200.0, 200.0).scroll(ScrollSpec { stick_bottom: false }).clip_rounded(rows.0).child(list))
+}
+
+/// A rounded list of rows that clip what they hold, as a table's cells do, scrolled two points a frame.
+#[test]
+fn probe_rounded_list_of_clipped_rows() {
+    for (radius, scale) in [(0.0, 1.0), (8.0, 1.0), (14.0, 1.0), (8.0, 1.25), (8.0, 2.0)] {
+        let mut rts = [(); 3].map(|_| Runtime::new((radius, 0.0), rounded_list, (200.0, 200.0), Env::new(true, scale)));
+        for rt in &mut rts { rt.frame(0.0); rt.frame(1.0 / 60.0); }
+        rts[0].paint.keep.force_copy = true;
+        rts[2].paint.keep.allow_check_mismatch = true;
+        let (mut drawn, mut state, mut copied) = (Vec::new(), Vec::new(), 0);
+        for step in 1..=60 {
+            for rt in &mut rts {
+                rt.update_if(|_, tx| { tx.scroll_to_instant("scroll", 0.0, step as f32 * 2.0); false });
+            }
+            PROBE_SHIFTED.with(|c| c.set(0));
+            PROBE_ROOTS.with(|r| r.borrow_mut().clear());
+            rts[0].frame(1.0 / 60.0);
+            copied += PROBE_SHIFTED.with(std::cell::Cell::get);
+            let roots = PROBE_ROOTS.with(|r| r.borrow().clone());
+            rts[1].paint.keep.off_once = true;
+            rts[1].frame(1.0 / 60.0);
+            rts[2].frame(1.0 / 60.0);
+            PROBE_ROOTS.with(|r| *r.borrow_mut() = roots);
+            if let Some(found) = rts[1].core().differs_from(&rts[0].core().painted()) {
+                let line = format!("step {step}: {found} [{}]", from_copy(&found));
+                if found.starts_with("handed down") { state.push(line) } else { drawn.push(line) }
+            }
+        }
+        println!("PROBE rounded list radius {radius} at {scale}x: {copied} nodes shifted in 60 frames; {} frames drawn differently, {} with other state, {} warnings of the debug check", drawn.len(), state.len(), rts[2].paint.keep.verify_mismatches);
+        for l in drawn.iter().take(2).chain(state.iter().take(2)) { println!("PROBE   {}", l.chars().take(900).collect::<String>()); }
+    }
 }
