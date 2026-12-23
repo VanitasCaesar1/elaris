@@ -244,7 +244,6 @@ impl RuntimeCore {
                 None => elapsed,
             });
         }
-        self.draw_missed_glyphs_soon();
         self.images.end_frame();
         if self.track_marks {
             self.marks.resize(self.instances.len(), 0);

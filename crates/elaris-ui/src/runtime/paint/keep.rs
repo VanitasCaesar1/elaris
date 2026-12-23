@@ -487,7 +487,6 @@ impl RuntimeCore {
         sr.inh_base = inh_base;
         sr.origin = [pinh.dx, pinh.dy, pinh.rigid[0], pinh.rigid[1]];
         // What painted earlier in this frame recycled a page: the rest paints afresh.
-        if self.paint.keep.on && self.paint.keep.atlas_stamp != self.keep_atlas_stamp() { self.paint.keep.on = false; }
         let k = &self.paint.keep;
         if !k.on || !k.clean[i] { return None; }
         let o = k.old[i] as usize;
