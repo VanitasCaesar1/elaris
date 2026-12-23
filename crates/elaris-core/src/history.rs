@@ -167,15 +167,16 @@ impl History {
         Ok((after - before).max(0) as usize)
     }
 
-    /// Updates the saved title for a previously visited URL.
-    pub fn update_title(&self, url: &str, title: &str) -> rusqlite::Result<()> {
-        if !title.is_empty() && is_history_url(url) {
-            self.connection.execute(
-                "UPDATE history SET title = ?1 WHERE url = ?2",
-                params![title, url],
-            )?;
+    /// Updates the saved title for a previously visited URL. Returns whether that changed it.
+    pub fn update_title(&self, url: &str, title: &str) -> rusqlite::Result<bool> {
+        if title.is_empty() || !is_history_url(url) {
+            return Ok(false);
         }
-        Ok(())
+        let changed = self.connection.execute(
+            "UPDATE history SET title = ?1 WHERE url = ?2 AND title <> ?1",
+            params![title, url],
+        )?;
+        Ok(changed > 0)
     }
 
     /// Returns entries ordered from most recently visited to least recently visited.
@@ -535,9 +536,11 @@ mod tests {
         history
             .record_visit_at("https://newer.example/", "", 20)
             .unwrap();
-        history
-            .update_title("https://newer.example/", "Newer page")
-            .unwrap();
+        let retitle = |url: &str, title: &str| history.update_title(url, title).unwrap();
+        assert!(retitle("https://newer.example/", "Newer page"));
+        assert!(!retitle("https://newer.example/", "Newer page"));
+        assert!(!retitle("https://newer.example/", ""));
+        assert!(!retitle("https://never-visited.example/", "Unknown"));
 
         let recent = history.recent(2).unwrap();
         assert_eq!(recent[0].url, "https://newer.example/");
