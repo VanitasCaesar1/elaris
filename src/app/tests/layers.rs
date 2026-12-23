@@ -7,7 +7,41 @@ use elaris_core::settings::AddressBarPosition;
 use elaris_ui::render::Kind;
 use elaris_ui::{Env, Runtime};
 
+use super::screen_costs::{act, drive, screen};
 use super::*;
+
+/// The most layers any frame of a screen shows, by the names of `screen_costs`. Keep these low:
+/// give a screen another layer only when its picture can't do without, and lower its number when a
+/// change takes one away.
+const MOST: &[(&str, usize)] = &[
+    ("tabs-idle-60", 0),
+    ("tabs-hover-60", 0),
+    ("tabs-scroll-60", 0),
+    ("tabs-bounce-60", 0),
+    ("tabs-loading-60", 0),
+    ("asleep-idle-60", 0),
+    ("asleep-hover-60", 0),
+    ("asleep-scroll-60", 0),
+    ("omnibox-typing-60", 0),
+    ("settings-scroll", 0),
+    ("settings-hover", 0),
+    ("settings-bounce", 0),
+    ("bookmarks-scroll-200", 0),
+    ("bookmarks-hover-200", 0),
+    ("bookmarks-bounce-200", 0),
+    ("bookmarks-typing-200", 0),
+    ("downloads-scroll-200", 0),
+    ("downloads-hover-200", 0),
+    ("downloads-bounce-200", 0),
+];
+/// The same for what happens once, up to when it has settled.
+const MOST_ONCE: &[(&str, usize)] = &[
+    ("tabs-switch-60", 0),
+    ("tabs-open-60", 0),
+    ("tabs-folder", 0),
+    ("omnibox-open-60", 0),
+    ("pages-switch", 0),
+];
 
 fn window(state: AppState) -> Runtime<AppState> {
     let mut window = Runtime::new(state, crate::ui::view, (1200.0, 760.0), Env::new(true, 2.0));
@@ -70,4 +104,45 @@ fn a_loading_page_takes_a_layer_only_while_its_bar_fades() {
             "{position:?}: once it is gone"
         );
     }
+}
+
+/// Which of `table` show another number of layers than it says, counted by `count`.
+fn changed(
+    table: &[(&str, usize)],
+    count: impl Fn(&str, &mut Runtime<AppState>) -> usize,
+) -> String {
+    let mut changed = String::new();
+    for &(name, most) in table {
+        let mut window = window(screen(name));
+        most_layers(&mut window, 30);
+        let shown = count(name, &mut window);
+        if shown != most {
+            changed += &format!("{name}: {shown} layers, not {most}\n");
+        }
+    }
+    changed
+}
+
+#[test]
+fn no_screen_takes_more_layers_than_it_needs() {
+    let changed = changed(MOST, |name, window| {
+        let shown = (0..90).map(|frame| {
+            drive(name, window, frame);
+            most_layers(window, 1)
+        });
+        shown.max().unwrap()
+    });
+    assert!(changed.is_empty(), "{changed}");
+}
+
+#[test]
+fn nothing_that_happens_once_takes_more_layers_than_it_needs() {
+    let changed = changed(MOST_ONCE, |name, window| {
+        let shown = (0..4).map(|round| {
+            window.update(|state, _| act(name, state, round));
+            most_layers(window, 60)
+        });
+        shown.max().unwrap()
+    });
+    assert!(changed.is_empty(), "{changed}");
 }
