@@ -84,6 +84,22 @@ fn state(route: &str) -> AppState {
 }
 
 #[test]
+fn probe_why_tabs_paint_all() {
+    for scale in [1.0, 2.0] {
+        let mut state = state("elaris://settings");
+        let settings = state.browser.active_tab().unwrap().id();
+        for index in 0..30 {
+            let address = format!("https://example.com/{index}");
+            state.browser.open_tab(&address).unwrap();
+        }
+        state.browser.activate_tab(settings);
+        let mut runtime = open(state, scale);
+        println!("PROBE why at {scale}x");
+        scroll_and_check(&mut runtime, "tabs-scroll", scale);
+    }
+}
+
+#[test]
 fn settings_and_the_tab_list_scroll_from_copies_as_from_a_full_paint() {
     for scale in [1.0, 1.25, 2.0] {
         let mut state = state("elaris://settings");

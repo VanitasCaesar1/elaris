@@ -322,6 +322,34 @@ impl RuntimeCore {
         if logging() && !shareable {
             eprintln!("rune: paint keep off: raise {}, text flights {}, flying {}, rank {}", self.tree.has_raise, self.motion.flights().len(), self.motion.flying.len(), self.paint.paint_rank.is_some());
         }
+        if std::env::var_os("PROBE_WHY").is_some() {
+            thread_local! { static LAST: std::cell::RefCell<Vec<(&'static str, String)>> = const { std::cell::RefCell::new(Vec::new()) }; }
+            let f = &self.kbd.focus;
+            let now = vec![
+                ("flying", format!("{}", self.motion.flying.len())),
+                ("raise", format!("{}", self.tree.has_raise)),
+                ("lifted anchors", format!("{}", self.paint.has_lifted_anchors())),
+                ("text flights", format!("{}", self.motion.flights().len())),
+                ("rank", format!("{}", self.paint.paint_rank.is_some())),
+                ("viewport", format!("{vp:?}")),
+                ("atlas clock", format!("{}", self.text.atlas.clock())),
+                ("glyph key", format!("{:x}", self.text.emit_key())),
+                ("focus", format!("{:?} {} {} {}", f.path().map(str::len), f.keyboard(), f.shown(), f.entered_by_keys())),
+                ("ring", format!("{:?}", default_ring.map(|i| self.tree.nodes[i].id.0))),
+                ("sticky", format!("{}", self.tree.has_sticky)),
+                ("flags", format!("{} {} {} {} {} {tree_order}", self.paint.srgb_blend, self.track_marks, self.reduced_motion, self.host.system_reduced_transparency, self.env.system_dark)),
+                ("nodes", format!("{}", self.tree.nodes.len())),
+                ("second paint", format!("{second}")),
+                ("told to paint all", format!("{}", self.paint.keep.off_once)),
+            ];
+            let same = key.is_some() && key == self.paint.keep.key;
+            LAST.with(|l| {
+                let mut l = l.borrow_mut();
+                let changed: Vec<_> = now.iter().zip(l.iter()).filter(|(a, b)| a.1 != b.1).map(|(a, b)| format!("{} {} -> {}", a.0, b.1, a.1)).collect();
+                if !same || !changed.is_empty() { println!("PROBE   paint: key the same {same}; {}", changed.join(", ")); }
+                *l = now;
+            });
+        }
         let k = &mut self.paint.keep;
         k.recording = !lifted;
         k.on = key.is_some() && key == k.key && !second && !std::mem::take(&mut k.off_once) && !k.prev.is_empty();
