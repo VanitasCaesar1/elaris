@@ -585,3 +585,60 @@ fn probe_a_row_above_a_reader_past_the_lists_end() {
     }
     panic!("probe\n{}", out.join("\n"));
 }
+
+struct Above {
+    grown: Option<usize>,
+}
+
+fn above_view(_: &Above, _: &mut Cx<Above>) -> El {
+    let rows = col().key("rows").w_full().growth(GrowthSpec::default()).virtual_rows(
+        40, 30.0, |_: &Above, i| format!("row-{i}").into(),
+        |s: &Above, i| el().w_full().h(if s.grown == Some(i) { 90.0 } else { 30.0 }),
+    );
+    col().w_full().h_full().child(
+        col().key("scroll").w_full().h_full().scroll(ScrollSpec { stick_bottom: false })
+            .child(rows).child(el().key("foot").w_full().h(200.0)),
+    )
+}
+
+/// Which of the things in view move, frame by frame, when a row above the view grows.
+#[test]
+fn probe_who_moves_when_a_row_above_grows() {
+    let mut out = Vec::new();
+    for (at, grown) in [(1_085.0_f32, 33_usize), (1_085.0, 20), (1_100.0, 33), (880.0, 25)] {
+        let mut rt = Runtime::new(Above { grown: None }, above_view, (900.0, 300.0), Env::new(true, 2.0));
+        rt.frame(0.0);
+        for y in [1.0e8_f32, at] {
+            rt.update(|_, tx| tx.scroll_to_instant("scroll", 0.0, y));
+            for _ in 0..40 {
+                advance_by(&mut rt, 1.0 / 60.0);
+            }
+        }
+        let tops = |rt: &Runtime<Above>| {
+            let mut rows = Vec::new();
+            for e in rt.elements().into_iter().filter(|e| !e.exiting) {
+                let Some(key) = e.key.clone() else { continue };
+                if (key.starts_with("row-") || key == "foot") && e.rect[1] + e.rect[3] > 0.0 && e.rect[1] < 300.0 {
+                    rows.push((key, e.rect[1]));
+                }
+            }
+            rows.sort_by(|a, b| a.1.total_cmp(&b.1));
+            rows
+        };
+        let before = tops(&rt);
+        out.push(format!("WHO reader at {at}, row {grown} grows by 60: before {before:?}"));
+        rt.update(|s, _| s.grown = Some(grown));
+        for frame in 0..60 {
+            advance_by(&mut rt, 1.0 / 60.0);
+            let now = tops(&rt);
+            if [0, 1, 2, 5, 10, 20, 59].contains(&frame) {
+                let by: Vec<String> = before.iter().map(|(key, top)| match now.iter().find(|r| r.0 == *key) {
+                    Some(row) => format!("{key} {:+.1}", row.1 - top),
+                    None => format!("{key} gone"),
+                }).collect();
+                out.push(format!("WHO   frame {frame}: {}", by.join(", ")));
+            }
+        }
+    }
+    panic!("probe\n{}", out.join("\n"));
+}
