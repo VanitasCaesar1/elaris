@@ -6,10 +6,10 @@ permissions:
 env:
   CARGO_INCREMENTAL: "0"
 jobs:
-  profile:
-    name: profile main
+  light:
+    name: light rows
     runs-on: ubuntu-26.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       CARGO_PROFILE_RELEASE_DEBUG: "1"
       CARGO_PROFILE_RELEASE_STRIP: "false"
@@ -26,54 +26,20 @@ jobs:
           cp -R .scratch "$RUNNER_TEMP/s"; git checkout -q --detach 8feb3994
           cp "$RUNNER_TEMP/s/screen_costs.rs" src/app/tests/screen_costs.rs
           sed -i 's/^mod session;/mod screen_costs;\nmod session;/' src/app/tests/mod.rs
+          python3 "$RUNNER_TEMP/s/light.py"; git diff --stat
           cargo update --workspace
           e=$(cargo test --locked --release --bin elaris --no-run 2>&1 | tee /dev/stderr | sed -n 's/.*Executable.*(\(.*\))/\1/p')
-          P=$(command -v perf || ls /usr/lib/linux-tools*/*/perf /usr/lib/linux-tools-*/perf 2>/dev/null | head -1); echo "perf: $P"; "$P" --version
+          for round in 1 2; do
+          for n in tabs-rebuild-10 tabs-rebuild-60 tabs-rebuild-300 tabs-rebuild-1000 tabs-scroll-60 tabs-scroll-300 tabs-scroll-1000 tabs-switch-60 tabs-switch-300 tabs-loading-300 tabs-loading-1000 tabs-hover-300; do
+            for mode in 0 1 2; do
+              LIGHT=$mode ELARIS_SCREEN_COSTS=$n "$e" screen_costs --ignored --nocapture 2>/dev/null | grep "^$n " | sed "s/^/LIGHT$mode r$round /"
+            done
+          done
+          done
+          P=$(command -v perf || ls /usr/lib/linux-tools*/*/perf /usr/lib/linux-tools-*/perf 2>/dev/null | head -1); echo "perf: $P"
           sudo sysctl -q kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0
-          for n in tabs-loading-1000 tabs-scroll-1000 tabs-rebuild-1000; do
-            ELARIS_SCREEN_FRAMES=400 ELARIS_SCREEN_COSTS=$n "$P" record -q -e cpu-clock -F 1999 -g --call-graph fp -o p.data "$e" screen_costs --ignored --nocapture 2>/dev/null | grep "^$n " || true
+          for n in tabs-rebuild-1000 tabs-scroll-1000; do
+            LIGHT=2 ELARIS_SCREEN_FRAMES=600 ELARIS_SCREEN_COSTS=$n "$P" record -q -e cpu-clock -F 1999 -g --call-graph fp -o p.data "$e" screen_costs --ignored --nocapture 2>/dev/null | grep "^$n " || true
             echo "PROF == $n"
             "$P" report -i p.data --stdio --no-children -g none --percent-limit 0.6 --comms "$("$P" report -i p.data --stdio -F comm --percent-limit 0 -g none 2>/dev/null | grep -v '^#' | grep -vi llvmpipe | awk 'NF{$1=$1;print}' | grep -v '^[0-9.]*%$' | sed 's/^[0-9.]*% *//' | paste -sd, -)" 2>/dev/null | grep -v '^#' | grep -v '^$' | cut -c1-190 | head -60 | sed 's/^/PROF /'
           done
-  build:
-    name: build virt
-    runs-on: ubuntu-26.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-        with: {persist-credentials: false, fetch-depth: 0}
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config libvulkan1 mesa-vulkan-drivers
-      - uses: dtolnay/rust-toolchain@master
-        with: {toolchain: 1.98.0}
-      - shell: bash
-        run: |
-          set -euo pipefail
-          cp -R .scratch "$RUNNER_TEMP/s"; git checkout -q --detach 8feb3994
-          cp "$RUNNER_TEMP/s/screen_costs.rs" src/app/tests/screen_costs.rs
-          sed -i 's/^mod session;/mod screen_costs;\nmod session;/' src/app/tests/mod.rs
-          python3 "$RUNNER_TEMP/s/virt.py"; git diff --stat
-          cargo update --workspace
-          e=$(cargo test --locked --release --bin elaris --no-run 2>&1 | tee /dev/stderr | sed -n 's/.*Executable.*(\(.*\))/\1/p'); mkdir "$RUNNER_TEMP/bin"; cp "$e" "$RUNNER_TEMP/bin/virt"
-          for n in tabs-rebuild-10 tabs-rebuild-60 tabs-rebuild-300 tabs-rebuild-1000 tabs-scroll-60 tabs-scroll-300 tabs-scroll-1000 tabs-switch-300 tabs-loading-300 tabs-hover-300; do
-            ELARIS_SCREEN_COSTS=$n "$e" screen_costs --ignored --nocapture 2>/dev/null | grep "^$n " | sed 's/^/VIRT /'
-          done
-      - uses: actions/upload-artifact@v4
-        with: {name: bin-virt, path: '${{ runner.temp }}/bin', retention-days: 5}
-  tests:
-    name: browser tests with virt
-    runs-on: ubuntu-26.04
-    timeout-minutes: 45
-    env:
-      CARGO_PROFILE_DEV_DEBUG: "0"
-    steps:
-      - uses: actions/checkout@v4
-        with: {persist-credentials: false, fetch-depth: 0}
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config libvulkan1 mesa-vulkan-drivers
-      - uses: dtolnay/rust-toolchain@master
-        with: {toolchain: 1.98.0}
-      - shell: bash {0}
-        run: |
-          cp -R .scratch "$RUNNER_TEMP/s"; git checkout -q --detach 8feb3994; python3 "$RUNNER_TEMP/s/virt.py"
-          cargo update --workspace
-          cargo test --locked --no-fail-fast 2>&1 | tee out.txt
-          echo ==FAILED; grep -aE '^test .* \.\.\. FAILED' out.txt | sort -u | sed 's/^/BROKE /'; grep -aE '^test result' out.txt | sed 's/^/BROKE /'
