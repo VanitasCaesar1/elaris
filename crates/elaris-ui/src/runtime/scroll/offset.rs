@@ -244,8 +244,10 @@ impl RuntimeCore {
         let moving = stack.moving || !stack.closing.is_empty();
         let path = &self.tree.nodes[i].path;
         let owned = self.scroll.requests.owns(path);
-        let bottom = self.scroll_children(i).map(|k| self.tree.nodes[k].target[3]).reduce(f32::max).unwrap_or(self.tree.nodes[c].target[3]);
-        let end = f64::from(bottom - self.tree.nodes[i].target[3]).max(0.0);
+        let vp = &self.tree.nodes[i];
+        let bottom_of = |k: usize| { let n = &self.tree.nodes[k]; n.target[3] + vp.end_inset_y(n) };
+        let bottom = self.scroll_children(i).map(bottom_of).reduce(f32::max).unwrap_or_else(|| bottom_of(c));
+        let end = past_rounding(f64::from(bottom - vp.target[3])).max(0.0);
         let held = self.reduced_motion || owned;
         let st = self.scroll.scrolls.get_mut(&self.tree.nodes[i].id)?;
         let _ = mode::step(&mut st.mode, ModeEvent::Growth { moving });
@@ -260,6 +262,14 @@ impl RuntimeCore {
         }
         moving.then_some(end)
     }
+}
+
+/// How far content reaches past its viewport's end, less what rounding makes of content that just
+/// fits. With the viewport's own padding in the sum, one exactly as tall as its content can come
+/// out a ten-thousandth of a point short at a fractional scale, and anything that can scroll at
+/// all stretches under a trackpad.
+pub(in crate::runtime) fn past_rounding(overflow: f64) -> f64 {
+    if overflow > 0.0 && overflow < 0.01 { 0.0 } else { overflow }
 }
 
 /// The speed a running glide at `offset` keeps when it's sent to `to` on `spring`: all of it,
