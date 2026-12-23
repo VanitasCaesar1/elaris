@@ -7,7 +7,7 @@ use std::time::Duration;
 use tracing::warn;
 
 use sctk::reexports::client::delegate_dispatch;
-use sctk::reexports::client::protocol::wl_pointer::WlPointer;
+use sctk::reexports::client::protocol::wl_pointer::{AxisSource, WlPointer};
 use sctk::reexports::client::protocol::wl_seat::WlSeat;
 use sctk::reexports::client::protocol::wl_surface::WlSurface;
 use sctk::reexports::client::{Connection, Proxy, QueueHandle, Dispatch};
@@ -23,7 +23,7 @@ use sctk::reexports::protocols::wp::viewporter::client::wp_viewport::WpViewport;
 use sctk::compositor::SurfaceData;
 use sctk::globals::GlobalData;
 use sctk::seat::pointer::{
-    PointerData, PointerDataExt, PointerEvent, PointerEventKind, PointerHandler,
+    AxisScroll, PointerData, PointerDataExt, PointerEvent, PointerEventKind, PointerHandler,
 };
 use sctk::seat::SeatState;
 
@@ -142,8 +142,11 @@ impl PointerHandler for WinitState {
                 PointerEventKind::Leave { .. } => {
                     window.pointer_left(Arc::downgrade(themed_pointer));
 
-                    // Remove the active surface.
-                    pointer.winit_data().inner.lock().unwrap().surface = None;
+                    // Remove the active surface, and the swipe over it.
+                    let mut pointer_data = pointer.winit_data().inner.lock().unwrap();
+                    pointer_data.surface = None;
+                    pointer_data.phase = TouchPhase::Ended;
+                    drop(pointer_data);
 
                     self.events_sink
                         .push_window_event(WindowEvent::CursorLeft { device_id }, window_id);
@@ -171,28 +174,15 @@ impl PointerHandler for WinitState {
                     );
                 },
                 PointerEventKind::Axis { horizontal, vertical, source, .. } => {
-                    // Get the current phase.
                     let mut pointer_data = pointer.winit_data().inner.lock().unwrap();
-
-                    let has_discrete_scroll = horizontal.discrete != 0 || vertical.discrete != 0;
-
-                    // Figure out what to do about start/ended phases here.
-                    //
-                    // Figure out how to deal with `Started`. Also the `Ended` is not guaranteed
-                    // to be sent for mouse wheels.
-                    let phase = if horizontal.stop || vertical.stop {
-                        TouchPhase::Ended
-                    } else {
-                        match pointer_data.phase {
-                            // Discrete scroll only results in moved events.
-                            _ if has_discrete_scroll => TouchPhase::Moved,
-                            TouchPhase::Started | TouchPhase::Moved => TouchPhase::Moved,
-                            _ => TouchPhase::Started,
-                        }
+                    let framed = pointer.version() >= 5;
+                    let stored = &mut pointer_data.phase;
+                    let Some(phase) = axis_phase([horizontal, vertical], source, framed, stored)
+                    else {
+                        continue;
                     };
 
-                    // Update the phase.
-                    pointer_data.phase = phase;
+                    let has_discrete_scroll = horizontal.discrete != 0 || vertical.discrete != 0;
 
                     // Mice events have both pixel and discrete delta's at the same time. So prefer
                     // the discrete values if they are present.
@@ -204,7 +194,6 @@ impl PointerHandler for WinitState {
                         )
                     } else {
                         // NOTE: Wayland sign convention is the inverse of winit.
-                        use sctk::reexports::client::protocol::wl_pointer::AxisSource;
                         // Points per Wayland axis unit, as Ladybird's Qt UI scales touchpads.
                         // Chromium's 12 (kWheelDelta / kAxisValueScale) moves content three times
                         // as far per finger motion. Only finger and continuous sources use this
@@ -390,6 +379,39 @@ impl Default for WinitPointerDataInner {
     }
 }
 
+/// The phase an axis frame is sent with; `stored` keeps the one the next frame goes on from.
+/// `None` for a frame that moves nothing and ends nothing.
+///
+/// Only a swipe starts and ends. Nothing has to say when a wheel stops, or a pointer without
+/// frames (before version 5), so theirs are `Moved` and leave no phase for the next swipe to go
+/// on from. A swipe ends once every axis that moves has stopped: fingers can stop along one axis
+/// and go on along the other.
+fn axis_phase(
+    axes: [AxisScroll; 2],
+    source: Option<AxisSource>,
+    framed: bool,
+    stored: &mut TouchPhase,
+) -> Option<TouchPhase> {
+    let moves = |axis: &AxisScroll| axis.absolute != 0. || axis.discrete != 0;
+    let moved = axes.iter().any(moves);
+    let ended = axes.iter().any(|axis| axis.stop)
+        && axes.iter().all(|axis| axis.stop || !moves(axis));
+    let active = matches!(*stored, TouchPhase::Started | TouchPhase::Moved);
+    let swipe = framed
+        && axes.iter().all(|axis| axis.discrete == 0)
+        && !matches!(source, Some(AxisSource::Wheel | AxisSource::WheelTilt));
+
+    let phase = match (ended, swipe, active) {
+        (true, ..) => TouchPhase::Ended,
+        (false, true, false) => TouchPhase::Started,
+        _ => TouchPhase::Moved,
+    };
+    if moved || ended {
+        *stored = if swipe { phase } else { TouchPhase::Ended };
+    }
+    (moved || (ended && active)).then_some(phase)
+}
+
 /// Convert the Wayland button into winit.
 fn wayland_button_to_winit(button: u32) -> MouseButton {
     // These values are coming from <linux/input-event-codes.h>.
@@ -511,3 +533,55 @@ delegate_dispatch!(WinitState: [ WpCursorShapeDeviceV1: GlobalData] => SeatState
 delegate_dispatch!(WinitState: [ZwpPointerConstraintsV1: GlobalData] => PointerConstraintsState);
 delegate_dispatch!(WinitState: [ZwpLockedPointerV1: GlobalData] => PointerConstraintsState);
 delegate_dispatch!(WinitState: [ZwpConfinedPointerV1: GlobalData] => PointerConstraintsState);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use TouchPhase::{Ended, Moved, Started};
+
+    const STILL: AxisScroll = AxisScroll { absolute: 0., discrete: 0, stop: false };
+    const STOP: AxisScroll = AxisScroll { absolute: 0., discrete: 0, stop: true };
+    const NOTCH: AxisScroll = AxisScroll { absolute: 15., discrete: 1, stop: false };
+
+    fn by(absolute: f64) -> AxisScroll {
+        AxisScroll { absolute, ..STILL }
+    }
+
+    /// The phases these frames are sent with, each one's horizontal axis first.
+    fn phases<const N: usize>(
+        stored: &mut TouchPhase,
+        source: AxisSource,
+        frames: [[AxisScroll; 2]; N],
+    ) -> [Option<TouchPhase>; N] {
+        frames.map(|axes| axis_phase(axes, Some(source), true, stored))
+    }
+
+    #[test]
+    fn a_swipe_after_a_wheel_notch_starts_and_ends() {
+        let mut stored = Ended;
+        // Some wheels send frames between their notches too.
+        let wheel = [[STILL, NOTCH], [STILL, by(1.875)], [STILL, NOTCH]];
+        assert_eq!(phases(&mut stored, AxisSource::Wheel, wheel), [Some(Moved); 3]);
+        let swipe = [[STILL, by(2.5)], [STILL, by(1.)], [STILL, STOP], [STILL, STOP]];
+        let sent = [Some(Started), Some(Moved), Some(Ended), None];
+        assert_eq!(phases(&mut stored, AxisSource::Finger, swipe), sent);
+        assert_eq!(phases(&mut stored, AxisSource::Finger, swipe), sent, "the next one too");
+    }
+
+    #[test]
+    fn a_swipe_goes_on_after_one_axis_stops() {
+        let mut stored = Ended;
+        let swipe =
+            [[by(1.), by(2.)], [STOP, by(2.)], [STILL, STILL], [STILL, by(1.)], [STILL, STOP]];
+        let sent = [Some(Started), Some(Moved), None, Some(Moved), Some(Ended)];
+        assert_eq!(phases(&mut stored, AxisSource::Finger, swipe), sent);
+    }
+
+    #[test]
+    fn a_tilted_wheel_and_a_pointer_without_frames_only_move() {
+        let mut stored = Ended;
+        assert_eq!(phases(&mut stored, AxisSource::WheelTilt, [[by(-3.), STILL]]), [Some(Moved)]);
+        assert_eq!(axis_phase([STILL, by(15.)], None, false, &mut stored), Some(Moved));
+        assert_eq!(stored, Ended);
+    }
+}
