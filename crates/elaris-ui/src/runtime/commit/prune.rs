@@ -26,6 +26,7 @@ impl RuntimeCore {
     pub(in crate::runtime) fn refresh_node_flags(&mut self) -> bool {
         let (mut dissolve, mut cache, mut pix, mut drawn_ly, mut mount, mut key_up, mut any_press, mut link_hover, mut pointer_lock, mut sticky, mut raise, mut any_loop) =
             (false, false, false, false, false, false, false, false, false, false, false, false);
+        let mut scroll_memory = false;
         let (mut ordered, mut above, mut link_help, mut icon_help, mut hover_alone, mut hover_share, mut hover_change, mut group_motion, mut hover_or_press, mut live_pixels) =
             (false, false, false, false, false, false, false, false, false, false);
         let mut fade_stops: Option<[f32; 2]> = None;
@@ -42,6 +43,7 @@ impl RuntimeCore {
             if let Some(h) = n.handlers.get() {
                 drawn_ly |= h.on_drawn_layout.is_some() || h.on_visible.is_some() || h.drawn_rect.is_some();
                 mount |= h.on_mount.is_some();
+                scroll_memory |= h.scroll_memory.is_some();
                 key_up |= h.key_layer_up.is_some();
                 any_press |= h.on_any_press.is_some();
                 pointer_lock |= h.pointer_lock.is_some();
@@ -83,6 +85,7 @@ impl RuntimeCore {
         self.tree.has_pixel_aspect = pix;
         self.tree.has_drawn_layout = drawn_ly;
         self.tree.has_mount = mount;
+        self.tree.has_scroll_memory = scroll_memory;
         self.tree.has_key_up = key_up;
         self.tree.has_any_press = any_press;
         self.tree.has_link_hover = link_hover;
