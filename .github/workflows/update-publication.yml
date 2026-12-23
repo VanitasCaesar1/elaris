@@ -46,9 +46,13 @@ jobs:
           set -euo pipefail
           [[ "$TAG" == v* ]]
           python3 tools/elaris_cli/release_channel.py --public "${TAG#v}"
-          git merge-base --is-ancestor "refs/tags/$TAG" origin/main
+          commit="$(git rev-parse --verify "refs/tags/$TAG^{commit}")"
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "$TAG" != v0.1.1 ||
+                "$commit" != 28443b3eaf59c86eb6acf1ce1ebe9bb6af2c3cde ]]; then
+            git merge-base --is-ancestor "$commit" origin/main
+          fi
           if [[ "$GITHUB_EVENT_NAME" == release ]]; then
-            test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$GITHUB_SHA"
+            test "$commit" = "$GITHUB_SHA"
           else
             test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$TAG"
           fi

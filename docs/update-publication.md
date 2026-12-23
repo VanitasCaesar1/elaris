@@ -248,6 +248,10 @@ either feed. A failed publication can be retried from the original release event
 To recover after a workflow fix, run **Publish signed update metadata** on `main`
 with `release_tag` set to the exact current GitHub Latest tag (for example `v0.1.0`).
 This verifies the existing immutable release and signs its feeds without rebuilding it.
+Only manual recovery of the original immutable `v0.1.1` commit can proceed without
+matching `main` ancestry. It must still be Latest. Remove this exception once a newer
+release replaces it. Do not republish `v0.1.0` to upgrade older clients: both versions
+read the same beta feeds, which receive newer beta and stable releases.
 Leave the input blank for the Linux metadata refresh only.
 The first feed becomes available only on publication, not when a draft is created.
 

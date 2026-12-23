@@ -33,7 +33,7 @@ Left as `rune` on purpose: the `RUNE_*` environment variables, thread names, cac
 
 ## History
 
-The source is imported as a single squashed commit, without the fork's git history or its contributor graph. The imported paths equal the fork's `final-rune-sync` tree. Excluded: `www`, `site`, `examples`, `research`, `spikes`, `demo`, and crates Elaris does not build (`rune-fx` and `rune-light` contribute only the shader sources above, copied from the tag). Authorship and the complete original history stay recoverable from the fork at the `final-rune-sync` tag.
+The original squash import was reconstructed as a merge with the fork's `final-rune-sync` commit, preserving the original Rune commits and authors. The merge result includes only selected paths from the tag. Excluded: `www`, `site`, `examples`, `research`, `spikes`, `demo`, and crates Elaris does not build (`rune-fx` and `rune-light` contribute only the shader sources above, copied from the tag).
 
 ## Upstream patches adopted since the import
 

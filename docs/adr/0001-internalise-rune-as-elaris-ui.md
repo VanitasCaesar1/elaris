@@ -82,8 +82,8 @@ web targets were not built for the final sync.
 
 Rune is MIT licensed, Copyright (c) 2026 Anomaly. The licence, Rune's third-party notices and a provenance record are
 in `third_party/rune/`; `tools/notices.py` reproduces them in `THIRD_PARTY_NOTICES.md`. Imported crates keep
-`license = "MIT"`; the rest of Elaris is GPL-3.0-only. The source was imported as one squashed commit, without the fork's git history. Per-commit authorship and the full
-history stay in the standalone fork at the `final-rune-sync` tag.
+`license = "MIT"`; the rest of Elaris is GPL-3.0-only. The original squash import was
+reconstructed as a merge of `final-rune-sync` to retain the fork's history and authorship.
 
 Elaris UI is derived from Rune and is not presented as written from scratch.
 

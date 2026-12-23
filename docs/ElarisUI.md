@@ -49,7 +49,7 @@ drops files Elaris UI does not carry (`www/`, `site/`, `examples/`, `research/`)
 `Rune-Commit: <sha>` trailer. `git am` keeps the original author. It leaves `RUNE_*` variables and `rune_compositor` alone.
 It needs a clean working tree and refuses merge commits.
 
-Read the result before building. The history was squashed on import, so there is no common base: where Elaris has diverged,
+Read the result before building. Where Elaris has diverged,
 or upstream split a file we edited, the patch stops mid-way. Resolve it, `git am --continue`, and add the trailer with
 `git commit --amend --trailer 'Rune-Commit: <sha>'`. Then add the row the command prints to the table below.
 
