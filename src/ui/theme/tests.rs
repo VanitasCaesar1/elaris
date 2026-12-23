@@ -467,3 +467,21 @@ fn a_dark_page_selects_in_the_exact_accent_of_a_theme_file() {
     let (_, dark) = page_selection_colors(accent);
     assert_eq!(dark & 0x00ff_ffff, 0x003b_82f6);
 }
+
+#[test]
+fn a_digest_tells_themes_apart_by_every_part() {
+    let theme = palette(false, true, 50, AccentColor::Blue);
+    assert_eq!(theme.digest(), theme.clone().digest());
+    let changes: [fn(&mut Theme); 5] = [
+        |theme| theme.dark = !theme.dark,
+        |theme| theme.window_to = Some(theme.text),
+        |theme| std::mem::swap(&mut theme.hover, &mut theme.press),
+        |theme| theme.overlay_control_hover = theme.text,
+        |theme| theme.disabled_opacity += 0.1,
+    ];
+    for (index, change) in changes.into_iter().enumerate() {
+        let mut changed = theme.clone();
+        change(&mut changed);
+        assert_ne!(changed.digest(), theme.digest(), "change {index}");
+    }
+}
