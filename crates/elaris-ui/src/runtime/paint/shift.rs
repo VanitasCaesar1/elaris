@@ -934,8 +934,10 @@ pub(super) fn check_shifted(rt: &mut RuntimeCore, r: usize, o: usize, plan: Shif
         differ.push("drawn rects");
     }
     let inherited_differ = (0..len).any(|d| {
-        let (copied, _) = shifted_inh(rt, &plan, r, o, d);
+        let (mut copied, _) = shifted_inh(rt, &plan, r, o, d);
         let painted = &rt.paint.inh_scratch[r + d];
+        // Out of sight a node still opens the layer its clips ask for, empty, and resets its clip.
+        if !rt.paint.seen[r + d] { copied.paint_clip = painted.paint_clip; }
         let cold = painted.cold.checked_sub(1).map_or(InhCold::DEFAULT, |c| rt.paint.inh_cold[c as usize]);
         !same_inherited((painted, &cold), (&copied, &shifted_cold(rt, &plan, r, o, d)), pow2)
     });
