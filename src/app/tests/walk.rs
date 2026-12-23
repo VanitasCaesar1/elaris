@@ -935,7 +935,10 @@ impl Walk {
                 } else {
                     let id = self.a_tab();
                     self.change(move |state, _| {
-                        if let Some(tab) = state.browser.tab_mut(id) {
+                        if state.browser.visible_tabs().contains(&Some(id)) {
+                            return;
+                        }
+                        if let Some(tab) = state.browser.tab_mut(id).filter(|t| !t.is_internal()) {
                             tab.asleep = !tab.asleep;
                         }
                     });
