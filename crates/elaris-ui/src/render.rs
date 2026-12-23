@@ -112,6 +112,7 @@ pub(crate) use device::shutdown_prewarm;
 pub(crate) use warm_machine::ShutdownOutcome;
 pub(crate) use instance::Globals;
 pub(crate) use instance::INSTANCE_WORDS;
+pub use instance::FOLD_OFF;
 pub(crate) use instance::effect_mark;
 pub(crate) use instance::end_layer;
 pub(crate) use instance::pack_u64_f32;

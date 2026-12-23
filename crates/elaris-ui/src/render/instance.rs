@@ -12,6 +12,7 @@ mod fold;
 mod place;
 
 pub(crate) use bounds::turned_bounds;
+pub use fold::OFF as FOLD_OFF;
 
 /// Constants and ABI parameters parsed directly from `crates/elaris-ui/src/shaders/*.wgsl` by `build.rs`.
 #[allow(clippy::excessive_precision, reason = "the generated constants keep the digits the WGSL source wrote")]
