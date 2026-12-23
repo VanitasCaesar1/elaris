@@ -94,6 +94,10 @@ or upstream split a file we edited, the patch stops mid-way. Resolve it, `git am
 | 2026-12-06 | `68f14e1e5` | perf(rune,rune-text,rune-motion): cut FrameStage::Apply and text-cache end_commit overhead (growing and folding rows only) | `f1418521a` |
 | 2026-12-13 | `70c45995b` | fix(motion): keep folds, fades and streaming content in sync (group opacity's fade only) | `ffb36602c` |
 | 2026-12-10 | `70ba2fed2` | fix(paint,text): invalidate PaintKeep on mid-frame atlas eviction and block caching missed glyphs (#5596) (without the idle paint stamp) | `f7b9124cd` |
+| 2026-12-08 | `4185f3af6` | fix(paint): disable PaintKeep inside rotated layers (turn_index != 0) (#4495) | `50d7ee843` |
+| 2026-12-04 | `f118ed6f0` | fix(paint): allow paint keep to copy unchanged still El::pixels subtrees (#3540) | `7f9e756ce` |
+| 2026-12-07 | `a7ac3f5cc` | fix(paint): re-check ImageAtlas::can_hold before reporting debug keep_check mismatch (without Pixels::update_rects) | `a615fd3ba` |
+| 2026-12-22 | `6af4d3bbc` | perf(runtime-paint): preserve shift reuse across resting hidden hover-owner nodes (adapted to Elaris) | `fa0d7d906` |
 
 ### Desktop ports, 2026-12-22
 
