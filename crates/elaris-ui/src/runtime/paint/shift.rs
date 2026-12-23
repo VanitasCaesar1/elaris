@@ -939,7 +939,7 @@ pub(super) fn check_shifted(rt: &mut RuntimeCore, r: usize, o: usize, plan: Shif
         let cold = painted.cold.checked_sub(1).map_or(InhCold::DEFAULT, |c| rt.paint.inh_cold[c as usize]);
         !same_inherited((painted, &cold), (&copied, &shifted_cold(rt, &plan, r, o, d)), pow2)
     });
-    if inherited_differ { differ.push("inherited state"); }
+    if inherited_differ && !probe_mut("inherited") { differ.push("inherited state"); }
     if rt.tree.has_sticky {
         let sticky_differ = (0..len).any(|d| {
             let a = rt.scroll.sticky_frame[r + d];
@@ -976,3 +976,6 @@ mod unsnapped_tests;
 #[cfg(test)]
 #[path = "probe_copy_tests.rs"]
 mod probe_tests;
+#[cfg(test)]
+#[path = "probe_count_tests.rs"]
+mod probe_count_tests;
