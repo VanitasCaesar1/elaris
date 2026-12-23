@@ -4,6 +4,8 @@
 //! lists running transfers above the saved history, and a slim progress strip that stands in for
 //! the panel in the sidebar while files arrive.
 
+mod actions;
+
 use std::time::{Duration, SystemTime};
 
 use elaris_ui::tok::{space, type_};
@@ -15,6 +17,8 @@ use crate::ui::components::controls;
 use crate::ui::components::hover_highlight;
 use crate::ui::theme::{self, Theme};
 use elaris_core::downloads::{Download, DownloadId, Status};
+
+use actions::Action;
 
 /// Whether the toolbar shows its Downloads button, which the idle setting can hide.
 pub(crate) fn trigger_visible(state: &AppState) -> bool {
@@ -206,36 +210,27 @@ fn on_key(state: &mut AppState, event: &elaris_ui::KeyEvent, tx: &mut elaris_ui:
             let Some(download) = selected.and_then(|index| rows.get(index)) else {
                 return false;
             };
-            let id = download.id;
-            let _ = match download.status {
-                // Opening a file hands off to its app, as choosing an omnibox result does.
-                Status::Completed => {
-                    let opened = state.browser.open_download(id);
-                    close(state, tx);
-                    opened
-                }
-                Status::Paused => state.browser.resume_download(id),
-                Status::Failed | Status::Cancelled if !download.private => {
-                    state.browser.retry_download(id).map(drop)
-                }
-                _ => return false,
+            let Some(action) = Action::on_return(download) else {
+                return false;
             };
+            action.run(state, download.id, tx);
+            // Opening a file hands off to its app, as choosing an omnibox result does.
+            if action == Action::Open {
+                close(state, tx);
+            }
             true
         }
         Key::Backspace | Key::Delete => {
             let Some(download) = selected.and_then(|index| rows.get(index)) else {
                 return false;
             };
-            let id = download.id;
-            if download.status.is_active() {
-                let _ = state.browser.cancel_download(id);
-            } else if state.browser.remove_download(id).is_ok() {
-                state.downloads_shelf.selected = Some(
-                    selected
-                        .unwrap_or_default()
-                        .min(rows.len().saturating_sub(2)),
-                );
-                state.toasts.show(tx, "Download removed from list");
+            let Some(action) = Action::on_delete(download) else {
+                return false;
+            };
+            action.run(state, download.id, tx);
+            if action == Action::Remove {
+                let last = rows.len().saturating_sub(2);
+                state.downloads_shelf.selected = selected.map(|index| index.min(last));
             }
             tx.animated();
             true
@@ -562,7 +557,7 @@ fn shelf_item(state: &AppState, download: &Download, theme: &Theme, reduced: boo
         .child(file_tile(download, theme::DOWNLOAD_STRIP_TILE, theme))
         .child(details)
         .children(hovered.then(|| {
-            actions(state, download, theme).transition(if reduced {
+            actions::buttons(state, download, theme).transition(if reduced {
                 Transition::none()
             } else {
                 Transition::scale(theme::OMNIBOX_SCOPE_SCALE).combined(Transition::opacity())
@@ -673,115 +668,7 @@ pub(crate) fn download_row(
         .label(format!("{}, {}", download.filename, status))
         .child(file_icon)
         .child(details)
-        .child(actions(state, download, theme))
-}
-
-fn actions(state: &AppState, download: &Download, theme: &Theme) -> El {
-    let mut actions = row()
-        .key(format!("download-actions-{}", download.id.get()))
-        .gap(2.0);
-    match download.status {
-        Status::Pending | Status::Downloading | Status::Paused => {
-            if download.status == Status::Paused {
-                actions = actions.child(action_button(
-                    state,
-                    download.id,
-                    "Resume download",
-                    &super::icons::RESUME,
-                    theme,
-                    |browser, id| browser.resume_download(id),
-                ));
-            } else if download.can_resume {
-                actions = actions.child(action_button(
-                    state,
-                    download.id,
-                    "Pause download",
-                    &super::icons::PAUSE,
-                    theme,
-                    |browser, id| browser.pause_download(id),
-                ));
-            }
-            actions = actions.child(action_button(
-                state,
-                download.id,
-                "Cancel download",
-                &super::icons::CLOSE,
-                theme,
-                |browser, id| browser.cancel_download(id),
-            ));
-        }
-        Status::Completed => {
-            actions = actions
-                .child(action_button(
-                    state,
-                    download.id,
-                    "Open file",
-                    &super::icons::OPEN,
-                    theme,
-                    |browser, id| browser.open_download(id),
-                ))
-                .child(action_button(
-                    state,
-                    download.id,
-                    "Reveal in file manager",
-                    &super::icons::FOLDER,
-                    theme,
-                    |browser, id| browser.reveal_download(id),
-                ))
-                .child(remove_button(state, download.id, theme));
-        }
-        Status::Failed | Status::Cancelled => {
-            if !download.private {
-                actions = actions.child(action_button(
-                    state,
-                    download.id,
-                    "Retry download",
-                    &super::icons::RELOAD,
-                    theme,
-                    |browser, id| browser.retry_download(id).map(drop),
-                ));
-            }
-            actions = actions.child(remove_button(state, download.id, theme));
-        }
-        _ => {}
-    }
-
-    actions
-}
-
-fn action_button(
-    state: &AppState,
-    id: DownloadId,
-    label: &'static str,
-    glyph: &'static elaris_ui::Icon,
-    theme: &Theme,
-    action: impl Fn(&mut crate::browser::Browser, DownloadId) -> Result<(), crate::browser::Error>
-    + 'static,
-) -> El {
-    let key = format!("download-action-{}-{label}", id.get());
-    let button = controls::icon_button_style(&key, label, glyph, theme::DOWNLOAD_ACTION, theme)
-        .on_press(move |state: &mut AppState| {
-            let _ = action(&mut state.browser, id);
-        });
-    hoverable(button, state, key, theme)
-}
-
-/// Forgets a finished download from the list; the file stays where it is.
-fn remove_button(state: &AppState, id: DownloadId, theme: &Theme) -> El {
-    let key = format!("download-action-{}-Remove from list", id.get());
-    let button = controls::icon_button_style(
-        &key,
-        "Remove from list",
-        &super::icons::CLOSE,
-        theme::DOWNLOAD_ACTION,
-        theme,
-    )
-    .on_press_tx(move |state: &mut AppState, tx| {
-        if state.browser.remove_download(id).is_ok() {
-            state.toasts.show(tx, "Download removed from list");
-        }
-    });
-    hoverable(button, state, key, theme)
+        .child(actions::buttons(state, download, theme))
 }
 
 fn status_text(download: &Download) -> String {
