@@ -223,6 +223,46 @@ enum Host {
     Linux,
 }
 
+fn probe_view(s: &(usize, bool), _: &mut Cx<(usize, bool)>) -> El {
+    let rows = col().key("rows").w_full().growth(GrowthSpec::default()).virtual_rows(
+        s.0, 30.0, |_: &(usize, bool), i| format!("row-{i}").into(),
+        |s: &(usize, bool), i| el().w_full().h(if i == 33 && s.1 { 90.0 } else { 30.0 }),
+    );
+    col().w_full().h_full().child(
+        col().key("scroll").w_full().h_full().scroll(ScrollSpec { stick_bottom: false })
+            .child(rows).child(el().key("foot").w_full().h(200.0)),
+    )
+}
+
+#[test]
+fn probe_growing_row() {
+    let mut out = Vec::new();
+    for len in [40, 80] {
+        let mut rt = Runtime::new((len, false), probe_view, (300.0, 300.0), Env::new(true, 2.0));
+        rt.frame(0.0);
+        for y in [1.0e8, 1_085.0] {
+            rt.update(|_, tx| tx.scroll_to_instant("scroll", 0.0, y));
+            for _ in 0..40 {
+                rt.frame(DT);
+            }
+        }
+        let top = |rt: &Runtime<(usize, bool)>| rt.elements().into_iter().find(|e| e.key.as_deref() == Some("row-37")).map(|e| e.rect[1]);
+        let foot = |rt: &Runtime<(usize, bool)>| rt.elements().into_iter().find(|e| e.key.as_deref() == Some("foot")).map(|e| e.rect[1]);
+        let mut feet = vec![foot(&rt)];
+        let mut seen = vec![top(&rt)];
+        rt.update(|s, _| s.1 = true);
+        seen.push(top(&rt));
+        for _ in 0..30 {
+            rt.frame(DT);
+            seen.push(top(&rt));
+            feet.push(foot(&rt));
+        }
+        out.push(format!("PROBE {len} rows, row 37 per frame: {seen:?}"));
+        out.push(format!("FOOT {len} rows: {:?}", feet.iter().take(12).collect::<Vec<_>>()));
+    }
+    panic!("probe\n{}", out.join("\n"));
+}
+
 #[derive(Clone, Copy, Debug)]
 enum Input {
     Momentum,
