@@ -174,3 +174,105 @@ fn probe_masks_against_a_finer_render() {
         for w in worst.iter().take(8) { println!("PROBE   further by {}: {}", w.0, w.1); }
     }
 }
+
+const DUMP: &str = "/tmp/nested-clips.bin";
+const SEEDS: u64 = 400;
+
+fn averaged(fine: &[u8], w: usize, h: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(w * h * 4);
+    for y in 0..h { for x in 0..w { for c in 0..4 {
+        let mut t = 0u32;
+        for dy in 0..4 { for dx in 0..4 { t += u32::from(fine[((y * 4 + dy) * w * 4 + x * 4 + dx) * 4 + c]); } }
+        out.push(((t + 8) / 16) as u8);
+    } } }
+    out
+}
+
+/// Writes what this tree draws and the exact shapes, or, with a file written, compares with both.
+#[test]
+fn probe_dump_or_compare() {
+    use std::io::{Read, Write};
+    let compare = std::env::var_os("PROBE_COMPARE").is_some();
+    let gpu = Gpu::test_headless().expect("a GPU");
+    WHOLE.with(|w| w.set(true));
+    let mut out = (!compare).then(|| std::io::BufWriter::new(std::fs::File::create(DUMP).unwrap()));
+    let mut from = compare.then(|| std::io::BufReader::new(std::fs::File::open(DUMP).unwrap()));
+    for scale in [1.0f32, 2.0] {
+        let (w, h) = ((180.0 * scale) as usize, (130.0 * scale) as usize);
+        let mut renderer = Renderer::new(&gpu.device, OFFSCREEN_FORMAT);
+        let targets = [1.0, 4.0].map(|by| Offscreen::new(&gpu.device, (w as f32 * by) as u32, (h as f32 * by) as u32));
+        let (mut same, mut nearer, mut further) = (0usize, [0usize; 4], [0usize; 4]);
+        let (mut sums, mut worst, mut spread) = ([0u64; 2], Vec::new(), std::collections::BTreeMap::new());
+        for seed in 1..=SEEDS {
+            let ours = shot(&gpu, (&mut renderer, &targets[0]), seed, scale, false);
+            if let Some(out) = &mut out {
+                let exact = averaged(&shot(&gpu, (&mut renderer, &targets[1]), seed, scale * 4.0, true), w, h);
+                out.write_all(&ours).unwrap();
+                out.write_all(&exact).unwrap();
+                continue;
+            }
+            let from = from.as_mut().unwrap();
+            let (mut port, mut exact) = (vec![0u8; ours.len()], vec![0u8; ours.len()]);
+            from.read_exact(&mut port).unwrap();
+            from.read_exact(&mut exact).unwrap();
+            if port == ours { same += 1; continue; }
+            let (mut most, mut largest) = ((0i32, String::new()), 0u8);
+            for p in 0..ours.len() / 4 {
+                let at = p * 4..p * 4 + 4;
+                let off = |a: &[u8], b: &[u8]| a.iter().zip(b).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
+                let apart = off(&port[at.clone()], &ours[at.clone()]);
+                largest = largest.max(apart);
+                if apart <= 2 { continue; }
+                let (port_off, main_off) = (off(&port[at.clone()], &exact[at.clone()]), off(&ours[at.clone()], &exact[at.clone()]));
+                sums[0] += u64::from(port_off);
+                sums[1] += u64::from(main_off);
+                let band = match apart { 0..=8 => 0, 9..=24 => 1, 25..=64 => 2, _ => 3 };
+                if port_off <= main_off { nearer[band] += 1 } else { further[band] += 1 }
+                let by = i32::from(port_off) - i32::from(main_off);
+                if by > most.0 { most = (by, format!("seed {seed} at ({}, {}): port {:?}, main {:?}, exact {:?}", p % w, p / w, &port[at.clone()], &ours[at.clone()], &exact[at.clone()])); }
+            }
+            *spread.entry(match largest { 0..=2 => "a: 0-2", 3..=8 => "b: 3-8", 9..=24 => "c: 9-24", 25..=64 => "d: 25-64", _ => "e: over 64" }).or_insert(0) += 1;
+            if most.0 > 0 { worst.push(most); }
+        }
+        if !compare { continue; }
+        worst.sort_by(|a, b| b.0.cmp(&a.0));
+        println!("PROBE port against main at {scale}x: {same} of {SEEDS} the same, the rest by largest difference {spread:?}; pixels apart by 3-8, 9-24, 25-64, over 64: port nearer the exact shapes {nearer:?}, further {further:?}; total distance port {}, main {}", sums[0], sums[1]);
+        for (by, l) in worst.iter().take(12) { println!("PROBE   port further by {by}: {l}"); }
+    }
+}
+
+/// Fills stacked in a corner two clips share: a card in a card, a header flush with a card's top.
+#[test]
+fn probe_stacked_fills_in_a_shared_corner() {
+    let gpu = Gpu::test_headless().expect("a GPU");
+    for (what, shape) in [("a rounded clip in the same rounded clip", 0u64), ("a rounded clip in the same one, one fill", 1), ("a clipped header flush with a rounded card's top", 2), ("a rounded header flush with a rounded card's top", 3), ("a rounded card inset by 4", 4)] {
+        fn view(shape: &u64, _: &mut Cx<u64>) -> El {
+            let white = Color::WHITE;
+            let fills = |mut e: El, n: usize, w: f32, h: f32| { for _ in 0..n { e = e.child(el().size(w, h).absolute(0.0, 0.0).fill(white)); } e };
+            let outer = el().size(100.0, 80.0).absolute(8.0, 8.0).clip_rounded(16.0);
+            el().child(match shape {
+                0 => outer.child(fills(el().size(100.0, 80.0).clip_rounded(16.0), 3, 100.0, 80.0)),
+                1 => outer.child(fills(el().size(100.0, 80.0).clip_rounded(16.0), 1, 100.0, 80.0)),
+                2 => outer.child(fills(el().size(100.0, 40.0).clip_soft(0.0).child(el()), 3, 100.0, 40.0)),
+                3 => outer.child(fills(el().size(100.0, 40.0).clip_corners([16.0, 16.0, 0.0, 0.0]), 3, 100.0, 40.0)),
+                _ => outer.child(fills(el().size(92.0, 72.0).absolute(4.0, 4.0).clip_rounded(12.0), 3, 92.0, 72.0)),
+            })
+        }
+        let mut line = Vec::new();
+        for scale in [1.0f32, 2.0] {
+            let size = ((120.0 * scale) as u32, (100.0 * scale) as u32);
+            let target = Offscreen::new(&gpu.device, size.0, size.1);
+            let mut renderer = Renderer::new(&gpu.device, OFFSCREEN_FORMAT);
+            let mut rt = Runtime::new(shape, view, (120.0, 100.0), Env::new(true, scale));
+            rt.frame(0.0);
+            let layers = rt.instances.iter().filter(|i| i.params[1] == KIND_LAYER).count();
+            renderer.prepare(&gpu.device, &gpu.queue, &mut rt.text.atlas, &rt.instances, size);
+            let shot = pixels(&gpu, &renderer, &target);
+            // Along the diagonal of the shared corner, and the pixel (11, 0) of it.
+            let alpha = |x: usize, y: usize| shot[(y * size.0 as usize + x) * 4 + 3];
+            let from = (8.0 * scale) as usize;
+            line.push(format!("{scale}x: {layers} layers, alpha down the diagonal {:?}, along the top {:?}", (2..8).map(|d| alpha(from + d, from + d)).collect::<Vec<_>>(), (6..16).map(|d| alpha(from + d, from)).collect::<Vec<_>>()));
+        }
+        println!("PROBE corner, {what}: {}", line.join("; "));
+    }
+}
