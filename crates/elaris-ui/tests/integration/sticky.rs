@@ -778,3 +778,75 @@ fn rows_entering_while_a_reveal_follows_its_row_land_at_full_height() {
     let r3 = find(&rt, "r3").rect;
     assert!((r3[3] - 40.0).abs() < 0.05 && (r3[1] + r3[3] - 400.0).abs() < 0.5, "settled at the bottom: {r3:?}");
 }
+
+#[test]
+fn a_revealed_row_goes_on_shrinking_through_a_later_commit() {
+    let mut rt = Runtime::new(RevealThenInsert { rows: 3, expanded: true, stick_bottom: false }, reveal_then_insert_view, (300.0, 400.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    rt.update(|s, tx| {
+        s.expanded = false;
+        tx.scroll_into_view("r1");
+    });
+    for _ in 0..6 {
+        rt.frame(1.0 / 120.0);
+    }
+    let shrinking = find(&rt, "r1").rect[3];
+    rt.update(|s, _| s.rows = 4);
+    rt.frame(1.0 / 120.0);
+    let r1 = find(&rt, "r1").rect[3];
+    println!("PROBE shrink {shrinking} -> {r1}");
+    assert!(shrinking > 41.0 && shrinking < 119.5, "r1 shrinks: {shrinking}");
+    assert!(r1 > 41.0 && r1 < shrinking, "r1 keeps shrinking: {shrinking} -> {r1}");
+}
+
+#[derive(Clone, Copy)]
+struct Timeline {
+    tail: f32,
+    virtualized: bool,
+}
+
+fn timeline_view(s: &Timeline, _: &mut Cx<Timeline>) -> El {
+    let mut stack = col().key("stack").w_full().growth(GrowthSpec::default());
+    if s.virtualized {
+        stack = stack.virtualize(20.0);
+    }
+    for i in 0..50 {
+        stack = stack.child(el().key(format!("r{i}")).w_full().h(if i == 49 { s.tail } else { 20.0 }));
+    }
+    col().w_full().h_full().child(
+        col().key("scroll").w(300.0).h(400.0).scroll(ScrollSpec { stick_bottom: true }).child(stack),
+    )
+}
+
+fn a_shown_row_stays_while_the_last_row_grows(virtualized: bool) {
+    let mut rt = Runtime::new(Timeline { tail: 20.0, virtualized }, timeline_view, (300.0, 400.0), Env::new(true, 1.0));
+    for _ in 0..3 {
+        rt.frame(1.0 / 120.0);
+    }
+    let was = find(&rt, "r31").rect[1];
+    let tail = find(&rt, "r49").rect;
+    println!("PROBE timeline virtual={virtualized} before r31={was} r49={tail:?}");
+    rt.update(|s, tx| {
+        s.tail = 70.0;
+        tx.scroll_into_view("r31");
+    });
+    let mut tops = Vec::new();
+    for _ in 0..120 {
+        rt.frame(1.0 / 120.0);
+        tops.push(rt.elements().into_iter().find(|e| e.key.as_deref() == Some("r31")).map(|e| e.rect[1]));
+    }
+    println!("PROBE timeline virtual={virtualized} after 1, 2, 10, 120 frames r31={:?} {:?} {:?} {:?}", tops[0], tops[1], tops[9], tops[119]);
+    assert!((was - 20.0).abs() < 0.5, "r31 shows, second from the top: {was}");
+    assert!((tail[1] + tail[3] - 400.0).abs() < 0.5, "the timeline is at its end: {tail:?}");
+    assert!(tops.iter().all(|top| top.is_some_and(|y| (y - was).abs() < 0.5)), "r31 stays at {was}: {:?}", tops[119]);
+}
+
+#[test]
+fn a_row_shown_in_a_timeline_at_its_end_stays_while_the_last_row_grows() {
+    a_shown_row_stays_while_the_last_row_grows(false);
+}
+
+#[test]
+fn a_row_shown_in_a_virtual_timeline_at_its_end_stays_while_the_last_row_grows() {
+    a_shown_row_stays_while_the_last_row_grows(true);
+}
