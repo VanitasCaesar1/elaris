@@ -434,7 +434,7 @@ pub(super) fn plan(
             if w[2] > 0.0 { safe[2] = safe[2].min(origin[2] - w[2]); }
             if w[3] > 0.0 { safe[3] = safe[3].min(origin[3] - w[3]); }
         }
-        if rounded == was_rounded && let Some((mask, radii)) = rounded {
+        if rounded == was_rounded && inh_base == 0 && let Some((mask, radii)) = rounded {
             let e = radii.map(crate::render::corner_extent);
             if ddx != 0.0 {
                 safe[0] = safe[0].max(mask[0] + e[0].max(e[3]));
