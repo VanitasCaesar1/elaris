@@ -135,7 +135,6 @@ pub(super) fn view(cx: &mut PageContext) -> PageLayout {
             row_menu(state, &bookmarks, open, theme, cx.overlays);
         }
         let rows = Rc::new(theme.clone());
-        let searching = !query.is_empty();
         let list = col()
             .key("bookmarks-rows")
             .w_full()
@@ -152,9 +151,11 @@ pub(super) fn view(cx: &mut PageContext) -> PageLayout {
                     None => format!("bookmarks-row-missing-{index}").into(),
                 },
                 move |state: &AppState, index| {
-                    let bookmarks = state.bookmarks();
-                    state.bookmarks.page.row(index).map_or_else(el, |item| {
-                        bookmark_row(state, &bookmarks, &item, searching, &rows, &mut Vec::new())
+                    let (bookmarks, page) = (state.bookmarks(), &state.bookmarks.page);
+                    page.row(index).map_or_else(el, |item| {
+                        let folders = page.folders(index);
+                        let folders = folders.as_deref();
+                        bookmark_row(state, &bookmarks, &item, folders, &rows, &mut Vec::new())
                     })
                 },
             )
@@ -263,23 +264,13 @@ fn bookmark_row(
     state: &AppState,
     bookmarks: &Bookmarks,
     bookmark: &Bookmark,
-    searching: bool,
+    folders: Option<&str>,
     theme: &Theme,
     overlays: &mut Vec<El>,
 ) -> El {
     let id = bookmark.id;
     let detail = match bookmark.url() {
-        Some(url) if searching => {
-            bookmarks
-                .path(id)
-                .iter()
-                .map(|folder| folder.label())
-                .collect::<Vec<_>>()
-                .join(" › ")
-                + " · "
-                + url
-        }
-        Some(url) => url.to_owned(),
+        Some(url) => folders.map_or_else(|| url.to_owned(), |folders| format!("{folders} · {url}")),
         None => {
             let count = bookmark.children().len();
             if count == 1 {
