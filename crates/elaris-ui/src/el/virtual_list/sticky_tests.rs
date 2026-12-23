@@ -52,6 +52,14 @@ fn virtual_list_pinned_header_and_section_bounds() {
     assert!(v.is_mounted(41));
     assert!(!v.is_mounted(40));
     assert!(!v.is_mounted(0));
+
+    // Measured only now, header 41 leaves the rows under it, and so its section's end, where they
+    // were laid out, until they are placed again.
+    let end = v.section_end(41).unwrap();
+    v.set_height("r41", 75.0);
+    assert_eq!(v.section_end(41), Some(end));
+    v.place(50..80);
+    assert_eq!(v.section_end(41), Some(end + 45.0));
 }
 
 #[test]
