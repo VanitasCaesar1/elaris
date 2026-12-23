@@ -290,20 +290,114 @@ fn coming_back_to_a_closing_peek_leaves_its_list_alone() {
     wheel_to_top(&mut window);
     assert!(in_view(&window, tabs[0]));
 
-    let left = |window: &Runtime<AppState>| window.presented("sidebar-peek").unwrap().0[0];
-    let open = left(&window);
+    turn_back(&mut window);
+    assert!(in_view(&window, tabs[0]));
+}
+
+/// Where the floating sidebar's left edge is.
+fn panel_left(window: &Runtime<AppState>) -> f32 {
+    window.presented("sidebar-peek").unwrap().0[0]
+}
+
+/// Takes the pointer off the floating sidebar, and stops as it slides out.
+fn slide_out(window: &mut Runtime<AppState>) {
+    let open = panel_left(window);
     window.pointer_move(480.0, 320.0);
     for _ in 0..30 {
         window.frame(1.0 / 60.0);
-        if left(&window) < open - 1.0 {
-            break;
+        if panel_left(window) < open - 1.0 {
+            let elements = window.elements();
+            let lists = elements
+                .iter()
+                .filter(|element| element.key.as_deref() == Some("tabs-scroll"));
+            assert_eq!(lists.count(), 1, "the panel holds the only list");
+            return;
         }
     }
-    assert!(left(&window) < open - 1.0, "it is sliding out");
+    panic!("the floating sidebar stays");
+}
+
+/// Takes the pointer off the floating sidebar and brings it back as it slides out.
+fn turn_back(window: &mut Runtime<AppState>) {
+    let open = panel_left(window);
+    slide_out(window);
     window.pointer_move(60.0, 320.0);
+    run(window);
+    assert!((panel_left(window) - open).abs() < 0.5, "it came back");
+}
+
+/// A tab dragged in the floating sidebar goes where the pointer takes it, also once the pointer
+/// has left the sidebar and come back before it was gone.
+#[test]
+fn a_tab_dragged_in_a_panel_that_turned_back_lands_under_the_pointer() {
+    // The place in the list of the tab at `from`, dragged `by` rows down.
+    let from = TABS - 7;
+    let lands = |turns: bool, by: f32| {
+        let (mut state, tabs) = many_tabs(AppState::new(Some("tab-0.example")));
+        // With a pinned tab there, no spot to pin into opens above the list.
+        let pinned = crate::tab::TabSection::Pinned;
+        state.browser.move_tab_to(tabs[0], pinned, 0).unwrap();
+        state.activate(tabs[TABS - 1]);
+        state.sidebar.collapsed = true;
+        let mut window = window(state);
+        window.pointer_move(2.0, 320.0);
+        run(&mut window);
+        if turns {
+            turn_back(&mut window);
+        }
+
+        let (dragged, below) = (tabs[from], tabs[from + 1]);
+        assert!(in_view(&window, dragged));
+        let (x, y) = center(&window, &row(dragged));
+        let step = row_top(&window, below) - row_top(&window, dragged);
+        window.pointer_move(x, y);
+        window.pointer_down(x, y);
+        window.frame(0.0);
+        for part in 1..=8 {
+            window.pointer_move(x, y + by * step * part as f32 / 8.0);
+            window.frame(1.0 / 60.0);
+        }
+        window.pointer_up(x, y + by * step);
+        run(&mut window);
+        let mut now = window.state.browser.space_tabs().map(Tab::id);
+        now.position(|id| id == dragged).unwrap()
+    };
+    let (up, down) = (lands(false, -2.0), lands(false, 2.0));
+    assert!(up < from && down > from, "{up} and {down} from {from}");
+    assert_eq!((lands(true, -2.0), lands(true, 2.0)), (up, down));
+}
+
+/// A sidebar shown while its panel slides out has its tabs from the first frame: they were in view
+/// a moment ago, so they don't fade in.
+#[test]
+fn a_sidebar_shown_as_its_panel_slides_out_has_its_tabs_at_once() {
+    let (mut state, tabs) = many_tabs(AppState::new(Some("tab-0.example")));
+    let last = tabs[TABS - 1];
+    state.activate(last);
+    state.sidebar.collapsed = true;
+    let mut window = window(state);
+    window.pointer_move(2.0, 320.0);
     run(&mut window);
-    assert!((left(&window) - open).abs() < 0.5, "it came back");
-    assert!(in_view(&window, tabs[0]));
+    slide_out(&mut window);
+
+    window.update(crate::ui::toggle_sidebar);
+    for _ in 0..4 {
+        window.frame(1.0 / 60.0);
+        assert!(window.presented("sidebar-peek").is_none());
+        assert!(in_view(&window, last));
+        for part in ["sidebar-surface", row(last).as_str()] {
+            assert_eq!(window.presented(part).unwrap().1, 1.0, "{part} shows whole");
+        }
+    }
+    // Rows that join it later still fade in.
+    run(&mut window);
+    window.update(|state, tx| {
+        state.open_tab_in_front("new.example").unwrap();
+        tx.animated();
+    });
+    window.frame(1.0 / 60.0);
+    let new = window.state.browser.active_tab().unwrap().id();
+    assert!(window.presented(&row(new)).unwrap().1 < 1.0);
 }
 
 #[test]
