@@ -20,6 +20,7 @@ FRAME_FIELDS = {
     "submit", "present", "gpu_render_pass", "gpu_execution", "total", "cpu", "build_cpu", "acquire_cpu", "encode_cpu",
     "submit_cpu", "present_cpu", "nodes", "shaped", "instances", "animating", "why",
     "next", "poll_due", "loop_due", "damage", "whole", "change", "looped", "loop_why",
+    "window_pixels", "scale", "redraw_pixels",
     "missed", "loop_check", "render_prepare", "frame_interval", "refresh_interval", "target",
     "cpu_present_completed", "presented", "cpu_over_budget", "missed_deadline",
     "view_cpu", "commit_cpu", "layout_cpu", "text_cpu", "paint_cpu", "apply_cpu",
