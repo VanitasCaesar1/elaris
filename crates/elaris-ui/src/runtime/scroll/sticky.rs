@@ -36,6 +36,8 @@ pub(in crate::runtime) struct Keep {
     pub hold: Option<Hold>,
     /// Ordered fallback candidates from `El::scroll_anchor` when `path` is removed by the commit.
     pub fallbacks: Vec<KeepCandidate>,
+    /// `El::scroll_anchor` picked it, so `El::no_scroll_anchor` takes it out again.
+    pub automatic: bool,
 }
 
 /// A header stuck to the top when a `Tx::keep_on_screen` commit started. Until the motion
@@ -283,6 +285,7 @@ impl RuntimeCore {
             virtual_row: self.keep_virtual_row(i, s),
             hold,
             fallbacks,
+            automatic: false,
         }
     }
 
@@ -412,6 +415,8 @@ impl RuntimeCore {
     pub(in crate::runtime) fn apply_keeps(&mut self, app: &mut dyn AppDriver) {
         if !self.scroll.requests.has_keeps() { return; }
         let mut keeps = self.scroll.requests.take_keeps();
+        keeps.retain_mut(|k| !k.automatic || self.leave_excluded(k));
+        if keeps.is_empty() { return; }
         for pass in 0..4 {
             // Unpin growing viewports owned by mounted keeps before `step_scroll(0.0)` so a
             // pinned `stick_bottom` viewport doesn't jump to the new end before unpinning.
@@ -486,6 +491,24 @@ impl RuntimeCore {
             self.commit_virtual_scroll(app, &Tx::default());
         }
         self.scroll.requests.restore_keeps(keeps);
+    }
+
+    /// Moves an `El::scroll_anchor` keep on from an element this commit marks
+    /// `El::no_scroll_anchor` to the next candidate it doesn't; false when none is left.
+    fn leave_excluded(&self, k: &mut Keep) -> bool {
+        let viewport = k.viewport.clone();
+        let excluded = |path: &str| self.live_index(path).is_some_and(|i| {
+            std::iter::successors(Some(i), |&p| self.tree.nodes[p].parent)
+                .take_while(|&p| self.tree.nodes[p].path != viewport)
+                .any(|p| self.tree.nodes[p].scroll_edges.no_anchor)
+        });
+        k.fallbacks.retain(|fb| !excluded(&fb.path));
+        if excluded(&k.path) {
+            if k.fallbacks.is_empty() { return false; }
+            let next = k.fallbacks.remove(0);
+            (k.path, k.was, k.virtual_row) = (next.path, next.was, next.virtual_row);
+        }
+        true
     }
 
     fn live_in_viewport(&self, path: &str, s: usize) -> Option<usize> {

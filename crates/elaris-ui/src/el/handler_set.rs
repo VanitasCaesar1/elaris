@@ -97,6 +97,8 @@ pub(crate) struct Handlers {
     /// `El::drawn_rect_into`: where each frame draws the element.
     pub drawn_rect: Option<crate::Live<[f32; 4]>>,
     pub on_scroll_offset: Option<ScrollOffsetFn>,
+    /// `El::scroll_memory`: where the viewport opens and keeps its place, and what it lists.
+    pub scroll_memory: Option<(crate::ScrollMemory, u64)>,
     pub selection_copy: Option<SelectionCopy>,
     pub selection_copy_html: Option<SelectionCopy>,
     pub on_selection_change: Option<SelectionChangeFn>,
@@ -232,6 +234,7 @@ impl Empty for Handlers {
         on_mount: None,
         drawn_rect: None,
         on_scroll_offset: None,
+        scroll_memory: None,
         selection_copy: None,
         selection_copy_html: None,
         on_selection_change: None,
