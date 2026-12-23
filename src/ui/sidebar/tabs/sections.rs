@@ -332,6 +332,7 @@ pub(super) fn section_rows(
         .count();
     let deepest = visible.iter().map(|line| line.depth).max().unwrap_or(0);
     let step = folder_indent_step(deepest, content_width);
+    let colours = theme.digest();
     let mut index = 0;
     let mut visible = visible.into_iter().peekable();
     // The folders the current line sits in, outermost first, with their depths and whether the
@@ -399,11 +400,11 @@ pub(super) fn section_rows(
                             };
                             let look =
                                 TabLook::of(state, tab, section, Some(id) == active, index, count);
-                            hold(if tab_name::renaming(state, id) {
-                                look.renamed_row(state, theme)
+                            if tab_name::renaming(state, id) {
+                                hold(look.renamed_row(state, theme))
                             } else {
-                                look.row(theme)
-                            })
+                                holder.hold_tab(&look, theme, colours)
+                            }
                         }
                         (PreviewItem::SourceSlot(_), Some(dragged)) => {
                             hold(folder_slot(dragged, false, index, count, motion, theme))
