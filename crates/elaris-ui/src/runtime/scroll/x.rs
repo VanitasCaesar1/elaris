@@ -727,13 +727,18 @@ impl RuntimeCore {
     /// How far horizontal viewport `i`'s content reaches past its end edge (its right, or its
     /// left right to left), negative while it fits.
     fn scroll_overflow_x(&self, i: usize) -> f64 {
-        let view = self.tree.nodes[i].target;
-        let reach = |c: usize| match self.tree.nodes[i].flow {
-            crate::el::Flow::Ltr => self.tree.nodes[c].target[2] - view[0],
-            crate::el::Flow::Rtl => view[2] - self.tree.nodes[c].target[0],
+        let vp = &self.tree.nodes[i];
+        let view = vp.target;
+        let reach = |c: usize| {
+            let child = &self.tree.nodes[c];
+            let end = match vp.flow {
+                crate::el::Flow::Ltr => child.target[2] - view[0],
+                crate::el::Flow::Rtl => view[2] - child.target[0],
+            };
+            f64::from(end) + f64::from(vp.end_inset_x(child))
         };
-        let content_w = self.scroll_children(i).map(|c| f64::from(reach(c))).reduce(f64::max).unwrap_or(0.0);
-        content_w - f64::from(view[2] - view[0])
+        let content_w = self.scroll_children(i).map(reach).reduce(f64::max).unwrap_or(0.0);
+        scroll_offset::past_rounding(content_w - f64::from(view[2] - view[0]))
     }
 
     /// Steps viewport `i`'s horizontal limit and momentum, as `step_scroll` does the vertical.
