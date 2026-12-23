@@ -296,6 +296,66 @@ fn thousands_of_bookmarks_mount_a_window_of_rows_and_the_open_menu_stays_anchore
     );
 }
 
+/// Where a bookmark's More menu opens in a wide window that was narrow before, and by how much
+/// the whole page was scrolled then.
+fn bookmark_menu_after_widening(scrolls: bool) -> ([f32; 4], f32) {
+    let mut state = AppState::new(Some("elaris://bookmarks"));
+    let bar = elaris_core::bookmarks::BookmarkId::BAR;
+    state
+        .change_bookmarks(|bookmarks| {
+            bookmarks.add_link(bar, "Example", "https://example.com/", 0)?;
+            // In a narrow pane they are listed above the bookmarks, and all of it scrolls.
+            for index in 0..30 {
+                bookmarks.add_folder(bar, &format!("Folder {index}"), index)?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    let id = state.bookmarks().bar()[0].id;
+    let mut window = elaris_ui::Runtime::new(
+        state,
+        crate::ui::view,
+        (820.0, 640.0),
+        elaris_ui::Env::new(false, 1.0),
+    );
+    window.poll = Some(crate::app::poll);
+    let settle = |window: &mut elaris_ui::Runtime<AppState>| {
+        for _ in 0..60 {
+            window.frame(1.0 / 60.0);
+        }
+    };
+    settle(&mut window);
+    let header = |window: &elaris_ui::Runtime<AppState>| {
+        window.presented("internal-page-header").unwrap().0[1]
+    };
+    let top = header(&window);
+    if scrolls {
+        window.pointer_move(540.0, 130.0);
+        window.wheel(540.0, 130.0, -150.0);
+        settle(&mut window);
+    }
+    let scrolled = top - header(&window);
+
+    window.set_viewport((1200.0, 640.0), 1.0);
+    settle(&mut window);
+    window.update(|state, _| state.bookmarks.row_menu = Some(id));
+    settle(&mut window);
+    let menu = format!("bookmarks-menu-{}-menu", id.get());
+    (window.presented(&menu).unwrap().0, scrolled)
+}
+
+#[test]
+fn a_bookmarks_menu_opens_at_its_button_after_a_scrolled_page_turns_wide() {
+    let (menu, unscrolled) = bookmark_menu_after_widening(false);
+    assert_eq!(unscrolled, 0.0);
+    let (after_scrolling, scrolled) = bookmark_menu_after_widening(true);
+    assert!(
+        scrolled > 100.0,
+        "the whole page scrolls while it is narrow"
+    );
+    assert_eq!(after_scrolling, menu);
+}
+
 #[test]
 fn compact_toolbar_replaces_the_previous_pane_on_the_first_frame() {
     use elaris_core::settings::{AddressBarPosition, CompactToolbarStyle};
