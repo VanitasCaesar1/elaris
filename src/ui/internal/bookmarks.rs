@@ -68,7 +68,9 @@ pub(super) fn view(cx: &mut PageContext) -> PageLayout {
         Button::new("New Folder")
             .variant(ButtonVariant::Ghost)
             .disabled(!state.bookmarks_ready())
-            .on_press(move |state: &mut AppState| state.add_bookmark_folder(new_folder_in))
+            .on_press_tx(move |state: &mut AppState, tx| {
+                state.add_bookmark_folder(new_folder_in, tx)
+            })
             .build(kit),
     );
     let mut content = col()
@@ -222,6 +224,7 @@ fn search(state: &AppState, theme: &Theme) -> El {
         "Search bookmarks",
         |state| &mut state.bookmarks.page.search,
     )
+    .on_input_change(AppState::bookmarks_search_changed)
     .on_input_key(|state: &mut AppState, event, tx| {
         if event.key == Key::Escape {
             tx.focus(crate::ui::VIEWPORT, false);
@@ -242,7 +245,10 @@ fn search(state: &AppState, theme: &Theme) -> El {
         BOOKMARKS_SEARCH,
         "bookmarks-search-clear",
         !page.search.text.is_empty(),
-        |state, _| state.bookmarks.page.search.clear(),
+        |state, tx| {
+            state.bookmarks.page.search.clear();
+            state.bookmarks_search_changed(tx);
+        },
     )
     .max_w(SEARCH_WIDTH)
     .shrink()
@@ -278,10 +284,7 @@ fn folder_tree(bookmarks: &Bookmarks, open: BookmarkId, theme: &Theme) -> El {
             .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)
             .hover(theme.hover)
             .press(theme.press)
-            .on_press(move |state: &mut AppState| {
-                state.bookmarks.page.folder = id;
-                state.bookmarks.page.search = Default::default();
-            })
+            .on_press_tx(move |state: &mut AppState, tx| state.show_bookmark_folder(id, tx))
             .child(
                 icon(&icons::FOLDER, theme::ICON)
                     .color(if selected { theme.accent } else { theme.icon })
@@ -378,22 +381,7 @@ fn bookmark_row(
         .child(name)
         .child(row_menu(state, bookmarks, bookmark, theme, overlays));
     if folder {
-        row.on_press_tx(move |state: &mut AppState, tx| {
-            state.bookmarks.page.folder = id;
-            state.bookmarks.page.search = Default::default();
-            // The row makes way for what's in the folder, so the keyboard goes on from there, or
-            // from the folder in the tree when nothing is in it.
-            if tx.by_keys() {
-                let bookmarks = state.bookmarks();
-                let first = bookmarks
-                    .get(id)
-                    .and_then(|folder| folder.children().first());
-                match first {
-                    Some(bookmark) => focus_row(tx, Some(bookmark.id)),
-                    None => tx.focus(folder_key(id), true),
-                }
-            }
-        })
+        row.on_press_tx(move |state: &mut AppState, tx| state.enter_bookmark_folder(id, tx))
     } else {
         row.on_press_tx(move |state: &mut AppState, tx| state.open_bookmark(id, false, tx))
             .on_middle_press(move |state: &mut AppState, tx| state.open_bookmark(id, true, tx))
