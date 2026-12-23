@@ -337,6 +337,9 @@ impl ScrollState {
     /// A hand or an app put the offset where it is.
     pub(in crate::runtime) fn moved(&mut self) { let _ = mode::step(&mut self.mode, mode::Event::Moved); }
 
+    /// It opened where it is (`El::scroll_memory`), which is no scroll.
+    pub(in crate::runtime) fn opened(&mut self) { let _ = mode::step(&mut self.mode, mode::Event::Opened); }
+
     /// Records what caused the viewport's offset to move this frame, keeping the highest-priority
     /// source.
     pub(in crate::runtime) fn note_source(&mut self, source: crate::ScrollSource) {
