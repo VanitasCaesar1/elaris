@@ -252,6 +252,30 @@ fn bookmarks_keeps_its_place_as_the_folders_move_above_it() {
     }
 }
 
+#[test]
+fn a_page_made_wide_and_narrow_again_is_where_it_was() {
+    // In a pane this narrow and short the whole page scrolls, in a wide one only its list.
+    const PAGE: &str = "internal-page";
+    let narrow = (820.0, 260.0);
+    let mut window = window("elaris://bookmarks", 200, narrow);
+    scroll(&mut window, PAGE, 60.0);
+    let header = |window: &Runtime<AppState>| rect(window, "internal-page-header")[1];
+    let (left, scrolled) = (header(&window), scrolled(&window, PAGE));
+    assert_eq!(scrolled, 60.0);
+    for _ in 0..2 {
+        window.set_viewport(SIZE, 1.0);
+        settle(&mut window);
+        assert_eq!(
+            header(&window),
+            left + scrolled,
+            "the wide page is at its top"
+        );
+        window.set_viewport(narrow, 1.0);
+        settle(&mut window);
+        assert_eq!(header(&window), left, "the narrow one is where it was");
+    }
+}
+
 fn visits(count: usize) -> History {
     let history = History::open(std::path::Path::new(":memory:")).unwrap();
     for index in 0..count {
