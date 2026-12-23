@@ -409,3 +409,29 @@ fn probe_outlined_lines() {
         println!("PROBE outlined lines at {scale}x: {copied} nodes shifted in 40 frames; {drawn} frames differ, {} warnings of the debug check; first {first:?}", rts[2].paint.keep.verify_mismatches);
     }
 }
+
+fn cells_with_badges(_: &(f32, f32), _: &mut Cx<(f32, f32)>) -> El {
+    let label = |s: &'static str| text(s).font(TextStyle::new(10.0, 400.0)).color(Color::WHITE);
+    let mut list = col().w_full();
+    for _ in 0..30 {
+        let cell = |e: El| row().items_center().h(24.0).w(90.0).clip_soft(0.0).child(e);
+        list = list.child(row().w_full().h(24.0).child(cell(label("A name"))).child(cell(row().px(6.0).h(16.0).radius(8.0).fill(grey(0.4)).child(label("Badge")))));
+    }
+    el().child(col().key("scroll").size(200.0, 200.0).scroll(ScrollSpec { stick_bottom: false }).child(list))
+}
+
+/// Square-cornered table cells that cut what they hold, one of them a badge: a debug build scrolls them.
+#[test]
+fn probe_cells_with_badges() {
+    for scale in [1.0, 1.25, 2.0] {
+        let mut rt = Runtime::new((0.0, 0.0), cells_with_badges, (200.0, 200.0), Env::new(true, scale));
+        rt.frame(0.0);
+        rt.frame(1.0 / 60.0);
+        rt.paint.keep.allow_check_mismatch = true;
+        for step in 1..=60 {
+            rt.update_if(|_, tx| { tx.scroll_to_instant("scroll", 0.0, step as f32 * 2.0); false });
+            rt.frame(1.0 / 60.0);
+        }
+        println!("PROBE cells with badges at {scale}x: {} warnings of the debug check in 60 frames", rt.paint.keep.verify_mismatches);
+    }
+}

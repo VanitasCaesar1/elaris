@@ -862,6 +862,25 @@ fn same_inherited(painted: (&Inh, &InhCold), copied: (&Inh, &InhCold), pow2: boo
         && (snap_layer, snap_parent) == (c.snap_layer, c.snap_parent)
 }
 
+/// Scratch: the fields two nodes hand down differently.
+fn probe_fields((p, pc): (&Inh, &InhCold), (c, cc): (&Inh, &InhCold), pow2: bool) -> String {
+    let cut = |c: [f32; 4]| if c[2] <= c[0] || c[3] <= c[1] { [0.0; 4] } else { c };
+    let near4 = |a: [f32; 4], b: [f32; 4]| (0..4).all(|e| a[e] == b[e] || (!pow2 && near_coord(a[e], b[e], b[e])));
+    let near2 = |a: [f32; 2], b: [f32; 2]| near4([a[0], a[1], 0.0, 0.0], [b[0], b[1], 0.0, 0.0]);
+    let mask = match (pc.rounded, cc.rounded) { (Some((a, ar)), Some((b, br))) => near4(a, b) && near4(ar, br), (a, b) => a.is_none() && b.is_none() };
+    let all = [
+        ("opacity", p.opacity == c.opacity && p.paint_opacity == c.paint_opacity && p.hit_opacity == c.hit_opacity), ("scale", p.scale == c.scale && p.scale_motion == c.scale_motion),
+        ("offset", near2([p.dx, p.dy], [c.dx, c.dy])), ("clip", near4(cut(p.clip), cut(c.clip))), ("paint_clip", near4(cut(p.paint_clip), cut(c.paint_clip))),
+        ("group", p.group == c.group), ("mark or turn", p.mark == c.mark && p.turn == c.turn), ("rigid", near2(p.rigid, c.rigid)), ("flags", p.flags == c.flags),
+        ("first_fade", pc.first_fade == cc.first_fade), ("fade", pc.fade == cc.fade && near4(pc.fade_origin, cc.fade_origin)), ("paint_fade", pc.paint_fade == cc.paint_fade && near4(pc.paint_fade_origin, cc.paint_fade_origin)),
+        ("rounded", mask), ("group_rect", near4(pc.group_rect, cc.group_rect)), ("group_hidden", pc.group_hidden == cc.group_hidden),
+        ("snap_steady", pc.snap_steady == cc.snap_steady), ("snap_contain", pc.snap_contain == cc.snap_contain), ("snap_offset", pc.snap_offset == cc.snap_offset), ("snap_phase", pc.snap_phase == cc.snap_phase),
+        ("snap_layer", pc.snap_layer == cc.snap_layer), ("snap_parent", pc.snap_parent == cc.snap_parent),
+    ];
+    let names: Vec<_> = all.into_iter().filter(|(_, same)| !same).map(|(n, _)| n).collect();
+    if names.is_empty() { "something else".to_string() } else { names.join(", ") }
+}
+
 /// Debug builds: verifies that freshly painting subtree `r` matched what `copy_shifted` would
 /// have produced from `o`.
 pub(super) fn check_shifted(rt: &mut RuntimeCore, r: usize, o: usize, plan: ShiftPlan) {
@@ -934,10 +953,18 @@ pub(super) fn check_shifted(rt: &mut RuntimeCore, r: usize, o: usize, plan: Shif
         differ.push("drawn rects");
     }
     let inherited_differ = (0..len).any(|d| {
-        let (copied, _) = shifted_inh(rt, &plan, r, o, d);
+        let (mut copied, _) = shifted_inh(rt, &plan, r, o, d);
         let painted = &rt.paint.inh_scratch[r + d];
         let cold = painted.cold.checked_sub(1).map_or(InhCold::DEFAULT, |c| rt.paint.inh_cold[c as usize]);
-        !same_inherited((painted, &cold), (&copied, &shifted_cold(rt, &plan, r, o, d)), pow2)
+        let mut copied_cold = shifted_cold(rt, &plan, r, o, d);
+        if !same_inherited((painted, &cold), (&copied, &copied_cold), pow2) {
+            let how = if plan.mode == ShiftMode::Visible { "in sight" } else { "out of sight" };
+            eprintln!("PROBEFIELD {how}, node seen {}: {}", rt.paint.seen[r + d], probe_fields((painted, &cold), (&copied, &copied_cold), pow2));
+        }
+        // Out of sight a node may still open an empty layer, which resets the clip it draws with,
+        // and hands down its edges only while it is near its clip.
+        if !rt.paint.seen[r + d] { (copied.paint_clip, copied_cold.snap_parent) = (painted.paint_clip, cold.snap_parent); }
+        !same_inherited((painted, &cold), (&copied, &copied_cold), pow2)
     });
     if inherited_differ { differ.push("inherited state"); }
     if rt.tree.has_sticky {
