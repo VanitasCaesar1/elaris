@@ -217,9 +217,11 @@ impl RuntimeCore {
         let Some(&s_idx) = self.tree.node_index.get(&id) else { return (false, None) };
         let stick = self.tree.nodes[s_idx].scroll.is_some_and(|s| s.stick_bottom);
         let max = self.scroll_overflow(s_idx).max(0.0);
-        // The rows of a virtual list only go on growing through later commits while a request is
-        // kept (`apply_growth_stack`).
-        let grows = first && on_screen && self.viewport_growing(s_idx) && self.commit.virtuals.values().any(|v| v.scroll_path == path);
+        // What a request does for a row that shows already: rows of a virtual list go on to their
+        // heights through later commits only while one is kept (`apply_growth_stack`), and a
+        // viewport at its end doesn't follow what grows there.
+        let needed = first && on_screen
+            && ((stick && self.viewport_growing(s_idx)) || self.virtual_rows_moving(&path));
         let Some(scroll) = self.scroll.scrolls.get_mut(&id) else { return (false, None) };
         let was = first.then_some(Was { id, offset: scroll.offset, glide: scroll.glide(), viewport });
         scroll.max = max;
@@ -228,11 +230,11 @@ impl RuntimeCore {
         let drawn_to = place(center, scroll.offset, top, height, viewport, margin);
         let at_end = stick && (scroll.pinned() || drawn_to.clamp(0.0, max) >= max - 0.5) && laid_to.clamp(0.0, laid_max) >= laid_max - 0.5;
         // A row that shows already, both where it is drawn and where the layout puts it, has
-        // nothing to wait for, unless rows are growing. A request kept for it would hold the
-        // viewport, and the content could no longer end below it in a glide
-        // (`ease_to_shrunk_end`), which leaves it in view.
+        // nothing else to wait for. A request kept for it would hold the viewport, and the
+        // content could no longer end below it in a glide (`ease_to_shrunk_end`), which leaves
+        // it in view.
         let shows = |to: f64| (to.clamp(0.0, laid_max.max(max)) - scroll.offset).abs() < 0.5;
-        if first && on_screen && !at_end && !grows && shows(drawn_to) && shows(laid_to) {
+        if first && on_screen && !at_end && !needed && shows(drawn_to) && shows(laid_to) {
             if !matches!(scroll.mode, ScrollMode::Glide { to: GlideTo::ShrunkEnd(_), .. }) { scroll.mode = scroll.mode.to_rest(); }
             self.scroll.requests.step(requests::Event::Stop { viewport: &path });
             self.end_host_tail(id);
@@ -277,6 +279,16 @@ impl RuntimeCore {
 }
 
 impl RuntimeCore {
+    /// Whether a virtual list in viewport `path` has a row on its way to another height, apart
+    /// from the rows that left it.
+    fn virtual_rows_moving(&self, path: &str) -> bool {
+        self.commit.virtuals.iter().filter(|(_, v)| v.scroll_path == path)
+            .filter_map(|(list, _)| self.motion.stacks.get(self.tree.path_ids.get(list)?))
+            .any(|stack| !stack.pending_heights.is_empty() || stack.order.iter().any(|id| {
+                !stack.closing.contains_key(id) && self.motion.grows.get(id).is_some_and(|g| g.moving())
+            }))
+    }
+
     /// Resolves a scroll selector `key` (within optional ancestor `scope`) to an unmounted
     /// virtual list and row index in tree order.
     pub(super) fn resolve_virtual_row(&self, scope: Option<&str>, key: &str) -> Option<(&VirtualList, usize)> {
