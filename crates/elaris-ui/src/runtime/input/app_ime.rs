@@ -94,11 +94,25 @@ impl RuntimeCore {
         active
     }
 
+    /// Whether an input method event targets `App::on_ime` rather than a focused text field.
+    pub(in crate::runtime) fn ime_targets_app(&self, app: &dyn AppDriver, ev: &Ime) -> bool {
+        self.app_ime_composing(app) || matches!(ev, Ime::Enabled | Ime::Disabled) || self.focused_input().is_none()
+    }
+
+    /// Whether `action` targets `App::on_ime` rather than a focused text field.
+    pub(in crate::runtime) fn action_targets_app_ime(&self, app: &dyn AppDriver, action: &Action) -> bool {
+        match action {
+            Action::Ime(ev) => self.ime_targets_app(app, ev),
+            Action::FinishIme { .. } => self.app_ime_composing(app),
+            _ => false,
+        }
+    }
+
     /// An input method event goes to the focused text field, else to `App::on_ime`. A
     /// composition the app has open ends there even after a field took focus, and the input
     /// method turning on or off is only the app's to hear.
     pub(in crate::runtime) fn run_ime(&mut self, app: &mut dyn AppDriver, ev: Ime, one: &mut Tx) -> bool {
-        let app_target = self.app_ime_composing(app) || matches!(ev, Ime::Enabled | Ime::Disabled) || self.focused_input().is_none();
+        let app_target = self.ime_targets_app(app, &ev);
         if !app_target && self.focused_input_read_only() {
             return false;
         }
@@ -144,17 +158,40 @@ impl RuntimeCore {
         finished
     }
 
+    /// Each call of `App::on_ime` has its own `Tx`: one that says `live_only` changes neither the
+    /// other's motion nor whether it commits.
     fn app_ime_event(&mut self, app: &mut dyn AppDriver, ev: &Ime, one: &mut Tx) -> bool {
         if !app.has_on_ime() { return false; }
-        let mut cleared = false;
+        let mut live = None;
+        let mut ran = false;
+        let mut tell = |rt: &mut Self, ev: &Ime| {
+            let mut ev_tx = rt.transaction(app);
+            let took = app.on_ime(ev, &mut ev_tx);
+            crate::runtime::fold_live(&mut live, took, &ev_tx);
+            if took && ev_tx.live_only {
+                ev_tx.commit = Commit::Animate;
+                ev_tx.asked_motion = false;
+                ev_tx.motion = None;
+                ev_tx.follow_edge = false;
+                ev_tx.color_motion = None;
+            }
+            merge(one, ev_tx);
+            ran |= took;
+        };
         for effect in self.edit.step_app_ime(ev) {
             match effect {
                 AppImeEffect::ClearPreedit => {
                     self.kbd.clear_ime_key_up();
-                    cleared |= app.on_ime(&Ime::Preedit(String::new(), None, Vec::new()), one);
+                    tell(self, &Ime::Preedit(String::new(), None, Vec::new()));
                 }
             }
         }
-        cleared | app.on_ime(ev, one)
+        tell(self, ev);
+        one.live_only = ran && live == Some(true);
+        ran
     }
 }
+
+#[cfg(test)]
+#[path = "app_ime_tests.rs"]
+mod tests;

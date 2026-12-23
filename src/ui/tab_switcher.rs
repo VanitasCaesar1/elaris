@@ -278,6 +278,8 @@ fn entry(tab: &Tab, selected: bool, theme: &Theme) -> El {
             {
                 switcher.selected = id;
                 animate(tx);
+            } else {
+                tx.live_only();
             }
         })
         .on_press_tx(move |state: &mut AppState, tx| finish(state, Some(id), tx))
