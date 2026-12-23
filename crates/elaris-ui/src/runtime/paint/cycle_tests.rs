@@ -844,3 +844,34 @@ fn paint_cycle_tick_refuses_while_store_track_running() {
     rt.motion.set_loop_wake((0.0, 0.0));
     assert!(!rt.core_mut().paint_cycle_tick(), "paint_cycle_tick refuses while a store track is running");
 }
+
+#[test]
+fn a_captured_group_leaves_the_slides_of_its_window_where_they_are() {
+    fn view(parts: &usize, _: &mut Cx<usize>) -> El {
+        // A window that slides over content standing still, as a text shimmer does.
+        let w = 24.0f32;
+        let slide = |a: f32, b: f32| elaris_ui_motion::LoopSpec::slide(1.0, [a, 0.0], [b, 0.0]).easing(elaris_ui_motion::Easing::LINEAR);
+        let bars = el().absolute(0.0, 0.0).w(w).h(12.0).looping(slide(1.0, -40.0 / w))
+            .children((0..5).map(|k| el().absolute(8.0 * k as f32, 0.0).size(5.0, 12.0).fill(Color::WHITE)));
+        let shimmer = el().absolute(0.0, 0.0).w(w).h(12.0).clip_fade(6.0, 0.0, 6.0, 0.0).looping(slide(-1.0, 40.0 / w)).child(bars);
+        // Faded parts that need no layer.
+        let parts = (0..*parts).map(|k| el().absolute(20.0 * k as f32, 0.0).size(10.0, 10.0).fill(Color::WHITE));
+        el().size(100.0, 60.0)
+            .child(el().absolute(10.0, 10.0).size(40.0, 12.0).child(shimmer))
+            .child(el().key("card").absolute(10.0, 30.0).size(60.0, 16.0).child(
+                el().absolute(0.0, 0.0).size(60.0, 16.0).opacity(0.5).children(parts),
+            ))
+    }
+    for parts in 1..=3 {
+        let mut rt = Runtime::new(parts, view, (100.0, 60.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.frame(1.0 / 60.0);
+        let slides = |rt: &mut Runtime<usize>| {
+            rt.core_mut().paint.keep.cycles.slides.iter().map(|s| s.instances.clone()).collect::<Vec<_>>()
+        };
+        let before = slides(&mut rt);
+        assert!(!before.is_empty());
+        rt.core_mut().prepare_subtree_capture("card").unwrap();
+        assert_eq!(slides(&mut rt), before, "{parts} parts");
+    }
+}
