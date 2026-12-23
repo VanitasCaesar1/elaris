@@ -93,6 +93,7 @@ pub(super) fn view(cx: &mut PageContext) -> PageLayout {
                 .children(page.list.is_some().then_some(switch))
                 .child(install),
         )
+        .shows(page.catalog.open.then_some(&page.catalog.query))
     };
     let Some(list) = &page.list else {
         return layout(match &page.load_error {
