@@ -225,10 +225,15 @@ pub(super) fn run_worker(
             }
             Command::UpdateTitle(url, title) => {
                 if let Some(history) = &history {
-                    if let Err(error) = history.update_title(&url, &title) {
-                        elaris_core::log::warn!("storage", "cannot update history title: {error}");
+                    match history.update_title(&url, &title) {
+                        Ok(true) => refresh_history(history, &shared),
+                        // No saved title changed, so nothing that shows history did.
+                        Ok(false) => {}
+                        Err(error) => elaris_core::log::warn!(
+                            "storage",
+                            "cannot update history title: {error}"
+                        ),
                     }
-                    refresh_history(history, &shared);
                 }
             }
             Command::Search(query) => {
