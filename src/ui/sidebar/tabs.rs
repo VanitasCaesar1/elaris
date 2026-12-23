@@ -2,12 +2,10 @@
 
 //! Persistent favourites and the scrollable pinned and regular tab lists.
 
-use std::rc::Rc;
-
 use elaris_ui::{El, GrowthSpec, MotionSource, ScrollSpec, col};
 
 use crate::app::AppState;
-use crate::tab::{Tab, TabId, TabSection};
+use crate::tab::{Tab, TabSection};
 use crate::ui::theme::{self, Theme};
 use elaris_core::settings::NewTabPosition;
 
@@ -90,62 +88,62 @@ pub(crate) fn folder_icon_open(
 
 /// The tab list of `space` as it will look once a swipe brings it in: the same rows, without
 /// their buttons, drawn beside the page the swipe is carrying away. Folders show flat, which the
-/// real list replaces when the swipe lands. It scrolls like the real list, under `key`.
+/// real list replaces when the swipe lands.
 pub(super) fn ghost_page(
     state: &AppState,
     theme: &Theme,
     space: elaris_session::spaces::SpaceId,
-    key: &'static str,
+    height: f32,
 ) -> El {
-    let tabs = |section: TabSection| {
+    use crate::ui::components::controls::{current_row_title, row_button_titled};
+    let tabs = |section| {
         state
             .browser
             .tabs()
             .iter()
             .filter(move |tab| tab.space() == space && tab.section() == section)
     };
-    // Only the rows in view are built, however many tabs the space holds.
-    let rows = |key: &'static str, section: TabSection| {
-        let ids: Rc<[TabId]> = tabs(section).map(Tab::id).collect();
-        (!ids.is_empty()).then(|| {
-            let keys = Rc::clone(&ids);
-            let theme = theme.clone();
-            col()
-                .key(key)
-                .w_full()
-                .gap(theme::TAB_GAP)
-                .growth(GrowthSpec::default())
-                .virtual_rows(
-                    ids.len(),
-                    theme::ROW_HEIGHT,
-                    move |_: &AppState, index| format!("ghost-{}", keys[index].raw()).into(),
-                    move |state: &AppState, index| {
-                        let tab = state.browser.tab(ids[index]);
-                        tab.map_or_else(elaris_ui::el, |tab| ghost_row(state, tab, &theme))
-                    },
-                )
-                .virtual_overscan(0.0, 0.0)
-        })
+    let row_of = |tab: &Tab| {
+        let label = tab.label();
+        let leading = tab_icon(state, tab, false, theme::ICON, theme);
+        row_button_titled(
+            &format!("ghost-{}", tab.id().raw()),
+            leading,
+            label,
+            current_row_title(label, false, theme.text_muted),
+            theme,
+        )
+        .inert()
+        .a11y_hidden()
     };
-    let pinned = rows("ghost-pinned-rows", TabSection::Pinned);
-    let regular = rows("ghost-regular-rows", TabSection::Regular);
+    let limit = (height / (theme::ROW_HEIGHT + theme::TAB_GAP)).ceil() as usize + 1;
+    let pinned: Vec<_> = tabs(TabSection::Pinned).take(limit).map(row_of).collect();
+    let regular: Vec<_> = tabs(TabSection::Regular)
+        .take(limit - pinned.len())
+        .map(row_of)
+        .collect();
     let mut page = col()
-        .key("space-ghost-content")
+        .key("space-ghost")
         .w_full()
-        .gap(theme::TAB_GAP);
+        .h_full()
+        .gap(theme::TAB_GAP)
+        .inert()
+        .a11y_hidden();
     if let Some(header) = super::spaces::heading(state, theme, space, None) {
         page = page.child(header);
     }
     let new_tab = state.settings.new_tab_position;
     let has_favourites = tabs(TabSection::Favourite).next().is_some();
     // The real list opens with this divider when nothing is above its tabs.
-    if pinned.is_none() && !has_favourites && regular.is_some() {
+    if pinned.is_empty() && !has_favourites && !regular.is_empty() {
         page = page.child(divider("ghost-regular-divider", true, theme));
     }
-    if let Some(pinned) = pinned {
-        page = page
-            .child(pinned)
-            .child(divider("ghost-pinned-divider", regular.is_some(), theme));
+    if !pinned.is_empty() {
+        page = page.children(pinned).child(divider(
+            "ghost-pinned-divider",
+            !regular.is_empty(),
+            theme,
+        ));
     }
     if new_tab == NewTabPosition::Top {
         page = page.child(new_tab_button(theme));
@@ -154,33 +152,7 @@ pub(super) fn ghost_page(
     if new_tab == NewTabPosition::Bottom {
         page = page.child(new_tab_button(theme));
     }
-    col()
-        .key(key)
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .inert()
-        .a11y_hidden()
-        .child(page)
-}
-
-/// A tab's row in a swipe's preview.
-fn ghost_row(state: &AppState, tab: &Tab, theme: &Theme) -> El {
-    use crate::ui::components::controls::{current_row_title, row_button_titled};
-    let label = tab.label();
-    let leading = tab_icon(state, tab, false, theme::ICON, theme);
-    row_button_titled(
-        &format!("ghost-{}", tab.id().raw()),
-        leading,
-        label,
-        current_row_title(label, false, theme.text_muted),
-        theme,
-    )
-    .inert()
-    .a11y_hidden()
+    page
 }
 
 /// The key of the element that shows tab `id` and takes its focus.
@@ -196,6 +168,7 @@ pub(super) fn view(
     state: &AppState,
     theme: &Theme,
     reduced_motion: bool,
+    height: f32,
     overlays: &mut Vec<El>,
 ) -> El {
     let active = state.browser.active_tab().map(Tab::id);
@@ -345,6 +318,6 @@ pub(super) fn view(
     } else if state.tab_drag.outgoing_tab(TabSection::Favourite).is_some() {
         sidebar_tabs = sidebar_tabs.child(favourites(state, active, &[], theme, reduced_motion));
     }
-    sidebar_tabs = sidebar_tabs.child(super::spaces::pager(state, theme, scroll));
+    sidebar_tabs = sidebar_tabs.child(super::spaces::pager(state, theme, height, scroll));
     sidebar_tabs.diagnostic_animation_source(MotionSource::Tabs)
 }
