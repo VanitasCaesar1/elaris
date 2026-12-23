@@ -36,6 +36,7 @@ pub(super) fn view(cx: &mut PageContext) -> PageLayout {
     PageLayout::new(DOWNLOADS_SCROLL, &icons::DOWNLOAD, content)
         .description(summary(state, total, active, filtering))
         .toolbar(search(state, theme))
+        .shows(filter)
 }
 
 /// Every match in one list that builds only the rows near the viewport, so thousands of downloads

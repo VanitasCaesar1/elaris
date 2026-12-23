@@ -23,6 +23,7 @@ pub(in crate::runtime) struct NodeLists {
     pub(in crate::runtime) at_bottom: Vec<usize>,
     /// Live text or live bindings: what `latch_live` reads.
     pub(in crate::runtime) live: Vec<usize>,
+    pub(in crate::runtime) scroll_memory: Vec<usize>,
 }
 
 impl NodeLists {
@@ -33,14 +34,14 @@ impl NodeLists {
     }
 
     #[cfg(test)]
-    fn lists(&self) -> [&Vec<usize>; 9] {
-        let Self { scrolls, on_layout, on_screen_layout, on_drawn_layout, on_visible, on_visible_rows, on_scroll_offset, at_bottom, live } = self;
-        [scrolls, on_layout, on_screen_layout, on_drawn_layout, on_visible, on_visible_rows, on_scroll_offset, at_bottom, live]
+    fn lists(&self) -> [&Vec<usize>; 10] {
+        let Self { scrolls, on_layout, on_screen_layout, on_drawn_layout, on_visible, on_visible_rows, on_scroll_offset, at_bottom, live, scroll_memory } = self;
+        [scrolls, on_layout, on_screen_layout, on_drawn_layout, on_visible, on_visible_rows, on_scroll_offset, at_bottom, live, scroll_memory]
     }
 
-    fn lists_mut(&mut self) -> [&mut Vec<usize>; 9] {
-        let Self { scrolls, on_layout, on_screen_layout, on_drawn_layout, on_visible, on_visible_rows, on_scroll_offset, at_bottom, live } = self;
-        [scrolls, on_layout, on_screen_layout, on_drawn_layout, on_visible, on_visible_rows, on_scroll_offset, at_bottom, live]
+    fn lists_mut(&mut self) -> [&mut Vec<usize>; 10] {
+        let Self { scrolls, on_layout, on_screen_layout, on_drawn_layout, on_visible, on_visible_rows, on_scroll_offset, at_bottom, live, scroll_memory } = self;
+        [scrolls, on_layout, on_screen_layout, on_drawn_layout, on_visible, on_visible_rows, on_scroll_offset, at_bottom, live, scroll_memory]
     }
 
     /// Each node, with the lists it belongs in, in the order of [`Self::lists`].
@@ -55,6 +56,7 @@ impl NodeLists {
                 if h.on_visible_rows.is_some() { put(5, i); }
                 if h.on_scroll_offset.is_some() { put(6, i); }
                 if h.on_at_bottom.is_some() || h.on_far_from_bottom.is_some() { put(7, i); }
+                if h.scroll_memory.is_some() { put(9, i); }
             }
             if n.text.as_ref().is_some_and(|t| t.cold.live.is_some())
                 || n.cold.get().is_some_and(|c| !c.live.is_empty())
@@ -74,7 +76,7 @@ impl NodeLists {
     #[cfg(test)]
     fn describe(&self, nodes: &[Node]) -> bool {
         let lists = self.lists();
-        let mut next = [0usize; 9];
+        let mut next = [0usize; 10];
         let mut same = true;
         Self::sort(nodes, |k, i| {
             same &= lists[k].get(next[k]) == Some(&i);

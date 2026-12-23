@@ -48,6 +48,7 @@ mod pixel_snap;
 mod rare;
 mod ride_trailing;
 mod scroll;
+pub(crate) mod scroll_memory;
 mod selection_scope;
 mod selection_style;
 mod shader;
