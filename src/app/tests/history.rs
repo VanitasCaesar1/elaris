@@ -420,3 +420,33 @@ fn history_mutation_preserves_tabs_and_query_on_success_or_failure() {
     assert_eq!(state.session_snapshot(), session);
     std::fs::remove_dir_all(data).unwrap();
 }
+
+#[test]
+fn reloading_a_page_refreshes_history_once() {
+    let _registry = super::session_registry_guard();
+    let root = tempfile::tempdir().unwrap();
+    let paths = storage::Paths::for_profile_root(root.path());
+    let store = std::sync::Arc::new(Storage::open(paths).unwrap());
+    let mut state = AppState::new(Some("https://github.com/"));
+    state.storage = Some(store.clone());
+    let (engine, fake) = crate::engine::Engine::fake();
+    state.browser.connect(engine);
+    let tab = state.browser.tabs()[0].id();
+    // What a page load reports, then the history revision once that is saved.
+    let mut load = || {
+        for update in [
+            crate::engine::TabUpdate::NavigationCommitted("https://github.com/".into()),
+            crate::engine::TabUpdate::Title("GitHub".into()),
+        ] {
+            fake.updates
+                .send(crate::engine::Update::Tab(tab, update))
+                .unwrap();
+        }
+        crate::app::poll(&mut state, 0.0, &mut Tx::default());
+        store.flush_on_close().unwrap();
+        store.history().revision()
+    };
+    let first = load();
+    // The reload saves a visit, then reports the title history already holds.
+    assert_eq!(load(), first + 1);
+}
