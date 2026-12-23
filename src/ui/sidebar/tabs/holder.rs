@@ -15,9 +15,10 @@ use crate::ui::theme::{self, Theme};
 mod tests;
 
 #[cfg(test)]
+use crate::ui::KEEPS_ROWS;
+
+#[cfg(test)]
 thread_local! {
-    /// Off, every row is drawn again on every change, for the tests to compare the kept rows with.
-    static KEEPS_ROWS: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
     /// How many rows of tabs on their own this thread has drawn.
     static ROWS_DRAWN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
