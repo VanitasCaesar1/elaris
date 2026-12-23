@@ -286,3 +286,126 @@ fn probe_rounded_list_of_clipped_rows() {
         for l in drawn.iter().take(2).chain(state.iter().take(2)) { println!("PROBE   {}", l.chars().take(900).collect::<String>()); }
     }
 }
+
+fn walk_to_difference(seed: u64, scale: f32) -> Option<([Runtime<Tree>; 2], String)> {
+    let mut rts = pair(Tree { seed }, scale);
+    let mut rng = Rng::new(seed ^ 0xABCD);
+    let mut swiping = 0u64;
+    for step in 0..70 {
+        let kind = rng.below(18);
+        let by = rng.below(1200) as f32 / 8.0 - 75.0;
+        let (x, y) = (rng.below(SIZE.0 as u64) as f32, rng.below(SIZE.1 as u64) as f32);
+        let jump = rng.below(1200) as f32 + rng.below(8) as f32 * 0.125;
+        let near = rng.below(48) as f32 * 0.25;
+        let before = swiping;
+        swiping = match (swiping, kind) { (0, 7 | 8) => 1, (0, _) => 0, (5, _) => 0, (n, _) => n + 1 };
+        let swipe = (before > 0 || swiping > 0).then(|| if before == 0 { GesturePhase::Began } else if swiping == 0 { GesturePhase::Ended } else { GesturePhase::Moved });
+        let a = Act { kind, by, x, y, jump, near, swipe, dy: if swiping == 0 { 0.0 } else { by / 5.0 } };
+        for rt in rts.iter_mut() { act(rt, &a); }
+        PROBE_ROOTS.with(|r| r.borrow_mut().clear());
+        rts[0].frame(1.0 / 60.0);
+        let roots = PROBE_ROOTS.with(|r| r.borrow().clone());
+        rts[1].paint.keep.off_once = true;
+        rts[1].frame(1.0 / 60.0);
+        PROBE_ROOTS.with(|r| *r.borrow_mut() = roots);
+        if let Some(found) = rts[1].core().differs_from(&rts[0].core().painted()) {
+            if ["handed down", "drawn", "seen", "sticky"].iter().any(|k| found.starts_with(k)) { continue; }
+            return Some((rts, format!("step {step} kind {kind}: {}", found.chars().take(120).collect::<String>())));
+        }
+    }
+    None
+}
+
+fn explain(gpu: &crate::render::Gpu, rts: &mut [Runtime<Tree>; 2], scale: f32) {
+    let roots = PROBE_ROOTS.with(|r| r.borrow().clone());
+    let lists = [rts[0].core().instances.clone(), rts[1].core().instances.clone()];
+    let [a, b] = &lists;
+    let same = |p: &crate::render::Instance, q: &crate::render::Instance| bytemuck::bytes_of(p) == bytemuck::bytes_of(q);
+    let at = a.iter().zip(b).position(|(p, q)| !same(p, q)).unwrap_or(a.len().min(b.len()));
+    let tail = a.iter().rev().zip(b.iter().rev()).position(|(p, q)| !same(p, q)).unwrap_or(0).min(a.len() - at).min(b.len() - at);
+    println!("PROBE   the lists part from #{at}, the copy's to #{} and the paint's to #{}", a.len() - tail, b.len() - tail);
+    for (who, l) in [("copy ", a), ("paint", b)] {
+        for (k, q) in l.iter().enumerate().take((l.len() - tail + 1).min(at + 12)).skip(at.saturating_sub(1)) {
+            println!("PROBE     {who} #{k}: {:?} rect {:?} clip {:?} fade {:?} params {:?} fill {:?}", q.kind(), q.rect, q.clip, q.fade, q.params, q.fill);
+        }
+    }
+    for (who, rt) in ["copy ", "paint"].into_iter().zip(rts.iter()) {
+        let core = rt.core();
+        let recs = &core.paint.keep.recs;
+        let n = core.tree.nodes.len().min(recs.len());
+        let mut chain = Vec::new();
+        let mut node = (0..n).rev().find(|&i| recs[i].inst[0] as usize <= at && at < recs[i].inst[1] as usize);
+        while let Some(i) = node { chain.push(i); node = core.tree.nodes[i].parent; }
+        for &i in chain.iter().rev() {
+            let node = &core.tree.nodes[i];
+            let inh = core.paint.inh_scratch[i];
+            let cold = core.paint.inh_cold_of(&inh);
+            let how = roots.iter().find(|c| (c.0..c.1).contains(&i)).map_or("painted".to_string(), |c| format!("{} of {}..{} by {:?}", c.2, c.0, c.1, c.4));
+            let text = node.text.as_ref().map(|t| (t.truncate, t.truncate_fade));
+            println!("PROBE     {who} node {i} ({}) inst {:?} at px {:?} seen {} text {text:?} clip {:?} radius {:?} corners {:?}; hands down clip {:?} rounded {:?} [{how}]", node.path, recs[i].inst, core.paint.drawn[i].map(|v| v * scale), core.paint.seen[i], node.vis.clip, node.vis.clip_radius, node.vis.clip_corners, inh.paint_clip, cold.rounded);
+        }
+    }
+    let size = ((SIZE.0 * scale) as u32, (SIZE.1 * scale) as u32);
+    let mut shots = Vec::new();
+    for (rt, list) in rts.iter_mut().zip(&lists) { shots.push(crate::render::probe_draw(gpu, &mut rt.core_mut().text.atlas, list, size)); }
+    let (mut most, mut where_, mut count) = (0u8, 0usize, 0usize);
+    for p in 0..shots[0].len() / 4 {
+        let d = (0..4).map(|c| shots[0][p * 4 + c].abs_diff(shots[1][p * 4 + c])).max().unwrap();
+        count += usize::from(d > 0);
+        if d > most { (most, where_) = (d, p); }
+    }
+    let w = size.0 as usize;
+    println!("PROBE   pixels: {count} differ, by up to {most} of 255 at ({}, {}): copy {:?}, paint {:?}", where_ % w, where_ / w, &shots[0][where_ * 4..where_ * 4 + 4], &shots[1][where_ * 4..where_ * 4 + 4]);
+}
+
+/// The walks whose copies drew two instances fewer than a paint.
+#[test]
+fn probe_missing_layers() {
+    let gpu = crate::render::Gpu::test_headless().expect("a GPU");
+    let third = 4.0 / 3.0;
+    for (seed, scale) in [(9u64, 1.0f32), (64, 1.0), (82, 1.0), (60, 1.75), (74, 1.75), (60, third), (82, third), (60, 1.5), (74, 1.5), (60, 2.0), (74, 2.0), (82, 2.0)] {
+        match walk_to_difference(seed, scale) {
+            None => println!("PROBE seed {seed} at {scale}x: no walk that draws differently"),
+            Some((mut rts, found)) => {
+                println!("PROBE seed {seed} at {scale}x, {found}");
+                explain(&gpu, &mut rts, scale);
+            }
+        }
+    }
+}
+
+fn outlined_lines(_: &(f32, f32), _: &mut Cx<(f32, f32)>) -> El {
+    let mut list = col().w_full();
+    for _ in 0..30 {
+        list = list.child(col().w_full().child(el().size(20.0, 23.3).fill(grey(0.6))).child(el().w_full().h(0.0).outline(1.0, 1.0, grey(0.9))));
+    }
+    el().child(col().key("scroll").size(200.0, 200.0).scroll(ScrollSpec { stick_bottom: false }).child(list))
+}
+
+/// Rows parted by outlined boxes with no height, which are never put on whole pixels.
+#[test]
+fn probe_outlined_lines() {
+    for scale in [1.0, 1.25, 2.0] {
+        let mut rts = [(); 3].map(|_| Runtime::new((0.0, 0.0), outlined_lines, (200.0, 200.0), Env::new(true, scale)));
+        for rt in &mut rts { rt.frame(0.0); rt.frame(1.0 / 60.0); }
+        rts[0].paint.keep.force_copy = true;
+        rts[2].paint.keep.allow_check_mismatch = true;
+        let (mut drawn, mut copied, mut first) = (0, 0, None);
+        for step in 1..=40 {
+            for rt in &mut rts {
+                rt.update_if(|_, tx| { tx.scroll_to_instant("scroll", 0.0, step as f32 * 2.375); false });
+            }
+            PROBE_SHIFTED.with(|c| c.set(0));
+            rts[0].frame(1.0 / 60.0);
+            copied += PROBE_SHIFTED.with(std::cell::Cell::get);
+            rts[1].paint.keep.off_once = true;
+            rts[1].frame(1.0 / 60.0);
+            rts[2].frame(1.0 / 60.0);
+            if let Some(found) = rts[1].core().differs_from(&rts[0].core().painted()) {
+                drawn += 1;
+                first.get_or_insert_with(|| format!("step {step}: {}", found.chars().take(420).collect::<String>()));
+            }
+        }
+        println!("PROBE outlined lines at {scale}x: {copied} nodes shifted in 40 frames; {drawn} frames differ, {} warnings of the debug check; first {first:?}", rts[2].paint.keep.verify_mismatches);
+    }
+}

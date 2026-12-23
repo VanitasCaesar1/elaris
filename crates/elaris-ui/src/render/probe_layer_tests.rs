@@ -174,3 +174,11 @@ fn probe_masks_against_a_finer_render() {
         for w in worst.iter().take(8) { println!("PROBE   further by {}: {}", w.0, w.1); }
     }
 }
+
+/// Draws `instances` as they are.
+pub(crate) fn probe_draw(gpu: &Gpu, atlas: &mut crate::text::Atlas, instances: &[Instance], size: (u32, u32)) -> Vec<u8> {
+    let mut renderer = Renderer::new(&gpu.device, OFFSCREEN_FORMAT);
+    let target = Offscreen::new(&gpu.device, size.0, size.1);
+    renderer.prepare(&gpu.device, &gpu.queue, atlas, instances, size);
+    pixels(gpu, &renderer, &target)
+}

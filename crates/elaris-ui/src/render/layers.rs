@@ -32,7 +32,7 @@ mod tests;
 mod cache_tests;
 #[cfg(test)]
 #[path = "probe_layer_tests.rs"]
-mod probe_tests;
+pub(super) mod probe_tests;
 #[cfg(test)]
 #[path = "layer_filter_tests.rs"]
 mod filter_tests;
