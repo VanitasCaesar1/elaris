@@ -30,7 +30,7 @@ impl RuntimeCore {
         if !self.tree.has_drawn_layout() && self.commit.drawn_fired_empty() { return false; }
         let observers = self.node_lists();
         if observers.on_drawn_layout.is_empty() && self.commit.drawn_fired_empty() { return false; }
-        let mut queued = false;
+        let (from, mut repeated) = (self.frame.queue.len(), false);
         let quiet = !self.layout_feedback_open();
         let scale = self.env.scale.to_bits();
         let (last, mut fired) = self.commit.take_drawn_fired();
@@ -60,13 +60,12 @@ impl RuntimeCore {
                 fired.insert(id, (drawn, laid, scale, revision));
                 continue;
             }
-            let path = n.path.clone();
-            self.frame.queue.retain(|a| !matches!(a, Action::DrawnLayout(p, ..) if *p == path));
-            self.frame.queue.push(Action::DrawnLayout(path, drawn, external || settle));
-            fired.insert(id, (drawn, laid, scale, revision));
-            queued = true;
+            self.frame.queue.push(Action::DrawnLayout(n.path.clone(), drawn, external || settle));
+            repeated |= fired.insert(id, (drawn, laid, scale, revision)).is_some();
         }
         self.commit.set_drawn_fired(fired, last);
+        let queued = self.frame.queue.len() > from;
+        self.frame.queue.replace_reports(from, repeated);
         queued
     }
 
@@ -109,7 +108,7 @@ impl RuntimeCore {
         // On screen, the view's points are the window's over its zoom.
         let ((ox, oy), k) = if screen { (self.host.window_origin(), self.host.zoom()) } else { ((0.0, 0.0), 1.0) };
         let scale = self.env.scale.to_bits();
-        let mut queued = false;
+        let (from, mut repeated) = (self.frame.queue.len(), false);
         for &i in observers {
             let n = &self.tree.nodes[i];
             if self.subtree_exiting(i) { continue; }
@@ -120,23 +119,18 @@ impl RuntimeCore {
             let scale_changed = !screen && old.is_some_and(|(_, s)| s != scale);
             if !quiet && (moved(old.map(|(r, _)| r), Some(r)) || scale_changed) {
                 let path = self.tree.nodes[i].path.clone();
-                queued = true;
-                if screen {
-                    // Several moves between frames (a window drag) deliver only the latest.
-                    self.frame.queue.retain(|a| !matches!(a, Action::ScreenLayout(p, _) if *p == path));
-                    self.frame.queue.push(Action::ScreenLayout(path, r));
-                } else {
-                    self.frame.queue.retain(|a| !matches!(a, Action::Layout(p, _) if *p == path));
-                    self.frame.queue.push(Action::Layout(path, r));
-                }
+                self.frame.queue.push(if screen { Action::ScreenLayout(path, r) } else { Action::Layout(path, r) });
             } else if let Some(old) = old.filter(|_| !quiet) {
                 // Unchanged: keep the rect last reported, so drift below the threshold adds up.
                 fired.insert(id, old);
                 continue;
             }
-            fired.insert(id, (r, scale));
+            repeated |= fired.insert(id, (r, scale)).is_some();
         }
         self.commit.set_layout_fired(screen, fired, last);
+        let queued = self.frame.queue.len() > from;
+        // Several moves between frames (a window drag) deliver only the latest.
+        self.frame.queue.replace_reports(from, repeated);
         queued
     }
 }
