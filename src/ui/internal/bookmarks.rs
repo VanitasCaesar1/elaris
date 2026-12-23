@@ -147,20 +147,15 @@ pub(super) fn view(cx: &mut PageContext) -> PageLayout {
             .virtual_rows(
                 count,
                 theme::TASK_MANAGER_ROW_HEIGHT,
-                |state: &AppState, index| match state.bookmarks.page.id(index) {
-                    Some(id) => format!("bookmarks-row-{}", id.get()).into(),
+                |state: &AppState, index| match state.bookmarks.page.row(index) {
+                    Some(item) => format!("bookmarks-row-{}", item.id.get()).into(),
                     None => format!("bookmarks-row-missing-{index}").into(),
                 },
                 move |state: &AppState, index| {
                     let bookmarks = state.bookmarks();
-                    state
-                        .bookmarks
-                        .page
-                        .id(index)
-                        .and_then(|id| bookmarks.get(id))
-                        .map_or_else(el, |item| {
-                            bookmark_row(state, &bookmarks, item, searching, &rows, &mut Vec::new())
-                        })
+                    state.bookmarks.page.row(index).map_or_else(el, |item| {
+                        bookmark_row(state, &bookmarks, &item, searching, &rows, &mut Vec::new())
+                    })
                 },
             )
             .virtual_row_set_pos(move |index| Some((index + 1, Some(count))));
