@@ -514,16 +514,22 @@ impl RuntimeCore {
             (id, held)
         };
 
-        let effects = step(
-            self.scroll.trackpad_mut(),
-            Event::Delta { id, horizontal, delta, now },
-        );
-        self.apply_trackpad_effects(effects);
+        // Content that fits has no end to stretch past, as on macOS. Its viewport can still be the
+        // one that keeps the gesture from those around it (`OverscrollBehavior::Contain`).
+        let fits = latched_pan.is_none() && self.scroll.scrolls.get(&id)
+            .is_some_and(|st| if horizontal { st.x.max } else { st.max } <= 0.0);
+        if !fits {
+            let effects = step(
+                self.scroll.trackpad_mut(),
+                Event::Delta { id, horizontal, delta, now },
+            );
+            self.apply_trackpad_effects(effects);
+        }
         if horizontal {
             log_event!(self, "trackpad-x {dx:.1}");
         } else {
             log_event!(self, "trackpad {dy:.1}");
-            self.scroll.ran_wheel_vertical(id, now, x, y, dy, mods, true, true, held);
+            self.scroll.ran_wheel_vertical(id, now, x, y, dy, mods, true, !fits, held);
         }
     }
 
