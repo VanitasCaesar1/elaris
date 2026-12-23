@@ -48,14 +48,19 @@ struct List {
     stick_bottom: bool,
 }
 
+/// A row that joins the list fades in, so one mounted as if it joined shows as a blank.
+fn row(heights: Heights, i: usize) -> El {
+    el().w_full().h(heights.of(i)).transition(crate::Transition::opacity())
+}
+
 fn view(s: &List, _: &mut Cx<List>) -> El {
     let rows = col().key("rows").w_full().growth(GrowthSpec::default());
     let rows = if s.stored {
         rows.virtualize(s.heights.estimate())
-            .children((0..s.rows).map(|i| el().key(format!("row-{i}")).w_full().h(s.heights.of(i))))
+            .children((0..s.rows).map(|i| row(s.heights, i).key(format!("row-{i}"))))
     } else {
         rows.virtual_rows(s.rows, s.heights.estimate(), |_: &List, i| format!("row-{i}").into(),
-            |s: &List, i| el().w_full().h(s.heights.of(i)))
+            |s: &List, i| row(s.heights, i))
     };
     col().w_full().h_full().child(
         col().key("scroll").w_full().h_full().scroll(ScrollSpec { stick_bottom: s.stick_bottom }).child(rows),
@@ -72,6 +77,8 @@ enum Input {
     Touch { down: bool },
     /// A free-spinning wheel: 100 notches of 120 points a second for half a second.
     Notches { down: bool },
+    /// The same notches as rows join the far end.
+    NotchesAsRowsJoin,
     /// Page Down or Page Up repeating 30 times a second.
     Pages { down: bool },
     HomeEnd,
@@ -127,6 +134,7 @@ const CASES: &[(Input, Start, f32)] = &[
     (Input::Touch { down: false }, Start::Middle, 300.0),
     (Input::Notches { down: true }, Start::Middle, 300.0),
     (Input::Notches { down: false }, Start::Middle, 300.0),
+    (Input::NotchesAsRowsJoin, Start::Middle, 300.0),
     (Input::Pages { down: true }, Start::Middle, 300.0),
     (Input::Pages { down: false }, Start::Middle, 300.0),
     (Input::HomeEnd, Start::Middle, 300.0),
@@ -152,6 +160,8 @@ const CASES: &[(Input, Start, f32)] = &[
     (Input::Momentum { speed: 8_000.0, down: false }, Start::Middle, 100.0),
     (Input::Touch { down: false }, Start::Middle, 100.0),
     (Input::Notches { down: false }, Start::Middle, 100.0),
+    (Input::NotchesAsRowsJoin, Start::Middle, 100.0),
+    (Input::AppendsWhileFlinging, Start::End, 100.0),
 ];
 
 fn offset(rt: &Runtime<List>) -> f64 {
@@ -198,7 +208,8 @@ fn deliver(rt: &mut Runtime<List>, input: Input, frame: usize, from: f64, to: f6
                 _ => {}
             }
         }
-        Input::Notches { down } => {
+        Input::Notches { .. } | Input::NotchesAsRowsJoin => {
+            let down = input != Input::Notches { down: false };
             for _ in ticks(100.0).filter(|&k| k < 50) {
                 rt.wheel_event(wheel(toward(down) * 120.0).notch(true));
             }
@@ -244,7 +255,7 @@ fn deliver(rt: &mut Runtime<List>, input: Input, frame: usize, from: f64, to: f6
     if matches!(input, Input::Grows | Input::FlingWhileGrowing) && frame == 12 {
         rt.set_viewport((300.0, 1_200.0), 2.0);
     }
-    if matches!(input, Input::Appends | Input::AppendsWhileFlinging) && frame >= 2 {
+    if matches!(input, Input::Appends | Input::AppendsWhileFlinging | Input::NotchesAsRowsJoin) && frame >= 2 {
         rt.update(|s, _| s.rows += 3);
     }
 }
@@ -265,15 +276,16 @@ fn fling(rt: &mut Runtime<List>, sign: f32, frame: usize, gap: f32) {
 fn drawn(rt: &Runtime<List>) -> (Option<(f32, f32)>, f32) {
     let (mut view, mut list) = (None, None);
     let mut rows = Vec::new();
-    // A row fading in from nothing leaves its place as blank as a missing one.
-    for e in rt.elements().into_iter().filter(|e| !e.exiting && e.opacity > 0.5) {
+    for e in rt.elements().into_iter().filter(|e| !e.exiting) {
         let span = (e.rect[1], e.rect[1] + e.rect[3]);
         match e.key.as_deref() {
             Some("scroll") => view = Some(span),
             Some("rows") => list = Some(span),
             Some(key) => {
                 if let Some(id) = key.strip_prefix("row-") {
-                    rows.push((id.parse::<usize>().expect("a row"), span));
+                    let id = id.parse::<usize>().expect("a row");
+                    // An old row fading in from nothing leaves its place as blank as a missing one.
+                    if e.opacity > 0.5 || id >= ROWS { rows.push((id, span)); }
                 }
             }
             None => {}
