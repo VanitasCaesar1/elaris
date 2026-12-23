@@ -2,6 +2,7 @@
 
 use elaris_ui::{El, Tx};
 
+use super::reveal::Row;
 use crate::{app::AppState, tab::TabId};
 
 pub(in crate::ui) const OPEN_DELAY: f64 = 0.4;
@@ -101,6 +102,16 @@ pub(in crate::ui) fn eligible(state: &AppState, id: TabId) -> bool {
         && state.browser.active_tab().is_none_or(|tab| tab.id() != id)
 }
 
+/// The pointer is on tab `id`, whose preview opens if it stays.
+pub(super) fn enter(state: &mut AppState, id: TabId, tx: &mut Tx) {
+    if allowed(state) && eligible(state, id) {
+        state.sidebar.hover.enter(id, tx.clock());
+    } else {
+        state.sidebar.hover.leave(id, tx.clock());
+    }
+    state.sidebar.hover.wake(tx);
+}
+
 pub(in crate::ui) fn attach(tab: El, id: TabId) -> El {
     use crate::ui::components::hover_highlight;
     tab.on_hover_change(move |state: &mut AppState, inside, tx| {
@@ -112,12 +123,13 @@ pub(in crate::ui) fn attach(tab: El, id: TabId) -> El {
                 let key = crate::ui::sidebar::tabs::tab_key(id, section);
                 hover_highlight::update(state, &key, inside, tx)
             });
-        if inside && allowed(state) && eligible(state, id) {
-            state.sidebar.hover.enter(id, tx.clock());
-        } else {
+        if !inside {
+            state.sidebar.reveal.left(Row::Tab(id));
             state.sidebar.hover.leave(id, tx.clock());
+            state.sidebar.hover.wake(tx);
+        } else if !state.sidebar.reveal.rests_on(Row::Tab(id)) {
+            enter(state, id, tx);
         }
-        state.sidebar.hover.wake(tx);
         if !changed {
             tx.live_only();
         }

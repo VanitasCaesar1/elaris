@@ -369,6 +369,39 @@ fn a_kept_row_holds_its_viewport_through_a_shrink() {
     }
 }
 
+/// Revealing a row that shows already leaves its viewport alone: as rows close below it one after
+/// another, the list glides to each new end as it would have, keeping its speed.
+#[test]
+fn a_reveal_of_a_row_in_view_leaves_the_shrink_glide_alone() {
+    use crate::el::{GrowthSpec, ScrollSpec};
+    fn view(n: &usize, _cx: &mut Cx<usize>) -> El {
+        let rows = (0..*n).map(|i| el().key(format!("r{i}")).h(100.0).w_full());
+        col().key("root").child(col().key("scroll").h(300.0).w_full().scroll(ScrollSpec { stick_bottom: false })
+            .child(col().key("stack").w_full().growth(GrowthSpec::default()).children(rows)))
+    }
+    let offsets = |reveal: bool| {
+        let mut rt = Runtime::new(20usize, view, (200.0, 300.0), Env::new(true, 2.0));
+        rt.frame(0.0);
+        rt.wheel(100.0, 100.0, -5000.0);
+        for _ in 0..30 { rt.frame(1.0 / 120.0); }
+        let mut offsets = vec![rt.scroll.scrolls.values().next().unwrap().offset];
+        for (left, frames) in [(19usize, 10), (18, 10), (17, 120)] {
+            rt.update(move |n, tx| {
+                *n = left;
+                if reveal { tx.scroll_into_view(format!("r{}", left - 1)); }
+            });
+            for _ in 0..frames {
+                rt.frame(1.0 / 120.0);
+                offsets.push(rt.scroll.scrolls.values().next().unwrap().offset);
+            }
+        }
+        offsets
+    };
+    let (asked, left_alone) = (offsets(true), offsets(false));
+    assert_eq!((left_alone[0], left_alone[140]), (1700.0, 1400.0), "from one end to the other");
+    assert_eq!(asked, left_alone);
+}
+
 /// Content shrinking past a glide's end lands it there instead of overshooting and springing back.
 #[test]
 fn a_glide_whose_end_shrinks_past_it_lands_there() {
