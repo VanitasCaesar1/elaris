@@ -37,6 +37,20 @@ impl RuntimeCore {
         merge(&mut self.frame.pending, std::mem::take(cb_tx));
     }
 
+    /// Keeps what hears focus leave `path` as its row scrolls out of a virtual list and its nodes
+    /// go: focus stays there, and may leave before the row is built again. These are the row's
+    /// last handlers, so one should capture its key, not its index: rows may move meanwhile.
+    pub(super) fn keep_leave_handlers(&mut self, path: &str, new_nodes: &[Node]) {
+        let mut kept = Vec::new();
+        for n in self.tree.nodes.iter().filter(|n| path_holds(&n.path, path) && !new_nodes.iter().any(|m| m.path == n.path)) {
+            let Some(h) = n.handlers.get() else { continue };
+            if n.path == path && let Some(f) = &h.on_focus_change { kept.push((n.path.clone(), false, f.clone())); }
+            if let Some(f) = &h.on_focus_within_change { kept.push((n.path.clone(), true, f.clone())); }
+        }
+        // Later commits have no old nodes to read; what the first one kept stands.
+        if !kept.is_empty() { self.kbd.unbuilt_leave = kept; }
+    }
+
     /// Delivers `El::on_focus_change` and `El::on_focus_within_change` for a transition from
     /// `old_path` to the current `self.kbd.focus.path()`, leaves before enters, innermost first.
     pub(super) fn notify_focus_change(&mut self, app: &mut dyn AppDriver, old_path: Option<&str>, old_nodes: Option<&[Node]>) -> Option<(bool, Tx)> {
@@ -52,6 +66,7 @@ impl RuntimeCore {
                     .find(|&(i, n)| n.path == path && (allow_old || old_nodes.is_some() || !self.subtree_exiting(i)))
                     .and_then(|(_, n)| pick(n))
                     .or_else(|| allow_old.then(|| old_nodes?.iter().find(|n| !n.is_moved_stub() && n.path == path).and_then(pick)).flatten())
+                    .or_else(|| allow_old.then(|| self.kbd.unbuilt_leave.iter().find(|(p, w, _)| p == path && *w == within).map(|(.., f)| f.clone())).flatten())
             };
             let mut out = Vec::new();
             if let Some(old) = old_path {
@@ -70,6 +85,7 @@ impl RuntimeCore {
             }
             out
         };
+        self.kbd.unbuilt_leave.clear();
         if calls.is_empty() { return None; }
         let mut out = Tx::default();
         let mut dirty = false;
@@ -236,13 +252,41 @@ impl RuntimeCore {
         // `Tx::blur` says nothing has focus: it hands nothing on, unlike Escape or a deleted row.
         if self.kbd.focus.path().is_none() && !self.kbd.focus.handoff() { return None; }
         let Some(at) = self.tree.find_path(gone, |_| true) else {
+            let list = self.commit.virtuals.iter()
+                .filter(|(list, v)| v.focused_control && self.kbd.focus.path().is_some()
+                    && gone.strip_prefix(list.as_str()).is_some_and(|rest| rest.starts_with('/')))
+                .max_by_key(|(list, _)| list.len());
+            // The control's virtual row left the list while it was scrolled out: another takes
+            // focus, as if the control had been there.
+            let heir = list.and_then(|(list, v)| v.focus_heir(list)).map(|row| row + "/");
+            let gone = heir.as_deref().unwrap_or(gone);
+            // The row was scrolled out and is built again, without the control or with one that
+            // can't take focus. The row's first control does, else a neighbour's.
+            let row_back = list.map(|(list, _)| &gone[..gone[list.len() + 1..].find('/').map_or(gone.len(), |k| list.len() + 1 + k)])
+                .filter(|&row| nodes.iter().any(|n| n.path == row));
+            if let Some(row) = row_back {
+                let still_here = nodes.iter().any(|n| n.path == gone);
+                return self.fallback_in_new(gone, nodes).or_else(|| (!still_here).then(|| self.fallback_in_new(row, nodes)).flatten());
+            }
             // An offscreen field had no layout node. Only a moved node lost its path, or one whose
             // rebuilt replacement took it over: a control rebuilt disabled (Send as its prompt
             // sends) still has to hand focus on, which `fallback_in_new` does from the new tree.
-            let old = self.tree.nodes.get(*self.tree.node_index.get(self.tree.path_ids.get(gone)?)?)?;
-            let disabled_here = nodes.iter().enumerate().any(|(j, n)| n.path == gone && !self.can_take_focus_in(nodes, j));
-            if !old.is_moved_stub() && !disabled_here { return None; }
-            return self.fallback_in_new(gone, nodes);
+            if let Some(old) = self.tree.path_ids.get(gone).and_then(|id| self.tree.node_index.get(id)).and_then(|&i| self.tree.nodes.get(i)) {
+                let disabled_here = nodes.iter().enumerate().any(|(j, n)| n.path == gone && !self.can_take_focus_in(nodes, j));
+                if !old.is_moved_stub() && !disabled_here { return None; }
+                return self.fallback_in_new(gone, nodes);
+            }
+            // The scrolled-out row's list can't keep focus for it any more: it is empty, disabled
+            // or gone. The list takes focus itself when it can, else what comes next does; from a
+            // hidden list, as from a hidden control below, nothing takes it.
+            let (list, _) = list?;
+            if let Some(j) = nodes.iter().position(|n| n.path == *list) {
+                return (node_visible(nodes, j) && !self.has_window_modal()).then(|| self.fallback_around(j, nodes)).flatten();
+            }
+            return match self.tree.find_path(list, |_| true) {
+                Some(at) => self.fallback_from(at, nodes),
+                None => self.fallback_in_new(list, nodes),
+            };
         };
         // The control that held it is still in the tree, even when a model cleared its flag or a
         // commit hid it: nothing takes its keyboard. One that can't hold focus any more (disabled
@@ -250,6 +294,11 @@ impl RuntimeCore {
         // as a desktop agent app's focus rescue does; focus never falls to the window.
         if nodes.iter().enumerate().any(|(j, n)| n.path == gone && self.can_take_focus_in(nodes, j)) { return None; }
         if self.kbd.focus.path().is_none() && self.tree.nodes[at].input.is_none() { return None; }
+        self.fallback_from(at, nodes)
+    }
+
+    /// [`Self::focus_fallback`] from the old tree's node `at`, which can't keep focus.
+    fn fallback_from(&self, at: usize, nodes: &[Node]) -> Option<String> {
         if self.modal_containing(at).is_some() { return None; }
         let new: rustc_hash::FxHashMap<&str, usize> = nodes.iter().enumerate().map(|(j, n)| (n.path.as_str(), j)).collect();
         // Building the new tree hands an old node's path and id to the node that replaces it and
@@ -310,20 +359,7 @@ impl RuntimeCore {
         if self.has_window_modal() { return None; }
         let can = |j: usize| self.locally_focusable(&nodes[j]) && node_shown(nodes, j) && !ancestor_disabled(nodes, j);
         if let Some(at) = nodes.iter().position(|n| n.path == gone) {
-            if self.can_take_focus_in(nodes, at) { return None; }
-            let mut scopes = Vec::new();
-            let mut p = gone;
-            while let Some(k) = p.rfind('/') {
-                p = &p[..k];
-                let Some(c) = nodes.iter().position(|n| n.path == p) else { continue };
-                let inside = |m: usize| nodes[m].path.len() > p.len() && nodes[m].path.starts_with(p) && nodes[m].path.as_bytes()[p.len()] == b'/';
-                scopes.push((c, (c + 1..nodes.len()).find(|&m| !inside(m)).unwrap_or(nodes.len())));
-            }
-            let any = |m: usize| can(m).then_some(m);
-            let home = self.roving_home_in(nodes, at);
-            let item = |m: usize| (can(m) && home.is_some() && self.group_in(nodes, m) == home).then_some(m);
-            let tab = |m: usize| (can(m) && self.tab_stop_in(nodes, m)).then_some(m);
-            return rescue(self.tab_stop_in(nodes, at), at, &scopes, &item, &tab, &any).map(|m| nodes[m].path.clone());
+            return (!self.can_take_focus_in(nodes, at)).then(|| self.fallback_around(at, nodes)).flatten();
         }
         let mut p = gone;
         while let Some(k) = p.rfind('/') {
@@ -333,5 +369,26 @@ impl RuntimeCore {
             return std::iter::once(j).chain((j + 1..nodes.len()).take_while(|&m| inside(m))).find(|&m| can(m)).map(|m| nodes[m].path.clone());
         }
         None
+    }
+
+    /// What [`rescue`] picks in the new tree for focus that `at` can't keep: in `at`, then in each
+    /// container around it.
+    fn fallback_around(&self, at: usize, nodes: &[Node]) -> Option<String> {
+        let can = |j: usize| self.can_take_focus_in(nodes, j) && node_shown(nodes, j);
+        let mut scopes = Vec::new();
+        let mut p = nodes[at].path.as_str();
+        loop {
+            if let Some(c) = nodes.iter().position(|n| n.path == p) {
+                let inside = |m: usize| nodes[m].path.len() > p.len() && nodes[m].path.starts_with(p) && nodes[m].path.as_bytes()[p.len()] == b'/';
+                scopes.push((c, (c + 1..nodes.len()).find(|&m| !inside(m)).unwrap_or(nodes.len())));
+            }
+            let Some(k) = p.rfind('/') else { break };
+            p = &p[..k];
+        }
+        let any = |m: usize| can(m).then_some(m);
+        let home = self.roving_home_in(nodes, at);
+        let item = |m: usize| (can(m) && home.is_some() && self.group_in(nodes, m) == home).then_some(m);
+        let tab = |m: usize| (can(m) && self.tab_stop_in(nodes, m)).then_some(m);
+        rescue(self.tab_stop_in(nodes, at), at, &scopes, &item, &tab, &any).map(|m| nodes[m].path.clone())
     }
 }

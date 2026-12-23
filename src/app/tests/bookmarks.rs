@@ -52,6 +52,158 @@ fn the_editor_renames_readdresses_and_moves_its_bookmark() {
     assert_eq!(bookmarks.parent(id), Some((BookmarkId::OTHER, 0)));
 }
 
+/// The page reads its rows' keys again only once it lists them anew, so it has to for every
+/// change to what it lists, even one that leaves as many rows as there were.
+#[test]
+fn the_page_shows_every_change_to_what_it_lists() {
+    let mut state = AppState::new(Some("elaris://bookmarks"));
+    let (ids, folder) = state
+        .change_bookmarks(|bookmarks| {
+            let folder = bookmarks.add_folder(BookmarkId::OTHER, "Docs", 0)?;
+            let mut ids = Vec::new();
+            for n in 0..60 {
+                let url = format!("https://example.com/{n}");
+                ids.push(bookmarks.add_link(BookmarkId::BAR, &format!("Link {n}"), &url, 0)?);
+                bookmarks.add_link(folder, &format!("Doc {n}"), &url, 0)?;
+            }
+            Ok((ids, folder))
+        })
+        .unwrap();
+    let (mut other, _) = window_sharing(Some(&state));
+    let mut window = elaris_ui::Runtime::new(
+        state,
+        crate::ui::view,
+        (1000.0, 700.0),
+        elaris_ui::Env::default(),
+    );
+    let check = |window: &mut elaris_ui::Runtime<AppState>, change: &str| {
+        for _ in 0..3 {
+            window.frame(0.5);
+        }
+        let rows: Vec<_> = window
+            .elements()
+            .into_iter()
+            .filter(|element| !element.exiting)
+            .filter_map(|element| Some((element.key?, element.label?)))
+            .filter(|(key, _)| key.starts_with("bookmarks-row-"))
+            .collect();
+        assert!(rows.len() > 10, "{change}: {} rows", rows.len());
+        let bookmarks = window.state.bookmarks();
+        let page = &window.state.bookmarks.page;
+        let listed: Vec<_> = match page.search.text.as_str() {
+            "" => bookmarks
+                .get(page.folder)
+                .unwrap()
+                .children()
+                .iter()
+                .collect(),
+            query => bookmarks.search(query),
+        };
+        let expected: Vec<_> = listed
+            .iter()
+            .take(rows.len())
+            .map(|link| {
+                (
+                    format!("bookmarks-row-{}", link.id.get()),
+                    link.label().to_owned(),
+                )
+            })
+            .collect();
+        assert_eq!(rows, expected, "{change}");
+    };
+    check(&mut window, "opened");
+    window.update(|state, _| state.move_bookmark(ids[5], BookmarkId::BAR, 2));
+    check(&mut window, "moved");
+    window.update(|state, _| {
+        state.change_bookmarks(|bookmarks| bookmarks.edit(ids[1], "Renamed", None));
+    });
+    check(&mut window, "renamed");
+    window.update(|state, _| {
+        state.change_bookmarks(|bookmarks| {
+            bookmarks.remove(ids[0])?;
+            bookmarks.add_link(BookmarkId::BAR, "New", "https://example.com/new", 0)
+        });
+    });
+    check(&mut window, "one removed and one added");
+    other.move_bookmark(ids[7], BookmarkId::BAR, 0);
+    window.update(|state, _| assert!(state.poll_bookmarks()));
+    check(&mut window, "moved in another window");
+    for query in ["example.com/1", "example.com/2"] {
+        window.update(|state, _| state.bookmarks.page.search.replace_text(query));
+        check(&mut window, query);
+    }
+    for folder in [folder, BookmarkId::BAR] {
+        window.update(|state, _| {
+            state.bookmarks.page.folder = folder;
+            state.bookmarks.page.search = Default::default();
+        });
+        check(&mut window, "another folder");
+    }
+}
+
+/// A search finds links in every folder, so each row names the folders its link is in.
+#[test]
+fn a_found_bookmark_names_the_folders_it_is_in() {
+    let mut state = AppState::new(Some("elaris://bookmarks"));
+    let news = state
+        .change_bookmarks(|bookmarks| {
+            let bar = BookmarkId::BAR;
+            let news = bookmarks.add_folder(BookmarkId::OTHER, "News", 0)?;
+            let local = bookmarks.add_folder(news, "Local", 0)?;
+            let empty = bookmarks.add_folder(news, "Empty", 0)?;
+            for (at, folder) in [bar, news, local, news, BookmarkId::OTHER, local, bar]
+                .into_iter()
+                .enumerate()
+            {
+                let url = format!("https://example.com/{at}");
+                bookmarks.add_link(folder, &format!("Link {at}"), &url, 0)?;
+            }
+            // Links come before and after a folder that has its own.
+            bookmarks.move_to(local, news, 1)?;
+            bookmarks.move_to(empty, news, 0)?;
+            Ok(news)
+        })
+        .unwrap();
+    let mut window = elaris_ui::Runtime::new(
+        state,
+        crate::ui::view,
+        (1000.0, 700.0),
+        elaris_ui::Env::default(),
+    );
+    let check = |window: &mut elaris_ui::Runtime<AppState>, query: &str, links: usize| {
+        window.update(|state, _| state.bookmarks.page.search.replace_text(query));
+        for _ in 0..3 {
+            window.frame(0.5);
+        }
+        let shown: Vec<String> = window
+            .elements()
+            .into_iter()
+            .filter(|element| !element.exiting)
+            .filter_map(|element| element.text)
+            .filter(|text| text.contains(" · https://"))
+            .collect();
+        let bookmarks = window.state.bookmarks();
+        let expected: Vec<String> = bookmarks
+            .search(query)
+            .iter()
+            .map(|link| {
+                let folders = bookmarks.path(link.id);
+                let folders: Vec<_> = folders.iter().map(|folder| folder.label()).collect();
+                format!("{} · {}", folders.join(" › "), link.url().unwrap())
+            })
+            .collect();
+        assert_eq!(shown, expected, "{query}");
+        assert_eq!(shown.len(), links, "{query}");
+    };
+    check(&mut window, "link", 7);
+    check(&mut window, "link 5", 1);
+    window.update(|state, _| {
+        state.change_bookmarks(|bookmarks| bookmarks.edit(news, "Papers", None));
+    });
+    check(&mut window, "link 5", 1);
+    check(&mut window, "example", 7);
+}
+
 #[test]
 fn removing_a_bookmark_closes_its_editor() {
     let mut state = AppState::new(Some("https://example.com/"));
@@ -522,4 +674,72 @@ fn open_tab_details_fill_all_duplicate_bookmarks_without_overwriting_names() {
     assert!(bookmarks.get(first).unwrap().favicon.is_some());
     assert!(bookmarks.get(second).unwrap().favicon.is_some());
     assert!(bookmarks.get(unrelated).unwrap().favicon.is_none());
+}
+
+/// The bookmarks page with its third bookmark focused and scrolled away, and that row's key.
+fn focused_bookmark_scrolled_away() -> (elaris_ui::Runtime<AppState>, String) {
+    use elaris_ui::{Env, Runtime};
+
+    let mut state = AppState::new(Some("elaris://bookmarks"));
+    state
+        .change_bookmarks(|bookmarks| {
+            for index in 0..500 {
+                let url = format!("https://example.com/{index}");
+                bookmarks.add_link(BookmarkId::BAR, &format!("Link {index}"), &url, index)?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    let mut runtime = Runtime::new(
+        state,
+        crate::ui::view,
+        (1280.0, 860.0),
+        Env::new(false, 1.0),
+    );
+    runtime.frame(0.0);
+    let row = runtime
+        .elements()
+        .into_iter()
+        .filter_map(|element| element.key)
+        .filter(|key| key.starts_with("bookmarks-row-"))
+        .nth(2)
+        .expect("a bookmark row");
+    runtime.update(|_, tx| tx.focus(row.clone(), true));
+    runtime.frame(0.0);
+    for _ in 0..80 {
+        runtime.wheel(800.0, 600.0, -60.0);
+        runtime.frame(1.0 / 60.0);
+    }
+    assert!(
+        runtime.find(&row).is_none(),
+        "the focused row scrolled away"
+    );
+    (runtime, row)
+}
+
+/// Presses Return, and returns the address the active tab is on then.
+fn url_after_return(runtime: &mut elaris_ui::Runtime<AppState>) -> String {
+    runtime.key(elaris_ui::KeyEvent {
+        key: elaris_ui::Key::Enter,
+        mods: Default::default(),
+    });
+    runtime.frame(0.0);
+    runtime.state.browser.active_tab().unwrap().url.clone()
+}
+
+#[test]
+fn return_opens_the_focused_bookmark_after_the_list_scrolls_away() {
+    let (mut runtime, _) = focused_bookmark_scrolled_away();
+    assert_eq!(url_after_return(&mut runtime), "https://example.com/2");
+}
+
+#[test]
+fn return_shows_the_next_bookmark_when_the_focused_one_was_deleted_elsewhere() {
+    let (mut runtime, row) = focused_bookmark_scrolled_away();
+    let id = runtime.state.bookmarks().bar()[2].id;
+    assert_eq!(row, format!("bookmarks-row-{}", id.get()));
+    runtime.update(move |state, _| state.remove_bookmark(id));
+    runtime.frame(0.0);
+    assert_eq!(url_after_return(&mut runtime), "elaris://bookmarks");
+    assert_eq!(url_after_return(&mut runtime), "https://example.com/3");
 }

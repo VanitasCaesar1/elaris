@@ -68,8 +68,13 @@ impl El {
     /// `Runtime::elements`, accessibility, Tab order, text selection and matched elements see the
     /// built rows only. A focused field in a row that scrolls out keeps its focus and typing (its
     /// row is built for that, not mounted); a field focused from state in a row that isn't built
-    /// takes focus once the row is. A [`memo`](crate::memo()) inside `build` keeps its subtree while
-    /// the row stays built; a row built again after scrolling out builds afresh.
+    /// takes focus once the row is. Any other focused control keeps focus without its row being
+    /// built, and Tab, Return, Space or its focus group's keys scroll it back. In an
+    /// [`El::focus_group`], arrows, Home, End and typed letters reach every row: the one they go
+    /// to is built and scrolled to first. A typed letter builds the rows it passes to read their
+    /// labels, unless [`El::virtual_row_labels`] gives them. A [`memo`](crate::memo()) inside
+    /// `build` keeps its subtree while the row stays built; a row built again after scrolling
+    /// out builds afresh.
     ///
     /// Handlers in a row must find their item by its key or id, never by `i`. An index is only
     /// where the item sat when the row was built: a row kept by `memo` keeps its handlers while
@@ -333,6 +338,39 @@ impl El {
         self
     }
 
+    /// Supplies a lightweight searchable label per item index `0..count` for a virtual list
+    /// inside an [`El::focus_group`] (`menu`, `listbox`, `list`, `tree`, `tablist`), so a typed
+    /// letter finds a row that isn't built without building every row it passes. Give the
+    /// [`El::label`] the row's item has.
+    ///
+    /// Return an empty string (`""`) for rows without an item, such as section headers or
+    /// dividers, so typed letters skip them.
+    ///
+    /// ```
+    /// # use elaris_ui::{GrowthSpec, ScrollSpec, col, el};
+    /// # struct App { names: Vec<String> }
+    /// # let s = App { names: vec!["Apple".into(), "Zebra".into()] };
+    /// # let _list: elaris_ui::El =
+    /// col().scroll(ScrollSpec { stick_bottom: false }).grow(1.0).child(
+    ///     col().key("list").role("listbox").focus_group().growth(GrowthSpec::default())
+    ///         .virtual_rows(
+    ///             s.names.len(),
+    ///             24.0,
+    ///             |_: &App, i| format!("row-{i}").into(),
+    ///             |s: &App, i| el().h(24.0).role("option").label(&s.names[i]).focusable(true),
+    ///         )
+    ///         .virtual_row_labels(|s: &App, i| s.names[i].as_str().into()),
+    /// )
+    /// # ;
+    /// ```
+    pub fn virtual_row_labels<S: 'static>(
+        mut self,
+        label: impl for<'a> Fn(&'a S, usize) -> Cow<'a, str> + 'static,
+    ) -> Self {
+        self.cold_mut().virtual_row_labels = Some(RowLabels::new(label));
+        self
+    }
+
     /// Marks the given 0-based row indices in a virtual list ([`El::virtual_rows`] or
     /// [`El::virtualize`]) as sticky section headers.
     ///
@@ -421,6 +459,33 @@ impl RowSetPos {
 impl std::fmt::Debug for RowSetPos {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("RowSetPos(..)")
+    }
+}
+
+/// Callback from [`El::virtual_row_labels`](crate::El::virtual_row_labels), supplying a
+/// searchable label per item index from window state.
+#[derive(Clone)]
+pub(crate) struct RowLabels(Rc<KeyFn>);
+
+impl RowLabels {
+    fn new<S: 'static>(f: impl for<'a> Fn(&'a S, usize) -> Cow<'a, str> + 'static) -> Self {
+        Self(Rc::new(key_fn(move |s, i| f(state::<S>(s), i))))
+    }
+
+    #[inline]
+    pub(crate) fn ptr_eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+
+    #[inline]
+    pub(crate) fn get<'a>(&self, state: crate::states::StatesRef<'a>, index: usize) -> Cow<'a, str> {
+        (self.0)(state, index)
+    }
+}
+
+impl std::fmt::Debug for RowLabels {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("RowLabels(..)")
     }
 }
 
