@@ -4,6 +4,11 @@
 //! colours and measurements live in `theme`.
 
 mod bookmarks;
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static KEEPS_ROWS: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
 pub(crate) mod components;
 pub(crate) mod customize;
 mod downloads;

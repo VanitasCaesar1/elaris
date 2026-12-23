@@ -7,6 +7,16 @@ impl<S: 'static> Runtime<S> {
     #[inline(always)]
     pub fn element_is_secure(&self, path: &str) -> bool { self.core().tree.element_is_secure(path) }
 
+    pub fn walk_scrolls(&self) -> Vec<(String, f64, f64)> {
+        let core = self.core();
+        let mut all: Vec<_> = core.scroll.scrolls.iter().filter_map(|(id, s)| {
+            let node = &core.tree.nodes[*core.tree.node_index.get(id)?];
+            Some((node.path.as_str().to_owned(), s.offset, s.max))
+        }).collect();
+        all.sort_by(|a, b| a.0.cmp(&b.0));
+        all
+    }
+
     #[inline(always)]
     pub fn elements(&self) -> Vec<ElementInfo> { self.core().elements() }
 
