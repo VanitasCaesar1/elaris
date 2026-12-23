@@ -755,6 +755,10 @@ def check_steps(*, ci: bool, members: tuple) -> list:
             "tools-tests", "Developer CLI tests",
             (sys.executable, "-m", "unittest", "discover", "-b", "-s", _tool("tests"), "-t", str(ROOT / "tools")), "fast",
         ),
+        *(
+            ("benchmark-tests", f"Benchmark tool tests in {folder}", (sys.executable, "-m", "unittest", "discover", "-b", "-s", str(ROOT / folder)), "fast")
+            for folder in ("tools/benchmarks", "benchmarks/scripts")
+        ),
     ]
     if ci:
         # What CI also checks. Both need a submodule or tool that a UI-only checkout may lack, so they are skipped there.
@@ -768,7 +772,7 @@ def check_steps(*, ci: bool, members: tuple) -> list:
 
 def check(args: argparse.Namespace) -> None:
     # Listing checks and running Python-only steps must work before installing Rust.
-    python_only = args.only and set(args.only) <= {"tools-tests", "ui-source"}
+    python_only = args.only and set(args.only) <= {"tools-tests", "benchmark-tests", "ui-source"}
     needs_packages = not args.list and not python_only
     steps = check_steps(ci=args.ci, members=workspace_members() if needs_packages else ())
     if args.list:
