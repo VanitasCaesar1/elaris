@@ -51,6 +51,25 @@ What is not covered: the back/forward list menu shows website entries only; a re
 the page a tab was on but not its trail; and tabs opened from a link (popups, Open in New Tab) have no
 trail. Only trusted browser calls (`navigate_internal`) ever create internal entries.
 
+### Where a page opens
+
+Each entry of the trail also keeps where its page was scrolled (`Tab::page_scroll`, an
+`elaris_ui::ScrollMemory`). Back, Forward and coming back to the tab show the page as it was left, from
+its first frame. A page opened anew starts at its top, and a scroll asked for along with it (a Settings
+search result) wins. The places are in memory only: a restored session opens its pages at their top.
+
+`PageLayout` hands the entry's memory to the regions that scroll. A page adds what only it knows:
+
+* `shows(…)`: what it lists, if that can change while it is open (its folder, its filter). A place kept
+  for one folder is not used for another.
+* `anchored()`: holds the rows in view while others come and go above them. A `virtual_rows` list does
+  that on its own, and also comes back to the row it was left at, however many were added meanwhile.
+  Mark a row that moves within the list with `no_scroll_anchor()`, or the view goes with it: History
+  does for an address that was visited again, which goes to the front.
+
+Settings keeps its list of categories and its search results in `AppState::settings_scroll`, because
+those stay when Back returns to another category.
+
 ## Security and privacy
 
 * Web content cannot reach an internal page: `Browser::navigate`, engine navigation updates, new-tab
@@ -92,8 +111,12 @@ come from `ui::theme` tokens, never literals.
 - `Frame::Standard(render)` returns a `PageLayout`; the framework adds the title row, description,
   toolbar, section navigation and scroll region. Use it for lists and documents (History,
   Bookmarks, Downloads, Task Manager, About, Privacy).
-- `Frame::Custom(render)` returns an `El` and owns its whole layout. Use it when the page is not a
-  title-plus-content page: New Tab (a launch surface) and Settings (its own master-detail shell).
+- `Frame::Custom(render, region)` returns an `El` and owns its whole layout; `region` is the key of
+  its scroll region, if it has one. Use it when the page is not a title-plus-content page: New Tab
+  (a launch surface) and Settings (its own master-detail shell).
+
+The pane names the page's scroll region (`El::keys_scroll`), which is how Page Up, Page Down, Home and
+End reach it from the pane and from the page's search field, and Space and the arrows from the pane.
 
 `Custom` is a supported choice, not an escape from the framework. A custom page is still routed
 through `internal_pages!`, gets its title and icon from the registry, is reachable only from trusted

@@ -7,6 +7,7 @@ pub(super) mod bottom;
 pub(super) mod drawn;
 pub(super) mod edge;
 pub(super) mod host;
+pub(super) mod memory;
 pub(super) mod mode;
 pub(super) mod nudge;
 pub(super) mod offset;

@@ -249,6 +249,8 @@ pub(crate) struct AppState {
     /// The category a native page with side navigation shows; its first when unset.
     /// The query typed into Settings' search field.
     pub(crate) settings_search: TextEdit,
+    /// Where Settings' categories and its search results are scrolled.
+    pub(crate) settings_scroll: elaris_ui::ScrollMemory,
     pub(crate) route_editor: super::link_routes::RouteEditor,
     pub(super) launch_link: Option<String>,
     /// The host filter above Settings' list of saved site settings.
