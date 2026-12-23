@@ -88,8 +88,6 @@ pub(in crate::ui) fn page_hover(page: El, tab: &crate::tab::Tab, theme: &Theme) 
 /// page's corner and moved by a live offset, so a caret that only moves needs no rebuild.
 pub(in crate::ui) fn ime_caret(key: &'static str, tab: &crate::tab::Tab, scale: f32) -> Option<El> {
     let [.., w, h] = tab.ime_caret?.map(|v| v as f32 / scale);
-    // The display's scale can have changed since the engine's report.
-    tab.place_ime_caret(scale);
     Some(
         el().key(key)
             .absolute(0.0, 0.0)
