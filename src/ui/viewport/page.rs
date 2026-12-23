@@ -103,14 +103,15 @@ pub(super) fn page(
         }
         if let Some(route) = &tab.internal {
             internal = true;
-            let (content, region) =
-                crate::ui::internal::view(state, cx, route, theme, overlays, reduced_motion, side);
-            page = page.child(content);
-            // Focus is on this pane or in the page's search field, and the region that scrolls
-            // lies inside the one and beside the other.
-            if let Some(region) = region {
-                page = page.keys_scroll(region);
-            }
+            page = page.child(crate::ui::internal::view(
+                state,
+                cx,
+                route,
+                theme,
+                overlays,
+                reduced_motion,
+                side,
+            ));
         }
         if focused
             && !internal
