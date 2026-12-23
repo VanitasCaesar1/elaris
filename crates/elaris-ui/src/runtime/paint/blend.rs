@@ -113,6 +113,24 @@ pub(crate) fn glyph_uv_page(uv: [f32; 2]) -> ([f32; 2], f32) {
     ([uv[0], uv[1] - (page * crate::text::ATLAS_SIZE) as f32], page as f32)
 }
 
+/// Unmarks the letters of one pass of a text that a faded group must find clear of what is
+/// beneath them: the first, and all of them where the script's letters join, which overlap there.
+pub(crate) fn begin_letters(pass: &mut [Instance], content: &str) {
+    let all = content.chars().any(joins);
+    for letter in pass.iter_mut().filter(|draw| draw.is_letter()).take(if all { usize::MAX } else { 1 }) {
+        if letter.radii[3] == 0.0 {
+            letter.radii[1] = 0.0;
+        }
+    }
+}
+
+/// `text::fonts::platform_face::joins`.
+fn joins(c: char) -> bool {
+    matches!(c as u32, 0x0600..=0x08FF | 0x0900..=0x0DFF | 0x0F00..=0x0FFF | 0x1000..=0x109F | 0x1780..=0x18AF
+        | 0x1A00..=0x1AAF | 0x1B00..=0x1C4F | 0xA800..=0xA8FF | 0xA980..=0xAAFF | 0xABC0..=0xABFF | 0xFB50..=0xFDFF
+        | 0xFE70..=0xFEFF | 0x10D00..=0x10D3F | 0x11000..=0x11FFF | 0x1E900..=0x1E95F)
+}
+
 pub(crate) fn glyph(q: &GlyphQuad, fill: [f32; 4], clip: [f32; 4], fade: [f32; 4]) -> Instance {
     if let Some(o) = q.outline {
         // `text::Outline`'s layout: radii.w > 0 tells the shader to read the outline store.

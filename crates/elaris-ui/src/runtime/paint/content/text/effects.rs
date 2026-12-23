@@ -99,6 +99,7 @@ fn emit_effect_pass(
     scene: &Scene,
     glyph_count: &mut usize,
 ) {
+    let pass = instances.len();
     paint.glyph_scratch.clear();
     text.set_glyph_effect(Some(effect));
     if let (Some(r), Some((_, at))) = (ep.run_layout, &ep.spec.cold.advance_in)
@@ -139,4 +140,5 @@ fn emit_effect_pass(
         instances.push(zoom_glyph(g, ep.origin, ep.r_origin, zoom));
         *glyph_count += 1;
     }
+    blend::begin_letters(&mut instances[pass..], &ep.spec.content);
 }

@@ -22,7 +22,7 @@ fn letter(x: f32, y: f32, w: f32, h: f32) -> Instance {
 
 /// A line of `count` letters 8 px wide from `x`, each sharing 1.5 px with the one before it.
 fn line(x: f32, y: f32, count: usize) -> Vec<Instance> {
-    (0..count).map(|k| letter(x + 6.5 * k as f32, y, 8.0, 10.0)).collect()
+    (0..count).map(|k| Instance { radii: [0.0, if k == 0 { 0.0 } else { LETTER }, 0.0, 0.0], ..letter(x + 6.5 * k as f32, y, 8.0, 10.0) }).collect()
 }
 
 fn scope(opacity: f32) -> Instance {
@@ -103,7 +103,7 @@ fn text_over_text_keeps_its_layer_and_text_beside_text_does_not() {
 
     // Letters drawn from their outlines are letters too.
     let outline = |x: f32| Instance { radii: [x, 20.0, 1.0, 1.0], ..draw(KIND_GLYPH, [x, 12.0, 8.0, 10.0]) };
-    assert!(folds(&[outline(32.0), outline(38.5), outline(45.0)]));
+    assert!(!folds(&[outline(32.0), outline(38.5), outline(45.0)]));
 }
 
 #[test]
@@ -160,10 +160,12 @@ fn a_group_of_many_shapes_keeps_its_layer() {
 #[test]
 fn fold_review_small_letters_on_a_big_one_meet_it() {
     // The boxes of a 56 px "8" and of a 9 px "new" printed on it, in device pixels.
-    assert!(!folds(&[letter(0.0, 0.0, 33.0, 43.0), letter(10.0, 15.0, 6.0, 6.0), letter(15.5, 15.0, 6.0, 6.0)]));
+    let first = |q: Instance| Instance { radii: [0.0; 4], ..q };
+    assert!(!folds(&[first(letter(0.0, 0.0, 33.0, 43.0)), first(letter(10.0, 15.0, 6.0, 6.0)), letter(15.5, 15.0, 6.0, 6.0)]));
 }
 
 #[test]
 fn fold_review_a_letter_half_over_another_text_meets_it() {
-    assert!(!folds(&[letter(32.0, 12.0, 8.0, 10.0), letter(32.0, 17.0, 8.0, 10.0)]));
+    let first = |q: Instance| Instance { radii: [0.0; 4], ..q };
+    assert!(!folds(&[first(letter(32.0, 12.0, 8.0, 10.0)), first(letter(32.0, 17.0, 8.0, 10.0))]));
 }

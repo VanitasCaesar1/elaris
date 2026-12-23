@@ -118,7 +118,7 @@ fn letters_of_a_faded_row_fade_as_a_faded_text_does() {
         let mut rt = Runtime::new(whole, view, (200.0, 60.0), Env::new(true, 1.5));
         rt.frame(0.0);
         assert_eq!(layers(&rt.instances), 0, "whole={whole}");
-        rt.instances.iter().filter(|draw| draw.is_letter()).copied().collect::<Vec<_>>()
+        rt.instances.iter().filter(|draw| draw.kind() == Some(Kind::Glyph)).skip(1).copied().collect::<Vec<_>>()
     };
     let (whole, alone) = (letters(true), letters(false));
     assert_eq!((whole.len(), alone.len()), ("WavyAVATAR,Ty".len(), "WavyAVATAR,Ty".len()));
