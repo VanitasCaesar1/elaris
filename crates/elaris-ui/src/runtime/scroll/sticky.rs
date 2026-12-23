@@ -328,11 +328,30 @@ impl RuntimeCore {
         let next = (i + 1..self.tree.nodes.len())
             .filter(|&j| self.tree.nodes[j].parent == n.parent)
             .find(|&j| self.tree.nodes[j].sticky.as_ref().is_some_and(|s| s.edge == Some(StickyEdge::Top)));
-        let Some(p) = next.and_then(|j| self.scene.presented(self.tree.nodes[j].id).map(|p| (j, p))) else { return 1.0 };
-        let (j, p) = p;
-        let own = self.scene.get(self.tree.nodes[j].id, prop::OFFSET).unwrap_or(elaris_ui_motion::Vec2::ZERO);
-        let top = p.rect.y - own.y + dy + self.paint.row_dy[j] - self.paint.row_dy[i];
+        let Some(top) = next.and_then(|j| self.unstuck_top(j, dy - self.paint.row_dy[i])) else { return 1.0 };
         ((top - drawn - lead) / span.max(1e-3)).clamp(0.0, 1.0)
+    }
+
+    /// The top of node `j` as drawn this frame but for its own sticky shift, where its parent
+    /// draws its children `dy` down.
+    fn unstuck_top(&self, j: usize, dy: f32) -> Option<f32> {
+        let id = self.tree.nodes[j].id;
+        let own = self.scene.get(id, prop::OFFSET).unwrap_or(elaris_ui_motion::Vec2::ZERO);
+        Some(self.scene.presented(id)?.rect.y - own.y + dy + self.paint.row_dy[j])
+    }
+
+    /// Where the section of sticky header `i`, row `row` of virtual list `p`, ends as drawn while
+    /// rows in it grow or fold: at the next header, or the list's end. `None` while neither is
+    /// mounted.
+    fn section_end_drawn(&self, i: usize, row: usize, p: usize, v: &crate::el::virtual_list::VirtualList) -> Option<f32> {
+        let end = v.section_end_row(row)?;
+        if end == v.keys.len() { return (v.range.end == end).then(|| self.scroll.sticky_frame[p][3]); }
+        if !v.range.contains(&end) { return None; }
+        let nodes = &self.tree.nodes;
+        let next = (i + 1..nodes.len())
+            .take_while(|&j| nodes[j].parent >= Some(p))
+            .find(|&j| nodes[j].parent == Some(p) && nodes[j].key.as_deref() == Some(v.keys[end].as_str()))?;
+        Some(self.unstuck_top(next, self.paint.inh_scratch[p].dy)? - v.gap())
     }
 
     /// The bands and box node `i` sticks within along `edge` (see `shift`), from its ancestors'
@@ -353,7 +372,7 @@ impl RuntimeCore {
         {
             let list_origin = self.scroll.sticky_frame[p][2] - 2.0 * v.before;
             frame[2] = list_origin + v.prefix(row_idx);
-            frame[3] = list_origin + sec_end;
+            frame[3] = self.section_end_drawn(i, row_idx, p, v).unwrap_or(list_origin + sec_end);
         }
         let mut ancestor = n.parent;
         let mut viewport = None;
