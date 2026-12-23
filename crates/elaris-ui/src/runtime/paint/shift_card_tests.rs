@@ -522,3 +522,16 @@ fn a_copy_of_rows_out_of_sight_passes_the_full_paint_check() {
         scroll_both(Page { clipped_rows: true, ..Page::default() }, scale, (0..60).map(|step| 2.0 * step as f32));
     }
 }
+
+#[test]
+fn probe_faded() {
+    for (name, page) in [("plain", Page::default()), ("faded", Page { faded: true, ..Page::default() })] {
+        let mut rts = both(page, 2.0);
+        for step in 0..4 {
+            eprintln!("PLAN frame {name} {step}");
+            step_both(&mut rts, |rt| scroll_to(rt, 0.0, 700.0 + 9.0 * step as f32), "probe");
+            let k = &rts[0].paint.keep;
+            eprintln!("PLAN kept {name} {} shifted {}", k.last_kept, k.last_shifted);
+        }
+    }
+}

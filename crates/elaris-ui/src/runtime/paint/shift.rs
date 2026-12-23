@@ -276,7 +276,7 @@ pub(super) fn plan(
     let r = k.prev[o];
     let sr = k.prev_shift[o];
     if r.overlay[0] != r.overlay[1] {
-        return None;
+        { eprintln!("PLAN l{} {}", line!(), rt.tree.nodes[i].path); return None; }
     }
     // A clip above that scrolls too, such as a card's, may have moved, but nothing else.
     let (mut was_clip, mut was_paint_clip, mut was_rounded) = (pinh.clip, pinh.paint_clip, pcold.rounded);
@@ -287,7 +287,7 @@ pub(super) fn plan(
         cold.rounded = above.cold.checked_sub(1).and_then(|c| k.inh_cold[c as usize].rounded);
         let is_default = cold == InhCold::DEFAULT;
         if inh_keys_for(&rt.tree.nodes, rt.tree.has_sticky, &rt.scroll.sticky_frame, i, &inh, &cold, is_default).1 != sr.inh_base {
-            return None;
+            { eprintln!("PLAN l{} {}", line!(), rt.tree.nodes[i].path); return None; }
         }
         (was_clip, was_paint_clip, was_rounded) = (inh.clip, inh.paint_clip, cold.rounded);
     }
@@ -306,18 +306,18 @@ pub(super) fn plan(
         || pcold.press_off_by != [0.0; 2]
         || pcold.snap_parent.is_some_and(|p| p.left_moving())
     {
-        return None;
+        { eprintln!("PLAN l{} {}", line!(), rt.tree.nodes[i].path); return None; }
     }
     if rt.tree.has_sticky && rt.scroll.holding() {
-        return None;
+        { eprintln!("PLAN l{} {}", line!(), rt.tree.nodes[i].path); return None; }
     }
     let ddx = pinh.dx - sr.origin[0];
     let ddy = pinh.dy - sr.origin[1];
     if (ddx == 0.0 && ddy == 0.0) || !ddx.is_finite() || !ddy.is_finite() {
-        return None;
+        { eprintln!("PLAN l{} {}", line!(), rt.tree.nodes[i].path); return None; }
     }
     if (pinh.rigid[0] - sr.origin[2]) != ddx || (pinh.rigid[1] - sr.origin[3]) != ddy {
-        return None;
+        { eprintln!("PLAN l{} {}", line!(), rt.tree.nodes[i].path); return None; }
     }
     let old_group_rect = rt.tree.nodes[i].parent.map_or(inh::DEFAULT_GROUP_RECT, |p| {
         let po = o - (i - p);
@@ -328,11 +328,11 @@ pub(super) fn plan(
     } else if pcold.group_rect == [old_group_rect[0] + ddx, old_group_rect[1] + ddy, old_group_rect[2] + ddx, old_group_rect[3] + ddy] {
         true
     } else {
-        return None;
+        { eprintln!("PLAN l{} {}", line!(), rt.tree.nodes[i].path); return None; }
     };
     // What cuts a hover group from outside has to move with it.
     if (sr.flags & CUT_GROUP) != 0 && !group_rect_moved && pcold.group_rect != inh::DEFAULT_GROUP_RECT {
-        return None;
+        { eprintln!("PLAN l{} {}", line!(), rt.tree.nodes[i].path); return None; }
     }
     let s = rt.env.scale;
     // Scroll offsets (`st.drawn`, `st.drawn_x`) and virtual-window origins (`row_dy[ci]`) sit on
@@ -343,7 +343,7 @@ pub(super) fn plan(
         || grid(sr.origin[0], s) != sr.origin[0]
         || grid(sr.origin[1], s) != sr.origin[1]
     {
-        return None;
+        { eprintln!("PLAN l{} {}", line!(), rt.tree.nodes[i].path); return None; }
     }
     let max_mag = if is_pow2_scale(s) { 65536.0 } else { 8192.0 };
     if pinh.dx.abs() >= max_mag || pinh.dy.abs() >= max_mag
@@ -351,7 +351,7 @@ pub(super) fn plan(
         || pinh.rigid[0].abs() >= max_mag || pinh.rigid[1].abs() >= max_mag
         || sr.origin[2].abs() >= max_mag || sr.origin[3].abs() >= max_mag
     {
-        return None;
+        { eprintln!("PLAN l{} {}", line!(), rt.tree.nodes[i].path); return None; }
     }
     let (ddx_px, ddy_px) = (ddx * s, ddy * s);
     let shift_x = (pinh.rigid[0] * s + 0.5).floor() - (sr.origin[2] * s + 0.5).floor();
@@ -360,10 +360,10 @@ pub(super) fn plan(
 
     // Avoid crossing 0 on a moving axis so `f32::round` half-quantum sign flips cannot occur.
     if ddy != 0.0 && !((sr.cull[1] > 0.0 && sr.cull[1] + ddy_px > 0.0) || (sr.cull[3] < 0.0 && sr.cull[3] + ddy_px < 0.0)) {
-        return None;
+        { eprintln!("PLAN l{} {}", line!(), rt.tree.nodes[i].path); return None; }
     }
     if ddx != 0.0 && !((sr.cull[0] > 0.0 && sr.cull[0] + ddx_px > 0.0) || (sr.cull[2] < 0.0 && sr.cull[2] + ddx_px < 0.0)) {
-        return None;
+        { eprintln!("PLAN l{} {}", line!(), rt.tree.nodes[i].path); return None; }
     }
 
     let vp = k.vp;
@@ -376,7 +376,7 @@ pub(super) fn plan(
             || r.help[0] != r.help[1]
             || r.drop[0] != r.drop[1]
         {
-            return None;
+            { eprintln!("PLAN l{} {}", line!(), rt.tree.nodes[i].path); return None; }
         }
         let clip_has_area = vis_clip[2] > vis_clip[0] && vis_clip[3] > vis_clip[1];
         let now = [sr.cull[0] + ddx_px, sr.cull[1] + ddy_px, sr.cull[2] + ddx_px, sr.cull[3] + ddy_px];
@@ -387,24 +387,24 @@ pub(super) fn plan(
         };
         let clear = |clip: [f32; 4], area| clip[2] <= clip[0] || clip[3] <= clip[1] || apart(clip, area);
         if (sr.flags & INNER_CLIP) != 0 && !(clear(was_paint_clip, sr.cull) && clear(vis_clip, now)) {
-            return None;
+            { eprintln!("PLAN l{} {}", line!(), rt.tree.nodes[i].path); return None; }
         }
         if was_rounded.is_some() != rounded.is_some() {
-            return None;
+            { eprintln!("PLAN l{} {}", line!(), rt.tree.nodes[i].path); return None; }
         }
         if clip_has_area {
             let v = [vis_clip[0].max(vp[0]), vis_clip[1].max(vp[1]), vis_clip[2].min(vp[2]), vis_clip[3].min(vp[3])];
             if !apart(v, now) {
-                return None;
+                { eprintln!("PLAN l{} {}", line!(), rt.tree.nodes[i].path); return None; }
             }
         }
         ShiftMode::Offscreen
     } else {
         if (sr.flags & SHIFT_VIS) == 0 {
-            return None;
+            { eprintln!("PLAN l{} {}", line!(), rt.tree.nodes[i].path); return None; }
         }
         if (sr.flags & CLIP_NEAR) != 0 && (shift_x != ddx_px || shift_y != ddy_px) {
-            return None;
+            { eprintln!("PLAN l{} {}", line!(), rt.tree.nodes[i].path); return None; }
         }
         // `safe` keeps the entire shifted subtree clear of inherited soft-edge fades (where
         // `pack_fade` clamps offset to 1.0 identically before and after the shift) and of an
@@ -414,16 +414,16 @@ pub(super) fn plan(
             [(was_clip, pinh.clip), (was_paint_clip, vis_clip)],
             (was_rounded, rounded),
             vp,
-        )?;
+        ).or_else(|| { eprintln!("PLAN edges {}", rt.tree.nodes[i].path); None })?;
         if clips_moved {
             if pcold.paint_fade != [0.0; 4] || pcold.fade != [0.0; 4] {
-                return None;
+                { eprintln!("PLAN l{} {}", line!(), rt.tree.nodes[i].path); return None; }
             }
             // A clip lands on whole pixels, which the hits it cuts may not have moved by.
             let has_hit = r.hits[0] != r.hits[1] || r.wheel[0] != r.wheel[1] || r.help[0] != r.help[1] || r.drop[0] != r.drop[1];
             let cut = |axis: usize| sr.bounds[axis] < was_clip[axis] + pad || sr.bounds[axis + 2] > was_clip[axis + 2] - pad;
             if has_hit && ((shift_x != ddx_px && cut(0)) || (shift_y != ddy_px && cut(1))) {
-                return None;
+                { eprintln!("PLAN l{} {}", line!(), rt.tree.nodes[i].path); return None; }
             }
         }
         // Keep clear of inherited soft-edge fades on both paint and hit channels.
@@ -452,7 +452,7 @@ pub(super) fn plan(
                 || sr.bounds[1] + ddy_px.min(shift_y) < lo
                 || sr.bounds[3] + ddy_px.max(shift_y) > hi
             {
-                return None;
+                { eprintln!("PLAN l{} {}", line!(), rt.tree.nodes[i].path); return None; }
             }
         }
         if ddx != 0.0 {
@@ -462,12 +462,15 @@ pub(super) fn plan(
                 || sr.bounds[0] + ddx_px.min(shift_x) < lo
                 || sr.bounds[2] + ddx_px.max(shift_x) > hi
             {
-                return None;
+                { eprintln!("PLAN l{} {}", line!(), rt.tree.nodes[i].path); return None; }
             }
         }
         ShiftMode::Visible
     };
 
+    if mode == ShiftMode::Visible {
+        eprintln!("PLAN ok {}", rt.tree.nodes[i].path);
+    }
     Some(ShiftPlan {
         mode,
         ddx,
