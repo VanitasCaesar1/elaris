@@ -822,7 +822,7 @@ fn same_inherited(painted: (&Inh, &InhCold), copied: (&Inh, &InhCold), seen: boo
         let area = |c: [f32; 4]| if c[2] <= c[0] || c[3] <= c[1] { [0.0; 4] } else { c };
         let (mut h, mut c) = (*h, *c);
         (h.clip, h.paint_clip) = (area(h.clip), area(h.paint_clip));
-        if !seen {
+        if !seen && pow2 && !pow2 {
             (h.paint_clip, c.snap_parent) = ([0.0; 4], None);
         }
         (h, c)
