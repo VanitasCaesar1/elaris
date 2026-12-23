@@ -252,6 +252,7 @@ pub(super) fn section_rows(
         .folds_from_bottom()
         .role("tablist")
         .label(list_label)
+        .number_items()
         .focus_group()
         .w_full()
         .motion(motion)
@@ -332,6 +333,7 @@ pub(super) fn section_rows(
         .count();
     let deepest = visible.iter().map(|line| line.depth).max().unwrap_or(0);
     let step = folder_indent_step(deepest, content_width);
+    let colours = theme.digest();
     let mut index = 0;
     let mut visible = visible.into_iter().peekable();
     // The folders the current line sits in, outermost first, with their depths and whether the
@@ -397,13 +399,12 @@ pub(super) fn section_rows(
                             let Some(tab) = tabs.get(&id) else {
                                 continue;
                             };
-                            let look =
-                                TabLook::of(state, tab, section, Some(id) == active, index, count);
-                            hold(if tab_name::renaming(state, id) {
-                                look.renamed_row(state, theme)
+                            let look = TabLook::of(state, tab, section, Some(id) == active);
+                            if tab_name::renaming(state, id) {
+                                hold(look.renamed_row(state, theme))
                             } else {
-                                look.row(theme)
-                            })
+                                holder.hold_tab(&look, theme, colours)
+                            }
                         }
                         (PreviewItem::SourceSlot(_), Some(dragged)) => {
                             hold(folder_slot(dragged, false, index, count, motion, theme))
