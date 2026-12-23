@@ -6,6 +6,15 @@ From the repository root, run `./elaris setup --ui --run` for interface work, or
 
 Most interface work needs no engine. `./elaris run --ui` launches the browser without Ladybird, and `./elaris run --ui --gallery` opens the [component gallery](docs/ui-design.md#component-gallery) to build a control on its own. Rebuilding after an edit takes a few seconds.
 
+## Branches created before the Rune history restoration
+
+On 23 December 2026, `main` was rebuilt to include Rune's original commits.
+If your branch now shows unrelated changes, save any uncommitted work and keep
+your old branch. Run `git fetch origin`, create a new branch with
+`git switch -c my-recovered-change origin/main`, then cherry-pick only your own
+commits, oldest first. Check `git diff --stat origin/main...HEAD` before pushing.
+Do not merge the old `main` or the backup branch into the new history.
+
 ## Check your change
 
 | When | Run |
