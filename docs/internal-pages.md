@@ -116,6 +116,9 @@ row it passes to read them. A row that holds buttons keeps them out of the Tab o
 (`tab_index(-1)`) and leads to them with `row_keys::arrows`. To send focus to a row from elsewhere,
 use `row_keys::focus`, which scrolls to it and waits until it is built.
 
+A list keeps the rows being read in place while rows are added or removed above them. Give it
+`.scroll_anchor()`, so that a row that becomes its first still shows while the list is at its top.
+
 ## Verifying
 
 * Screenshots: `./elaris shots` (or `ELARIS_SETTINGS_SHOTS=dir cargo test settings_screenshots -- --ignored`)
