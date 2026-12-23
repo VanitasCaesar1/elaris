@@ -604,6 +604,489 @@ fn a_focused_field_in_a_row_scrolled_out_keeps_typing() {
 }
 
 #[test]
+fn a_focused_row_scrolled_out_keeps_focus_and_its_keys() {
+    use crate::{Key, KeyEvent};
+    struct S { rows: Vec<usize>, pressed: Vec<usize>, group: bool, plain: Option<usize> }
+    fn view(s: &S, _: &mut Cx<S>) -> El {
+        let rows = col().key("rows").w_full().growth(GrowthSpec::default()).virtual_rows(s.rows.len(), 40.0,
+            |s: &S, i| format!("row/{}", s.rows[i]).into(),
+            |s: &S, i| {
+                let row = s.rows[i];
+                let control = el().size(200.0, 40.0);
+                if s.plain == Some(row) { control } else { control.focusable(true).on_press(move |s: &mut S| s.pressed.push(row)) }
+            });
+        col().key("viewport").size(200.0, 200.0).scroll(ScrollSpec { stick_bottom: false })
+            .child(if s.group { rows.role("listbox").focus_group() } else { rows })
+    }
+    let key = |rt: &mut Runtime<S>, key: Key| {
+        rt.key(KeyEvent { key, mods: Default::default() });
+        until_idle(rt);
+    };
+    let focus = |rt: &Runtime<S>| rt.core().kbd.focus.path().map(|p| p.rsplit("%2F").next().unwrap().to_owned());
+    let space = || Key::Text(" ".into());
+    for group in [false, true] {
+        // A list whose second row has focus, scrolled some rows at a time until it is unbuilt.
+        let scrolled = || {
+            let mut rt = Runtime::new(S { rows: (0..1000).collect(), pressed: Vec::new(), group, plain: None }, view, (200.0, 200.0), Env::new(true, 1.0));
+            rt.frame(0.0);
+            key(&mut rt, Key::Tab);
+            key(&mut rt, if group { Key::Down } else { Key::Tab });
+            assert_eq!(focus(&rt).as_deref(), Some("1"));
+            for _ in 0..60 {
+                rt.wheel(100.0, 100.0, -40.0);
+                rt.frame(1.0 / 60.0);
+                assert_eq!(focus(&rt).as_deref(), Some("1"), "group={group}: scrolling moves no focus");
+            }
+            assert!(rt.find("row/1").is_none(), "the focused row scrolled out");
+            rt
+        };
+        let mut rt = scrolled();
+        key(&mut rt, space());
+        assert_eq!(rt.state.pressed, [1], "group={group}: Space presses the focused row");
+        assert!(rt.find("row/1").is_some(), "back in view");
+
+        let mut rt = scrolled();
+        key(&mut rt, if group { Key::Down } else { Key::Tab });
+        assert_eq!(focus(&rt).as_deref(), Some("2"), "group={group}: focus goes on from its row");
+
+        // Keys that press or move nothing leave the list where it was.
+        let mut rt = scrolled();
+        rt.key(KeyEvent { key: space(), mods: crate::Mods { shift: true, ..Default::default() } });
+        until_idle(&mut rt);
+        assert!(rt.find("row/1").is_none(), "group={group}: Shift+Space jumps nowhere");
+        key(&mut rt, Key::Home);
+        assert_eq!(focus(&rt).as_deref(), Some(if group { "0" } else { "1" }), "group={group}: Home moves within a group only");
+
+        // Scrolled back by hand, the row still has focus.
+        let mut rt = scrolled();
+        rt.wheel(100.0, 100.0, 20_000.0);
+        until_idle(&mut rt);
+        assert!(rt.find("row/1").is_some());
+        assert_eq!(focus(&rt).as_deref(), Some("1"));
+
+        // A row deleted while it is away takes no key with it.
+        let mut rt = scrolled();
+        rt.update(|s, _| { s.rows.remove(1); });
+        until_idle(&mut rt);
+        key(&mut rt, space());
+        assert!(rt.state.pressed.is_empty(), "group={group}: a deleted row isn't pressed, nor a neighbour");
+
+        // Nor does a row that stopped being a control hand its key to a neighbour.
+        let mut rt = scrolled();
+        rt.update(|s, _| s.plain = Some(1));
+        until_idle(&mut rt);
+        key(&mut rt, space());
+        assert!(rt.state.pressed.is_empty(), "group={group}: nothing else is pressed");
+        let now = rt.core().kbd.focus.path().expect("focus goes on to a control").to_owned();
+        assert!(rt.core().node_index(&now).is_some_and(|i| rt.core().can_focus(i)), "group={group}: which is there: {now}");
+    }
+}
+
+#[test]
+fn a_focused_row_deleted_while_scrolled_out_hands_focus_to_the_next() {
+    use crate::{Key, KeyEvent, Mods, Tx};
+    #[derive(Default)]
+    struct S { rows: Vec<usize>, group: bool, eager: bool, holds: Option<f32>, list: List, dialog: bool, heard: Vec<(usize, bool)>, pressed: Vec<usize> }
+    #[derive(Default, PartialEq)]
+    enum List { #[default] Shown, Disabled, Hidden, Gone }
+    fn list_row(row: usize) -> El {
+        el().size(200.0, 40.0).child(el().key("control").size(100.0, 40.0).focusable(true)
+            .on_press(move |s: &mut S| s.pressed.push(row))
+            .on_focus_change(move |s: &mut S, on, _: &mut Tx| s.heard.push((row, on))))
+    }
+    fn view(s: &S, _: &mut Cx<S>) -> El {
+        let rows = col().key("rows").w_full().growth(GrowthSpec::default());
+        let rows = if s.eager {
+            rows.virtualize(40.0).children(s.rows.iter().map(|&row| list_row(row).key(format!("r{row}"))))
+        } else {
+            rows.virtual_rows(s.rows.len(), 40.0, |s: &S, i| format!("r{}", s.rows[i]).into(), |s: &S, i| list_row(s.rows[i]))
+        };
+        let rows = if s.group { rows.role("list").focus_group() } else { rows };
+        let rows = if let Some(least) = s.holds { rows.focusable(true).min_h(least) } else { rows };
+        let list = col().key("viewport").size(200.0, 200.0).scroll(ScrollSpec { stick_bottom: false })
+            .child(rows.disabled(s.list == List::Disabled).opacity(if s.list == List::Hidden { 0.0 } else { 1.0 }));
+        let button = |key: &'static str| el().key(key).size(200.0, 20.0).focusable(true).on_press(|_: &mut S| {});
+        el().size(200.0, 240.0)
+            .child(col().child(button("before")).children((s.list != List::Gone).then_some(list)).child(button("after")))
+            .children(s.dialog.then(|| col().key("dialog").size(100.0, 40.0).role("dialog").modal(true, |s: &mut S| s.dialog = false).child(button("ok"))))
+    }
+    let rest = |rt: &mut Runtime<S>| assert!((0..300).any(|_| !rt.frame(1.0 / 120.0)), "never rests");
+    let press = |rt: &mut Runtime<S>, key: Key, mods: Mods| {
+        rt.key(KeyEvent { key, mods });
+        rest(rt);
+    };
+    let space = |rt: &mut Runtime<S>| press(rt, Key::Text(" ".into()), Mods::default());
+    let tab = |rt: &mut Runtime<S>, shift: bool| press(rt, Key::Tab, Mods { shift, ..Mods::default() });
+    // The row whose control has focus, or another control's key.
+    let focus = |rt: &Runtime<S>| rt.core().kbd.focus.path().map(|p| {
+        let keys: Vec<_> = p.split('/').collect();
+        keys[keys.len() - if p.ends_with("/control") { 2 } else { 1 }].to_owned()
+    });
+    // Row 500 has focus, and the list is back at its top.
+    let away = |state: S| {
+        let mut rt = Runtime::new(S { rows: (0..1000).collect(), ..state }, view, (200.0, 240.0), Env::new(true, 1.0));
+        rest(&mut rt);
+        rt.update(|_, tx| tx.scroll_into_view("r500"));
+        rest(&mut rt);
+        rt.update(|_, tx| tx.focus("r500", true));
+        rest(&mut rt);
+        assert_eq!(focus(&rt).as_deref(), Some("r500"));
+        rt.wheel(100.0, 120.0, 100_000.0);
+        rest(&mut rt);
+        assert!(rt.find("r500").is_none() && rt.find("r0").is_some());
+        rt.state.heard.clear();
+        rt
+    };
+    let change = |rt: &mut Runtime<S>, f: fn(&mut S)| {
+        let top = rt.find("r0");
+        rt.update(move |s, _| f(s));
+        rest(rt);
+        if top.is_some() && rt.find("r0").is_some() { assert_eq!(rt.find("r0"), top, "the list stays put"); }
+    };
+    for (group, eager) in [(false, false), (true, false), (false, true), (true, true)] {
+        let away = || away(S { group, eager, ..S::default() });
+        let what = format!("group={group}, eager={eager}");
+        let cases: [(&str, &[fn(&mut S)], usize); 6] = [
+            ("the row", &[|s| s.rows.retain(|&r| r != 500)], 501),
+            ("rows after it too", &[|s| s.rows.retain(|&r| !(500..=510).contains(&r))], 511),
+            ("the next one later", &[|s| s.rows.retain(|&r| r != 500), |s| s.rows.retain(|&r| r != 501)], 502),
+            ("it to the end", &[|s| s.rows.truncate(500)], 499),
+            ("every row, for new ones", &[|s| s.rows.iter_mut().for_each(|r| *r += 10_000)], 10_500),
+            ("every row, for fewer", &[|s| s.rows = (2000..2100).collect()], 2099),
+        ];
+        for (deleted, changes, heir) in cases {
+            let mut rt = away();
+            for &f in changes { change(&mut rt, f); }
+            assert!(rt.core().focus_anchor().is_some(), "{what}, {deleted}: focus is still in the list");
+            assert!(rt.find(&format!("r{heir}")).is_none(), "{what}, {deleted}: the row that takes it isn't built yet");
+            space(&mut rt);
+            assert_eq!((focus(&rt), rt.state.pressed.len()), (Some(format!("r{heir}")), 0), "{what}, {deleted}: the key shows where focus went");
+            assert!(rt.find(&format!("r{heir}")).is_some());
+            assert_eq!(rt.state.heard, [(500, false), (heir, true)], "{what}, {deleted}");
+            space(&mut rt);
+            assert_eq!(rt.state.pressed, [heir], "{what}, {deleted}");
+        }
+
+        // Tab goes on from the row that takes focus, and one scrolled to by hand has it.
+        let mut rt = away();
+        change(&mut rt, |s| s.rows.retain(|&r| r != 500));
+        tab(&mut rt, false);
+        assert_eq!(focus(&rt).as_deref(), Some(if group { "after" } else { "r502" }), "{what}");
+        let mut rt = away();
+        change(&mut rt, |s| s.rows.retain(|&r| r != 500));
+        rt.update(|_, tx| tx.scroll_into_view("r501"));
+        rest(&mut rt);
+        assert_eq!(focus(&rt).as_deref(), Some("r501"), "{what}");
+
+        // Put back (an undo), the row has focus as before.
+        let mut rt = away();
+        change(&mut rt, |s| s.rows.retain(|&r| r != 500));
+        change(&mut rt, |s| s.rows.insert(500, 500));
+        space(&mut rt);
+        assert_eq!((focus(&rt).as_deref(), rt.state.pressed.as_slice()), (Some("r500"), &[500][..]), "{what}");
+        assert!(rt.state.heard.is_empty(), "{what}: focus never left");
+
+        // Deleted behind a dialog, focus returns to the list and its next row.
+        let mut rt = away();
+        change(&mut rt, |s| s.dialog = true);
+        assert_eq!(focus(&rt).as_deref(), Some("ok"));
+        change(&mut rt, |s| s.rows.retain(|&r| r != 500));
+        change(&mut rt, |s| s.dialog = false);
+        space(&mut rt);
+        assert_eq!((focus(&rt).as_deref(), rt.state.pressed.len()), (Some("r501"), 0), "{what}");
+
+        // A list that can't keep focus hands it to what comes after, as a control does.
+        let lost: [(&str, fn(&mut S)); 3] = [("emptied", |s| s.rows.clear()), ("disabled", |s| s.list = List::Disabled), ("gone", |s| s.list = List::Gone)];
+        for (how, f) in lost {
+            let mut rt = away();
+            change(&mut rt, f);
+            assert_eq!(focus(&rt).as_deref(), Some("after"), "{what}, {how}");
+            assert_eq!(rt.state.heard, [(500, false)], "{what}, {how}");
+        }
+    }
+    // Or it takes focus itself, when it can and shows.
+    for (eager, least, holder) in [(false, 40.0, "rows"), (true, 40.0, "rows"), (false, 0.0, "after"), (true, 0.0, "after")] {
+        let mut rt = away(S { eager, holds: Some(least), ..S::default() });
+        change(&mut rt, |s| s.rows.clear());
+        assert_eq!(focus(&rt).as_deref(), Some(holder), "eager={eager}, {least} tall");
+    }
+    let mut rt = away(S::default());
+    change(&mut rt, |s| s.list = List::Hidden);
+    assert_eq!(focus(&rt), None, "nothing takes a hidden list's keyboard");
+}
+
+#[test]
+fn a_control_gone_when_its_row_is_back_hands_focus_to_a_neighbour() {
+    // Each row holds one button, and the second row loses its own while it is scrolled out.
+    fn view(_: &bool, _: &mut Cx<bool>) -> El {
+        let rows = col().key("rows").w_full().growth(GrowthSpec::default()).virtual_rows(1000, 40.0,
+            |_: &bool, i| format!("r{i}").into(),
+            |gone: &bool, i| el().size(200.0, 40.0)
+                .children((i != 1 || !*gone).then(|| el().key("button").size(100.0, 40.0).focusable(true).on_press(|_: &mut bool| {}))));
+        col().key("viewport").size(200.0, 200.0).scroll(ScrollSpec { stick_bottom: false }).child(rows)
+    }
+    let mut rt = Runtime::new(false, view, (200.0, 200.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    rt.update(|_, tx| tx.focus("r1", true));
+    until_idle(&mut rt);
+    for _ in 0..40 {
+        rt.wheel(100.0, 100.0, -40.0);
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(rt.find("r1").is_none(), "the focused row scrolled out");
+    rt.update(|gone, _| *gone = true);
+    until_idle(&mut rt);
+    rt.wheel(100.0, 100.0, 20_000.0);
+    until_idle(&mut rt);
+    assert!(rt.find("r1").is_some(), "back in view");
+    assert!(rt.core().kbd.focus.path().is_some_and(|p| p.ends_with("/r2/button")), "{:?}", rt.core().kbd.focus.path());
+}
+
+#[test]
+fn a_focused_row_scrolled_out_is_not_built_and_hears_focus_leave() {
+    use crate::Tx;
+    thread_local! { static BUILDS: Cell<usize> = const { Cell::new(0) }; }
+    type S = Vec<(&'static str, bool)>;
+    fn view(_: &S, _: &mut Cx<S>) -> El {
+        let rows = col().key("rows").w_full().growth(GrowthSpec::default()).virtual_rows(1000, 40.0,
+            |_: &S, i| format!("r{i}").into(),
+            |_: &S, i| {
+                if i == 1 { BUILDS.set(BUILDS.get() + 1); }
+                el().size(200.0, 40.0).on_focus_within_change(|s: &mut S, on, _: &mut Tx| s.push(("row", on)))
+                    .child(el().key("button").size(100.0, 40.0).focusable(true).on_press(|_: &mut S| {})
+                        .on_focus_change(|s: &mut S, on, _: &mut Tx| s.push(("button", on))))
+            });
+        col().child(el().key("other").size(200.0, 20.0).focusable(true).on_press(|_: &mut S| {}))
+            .child(col().key("viewport").size(200.0, 200.0).scroll(ScrollSpec { stick_bottom: false }).child(rows))
+    }
+    let mut rt = Runtime::new(Vec::new(), view, (200.0, 220.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    rt.update(|_, tx| tx.focus("r1", true));
+    until_idle(&mut rt);
+    assert_eq!(rt.state, [("button", true), ("row", true)]);
+    for _ in 0..40 {
+        rt.wheel(100.0, 100.0, -40.0);
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(rt.find("r1").is_none());
+    BUILDS.set(0);
+    for _ in 0..20 {
+        rt.wheel(100.0, 100.0, -40.0);
+        rt.frame(1.0 / 60.0);
+    }
+    assert_eq!(BUILDS.get(), 0, "scrolling on builds no row that isn't shown");
+    assert_eq!(rt.state.len(), 2, "scrolling is no focus change");
+    rt.update(|_, tx| tx.focus("other", true));
+    until_idle(&mut rt);
+    assert_eq!(rt.state[2..], [("button", false), ("row", false)], "focus leaving is heard once");
+}
+
+#[test]
+fn a_focused_row_scrolled_out_stays_put_behind_a_key_layer_and_inside_a_modal() {
+    use crate::{Key, KeyEvent};
+    #[derive(Default)]
+    struct S { layer: bool, passes: bool, modal: bool, heard: usize, pressed: Vec<usize> }
+    fn view(s: &S, _: &mut Cx<S>) -> El {
+        let rows = col().key("rows").w_full().growth(GrowthSpec::default()).virtual_rows(1000, 40.0,
+            |_: &S, i| format!("r{i}").into(),
+            |_: &S, i| el().size(200.0, 40.0).focusable(true).on_press(move |s: &mut S| s.pressed.push(i)));
+        let list = col().key("viewport").size(200.0, 200.0).scroll(ScrollSpec { stick_bottom: false }).child(rows);
+        let first = el().key("first").size(200.0, 20.0).focusable(true).on_press(|_: &mut S| {});
+        let page = col().child(first).child(list);
+        let page = if s.modal { page.key("dialog").modal(false, |_: &mut S| {}) } else { page };
+        el().child(page).children(s.layer.then(|| el().key("layer").size(10.0, 10.0)
+            .key_layer(|s: &mut S, _: &KeyEvent, _: &mut crate::Tx| { s.heard += 1; !s.passes })))
+    }
+    for modal in [false, true] {
+        let mut rt = Runtime::new(S { modal, ..S::default() }, view, (200.0, 220.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.update(|_, tx| tx.focus("r1", true));
+        until_idle(&mut rt);
+        for _ in 0..40 {
+            rt.wheel(100.0, 100.0, -40.0);
+            rt.frame(1.0 / 60.0);
+        }
+        let space = || KeyEvent { key: Key::Text(" ".into()), mods: Default::default() };
+        if !modal {
+            rt.update(|s, _| s.layer = true);
+            until_idle(&mut rt);
+            rt.key(space());
+            until_idle(&mut rt);
+            assert_eq!(rt.state.heard, 1, "the layer hears the key");
+            assert!(rt.find("r1").is_none() && rt.state.pressed.is_empty(), "the list behind it stays put");
+            rt.update(|s, _| s.passes = true);
+            until_idle(&mut rt);
+        }
+        rt.key(space());
+        until_idle(&mut rt);
+        assert_eq!(rt.state.pressed, [1], "modal={modal}: a key the layer passes on, or with none open, finds the row");
+    }
+}
+
+#[test]
+fn focus_in_a_row_scrolled_out_still_counts_as_focus() {
+    use crate::{Key, KeyEvent, Tx};
+    #[derive(Default)]
+    struct S { dialog: bool, sheet: bool, previewed: usize, keys: usize, selected: usize, pressed: Vec<usize>, left: usize, listens: bool }
+    fn view(s: &S, _: &mut Cx<S>) -> El {
+        let (selected, listens) = (s.selected, s.listens);
+        let rows = col().key("rows").w_full().role("listbox").growth(GrowthSpec::default()).focus_group().focus_follows()
+            .virtual_rows(1000, 40.0,
+                |_: &S, i| format!("r{i}").into(),
+                move |_: &S, i| {
+                    let row = el().size(200.0, 40.0).focusable(true).focus_selected(i == selected).on_press(move |s: &mut S| s.pressed.push(i));
+                    if listens { row.on_focus_change(|s: &mut S, on, _: &mut Tx| s.left += usize::from(!on)) } else { row }
+                });
+        let list = col().key("viewport").size(200.0, 200.0).scroll(ScrollSpec { stick_bottom: false }).child(rows)
+            .on_key_preview(|s: &mut S, _: &KeyEvent, _: &mut Tx| { s.previewed += 1; false })
+            .on_key(|s: &mut S, ev: &KeyEvent, _: &mut Tx| { s.keys += usize::from(ev.key == Key::Delete); false });
+        let button = |key: &'static str| el().key(key).size(100.0, 20.0).focusable(true).on_press(|_: &mut S| {});
+        let mut pane = col().key("pane").size(200.0, 60.0).child(button("pane-button"));
+        if s.sheet {
+            pane = pane.child(col().key("sheet").size(100.0, 20.0).role("dialog").modal(true, |s: &mut S| s.sheet = false).modal_scope("pane").child(button("sheet-button")));
+        }
+        el().size(200.0, 260.0).child(col().child(pane).child(list))
+            .children(s.dialog.then(|| col().key("dialog").size(100.0, 40.0).role("dialog").modal(true, |s: &mut S| s.dialog = false).child(button("dialog-button"))))
+    }
+    // A dialog's entrance outlasts what `until_idle` allows.
+    let rest = |rt: &mut Runtime<S>| assert!((0..200).any(|_| !rt.frame(1.0 / 120.0)), "never rests");
+    let press = |rt: &mut Runtime<S>, key: Key| {
+        rt.key(KeyEvent { key, mods: Default::default() });
+        rest(rt);
+    };
+    let focus = |rt: &Runtime<S>| rt.core().kbd.focus.path().map(|p| crate::runtime::element_path::decode_key_segment(p.rsplit('/').next().unwrap()).unwrap().into_owned());
+    // The second row, selected and focused, scrolled away.
+    let away = |state: S| {
+        let mut rt = Runtime::new(S { selected: 1, ..state }, view, (200.0, 260.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        rt.update(|_, tx| tx.focus("r1", true));
+        rest(&mut rt);
+        for _ in 0..40 {
+            rt.wheel(100.0, 160.0, -40.0);
+            rt.frame(1.0 / 60.0);
+        }
+        assert!(rt.find("r1").is_none());
+        assert_eq!(focus(&rt).as_deref(), Some("r1"));
+        rt
+    };
+
+    let mut rt = away(S::default());
+    press(&mut rt, Key::Delete);
+    assert_eq!((rt.state.previewed, rt.state.keys), (1, 1), "what is around the list hears its keys");
+    assert!(rt.find("r1").is_none(), "and the list stays put");
+
+    // A dialog takes focus and hands it back to the row.
+    let mut rt = away(S::default());
+    rt.update(|s, _| s.dialog = true);
+    rest(&mut rt);
+    assert_eq!(focus(&rt).as_deref(), Some("dialog-button"));
+    press(&mut rt, Key::Escape);
+    assert!(!rt.state.dialog);
+    assert_eq!(focus(&rt).as_deref(), Some("r1"), "focus returns to the row");
+    press(&mut rt, Key::Text(" ".into()));
+    assert_eq!(rt.state.pressed, [1]);
+
+    // A sheet over another pane isn't what Escape dismisses, and takes no focus as it closes.
+    let mut rt = away(S { sheet: true, ..S::default() });
+    press(&mut rt, Key::Escape);
+    assert!(rt.state.sheet, "focus is outside the sheet's pane");
+    rt.update(|s, _| s.sheet = false);
+    rest(&mut rt);
+    assert_eq!(focus(&rt).as_deref(), Some("r1"));
+
+    // Focus follows a selection the app moves.
+    let mut rt = away(S::default());
+    let shown = (2..1000).find(|i| rt.find(&format!("r{i}")).is_some_and(|(_, y)| y > 80.0)).unwrap();
+    rt.update(|s, _| s.selected = shown);
+    rest(&mut rt);
+    assert_eq!(focus(&rt), Some(format!("r{shown}")));
+
+    // A handler the row no longer has once it is back hears nothing.
+    let mut rt = away(S { listens: true, ..S::default() });
+    rt.wheel(100.0, 160.0, 20_000.0);
+    rest(&mut rt);
+    rt.update(|s, _| s.listens = false);
+    rest(&mut rt);
+    rt.update(|_, tx| tx.focus("pane-button", true));
+    rest(&mut rt);
+    assert_eq!((focus(&rt).as_deref(), rt.state.left), (Some("pane-button"), 0));
+}
+
+#[test]
+fn a_press_that_deletes_its_row_hands_focus_on_while_another_row_is_remembered() {
+    type S = Vec<usize>;
+    fn view(s: &S, _: &mut Cx<S>) -> El {
+        col().key("viewport").size(200.0, 200.0).scroll(ScrollSpec { stick_bottom: false }).child(
+            col().key("rows").w_full().growth(GrowthSpec::default()).virtual_rows(s.len(), 40.0,
+                |s: &S, i| format!("r{}", s[i]).into(),
+                |s: &S, i| {
+                    let row = s[i];
+                    el().size(200.0, 40.0).focusable(true).on_press(move |s: &mut S| s.retain(|&r| r != row))
+                }))
+    }
+    let mut rt = Runtime::new((0..1000).collect(), view, (200.0, 200.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    rt.update(|_, tx| tx.focus("r1", true));
+    until_idle(&mut rt);
+    for _ in 0..40 {
+        rt.wheel(100.0, 100.0, -40.0);
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(rt.find("r1").is_none());
+    // Down and up in one frame: the press runs before a commit has seen the row take focus.
+    rt.pointer_down(100.0, 100.0);
+    rt.pointer_up(100.0, 100.0);
+    for _ in 0..200 { rt.frame(1.0 / 120.0); }
+    assert_eq!(rt.state.len(), 999, "the press deleted its row");
+    let focus = rt.core().kbd.focus.path().expect("focus went to a neighbour").to_owned();
+    assert!(rt.core().node_index(&focus).is_some(), "which is there: {focus}");
+}
+
+#[test]
+fn a_dialog_does_not_return_focus_to_a_field_it_blurred_in_a_row_scrolled_out() {
+    use crate::{Key, KeyEvent, TextEdit, TextStyle, Tx, text_input};
+    #[derive(Default)]
+    struct S { edit: TextEdit, dialog: bool, keys: usize }
+    fn view(s: &S, _: &mut Cx<S>) -> El {
+        let rows = col().key("rows").w_full().growth(GrowthSpec::default()).virtual_rows(1000, 40.0,
+            |_: &S, i| format!("r{i}").into(),
+            |s: &S, i| el().size(200.0, 40.0).children((i == 1).then(|| text_input(&s.edit, TextStyle::new(13.0, 400.0)).key("field").label("Name").w(100.0).on_edit(|s: &mut S| &mut s.edit))));
+        el().size(200.0, 200.0)
+            .child(col().key("viewport").size(200.0, 200.0).scroll(ScrollSpec { stick_bottom: false }).child(rows)
+                .on_key(|s: &mut S, _: &KeyEvent, _: &mut Tx| { s.keys += 1; false }))
+            .children(s.dialog.then(|| col().key("dialog").size(100.0, 40.0).role("dialog").modal(true, |s: &mut S| s.dialog = false)
+                .child(el().key("ok").label("OK").size(100.0, 20.0).focusable(true).on_press(|_: &mut S| {}))))
+    }
+    let mut rt = Runtime::new(S::default(), view, (200.0, 200.0), Env::new(true, 1.0));
+    let rest = |rt: &mut Runtime<S>| for _ in 0..200 { rt.frame(1.0 / 120.0); };
+    rt.frame(0.0);
+    let (x, y) = rt.find("r1/field").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rest(&mut rt);
+    let away = |rt: &mut Runtime<S>| {
+        for _ in 0..40 {
+            rt.wheel(100.0, 160.0, -40.0);
+            rt.frame(1.0 / 60.0);
+        }
+        assert!(rt.find("r1").is_none());
+    };
+    away(&mut rt);
+    rt.key(KeyEvent { key: Key::Text("a".into()), mods: Default::default() });
+    rest(&mut rt);
+    assert_eq!(rt.state.edit.text, "a", "it hears typing from there, which shows it again");
+    away(&mut rt);
+    rt.update(|s, _| s.dialog = true);
+    rest(&mut rt);
+    rt.update(|s, _| s.dialog = false);
+    rest(&mut rt);
+    rt.key(KeyEvent { key: Key::Backspace, mods: Default::default() });
+    rest(&mut rt);
+    assert_eq!(rt.core().kbd.focus.path(), None);
+    assert_eq!(rt.state.keys, 0, "the list isn't handed the field's keys");
+}
+
+#[test]
 fn a_version_skips_checking_every_key_until_it_changes() {
     thread_local! { static KEYS: Cell<usize> = const { Cell::new(0) }; }
     // (tick, version, key prefix, count)
