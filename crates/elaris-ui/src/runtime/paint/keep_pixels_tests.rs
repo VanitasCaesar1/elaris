@@ -549,21 +549,21 @@ fn scroll_shifted_check_suppresses_pixels_toctou_and_keeps_genuine_mismatch() {
 
     // Scroll by a uniform integer offset to capture the exact `ShiftPlan` for row 10.
     let r10 = idx(&rt, "r10");
-    rt.update(|_, tx| tx.scroll_to_y("list", 8.0 * ROW_H + 8.0));
+    rt.wheel(120.0, 120.0, -8.0);
     rt.frame(dt);
     let plan = rt.core().paint.keep.verify_shift[r10].expect("row 10 should have a visible ShiftPlan");
     assert!(plan.mode == shift::ShiftMode::Visible);
 
     // Same-delta scroll with a simulated mid-paint `Pixels::set` resize must not report.
     stream.set(8, 4, [80, 220, 80, 255].repeat(32));
-    rt.update(|_, tx| tx.scroll_to_y("list", 8.0 * ROW_H + 16.0));
+    rt.wheel(120.0, 120.0, -8.0);
     rt.frame(dt);
     let o = rt.core().paint.keep.old[r10] as usize;
     shift::check_shifted(rt.core_mut(), r10, o, plan);
     assert_eq!(rt.core().paint.keep.verify_mismatches, 0);
 
     // Steady scroll with a genuine `held images` mismatch (can_hold still true) must still report.
-    rt.update(|_, tx| tx.scroll_to_y("list", 8.0 * ROW_H + 24.0));
+    rt.wheel(120.0, 120.0, -8.0);
     rt.frame(dt);
     let o = rt.core().paint.keep.old[r10] as usize;
     rt.core_mut().paint.keep.allow_check_mismatch = true;

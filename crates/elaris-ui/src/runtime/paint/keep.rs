@@ -853,3 +853,6 @@ mod modal_tests;
 #[cfg(test)]
 #[path = "keep_pixels_tests.rs"]
 mod pixels_tests;
+#[cfg(test)]
+#[path = "keep_probe_tests.rs"]
+mod probe_tests;
