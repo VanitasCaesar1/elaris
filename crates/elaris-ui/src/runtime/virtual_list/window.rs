@@ -112,6 +112,23 @@ impl RuntimeCore {
         queued
     }
 
+    /// The virtual lists whose row holds `path`, the focused element's, while that row is
+    /// scrolled out and so has no node, or has left and the one to take focus is scrolled out.
+    pub(in crate::runtime) fn unbuilt_row_lists<'a>(&'a self, path: &'a str) -> impl Iterator<Item = (&'a str, &'a crate::el::virtual_list::VirtualList)> {
+        self.commit.virtuals.iter()
+            .filter(move |(list, v)| {
+                let row = path.strip_prefix(list.as_str()).and_then(|rest| rest.strip_prefix('/')).and_then(|rest| rest.split('/').next());
+                row.and_then(element_path::decode_key_segment).is_some_and(|row| v.focused_in(&row))
+                    && v.focused_row.as_deref().and_then(|row| v.index_of(row)).is_some_and(|i| !v.is_mounted(i))
+            })
+            .map(|(list, v)| (list.as_str(), v))
+    }
+
+    /// The list whose scrolled-out row holds the control at `path`, for focus to return to it.
+    pub(in crate::runtime) fn unbuilt_control_list(&self, path: &str) -> Option<usize> {
+        self.unbuilt_row_lists(path).filter(|(_, v)| v.focused_control).find_map(|(list, _)| self.node_index(list))
+    }
+
     /// Queues scroll reveals for virtual lists whose `reveal_selected` row changed on a commit.
     pub(in crate::runtime) fn queue_reveal_selected(&mut self, tx: &mut Tx, pointer_hover: bool) {
         for (path, v) in &mut self.commit.virtuals {

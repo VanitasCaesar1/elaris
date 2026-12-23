@@ -245,6 +245,58 @@ fn thousands_of_downloads_mount_only_a_window_of_rows_and_scroll_to_the_rest() {
     assert_ne!(first, last, "scrolling mounts different rows");
 }
 
+/// The page reads its rows' keys again only once it lists them anew, so it has to for every
+/// change to what it lists, even one that leaves as many rows as there were.
+#[test]
+fn the_downloads_page_shows_every_change_to_what_it_lists() {
+    let state = AppState::new(Some("elaris://downloads"));
+    let tab = state.browser.active_tab().unwrap().id();
+    let save = |state: &AppState, name: &str| {
+        state
+            .browser
+            .add_saved_file(tab, Ok(format!("/tmp/{name}.bin").into()));
+    };
+    for index in 0..60 {
+        save(&state, &format!("file-{index}"));
+    }
+    let mut runtime = elaris_ui::Runtime::new(
+        state,
+        crate::ui::view,
+        (900.0, 600.0),
+        elaris_ui::Env::default(),
+    );
+    let check = |runtime: &mut elaris_ui::Runtime<AppState>, change: &str| {
+        for _ in 0..3 {
+            runtime.frame(0.5);
+        }
+        let rows = mounted_download_rows(runtime);
+        assert!(rows.len() > 10, "{change}: {} rows", rows.len());
+        let filter = runtime.state.downloads_route_filter().unwrap();
+        let listed = runtime.state.browser.search_downloads(filter, usize::MAX);
+        let expected: Vec<_> = listed
+            .rows
+            .iter()
+            .take(rows.len())
+            .map(|download| format!("download-{}", download.id.get()))
+            .collect();
+        assert_eq!(rows, expected, "{change}");
+    };
+    check(&mut runtime, "opened");
+    runtime.update(|state, _| {
+        let newest = state.browser.downloads()[0].id;
+        state.browser.remove_download(newest).unwrap();
+        save(state, "another");
+    });
+    check(&mut runtime, "one removed and one added");
+    for filter in ["file-1", "file-2", ""] {
+        runtime.update(|state, tx| {
+            state.downloads_page.input.replace_text(filter);
+            state.downloads_filter_changed(tx);
+        });
+        check(&mut runtime, filter);
+    }
+}
+
 #[test]
 fn thousands_of_bookmarks_mount_a_window_of_rows_and_the_open_menu_stays_anchored() {
     let mut state = AppState::new(Some("elaris://bookmarks"));
