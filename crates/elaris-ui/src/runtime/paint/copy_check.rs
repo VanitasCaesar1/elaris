@@ -92,7 +92,7 @@ impl RuntimeCore {
             seen, "seen node", |i, a, b| a == b, node(i);
             sticky, "sticky frame", |i, a, b| near(&a[..], &b[..]), node(i);
             marks, "marks", |_i, a, b| a == b, "";
-            hits, "hits", |_i, a, b| a.0 == b.0 && near(&a.1[..], &b.1[..]), of(a.0);
+            hits, "hits", |_i, a, b| a.0 == b.0 && near(&a.1[..], &b.1[..]), node(_i);
             wheel, "wheel hits", |_i, a, b| a.0 == b.0 && near(&a.1[..], &b.1[..]), of(a.0);
             help, "tooltips", |_i, a, b| (a.0, a.2, a.3) == (b.0, b.2, b.3) && near(&a.1[..], &b.1[..]), of(a.0);
             drop, "drop targets", |_i, a, b| (a.0, a.2) == (b.0, b.2) && near(&a.1[..], &b.1[..]), of(a.0);
