@@ -156,3 +156,14 @@ fn a_group_of_many_shapes_keeps_its_layer() {
     // However long, a line is one of them.
     assert!(folds(&line(0.0, 40.0, 200)));
 }
+
+#[test]
+fn fold_review_small_letters_on_a_big_one_meet_it() {
+    // The boxes of a 56 px "8" and of a 9 px "new" printed on it, in device pixels.
+    assert!(!folds(&[letter(0.0, 0.0, 33.0, 43.0), letter(10.0, 15.0, 6.0, 6.0), letter(15.5, 15.0, 6.0, 6.0)]));
+}
+
+#[test]
+fn fold_review_a_letter_half_over_another_text_meets_it() {
+    assert!(!folds(&[letter(32.0, 12.0, 8.0, 10.0), letter(32.0, 17.0, 8.0, 10.0)]));
+}
