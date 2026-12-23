@@ -707,9 +707,7 @@ impl RuntimeCore {
         if self.virtual_viewport_uncovered() {
             #[cfg(test)]
             LATE_FILLS.set(LATE_FILLS.get() + 1);
-            for v in self.commit.virtuals.values_mut() { v.scrolled_to = true; }
             self.commit_virtual_scroll(app, &Tx::default());
-            for v in self.commit.virtuals.values_mut() { v.scrolled_to = false; }
             animating |= self.step_motion(app, 0.0, instant_scroll);
         }
         if self.deliver_popup_menu_fallback_after_paint(app, &mut tx, Some(&mut end_of_frame)) {
