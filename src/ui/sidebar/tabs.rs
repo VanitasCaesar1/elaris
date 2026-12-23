@@ -48,11 +48,12 @@ pub(crate) fn folder_icon_open(
 
 /// The tab list of `space` as it will look once a swipe brings it in: the same rows, without
 /// their buttons, drawn beside the page the swipe is carrying away. Folders show flat, which the
-/// real list replaces when the swipe lands.
+/// real list replaces when the swipe lands. It scrolls like the real list, under `key`.
 pub(super) fn ghost_page(
     state: &AppState,
     theme: &Theme,
     space: elaris_session::spaces::SpaceId,
+    key: &'static str,
 ) -> El {
     use crate::ui::components::controls::{current_row_title, row_button_titled};
     let tabs = |section| {
@@ -78,12 +79,9 @@ pub(super) fn ghost_page(
     let pinned: Vec<_> = tabs(TabSection::Pinned).map(row_of).collect();
     let regular: Vec<_> = tabs(TabSection::Regular).map(row_of).collect();
     let mut page = col()
-        .key("space-ghost")
+        .key("space-ghost-content")
         .w_full()
-        .h_full()
-        .gap(theme::TAB_GAP)
-        .inert()
-        .a11y_hidden();
+        .gap(theme::TAB_GAP);
     if let Some(header) = super::spaces::heading(state, theme, space, None) {
         page = page.child(header);
     }
@@ -107,7 +105,17 @@ pub(super) fn ghost_page(
     if new_tab == NewTabPosition::Bottom {
         page = page.child(new_tab_button(theme));
     }
-    page
+    col()
+        .key(key)
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
+        .inert()
+        .a11y_hidden()
+        .child(page)
 }
 
 /// The key of the element that shows tab `id` and takes its focus.
@@ -199,6 +207,7 @@ pub(super) fn view(
     }
 
     let scroll_live = state.tab_drag.scroll_live();
+    let note_scroll = state.sidebar.reveal.watch();
     let scroll = col()
         .key("tabs-scroll")
         .w_full()
@@ -208,6 +217,10 @@ pub(super) fn view(
             stick_bottom: false,
         })
         .on_layout_tx(move |state: &mut AppState, rect, tx| {
+            // This frame's poll, which keeps the active row in view, has run already.
+            if rect[3] < state.tab_drag.list_height() {
+                tx.request_poll();
+            }
             state.tab_drag.set_viewport(rect);
             // Without the section, its last place takes no drops.
             if !has_pinned && !pin_spot {
@@ -221,6 +234,7 @@ pub(super) fn view(
         })
         .on_scroll_offset(move |position| {
             scroll_live.set([position.offset[1], position.max[1]]);
+            note_scroll(position);
         })
         .on_secondary_press(|state: &mut AppState, press, _| {
             state.open_context_menu(None, press);
