@@ -51,6 +51,9 @@ pub(crate) struct SidebarState {
     peek_close_revision: u64,
     /// A hovered panel being pinned into the expanded sidebar.
     pub(in crate::ui) promoting_peek: bool,
+    /// The sidebar was shown with its floating panel still sliding out, and is yet to mount the
+    /// contents it takes over from it.
+    taking_over: bool,
     /// The pointer is on the floating sidebar.
     pub(in crate::ui) peek_inside: bool,
     /// The last pointer position was in the strip that opens the sidebar.
@@ -92,6 +95,7 @@ impl Default for SidebarState {
             peek_closing: false,
             peek_close_revision: 0,
             promoting_peek: false,
+            taking_over: false,
             peek_inside: false,
             peek_at_edge: false,
             peek_hide_at: None,
@@ -122,6 +126,11 @@ impl SidebarState {
             ..Self::default()
         }
     }
+
+    /// Whether the floating panel holds the sidebar's contents, open or still sliding out.
+    fn floats(&self) -> bool {
+        self.collapsed && (self.peeking || self.peek_closing)
+    }
 }
 
 /// Shows or hides the sidebar as the user asked, and remembers it.
@@ -149,6 +158,7 @@ pub(crate) fn flip(state: &mut AppState, tx: &mut Tx) {
     let was_collapsed = state.sidebar.collapsed;
     let promoting_peek = was_collapsed && state.sidebar.peeking;
     state.sidebar.promoting_peek = promoting_peek;
+    state.sidebar.taking_over = state.sidebar.floats() && !promoting_peek;
     state.sidebar.collapsed = !was_collapsed;
     state.sidebar.peeking = false;
     state.sidebar.peek_closing = false;
@@ -178,7 +188,9 @@ pub(crate) fn view(
     let collapsed = state.sidebar.collapsed;
     let native_address_glass =
         !collapsed && cfg!(elaris_ui = "macos") && !cx.system_reduced_transparency();
-    let surface = (!state.sidebar.peeking).then(|| {
+    // The floating panel holds the contents until it has slid out. The rows of a second tab list
+    // here would tell a drag where they are too, and what they said would outlast them.
+    let surface = (!state.sidebar.floats()).then(|| {
         let mut surface = col()
             .key("sidebar-surface")
             .w_full()
@@ -196,6 +208,15 @@ pub(crate) fn view(
             surface = surface
                 .matched("sidebar-surface")
                 .matched_motion(theme::SIDEBAR_TOGGLE);
+        }
+        if state.sidebar.taking_over {
+            // They were in view a moment ago, so they come with the sidebar rather than fade in.
+            surface = surface
+                .instant_entrances()
+                .on_mount(|state: &mut AppState, tx| {
+                    state.sidebar.taking_over = false;
+                    tx.live_only();
+                });
         }
         surface
     });
@@ -217,7 +238,6 @@ pub(crate) fn view(
                 tx.animated();
             }
         })
-        // While it peeks, the floating panel holds the body.
         .children(surface)
         .children(super::spaces::creator(state, theme, overlays));
     let sidebar = if collapsed {
