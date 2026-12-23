@@ -423,6 +423,8 @@ pub(in crate::ui) fn view(
                     if panel.selected != Some(id) {
                         panel.selected = Some(id);
                         tx.instant();
+                    } else {
+                        tx.live_only();
                     }
                 })
                 .on_press_tx(move |state: &mut AppState, tx| pick(state, id, tx)),
