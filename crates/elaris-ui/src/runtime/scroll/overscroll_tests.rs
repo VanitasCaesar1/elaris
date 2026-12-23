@@ -1,6 +1,6 @@
 use crate::{
     Cx, El, Env, GesturePhase, OverscrollBehavior, Runtime, ScrollSpec, TouchPhase,
-    WheelEvent, col, el,
+    WheelEvent, col, el, row,
 };
 
 const DT: f64 = 1.0 / 60.0;
@@ -73,6 +73,105 @@ fn host_trackpad_clamps_when_disabled_and_keeps_horizontal_policy_independent() 
     rt.wheel_ended();
     settle(&mut rt, 180);
     assert_eq!(scroll_offset(&rt, "xy"), (20.0, 0.0));
+}
+
+/// A list as tall as the window and ten times as long.
+fn long_list(key: &str) -> El {
+    col().key(key).grow(1.0).h(300.0).scroll(ScrollSpec::default()).child(el().w_full().h(3000.0))
+}
+
+#[test]
+fn the_rest_of_a_host_flick_moves_no_list_that_takes_the_flicked_ones_place() {
+    fn view(page: &usize, _: &mut Cx<usize>) -> El {
+        row().size(300.0, 300.0).child(long_list(["first", "second"][*page]))
+    }
+    // The second list comes as the fingers have just lifted, or once the first one coasts.
+    for coasts in [false, true] {
+        let mut rt = Runtime::new(0, view, (300.0, 300.0), Env::new(true, 1.0));
+        rt.core_mut().enable_host_trackpad();
+        rt.frame(0.0);
+        rt.wheel_event(host_event(-40.0, GesturePhase::Began));
+        rt.wheel_event(host_event(-40.0, GesturePhase::Moved));
+        rt.wheel_event(host_event(0.0, GesturePhase::Ended));
+        let mut phase = GesturePhase::Began;
+        if coasts {
+            rt.wheel_event(host_event(-40.0, phase).momentum(true));
+            phase = GesturePhase::Moved;
+        }
+        assert_eq!(scroll_offset(&rt, "first").0, if coasts { 120.0 } else { 80.0 });
+
+        rt.update(|page, tx| {
+            *page = 1;
+            tx.instant();
+        });
+        rt.frame(DT);
+        rt.wheel_event(host_event(-30.0, phase).momentum(true));
+        rt.wheel_event(host_event(-20.0, GesturePhase::Moved).momentum(true));
+        rt.wheel_event(host_event(0.0, GesturePhase::Ended).momentum(true));
+        assert_eq!(scroll_offset(&rt, "second").0, 0.0, "coasts: {coasts}");
+
+        // Fingers of its own scroll it, and so does what they leave.
+        rt.wheel_event(host_event(-40.0, GesturePhase::Began));
+        rt.wheel_event(host_event(0.0, GesturePhase::Ended));
+        rt.wheel_event(host_event(-25.0, GesturePhase::Began).momentum(true));
+        assert_eq!(scroll_offset(&rt, "second").0, 65.0, "coasts: {coasts}");
+    }
+}
+
+#[test]
+fn the_rest_of_a_host_flick_over_a_handler_moves_no_list_flicked_before() {
+    // The state says whether the page beside the list takes the wheel.
+    fn view(_: &bool, _: &mut Cx<bool>) -> El {
+        row().size(300.0, 300.0)
+            .child(long_list("list"))
+            .child(el().key("page").grow(1.0).h(300.0).on_wheel(|takes: &mut bool, _, _| *takes))
+    }
+    let over = |x: f32, dy: f32, phase| host_event(dy, phase).at(x, 150.0);
+    let window = || {
+        let mut rt = Runtime::new(true, view, (300.0, 300.0), Env::new(true, 1.0));
+        rt.core_mut().enable_host_trackpad();
+        rt.frame(0.0);
+        rt
+    };
+    // Fingers swipe over the page, which has nothing to do with what they leave.
+    let swipe_the_page = |rt: &mut Runtime<bool>| {
+        for (dy, phase) in [(-40.0, GesturePhase::Began), (-40.0, GesturePhase::Moved), (0.0, GesturePhase::Ended)] {
+            rt.wheel_event(over(225.0, dy, phase));
+            rt.frame(0.0);
+        }
+        rt.update_if(|takes, _| {
+            *takes = false;
+            false
+        });
+        rt.wheel_event(over(225.0, -30.0, GesturePhase::Began).momentum(true));
+        rt.frame(0.0);
+    };
+
+    let mut rt = window();
+    rt.wheel_event(over(75.0, -40.0, GesturePhase::Began));
+    rt.wheel_event(over(75.0, 0.0, GesturePhase::Ended));
+    rt.wheel_event(over(75.0, -20.0, GesturePhase::Began).momentum(true));
+    rt.wheel_event(over(75.0, 0.0, GesturePhase::Ended).momentum(true));
+    assert_eq!(scroll_offset(&rt, "list").0, 60.0);
+    rt.frame(0.5);
+    swipe_the_page(&mut rt);
+    assert_eq!(scroll_offset(&rt, "list").0, 60.0);
+
+    // Nor does it cut short a list that is springing back from a pull past its start.
+    let mut rt = window();
+    rt.wheel_event(over(75.0, 100.0, GesturePhase::Began));
+    rt.wheel_event(over(75.0, 0.0, GesturePhase::Ended));
+    // Long enough for the swipe to count as one of its own.
+    rt.frame(0.06);
+    let (returning, _) = scroll_offset(&rt, "list");
+    assert!(returning > -5.0 && returning < 0.0, "{returning}");
+    swipe_the_page(&mut rt);
+    assert_eq!(scroll_offset(&rt, "list").0, returning);
+    rt.frame(DT);
+    let (nearer, _) = scroll_offset(&rt, "list");
+    assert!(nearer > returning && nearer < 0.0, "{returning} to {nearer}");
+    settle(&mut rt, 180);
+    assert_eq!(scroll_offset(&rt, "list").0, 0.0);
 }
 
 fn scroll_offset<S: 'static>(rt: &Runtime<S>, key: &str) -> (f64, f64) {
