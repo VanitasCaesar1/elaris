@@ -96,6 +96,9 @@ pub(super) struct ShiftPlan {
     pub(super) outer_paint_clip: [f32; 4],
     pub(super) was_clip: [f32; 4],
     pub(super) was_paint_clip: [f32; 4],
+    /// Where the two of each meet, now and then.
+    pub(super) full_clip: [f32; 4],
+    pub(super) was_full_clip: [f32; 4],
     pub(super) outer_group_rect: [f32; 4],
     pub(super) group_rect_moved: bool,
     pub(super) outer_rounded: RoundClip,
@@ -502,6 +505,8 @@ pub(super) fn plan(
         group_rect_moved,
         was_clip,
         was_paint_clip,
+        full_clip: intersect(pinh.clip, vis_clip),
+        was_full_clip: intersect(was_clip, was_paint_clip),
         outer_rounded: rounded,
         was_rounded,
         inh_base,
@@ -528,13 +533,13 @@ fn shift_instance(q: &mut Instance, plan: &ShiftPlan) {
 /// outside where they are now. What a layer holds may have open edges, which stay.
 #[inline(always)]
 fn shift_clip(clip: &mut [f32; 4], was: [f32; 4], now: [f32; 4], plan: &ShiftPlan) {
-    for (edge, by) in [plan.shift_x, plan.shift_y, plan.shift_x, plan.shift_y].into_iter().enumerate() {
-        if clip[edge] == was[edge] {
-            clip[edge] = now[edge];
-        } else if clip[edge] != NO_CLIP[edge] {
-            clip[edge] += by;
-        }
-    }
+    // One expression an edge, which compiles to a few instructions for all four.
+    let by = [plan.shift_x, plan.shift_y, plan.shift_x, plan.shift_y];
+    *clip = std::array::from_fn(|edge| {
+        let old = clip[edge];
+        let moved = if old == NO_CLIP[edge] { old } else { old + by[edge] };
+        if old == was[edge] { now[edge] } else { moved }
+    });
 }
 
 #[inline(always)]
@@ -612,6 +617,7 @@ fn shift_hit(rect: [f32; 4], plan: &ShiftPlan) -> [f32; 4] {
 /// What node `i + d` of a copy of the subtree at `o` inherits, and where it draws: what it did
 /// last paint, moved as `plan` says. `Inh::cold` still names the old entry (see `shifted_cold`),
 /// and the node's parent must be in `inh_scratch`.
+#[inline(always)]
 fn shifted_inh(rt: &RuntimeCore, plan: &ShiftPlan, i: usize, o: usize, d: usize) -> (Inh, [f32; 4]) {
     let s = rt.env.scale;
     let pow2 = is_pow2_scale(s);
@@ -630,9 +636,7 @@ fn shifted_inh(rt: &RuntimeCore, plan: &ShiftPlan, i: usize, o: usize, d: usize)
     let drawn = shift_drawn(k.drawn[o + d], &h, plan, s, pow2, unsnapped);
     if (plan.flags & INNER_CLIP) != 0 {
         if plan.mode == ShiftMode::Visible {
-            let was_full = intersect(plan.was_clip, plan.was_paint_clip);
-            let full = intersect(plan.outer_clip, plan.outer_paint_clip);
-            shift_clip(&mut h.clip, was_full, full, plan);
+            shift_clip(&mut h.clip, plan.was_full_clip, plan.full_clip, plan);
             shift_clip(&mut h.paint_clip, plan.was_paint_clip, plan.outer_paint_clip, plan);
         } else {
             let n = &rt.tree.nodes[idx];
@@ -670,6 +674,19 @@ fn shifted_cold(rt: &RuntimeCore, plan: &ShiftPlan, i: usize, o: usize, d: usize
         }
     }
     cold
+}
+
+/// Whether node `p` of a copy hands its children what it did last paint, as node `was`, apart from
+/// its place and its hover group's rect: the parts `inh_keys` leaves out of a node's `inh_base`.
+/// A copy changes nothing else but the clips.
+#[inline(always)]
+fn hands_down_the_same(rt: &RuntimeCore, p: usize, was: usize) -> bool {
+    let k = &rt.paint.keep;
+    let (now, was) = (&rt.paint.inh_scratch[p], &k.inh[was]);
+    let rounded = |table: &[InhCold], cold: u32| cold.checked_sub(1).and_then(|c| table[c as usize].rounded);
+    now.clip == was.clip
+        && now.paint_clip == was.paint_clip
+        && (now.cold | was.cold == 0 || rounded(&rt.paint.inh_cold, now.cold) == rounded(&k.inh_cold, was.cold))
 }
 
 /// Executes a scroll-translated subtree copy from `o..o+len` into `i..end`.
@@ -728,35 +745,34 @@ pub(super) fn copy_shifted(rt: &mut RuntimeCore, i: usize, o: usize, end: usize,
         let (mut h, new_drawn) = shifted_inh(rt, &plan, i, o, d);
         rt.paint.drawn[idx] = new_drawn;
         let old_cold = h.cold;
-        if has_hover || plan.group_rect_moved {
+        let n = &rt.tree.nodes[idx];
+        let groups = has_hover || plan.group_rect_moved;
+        let own_group = groups && (n.vis.tracks_hover_paint() || n.vis_flags.hover_group());
+        let parent = if d == 0 { None } else { n.parent };
+        h.cold = if let Some(p) = parent.filter(|&p| !own_group && rt.paint.keep.inh[o + (p - i)].cold == old_cold) {
+            // Handed on as it came, and moved with the parent's.
+            rt.paint.inh_scratch[p].cold
+        } else if groups {
             let cold = shifted_cold(rt, &plan, i, o, d);
-            let parent_cold = if d == 0 { 0 } else { rt.paint.inh_scratch[rt.tree.nodes[idx].parent.unwrap()].cold };
-            h.cold = if cold == InhCold::DEFAULT {
+            let parent_cold = parent.map_or(0, |p| rt.paint.inh_scratch[p].cold);
+            if cold == InhCold::DEFAULT {
                 0
             } else if parent_cold != 0 && rt.paint.inh_cold[parent_cold as usize - 1] == cold {
                 parent_cold
             } else {
-                let next_idx = rt.paint.inh_cold.len() as u32 + 1;
                 rt.paint.inh_cold.push(cold);
-                next_idx
-            };
-        } else if old_cold != 0 {
-            h.cold = if old_cold == last_old_cold {
-                last_new_cold
-            } else if let Some(p) = rt.tree.nodes[idx].parent
-                && p >= i
-                && rt.paint.keep.inh[o + (p - i)].cold == old_cold
-            {
-                rt.paint.inh_scratch[p].cold
-            } else {
-                let val = shifted_cold(rt, &plan, i, o, d);
-                let next_idx = rt.paint.inh_cold.len() as u32 + 1;
-                rt.paint.inh_cold.push(val);
-                last_old_cold = old_cold;
-                last_new_cold = next_idx;
-                next_idx
-            };
-        }
+                rt.paint.inh_cold.len() as u32
+            }
+        } else if old_cold == 0 {
+            0
+        } else {
+            if old_cold != last_old_cold {
+                let cold = shifted_cold(rt, &plan, i, o, d);
+                rt.paint.inh_cold.push(cold);
+                (last_old_cold, last_new_cold) = (old_cold, rt.paint.inh_cold.len() as u32);
+            }
+            last_new_cold
+        };
         rt.paint.inh_scratch[idx] = h;
 
         if has_sticky {
@@ -766,13 +782,12 @@ pub(super) fn copy_shifted(rt: &mut RuntimeCore, i: usize, o: usize, end: usize,
     }
 
     let has_clip = (plan.flags & INNER_CLIP) != 0;
-    let k = &mut rt.paint.keep;
     let shift_range = |a: [u32; 2], from: u32, to: usize| a.map(|v| v - from + to as u32);
     let glyphs = *glyph_count as u32 - (r.glyphs[1] - r.glyphs[0]);
     for d in 0..len {
         let idx = i + d;
-        let p = k.prev[o + d];
-        let mut ps = k.prev_shift[o + d];
+        let p = rt.paint.keep.prev[o + d];
+        let mut ps = rt.paint.keep.prev_shift[o + d];
         ps.origin = [
             shift_offset(ps.origin[0], plan.ddx, s, pow2),
             shift_offset(ps.origin[1], plan.ddy, s, pow2),
@@ -789,16 +804,22 @@ pub(super) fn copy_shifted(rt: &mut RuntimeCore, i: usize, o: usize, end: usize,
         } else {
             let parent_idx = rt.tree.nodes[idx].parent.unwrap();
             let mut cpinh = rt.paint.inh_scratch[parent_idx];
-            let mut cp_cold = if cpinh.cold == 0 { InhCold::DEFAULT } else { rt.paint.inh_cold[cpinh.cold as usize - 1] };
-            cp_cold.first_fade = 1.0;
-            let is_default_cold = cp_cold == InhCold::DEFAULT;
             let row_dy = rt.paint.row_dy[idx];
             cpinh.dy += row_dy;
             cpinh.grow_rigid(row_dy);
-            let (full, base) = inh_keys_for(&rt.tree.nodes, has_sticky, &rt.scroll.sticky_frame, idx, &cpinh, &cp_cold, is_default_cold);
-            ps.inh_base = base;
-            full
+            if hands_down_the_same(rt, parent_idx, o + (parent_idx - i)) {
+                let group_rect = cpinh.cold.checked_sub(1).map_or(inh::DEFAULT_GROUP_RECT, |c| rt.paint.inh_cold[c as usize].group_rect);
+                inh_key_from_base(ps.inh_base, [cpinh.dx, cpinh.dy, cpinh.rigid[0], cpinh.rigid[1]], group_rect)
+            } else {
+                let mut cp_cold = if cpinh.cold == 0 { InhCold::DEFAULT } else { rt.paint.inh_cold[cpinh.cold as usize - 1] };
+                cp_cold.first_fade = 1.0;
+                let is_default_cold = cp_cold == InhCold::DEFAULT;
+                let (full, base) = inh_keys_for(&rt.tree.nodes, has_sticky, &rt.scroll.sticky_frame, idx, &cpinh, &cp_cold, is_default_cold);
+                ps.inh_base = base;
+                full
+            }
         };
+        let k = &mut rt.paint.keep;
         k.shift[idx] = ps;
         k.recs[idx] = PaintRec {
             inh: new_inh,
@@ -815,6 +836,7 @@ pub(super) fn copy_shifted(rt: &mut RuntimeCore, i: usize, o: usize, end: usize,
             ..p
         };
     }
+    let k = &mut rt.paint.keep;
     // `copy_shifted` popped `i` from `k.open` and skipped `keep_close`, so fold its shifted
     // metadata into its freshly painted parent.
     if let Some(p) = rt.tree.nodes[i].parent {
