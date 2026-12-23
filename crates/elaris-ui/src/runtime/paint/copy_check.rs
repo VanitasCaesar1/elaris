@@ -120,7 +120,6 @@ impl<S: 'static> Runtime<S> {
         core.paint.keep.off_once = true;
         core.build();
         // A frame's second paint copies nothing whatever the flag says, and leaves it for the next.
-        core.paint.keep.off_once = false;
         core.differs_from(&copied)
     }
 }
