@@ -425,6 +425,9 @@ impl Browser {
                     crate::startup_perf::mark_once("first_usable_webview_frame");
                 }
                 polled.animating |= std::mem::replace(&mut tab.engine.frames, frames) != frames;
+                // The view picks the element that shows the page by this.
+                let bitmap = tab.surface.shows_bitmap();
+                polled.changed |= std::mem::replace(&mut tab.engine.bitmap, bitmap) != bitmap;
             }
         }
         for page in self.peek.iter_mut().map(|p| &mut p.page).chain(
@@ -435,6 +438,8 @@ impl Browser {
         ) {
             let frames = page.surface.frames();
             polled.animating |= std::mem::replace(&mut page.engine.frames, frames) != frames;
+            let bitmap = page.surface.shows_bitmap();
+            polled.changed |= std::mem::replace(&mut page.engine.bitmap, bitmap) != bitmap;
         }
         if self.take_download_change() {
             polled.changed = true;
