@@ -108,6 +108,8 @@ built, so opening and scrolling cost the same at 5,000 entries as at 50 (see
 `docs/benchmarks/internal-pages.md`). Both cache their row ids by filter and revision and keep
 stable row keys, so selection and scroll position survive a rebuild. Rows outside the window do not
 exist for Tab order or assistive technology; keep the focused row inside the window when moving.
+A list keeps the rows being read in place while rows are added or removed above them. Give it
+`.scroll_anchor()`, so that a row that becomes its first still shows while the list is at its top.
 History pages through the database instead, because its source is a cursor, not a list in memory.
 
 ## Verifying
