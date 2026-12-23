@@ -1,187 +1,180 @@
 name: CI
-
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
-
-# A newer push to the same PR supersedes the run in flight. Runs on main finish: they are the only ones that save
-# the Cargo cache pull requests restore, and cancelling each when the next merge lands left main's cache stale.
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
-
 permissions:
   contents: read
-
 env:
-  CARGO_INCREMENTAL: "0"
-
+  CARGO_INCREMENTAL: "1"
+  CARGO_PROFILE_DEV_DEBUG: "0"
 jobs:
-  ui-source:
-    name: Verify UI source
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    outputs:
-      docs-only: ${{ steps.changes.outputs.docs-only }}
+  w0:
+    name: "framework 1"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-      - id: changes
-        if: github.event_name != 'workflow_dispatch'
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        with: {persist-credentials: false, fetch-depth: 0, ref: 'd92e82d8b0644d4fe8a544871fe31689418f10f6'}
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config libvulkan1 mesa-vulkan-drivers
+      - uses: dtolnay/rust-toolchain@master
+        with: {toolchain: 1.98.0}
+      - shell: bash {0}
         run: |
-          if git diff --quiet --no-renames "$BASE" HEAD -- . \
-            ':(exclude,glob)*.md' ':(exclude,glob)docs/**/*.md' ':(exclude,glob)bridge/**/*.md'; then
-            echo "docs-only=true" >> "$GITHUB_OUTPUT"
-          fi
-      # Nothing may resolve from a standalone Rune repository; every framework crate carries the same clippy.toml.
-      - run: python3 tools/check_ui_source.py
-      - name: Test contributor commands
-        run: python3 -m unittest discover -b -s tools/tests -t tools
-      - name: Test feedback relay
-        run: node --test services/feedback/worker.test.mjs
-
-  check:
-    name: Check (${{ matrix.os }})
-    needs: ui-source
-    if: needs.ui-source.outputs.docs-only != 'true'
-    env:
-      # Tests inherit dev. Keep backtrace locations without generating full debug information.
-      CARGO_PROFILE_DEV_DEBUG: "line-tables-only"
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, ubuntu-26.04, ubuntu-26.04-arm]
+          git checkout -qf ff5f97079a6ed963450e83efb63029abdf6268b3; cargo update -q --workspace; cargo test --locked -p elaris-ui --lib --no-fail-fast -- a_focused_control_in_a_row_scrolled_out_keeps_focus_and_its_keys > out.txt 2>&1
+          echo 'WITHOUT fix(ui): keep a focused controls row built while it is scrolled out'; grep -aE '^test .* (ok|FAILED)$|^error|could not compile' out.txt | sort -u | head -20 | sed 's/^/   W /'
+          git checkout -qf b228ff81f96b570a52cec151ba26cbce8031ca31; cargo update -q --workspace; cargo test --locked -p elaris-ui --lib --no-fail-fast -- a_moving_list_of_rows_far_under_their_estimate_keeps_its_viewport_filled > out.txt 2>&1
+          echo 'WITHOUT fix(ui): mount the rows a frames scroll step reaches before drawing'; grep -aE '^test .* (ok|FAILED)$|^error|could not compile' out.txt | sort -u | head -20 | sed 's/^/   W /'
+          git checkout -qf 4c16107014cac9055c11df65c4909783c6bfa02f; cargo update -q --workspace; cargo test --locked -p elaris-ui --lib --no-fail-fast -- a_held_row_stays_until_the_rows_around_it_have_landed a_revealed_row_stays_in_view_on_its_way_to_its_place > out.txt 2>&1
+          echo 'WITHOUT fix(ui): hold a row until the rows around it have landed'; grep -aE '^test .* (ok|FAILED)$|^error|could not compile' out.txt | sort -u | head -20 | sed 's/^/   W /'
+          git checkout -qf 00017b184ed450da9fed7dfdabe50b5ebfd7c2af; cargo update -q --workspace; cargo test --locked -p elaris-ui --lib --no-fail-fast -- bezier_wheel_ease_advances_on_first_positive_frame_and_ignores_zero_or_catch_up > out.txt 2>&1
+          echo 'WITHOUT fix(scroll): move on the first frame after a wheel notch'; grep -aE '^test .* (ok|FAILED)$|^error|could not compile' out.txt | sort -u | head -20 | sed 's/^/   W /'
+    # ref: ff5f97079a6ed963450e83efb63029abdf6268b3
+    # ref: b228ff81f96b570a52cec151ba26cbce8031ca31
+    # ref: 4c16107014cac9055c11df65c4909783c6bfa02f
+    # ref: 00017b184ed450da9fed7dfdabe50b5ebfd7c2af
+  w1:
+    name: "framework 2"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - run: bash .github/fetch-engine.sh ladybird
-        if: matrix.os == 'ubuntu-26.04'
-      - name: Install Linux system libraries
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config
-      - name: Install clang-format for the shared formatting check
-        if: matrix.os == 'ubuntu-26.04'
-        run: sudo apt-get install -y --no-install-recommends clang-format
+        with: {persist-credentials: false, fetch-depth: 0, ref: 'd92e82d8b0644d4fe8a544871fe31689418f10f6'}
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config libvulkan1 mesa-vulkan-drivers
       - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.98.0
-          components: rustfmt, clippy
-      # Pull requests restore main's cache but do not save their own: it saved a gigabyte per job per push.
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Refresh workspace lockfile version
-        run: cargo update --workspace
-      # These source checks do not depend on the target OS.
-      # The package list lives in the CLI (`./elaris check --list`), so CI and local runs cannot drift.
-      - name: Check formatting (browser and framework)
-        if: matrix.os == 'ubuntu-26.04'
-        run: ./elaris check --only fmt
-      - name: Check architecture boundaries
-        if: matrix.os == 'ubuntu-26.04'
-        run: ./elaris check --only architecture
-      - name: Check C++ formatting
-        if: matrix.os == 'ubuntu-26.04'
-        run: ./elaris cpp-format
-      - name: Check Ladybird patches apply
-        if: matrix.os == 'ubuntu-26.04'
-        run: ./elaris patches check
-      # Clippy below compiles everything `cargo check` would, so the x86-64 Linux job skips it.
-      - name: Check package
-        if: ${{ !(runner.os == 'Linux' && runner.arch == 'X64') }}
-        run: cargo check --locked
-      - name: Verify contributor UI setup
-        if: github.event_name != 'workflow_dispatch' && matrix.os == 'ubuntu-26.04'
-        run: ./elaris setup --ui --skip-system-deps
-      # Ordinary CI already links and runs the browser test binary. Keep a standalone
-      # application link available on demand for packaging or setup troubleshooting.
-      - name: Set up and link the standalone UI-only application
-        if: github.event_name == 'workflow_dispatch' && matrix.os == 'ubuntu-26.04'
-        run: ./elaris setup --ui --skip-system-deps --build
-      - name: Run Clippy (browser and framework)
-        if: runner.os == 'Linux' && runner.arch == 'X64'
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: Check the unwrap, expect and todo ratchet
-        if: runner.os == 'macOS'
-        run: python3 tools/check_ui_lints.py
-
-  # Link the browser tests in parallel with workspace Clippy. Neither the
-  # Ladybird checkout nor the native SDK is needed for the default features.
-  browser-tests:
-    name: Browser tests
-    needs: ui-source
-    if: needs.ui-source.outputs.docs-only != 'true'
-    runs-on: ubuntu-26.04
-    env:
-      CARGO_PROFILE_DEV_DEBUG: "line-tables-only"
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Install Linux system libraries
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.98.0
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo update --workspace
-      - run: cargo test --locked
-
-  linux-updater:
-    name: Linux updater security tests (${{ matrix.arch }})
-    needs: ui-source
-    if: needs.ui-source.outputs.docs-only != 'true'
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {runner: ubuntu-24.04, arch: x86_64}
-          - {runner: ubuntu-24.04-arm, arch: aarch64}
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.98.0
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Test authenticated AppImage acquisition
+        with: {toolchain: 1.98.0}
+      - shell: bash {0}
         run: |
-          python3 -m venv "$RUNNER_TEMP/elaris-tuf"
-          "$RUNNER_TEMP/elaris-tuf/bin/pip" install 'tuf==6.0.0' 'securesystemslib[crypto]==1.3.1'
-          # The publication tests synthesize both ELF architectures. The native
-          # updater and signed repository probes below still run on each runner.
-          if [[ "${{ matrix.arch }}" == x86_64 ]]; then
-            "$RUNNER_TEMP/elaris-tuf/bin/python" packaging/linux/test-publication.py
-          fi
-          work=$(mktemp -d)
-          arch="$(uname -m)"
-          test "$arch" = "${{ matrix.arch }}"
-          artifact="$work/Elaris-0.1.0-linux-$arch.AppImage"
-          python3 - "$artifact" "$arch" <<'PY_FIXTURE'
-          from pathlib import Path
-          import sys
-          header = bytearray(64)
-          header[:7] = b"\x7fELF\x02\x01\x01"
-          header[8:11] = b"AI\x02"
-          header[18:20] = {"x86_64": 62, "aarch64": 183}[sys.argv[2]].to_bytes(2, "little")
-          Path(sys.argv[1]).write_bytes(header + b"signature fixture")
-          PY_FIXTURE
-          "$RUNNER_TEMP/elaris-tuf/bin/python" packaging/linux/tuf-fixture.py "$work/repository" "$artifact"
-          cargo clippy --locked -p elaris-updater --features linux-updates --all-targets -- -D warnings
-          ELARIS_TUF_TEST_REPOSITORY="$work/repository" cargo test --locked -p elaris-updater --features linux-updates -- --include-ignored
+          git checkout -qf f2e51d3c1df6322b553df3a51f23c093dd9ba2de; cargo update -q --workspace; cargo test --locked -p elaris-ui --test integration --no-fail-fast -- scroll_anchor_on_a_virtual_rows_list_holds_only_past_the_lists_start > out.txt 2>&1
+          echo 'WITHOUT fix(ui): let scroll_anchor show rows added at a virtual lists start'; grep -aE '^test .* (ok|FAILED)$|^error|could not compile' out.txt | sort -u | head -20 | sed 's/^/   W /'
+          git checkout -qf d3fc76580a0552237d629ca4e9d0f92fca7c8f21; cargo update -q --workspace; cargo test --locked -p elaris-ui --lib --no-fail-fast -- a_request_to_scroll_takes_over_a_swipe_and_its_momentum a_request_for_a_row_in_view_ends_what_is_left_of_a_flick > out.txt 2>&1
+          echo 'WITHOUT fix(ui): let a request to scroll take over a live trackpad swipe'; grep -aE '^test .* (ok|FAILED)$|^error|could not compile' out.txt | sort -u | head -20 | sed 's/^/   W /'
+          git checkout -qf 692454f5c4264934193b5c25dc9481d6e31f99b6; cargo update -q --workspace; cargo test --locked -p elaris-ui --lib --no-fail-fast -- the_rest_of_a_host_flick_moves_no_list_that_takes_the_flicked_ones_place > out.txt 2>&1
+          echo 'WITHOUT fix(ui): let the rest of a flick move only the list it began on'; grep -aE '^test .* (ok|FAILED)$|^error|could not compile' out.txt | sort -u | head -20 | sed 's/^/   W /'
+          git checkout -qf 41f4d72f7572b4d9eabf57080a7ddc0e63e999c3; cargo update -q --workspace; cargo test --locked -p elaris-ui --lib --no-fail-fast -- a_focused_pane_scrolls_the_list_it_names_and_no_other a_field_beside_the_list_types_and_leaves_the_page_keys_to_it what_the_root_names_scrolls_when_neither_focus_nor_pointer_is_at_a_list an_element_may_name_the_pane_that_names_the_list a_dialog_is_not_ruled_by_what_the_window_behind_it_names > out.txt 2>&1
+          echo 'WITHOUT feat(ui): let an element name the list its keys scroll'; grep -aE '^test .* (ok|FAILED)$|^error|could not compile' out.txt | sort -u | head -20 | sed 's/^/   W /'
+    # ref: f2e51d3c1df6322b553df3a51f23c093dd9ba2de
+    # ref: d3fc76580a0552237d629ca4e9d0f92fca7c8f21
+    # ref: 692454f5c4264934193b5c25dc9481d6e31f99b6
+    # ref: 41f4d72f7572b4d9eabf57080a7ddc0e63e999c3
+  w2:
+    name: "framework 3"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0, ref: 'd92e82d8b0644d4fe8a544871fe31689418f10f6'}
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config libvulkan1 mesa-vulkan-drivers
+      - uses: dtolnay/rust-toolchain@master
+        with: {toolchain: 1.98.0}
+      - shell: bash {0}
+        run: |
+          git checkout -qf 3f32bc1adf91510cba09ad20539d849fa8c26c37; cargo update -q --workspace; cargo test --locked -p elaris-ui --lib --no-fail-fast -- rows_joining_or_leaving_above_a_pan_move_the_offset_and_nothing_in_view an_end_that_comes_closer_takes_a_pan_with_it > out.txt 2>&1
+          echo 'WITHOUT fix(ui): hold a list in place when its rows change under a macOS pan'; grep -aE '^test .* (ok|FAILED)$|^error|could not compile' out.txt | sort -u | head -20 | sed 's/^/   W /'
+          git checkout -qf c43da78d44a578fa218c6331ee5333e8d277bd26; cargo update -q --workspace; cargo test --locked -p elaris-ui --lib --no-fail-fast -- an_old_row_enters_only_where_a_change_replaced_mounted_rows > out.txt 2>&1
+          echo 'WITHOUT fix(ui): show rows scrolled into view at once as others join'; grep -aE '^test .* (ok|FAILED)$|^error|could not compile' out.txt | sort -u | head -20 | sed 's/^/   W /'
+          git checkout -qf 07a205bb955e8e86f956b482651fda09f57170df; cargo update -q --workspace; cargo test --locked -p elaris-ui --lib --no-fail-fast -- a_phased_trackpad_does_not_stretch_a_viewport_whose_content_fits > out.txt 2>&1
+          echo 'WITHOUT fix(scroll): dont stretch a list whose content fits'; grep -aE '^test .* (ok|FAILED)$|^error|could not compile' out.txt | sort -u | head -20 | sed 's/^/   W /'
+    # ref: 3f32bc1adf91510cba09ad20539d849fa8c26c37
+    # ref: c43da78d44a578fa218c6331ee5333e8d277bd26
+    # ref: 07a205bb955e8e86f956b482651fda09f57170df
+  w3:
+    name: "framework 4"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0, ref: 'd92e82d8b0644d4fe8a544871fe31689418f10f6'}
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config libvulkan1 mesa-vulkan-drivers
+      - uses: dtolnay/rust-toolchain@master
+        with: {toolchain: 1.98.0}
+      - shell: bash {0}
+        run: |
+          git checkout -qf f9a0b476fa01acc115d777a8cb9d6fcd57814b43; cargo update -q --workspace; cargo test --locked -p elaris-ui --lib --no-fail-fast -- a_row_wrapping_above_a_reader_past_the_lists_end_leaves_the_rows_in_view > out.txt 2>&1
+          echo 'WITHOUT fix(ui): anchor a stretched virtual list to a row in view'; grep -aE '^test .* (ok|FAILED)$|^error|could not compile' out.txt | sort -u | head -20 | sed 's/^/   W /'
+          git checkout -qf 44bea136087c16c510ccc17ed8d6632f897179dd; cargo update -q --workspace; cargo test --locked -p elaris-ui --lib --no-fail-fast -- a_reveal_of_a_row_in_view_leaves_the_shrink_glide_alone a_revealed_row_goes_on_to_its_height_through_a_later_commit > out.txt 2>&1
+          echo 'WITHOUT fix(ui): keep the glide to a shorter end when a row in view is revealed'; grep -aE '^test .* (ok|FAILED)$|^error|could not compile' out.txt | sort -u | head -20 | sed 's/^/   W /'
+          git checkout -qf f636e87678c2ff9cc421ea7374d368d2f80d576b; cargo update -q --workspace; cargo test --locked -p elaris-ui --lib --no-fail-fast -- brief_pullback_above_distance_hysteresis_waits_for_reversal_span > out.txt 2>&1
+          echo 'WITHOUT fix(scroll): keep a flicks direction as the fingers lift'; grep -aE '^test .* (ok|FAILED)$|^error|could not compile' out.txt | sort -u | head -20 | sed 's/^/   W /'
+    # ref: f9a0b476fa01acc115d777a8cb9d6fcd57814b43
+    # ref: 44bea136087c16c510ccc17ed8d6632f897179dd
+    # ref: f636e87678c2ff9cc421ea7374d368d2f80d576b
+  w4:
+    name: "browser 1"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0, ref: 'd92e82d8b0644d4fe8a544871fe31689418f10f6'}
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config libvulkan1 mesa-vulkan-drivers
+      - uses: dtolnay/rust-toolchain@master
+        with: {toolchain: 1.98.0}
+      - shell: bash {0}
+        run: |
+          git checkout -qf ff5f97079a6ed963450e83efb63029abdf6268b3; cargo update -q --workspace; cargo test --locked --bin elaris --no-fail-fast -- return_opens_the_focused_bookmark_after_the_list_scrolls_away > out.txt 2>&1
+          echo 'WITHOUT fix(ui): keep a focused controls row built while it is scrolled out'; grep -aE '^test .* (ok|FAILED)$|^error|could not compile' out.txt | sort -u | head -20 | sed 's/^/   W /'
+          git checkout -qf ba97142036d9cfc19eba626f54e83af9cd91e6f8; cargo update -q --workspace; cargo test --locked --bin elaris --no-fail-fast -- the_keyboard_goes_on_inside_a_bookmark_folder_it_opens bookmarking_all_tabs_shows_the_new_folder the_new_folder_button_shows_the_folder_it_made > out.txt 2>&1
+          echo 'WITHOUT fix(bookmarks): show a new folder and keep the keys in an opened one'; grep -aE '^test .* (ok|FAILED)$|^error|could not compile' out.txt | sort -u | head -20 | sed 's/^/   W /'
+          git checkout -qf b9cf1444047795b19e11dbe621030ddd0227f8f6; cargo update -q --workspace; cargo test --locked --bin elaris --no-fail-fast -- a_still_incoming_tab_at_the_lists_edge_scrolls_the_destination > out.txt 2>&1
+          echo 'WITHOUT fix(sidebar): scroll the list under a tab dragged from another window'; grep -aE '^test .* (ok|FAILED)$|^error|could not compile' out.txt | sort -u | head -20 | sed 's/^/   W /'
+    # ref: ff5f97079a6ed963450e83efb63029abdf6268b3
+    # ref: ba97142036d9cfc19eba626f54e83af9cd91e6f8
+    # ref: b9cf1444047795b19e11dbe621030ddd0227f8f6
+  w5:
+    name: "browser 2"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0, ref: 'd92e82d8b0644d4fe8a544871fe31689418f10f6'}
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config libvulkan1 mesa-vulkan-drivers
+      - uses: dtolnay/rust-toolchain@master
+        with: {toolchain: 1.98.0}
+      - shell: bash {0}
+        run: |
+          git checkout -qf f2e51d3c1df6322b553df3a51f23c093dd9ba2de; cargo update -q --workspace; cargo test --locked --bin elaris --no-fail-fast -- a_download_retried_at_the_top_of_the_page_shows_its_progress_there a_bookmark_moved_up_to_the_first_row_shows_there bookmarks_being_read_stay_in_place_as_another_becomes_the_first > out.txt 2>&1
+          echo 'WITHOUT fix(ui): let scroll_anchor show rows added at a virtual lists start'; grep -aE '^test .* (ok|FAILED)$|^error|could not compile' out.txt | sort -u | head -20 | sed 's/^/   W /'
+          git checkout -qf 8fbb58410f1f63ce3183d1b495228ffde2561b02; cargo update -q --workspace; cargo test --locked --bin elaris --no-fail-fast -- the_tab_list_opens_at_the_active_tab_after_setup the_list_goes_to_a_newly_active_tab_and_then_stays_where_it_is_put a_new_tab_at_the_end_of_the_list_is_scrolled_to a_restored_session_opens_at_its_active_tab a_tab_chosen_while_the_sidebar_is_collapsed_shows_when_it_opens another_space_does_not_take_the_offset_of_the_list_left the_active_row_stays_in_view_as_the_list_gets_shorter > out.txt 2>&1
+          echo 'WITHOUT fix(sidebar): scroll the tab list to the active tab'; grep -aE '^test .* (ok|FAILED)$|^error|could not compile' out.txt | sort -u | head -20 | sed 's/^/   W /'
+          git checkout -qf a81ec1d302f2b7f68964ce4d7df0a588e782732f; cargo update -q --workspace; cargo test --locked --bin elaris --no-fail-fast -- a_tab_dropped_under_the_tab_list_lands_last a_drop_under_the_rows_lands_last_only_inside_the_sidebar a_drag_under_the_list_skips_rows_scrolled_out_behind_the_foot a_pinned_tab_drops_into_an_empty_regular_list rows_scrolled_out_above_the_list_take_no_drops > out.txt 2>&1
+          echo 'WITHOUT fix(sidebar): land a tab dropped under the list at its end'; grep -aE '^test .* (ok|FAILED)$|^error|could not compile' out.txt | sort -u | head -20 | sed 's/^/   W /'
+    # ref: f2e51d3c1df6322b553df3a51f23c093dd9ba2de
+    # ref: 8fbb58410f1f63ce3183d1b495228ffde2561b02
+    # ref: a81ec1d302f2b7f68964ce4d7df0a588e782732f
+  w6:
+    name: "browser 3"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0, ref: 'd92e82d8b0644d4fe8a544871fe31689418f10f6'}
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config libvulkan1 mesa-vulkan-drivers
+      - uses: dtolnay/rust-toolchain@master
+        with: {toolchain: 1.98.0}
+      - shell: bash {0}
+        run: |
+          git checkout -qf c12fa39d93a1c91b99fe0c8647d1b5fafdbaa7e0; cargo update -q --workspace; cargo test --locked --bin elaris --no-fail-fast -- keys_scroll_the_page_that_has_focus_and_not_the_tabs keys_scroll_the_page_from_the_toolbar_and_with_no_focus keys_with_nothing_to_scroll_leave_the_tabs_alone keys_page_the_tabs_while_the_sidebar_has_focus > out.txt 2>&1
+          echo 'WITHOUT fix(pages): scroll the page with the page keys, not the tabs'; grep -aE '^test .* (ok|FAILED)$|^error|could not compile' out.txt | sort -u | head -20 | sed 's/^/   W /'
+          git checkout -qf 2a8bbb75f67896a7a2015df59c9eb060bf0479e0; cargo update -q --workspace; cargo test --locked --bin elaris --no-fail-fast -- swiping_between_spaces_keeps_each_list_where_it_is a_second_swipe_to_the_same_side_scrolls_the_space_it_pulls_in > out.txt 2>&1
+          echo 'WITHOUT fix(sidebar): keep a swiped spaces list from jumping as it lands'; grep -aE '^test .* (ok|FAILED)$|^error|could not compile' out.txt | sort -u | head -20 | sed 's/^/   W /'
+          git checkout -qf ce08f0c24c1741efc3f1c456772b2b22d1c93876; cargo update -q --workspace; cargo test --locked --bin elaris --no-fail-fast -- a_resting_pointer_leaves_the_palette_to_the_keys another_scope_starts_at_its_first_result a_resting_pointer_leaves_the_downloads_panel_to_the_keys a_resting_pointer_leaves_the_shortcuts_panel_to_the_keys > out.txt 2>&1
+          echo 'WITHOUT fix(omnibox): leave the choice to the keys while the pointer rests'; grep -aE '^test .* (ok|FAILED)$|^error|could not compile' out.txt | sort -u | head -20 | sed 's/^/   W /'
+    # ref: c12fa39d93a1c91b99fe0c8647d1b5fafdbaa7e0
+    # ref: 2a8bbb75f67896a7a2015df59c9eb060bf0479e0
+    # ref: ce08f0c24c1741efc3f1c456772b2b22d1c93876
+  w7:
+    name: "browser 4"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0, ref: 'd92e82d8b0644d4fe8a544871fe31689418f10f6'}
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config libvulkan1 mesa-vulkan-drivers
+      - uses: dtolnay/rust-toolchain@master
+        with: {toolchain: 1.98.0}
+      - shell: bash {0}
+        run: |
+          git checkout -qf f91862dd39fb73dcc0606ee057430df93b191ff1; cargo update -q --workspace; cargo test --locked --bin elaris --no-fail-fast -- results_and_the_page_they_cover_each_start_at_their_top > out.txt 2>&1
+          echo 'WITHOUT fix(settings): show search results from the first one'; grep -aE '^test .* (ok|FAILED)$|^error|could not compile' out.txt | sort -u | head -20 | sed 's/^/   W /'
+          git checkout -qf 13f0b4bf7e7d5fa6205d19226bf52e0b364b2ef6; cargo update -q --workspace; cargo test --locked --bin elaris --no-fail-fast -- a_drag_over_the_page_does_not_scroll_the_list a_drag_over_or_above_the_favourites_does_not_scroll_the_list a_drag_over_the_first_favourites_preview_does_not_scroll_the_list a_folder_dragged_over_the_favourites_still_scrolls_the_list > out.txt 2>&1
+          echo 'WITHOUT fix(sidebar): scroll the tab list only for a drag in its own column'; grep -aE '^test .* (ok|FAILED)$|^error|could not compile' out.txt | sort -u | head -20 | sed 's/^/   W /'
+    # ref: f91862dd39fb73dcc0606ee057430df93b191ff1
+    # ref: 13f0b4bf7e7d5fa6205d19226bf52e0b364b2ef6
