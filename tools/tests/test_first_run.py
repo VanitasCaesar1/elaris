@@ -125,7 +125,8 @@ class FirstRunTests(unittest.TestCase):
         self.assertIn("could not verify", error.exception.code)
 
     def test_list_and_python_checks_do_not_touch_cargo_or_clean(self):
-        for options in (["--list"], ["--only", "ui-source"], ["--only", "tools-tests"]):
+        steps = {"--list": 0, "ui-source": 1, "tools-tests": 1, "benchmark-tests": 2}
+        for options in (["--list"], *(["--only", name] for name in list(steps)[1:])):
             with (
                 self.subTest(options=options),
                 patch.object(sys, "argv", ["./elaris", "check", *options]),
@@ -139,7 +140,7 @@ class FirstRunTests(unittest.TestCase):
                 metadata.assert_not_called()
                 sync.assert_not_called()
                 clean.assert_not_called()
-                self.assertEqual(step.call_count, int("--only" in options))
+                self.assertEqual(step.call_count, steps[options[-1]])
 
     def test_repeated_only_keeps_all_requested_checks(self):
         args = cli.parser().parse_args(["check", "--only", "fmt", "architecture", "--only", "ui-source"])
