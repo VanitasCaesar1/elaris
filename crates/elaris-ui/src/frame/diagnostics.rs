@@ -286,6 +286,20 @@ pub struct PresentationInfo {
     pub missed_deadline: Option<bool>,
 }
 
+/// How much of its window a frame drew again.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct RedrawExtent {
+    /// The window's size in device pixels.
+    pub window: (u32, u32),
+    /// The window's scale factor in thousandths: 2,000 at 2x.
+    pub scale_thousandths: u32,
+    /// Device pixels drawn again, or None for the whole window.
+    pub partial_pixels: Option<u64>,
+    /// Why the whole window was drawn, where the renderer knows.
+    pub whole_reason: Option<&'static str>,
+}
+
 /// One immutable-value record for a successfully drawn frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -302,6 +316,8 @@ pub struct FrameRecord {
     pub completed: FrameTimestamp,
     /// CPU and wall intervals.
     pub timings: CpuFrameTimings,
+    /// How much of the window was drawn again.
+    pub redraw: RedrawExtent,
     /// Asynchronous main render pass duration, unavailable when the backend cannot measure it.
     pub gpu_render_pass: Option<Duration>,
     /// Asynchronous GPU command-buffer span, unavailable when encoder timestamps are unsupported.
@@ -540,6 +556,9 @@ pub(crate) struct FrameCaptureMetadata {
     pub(crate) target: Option<crate::time::Instant>,
     pub(crate) refresh_hz: Option<f64>,
     pub(crate) layer_targets: Option<LayerTargetStatistics>,
+    /// The window's size in device pixels, and its scale factor.
+    pub(crate) window: (u32, u32),
+    pub(crate) scale: f32,
 }
 
 /// Count and frequency summaries over the retained window history.
@@ -1037,7 +1056,7 @@ impl PerformanceRecorder {
             window_key,
             frame_id,
             frame,
-            FrameCaptureMetadata { present_returned, target, refresh_hz, layer_targets: None },
+            FrameCaptureMetadata { present_returned, target, refresh_hz, layer_targets: None, window: (0, 0), scale: 1.0 },
             None,
         );
     }
@@ -1073,6 +1092,8 @@ impl PerformanceRecorder {
         if !self.is_recording() { return None; }
         let mut record = frame_record(frame_id, frame, metadata.present_returned, metadata.target, metadata.refresh_hz);
         record.layer_targets = metadata.layer_targets;
+        record.redraw.window = metadata.window;
+        record.redraw.scale_thousandths = (metadata.scale * 1000.0).round() as u32;
         let mut state = self.state.lock().expect("performance recorder lock poisoned");
         if !self.is_recording() { return None; }
         record.recording_generation = self.recording_generation();
@@ -1219,6 +1240,12 @@ impl Drop for PerformanceRecorder {
     }
 }
 
+/// The pixels in `[x0, y0, x1, y1]`.
+fn pixels(rect: &[i32; 4]) -> u64 {
+    let side = |from: i32, to: i32| u64::from(to.saturating_sub(from).max(0).unsigned_abs());
+    side(rect[0], rect[2]) * side(rect[1], rect[3])
+}
+
 fn frame_record(
     frame_id: FrameId,
     frame: &Frame,
@@ -1258,6 +1285,11 @@ fn frame_record(
             present_path: present_returned.map(|returned| delta(frame.submitted, returned)),
             frame_interval: None,
             request_to_processing: frame.request_to_processing,
+        },
+        redraw: RedrawExtent {
+            partial_pixels: frame.damage.as_ref().map(|rects| rects.iter().map(pixels).sum()),
+            whole_reason: frame.whole,
+            ..RedrawExtent::default()
         },
         gpu_render_pass: None,
         gpu_execution: None,
@@ -1460,6 +1492,10 @@ fn capture_json(snapshot: &PerformanceSnapshot) -> serde_json::Value {
             "nodes": frame.counters.nodes, "shaped": frame.counters.shaped,
             "instances": frame.counters.instances, "animating": frame.counters.animating,
         });
+            row["window_pixels"] = serde_json::json!([frame.redraw.window.0, frame.redraw.window.1]);
+            row["scale"] = serde_json::json!(f64::from(frame.redraw.scale_thousandths) / 1000.0);
+            row["redraw_pixels"] = serde_json::json!(frame.redraw.partial_pixels);
+            row["whole"] = serde_json::json!(frame.redraw.whole_reason);
             row["request_to_processing"] = serde_json::json!(ns(frame.timings.request_to_processing));
             row["presentation_offset_ns"] = serde_json::json!(frame.presentation.offset_from_target_ns);
             row["observed_present_interval"] = serde_json::json!(ns(frame.presentation.observed_interval));
