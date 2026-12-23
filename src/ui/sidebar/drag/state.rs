@@ -365,6 +365,21 @@ impl TabDragState {
         (top..top + height).contains(&(y + h / 2.0))
     }
 
+    /// How tall the list is.
+    pub(crate) fn list_height(&self) -> f32 {
+        self.viewport.map_or(0.0, |[_, _, _, height]| height)
+    }
+
+    /// Whether all of `tab`'s row shows in the list, as far as it is scrolled, counting it as tall
+    /// as `before` if that is taller: a row the list has just got too short for still counts.
+    pub(crate) fn row_whole(&self, tab: TabId, before: f32) -> bool {
+        let (Some([_, top, _, height]), Some([_, y, _, h])) = (self.viewport, self.tab_rect(tab))
+        else {
+            return false;
+        };
+        y >= top - 0.5 && y + h <= top + height.max(before) + 0.5
+    }
+
     pub(crate) fn record_placeholder(&mut self, section: TabSection, rect: [f32; 4]) {
         if valid_rect(rect) {
             self.placeholder = Some((section, rect));
