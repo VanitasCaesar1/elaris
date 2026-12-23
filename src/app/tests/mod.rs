@@ -27,6 +27,7 @@ impl Drop for SessionRegistryGuard {
     }
 }
 
+mod list_costs;
 mod accessibility;
 mod bookmarks;
 mod chrome;
