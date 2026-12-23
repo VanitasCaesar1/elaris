@@ -257,8 +257,9 @@ impl RuntimeCore {
         // stack's own bottom padding and border.
         let content_bottom = self.scroll_children(i)
             .map(|k| {
-                let pad = self.motion.stacks.get(&self.tree.nodes[k].id).map_or(0.0, |s| (s.pad_bottom - self.tree.nodes[k].inset[3]).max(0.0));
-                self.tree.nodes[k].target[3] - pad
+                let c = &self.tree.nodes[k];
+                let pad = self.motion.stacks.get(&c.id).map_or(0.0, |s| (s.pad_bottom - c.inset[3]).max(0.0));
+                c.target[3] - pad + n.end_inset_y(c)
             })
             .reduce(f32::max)?;
         let short = f64::from(n.target[3] - content_bottom);
@@ -352,7 +353,8 @@ impl RuntimeCore {
         };
         let grown = std::mem::take(&mut stack.grown);
         let growing = stack.growing;
-        let pad = (stack.pad_bottom - self.tree.nodes[c].inset[3]).max(0.0);
+        // The stack's own bottom padding, less the viewport's, which the rows keep below them.
+        let pad = (stack.pad_bottom - self.tree.nodes[c].inset[3]).max(0.0) - self.tree.nodes[i].end_inset_y(&self.tree.nodes[c]);
         let short = self.tree.nodes[i].target[3] - (self.tree.nodes[c].target[3] - pad);
         let top_c = self.scene.presented(self.tree.nodes[c].id).map_or(view[1], |p| p.rect.edges()[1]);
         let limit = top_c + (self.tree.nodes[c].target[3] - self.tree.nodes[c].target[1] - pad);
