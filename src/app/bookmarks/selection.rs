@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use elaris_ui::{Mods, Tx};
 
-use super::{AppState, BookmarkId, Bookmarks, Error, Page, RowList};
+use super::{AppState, Arc, Bookmark, BookmarkId, Bookmarks, Error, Page, RowList};
 
 #[cfg(test)]
 mod tests;
@@ -72,6 +72,17 @@ impl Page {
 
     pub(crate) fn selection(&self) -> HashSet<BookmarkId> {
         self.list.borrow().selected.clone()
+    }
+
+    /// The bookmark in the row after the selected ones, or before them at the end of the list.
+    fn beside_selection(&self) -> Option<BookmarkId> {
+        let list = self.list.borrow();
+        let selected = |row: &Arc<Bookmark>| list.selected.contains(&row.id);
+        let last = list.rows.iter().rposition(selected)?;
+        let (before, after) = list.rows.split_at(last);
+        let kept = |row: &&Arc<Bookmark>| !selected(row);
+        let row = after.iter().find(kept);
+        row.or_else(|| before.iter().rfind(kept)).map(|row| row.id)
     }
 
     pub(crate) fn can_open_selection(&self, bookmarks: &Bookmarks) -> bool {
@@ -189,12 +200,17 @@ impl AppState {
 
     pub(crate) fn confirm_delete_bookmarks(&mut self, tx: &mut Tx) {
         let ids = self.bookmarks.page.selection();
+        let next = self.bookmarks.page.beside_selection();
         self.bookmarks.page.set_dialog(None);
         if self
             .change_bookmarks(|bookmarks| bookmarks.remove_many(&ids))
             .is_some()
         {
             self.bookmarks.page.clear_selection();
+            // The rows leave, so the keyboard goes on beside them.
+            if tx.by_keys() {
+                crate::ui::internal::focus_bookmark_row(tx, next);
+            }
             self.toasts.show(
                 tx,
                 if ids.len() == 1 {

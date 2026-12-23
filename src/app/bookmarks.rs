@@ -150,6 +150,14 @@ impl Page {
     pub(crate) fn folders(&self, index: usize) -> Option<Arc<str>> {
         self.list.borrow().folders.get(index).cloned()
     }
+
+    /// The bookmark in the row below (or above) that of `id`.
+    pub(crate) fn beside(&self, id: BookmarkId, below: bool) -> Option<BookmarkId> {
+        let rows = &self.list.borrow().rows;
+        let at = rows.iter().position(|row| row.id == id)?;
+        let at = if below { at + 1 } else { at.checked_sub(1)? };
+        rows.get(at).map(|row| row.id)
+    }
 }
 
 /// The folders each item a search found is in, from its root down. The items come in the order the

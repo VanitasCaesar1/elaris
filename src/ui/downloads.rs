@@ -18,7 +18,7 @@ use crate::ui::components::hover_highlight;
 use crate::ui::theme::{self, Theme};
 use elaris_core::downloads::{Download, DownloadId, Status};
 
-use actions::Action;
+pub(crate) use actions::Action;
 
 /// Whether the toolbar shows its Downloads button, which the idle setting can hide.
 pub(crate) fn trigger_visible(state: &AppState) -> bool {
@@ -283,7 +283,7 @@ fn list(
                     download,
                     theme,
                     reduced,
-                    state.downloads_shelf.selected == Some(row_index),
+                    Some(state.downloads_shelf.selected == Some(row_index)),
                 )
                 .on_hover_change(move |state: &mut AppState, inside, tx| {
                     if inside && state.downloads_shelf.selected != Some(row_index) {
@@ -557,7 +557,7 @@ fn shelf_item(state: &AppState, download: &Download, theme: &Theme, reduced: boo
         .child(file_tile(download, theme::DOWNLOAD_STRIP_TILE, theme))
         .child(details)
         .children(hovered.then(|| {
-            actions::buttons(state, download, theme).transition(if reduced {
+            actions::buttons(state, download, theme, false).transition(if reduced {
                 Transition::none()
             } else {
                 Transition::scale(theme::OMNIBOX_SCOPE_SCALE).combined(Transition::opacity())
@@ -626,12 +626,19 @@ fn file_tile(download: &Download, size: f32, theme: &Theme) -> El {
         .child(text(extension).font(type_::LABEL).color(theme.text_muted))
 }
 
+/// The key of a download's row on the page.
+pub(crate) fn page_row_key(id: DownloadId) -> String {
+    format!("download-{}", id.get())
+}
+
+/// A download, its progress and its buttons. `selected` is whether the panel's keys act on it; the
+/// page, where each row takes focus itself, passes none.
 pub(crate) fn download_row(
     state: &AppState,
     download: &Download,
     theme: &Theme,
     reduced: bool,
-    selected: bool,
+    selected: Option<bool>,
 ) -> El {
     let file_icon = file_tile(download, theme::DOWNLOAD_TILE, theme);
 
@@ -659,7 +666,7 @@ pub(crate) fn download_row(
         details = details.child(progress_bar(download, theme, reduced, "download"));
     }
 
-    controls::result_row(theme, selected, state.chrome_radius())
+    controls::result_row(theme, selected.unwrap_or(false), state.chrome_radius())
         .key(format!("download-row-{}", download.id.get()))
         .h(theme::DOWNLOAD_ROW_HEIGHT)
         .px(theme::ROW_PADDING)
@@ -668,7 +675,7 @@ pub(crate) fn download_row(
         .label(format!("{}, {}", download.filename, status))
         .child(file_icon)
         .child(details)
-        .child(actions::buttons(state, download, theme))
+        .child(actions::buttons(state, download, theme, selected.is_none()))
 }
 
 fn status_text(download: &Download) -> String {
