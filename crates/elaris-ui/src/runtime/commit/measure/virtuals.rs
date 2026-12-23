@@ -164,7 +164,7 @@ impl Measurement<'_> {
         // A virtual stack windows against the nearest scroll viewport around it, its rows' lists
         // included: a list in a row windows against the same viewport (`VirtualList::nested`).
         let scroll = match el.cold.scroll {
-            Some(s) => Some(ScrollCtx { path: path.as_str(), sticky: s.stick_bottom, axes: el.cold.scroll_axes, bound_w, bound, nested: false, no_anchor: el.cold.scroll_edges.no_anchor }),
+            Some(s) => Some(ScrollCtx { path: path.as_str(), sticky: s.stick_bottom, axes: el.cold.scroll_axes, bound_w, bound, nested: false, anchor: el.cold.scroll_edges.anchor, no_anchor: el.cold.scroll_edges.no_anchor }),
             None => scroll.map(|sc| ScrollCtx { nested: sc.nested || is_virtual, ..sc }),
         };
         let child_sx = el.cold.scroll.is_some() && el.cold.scroll_axes.x();
@@ -187,13 +187,13 @@ impl Measurement<'_> {
             assert!(el.cold.growth.is_some(), "`.virtualize(..)` at {path:?} needs `.growth(GrowthSpec)` on the same element");
         }
         let has_scroll = scroll.is_some();
-        let ScrollCtx { path: scroll_path, sticky, axes: scroll_axes, bound_w: scroll_bound_w, bound: scroll_bound, nested, no_anchor: scroll_no_anchor } = scroll.unwrap_or_else(|| {
+        let ScrollCtx { path: scroll_path, sticky, axes: scroll_axes, bound_w: scroll_bound_w, bound: scroll_bound, nested, anchor: scroll_anchor, no_anchor: scroll_no_anchor } = scroll.unwrap_or_else(|| {
             warn_virtual_once(
                 self.key_warnings,
                 format!("missing-scroll:{path}"),
                 format!("virtual stack at {path:?} is not inside a scroll viewport; wrap it in `.scroll(..)` or set `scrollY = true`"),
             );
-            ScrollCtx { path, sticky: false, axes: if horizontal { crate::el::ScrollAxes::X } else { crate::el::ScrollAxes::Y }, bound_w: self.viewport.0, bound: self.viewport.1, nested: false, no_anchor: true }
+            ScrollCtx { path, sticky: false, axes: if horizontal { crate::el::ScrollAxes::X } else { crate::el::ScrollAxes::Y }, bound_w: self.viewport.0, bound: self.viewport.1, nested: false, anchor: false, no_anchor: true }
         });
         if has_scroll && horizontal && !scroll_axes.x() {
             warn_virtual_once(
@@ -312,6 +312,7 @@ impl Measurement<'_> {
         };
         v.nested = nested;
         v.no_anchor = el.cold.scroll_edges.no_anchor || scroll_no_anchor;
+        v.anchor_past_start = el.cold.scroll_edges.anchor || scroll_anchor;
         let overscan_changed = v.set_overscan(el.cold.virtual_overscan);
         let sticky_changed = v.set_sticky_headers(el.cold.virtual_sticky_headers.clone());
         // The viewport's own pin moves its offset; the list windows where that leaves it.
@@ -343,7 +344,7 @@ impl Measurement<'_> {
             .and_then(|rows| v.try_append_rows(path, rows.count, self.commits, (!pinned && !v.passed()).then_some(offset), |i| (rows.key)(state, i)));
         // Most commits keep the same rows; only a change pays for sets of every key.
         let anchor = if same {
-            if pinned || v.passed() || v.no_anchor { None } else { v.first_visible(offset, |_| true) }
+            if v.anchors(pinned) { v.first_visible(offset, |_| true) } else { None }
         } else if let Some(anchor) = appended {
             anchor
         } else {
@@ -400,7 +401,7 @@ impl Measurement<'_> {
         // previous layout, so `anchor_delta` compensates the scroll offset for reflow.
         let grid_cols_changed = v.set_grid_cols(target_grid_cols);
         v.set_estimate(estimate);
-        v.anchor = anchor;
+        v.anchor = anchor.filter(|_| v.anchors(pinned));
         let owned = self.scroll_requests.owns(scroll_path);
         let delta = if held || owned { 0.0 } else { v.anchor_delta() };
         offset = (offset + delta).max(0.0);
@@ -711,6 +712,7 @@ pub(super) struct ScrollCtx<'a> {
     bound_w: f32,
     bound: f32,
     nested: bool,
+    anchor: bool,
     no_anchor: bool,
 }
 
@@ -721,15 +723,16 @@ struct OwnedScrollCtx {
     bound_w: f32,
     bound: f32,
     nested: bool,
+    anchor: bool,
     no_anchor: bool,
 }
 
 impl OwnedScrollCtx {
     fn from_ctx(c: ScrollCtx<'_>) -> Self {
-        Self { path: c.path.to_owned(), sticky: c.sticky, axes: c.axes, bound_w: c.bound_w, bound: c.bound, nested: c.nested, no_anchor: c.no_anchor }
+        Self { path: c.path.to_owned(), sticky: c.sticky, axes: c.axes, bound_w: c.bound_w, bound: c.bound, nested: c.nested, anchor: c.anchor, no_anchor: c.no_anchor }
     }
     fn as_ref(&self) -> ScrollCtx<'_> {
-        ScrollCtx { path: self.path.as_str(), sticky: self.sticky, axes: self.axes, bound_w: self.bound_w, bound: self.bound, nested: self.nested, no_anchor: self.no_anchor }
+        ScrollCtx { path: self.path.as_str(), sticky: self.sticky, axes: self.axes, bound_w: self.bound_w, bound: self.bound, nested: self.nested, anchor: self.anchor, no_anchor: self.no_anchor }
     }
 }
 
@@ -776,7 +779,7 @@ fn windowed_lists<'e>(el: &'e El, path: &str, scroll: Option<ScrollCtx<'_>>, bou
     let bounds_x = crate::el::virtual_list::child_bounds_x(&el.style, scrolls_x, bound_w, kids);
     let bounds = crate::el::virtual_list::child_bounds(&el.style, scrolls_y, bound, kids);
     let scroll = match el.cold.scroll {
-        Some(s) => Some(ScrollCtx { path, sticky: s.stick_bottom, axes: el.cold.scroll_axes, bound_w, bound, nested: false, no_anchor: el.cold.scroll_edges.no_anchor }),
+        Some(s) => Some(ScrollCtx { path, sticky: s.stick_bottom, axes: el.cold.scroll_axes, bound_w, bound, nested: false, anchor: el.cold.scroll_edges.anchor, no_anchor: el.cold.scroll_edges.no_anchor }),
         None => scroll.map(|sc| ScrollCtx { nested: sc.nested || is_virtual, ..sc }),
     };
     kids.iter().enumerate().filter(|(_, c)| c.flags.has(ElFlags::HAS_VIRTUAL)).all(|(i, child)| {
