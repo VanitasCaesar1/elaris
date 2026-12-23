@@ -1,187 +1,868 @@
 name: CI
-
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
-
-# A newer push to the same PR supersedes the run in flight. Runs on main finish: they are the only ones that save
-# the Cargo cache pull requests restore, and cancelling each when the next merge lands left main's cache stale.
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
-
 permissions:
   contents: read
-
+  actions: read
 env:
   CARGO_INCREMENTAL: "0"
-
+  LIBGL_ALWAYS_SOFTWARE: "1"
 jobs:
-  ui-source:
-    name: Verify UI source
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    outputs:
-      docs-only: ${{ steps.changes.outputs.docs-only }}
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    # ref: 931dc3b412672258deb8854120683d2ddd589545
+    # ref: 67f01f7b10733086713ae142a5ee8addb7886b0e
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-      - id: changes
-        if: github.event_name != 'workflow_dispatch'
+        with: {persist-credentials: false, fetch-depth: 0}
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config libvulkan1 mesa-vulkan-drivers libgl1-mesa-dri libgl1 libegl1 libglx-mesa0 libpulse0 libpipewire-0.3-0 libdrm2 libgbm1 libfontconfig1 libxkbcommon-x11-0 libx11-xcb1 libxcursor1 libxi6 libxrandr2 dbus dbus-x11 xvfb xauth xdotool openbox x11-apps x11-utils x11-xkb-utils ffmpeg fonts-dejavu-core fonts-liberation2 python3-numpy python3-pil
+      - uses: dtolnay/rust-toolchain@master
+        with: {toolchain: 1.98.0}
+      - name: scripts and engine
+        shell: bash {0}
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if git diff --quiet --no-renames "$BASE" HEAD -- . \
-            ':(exclude,glob)*.md' ':(exclude,glob)docs/**/*.md' ':(exclude,glob)bridge/**/*.md'; then
-            echo "docs-only=true" >> "$GITHUB_OUTPUT"
-          fi
-      # Nothing may resolve from a standalone Rune repository; every framework crate carries the same clippy.toml.
-      - run: python3 tools/check_ui_source.py
-      - name: Test contributor commands
-        run: python3 -m unittest discover -b -s tools/tests -t tools
-      - name: Test feedback relay
-        run: node --test services/feedback/worker.test.mjs
+          R=$RUNNER_TEMP/real; mkdir -p $R/out; echo "R=$R" >> $GITHUB_ENV
+          cat > $R/engine.py <<'PYEOF'
+          """Run in a checkout of main: fetches its ready-built engine with the project's own checks and prints where it is.
 
-  check:
-    name: Check (${{ matrix.os }})
-    needs: ui-source
-    if: needs.ui-source.outputs.docs-only != 'true'
-    env:
-      # Tests inherit dev. Keep backtrace locations without generating full debug information.
-      CARGO_PROFILE_DEV_DEBUG: "line-tables-only"
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, ubuntu-26.04, ubuntu-26.04-arm]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - run: bash .github/fetch-engine.sh ladybird
-        if: matrix.os == 'ubuntu-26.04'
-      - name: Install Linux system libraries
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config
-      - name: Install clang-format for the shared formatting check
-        if: matrix.os == 'ubuntu-26.04'
-        run: sudo apt-get install -y --no-install-recommends clang-format
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.98.0
-          components: rustfmt, clippy
-      # Pull requests restore main's cache but do not save their own: it saved a gigabyte per job per push.
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Refresh workspace lockfile version
-        run: cargo update --workspace
-      # These source checks do not depend on the target OS.
-      # The package list lives in the CLI (`./elaris check --list`), so CI and local runs cannot drift.
-      - name: Check formatting (browser and framework)
-        if: matrix.os == 'ubuntu-26.04'
-        run: ./elaris check --only fmt
-      - name: Check architecture boundaries
-        if: matrix.os == 'ubuntu-26.04'
-        run: ./elaris check --only architecture
-      - name: Check C++ formatting
-        if: matrix.os == 'ubuntu-26.04'
-        run: ./elaris cpp-format
-      - name: Check Ladybird patches apply
-        if: matrix.os == 'ubuntu-26.04'
-        run: ./elaris patches check
-      # Clippy below compiles everything `cargo check` would, so the x86-64 Linux job skips it.
-      - name: Check package
-        if: ${{ !(runner.os == 'Linux' && runner.arch == 'X64') }}
-        run: cargo check --locked
-      - name: Verify contributor UI setup
-        if: github.event_name != 'workflow_dispatch' && matrix.os == 'ubuntu-26.04'
-        run: ./elaris setup --ui --skip-system-deps
-      # Ordinary CI already links and runs the browser test binary. Keep a standalone
-      # application link available on demand for packaging or setup troubleshooting.
-      - name: Set up and link the standalone UI-only application
-        if: github.event_name == 'workflow_dispatch' && matrix.os == 'ubuntu-26.04'
-        run: ./elaris setup --ui --skip-system-deps --build
-      - name: Run Clippy (browser and framework)
-        if: runner.os == 'Linux' && runner.arch == 'X64'
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: Check the unwrap, expect and todo ratchet
-        if: runner.os == 'macOS'
-        run: python3 tools/check_ui_lints.py
+          Says why when it can't, where `dev_engine.resolve` only says there is none. The archive may also lie in $ENGINE_ZIP.
+          """
+          import os, shutil, subprocess, sys
+          sys.path.insert(0, os.getcwd())
+          for name in ('CI', 'GITHUB_ACTIONS'): os.environ.pop(name, None)
+          from tools.elaris_cli import dev_artifact, dev_engine
+          key = dev_engine.source_key(); print('ENGINE key', key, file=sys.stderr)
+          ask = dev_artifact._api
+          def api(endpoint, *, output=None):
+              kept = os.environ.get('ENGINE_ZIP')
+              if output and kept and os.path.exists(kept):
+                  with open(kept, 'rb') as f: shutil.copyfileobj(f, output)
+                  return None
+              try: return ask(endpoint, output=output)
+              except subprocess.CalledProcessError as e: print('ENGINE', endpoint, 'refused:', e.stderr.decode()[-300:], file=sys.stderr); raise
+          dev_artifact._api = api
+          link = dev_engine._linkage
+          def linkage(contents):
+              libs = [contents / 'lib/libelaris_ladybird.so', *(contents / 'libexec').iterdir()]
+              for line in sorted(set(l.strip() for p in libs for l in subprocess.run(['ldd', p], capture_output=True, text=True, env={'PATH': os.defpath}).stdout.splitlines() if 'not found' in l)): print('ENGINE missing', line, file=sys.stderr)
+              return link(contents)
+          dev_engine._linkage = linkage
+          root, _ = dev_engine._download(key)
+          print(root)
+          PYEOF
 
-  # Link the browser tests in parallel with workspace Clippy. Neither the
-  # Ladybird checkout nor the native SDK is needed for the default features.
-  browser-tests:
-    name: Browser tests
-    needs: ui-source
-    if: needs.ui-source.outputs.docs-only != 'true'
-    runs-on: ubuntu-26.04
-    env:
-      CARGO_PROFILE_DEV_DEBUG: "line-tables-only"
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Install Linux system libraries
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.98.0
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo update --workspace
-      - run: cargo test --locked
-
-  linux-updater:
-    name: Linux updater security tests (${{ matrix.arch }})
-    needs: ui-source
-    if: needs.ui-source.outputs.docs-only != 'true'
-    runs-on: ${{ matrix.runner }}
+          git worktree add -q --detach $RUNNER_TEMP/main 67f01f7b10733086713ae142a5ee8addb7886b0e; cd $RUNNER_TEMP/main
+          E=$(python3 $R/engine.py | tail -1); echo "ENGINE at $E"; [ -d "$E" ] || exit 1
+          for n in main ours; do cp -a "$E" $RUNNER_TEMP/$n-app; done; echo "ELARIS_LADYBIRD_LIB_DIR=$E/lib" >> $GITHUB_ENV
+      - name: build both
+        shell: bash {0}
+        run: |
+          mkdir -p up
+          for v in main:67f01f7b10733086713ae142a5ee8addb7886b0e ours:931dc3b412672258deb8854120683d2ddd589545; do
+            n=${v%%:*}; git checkout -qf --detach ${v#*:}; cargo +1.98.0 update --workspace 2>/dev/null; git log --oneline -1
+            LD_LIBRARY_PATH=$ELARIS_LADYBIRD_LIB_DIR cargo build --release --locked --features ladybird-bridge 2>&1 | tail -2 | sed "s/^/BUILD $n /"
+            strip -o up/elaris-$n target/release/elaris && ls -la up/elaris-$n
+          done; [ -x up/elaris-main -a -x up/elaris-ours ]
+      - uses: actions/upload-artifact@v4
+        with: {name: browsers, path: up, retention-days: 7}
+  record:
+    name: record ${{ matrix.part }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {runner: ubuntu-24.04, arch: x86_64}
-          - {runner: ubuntu-24.04-arm, arch: aarch64}
-    timeout-minutes: 15
+          - {part: 1, scenes: 'tab-list-follows,bookmarks-by-keyboard,drop-under-list,retry-download,same-look-loading'}
+          - {part: 2, scenes: 'page-keys,another-folder,drag-over-page,same-look-settings'}
+          - {part: 3, scenes: 'where-you-left,settings-search,resting-pointer,same-look-tabs'}
+    # ref: 931dc3b412672258deb8854120683d2ddd589545
+    # ref: 67f01f7b10733086713ae142a5ee8addb7886b0e
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.98.0
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Test authenticated AppImage acquisition
+        with: {persist-credentials: false, fetch-depth: 0}
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config libvulkan1 mesa-vulkan-drivers libgl1-mesa-dri libgl1 libegl1 libglx-mesa0 libpulse0 libpipewire-0.3-0 libdrm2 libgbm1 libfontconfig1 libxkbcommon-x11-0 libx11-xcb1 libxcursor1 libxi6 libxrandr2 dbus dbus-x11 xvfb xauth xdotool openbox x11-apps x11-utils x11-xkb-utils ffmpeg fonts-dejavu-core fonts-liberation2 python3-numpy python3-pil
+      - name: scripts and engine
+        shell: bash {0}
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python3 -m venv "$RUNNER_TEMP/elaris-tuf"
-          "$RUNNER_TEMP/elaris-tuf/bin/pip" install 'tuf==6.0.0' 'securesystemslib[crypto]==1.3.1'
-          # The publication tests synthesize both ELF architectures. The native
-          # updater and signed repository probes below still run on each runner.
-          if [[ "${{ matrix.arch }}" == x86_64 ]]; then
-            "$RUNNER_TEMP/elaris-tuf/bin/python" packaging/linux/test-publication.py
-          fi
-          work=$(mktemp -d)
-          arch="$(uname -m)"
-          test "$arch" = "${{ matrix.arch }}"
-          artifact="$work/Elaris-0.1.0-linux-$arch.AppImage"
-          python3 - "$artifact" "$arch" <<'PY_FIXTURE'
+          R=$RUNNER_TEMP/real; mkdir -p $R/out; echo "R=$R" >> $GITHUB_ENV
+          cat > $R/engine.py <<'PYEOF'
+          """Run in a checkout of main: fetches its ready-built engine with the project's own checks and prints where it is.
+
+          Says why when it can't, where `dev_engine.resolve` only says there is none. The archive may also lie in $ENGINE_ZIP.
+          """
+          import os, shutil, subprocess, sys
+          sys.path.insert(0, os.getcwd())
+          for name in ('CI', 'GITHUB_ACTIONS'): os.environ.pop(name, None)
+          from tools.elaris_cli import dev_artifact, dev_engine
+          key = dev_engine.source_key(); print('ENGINE key', key, file=sys.stderr)
+          ask = dev_artifact._api
+          def api(endpoint, *, output=None):
+              kept = os.environ.get('ENGINE_ZIP')
+              if output and kept and os.path.exists(kept):
+                  with open(kept, 'rb') as f: shutil.copyfileobj(f, output)
+                  return None
+              try: return ask(endpoint, output=output)
+              except subprocess.CalledProcessError as e: print('ENGINE', endpoint, 'refused:', e.stderr.decode()[-300:], file=sys.stderr); raise
+          dev_artifact._api = api
+          link = dev_engine._linkage
+          def linkage(contents):
+              libs = [contents / 'lib/libelaris_ladybird.so', *(contents / 'libexec').iterdir()]
+              for line in sorted(set(l.strip() for p in libs for l in subprocess.run(['ldd', p], capture_output=True, text=True, env={'PATH': os.defpath}).stdout.splitlines() if 'not found' in l)): print('ENGINE missing', line, file=sys.stderr)
+              return link(contents)
+          dev_engine._linkage = linkage
+          root, _ = dev_engine._download(key)
+          print(root)
+          PYEOF
+
+          git worktree add -q --detach $RUNNER_TEMP/main 67f01f7b10733086713ae142a5ee8addb7886b0e; cd $RUNNER_TEMP/main
+          E=$(python3 $R/engine.py | tail -1); echo "ENGINE at $E"; [ -d "$E" ] || exit 1
+          for n in main ours; do cp -a "$E" $RUNNER_TEMP/$n-app; done; echo "ELARIS_LADYBIRD_LIB_DIR=$E/lib" >> $GITHUB_ENV
+      - uses: actions/download-artifact@v4
+        with: {name: browsers, path: up}
+      - name: pages and driver
+        shell: bash {0}
+        run: |
+          cat > $R/pages.py <<'PYEOF'
+          """Local pages that report everything the browser gives them. `Server(step=…)` serves them and keeps what they say."""
+          import json, struct, threading, time, zlib
+          from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+          from urllib.parse import urlparse, parse_qs
+
+          PORT = 8123
+          HOST = f'http://127.0.0.1:{PORT}'
+
+          # Tells the server, in order, what the page is given. Things that come in bursts (scrolling, a pointer on its way, a
+          # selection as it grows) are told once they rest.
+          LOG = r'''
+          (() => {
+            const page = document.title.split(' ')[1]; let seq = 0, queue = [], busy = false; const rest = {};
+            const flush = () => {
+              if (busy || !queue.length) return;
+              busy = true; const body = JSON.stringify(queue); queue = [];
+              const x = new XMLHttpRequest(); x.open('POST', '/log'); x.onloadend = () => { busy = false; flush(); }; x.send(body);
+            };
+            const note = (kind, data) => { queue.push(Object.assign({page, seq: seq++, kind}, data)); setTimeout(flush, 0); };
+            const settle = (name, ms, read) => { clearTimeout(rest[name]); rest[name] = setTimeout(() => note(name, read()), ms); };
+            const id = t => t === document ? 'document' : t === window ? 'window' : (t && (t.id || t.tagName)) || null;
+            const mods = e => ['ctrlKey', 'shiftKey', 'altKey', 'metaKey'].filter(k => e[k]).map(k => k.slice(0, -3)).join('+');
+            const value = t => t && ('value' in t ? t.value : t.isContentEditable ? t.innerText : undefined);
+            for (const k of ['keydown', 'keypress', 'keyup'])
+              addEventListener(k, e => note(k, {key: e.key, code: e.code, mods: mods(e), repeat: e.repeat, composing: e.isComposing, at: id(e.target)}), true);
+            for (const k of ['beforeinput', 'input'])
+              addEventListener(k, e => note(k, {type: e.inputType, data: e.data, at: id(e.target), value: k === 'input' ? value(e.target) : undefined}), true);
+            for (const k of ['compositionstart', 'compositionupdate', 'compositionend'])
+              addEventListener(k, e => note(k, {data: e.data, at: id(e.target)}), true);
+            for (const k of ['mousedown', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu', 'pointerdown', 'pointerup', 'pointercancel'])
+              addEventListener(k, e => note(k, {button: e.button, buttons: e.buttons, detail: e.detail, mods: mods(e), x: Math.round(e.clientX), y: Math.round(e.clientY), at: id(e.target)}), true);
+            addEventListener('wheel', e => note('wheel', {dx: e.deltaX, dy: e.deltaY, mode: e.deltaMode, mods: mods(e), at: id(e.target)}), {capture: true, passive: true});
+            for (const k of ['change', 'copy', 'cut', 'paste', 'select'])
+              addEventListener(k, e => note(k, {at: id(e.target), value: k === 'change' ? (e.target.type === 'checkbox' ? e.target.checked : value(e.target)) : undefined}), true);
+            addEventListener('focusin', e => note('focusin', {at: id(e.target)}));
+            addEventListener('focusout', e => note('focusout', {at: id(e.target)}));
+            addEventListener('focus', e => { if (e.target === window) note('window-focus', {}); });
+            addEventListener('blur', e => { if (e.target === window) note('window-blur', {}); });
+            addEventListener('scroll', e => { const t = e.target === document ? document.scrollingElement : e.target; const n = id(e.target);
+              settle('scroll-' + n, 200, () => ({top: Math.round(t.scrollTop), left: Math.round(t.scrollLeft)})); }, true);
+            document.addEventListener('selectionchange', () => settle('selection', 200, () => ({text: String(getSelection())})));
+            addEventListener('mousemove', e => settle('pointer', 200, () => ({x: Math.round(e.clientX), y: Math.round(e.clientY), sx: e.screenX, sy: e.screenY, at: id(e.target)})), true);
+            addEventListener('resize', () => settle('resize', 300, () => ({w: innerWidth, h: innerHeight, dpr: devicePixelRatio})));
+            if (window.visualViewport) visualViewport.addEventListener('resize', () => settle('pinch', 300, () => ({scale: +visualViewport.scale.toFixed(2)})));
+            document.addEventListener('visibilitychange', () => note('visibility', {state: document.visibilityState}));
+            document.addEventListener('fullscreenchange', () => note('fullscreen', {on: !!document.fullscreenElement}));
+            addEventListener('pageshow', e => note('pageshow', {persisted: e.persisted, top: Math.round(scrollY)}));
+            addEventListener('load', () => {
+              const rects = {}; for (const e of document.querySelectorAll('[id]')) { const r = e.getBoundingClientRect(); rects[e.id] = [r.x, r.y, r.width, r.height].map(Math.round); }
+              setTimeout(() => note('load', {url: location.pathname + location.search, w: innerWidth, h: innerHeight, dpr: devicePixelRatio, rects}), 0);
+            });
+            document.addEventListener('click', e => {
+              if (e.target.id === 'full') document.documentElement.requestFullscreen();
+              if (e.target.id === 'rename') document.title = 'Page ' + page + ' renamed';
+            });
+          })();
+          '''
+
+          WORDS = 'The quick brown fox jumps over the lazy dog while seven wizards box with quiet judges'.split()
+
+
+          def words(i, n):
+              return ' '.join(WORDS[(i * 7 + k * 3) % len(WORDS)] for k in range(n))
+
+
+          def html(title, icon, body, style='', script=''):
+              return f'''<!doctype html><html lang=en><head><meta charset=utf-8><title>{title}</title><link rel=icon type="image/png" href="/icon.png?{icon}">
+          <style>body{{margin:0;font:16px "DejaVu Sans",sans-serif;color:#123;background:#f6f4ee}} .at{{position:absolute;box-sizing:border-box}}
+          input,textarea,select,button{{font:16px "DejaVu Sans",sans-serif}} {style}</style><script>{LOG}{script}</script></head><body>{body}</body></html>'''
+
+
+          def form_page():
+              """Everything a person types into or presses, then 6,000 points of text with a word to find."""
+              lines = ''.join(
+                  f'<p class=at style="left:40px;top:{700 + i * 40}px;margin:0">{i}. {"needle " if i in (3, 60, 110) else ""}{words(i, 9)}</p>'
+                  for i in range(130)
+              )
+              body = f'''<input id=field class=at style="left:40px;top:40px;width:300px;height:32px">
+          <textarea id=area class=at style="left:40px;top:90px;width:300px;height:90px"></textarea>
+          <input id=check type=checkbox class=at style="left:40px;top:200px;width:20px;height:20px">
+          <select id=choose class=at style="left:80px;top:196px;width:140px;height:30px"><option>One<option>Two<option>Three</select>
+          <button id=button class=at style="left:240px;top:196px;width:100px;height:30px">Press</button>
+          <div id=rich contenteditable class=at style="left:40px;top:245px;width:300px;height:36px;border:1px solid #888">Edit me</div>
+          <div id=scroller class=at style="left:380px;top:40px;width:240px;height:240px;overflow:auto;border:1px solid #888">{''.join(f'<div style="height:30px">Row {i} {words(i, 2)}</div>' for i in range(60))}</div>
+          <p id=para class=at style="left:40px;top:310px;width:560px;margin:0;line-height:26px">{' '.join(WORDS)}. {words(2, 14)}.</p>
+          <a id=link class=at href="/c.html" style="left:40px;top:430px">Go to page C</a>
+          <a id=again class=at href="/a.html?again" style="left:200px;top:430px">The same page</a>
+          <a id=download class=at href="/slow.bin" style="left:360px;top:430px">Get a file</a>
+          <button id=full class=at style="left:40px;top:480px;width:140px;height:30px">Full screen</button>
+          <button id=rename class=at style="left:200px;top:480px;width:140px;height:30px">Rename</button>
+          <div id=blank class=at style="left:40px;top:540px;width:560px;height:100px"></div>{lines}<div style="height:6000px"></div>'''
+              return html('Page A', 'a', body)
+
+
+          def text_page(name, icon, n=90):
+              return html(f'Page {name}', icon, f'<h1 id=head style="margin:30px 40px 0">{name}</h1>' + ''.join(
+                  f'<p style="margin:16px 40px">{i}. {words(i, 12)}</p>' for i in range(n)) + '<input id=field style="margin:40px;width:300px">')
+
+
+          def moving_page():
+              """A page that never stands still, and one number: the frames it has drawn."""
+              return html('Page M', 'm', '<div id=box class=at style="top:80px;width:120px;height:120px;background:#c33"></div><p id=count class=at style="left:40px;top:260px">0</p>',
+                  script='let n=0;const go=t=>{const b=document.getElementById("box");if(b){b.style.left=40+300*(1+Math.sin(t/300))+"px";n++}requestAnimationFrame(go)};requestAnimationFrame(go);'
+                         'setInterval(()=>{const x=new XMLHttpRequest();x.open("POST","/log");x.send(JSON.stringify([{page:"M",seq:-1,kind:"frames",n,t:performance.now()}]))},1000);')
+
+
+          def icon(seed):
+              """A 32 px square, its colour from the page's name."""
+              c = zlib.crc32(seed.encode()); rgb = bytes((c >> s & 255) | 48 for s in (0, 8, 16))
+              raw = b''.join(b'\0' + rgb * 32 for _ in range(32))
+              chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+              return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 32, 32, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b'')
+
+
+          class Server:
+              def __init__(self):
+                  self.step, self.events, self.last, self.lock = 'start', [], time.monotonic(), threading.Lock()
+                  outer = self
+
+                  class Handler(BaseHTTPRequestHandler):
+                      protocol_version = 'HTTP/1.1'
+
+                      def log_message(self, *_): pass
+
+                      def reply(self, body, kind='text/html; charset=utf-8', **headers):
+                          body = body.encode() if isinstance(body, str) else body
+                          self.send_response(200)
+                          for k, v in {'Content-Type': kind, 'Content-Length': str(len(body)), 'Cache-Control': 'no-store', **headers}.items(): self.send_header(k.replace('_', '-'), v)
+                          self.end_headers(); self.wfile.write(body)
+
+                      def do_GET(self):
+                          url = urlparse(self.path); path = url.path
+                          if path == '/a.html': self.reply(form_page())
+                          elif path == '/b.html': i = (parse_qs(url.query).get('i') or ['0'])[0]; self.reply(text_page(f'B{i} {words(int(i), 4)}', f'b{i}'))
+                          elif path == '/c.html': self.reply(text_page('C', 'c'))
+                          elif path == '/m.html': self.reply(moving_page())
+                          elif path == '/late.html':  # The page's head start, then nothing for a while: the loading bar.
+                              body = text_page('L', 'l').encode(); cut = len(body) // 2
+                              self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(body))); self.end_headers()
+                              self.wfile.write(body[:cut]); self.wfile.flush(); time.sleep(3); self.wfile.write(body[cut:])
+                          elif path == '/icon.png': self.reply(icon(url.query), 'image/png')
+                          elif path == '/slow.bin':
+                              n, part = 40, bytes(65536)
+                              self.send_response(200); self.send_header('Content-Type', 'application/octet-stream'); self.send_header('Content-Disposition', 'attachment; filename="slow.bin"')
+                              self.send_header('Content-Length', str(n * len(part))); self.end_headers()
+                              try:
+                                  for _ in range(n): self.wfile.write(part); self.wfile.flush(); time.sleep(0.1)
+                              except (BrokenPipeError, ConnectionResetError): pass
+                          else: self.send_error(404)
+
+                      def do_POST(self):
+                          said = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                          with outer.lock:
+                              for e in said:
+                                  e['step'] = outer.step
+                                  outer.events.append(e)
+                              if any(e['kind'] != 'frames' for e in said): outer.last = time.monotonic()
+                          self.reply('ok', 'text/plain')
+
+                  self.http = ThreadingHTTPServer(('127.0.0.1', PORT), Handler); self.http.daemon_threads = True
+                  threading.Thread(target=self.http.serve_forever, daemon=True).start()
+
+              def reset(self):
+                  with self.lock: self.events, self.step, self.last = [], 'start', time.monotonic()
+
+              def since(self, step):
+                  with self.lock: return [e for e in self.events if e['step'] == step]
+
+              def quiet(self):
+                  with self.lock: return time.monotonic() - self.last
+
+
+          if __name__ == '__main__':
+              s = Server(); print(HOST, flush=True)
+              while True: time.sleep(5); print(len(s.events), s.events[-1:] and s.events[-1])
+          PYEOF
+          cat > $R/drive.py <<'PYEOF'
+          """drive.py OUT NAME=BINARY … [--rounds 2] [--only keys|phases]
+
+          Starts each real browser under X11 on a new profile, gives all of them the same real key presses, clicks and wheel
+          notches (xdotool), and keeps what the web pages say they were given and what the screen shows after every step. What
+          xdotool can't make is replayed inside the window, under X11 and in a Wayland desktop ($WESTON names its socket).
+          """
+          import argparse, json, os, re, signal, subprocess, sys, time, traceback
           from pathlib import Path
-          import sys
-          header = bytearray(64)
-          header[:7] = b"\x7fELF\x02\x01\x01"
-          header[8:11] = b"AI\x02"
-          header[18:20] = {"x86_64": 62, "aarch64": 183}[sys.argv[2]].to_bytes(2, "little")
-          Path(sys.argv[1]).write_bytes(header + b"signature fixture")
-          PY_FIXTURE
-          "$RUNNER_TEMP/elaris-tuf/bin/python" packaging/linux/tuf-fixture.py "$work/repository" "$artifact"
-          cargo clippy --locked -p elaris-updater --features linux-updates --all-targets -- -D warnings
-          ELARIS_TUF_TEST_REPOSITORY="$work/repository" cargo test --locked -p elaris-updater --features linux-updates -- --include-ignored
+          import numpy as np
+          from PIL import Image
+          sys.path.insert(0, str(Path(__file__).parent))
+          import pages
+
+          W, H = 1280, 800
+          A = pages.HOST + '/a.html'
+          TABS = [A] + [f'{pages.HOST}/b.html?i={i}' for i in range(1, 41)]
+
+
+          def x(*args):
+              done = subprocess.run(['xdotool', *map(str, args)], capture_output=True, text=True, timeout=60)
+              if done.returncode: print('   xdotool', *args, '->', done.stderr.strip()[:200], flush=True)
+              return done.stdout.strip()
+
+
+          def screen():
+              """The whole screen as rows of RGB."""
+              raw = subprocess.run(['xwd', '-root', '-silent'], capture_output=True, check=True, timeout=30).stdout
+              head = np.frombuffer(raw[:100], '>u4'); size, w, h, line, colours = head[0], head[4], head[5], head[12], head[19]
+              px = np.frombuffer(raw, 'u1', offset=int(size + colours * 12))[:int(line * h)].reshape(h, line)
+              return px[:, :w * 4].reshape(h, w, 4)[:, :, 2::-1].copy()
+
+
+          def profile(data):
+              data.mkdir(parents=True)
+              (data / 'setup.started').touch()
+              tabs = [{'url': u, 'title': f'Tab {i}', 'favicon': None} for i, u in enumerate(TABS)]
+              (data / 'session.json').write_text(json.dumps({'format': 1, 'restore_on_launch': True, 'windows': [{'version': 5, 'active_tab': 0, 'favourites': [], 'tabs': tabs}]}))
+              rows = (f'[[bar]]\ntitle = "Link {i}"\nurl = "https://example.com/{i}"\n' for i in range(300))
+              (data / 'bookmarks.toml').write_text('version = 1\n\n' + '\n'.join(rows))
+
+
+          class Died(Exception): pass
+
+
+          class Session:
+              def __init__(self, name, exe, out, server):
+                  self.name, self.exe, self.out, self.server, self.n, self.origin, self.rects = name, exe, out, server, 0, None, {}
+                  out.mkdir(parents=True); (out / 'home').mkdir(); profile(out / 'data'); self.steps = []
+
+              # The browser
+
+              def launch(self, *args, wayland=None):
+                  env = os.environ | {'ELARIS_DATA_DIR': str(self.out / 'data'), 'HOME': str(self.out / 'home'), 'LIBGL_ALWAYS_SOFTWARE': '1', 'RUNE_PAINT_KEEP_STRICT': '1', 'RUST_BACKTRACE': '1'}
+                  if wayland: env['WAYLAND_DISPLAY'] = wayland; env.pop('DISPLAY', None)
+                  self.log = open(self.out / 'app.log', 'a')
+                  self.app = subprocess.Popen([self.exe, *args], env=env, stdout=self.log, stderr=self.log, start_new_session=True)
+                  if wayland: return
+                  until = time.monotonic() + 90; self.window = None
+                  while time.monotonic() < until and not self.window:
+                      self.alive(); found = x('search', '--onlyvisible', '--pid', self.app.pid).split() or x('search', '--onlyvisible', '--class', 'elaris').split()
+                      self.window = found[-1] if found else None; time.sleep(0.3)
+                  assert self.window, 'no window'
+                  self.place()
+
+              def place(self, w=W, h=H):
+                  x('windowmove', self.window, 0, 0); x('windowsize', self.window, w, h); time.sleep(0.4); x('windowactivate', self.window)
+
+              def alive(self):
+                  if self.app.poll() is not None: raise Died(f'the browser ended with {self.app.returncode}')
+
+              def quit(self):
+                  self.app.send_signal(signal.SIGTERM)
+                  try: self.app.wait(timeout=15)
+                  except subprocess.TimeoutExpired: os.killpg(self.app.pid, signal.SIGKILL); self.app.wait(); print(f'   {self.name}: had to be killed', flush=True)
+
+              # Steps
+
+              def step(self, name, *acts, until=None, quiet=0.8, least=0.5, limit=20, shots=3):
+                  """Does `acts`, waits until `until` holds for what the pages said since, then for `quiet` seconds of silence."""
+                  with self.server.lock: self.server.step, self.server.last = name, time.monotonic()
+                  began = time.monotonic(); note = ''
+                  for act in acts: act(); self.alive()
+                  time.sleep(least)
+                  while until and not until(self.server.since(name)):
+                      if time.monotonic() - began > limit: note = 'gave up waiting'; break
+                      self.alive(); time.sleep(0.05)
+                  while self.server.quiet() < quiet and time.monotonic() - began < limit + 5: time.sleep(0.05)
+                  self.alive()
+                  for k in range(shots):
+                      Image.fromarray(screen()).save(self.out / f'{self.n:02}-{name}.{k}.png', compress_level=1); time.sleep(0.27)
+                  said = self.server.since(name); self.steps.append({'n': self.n, 'name': name, 'note': note, 'events': said, 'seconds': round(time.monotonic() - began, 1)})
+                  print(f'   {self.name} {self.n:02} {name}: {len(said)} events, {time.monotonic() - began:.1f} s {note}', flush=True)
+                  for e in said:
+                      if e['kind'] == 'load' and e['page'] == 'A': self.rects = e['rects']
+                  self.n += 1
+                  return said
+
+              # Hands
+
+              def key(self, *names): return lambda: [(x('key', '--clearmodifiers', n), time.sleep(0.12)) for n in names]
+              def type(self, text): return lambda: x('type', '--delay', '45', text)
+              def move(self, px, py): return lambda: x('mousemove', px, py)
+              def click(self, at, button=1, times=1):
+                  def go():
+                      px, py = at() if callable(at) else at
+                      x('mousemove', px, py); time.sleep(0.15); x('click', '--repeat', times, '--delay', 70, button)
+                  return go
+              def notches(self, n, button=5): return lambda: x('click', '--repeat', n, '--delay', 40, button)
+              def drag(self, a, b, steps=24):
+                  def go():
+                      (ax, ay), (bx, by) = (p() if callable(p) else p for p in (a, b))
+                      x('mousemove', ax, ay); time.sleep(0.15); x('mousedown', 1); time.sleep(0.1)
+                      for i in range(1, steps + 1): x('mousemove', round(ax + (bx - ax) * i / steps), round(ay + (by - ay) * i / steps)); time.sleep(0.016)
+                      time.sleep(0.15); x('mouseup', 1)
+                  return go
+              def on(self, element, fx=0.5, fy=0.5):
+                  """A point of page A's element, while the page is at its top and at its own size."""
+                  def at():
+                      rx, ry, rw, rh = self.rects[element]
+                      return round(self.origin[0] + rx + rw * fx), round(self.origin[1] + ry + rh * fy)
+                  return at
+              def go(self, url): return lambda: (self.key('ctrl+l')(), time.sleep(0.5), x('type', '--delay', '12', url), time.sleep(0.5), self.key('Return')())
+
+
+          def loaded(page): return lambda said: any(e['kind'] in ('load', 'pageshow') and e['page'].startswith(page) for e in said)
+
+
+          def keys(s):
+              """What a person does with a keyboard and a mouse."""
+              step, key, type_, click, on = s.step, s.key, s.type, s.click, s.on
+              s.launch()
+              step('start', until=loaded('A'), limit=90, quiet=2)
+              said = step('origin', s.move(800, 500), s.move(804, 503))
+              at = [e for e in said if e['kind'] == 'pointer']
+              assert at, 'the page never saw the pointer'
+              s.origin = (804 - at[-1]['x'], 503 - at[-1]['y']); print('   origin', s.origin, flush=True)
+              step('click-field', click(on('field')))
+              step('type', type_('Hello, World 123 (a_b) ~!@#'))
+              step('accents', lambda: subprocess.run(['setxkbmap', 'us', '-variant', 'intl']), lambda: time.sleep(0.6), key('dead_acute', 'e', 'dead_diaeresis', 'u', 'ISO_Level3_Shift'), lambda: subprocess.run(['setxkbmap', 'us']), lambda: time.sleep(0.6))
+              step('edit', key('BackSpace', 'BackSpace', 'Left', 'Left', 'Delete', 'Home', 'shift+End', 'ctrl+c', 'End', 'ctrl+v'))
+              step('undo', key('ctrl+z', 'ctrl+shift+z'))
+              step('held-key', lambda: x('keydown', 'j'), lambda: time.sleep(1.2), lambda: x('keyup', 'j'))
+              step('modifiers', key('Shift_L', 'Control_L', 'Alt_L', 'F2', 'Insert', 'Caps_Lock', 'Caps_Lock'))
+              step('tab-on', key('Tab'), type_('one'), key('Return'), type_('two'))
+              step('tab-back', key('shift+Tab'))
+              step('checkbox', key('Tab', 'Tab', 'space'))
+              step('choose-open', key('Tab', 'space'))
+              step('choose', key('Down', 'Return'))
+              step('button', key('Tab', 'Return'))
+              step('rich', click(on('rich', 0.9)), key('End'), type_(' more'))
+              step('blur', click(on('blank')))
+              for name, k in (('page-down', ['Next']), ('page-down-again', ['Next']), ('page-up', ['Prior']), ('space', ['space']), ('shift-space', ['shift+space']), ('end', ['End']), ('home', ['Home']), ('arrows', ['Down'] * 5 + ['Up'] * 2), ('home-again', ['Home'])):
+                  step('key-' + name, key(*k))
+              step('wheel-down', click(on('blank')), s.notches(5))
+              step('wheel-up', s.notches(8, 4))
+              step('wheel-inside', lambda: x('mousemove', *on('scroller')()), s.notches(4))
+              step('wheel-sideways', s.notches(3, 7), s.notches(3, 6))
+              step('select-text', s.drag(on('para', 0.02, 0.2), on('para', 0.8, 0.75)))
+              step('double-click', click(on('para', 0.3, 0.2), times=2))
+              step('triple-click', click(on('para', 0.3, 0.2), times=3), key('ctrl+c'))
+              step('paste', click(on('area')), key('ctrl+a', 'ctrl+v'))
+              step('menu', click(on('para', 0.3, 0.2), 3))
+              step('menu-closed', key('Escape'))
+              step('hover-link', lambda: x('mousemove', *on('link')()), least=1.2)
+              step('follow-link', click(on('link')), until=loaded('C'))
+              step('key-after-link', key('Next'))
+              step('back', key('ctrl+bracketleft'), until=loaded('A'))
+              step('forward', key('ctrl+bracketright'), until=loaded('C'))
+              step('back-button', lambda: x('mousemove', 800, 500), s.notches(1, 8), until=loaded('A'))
+              step('reload', key('ctrl+r'), until=loaded('A'))
+              step('key-after-reload', key('Next'))
+              step('home-before-find', key('Home'))
+              step('find', key('ctrl+f'), type_('needle'))
+              step('find-next', key('Return', 'Return'))
+              step('find-page-key', key('Next'))
+              step('find-closed', key('Escape'))
+              step('key-after-find', key('Down'))
+              step('zoom-in', key('ctrl+equal', 'ctrl+equal'))
+              step('zoom-out', key('ctrl+minus', 'ctrl+0'))
+              step('zoom-wheel', lambda: x('keydown', 'Control_L'), s.notches(2, 4), lambda: x('keyup', 'Control_L'))
+              step('zoom-reset', key('ctrl+0', 'Home'))
+              step('address-escape', key('ctrl+l'), type_('wiz'), lambda: time.sleep(0.6), key('Next', 'Down', 'Escape', 'Escape'))
+              step('key-after-address', key('Next'))
+              step('late-page', s.go(pages.HOST + '/late.html'), least=1.6, quiet=0)
+              step('late-page-done', least=4)
+              step('home-page', s.go(A), until=loaded('A'))
+              for i, k in enumerate(('ctrl+2', 'ctrl+3', 'ctrl+9', 'ctrl+1', 'ctrl+shift+bracketright', 'ctrl+shift+bracketright', 'ctrl+shift+bracketleft')):
+                  step(f'tab-{i}', key(k), least=1.5)
+              step('key-in-tab', key('Next'))
+              step('close-tab', key('ctrl+w'), least=1.5)
+              step('close-tab-again', key('ctrl+w'), least=1.5)
+              step('reopen', key('ctrl+shift+t'), least=2)
+              step('reopen-again', key('ctrl+shift+t'), least=2)
+              step('new-tab', key('ctrl+t'), least=0.8)
+              step('new-tab-page', type_(pages.HOST + '/c.html'), key('Return'), until=loaded('C'))
+              step('sidebar-wheel', s.move(130, 450), s.notches(12), least=1)
+              step('sidebar-hover', s.move(130, 480), s.move(130, 520), s.move(130, 560))
+              step('sidebar-click', click((130, 480)), least=2)
+              step('sidebar-close', click((130, 520), 2), least=1.5)
+              step('sidebar-drag', s.drag((130, 420), (130, 600)), least=1)
+              step('page-after-sidebar', s.go(A), until=loaded('A'))
+              step('rename', click(on('rename')), least=1.2)
+              step('settings', key('ctrl+comma'), least=1.5)
+              step('settings-wheel', s.move(800, 500), s.notches(6), least=1)
+              step('settings-closed', key('ctrl+w'), least=1)
+              step('key-after-settings', key('Next'))
+              step('bookmarks', key('ctrl+alt+b'), least=1.5)
+              step('bookmarks-keys', key('Next', 'Next'), least=1)
+              step('bookmarks-closed', key('ctrl+w'), least=1)
+              step('page-before-download', s.go(A), until=loaded('A'))
+              step('download', click(on('download')), least=2)
+              step('downloads', key('ctrl+j'), least=5)
+              step('downloads-closed', key('ctrl+w'), least=1)
+              step('page-before-full', s.go(A), until=loaded('A'))
+              step('full-screen', click(on('full')), least=2)
+              step('full-screen-left', key('Escape'), least=2)
+              step('split', key('ctrl+backslash'), least=1.5)
+              step('split-closed', key('Escape'), least=1)
+              step('smaller', lambda: s.place(1000, 700), least=1.5)
+              step('larger', lambda: s.place(), least=1.5)
+              step('moving', s.go(pages.HOST + '/m.html'), until=lambda said: sum(e['kind'] == 'frames' for e in said) >= 5, limit=25)
+              time.sleep(4)  # The session is saved a moment after its last change.
+              s.saved = json.loads((s.out / 'data/session.json').read_text())
+              s.quit()
+              s.server.step = 'started-again'
+              s.launch()
+              step('started-again', until=loaded('M'), limit=60, quiet=2)
+              s.quit()
+
+
+          def desktop(weston):
+              """The Wayland desktop as rows of RGB, or nothing where it won't tell."""
+              there = Path(os.environ['XDG_RUNTIME_DIR']) / 'shot'; there.mkdir(exist_ok=True)
+              for f in there.iterdir(): f.unlink()
+              subprocess.run(['weston-screenshooter'], cwd=there, env=os.environ | {'WAYLAND_DISPLAY': weston, 'XDG_PICTURES_DIR': str(there)}, capture_output=True, timeout=20)
+              found = list(there.glob('*.png'))
+              return np.asarray(Image.open(found[0]).convert('RGB')) if found else None
+
+
+          def phases(s, wayland=None):
+              """What X11's test input can't make: a trackpad's phases, a pinch and an input method, replayed inside the window."""
+              ox, oy = s.origin
+              at = lambda e, fx=0.5, fy=0.5: dict(zip(('x', 'y'), s.on(e, fx, fy)()))
+              spot = {'x': ox + 650, 'y': oy + 300}  # Nothing but the page itself, in the smallest window too.
+              out, t0 = [], 16.0
+              mark = lambda t, name: out.append({'t': t0 + t, 'type': 'mark', 'name': name})
+              def swipe(t, n, dx=0.0, dy=0.0, kind='wheel', **where):
+                  for i in range(n + 1):
+                      phase = 'began' if i == 0 else 'ended' if i == n else 'moved'
+                      out.append({'t': t0 + t + i / 60, 'type': kind, 'phase': phase, **({'delta': 0.0 if i == n else dx} if kind == 'magnify' else {'dx': 0.0 if i == n else dx, 'dy': 0.0 if i == n else dy, 'precise': True}), **(where if i == 0 else {})})
+              out.append({'t': t0, 'type': 'click', **at('field')})
+              for i, (text, end) in enumerate((('に', 3), ('にほ', 6), ('にほん', 9), ('日本', 6))): out.append({'t': t0 + 0.6 + i * 0.3, 'type': 'ime', 'preedit': text, 'cursor': [end, end]})
+              out.append({'t': t0 + 2.0, 'type': 'ime', 'commit': '日本'}); out.append({'t': t0 + 2.4, 'type': 'type', 'text': 'abc'})
+              out.append({'t': t0 + 3.0, 'type': 'ime', 'preedit': 'か', 'cursor': [3, 3]}); out.append({'t': t0 + 3.3, 'type': 'ime', 'preedit': ''})
+              mark(4.2, 'ime')
+              out.append({'t': t0 + 5, 'type': 'click', **spot}); swipe(5.6, 24, dy=-14.0); mark(7.6, 'swipe-down')
+              swipe(8.4, 24, dy=14.0); mark(10.4, 'swipe-up')
+              swipe(11.2, 12, dx=0.05, kind='magnify', **at('para')); mark(12.6, 'pinch-in')
+              swipe(13.4, 12, dx=-0.08, kind='magnify'); mark(14.8, 'pinch-out')
+              out.append({'t': t0 + 16, 'type': 'click', **at('link')}); mark(19.6, 'link')
+              swipe(20.4, 30, dx=16.0, **spot); mark(24.4, 'swipe-back')
+              swipe(25.4, 14, dy=-22.0, x=130, y=450); mark(28.4, 'sidebar-swipe')
+              mark(30, 'quit')
+              (s.out / 'script.json').write_text(json.dumps(sorted(out, key=lambda e: e['t'])))
+              names = [e['name'] for e in sorted(out, key=lambda e: e['t']) if e['type'] == 'mark']
+              s.server.step = names[0]; s.launch('--window-script', str(s.out / 'script.json'), wayland=wayland)
+              seen, until = 0, time.monotonic() + t0 + 90
+              while seen < len(names) and time.monotonic() < until:
+                  s.alive(); text = (s.out / 'app.log').read_text(errors='replace')
+                  if f'rune-mark {names[seen]}' in text:
+                      name, picture = names[seen], desktop(wayland) if wayland else screen()
+                      if picture is not None: Image.fromarray(picture).save(s.out / f'{seen:02}-{name}.0.png', compress_level=1)
+                      with s.server.lock: s.server.step = names[seen + 1] if seen + 1 < len(names) else 'after'
+                      said = s.server.since(name); s.steps.append({'n': seen, 'name': name, 'note': '', 'events': said, 'seconds': 0}); seen += 1
+                      print(f'   {s.name} {name}: {len(said)} events', flush=True)
+                  if 'rune-script-error' in text: print('   ', text[text.index('rune-script-error'):][:300]); break
+                  time.sleep(0.05)
+              s.quit()
+
+
+          def wayland(s): phases(s, os.environ['WESTON'])
+
+
+          def main():
+              p = argparse.ArgumentParser(); p.add_argument('out', type=Path); p.add_argument('builds', nargs='+'); p.add_argument('--rounds', type=int, default=2); p.add_argument('--only')
+              a = p.parse_args(); out = a.out.resolve(); server, bad, places = pages.Server(), 0, {}
+              for r in range(a.rounds):
+                  for b in a.builds[::-1 if r % 2 else 1]:
+                      name, exe = b.split('=', 1)
+                      for part in (keys, phases, *([wayland] if os.environ.get('WESTON') else [])):
+                          if a.only and part.__name__ != a.only: continue
+                          s = Session(f'{name}-{r}-{part.__name__}', exe, out / f'{name}-{r}-{part.__name__}', server); server.reset()
+                          if part is not keys: s.origin, s.rects = places.get('origin', (0, 0)), places.get('rects', {})
+                          print('==', s.name, flush=True); died = None
+                          try: part(s)
+                          except BaseException as e:  # A build that fails is a result too.
+                              died = f'{type(e).__name__}: {e}'; bad += 1; traceback.print_exc()
+                              try: Image.fromarray(screen()).save(s.out / 'at-the-end.png'); os.killpg(s.app.pid, signal.SIGKILL); s.app.wait()
+                              except Exception: pass
+                          if part is keys and s.origin: places = {'origin': s.origin, 'rects': s.rects}
+                          time.sleep(2); left = subprocess.run(['ps', '-eo', 'comm='], capture_output=True, text=True).stdout.split()
+                          left = sorted(c for c in left if c in ('WebContent', 'RequestServer', 'Hub', 'ImageDecoder', 'Compositor', 'SystemProbe', 'AudioServer', 'MediaServer', 'WebRTCClient'))
+                          log = (s.out / 'app.log').read_text(errors='replace') if (s.out / 'app.log').exists() else ''
+                          (s.out / 'result.json').write_text(json.dumps({'name': s.name, 'died': died, 'steps': s.steps, 'saved': getattr(s, 'saved', None), 'left': left, 'panics': re.findall(r'.*panicked at.*', log)[:9]}))
+                          print('  ', s.name, 'died: ' + died if died else 'done', '| left running', left, '| panics', len(re.findall('panicked at', log)), flush=True)
+                          if died: print('\n'.join(log.splitlines()[-25:]), flush=True)
+              sys.exit(bad > 0)
+
+
+          if __name__ == '__main__': main()
+          PYEOF
+
+      - name: scenes
+        shell: bash {0}
+        run: |
+          cat > $R/demo.py <<'PYEOF'
+          """demo.py OUT main=BIN ours=BIN [--only a,b]
+
+          Plays the same scenes in both browsers with real keys, clicks and wheel notches (xdotool), each from the same new
+          profile, records the screen, and puts the two recordings side by side. Pictures are kept at named moments."""
+          import argparse, json, os, signal, sqlite3, subprocess, sys, time, traceback
+          from pathlib import Path
+          from PIL import Image, ImageChops, ImageDraw, ImageFont
+          sys.path.insert(0, str(Path(__file__).parent))
+          import pages
+          from drive import screen, x
+
+          W, H, FPS = 1100, 700, 30
+          HOST = pages.HOST
+          NAMES = 'Garden planner,Train times,Bread recipes,Weather,Library catalogue,Bike repair,Film listings,Running log,Museum hours,Paint colours,Map of the coast,Chess puzzles,Birdsong guide,Tax forms,Camera manuals,Tide tables,Soup of the week,City archive,Star charts,Language course'.split(',')
+          WORDS = 'Atlas,Bakery,Camping,Dictionary,Engines,Ferries,Glaciers,Harbours,Islands,Jazz,Kitchens,Lanterns,Mountains,Notebooks,Orchards,Pottery,Quilts,Rivers,Sailing,Theatres,Umbrellas,Violins,Workshops,Yarn'.split(',')
+
+
+          def bookmarks():
+              link = lambda t, i, key: f'[[{key}]]\ntitle = "{t}"\nurl = "{HOST}/c.html?{i}"\nadded = {1700000000 + i}\n'
+              out = ['version = 1\n']
+              for f, n in (('Travel', 120), ('Recipes', 80), ('Work', 60)):
+                  out.append(f'[[bar]]\ntitle = "{f}"\n')
+                  out += [link(f'{WORDS[i % 24]} {f.lower()} {i + 1}', i, 'bar.children') for i in range(n)]
+              out += [link(f'{WORDS[i * 7 % 24]} {i + 1}', 500 + i, 'bar') for i in range(30)]
+              return '\n'.join(out)
+
+
+          def profile(data, tabs, downloads):
+              data.mkdir(parents=True); (data / 'setup.started').touch()
+              kept = [{'url': f'{HOST}/{"a" if not i else "b"}.html?i={i}', 'title': NAMES[i % 20] + (f' {i // 20 + 1}' if i >= 20 else ''), 'favicon': None} for i in range(tabs)]
+              (data / 'session.json').write_text(json.dumps({'format': 1, 'restore_on_launch': True, 'windows': [{'version': 5, 'active_tab': 0, 'favourites': [], 'tabs': kept}]}))
+              (data / 'bookmarks.toml').write_text(bookmarks())
+              now = int(time.time()); db = sqlite3.connect(data / 'history.sqlite')
+              db.execute('CREATE TABLE history (url TEXT PRIMARY KEY NOT NULL, title TEXT NOT NULL, last_visited INTEGER NOT NULL, visit_count INTEGER NOT NULL CHECK (visit_count > 0))')
+              db.executemany('INSERT INTO history VALUES (?,?,?,?)', [(f'{HOST}/c.html?h={i}', f'{WORDS[i % 24]} and {WORDS[(i * 5 + 3) % 24].lower()}', (now - 600 - i * 1500) * 10**6, 1 + i % 4) for i in range(400)])
+              db.commit(); db.close()
+              if downloads:
+                  rec = lambda i, st, name: {'filename': name, 'source_url': f'{HOST}/slow.bin?{i}', 'destination': f'/tmp/{name}', 'status': st, 'bytes_downloaded': 0 if st == 'failed' else 4_000_000 + i, 'total_bytes': 4_000_000 + i, 'error': 'Connection lost' if st == 'failed' else None, 'started_at': now - 86400 * 3 - i * 900}
+                  (data / 'downloads.json').write_text(json.dumps([rec(i, 'failed' if i < 3 else 'completed', f'{WORDS[i % 24].lower()}-{i}.zip') for i in range(40)][::-1]))
+
+
+          class Play:
+              """One scene in one browser."""
+              def __init__(self, side, exe, out, tabs, downloads):
+                  self.side, self.exe, self.out, self.marks, self.shots = side, exe, out, [], []
+                  out.mkdir(parents=True); (out / 'home').mkdir(); profile(out / 'data', tabs, downloads)
+
+              def launch(self):
+                  env = os.environ | {'ELARIS_DATA_DIR': str(self.out / 'data'), 'HOME': str(self.out / 'home'), 'LIBGL_ALWAYS_SOFTWARE': '1', 'RUST_BACKTRACE': '1'}
+                  x('mousemove', 700, 690); self.log = open(self.out / 'app.log', 'w')
+                  self.app = subprocess.Popen([self.exe], env=env, stdout=self.log, stderr=self.log, start_new_session=True)
+                  until, window = time.monotonic() + 60, None
+                  while not window:
+                      assert self.app.poll() is None and time.monotonic() < until, 'no window'
+                      time.sleep(0.3); window = (x('search', '--onlyvisible', '--pid', self.app.pid).split() or x('search', '--onlyvisible', '--class', 'elaris').split() or [None])[-1]
+                  x('windowmove', window, 0, 0); x('windowsize', window, W, H); time.sleep(0.5); x('windowactivate', window); self.rest(2.0, 25)
+
+              def rest(self, quiet=1.0, limit=12):
+                  """Waits until the screen has stood still for `quiet` seconds."""
+                  last, since, end = None, time.monotonic(), time.monotonic() + limit
+                  while time.monotonic() < end:
+                      now = screen().tobytes()
+                      if now != last: last, since = now, time.monotonic()
+                      if time.monotonic() - since > quiet: return
+                      time.sleep(0.15)
+
+              def record(self):
+                  self.ff = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-progress', 'pipe:1', '-f', 'x11grab', '-draw_mouse', '1', '-framerate', str(FPS), '-video_size', f'{W}x{H}', '-i', os.environ['DISPLAY'], '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '14', '-pix_fmt', 'yuv420p', str(self.out / 'raw.mkv')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+                  for line in self.ff.stdout:
+                      if line.startswith('frame=') and int(line[6:]) > 0: self.t0 = time.monotonic() - int(line[6:]) / FPS; break
+                  import threading; threading.Thread(target=lambda: [None for _ in self.ff.stdout], daemon=True).start()
+
+              def at(self, t, caption, *acts, shot=None):
+                  """At second `t` of the recording: name what is done, do it, and keep a picture `shot` seconds later."""
+                  time.sleep(max(0, self.t0 + t - time.monotonic())); late = time.monotonic() - self.t0 - t
+                  if late > 0.4: print(f'   {self.side} late by {late:.2f} s at "{caption}"', flush=True)
+                  self.marks.append((t, caption))
+                  for act in acts: act()
+                  if shot:
+                      time.sleep(shot); self.shots.append(caption); Image.fromarray(screen()).save(self.out / f'shot-{len(self.shots) - 1}.png')
+
+              def stop(self, t):
+                  time.sleep(max(0, self.t0 + t - time.monotonic())); self.end = t
+                  self.ff.stdin.write('q'); self.ff.stdin.close(); self.ff.wait(timeout=30)
+
+              def quit(self):
+                  self.app.send_signal(signal.SIGTERM)
+                  try: self.app.wait(timeout=10)
+                  except subprocess.TimeoutExpired: os.killpg(self.app.pid, signal.SIGKILL); self.app.wait()
+
+
+          def key(*names, gap=0.12): return lambda: [(x('key', '--clearmodifiers', n), time.sleep(gap)) for n in names]
+          def typed(text, delay=90): return lambda: x('type', '--delay', delay, text)
+          def move(px, py): return lambda: x('mousemove', px, py)
+          def click(px, py): return lambda: (x('mousemove', px, py), time.sleep(0.2), x('click', 1))
+          def wheel(n, button=5, delay=60): return lambda: x('click', '--repeat', n, '--delay', delay, button)
+          def go(url): return lambda: (key('ctrl+l')(), time.sleep(0.6), typed(url, 12)(), time.sleep(0.4), key('Return')())
+          def path(*points, seconds=1.2, drop=True, hold=0.0):
+              """Presses at the first point and carries what is there through the others."""
+              def act():
+                  x('mousemove', *points[0]); time.sleep(0.3); x('mousedown', 1); time.sleep(0.15); n = 24
+                  for (ax, ay), (bx, by) in zip(points, points[1:]):
+                      for i in range(1, n + 1): x('mousemove', round(ax + (bx - ax) * i / n), round(ay + (by - ay) * i / n)); time.sleep(seconds / n)
+                  time.sleep(hold)
+                  if drop: x('mouseup', 1)
+              return act
+
+
+          # Each scene: title, tabs, needs downloads, what is set up before the recording, the recorded part.
+
+          def follow(p):
+              p.at(1, 'Ctrl+9: go to the last tab', key('ctrl+9'), shot=1.6)
+              p.at(5, 'Ctrl+1: back to the first', key('ctrl+1'), shot=1.6)
+              p.at(9, 'Previous tab: wraps round to the last', key('ctrl+shift+bracketleft'), shot=1.6)
+              p.at(12.5, 'Previous tab, three times', key('ctrl+shift+bracketleft', gap=0.5), key('ctrl+shift+bracketleft', gap=0.5), key('ctrl+shift+bracketleft'), shot=1.2); p.stop(17)
+          def page_keys(p):
+              p.at(1, 'Page Down', key('Next'), shot=1.2); p.at(3.5, 'Page Down', key('Next'), shot=1.2)
+              p.at(6, 'End', key('End'), shot=1.4); p.at(9, 'Home', key('Home'), shot=1.4); p.stop(12)
+          def left(p):
+              p.at(1, 'Scroll down in History', move(700, 450), wheel(14), shot=1.2)
+              p.at(5, 'Open a page from it', click(560, 420), shot=2.5)
+              p.at(10, 'Ctrl+[: back to History', key('ctrl+bracketleft'), shot=2); p.stop(14)
+          def by_keys(p):
+              p.at(1, 'Click the search field', click(620, 130), shot=0.6)
+              p.at(3, 'Down, four times', key('Down', 'Down', 'Down', 'Down', gap=0.4), shot=0.6)
+              p.at(6.5, 'End: the last bookmark', key('End'), shot=1.2)
+              p.at(9, 'Home', key('Home'), shot=1.2)
+              p.at(11.5, 'Type "q": the first name that starts with it', key('q'), shot=1.2); p.stop(15)
+          def folder(p):
+              p.at(1, 'Open the folder Travel', click(350, 212), shot=1); p.at(3.5, 'Scroll down in it', move(760, 450), wheel(16), shot=1.2)
+              p.at(7.5, 'Open the folder Recipes', click(350, 250), shot=1.6); p.stop(11)
+          def search(p):
+              p.at(1, 'Scroll down in Settings', move(800, 450), wheel(12), shot=1.2)
+              p.at(5, 'Search for "tab"', click(370, 86), typed('tab', 220), shot=1.6); p.stop(10)
+          def drop(p):
+              p.at(1, 'Drag the first tab into the space under the list, and let go', path((120, 192), (125, 300), (125, 470), hold=0.6), shot=1.6); p.stop(7)
+          def across(p):
+              p.at(1, 'Drag a tab over the page, level with the end of the list', path((120, 268), (200, 420), (700, 600), drop=False, hold=2.4), shot=0.1)
+              p.at(7.5, 'Bring it back to the edge of the list: now it should scroll', path((700, 600), (200, 604), drop=False, hold=2.0) if False else (lambda: [(x('mousemove', 700 - i * 25, 600), time.sleep(0.03)) for i in range(21)]), shot=2)
+              p.at(12.5, 'Escape', key('Escape'), lambda: x('mouseup', 1), shot=1); p.stop(15)
+          def rest(p):
+              p.at(1, 'Ctrl+L, with the pointer left where it is', key('ctrl+l'), shot=0.6)
+              p.at(3, 'Type "at"', typed('at', 250), shot=1.2)
+              p.at(6, 'Down, Down', key('Down', 'Down', gap=0.6), shot=0.8); p.at(9, 'Down, Down', key('Down', 'Down', gap=0.6), shot=0.8); p.stop(12)
+          def retry(p):
+              p.at(1, 'Try the first failed download again', click(1000, 238), shot=1.2); p.at(5, 'Then the next one, while the first runs', click(1000, 366), shot=0.12)
+              p.at(5.8, 'Then the next one, while the first runs', shot=0.1); p.at(8, 'A moment later', shot=0.2); p.stop(11)
+          def look_settings(p):
+              p.at(1, 'Scroll through Settings', move(800, 450), wheel(24, delay=110), shot=1.5); p.at(6.5, 'And back', wheel(24, 4, 110), shot=1.5); p.stop(12)
+          def look_tabs(p):
+              p.at(1, 'Scroll through 200 sleeping tabs', move(120, 420), wheel(40, delay=90), shot=1.5); p.at(7.5, 'And back', wheel(40, 4, 90), shot=1.5); p.stop(14)
+          def load(p):
+              p.at(1, 'Open a page that takes its time', go(HOST + '/late.html'), shot=0.5); p.at(3, 'Still loading', shot=0.4); p.at(7, 'Loaded', shot=0.5); p.stop(9)
+
+          NONE = []
+          SCENES = {
+              'tab-list-follows': ('The tab list shows the tab you choose', 41, False, NONE, follow),
+              'page-keys': ('Page Down, End and Home move the page, not the tabs', 41, False, [go('elaris://settings/keyboard')], page_keys),
+              'where-you-left': ('Pages open again where you left them', 12, False, [key('ctrl+h')], left),
+              'bookmarks-by-keyboard': ('Bookmarks from the keyboard', 12, False, [key('ctrl+alt+b')], by_keys),
+              'another-folder': ('Another folder starts at its first row', 12, False, [key('ctrl+alt+b')], folder),
+              'settings-search': ('Search results start at the first one', 12, False, [go('elaris://settings/keyboard')], search),
+              'drop-under-list': ('A tab dropped under the list lands at its end', 5, False, NONE, drop),
+              'drag-over-page': ('Only a drag in the list scrolls the list', 41, False, NONE, across),
+              'resting-pointer': ('A resting pointer leaves the choice to the keys', 12, False, [move(560, 330)], rest),
+              'retry-download': ('One "Earlier" heading while downloads are tried again', 12, True, [key('ctrl+j')], retry),
+              'same-look-settings': ('Same look: Settings', 12, False, [go('elaris://settings/keyboard')], look_settings),
+              'same-look-tabs': ('Same look: sleeping tabs', 200, False, NONE, look_tabs),
+              'same-look-loading': ('Same look: a page loading', 12, False, NONE, load),
+          }
+
+          FONT = lambda size, bold=False: ImageFont.truetype(f'/usr/share/fonts/truetype/dejavu/DejaVuSans{"-Bold" if bold else ""}.ttf', size)
+          GAP, TOP, FOOT = 16, 92, 64
+
+
+          def strip(w, h, *texts):
+              im = Image.new('RGB', (w, h), (20, 23, 28)); d = ImageDraw.Draw(im)
+              for (px, py), t, size, bold, colour in texts: d.text((px, py), t, font=FONT(size, bold), fill=colour)
+              return im
+
+
+          def compose(name, title, out, a, b):
+              """The two recordings beside each other, under the scene's name and over what is being done."""
+              w = 2 * W + GAP; white, grey = (240, 242, 245), (150, 160, 172)
+              strip(w, TOP, ((20, 12), title, 28, True, white), ((20, 56), 'main (67f01f7b1)', 20, False, grey), ((W + GAP + 20, 56), 'our branches together', 20, False, (120, 200, 150))).save(out / 'top.png')
+              ends = [m[0] for m in a.marks[1:]] + [a.end]; args = []; chain = [f'color=c=0x14171c:s={w}x{TOP + H + FOOT}:r={FPS}:d={a.end}[bg]', f'[bg][0:v]overlay=0:{TOP}[s0]', f'[s0][1:v]overlay={W + GAP}:{TOP}[s1]', '[s1][2:v]overlay=0:0[c0]']
+              for i, ((t, caption), end) in enumerate(zip(a.marks, ends)):
+                  strip(w, FOOT, ((20, 16), caption, 26, False, white)).save(out / f'cap{i}.png'); args += ['-i', out / f'cap{i}.png']
+                  chain.append(f"[c{i}][{i + 3}:v]overlay=0:{TOP + H}:enable='between(t,{t},{end})'[c{i + 1}]")
+              subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', a.out / 'raw.mkv', '-i', b.out / 'raw.mkv', '-i', out / 'top.png', *args, '-filter_complex', ';'.join(chain), '-map', f'[c{len(a.marks)}]', '-t', str(a.end), '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out / f'{name}.mp4'], check=True, timeout=300)
+              for i, caption in enumerate(a.shots):
+                  l, r = (Image.open(p.out / f'shot-{i}.png') for p in (a, b)); diff = ImageChops.difference(l, r); most = max(hi for _, hi in diff.getextrema())
+                  strong = diff.point(lambda v: min(255, v * 20)); n = sum(1 for v in diff.convert('L').getdata() if v)
+                  im = Image.new('RGB', (w, TOP + H + FOOT), (20, 23, 28)); im.paste(Image.open(out / 'top.png'), (0, 0)); im.paste(l, (0, TOP)); im.paste(r, (W + GAP, TOP)); im.paste(strip(w, FOOT, ((20, 16), f'After: {caption}', 26, False, white)), (0, TOP + H)); im.save(out / f'{name}-{i}.png')
+                  if name.startswith('same-look'): strong.save(out / f'{name}-{i}-difference-x20.png')
+                  print(f'PICTURE {name} {i} "{caption}": {n} of {W * H} pixels differ, by at most {most} of 255', flush=True)
+
+
+          def main():
+              ap = argparse.ArgumentParser(); ap.add_argument('out', type=Path); ap.add_argument('builds', nargs=2); ap.add_argument('--only'); a = ap.parse_args()
+              builds = dict(b.split('=', 1) for b in a.builds); server = pages.Server(); bad = 0
+              for name, (title, tabs, downloads, setup, scene) in SCENES.items():
+                  if a.only and name not in a.only.split(','): continue
+                  out, plays = a.out / name, []; out.mkdir(parents=True)
+                  for side in ('main', 'ours'):
+                      p = Play(side, builds[side], out / side, tabs, downloads); began = time.monotonic()
+                      try:
+                          p.launch()
+                          for act in setup: act(); time.sleep(1); p.rest()
+                          p.record(); scene(p); plays.append(p); print(f'SCENE {name} {side}: recorded, {time.monotonic() - began:.0f} s', flush=True)
+                      except BaseException as e: bad += 1; print(f'SCENE {name} {side}: {type(e).__name__}: {e}', flush=True); traceback.print_exc()
+                      finally:
+                          x('mouseup', 1); x('key', 'Escape')
+                          try: p.quit()
+                          except Exception as e: print('   quit', e, flush=True)
+                          panics = (p.out / 'app.log').read_text(errors='replace').count('panicked at'); print(f'   panics {panics}', flush=True)
+                  if len(plays) == 2:
+                      try: compose(name, title, out, *plays)
+                      except Exception: bad += 1; traceback.print_exc()
+              sys.exit(bad > 0)
+
+
+          if __name__ == '__main__': main()
+          PYEOF
+
+      - name: record
+        shell: bash {0}
+        timeout-minutes: 35
+        env:
+          SCENES: '${{ matrix.scenes }}'
+        run: |
+          for n in main ours; do install -m 755 up/elaris-$n $RUNNER_TEMP/$n-app/bin/elaris; done
+          export XDG_RUNTIME_DIR=$RUNNER_TEMP/xdg; mkdir -p -m 700 $XDG_RUNTIME_DIR; unset WAYLAND_DISPLAY
+          cat > $R/x.sh <<'SH'
+          openbox --sm-disable >/dev/null 2>&1 &
+          sleep 1; setxkbmap us
+          python3 -B $R/demo.py $R/out main=$RUNNER_TEMP/main-app/bin/elaris ours=$RUNNER_TEMP/ours-app/bin/elaris --only $SCENES; echo "DEMO $?"
+          SH
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1100x700x24 -noreset" bash $R/x.sh 2>&1
+          mkdir -p $R/up; cd $R/out; for d in */; do d=${d%/}; mkdir -p $R/up/$d; cp $d/$d*.png $d/$d*.mp4 $R/up/$d/ 2>/dev/null; for s in main ours; do cp $d/$s/app.log $R/up/$d/$s.log; done; done; ls -la $R/up/*
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'demo-${{ matrix.part }}', path: '${{ runner.temp }}/real/up', retention-days: 7}
