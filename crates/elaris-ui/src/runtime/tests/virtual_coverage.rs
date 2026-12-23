@@ -12,6 +12,8 @@ use crate::{GesturePhase, Key, KeyEvent, Mods, TouchPhase, WheelEvent};
 /// still reaches the end it is thrown at.
 const ROWS: usize = 400;
 const FRAMES: usize = 60;
+/// From one heading to the next in a list with headings.
+const SECTION: usize = 40;
 
 #[derive(Clone, Copy, Debug)]
 enum Heights {
@@ -21,12 +23,14 @@ enum Heights {
     Mixed,
     /// A tenth of the estimate.
     Small,
+    /// The mixed rows, the first of every section a heading that stays at the top as it scrolls.
+    Headed,
 }
 
 impl Heights {
     fn estimate(self) -> f32 {
         match self {
-            Heights::Even | Heights::Mixed => 30.0,
+            Heights::Even | Heights::Mixed | Heights::Headed => 30.0,
             Heights::Small => 200.0,
         }
     }
@@ -34,9 +38,13 @@ impl Heights {
     fn of(self, i: usize) -> f32 {
         match self {
             Heights::Even => 30.0,
-            Heights::Mixed => 20.0 + (i * 7 % 41) as f32,
+            Heights::Mixed | Heights::Headed => 20.0 + (i * 7 % 41) as f32,
             Heights::Small => 20.0,
         }
+    }
+
+    fn is_heading(self, i: usize) -> bool {
+        matches!(self, Heights::Headed) && i.is_multiple_of(SECTION)
     }
 }
 
@@ -50,7 +58,8 @@ struct List {
 
 /// A row that joins the list fades in, so one mounted as if it joined shows as a blank.
 fn row(heights: Heights, i: usize) -> El {
-    el().w_full().h(heights.of(i)).transition(crate::Transition::opacity())
+    let row = el().w_full().h(heights.of(i)).transition(crate::Transition::opacity());
+    if heights.is_heading(i) { row.sticky_top(0.0) } else { row }
 }
 
 fn view(s: &List, _: &mut Cx<List>) -> El {
@@ -61,6 +70,7 @@ fn view(s: &List, _: &mut Cx<List>) -> El {
     } else {
         rows.virtual_rows(s.rows, s.heights.estimate(), |_: &List, i| format!("row-{i}").into(),
             |s: &List, i| row(s.heights, i))
+            .virtual_sticky_headers((0..s.rows).filter(|&i| s.heights.is_heading(i)))
     };
     col().w_full().h_full().child(
         col().key("scroll").w_full().h_full().scroll(ScrollSpec { stick_bottom: s.stick_bottom }).child(rows),
@@ -272,8 +282,9 @@ fn fling(rt: &mut Runtime<List>, sign: f32, frame: usize, gap: f32) {
 }
 
 /// The blank strip `(from, to)` in the part of the viewport the list's content reaches, if any,
-/// and how far the mounted rows reach past the viewport where the list goes on.
-fn drawn(rt: &Runtime<List>) -> (Option<(f32, f32)>, f32) {
+/// how far the mounted rows reach past the viewport where the list goes on, and what is wrong
+/// with the heading of the section at the top, if anything.
+fn drawn(rt: &Runtime<List>) -> (Option<(f32, f32)>, f32, Option<String>) {
     let (mut view, mut list) = (None, None);
     let mut rows = Vec::new();
     for e in rt.elements().into_iter().filter(|e| !e.exiting) {
@@ -293,8 +304,11 @@ fn drawn(rt: &Runtime<List>) -> (Option<(f32, f32)>, f32) {
     }
     let (view, list) = (view.expect("viewport"), list.expect("list"));
     rows.sort_by(|a, b| a.1.0.total_cmp(&b.1.0));
+    let heights = rt.state.heights;
+    // A heading held at the top stands apart from the rows mounted around the viewport.
+    let first = rows.iter().filter(|r| !heights.is_heading(r.0)).min_by_key(|r| r.0).copied();
     // The list is drawn from its first mounted row, so rows missing above it don't show in its frame.
-    let goes_on_above = rows.first().is_some_and(|r| r.0 > 0);
+    let goes_on_above = first.is_some_and(|r| r.0 > usize::from(heights.is_heading(0)));
     let (top, bottom) = (if goes_on_above { view.0 } else { view.0.max(list.0) }, view.1.min(list.1));
     let (mut y, mut blank) = (top, None);
     for &(_, (from, to)) in &rows {
@@ -306,19 +320,30 @@ fn drawn(rt: &Runtime<List>) -> (Option<(f32, f32)>, f32) {
     if y < bottom - 0.5 {
         blank = blank.or(Some((y, bottom)));
     }
-    let above = rows.first().filter(|r| r.0 > 0).map_or(f32::INFINITY, |r| view.0 - r.1.0);
+    let above = first.filter(|_| goes_on_above).map_or(f32::INFINITY, |r| view.0 - r.1.0);
     let below = rows.last().filter(|r| r.0 + 1 < rt.state.rows).map_or(f32::INFINITY, |r| r.1.1 - view.1);
-    (blank, above.min(below))
+    let heading = rows.iter().filter(|r| !heights.is_heading(r.0) && r.1.1 > top + 0.5).min_by_key(|r| r.0)
+        .map(|r| r.0 / SECTION * SECTION).filter(|&i| heights.is_heading(i))
+        .and_then(|i| {
+            let span = |i: usize| rows.iter().find(|r| r.0 == i).map(|r| r.1);
+            // The next heading, or the list's end pulled this far up, pushes it out from below. A
+            // heading that joins is as tall as it has grown.
+            let end = span(i + SECTION).map_or(list.1, |next| next.0);
+            let Some((from, to)) = span(i) else { return Some(format!("{i} is missing")) };
+            let place = top.min(end - (to - from));
+            ((from - place).abs() > 0.5).then(|| format!("{i} is at {from}, not {place}"))
+        });
+    (blank, above.min(below), heading)
 }
 
 /// A stored list builds every child each commit, so it skips the plain 60 Hz run, whose frames
-/// the late-frame run repeats.
+/// the late-frame run repeats. So does the list with headings, whose rows are the mixed ones.
 fn every_frame_is_filled(stored: bool, heights: Heights) {
     let mut failures = Vec::new();
     let mut closest = (f32::INFINITY, String::new());
     for &(input, start, height) in CASES {
         for cadence in [Cadence::Hz60, Cadence::Hz120, Cadence::Hitch] {
-            if stored && cadence == Cadence::Hz60 {
+            if (stored || heights.is_heading(0)) && cadence == Cadence::Hz60 {
                 continue;
             }
             let case = format!("{input:?} from {start:?}, viewport {height}, {heights:?} rows, {cadence:?}");
@@ -359,13 +384,13 @@ fn every_frame_is_filled(stored: bool, heights: Heights) {
                 }
                 travel += (offset(&rt) - before).abs();
                 time += gap;
-                let (blank, margin) = drawn(&rt);
+                let (blank, margin, heading) = drawn(&rt);
                 if picked_in_time && margin < closest.0 {
                     closest = (margin, format!("{case}, frame {frame}"));
                 }
                 let uncovered = rt.core().virtual_viewport_uncovered();
-                if blank.is_some() || uncovered {
-                    failures.push(format!("{case}, frame {frame}: blank {blank:?}, uncovered {uncovered}"));
+                if blank.is_some() || uncovered || heading.is_some() {
+                    failures.push(format!("{case}, frame {frame}: blank {blank:?}, uncovered {uncovered}, heading {heading:?}"));
                     break;
                 }
             }
@@ -386,6 +411,11 @@ fn a_moving_list_of_even_rows_keeps_its_viewport_filled() {
 #[test]
 fn a_moving_list_of_mixed_rows_keeps_its_viewport_filled() {
     every_frame_is_filled(false, Heights::Mixed);
+}
+
+#[test]
+fn a_moving_list_keeps_its_viewport_filled_and_its_heading_at_the_top() {
+    every_frame_is_filled(false, Heights::Headed);
 }
 
 #[test]
