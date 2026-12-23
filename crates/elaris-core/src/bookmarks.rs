@@ -60,7 +60,7 @@ pub struct Bookmark {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Kind {
     Link { url: String },
-    Folder { children: Vec<Bookmark> },
+    Folder { children: Vec<Arc<Bookmark>> },
 }
 
 impl Bookmark {
@@ -71,7 +71,7 @@ impl Bookmark {
         }
     }
 
-    pub fn children(&self) -> &[Bookmark] {
+    pub fn children(&self) -> &[Arc<Bookmark>] {
         match &self.kind {
             Kind::Folder { children } => children,
             Kind::Link { .. } => &[],
@@ -102,7 +102,7 @@ impl Bookmark {
         self.url().is_some() && (!self.has_title() || self.favicon.is_none())
     }
 
-    fn children_mut(&mut self) -> Option<&mut Vec<Bookmark>> {
+    fn children_mut(&mut self) -> Option<&mut Vec<Arc<Bookmark>>> {
         match &mut self.kind {
             Kind::Folder { children } => Some(children),
             Kind::Link { .. } => None,
@@ -226,20 +226,24 @@ impl std::fmt::Display for Error {
 pub struct Bookmarks {
     version: u32,
     next_id: u64,
-    bar: Bookmark,
-    other: Bookmark,
+    // Copies share each bookmark until one of them changes it, so a view can take its own on
+    // every redraw.
+    bar: Arc<Bookmark>,
+    other: Arc<Bookmark>,
 }
 
 impl Default for Bookmarks {
     fn default() -> Self {
-        let folder = |id, title: &str| Bookmark {
-            id,
-            title: title.to_owned(),
-            added: 0,
-            favicon: None,
-            kind: Kind::Folder {
-                children: Vec::new(),
-            },
+        let folder = |id, title: &str| {
+            Arc::new(Bookmark {
+                id,
+                title: title.to_owned(),
+                added: 0,
+                favicon: None,
+                kind: Kind::Folder {
+                    children: Vec::new(),
+                },
+            })
         };
         Self {
             version: VERSION,
@@ -256,7 +260,7 @@ impl Bookmarks {
         [&self.bar, &self.other]
     }
 
-    pub fn bar(&self) -> &[Bookmark] {
+    pub fn bar(&self) -> &[Arc<Bookmark>] {
         self.bar.children()
     }
 
@@ -280,7 +284,10 @@ impl Bookmarks {
     pub fn path(&self, id: BookmarkId) -> Vec<&Bookmark> {
         let mut path = Vec::new();
         let mut current = id;
-        while let Some((parent, _)) = self.parent(current) {
+        // Looking for a root's parent would walk every bookmark there is.
+        while !current.is_root()
+            && let Some((parent, _)) = self.parent(current)
+        {
             path.extend(self.get(parent));
             current = parent;
         }
@@ -290,16 +297,18 @@ impl Bookmarks {
 
     /// The first bookmark of this address, if any.
     pub fn find_url(&self, url: &str) -> Option<&Bookmark> {
-        self.links().find(|link| link.url() == Some(url))
+        self.links()
+            .find(|link| link.url() == Some(url))
+            .map(Arc::as_ref)
     }
 
     /// Every link, depth first, as they are listed.
-    pub fn links(&self) -> impl Iterator<Item = &Bookmark> {
+    pub fn links(&self) -> impl Iterator<Item = &Arc<Bookmark>> {
         self.items().filter(|item| !item.is_folder())
     }
 
-    fn items(&self) -> impl Iterator<Item = &Bookmark> {
-        let mut stack: Vec<&Bookmark> = vec![&self.other, &self.bar];
+    fn items(&self) -> impl Iterator<Item = &Arc<Bookmark>> {
+        let mut stack = vec![&self.other, &self.bar];
         std::iter::from_fn(move || {
             while let Some(node) = stack.pop() {
                 stack.extend(node.children().iter().rev());
@@ -340,7 +349,7 @@ impl Bookmarks {
     }
 
     /// Links and folders whose title or address contains every word of `query`, ignoring case.
-    pub fn search(&self, query: &str) -> Vec<&Bookmark> {
+    pub fn search(&self, query: &str) -> Vec<&Arc<Bookmark>> {
         let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
         if words.is_empty() {
             return Vec::new();
@@ -417,13 +426,13 @@ impl Bookmarks {
             .ok_or(Error::NotFound)?
             .children_mut()
             .ok_or(Error::NotAFolder)?;
-        children.push(Bookmark {
+        children.push(Arc::new(Bookmark {
             id,
             title: title.trim().to_owned(),
             added,
             favicon: None,
             kind,
-        });
+        }));
         self.next_id += 1;
         Ok(id)
     }
@@ -436,35 +445,28 @@ impl Bookmarks {
         title: Option<&str>,
         favicon: Option<&Favicon>,
     ) -> bool {
-        fn walk(
-            node: &mut Bookmark,
-            url: &str,
-            title: Option<&str>,
-            favicon: Option<&Favicon>,
-        ) -> bool {
-            let mut changed = false;
-            if node.url() == Some(url) {
-                if let Some(title) = title.map(str::trim).filter(|title| !title.is_empty())
-                    && !node.has_title()
-                {
-                    node.title = title.to_owned();
-                    changed = true;
-                }
-                if node.favicon.is_none()
-                    && let Some(favicon) = favicon
-                {
-                    node.favicon = Some(favicon.clone());
-                    changed = true;
-                }
+        let title = title.map(str::trim).filter(|title| !title.is_empty());
+        let lacking: Vec<_> = self
+            .links()
+            .filter(|link| link.url() == Some(url))
+            .filter(|link| {
+                (title.is_some() && !link.has_title())
+                    || (favicon.is_some() && link.favicon.is_none())
+            })
+            .map(|link| link.id)
+            .collect();
+        for id in &lacking {
+            let Some(link) = self.get_mut(*id) else {
+                continue;
+            };
+            if let Some(title) = title.filter(|_| !link.has_title()) {
+                link.title = title.to_owned();
             }
-            if let Some(children) = node.children_mut() {
-                for child in children {
-                    changed |= walk(child, url, title, favicon);
-                }
+            if link.favicon.is_none() {
+                link.favicon = favicon.cloned();
             }
-            changed
         }
-        walk(&mut self.bar, url, title, favicon) | walk(&mut self.other, url, title, favicon)
+        !lacking.is_empty()
     }
 
     /// Renames a bookmark, and changes a link's address when `url` is given.
@@ -484,7 +486,7 @@ impl Bookmarks {
     }
 
     /// Removes a bookmark, and everything in it if it is a folder.
-    pub fn remove(&mut self, id: BookmarkId) -> Result<Bookmark, Error> {
+    pub fn remove(&mut self, id: BookmarkId) -> Result<Arc<Bookmark>, Error> {
         if id.is_root() {
             return Err(Error::Root);
         }
@@ -535,15 +537,23 @@ impl Bookmarks {
         &mut self,
         ids: &HashSet<BookmarkId>,
         keep_in: Option<BookmarkId>,
-    ) -> Result<Vec<Bookmark>, Error> {
+    ) -> Result<Vec<Arc<Bookmark>>, Error> {
+        fn holds(folder: &Bookmark, ids: &HashSet<BookmarkId>) -> bool {
+            let mut children = folder.children().iter();
+            children.any(|item| ids.contains(&item.id) || holds(item, ids))
+        }
         fn take(
-            folder: &mut Bookmark,
+            folder: &mut Arc<Bookmark>,
             ids: &HashSet<BookmarkId>,
             keep_in: Option<BookmarkId>,
-            out: &mut Vec<Bookmark>,
+            out: &mut Vec<Arc<Bookmark>>,
         ) {
+            // A folder with none of them in it stays shared between copies.
+            if !holds(folder, ids) {
+                return;
+            }
             let keep = keep_in == Some(folder.id);
-            if let Some(children) = folder.children_mut() {
+            if let Some(children) = Arc::make_mut(folder).children_mut() {
                 let mut remaining = Vec::with_capacity(children.len());
                 for mut item in std::mem::take(children) {
                     if ids.contains(&item.id) {
@@ -598,14 +608,18 @@ impl Bookmarks {
         Ok(())
     }
 
+    /// Bookmark `id` to change. Of what copies share, only it and the folders above it become
+    /// this one's own.
     fn get_mut(&mut self, id: BookmarkId) -> Option<&mut Bookmark> {
-        fn find_mut(node: &mut Bookmark, id: BookmarkId) -> Option<&mut Bookmark> {
+        fn find_mut(node: &mut Arc<Bookmark>, id: BookmarkId) -> Option<&mut Bookmark> {
             if node.id == id {
-                return Some(node);
+                return Some(Arc::make_mut(node));
             }
-            node.children_mut()?
-                .iter_mut()
-                .find_map(|child| find_mut(child, id))
+            let at = node
+                .children()
+                .iter()
+                .position(|child| find(child, id).is_some())?;
+            find_mut(&mut Arc::make_mut(node).children_mut()?[at], id)
         }
         find_mut(&mut self.bar, id).or_else(|| find_mut(&mut self.other, id))
     }
@@ -685,6 +699,42 @@ mod tests {
     }
 
     #[test]
+    fn copies_share_each_bookmark_until_one_of_them_changes_it() {
+        use BookmarkId as Id;
+        let (mut bookmarks, news, bbc, docs) = sample();
+        let url = "https://itv.com/";
+        let itv = bookmarks.add_link(news, "ITV", url, 4).unwrap();
+        let daily = bookmarks.add_folder(Id::BAR, "Daily", 5).unwrap();
+        let mut copy = bookmarks.clone();
+        // The bookmarks of `copy` that `bookmarks` has as well, but not as the same one.
+        let own = |copy: &Bookmarks| -> Vec<Id> {
+            let shared = |id| std::ptr::eq(copy.get(id).unwrap(), bookmarks.get(id).unwrap());
+            [Id::BAR, news, bbc, itv, daily, Id::OTHER, docs]
+                .into_iter()
+                .filter(|id| !shared(*id))
+                .collect()
+        };
+        assert!(!copy.fill_details(url, Some("Its page"), None));
+        assert_eq!(copy.edit(Id(99), "", None), Err(Error::NotFound));
+        assert!(own(&copy).is_empty(), "nothing changed");
+
+        copy.edit(bbc, "BBC News", None).unwrap();
+        assert_eq!(own(&copy), [Id::BAR, news, bbc]);
+        assert_eq!(bookmarks.get(bbc).unwrap().title, "BBC");
+
+        let icon = Favicon::new(1, 1, &[1, 2, 3, 4]).unwrap();
+        assert!(copy.fill_details(url, None, Some(&icon)));
+        assert_eq!(own(&copy), [Id::BAR, news, bbc, itv]);
+        assert_eq!(bookmarks.get(itv).unwrap().favicon, None);
+
+        copy.move_to(docs, daily, 0).unwrap();
+        assert_eq!(copy.parent(docs), Some((daily, 0)));
+        assert_eq!(bookmarks.parent(docs), Some((Id::OTHER, 0)));
+        let folders = [Id::BAR, news, bbc, itv, daily, Id::OTHER];
+        assert_eq!(own(&copy), folders, "the moved bookmark itself is shared");
+    }
+
+    #[test]
     fn links_are_listed_bar_first_and_found_by_address_and_words() {
         let (bookmarks, _, bbc, docs) = sample();
         let links: Vec<_> = bookmarks.links().map(|link| link.id).collect();
@@ -713,6 +763,7 @@ mod tests {
             bookmarks.path(bbc).iter().map(|f| f.id).collect::<Vec<_>>(),
             [BookmarkId::BAR, news]
         );
+        assert!(bookmarks.path(BookmarkId::OTHER).is_empty());
         let folders: Vec<_> = bookmarks
             .folders()
             .iter()
