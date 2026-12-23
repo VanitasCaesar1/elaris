@@ -283,7 +283,8 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let task_manager_changed = state.poll_task_manager(&mut polled, tx);
     let extensions_changed = state.poll_extensions(&mut polled);
     state.poll_memory_saver(tx);
-    let bookmarks_changed = state.poll_bookmarks() | state.poll_bookmark_details(&polled, tx);
+    let bookmarks_changed =
+        state.poll_bookmarks_page(tx) | state.poll_bookmark_details(&polled, tx);
     let passport_changed = state.poll_passport(clock, tx);
     let fonts_changed = state.poll_installed_fonts();
     apply_page_updates(state, &mut polled, tx);
