@@ -196,7 +196,7 @@ pub(super) fn note_painted(rt: &mut RuntimeCore, i: usize, info: ShiftNode) {
     if n.parent.is_some_and(|p| {
         let clip = rt.paint.inh_scratch[p].paint_clip;
         (0..2).any(|axis| (cull[axis] - clip[axis + 2]).abs() <= 1.0 || (cull[axis + 2] - clip[axis]).abs() <= 1.0)
-    }) || info.text_near_corner {
+    }) || (info.text_near_corner && cull[0].is_nan()) {
         // Snapped and unsnapped edges meet in where its ink can be, and a copy moves only the
         // first by whole pixels.
         flags |= CLIP_NEAR;
