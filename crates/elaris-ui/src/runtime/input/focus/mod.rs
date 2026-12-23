@@ -293,8 +293,9 @@ impl ModalScope {
     fn build(nodes: &[Node], is_exiting: impl Fn(usize) -> bool, is_unmounted: impl Fn(usize) -> bool) -> Option<Self> {
         let mut all: Vec<(usize, Option<usize>)> = Vec::new();
         for (i, n) in nodes.iter().enumerate() {
-            if is_exiting(i) || is_unmounted(i) { continue; }
+            // Hardly any node is a modal, and the other two questions walk up its ancestors.
             let Some(m) = n.handlers.get().and_then(|h| h.modal.as_ref()) else { continue };
+            if is_exiting(i) || is_unmounted(i) { continue; }
             let host = m.scope.as_deref().and_then(|k| resolve_modal_host(nodes, i, k, &is_exiting, &is_unmounted));
             all.push((i, host));
         }
