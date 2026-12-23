@@ -43,6 +43,10 @@ jobs:
       - run: python3 tools/check_ui_source.py
       - name: Test contributor commands
         run: python3 -m unittest discover -b -s tools/tests -t tools
+      - name: Test benchmark tools
+        run: |
+          python3 -m unittest discover -b -s tools/benchmarks
+          python3 -m unittest discover -b -s benchmarks/scripts
       - name: Test feedback relay
         run: node --test services/feedback/worker.test.mjs
 
