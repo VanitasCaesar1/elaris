@@ -338,3 +338,68 @@ fn the_address_bar_pages_its_suggestions() {
         }
     }
 }
+
+/// Scratch: a click opens a bookmark folder, and then the page keys, in either pane of a split,
+/// whichever pane is in use, with a folder that overflows and with one that fits.
+#[test]
+fn zz_keys_after_a_click_opens_a_folder() {
+    let space = || Key::Text(" ".into());
+    for (side, pane) in [VIEWPORT, "right-page-viewport"].into_iter().enumerate() {
+        for rows in [200u64, 2] {
+            for in_use in [true, false] {
+                let what = format!("{pane}, {rows} rows, in use: {in_use}");
+                let mut state = state("elaris://bookmarks", 3);
+                let folder = state
+                    .change_bookmarks(|bookmarks| {
+                        let folder = bookmarks.add_folder(BookmarkId::BAR, "Reading", 0)?;
+                        for index in 0..rows {
+                            let url = format!("https://example.org/{index}");
+                            bookmarks.add_link(folder, &format!("Inside {index}"), &url, index)?;
+                        }
+                        Ok(folder)
+                    })
+                    .unwrap();
+                let page = state.browser.active_tab().unwrap().id();
+                let beside = state.browser.open_tab("https://example.com/").unwrap();
+                let mut panes = [page, beside];
+                panes.rotate_right(side);
+                state.activate(panes[0]);
+                state.place_split_tab(panes[1], 1);
+                state.activate(if in_use { page } else { beside });
+                let mut window = Runtime::new(state, view, (1800.0, 640.0), Env::new(false, 1.0));
+                window.on_key = Some(crate::shortcuts::on_key);
+                window.poll = Some(crate::app::poll);
+                settle(&mut window);
+                let [x, y, w, h] = rect(&window, &format!("bookmarks-row-{}", folder.get()));
+                let (x, y) = (x + w / 2.0, y + h / 2.0);
+                window.pointer_move(x, y);
+                window.frame(0.0);
+                window.pointer_down(x, y);
+                window.frame(1.0 / 60.0);
+                window.pointer_up(x, y);
+                settle(&mut window);
+                assert_eq!(window.state.bookmarks.page.folder, folder, "{what}");
+                let tabs = scrolled(&window, TABS);
+                let page = rect(&window, BOOKMARKS_SCROLL)[3] * 0.9;
+                let far = |to: f32| if rows == 2 { 0.0 } else { to };
+                for (key, to) in [
+                    (Key::PageDown, page),
+                    (space(), 2.0 * page),
+                    (Key::PageUp, page),
+                    (Key::Home, 0.0),
+                    (Key::Down, 40.0),
+                    (Key::Up, 0.0),
+                ] {
+                    press(&mut window, key.clone());
+                    let at = scrolled(&window, BOOKMARKS_SCROLL);
+                    println!("FOLDER {what}: {key:?} {at} (wanted {})", far(to));
+                    assert!((at - far(to)).abs() < 8.0, "{what}: {key:?} went to {at}, not {}", far(to));
+                    assert_eq!(scrolled(&window, TABS), tabs, "{what}: {key:?} left the tabs");
+                }
+                press(&mut window, Key::End);
+                assert!(scrolled(&window, BOOKMARKS_SCROLL) >= far(2.0 * page), "{what}: End");
+                assert_eq!(scrolled(&window, TABS), tabs, "{what}: End left the tabs");
+            }
+        }
+    }
+}
