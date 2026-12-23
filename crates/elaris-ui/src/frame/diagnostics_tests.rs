@@ -716,6 +716,28 @@ fn capture_serializes_only_static_animation_source_identifiers() {
 }
 
 #[test]
+fn a_capture_says_how_much_of_the_window_each_frame_drew_and_why() {
+    let recorder = recorder();
+    recorder.enable();
+    let metadata = FrameCaptureMetadata { window: (2560, 1720), scale: 2.0, ..Default::default() };
+    let mut part = frame(100);
+    part.damage = Some(vec![[10, 20, 30, 60], [100, 0, 101, 5]]);
+    recorder.record_frame_with_key("main", FrameId(1), &part, metadata);
+    let mut whole = frame(200);
+    whole.whole = Some("most of it changed");
+    recorder.record_frame_with_key("main", FrameId(2), &whole, metadata);
+
+    let capture = capture_json(&recorder.snapshot());
+    let [part, whole] = [0, 1].map(|i| &capture["frames"][i]);
+    assert_eq!(part["window_pixels"], serde_json::json!([2560, 1720]));
+    assert_eq!(part["scale"], 2.0);
+    assert_eq!(part["redraw_pixels"], 20 * 40 + 5);
+    assert!(part["whole"].is_null());
+    assert!(whole["redraw_pixels"].is_null());
+    assert_eq!(whole["whole"], "most of it changed");
+}
+
+#[test]
 fn write_capture_emits_parseable_local_json() {
     let recorder = recorder();
     recorder.enable();
