@@ -9,6 +9,7 @@ use elaris_ui::{El, Key, ScrollSpec, col, row, text};
 use crate::app::AppState;
 use crate::ui::components::widgets;
 use crate::ui::internal::PageContext;
+use crate::ui::internal::layout::remembered;
 use crate::ui::theme;
 
 use super::entry::Category;
@@ -28,7 +29,10 @@ pub(super) fn shell(cx: &mut PageContext, current: &'static Category) -> El {
     } else {
         results(cx, query)
     };
-    let mut content = content(body, cx.compact);
+    // The categories and the search results are Settings' own, not one entry's of the Back list.
+    let shared = Some(&cx.state.settings_scroll);
+    let scroll = if query.is_empty() { cx.scroll } else { shared };
+    let mut content = remembered(content(body, cx.compact), scroll, query);
     if !cx.theme.dark {
         content = content.fill(cx.theme.settings_panel);
     }
@@ -50,7 +54,7 @@ pub(super) fn shell(cx: &mut PageContext, current: &'static Category) -> El {
                     .px(theme::PAGE_NAV_ROW_PADDING),
             )
             .child(search_field(cx))
-            .child(
+            .child(remembered(
                 col()
                     .key(NAV_SCROLL)
                     .w_full()
@@ -61,7 +65,9 @@ pub(super) fn shell(cx: &mut PageContext, current: &'static Category) -> El {
                         stick_bottom: false,
                     })
                     .child(nav),
-            );
+                shared,
+                (),
+            ));
         row()
             .key("settings")
             .w_full()
