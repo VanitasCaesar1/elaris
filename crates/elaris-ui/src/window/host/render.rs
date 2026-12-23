@@ -217,6 +217,7 @@ impl FrameProfile {
         {
             let frame_id = host.frame_reports.next_seq().unwrap_or_default();
             let refresh_hz = host.win.as_ref().and_then(super::draw::display_hz);
+            let window = host.win.as_ref().map_or((0, 0), |window| (window.config.width, window.config.height));
             self.gpu_frame_key = host.shared.performance.record_frame_with_reserved_key(
                 host.native_handle.key(),
                 crate::frame::diagnostics::FrameId::from_value(frame_id),
@@ -226,6 +227,8 @@ impl FrameProfile {
                     target,
                     refresh_hz,
                     layer_targets: self.layer_targets,
+                    window,
+                    scale: host.app.rt().env.scale,
                 },
                 self.gpu_frame_key,
             );
