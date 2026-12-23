@@ -245,7 +245,14 @@ pub(super) fn view(
     }
 
     let scroll_live = state.tab_drag.scroll_live();
-    let resume = scroll_live.get()[0];
+    let space = state.browser.active_space();
+    // Another space's offset means nothing to this list.
+    let listed = state.sidebar.reveal.listed;
+    let resume = if listed.is_none_or(|listed| listed == space) {
+        scroll_live.get()[0]
+    } else {
+        0.0
+    };
     let scroll = col()
         .key("tabs-scroll")
         .w_full()
@@ -254,13 +261,19 @@ pub(super) fn view(
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
-        .on_mount(move |_: &mut AppState, tx| {
-            if resume > 0.0 {
+        .on_mount(move |state: &mut AppState, tx| {
+            // A row asked for in this frame wins over the old offset.
+            if resume > 0.0 && !state.sidebar.reveal.asked_at(tx.clock()) {
                 tx.scroll_to_instant("tabs-scroll", 0.0, resume);
             }
         })
         .on_layout_tx(move |state: &mut AppState, rect, tx| {
+            // This frame's poll has run, and a shorter list may have cut the active row off.
+            if rect[3] < state.tab_drag.list_height() {
+                tx.request_poll();
+            }
             state.tab_drag.set_viewport(rect);
+            state.sidebar.reveal.listed = Some(space);
             // Without the section, its last place takes no drops.
             if !has_pinned && !pin_spot {
                 state.tab_drag.forget_section_rect(TabSection::Pinned);
