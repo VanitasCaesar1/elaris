@@ -203,8 +203,10 @@ impl IntoIterator for ActionQueue {
 }
 
 /// The handler an event goes to, when its `Tx::live_only` can keep the event from committing.
-/// Events Rune does its own work for (focus, editing, pastes, file drops) always commit.
-pub(in crate::runtime) fn live_only_handler(action: &Action) -> Option<&'static str> {
+/// Events Rune does its own work for (focus, editing, pastes, file drops) always commit; an input
+/// method's event doesn't when `app_ime` says it goes to [`App::on_ime`](crate::App::on_ime)
+/// rather than a focused text field.
+pub(in crate::runtime) fn live_only_handler_for(action: &Action, app_ime: bool) -> Option<&'static str> {
     Some(match action {
         Action::WindowFocus(_) => "on_window_focus",
         Action::DrawnLayout(..) => "on_drawn_layout_tx",
@@ -239,6 +241,7 @@ pub(in crate::runtime) fn live_only_handler(action: &Action) -> Option<&'static 
         Action::A11y(_, crate::a11y::actions::A11yAct::Delegate { .. }) => "on_a11y_action",
         Action::A11y(_, crate::a11y::actions::A11yAct::CustomAction(_)) => "a11y_action",
         Action::AppDrag(app_drag::AppDragAction::HoverMove { .. } | app_drag::AppDragAction::HoverLeave) => "on_payload_hover",
+        Action::Ime(_) | Action::FinishIme { .. } if app_ime => "on_ime",
         _ => return None,
     })
 }
@@ -258,8 +261,8 @@ pub(in crate::runtime) fn action_path(action: &Action) -> Option<&str> {
 
 /// The handler an action runs, for the stall warning.
 #[cfg(debug_assertions)]
-fn handler_name(action: &Action) -> &'static str {
-    live_only_handler(action).unwrap_or(match action {
+fn handler_name_for(action: &Action, app_ime: bool) -> &'static str {
+    live_only_handler_for(action, app_ime).unwrap_or(match action {
         Action::Physical(..) => "on_key",
         Action::FocusControl(_) | Action::HoverFocus(_) | Action::Focus(..) | Action::Blur => "a focus change",
         Action::Dismiss(_) | Action::ScrimDismiss(_) => "a modal's dismiss",
@@ -376,7 +379,9 @@ impl RuntimeCore {
     /// Runs `action`'s handlers; debug builds warn when they block the main thread.
     pub(in crate::runtime) fn run_action(&mut self, app: &mut dyn AppDriver, action: Action, tx: &mut Tx) -> bool {
         #[cfg(debug_assertions)]
-        let (name, path, at) = (handler_name(&action), stall_path(&action).map(str::to_owned), self.handler_location(&action));
+        let name = handler_name_for(&action, self.action_targets_app_ime(app, &action));
+        #[cfg(debug_assertions)]
+        let (path, at) = (stall_path(&action).map(str::to_owned), self.handler_location(&action));
         let stall = crate::tooling::perf_warn::Stall::start();
         let timed = self.interaction_note(&action).map(|note| (note, crate::time::now()));
         let ran = self.dispatch_action(app, action, tx);
@@ -414,14 +419,15 @@ impl RuntimeCore {
         // paragraphs still waiting there are shaped first. Typing at the caret needs none.
         if !self.paint.text_rows.is_empty() && reads_text_layout(&action) { self.fill_text_near(); }
         let mut one = self.transaction(app);
+        let app_ime = self.action_targets_app_ime(app, &action);
         // Debug builds name the element too, for the stale-view warning.
         #[cfg(debug_assertions)]
-        let live_label = live_only_handler(&action).map(|h| match action_path(&action) {
+        let live_label = live_only_handler_for(&action, app_ime).map(|h| match action_path(&action) {
             Some(path) => format!("{h} on {path:?}"),
             None => h.to_owned(),
         });
         #[cfg(not(debug_assertions))]
-        let live_label = live_only_handler(&action);
+        let live_label = live_only_handler_for(&action, app_ime);
         let is_physical = matches!(action, Action::Physical(..));
         let ran = if self.panic_recovery_enabled() {
             match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -445,6 +451,7 @@ impl RuntimeCore {
         if live_only && live_label.is_some() {
             // A handler that asks for no commit cannot change another handler's animation.
             one.commit = Commit::Animate;
+            one.asked_motion = false;
             one.motion = None;
             one.follow_edge = false;
             one.color_motion = None;
