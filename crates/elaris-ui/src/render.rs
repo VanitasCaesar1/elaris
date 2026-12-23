@@ -3,6 +3,11 @@
 use crate::pixels::ImageAtlas;
 use crate::text::{ATLAS_SIZE, Atlas};
 
+thread_local! {
+    /// Scratch: read by nothing here.
+    pub(crate) static PROBE_ALL_LAYERS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 mod backdrop_blur;
 mod breaker;
 mod damaged;
