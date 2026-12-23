@@ -195,7 +195,10 @@ impl RuntimeCore {
                     }
                 })
                 .unwrap_or((laid_top, laid_h));
-            let laid_end = self.scroll_children(s).map(|c| self.tree.nodes[c].target[3] - parent.target[1]).reduce(f32::max).unwrap_or(0.0);
+            let laid_end = self.scroll_children(s).map(|c| {
+                let n = &self.tree.nodes[c];
+                n.target[3] - parent.target[1] + parent.end_inset_y(n)
+            }).reduce(f32::max).unwrap_or(0.0);
             Some((parent.path.clone(), f64::from(top), f64::from(height), f64::from(parent.local.h), f64::from(laid_top), f64::from(laid_h), f64::from(laid_end)))
         });
         let on_screen = built.is_some();
@@ -204,7 +207,7 @@ impl RuntimeCore {
             if v.horizontal { return None; }
             let top = f64::from(v.top + v.pad_top + v.item_offset(index));
             let height = f64::from(v.item_extent(index));
-            let end = f64::from(v.top + v.pad_top + v.prefix(v.row_count()) + v.pad_bottom);
+            let end = f64::from(v.top + v.pad_top + v.prefix(v.row_count()) + v.pad_bottom + v.end_inset);
             Some((v.scroll_path.clone(), top, height, f64::from(v.viewport), top, height, end))
         });
         let Some((path, top, height, viewport, laid_top, laid_h, laid_end)) = geometry else { return (false, None) };
