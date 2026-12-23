@@ -681,6 +681,27 @@ fn opening_the_editor_reveals_only_the_selected_profiles_choices() {
 }
 
 #[test]
+fn a_short_window_reaches_the_space_under_the_profile_editors_buttons() {
+    let (_dir, listed) = two_profiles();
+    let mut state = settings_state("settings-general");
+    state.profile_directory = listed;
+    state.edit_profile(Some(state.profile_directory[1].clone()));
+    let mut ui = runtime_sized(state, (1280.0, 340.0));
+    let [x, y, width, height] = rect(&ui, "profile-editor").unwrap();
+    let space_under = |ui: &Runtime<AppState>| {
+        let [_, top, _, tall] = rect(ui, "profile-save").unwrap();
+        y + height - top - tall
+    };
+    assert!(space_under(&ui) < 0.0, "the buttons start out of view");
+    ui.wheel(x + width / 2.0, y + height / 2.0, -5000.0);
+    for _ in 0..60 {
+        ui.frame(0.016);
+    }
+    let (space, inset) = (space_under(&ui), crate::ui::theme::DIALOG_INSET);
+    assert!((space - inset).abs() <= 1.0, "{space} instead of {inset}");
+}
+
+#[test]
 fn profile_switching_is_in_the_sidebar_context_menu() {
     let (_dir, listed) = two_profiles();
     let mut state = settings_state("settings-general");
