@@ -14,6 +14,7 @@ use elaris_core::settings::NewTabPosition;
 mod context_menu;
 mod drag_handler;
 mod folder;
+mod holder;
 mod icon;
 mod line_view;
 mod lines;
