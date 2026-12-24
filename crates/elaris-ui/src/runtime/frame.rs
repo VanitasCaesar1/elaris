@@ -613,7 +613,7 @@ impl RuntimeCore {
         self.finish_deferred_popup_menu(app, &mut tx, Some(&mut end_of_frame));
         #[cfg(debug_assertions)]
         { self.frame.clear_live_check(); }
-        let mount_rounds = self.deliver_mounts(
+        let mut mount_rounds = self.deliver_mounts(
             app,
             &mut tx,
             commits0,
@@ -658,6 +658,7 @@ impl RuntimeCore {
                 &mut end_of_frame,
                 mount::MAX_MOUNT_ROUNDS - mount_rounds,
             );
+            mount_rounds += late_rounds;
             if late_rounds > 0 {
                 let late_follow = std::mem::take(&mut self.edit.caret_follow);
                 self.finish_scroll_requests(app, &mut tx, late_follow);
@@ -702,6 +703,13 @@ impl RuntimeCore {
             for v in self.commit.virtuals.values_mut() { v.scrolled_to = true; }
             self.commit_virtual_scroll(app, &Tx::default());
             for v in self.commit.virtuals.values_mut() { v.scrolled_to = false; }
+            let late_rounds = self.deliver_mounts(app, &mut tx, commits0, &mut end_of_frame, mount::MAX_MOUNT_ROUNDS - mount_rounds);
+            if late_rounds > 0 {
+                app.notify_state_changed();
+                if std::mem::take(&mut tx.request_poll) { self.schedule_wakes([std::time::Duration::ZERO]); }
+                let late_follow = std::mem::take(&mut self.edit.caret_follow);
+                self.finish_scroll_requests(app, &mut tx, late_follow);
+            }
             animating |= self.step_motion(app, 0.0, instant_scroll);
         }
         if self.deliver_popup_menu_fallback_after_paint(app, &mut tx, Some(&mut end_of_frame)) {
