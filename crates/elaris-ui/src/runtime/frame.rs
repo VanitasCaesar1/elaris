@@ -683,7 +683,12 @@ impl RuntimeCore {
             for v in self.commit.virtuals.values_mut() { v.scrolled_to = true; }
             self.commit_virtual_scroll(app, &Tx::default());
             for v in self.commit.virtuals.values_mut() { v.scrolled_to = false; }
-            if self.settle_mounts(app, &mut tx, commits0, &mut end_of_frame, mount_rounds) > mount_rounds {
+            let late_rounds = self.deliver_mounts(app, &mut tx, commits0, &mut end_of_frame, mount::MAX_MOUNT_ROUNDS - mount_rounds);
+            if late_rounds > 0 {
+                app.notify_state_changed();
+                if std::mem::take(&mut tx.request_poll) { self.schedule_wakes([std::time::Duration::ZERO]); }
+                let late_follow = std::mem::take(&mut self.edit.caret_follow);
+                self.finish_scroll_requests(app, &mut tx, late_follow);
                 self.finish_select_request(app, &mut tx);
                 self.finish_trace(&mut tx);
             }
