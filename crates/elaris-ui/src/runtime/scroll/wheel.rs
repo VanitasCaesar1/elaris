@@ -256,6 +256,9 @@ impl WheelEase {
         if self.fresh {
             if catch_up { return; }
             self.fresh = false;
+            if matches!(self.kind, CurveKind::Bezier { .. }) {
+                return;
+            }
         }
         match &mut self.kind {
             CurveKind::Bezier { duration, .. } => {
