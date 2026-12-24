@@ -30,8 +30,9 @@ pub(super) struct Reveal {
     height: f32,
     offset: f32,
     shown: bool,
-    /// When a row was last asked for.
+    /// When a row was last asked for, and whether the last look at the list did so.
     asked: Option<f64>,
+    asking: bool,
     /// The space of the list that was laid out last, whose scroll offset is the one kept.
     pub(super) listed: Option<SpaceId>,
 }
@@ -64,6 +65,7 @@ pub(crate) fn reveal_active(state: &mut AppState, tx: &mut Tx) -> bool {
         // A drag scrolls the list itself, and the list stays where that leaves it.
         let reveal = &mut state.sidebar.reveal;
         reveal.shown &= offset == reveal.offset;
+        reveal.asking = false;
         return false;
     }
     let Some(tab) = state.browser.active_tab() else {
@@ -82,13 +84,18 @@ pub(crate) fn reveal_active(state: &mut AppState, tx: &mut Tx) -> bool {
     let covering = covering_folder(state, tab);
     let height = state.tab_drag.list_height();
     let last = &state.sidebar.reveal;
+    // A row scrolled away in the frame that made the list shorter wouldn't show at the old height
+    // either.
+    let cut_off = last.shown
+        && height < last.height
+        && state.tab_drag.row_whole_in(last.height, id, covering) != Some(false);
     // A favourite has no row in the list.
-    let asks = section != TabSection::Favourite
-        && (last.active != Some(at) || (last.shown && height < last.height));
+    let asks = section != TabSection::Favourite && (last.active != Some(at) || cut_off);
     // A long list forgets the row it no longer has room for. Until it scrolls, that row still
-    // counts as shown, as it was before the list got shorter.
+    // counts as shown, as it was before the list got shorter. So does a row just asked for, as
+    // where that brought it is told only after this.
     let whole = state.tab_drag.row_whole(id, covering);
-    let shown = asks || whole.unwrap_or(last.shown && offset == last.offset);
+    let shown = asks || last.asking || whole.unwrap_or(last.shown && offset == last.offset);
     if asks {
         match covering {
             Some(folder) => reveal_folder(folder, tx),
@@ -100,6 +107,7 @@ pub(crate) fn reveal_active(state: &mut AppState, tx: &mut Tx) -> bool {
     reveal.height = height;
     reveal.offset = offset;
     reveal.shown = shown;
+    reveal.asking = asks;
     if asks {
         reveal.asked = Some(tx.clock());
     }
