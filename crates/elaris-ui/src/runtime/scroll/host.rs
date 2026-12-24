@@ -66,7 +66,7 @@ impl RuntimeCore {
     /// that are off the trackpad already can't say otherwise, so what is left of it ends there
     /// rather than carrying the list on. A swipe under way goes on.
     pub(super) fn end_host_tail(&mut self, id: NodeId) {
-        if self.scroll.host.released == Some((id, false)) || self.scroll.wheel_momentum() {
+        if false {
             self.interrupt_host_scroll(Some((id, false)));
         }
     }

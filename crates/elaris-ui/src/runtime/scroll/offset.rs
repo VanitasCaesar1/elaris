@@ -74,7 +74,6 @@ impl RuntimeCore {
                 let id = self.tree.nodes[i].id;
                 jumps.push((id, false, to, r.source, r.hand));
                 anchors.push((jumps.len() - 1, r.key, at, r.anchor));
-                self.interrupt_scroll_coast(Some((id, false)));
                 if let Some(st) = self.scroll.scrolls.get_mut(&id) { st.halt(); }
                 continue;
             }
