@@ -411,6 +411,7 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
             ("split_view", "max_panes", (*value).clamp(2, 64).to_string())
         }
         SettingsChange::SearchEngine(key) => ("search", "engine", key.clone()),
+        SettingsChange::SearchSuggestions(value) => ("search", "suggestions", value.to_string()),
         SettingsChange::DownloadDirectory(value) => (
             "downloads",
             "directory",
@@ -472,6 +473,7 @@ pub fn write_change(path: &Path, change: &SettingsChange) -> Result<(), String> 
         || key == "grain_enabled"
         || key == "reduce_motion"
         || key == "keep_spare_renderer"
+        || key == "suggestions"
         || key == "force_dark"
         || key == "sidebar_collapsed"
         || key == "show_feedback_bar"

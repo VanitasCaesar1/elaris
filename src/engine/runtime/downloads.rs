@@ -101,6 +101,10 @@ impl Runtime {
                 .and_then(|_| self.ladybird.clear_context_data(key, since, data, 0))
                 .err()
                 .map(Update::Failed),
+            SessionCommand::SearchSuggestions(request) => {
+                self.request_suggestions(Some(scope), request);
+                None
+            }
             setting @ (SessionCommand::RestoreSessionCookies
             | SessionCommand::ForceDark(..)
             | SessionCommand::Autoplay(..)

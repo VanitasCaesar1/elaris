@@ -30,6 +30,10 @@ impl Runtime {
                 .map(|error| {
                     Update::DownloadActionFailed(id, error, self.engine_download_origin(private))
                 }),
+            Command::SearchSuggestions(request) => {
+                self.request_suggestions(None, request);
+                None
+            }
             Command::SetSpareRenderer(enabled) => self
                 .ladybird
                 .set_spare_renderer(enabled)
@@ -379,6 +383,7 @@ impl Runtime {
             | Command::SetDownloadDirectory(_)
             | Command::SetSpareRenderer(_)
             | Command::ClearBrowsingData(..)
+            | Command::SearchSuggestions(_)
             | Command::ClearOnQuit(..)
             | Command::SetAutoplay(..)
             | Command::SetForceDark(..)

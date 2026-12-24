@@ -34,6 +34,7 @@ pub(crate) struct SuggestionCacheKey {
     sidebar_collapsed: bool,
     horizontal: bool,
     search_engine: String,
+    search_suggestions_revision: u64,
 }
 
 impl SuggestionCacheKey {
@@ -46,6 +47,7 @@ impl SuggestionCacheKey {
         };
         if matches!(key.scope, Scope::All | Scope::Engine) {
             key.search_engine = state.omnibox_engine_name().to_owned();
+            key.search_suggestions_revision = state.search_suggestions.revision();
         }
         if key.scope == Scope::All {
             key.completion = state.omnibox.site().cloned();
@@ -80,7 +82,7 @@ impl super::AppState {
 
     /// The engine the omnibox searches with: the one whose keyword was typed, or else the space's
     /// default. `None` when the typed one has been removed since.
-    fn omnibox_engine(&self) -> Option<SearchEngine> {
+    pub(super) fn omnibox_engine(&self) -> Option<SearchEngine> {
         match self.omnibox.engine() {
             Some(engine) => engine.resolve(&self.settings.custom_search_engines),
             None => Some(self.default_search_engine()),
@@ -256,6 +258,14 @@ impl super::AppState {
         let mut suggestions = self.compute_suggestions(&key);
         if key.horizontal {
             suggestions.retain(|entry| !matches!(entry.action, Action::ToggleSidebar));
+        }
+        if matches!(key.scope, Scope::All | Scope::Engine) {
+            let query = key.query.trim();
+            omnibox::add_search_suggestions(
+                &mut suggestions,
+                query,
+                &self.search_suggestions.rows(query),
+            );
         }
         let suggestions: Rc<[Suggestion]> = suggestions.into();
         *self.suggestion_cache.borrow_mut() = Some((key, suggestions.clone()));
