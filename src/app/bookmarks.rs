@@ -581,7 +581,7 @@ impl AppState {
     /// name it. A search is cleared first, as its results may leave the folder out.
     fn name_new_bookmark_folder(&mut self, parent: BookmarkId, folder: BookmarkId, tx: &mut Tx) {
         self.bookmarks.page.open_folder(parent);
-        tx.scroll_into_view(format!("bookmarks-row-{}", folder.get()));
+        let _ = &tx;
         self.edit_bookmark(folder, BookmarkEditorOrigin::Page);
     }
 
