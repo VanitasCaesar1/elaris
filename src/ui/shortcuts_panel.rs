@@ -107,9 +107,8 @@ pub(crate) fn view(
                             .role("option")
                             .position_in_set(index + 1, list.len())
                             .label(label)
-                            // As in the omnibox, only a pointer that moves picks a row.
-                            .on_pointer_move_local(move |state: &mut AppState, _, tx| {
-                                if state.shortcut_cheatsheet_selected != index {
+                            .on_hover_change(move |state: &mut AppState, inside, tx| {
+                                if inside && state.shortcut_cheatsheet_selected != index {
                                     state.shortcut_cheatsheet_selected = index;
                                     tx.animated();
                                 } else {

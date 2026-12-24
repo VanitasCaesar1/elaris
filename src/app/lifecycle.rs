@@ -255,7 +255,6 @@ pub(crate) fn omnibox_input_change(state: &mut AppState, tx: &mut Tx) {
     tx.instant();
     state.omnibox.selected = 0;
     state.omnibox.selection_moved = false;
-    tx.scroll_to_instant(crate::ui::OMNIBOX_RESULTS, 0.0, 0.0);
     state.omnibox_edited();
     state.request_history_search();
 }

@@ -97,7 +97,6 @@ impl super::AppState {
     pub(crate) fn set_omnibox_scope(&mut self, scope: Scope, tx: &mut Tx) {
         self.omnibox.set_scope(scope);
         self.request_history_search();
-        tx.scroll_to_instant(crate::ui::OMNIBOX_RESULTS, 0.0, 0.0);
         tx.animated();
     }
 
