@@ -74,6 +74,28 @@ fn rows_mounted_by_the_scroll_step_are_told_before_they_are_drawn() {
     });
 }
 
+/// The rows told, and whether the next one to be told scrolls the list back to its top.
+#[derive(Default)]
+struct Jumping { told: Told, jump: bool }
+
+#[test]
+fn rows_a_newly_mounted_row_scrolls_to_are_told_before_they_are_drawn() {
+    fn view(_: &Jumping, _: &mut Cx<Jumping>) -> El {
+        list(|_: &Jumping, i| el().w_full().h(20.0).on_mount(move |state: &mut Jumping, tx| {
+            state.told.insert(format!("row-{i}"));
+            if std::mem::take(&mut state.jump) { tx.scroll_to_instant("scroll", 0.0, 0.0); }
+            tx.live_only();
+        }))
+    }
+    // Rows are mounted before a frame's scroll step in some of these frames, and after it in others.
+    for at in 0..12 {
+        scroll_far(Jumping::default(), view, |rt, frame| {
+            assert_told(rt, |state| &mut state.told, &format!("a jump after frame {at}, frame {frame}"));
+            if frame == at { rt.state.jump = true; }
+        });
+    }
+}
+
 /// How many rows were mounted, and a value they set as they are.
 struct Counted { mounted: usize, shown: Live<f32> }
 
