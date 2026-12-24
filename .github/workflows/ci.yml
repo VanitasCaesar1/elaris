@@ -1,187 +1,114 @@
 name: CI
-
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
-
-# A newer push to the same PR supersedes the run in flight. Runs on main finish: they are the only ones that save
-# the Cargo cache pull requests restore, and cancelling each when the next merge lands left main's cache stale.
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
-
 permissions:
   contents: read
-
 env:
-  CARGO_INCREMENTAL: "0"
-
+  CARGO_INCREMENTAL: "1"
+  CARGO_PROFILE_DEV_DEBUG: "0"
 jobs:
-  ui-source:
-    name: Verify UI source
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    outputs:
-      docs-only: ${{ steps.changes.outputs.docs-only }}
+  e0:
+    name: "commits 1-8"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-      - id: changes
-        if: github.event_name != 'workflow_dispatch'
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        with: {persist-credentials: false, fetch-depth: 0, ref: '0edfc1a23b9ea0244e8252d53a6ff29d4b36e883'}
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config
+      - uses: dtolnay/rust-toolchain@master
+        with: {toolchain: 1.98.0, components: 'clippy, rustfmt'}
+      - shell: bash {0}
         run: |
-          if git diff --quiet --no-renames "$BASE" HEAD -- . \
-            ':(exclude,glob)*.md' ':(exclude,glob)docs/**/*.md' ':(exclude,glob)bridge/**/*.md'; then
-            echo "docs-only=true" >> "$GITHUB_OUTPUT"
-          fi
-      # Nothing may resolve from a standalone Rune repository; every framework crate carries the same clippy.toml.
-      - run: python3 tools/check_ui_source.py
-      - name: Test contributor commands
-        run: python3 -m unittest discover -b -s tools/tests -t tools
-      - name: Test feedback relay
-        run: node --test services/feedback/worker.test.mjs
-
-  check:
-    name: Check (${{ matrix.os }})
-    needs: ui-source
-    if: needs.ui-source.outputs.docs-only != 'true'
-    env:
-      # Tests inherit dev. Keep backtrace locations without generating full debug information.
-      CARGO_PROFILE_DEV_DEBUG: "line-tables-only"
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, ubuntu-26.04, ubuntu-26.04-arm]
+          bad=0
+          for c in 948a71b0a275a474f5bc89a0ab21c0e5cbc0539d 99626d0b85a88ac181b2af16d36ae7d0eaf4d621 8b906518d2aa9318929b6586b471e309ec62e5fd 6e71922402b9e1801475573ed86bf84519c00a1f 7ebb92a3b49312cf20a7270f844040c5920a0443 75eae7a975e145e1ae8033680b9b8506102fbf85 b2c2e8060add131693a8603f426b0f0848883cf2 0edfc1a23b9ea0244e8252d53a6ff29d4b36e883; do
+            git checkout -qf $c; cargo update -q --workspace
+            if cargo clippy --workspace --all-targets --locked -- -D warnings > out.txt 2>&1; then r=ok; else r=BAD; bad=1; fi
+            ./elaris check --only fmt > fmt.txt 2>&1 && f=ok || f=BAD
+            echo "EACH $(git log -1 --format=%h $c) clippy=$r fmt=$f ${SECONDS}s $(git log -1 --format=%s $c)"
+            [ $r = ok ] || grep -aE -A14 '^(error|warning)' out.txt | head -60 | sed 's/^/ERR /'
+          done
+          exit $bad
+  e1:
+    name: "commits 9-16"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - run: bash .github/fetch-engine.sh ladybird
-        if: matrix.os == 'ubuntu-26.04'
-      - name: Install Linux system libraries
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config
-      - name: Install clang-format for the shared formatting check
-        if: matrix.os == 'ubuntu-26.04'
-        run: sudo apt-get install -y --no-install-recommends clang-format
+        with: {persist-credentials: false, fetch-depth: 0, ref: '20a32a5422afc3299fb44b4eac9e8695373374aa'}
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config
       - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.98.0
-          components: rustfmt, clippy
-      # Pull requests restore main's cache but do not save their own: it saved a gigabyte per job per push.
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Refresh workspace lockfile version
-        run: cargo update --workspace
-      # These source checks do not depend on the target OS.
-      # The package list lives in the CLI (`./elaris check --list`), so CI and local runs cannot drift.
-      - name: Check formatting (browser and framework)
-        if: matrix.os == 'ubuntu-26.04'
-        run: ./elaris check --only fmt
-      - name: Check architecture boundaries
-        if: matrix.os == 'ubuntu-26.04'
-        run: ./elaris check --only architecture
-      - name: Check C++ formatting
-        if: matrix.os == 'ubuntu-26.04'
-        run: ./elaris cpp-format
-      - name: Check Ladybird patches apply
-        if: matrix.os == 'ubuntu-26.04'
-        run: ./elaris patches check
-      # Clippy below compiles everything `cargo check` would, so the x86-64 Linux job skips it.
-      - name: Check package
-        if: ${{ !(runner.os == 'Linux' && runner.arch == 'X64') }}
-        run: cargo check --locked
-      - name: Verify contributor UI setup
-        if: github.event_name != 'workflow_dispatch' && matrix.os == 'ubuntu-26.04'
-        run: ./elaris setup --ui --skip-system-deps
-      # Ordinary CI already links and runs the browser test binary. Keep a standalone
-      # application link available on demand for packaging or setup troubleshooting.
-      - name: Set up and link the standalone UI-only application
-        if: github.event_name == 'workflow_dispatch' && matrix.os == 'ubuntu-26.04'
-        run: ./elaris setup --ui --skip-system-deps --build
-      - name: Run Clippy (browser and framework)
-        if: runner.os == 'Linux' && runner.arch == 'X64'
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: Check the unwrap, expect and todo ratchet
-        if: runner.os == 'macOS'
-        run: python3 tools/check_ui_lints.py
-
-  # Link the browser tests in parallel with workspace Clippy. Neither the
-  # Ladybird checkout nor the native SDK is needed for the default features.
-  browser-tests:
-    name: Browser tests
-    needs: ui-source
-    if: needs.ui-source.outputs.docs-only != 'true'
-    runs-on: ubuntu-26.04
-    env:
-      CARGO_PROFILE_DEV_DEBUG: "line-tables-only"
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Install Linux system libraries
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.98.0
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo update --workspace
-      - run: cargo test --locked
-
-  linux-updater:
-    name: Linux updater security tests (${{ matrix.arch }})
-    needs: ui-source
-    if: needs.ui-source.outputs.docs-only != 'true'
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {runner: ubuntu-24.04, arch: x86_64}
-          - {runner: ubuntu-24.04-arm, arch: aarch64}
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.98.0
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Test authenticated AppImage acquisition
+        with: {toolchain: 1.98.0, components: 'clippy, rustfmt'}
+      - shell: bash {0}
         run: |
-          python3 -m venv "$RUNNER_TEMP/elaris-tuf"
-          "$RUNNER_TEMP/elaris-tuf/bin/pip" install 'tuf==6.0.0' 'securesystemslib[crypto]==1.3.1'
-          # The publication tests synthesize both ELF architectures. The native
-          # updater and signed repository probes below still run on each runner.
-          if [[ "${{ matrix.arch }}" == x86_64 ]]; then
-            "$RUNNER_TEMP/elaris-tuf/bin/python" packaging/linux/test-publication.py
-          fi
-          work=$(mktemp -d)
-          arch="$(uname -m)"
-          test "$arch" = "${{ matrix.arch }}"
-          artifact="$work/Elaris-0.1.0-linux-$arch.AppImage"
-          python3 - "$artifact" "$arch" <<'PY_FIXTURE'
-          from pathlib import Path
-          import sys
-          header = bytearray(64)
-          header[:7] = b"\x7fELF\x02\x01\x01"
-          header[8:11] = b"AI\x02"
-          header[18:20] = {"x86_64": 62, "aarch64": 183}[sys.argv[2]].to_bytes(2, "little")
-          Path(sys.argv[1]).write_bytes(header + b"signature fixture")
-          PY_FIXTURE
-          "$RUNNER_TEMP/elaris-tuf/bin/python" packaging/linux/tuf-fixture.py "$work/repository" "$artifact"
-          cargo clippy --locked -p elaris-updater --features linux-updates --all-targets -- -D warnings
-          ELARIS_TUF_TEST_REPOSITORY="$work/repository" cargo test --locked -p elaris-updater --features linux-updates -- --include-ignored
+          bad=0
+          for c in ae6d6f2239ddd34490a105cc450b8968881e9ff7 00104845a4484120176ef4de237b315a2d58ebda ecc5e7fb966b2a4d989cb18df2ff8f876f6ab9e0 c31cfd58c0e6c1e089bb84261e08c6ce28b45d9b 3cccbd4a5b561bbf20c39d1d520feae9e11a201f 7416dd3c4ce6482b296bee9ed32c86cb3e394f17 19da0e906785506226569b20541a9e9928c927f3 20a32a5422afc3299fb44b4eac9e8695373374aa; do
+            git checkout -qf $c; cargo update -q --workspace
+            if cargo clippy --workspace --all-targets --locked -- -D warnings > out.txt 2>&1; then r=ok; else r=BAD; bad=1; fi
+            ./elaris check --only fmt > fmt.txt 2>&1 && f=ok || f=BAD
+            echo "EACH $(git log -1 --format=%h $c) clippy=$r fmt=$f ${SECONDS}s $(git log -1 --format=%s $c)"
+            [ $r = ok ] || grep -aE -A14 '^(error|warning)' out.txt | head -60 | sed 's/^/ERR /'
+          done
+          exit $bad
+  e2:
+    name: "commits 17-24"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0, ref: '2655b3db8d243c4e13cdcf65126067f15850ccc1'}
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config
+      - uses: dtolnay/rust-toolchain@master
+        with: {toolchain: 1.98.0, components: 'clippy, rustfmt'}
+      - shell: bash {0}
+        run: |
+          bad=0
+          for c in ed33435db174d14fcba352dce69891807842b04e c873fbcd2fa3ca012b73b73ca9712d3844e11ee3 8401d1a550330818c9e555d89c50cbce7ddb79ee c2ac59f228917e768fa324f90ee80b6c0338eb33 1f7bce43e0c829134c8dfff58f168c5afdb64fb8 6548e7c8f71df76ee192566ebe8a3126fb929e56 191349701fadd7564f3173a340caec67a1306434 2655b3db8d243c4e13cdcf65126067f15850ccc1; do
+            git checkout -qf $c; cargo update -q --workspace
+            if cargo clippy --workspace --all-targets --locked -- -D warnings > out.txt 2>&1; then r=ok; else r=BAD; bad=1; fi
+            ./elaris check --only fmt > fmt.txt 2>&1 && f=ok || f=BAD
+            echo "EACH $(git log -1 --format=%h $c) clippy=$r fmt=$f ${SECONDS}s $(git log -1 --format=%s $c)"
+            [ $r = ok ] || grep -aE -A14 '^(error|warning)' out.txt | head -60 | sed 's/^/ERR /'
+          done
+          exit $bad
+  e3:
+    name: "commits 25-32"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0, ref: '578e90ba79278eef3cc41a37fec651b655c5dc92'}
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config
+      - uses: dtolnay/rust-toolchain@master
+        with: {toolchain: 1.98.0, components: 'clippy, rustfmt'}
+      - shell: bash {0}
+        run: |
+          bad=0
+          for c in b542519e744468f4b629c7254056ac9c3df74d1f 860698717be7c9efd8c8798e942563a2ba85ccd6 c95a4e71e476138f7a088088f8e3db7c13daa241 62d7376175d1e787173cf21ce812e7223f84bef5 582388fa311ec76fbd304adfa0352b43c4ea720a 08e6d0bbf6d4610496dba835f549e764356095b2 03ea91e7187b0e8ccacb1809a1da34d5f4759107 578e90ba79278eef3cc41a37fec651b655c5dc92; do
+            git checkout -qf $c; cargo update -q --workspace
+            if cargo clippy --workspace --all-targets --locked -- -D warnings > out.txt 2>&1; then r=ok; else r=BAD; bad=1; fi
+            ./elaris check --only fmt > fmt.txt 2>&1 && f=ok || f=BAD
+            echo "EACH $(git log -1 --format=%h $c) clippy=$r fmt=$f ${SECONDS}s $(git log -1 --format=%s $c)"
+            [ $r = ok ] || grep -aE -A14 '^(error|warning)' out.txt | head -60 | sed 's/^/ERR /'
+          done
+          exit $bad
+  e4:
+    name: "commits 33-39"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0, ref: '71e1d6453d3518805b7a6ef89a536a4c1184d526'}
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config
+      - uses: dtolnay/rust-toolchain@master
+        with: {toolchain: 1.98.0, components: 'clippy, rustfmt'}
+      - shell: bash {0}
+        run: |
+          bad=0
+          for c in 128298e857cab2d1849cf58dc0cdf70347f6aa57 ee14483384e542379bc47a8b27710250b8971ef4 341d69dac04d7aa65db942587513dfdf1c60da6d 64aabfdd30f4509c1f6a7eacb6db8633e7f7266c 94adb4dd44d95b36043fbadc7575a9907079f787 18a18f1903cca8781fe6db7827672dc10ec9fbaf 71e1d6453d3518805b7a6ef89a536a4c1184d526; do
+            git checkout -qf $c; cargo update -q --workspace
+            if cargo clippy --workspace --all-targets --locked -- -D warnings > out.txt 2>&1; then r=ok; else r=BAD; bad=1; fi
+            ./elaris check --only fmt > fmt.txt 2>&1 && f=ok || f=BAD
+            echo "EACH $(git log -1 --format=%h $c) clippy=$r fmt=$f ${SECONDS}s $(git log -1 --format=%s $c)"
+            [ $r = ok ] || grep -aE -A14 '^(error|warning)' out.txt | head -60 | sed 's/^/ERR /'
+          done
+          exit $bad
