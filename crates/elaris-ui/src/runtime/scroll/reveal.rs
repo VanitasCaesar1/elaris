@@ -245,8 +245,6 @@ impl RuntimeCore {
         let Some(effect) = effects.into_iter().next() else { return (false, was) };
         match effect {
             requests::Effect::Move(to) => {
-                self.interrupt_scroll_coast(Some((id, false)));
-                let Some(scroll) = self.scroll.scrolls.get_mut(&id) else { return (false, was) };
                 let before = scroll.offset;
                 scroll.offset = to;
                 scroll.mode = scroll.mode.to_rest();
@@ -255,7 +253,6 @@ impl RuntimeCore {
             }
             requests::Effect::Rest => {
                 scroll.mode = scroll.mode.to_rest();
-                self.end_host_tail(id);
                 return (false, was);
             }
         }
