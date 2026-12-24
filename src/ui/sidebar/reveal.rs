@@ -30,8 +30,9 @@ pub(super) struct Reveal {
     height: f32,
     offset: f32,
     shown: bool,
-    /// When a row was last asked for.
+    /// When a row was last asked for, and whether the last look at the list did so.
     asked: Option<f64>,
+    asking: bool,
     /// The space of the list that was laid out last, whose scroll offset is the one kept.
     pub(super) listed: Option<SpaceId>,
 }
@@ -82,9 +83,14 @@ pub(crate) fn reveal_active(state: &mut AppState, tx: &mut Tx) -> bool {
     let covering = covering_folder(state, tab);
     let height = state.tab_drag.list_height();
     let last = &state.sidebar.reveal;
+    // A list scrolled in the frame that made it shorter may have left the row behind by itself: then
+    // the row wouldn't show whole at the old height either. An answer to the last ask moves it too.
+    let scrolled_away = offset != last.offset
+        && !last.asking
+        && state.tab_drag.row_whole_in(last.height, id, covering) != Some(true);
     // A favourite has no row in the list.
     let asks = section != TabSection::Favourite
-        && (last.active != Some(at) || (last.shown && height < last.height));
+        && (last.active != Some(at) || (last.shown && height < last.height && !scrolled_away));
     // A long list forgets the row it no longer has room for. Until it scrolls, that row still
     // counts as shown, as it was before the list got shorter.
     let whole = state.tab_drag.row_whole(id, covering);
@@ -100,6 +106,7 @@ pub(crate) fn reveal_active(state: &mut AppState, tx: &mut Tx) -> bool {
     reveal.height = height;
     reveal.offset = offset;
     reveal.shown = shown;
+    reveal.asking = asks;
     if asks {
         reveal.asked = Some(tx.clock());
     }

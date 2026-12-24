@@ -182,6 +182,33 @@ fn the_active_row_stays_in_view_as_the_list_gets_shorter() {
     assert!(in_view(&window, last));
 }
 
+#[test]
+fn a_list_scrolled_in_the_frame_that_makes_it_shorter_stays_where_it_was_put() {
+    let (state, tabs) = many_tabs(AppState::new(Some("tab-0.example")));
+    let mut window = window(state);
+    let last = tabs[TABS - 1];
+    select_last(&mut window);
+    run(&mut window);
+    let offset = |window: &Runtime<AppState>| window.state.tab_drag.scroll_live().get()[0];
+    let before = offset(&window);
+    let [x, y, w, h] = window.presented("tabs-scroll").unwrap().0;
+    let (x, y) = (x + w / 2.0, y + h / 2.0);
+    window.pointer_move(x, y);
+    run(&mut window);
+
+    let url = "https://files.example/archive.zip";
+    let id = DownloadId::next().unwrap();
+    let download = Download::pending(id, &Request::new(url), url.to_owned());
+    // Not through `update`, which would build the shorter list before the wheel moves it.
+    window.state.browser.seed_download(download);
+    window.wheel(x, y, 200.0);
+    window.set_viewport((960.0, 600.0), 1.0);
+    run(&mut window);
+    assert!(window.presented("tabs-scroll").unwrap().0[3] < h - 10.0);
+    assert!(!in_view(&window, last));
+    assert!((offset(&window) - (before - 200.0)).abs() < 1.0);
+}
+
 /// The row of a tab in a collapsed folder is gone, so its header stands for it.
 #[test]
 fn a_list_scrolled_away_from_a_collapsed_folder_stays_as_it_gets_shorter() {
