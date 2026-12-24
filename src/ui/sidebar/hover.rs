@@ -113,7 +113,7 @@ pub(in crate::ui) fn attach(tab: El, id: TabId) -> El {
                 // grow to hold a button, are read back by their key.
                 let split = state.browser.splits().any(|split| split.contains(id));
                 let read_back = if state.horizontal_tabs() {
-                    split || !crate::ui::horizontal_tabs::full_tab(state, section)
+                    split
                 } else {
                     split && section != crate::tab::TabSection::Favourite
                 };
