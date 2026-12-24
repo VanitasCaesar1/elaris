@@ -289,7 +289,7 @@ impl RuntimeCore {
         }
         if self.tree.nodes[i].input.is_none()
             && !self.is_caret_browsing_node(&self.tree.nodes[i])
-            && !(matches!(ev.key, Key::Up | Key::Down) && self.scrolls_on_arrows(i))
+            && !(self.pageable(i) && matches!(ev.key, Key::Up | Key::Down))
             && self.directional_focus_key(app, ev, i, layer_scope, tx)
         {
             return true;
