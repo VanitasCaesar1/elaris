@@ -594,7 +594,6 @@ impl RuntimeCore {
                 && n.path.as_bytes().get(viewport.len()) == Some(&b'/'));
             within && (self.scene.store().is_animating(n.id, prop::FRAME)
                 || self.scene.store().is_animating(n.id, prop::TRAVEL)
-                || (self.motion.sliding.contains(&n.id) && self.scene.store().is_animating(n.id, prop::OFFSET))
                 || self.motion.grows.get(&n.id).is_some_and(|g| g.moving())
                 || self.scroll.scrolls.get(&n.id).is_some_and(|st| st.slack.moving()))
         });
