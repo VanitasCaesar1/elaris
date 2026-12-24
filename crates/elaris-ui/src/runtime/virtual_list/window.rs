@@ -66,8 +66,8 @@ impl RuntimeCore {
     fn keeps_unfocused_row(&self, path: &str, v: &crate::el::virtual_list::VirtualList) -> bool {
         let Some(kept) = v.mounted_for_focus() else { return false };
         let Some(i) = self.tree.id_of_path(path).and_then(|id| self.tree.index_of_id(id)) else { return false };
-        // An open dialog returns focus where it was (`track_focused_rows`).
-        if self.subtree_exiting(i) || self.kbd.modal_returns_into(path) { return false; }
+        // A dialog over the list returns focus where it was (`track_focused_rows`).
+        if self.subtree_exiting(i) || !self.kbd.modal_member(i) { return false; }
         let Some(focus) = self.kbd.focus.path() else { return true };
         // A focused element that isn't built leaves the row to the next commit.
         self.tree.find_path(focus, |_| true).is_some_and(|i| self.tree.row_of(path, i) != Some(kept))

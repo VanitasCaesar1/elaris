@@ -581,8 +581,8 @@ impl RuntimeCore {
         if self.commit.virtuals.is_empty() { return; }
         for (path, v) in self.commit.virtuals.iter_mut() {
             let Some(rest) = self.kbd.focus.path().and_then(|f| f.strip_prefix(path.as_str())).and_then(|r| r.strip_prefix('/')) else {
-                // A dialog returns focus where it was, so that row stays built until it closes.
-                if !self.kbd.modal_returns_into(path) { v.focused_row = None; }
+                // A dialog returns focus where it was, so that row stays built under it.
+                if self.tree.index_of_path(path).is_none_or(|i| self.kbd.modal_member(i)) { v.focused_row = None; }
                 continue;
             };
             if let Some(i) = focused {
