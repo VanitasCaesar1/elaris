@@ -125,6 +125,15 @@ fn fixed(n: usize) -> Runtime<Vec<u32>> {
     rt
 }
 
+fn settle_diag<S: 'static>(rt: &mut Runtime<S>, what: &str) {
+    let (mut frames, commits) = (0, rt.stats.commits);
+    while rt.frame(1.0 / 120.0) && frames < 2000 {
+        frames += 1;
+        if frames % 20 == 0 { println!("DIAG {what} frame {frames} commits {} {:?}", rt.stats.commits - commits, crate::runtime::AnimSource::names(rt.motion.anim_sources())); }
+    }
+    println!("DIAG {what} rests after {frames}");
+}
+
 /// Draws frames while the runtime asks for them, as an idle host does.
 fn until_idle<S: 'static>(rt: &mut Runtime<S>) -> usize {
     let mut frames = 0;
@@ -688,12 +697,12 @@ fn a_focused_controls_row_goes_once_focus_moves_beside_the_list() {
             rt.wheel(100.0, 100.0, -40.0);
             rt.frame(1.0 / 60.0);
         }
-        until_idle(&mut rt);
+        settle_diag(&mut rt, &format!("{modal} {resized} A"));
         assert!(rt.find("row-0").is_some(), "modal {modal}: kept while focused");
         rt.pointer_down(100.0, 220.0);
         if resized { rt.set_viewport((200.0, 260.0), 1.0); }
         rt.frame(1.0 / 60.0);
-        until_idle(&mut rt);
+        settle_diag(&mut rt, &format!("{modal} {resized} B"));
         assert_eq!(rt.presented_focus_key(), Some("beside"));
         assert!(rt.find("row-0").is_none(), "modal {modal}, resized {resized}");
         assert!(rt.find("row-12").is_some());
