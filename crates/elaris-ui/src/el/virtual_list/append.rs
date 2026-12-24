@@ -134,7 +134,7 @@ impl VirtualList {
             self.measured.push(None);
             self.row_heights.push(self.estimate);
         }
-        self.keys_change(commit, false);
+        self.keys_fresh = true;
         self.held = held;
         self.reported_visible = None;
         #[cfg(debug_assertions)]
