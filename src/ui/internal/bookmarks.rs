@@ -393,7 +393,7 @@ fn bookmark_row(
                 tx.scroll_into_view(format!("bookmarks-folder-{}", id.get()));
                 // The row goes with the list it was in, so the keyboard goes on from the folder's
                 // first bookmark, or from the folder in the tree when nothing is in it.
-                if tx.by_keys() {
+                if false {
                     let first = state
                         .bookmarks()
                         .get(id)
