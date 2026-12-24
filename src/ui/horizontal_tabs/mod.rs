@@ -16,7 +16,7 @@ use crate::app::AppState;
 use crate::tab::{TabId, TabSection};
 use crate::ui::toolbar::{self as areas, Bar};
 use elaris_core::settings::{ToolbarArea, ToolbarItem};
-pub(in crate::ui) use tab::icon_only;
+pub(in crate::ui) use tab::{active_tab, icon_only};
 use tab::{divider, section_view};
 use toolbar::{navigation, new_tab_button, overflow_menu};
 pub(in crate::ui) use widths::full_tab;
@@ -28,7 +28,18 @@ pub(crate) fn tab_bar_visible(state: &AppState) -> bool {
     !state.browser.shown_tabs().is_empty() || state.settings.show_tab_strip_when_empty
 }
 
-pub(super) fn navigation_height(state: &AppState) -> f32 {
+pub(super) fn chrome_height(state: &AppState) -> f32 {
+    let mut height = theme::HORIZONTAL_STRIP_HEIGHT;
+    if tab_bar_visible(state) && !state.compact_tabs() {
+        height += navigation_height(state);
+    }
+    if state.settings.bookmarks_bar {
+        height += theme::BOOKMARKS_BAR_HEIGHT;
+    }
+    height
+}
+
+fn navigation_height(state: &AppState) -> f32 {
     if state.connected_tabs() {
         theme::HORIZONTAL_NAV_HEIGHT + 2.0 * theme::NAV_GAP
     } else {
@@ -366,6 +377,11 @@ pub(super) fn view(
         ));
     }
     let scroll = state.tab_drag.scroll_live();
+    let mut new_tab = new_tab_button(theme);
+    if state.connected_tabs() && !overflow {
+        let inset = (theme::HORIZONTAL_STRIP_HEIGHT - theme::ICON_BUTTON) / 2.0;
+        new_tab = new_tab.ml(inset - edge - theme::NAV_GAP);
+    }
     strip = strip
         .children(toolbar)
         .child(
@@ -400,7 +416,7 @@ pub(super) fn view(
                 })
                 .child(content),
         )
-        .child(new_tab_button(theme));
+        .child(new_tab);
     if overflow {
         strip = strip.child(overflow_menu(state, cx, theme, overlays, &hidden));
     }

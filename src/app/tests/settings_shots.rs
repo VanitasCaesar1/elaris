@@ -71,6 +71,7 @@ fn settings_screenshots() {
                 "cheatsheet",
                 "tabs",
                 "horizontal-tabs",
+                "horizontal-bookmarks",
                 "horizontal-site-hover",
                 "horizontal-start",
                 "horizontal-empty",
@@ -79,6 +80,7 @@ fn settings_screenshots() {
                 "horizontal-search",
                 "horizontal-focused",
                 "horizontal-connected",
+                "settings-tab-style",
                 "horizontal-extensions",
                 "horizontal-extensions-hover",
                 "horizontal-overflow",
@@ -218,6 +220,11 @@ fn settings_screenshots() {
                     runtime.update(|state, tx| {
                         crate::ui::reveal_active_tab(state, tx);
                     });
+                }
+                if key == "settings-tab-style" && size_name == "min" {
+                    runtime.frame(0.0);
+                    runtime
+                        .update(|_, tx| tx.scroll_into_view("setting-horizontal-connected-tabs"));
                 }
                 if key.starts_with("tab-routing") {
                     runtime.frame(0.0);
@@ -567,6 +574,7 @@ pub(super) fn fixture(key: &'static str) -> AppState {
         }
         "tabs"
         | "horizontal-tabs"
+        | "horizontal-bookmarks"
         | "horizontal-site-hover"
         | "horizontal-compact"
         | "horizontal-search"
@@ -588,6 +596,10 @@ pub(super) fn fixture(key: &'static str) -> AppState {
             if key.starts_with("horizontal-") {
                 state.set_layout_preset(elaris_core::settings::LayoutPresetId::Horizontal);
                 state.set_compact_tabs(key == "horizontal-compact");
+                if key == "horizontal-bookmarks" {
+                    seed_bookmarks(&mut state);
+                    state.toggle_bookmarks_bar();
+                }
                 state.set_horizontal_connected_tabs(
                     key == "horizontal-connected" || key.starts_with("horizontal-extensions"),
                 );
@@ -694,6 +706,10 @@ pub(super) fn fixture(key: &'static str) -> AppState {
             for row in &mut state.history_page.page.as_mut().unwrap().entries {
                 row.space = Some("Work".into());
             }
+        }
+        "settings-tab-style" => {
+            state.set_layout_preset(elaris_core::settings::LayoutPresetId::Horizontal);
+            state.show_settings_category("settings-layout");
         }
         "tab-routing" | "tab-routing-editor" => {
             state.show_settings_category("settings-layout");
