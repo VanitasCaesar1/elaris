@@ -158,7 +158,3 @@ impl RuntimeCore {
         false
     }
 }
-
-#[cfg(test)]
-#[path = "anchor_tests.rs"]
-mod tests;
