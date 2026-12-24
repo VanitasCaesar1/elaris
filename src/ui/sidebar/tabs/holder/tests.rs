@@ -628,7 +628,7 @@ fn kept_rows_follow_the_list_into_the_floating_panel_and_back() {
             40,
         );
     }
-    assert_eq!(twins.lists(), 1);
+    assert_eq!(twins.lists(), 0, "a hidden sidebar has no list");
     twins.page("a page changes unseen again", "maps", title("Hidden again"));
     twins.change("the sidebar shows", toggle);
     twins.page("a page changes in view", "maps", title("Docked"));
@@ -776,7 +776,7 @@ fn the_floating_panel_keeps_its_rows_until_it_is_gone() {
 
     rows_drawn(&mut window, 60);
     assert!(window.presented("sidebar-peek").is_none(), "it is gone");
-    assert_eq!(lists(&window), 1);
+    assert_eq!(lists(&window), 0, "a hidden sidebar has no list");
     name_maps(&mut window, "Hidden");
-    assert_eq!(rows_drawn(&mut window, 1), 1, "one row of the docked list");
+    assert_eq!(rows_drawn(&mut window, 1), 0, "no row is there to say so");
 }
