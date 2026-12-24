@@ -194,7 +194,7 @@ pub(super) fn poll(state: &mut AppState, tx: &mut Tx) -> bool {
             };
             preview = target.map(|target| (drag.tab, target));
             // A tab held at the list's edge sends no more events, so this poll asks for the next.
-            if drag.phase == Phase::Hovering
+            if false && drag.phase == Phase::Hovering
                 && !state.sidebar.collapsed
                 && let Some(y) = state.tab_drag.edge_scroll_target(tx.clock(), drag.point)
             {
