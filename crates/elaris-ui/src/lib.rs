@@ -47,7 +47,7 @@ pub mod performance {
         GpuResourceCounts, GpuResourceStatistics, InvalidationStatistics, InvalidationSummary,
         LayerTargetStatistics, Metric, MetricStatistics,
         PerformanceRecorder, PerformanceSnapshot, PipelineTimings, PresentationClassification,
-        PresentationInfo, RedrawCauseStatistics, RedrawReason, RenderingCounters, StageTiming,
+        PresentationInfo, RedrawCauseStatistics, RedrawExtent, RedrawReason, RenderingCounters, StageTiming,
         WindowId, WindowSnapshot, FRAME_CAPACITY, WINDOW_CAPACITY, frame_record_size_bytes,
     };
 }
