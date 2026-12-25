@@ -134,7 +134,36 @@ fn check_fitted(app: &AppHandle<()>, overlay: &OverlayHandle<f32>, anchor: Nativ
     overlay.close();
 }
 
-fn drive(app: &AppHandle<()>, overlay: &OverlayHandle<bool>, fitted: &OverlayHandle<f32>) {
+fn check_presenter_change(app: &AppHandle<()>, overlay: &OverlayHandle<()>, anchor: NativePopover) {
+    wait("offscreen panel", || overlay.window_number().is_some());
+    let number = overlay.window_number().expect("panel") as isize;
+    let panel = move || {
+        let mtm = MainThreadMarker::new().expect("main thread");
+        objc2_app_kit::NSApplication::sharedApplication(mtm).windowWithWindowNumber(number).expect("retained panel")
+    };
+    on_main(app, move || {
+        let window = panel();
+        let rect = window.frame();
+        assert!(NSScreen::screens(window.mtm()).iter().all(|screen| rect.origin.x + rect.size.width < screen.frame().origin.x));
+        assert!(window.ignoresMouseEvents());
+    });
+    overlay.show();
+    wait("panel order in", || on_main(app, move || panel().isVisible()));
+    let (tx, rx) = mpsc::channel();
+    overlay.after_hidden(move |_, _| { tx.send(()).ok(); });
+    overlay.set_popover(Some(anchor));
+    overlay.hide();
+    rx.recv_timeout(TIMEOUT).expect("panel hide");
+    assert!(!on_main(app, move || panel().isVisible()), "old panel stayed ordered in");
+    let next = SHOWS.load(Ordering::SeqCst) + 1;
+    overlay.show();
+    wait("panel to popover", || SHOWS.load(Ordering::SeqCst) == next && on_main(app, || hosted_view().is_some()));
+    overlay.set_popover(None);
+    wait("popover removed", || CLOSED.load(Ordering::SeqCst) == next);
+    overlay.close();
+}
+
+fn drive(app: &AppHandle<()>, overlay: &OverlayHandle<bool>, fitted: &OverlayHandle<f32>, panel: &OverlayHandle<()>) {
     let anchor = on_main(app, install);
     overlay.set_popover(Some(anchor));
     for turn in 0..6 {
@@ -201,8 +230,9 @@ fn drive(app: &AppHandle<()>, overlay: &OverlayHandle<bool>, fitted: &OverlayHan
     assert_eq!(SHOWS.load(Ordering::SeqCst), 7);
     overlay.close();
     check_fitted(app, fitted, anchor);
+    check_presenter_change(app, panel, anchor);
     on_main(app, uninstall);
-    println!("macos_popover: ten fresh GPU frames, rapid and same-turn reopens, live and fitted resize, dismissal and owner loss passed");
+    println!("macos_popover: ten fresh GPU frames, rapid and same-turn reopens, live and fitted resize, dismissal, owner loss and panel handoff passed");
 }
 
 fn uninstall() {
@@ -225,8 +255,18 @@ pub fn main() {
             .fit_content_height(),
         104.0,
     );
+    let options = OverlayOptions {
+        placement: Some(elaris_ui::OverlayPlacement::Rect { x: -16_384.0, y: -16_384.0, width: 120.0, height: 60.0 }),
+        input: elaris_ui::OverlayInput::None,
+        prewarm: true,
+        ..Default::default()
+    };
+    let panel = app.overlay(
+        OverlaySpec::new("Offscreen panel", (120.0, 60.0), |_, _| el()).options(options).macos_level(-2_147_483_624),
+        (),
+    );
     std::thread::spawn(move || {
-        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drive(&handle, &overlay, &fitted))).is_err() {
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drive(&handle, &overlay, &fitted, &panel))).is_err() {
             std::process::exit(1);
         }
         handle.quit();

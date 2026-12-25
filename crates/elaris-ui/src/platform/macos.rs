@@ -514,10 +514,16 @@ impl Panel {
         *self.dismiss.borrow_mut() = Some(Rc::new(f));
     }
 
-    /// Changes `OverlayOptions::popover`. A shown popover follows it, or closes with `None`.
-    pub fn set_popover(&self, at: Option<crate::NativePopover>) {
-        let was = self.popover_at.replace(at);
-        if !self.presence.get().visible() || was.is_none() || was == at { return; }
+    pub(crate) fn uses_popover(&self) -> bool { self.popover_at.get().is_some() }
+
+    /// A shown popover follows its anchor. A regular panel keeps its presenter until the next show.
+    pub(crate) fn set_popover(&self, at: Option<crate::NativePopover>) {
+        let presence = self.presence.get();
+        if at.is_some() && !self.uses_popover() {
+            if presence.visible() { return; }
+            if presence.ordered() { self.hide(std::time::Duration::ZERO); }
+        }
+        if self.popover_at.replace(at) == at || !presence.visible() { return; }
         if let Some(host) = self.popover.get() {
             match at {
                 Some(at) if host.shown() => host.present(at, self.size.get()),

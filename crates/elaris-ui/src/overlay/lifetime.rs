@@ -96,6 +96,8 @@ impl OverlayCore {
                 self.release_frame_hold();
             }
         }
+        #[cfg(target_os = "macos")]
+        if let Some(panel) = &self.panel { panel.set_popover(self.options.popover); }
         self.refresh_preferences_for_show(app.rt_mut());
         let previous_size = self.at.size;
         if !self.presence.fading() { self.fit_for_show_in(app, Some(event_loop)); }

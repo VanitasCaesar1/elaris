@@ -298,7 +298,7 @@ impl OverlayCore {
         }
         if let Some(popover) = requests.popover {
             #[cfg(target_os = "macos")]
-            if popover.is_none() && self.options.popover.is_some() && self.presence.shown() {
+            if popover.is_none() && self.presence.shown() && self.panel.as_ref().is_some_and(|p| p.uses_popover()) {
                 self.hide(app);
             }
             self.options.popover = popover;
