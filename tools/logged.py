@@ -95,12 +95,12 @@ def rate(config):
     def run(_):
         done = []
         for n in range(5):
-            b = Browser(exe, out / f'rate{n}', config).launch(); before = x('search', '--onlyvisible', '--class', 'elaris').split(); key('ctrl+shift+n'); time.sleep(2)
+            b = Browser(exe, out / f'{_.out.name}-try{n}', config).launch(); before = x('search', '--onlyvisible', '--class', 'elaris').split(); key('ctrl+shift+n'); time.sleep(2)
             new = [w for w in x('search', '--onlyvisible', '--class', 'elaris').split() if w not in before]; b.place(new[-1]); time.sleep(.6); t = time.time(); click(130, 50); time.sleep(.5); typed('where to find', 30); time.sleep(.6); key('Return'); hit = None
             for i in range(20):
                 time.sleep(.5); hit = next((r['t'] - t for r in rows() if r['event'] == 'request' and '/search' in r['path'] and r['q'] == 'where to find' and r['t'] >= t), None)
                 if hit: break
-            done.append(round(hit, 1) if hit else None); b.shot(f'rate-{n}') if not hit else None; b.quit()
+            done.append(round(hit, 1) if hit else None); b.shot(f'{_.out.name}-try{n}') if not hit else None; b.quit()
         check('First private search loads', None not in done, 'RATE ' + json.dumps(done))
     return run
 
