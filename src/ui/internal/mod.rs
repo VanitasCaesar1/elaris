@@ -15,6 +15,7 @@ mod bookmarks;
 mod clear_data;
 mod downloads;
 mod extensions;
+mod gallery;
 mod history;
 pub(in crate::ui) mod layout;
 mod new_tab;
@@ -33,6 +34,7 @@ use crate::ui::{
 };
 use elaris_session::internal::{InternalPage, InternalRoute};
 
+pub(crate) use self::gallery::Gallery;
 use self::layout::PageLayout;
 pub(in crate::ui) use self::new_tab::blank_page;
 
@@ -129,6 +131,10 @@ fn page(page: InternalPage) -> Page {
             view: Frame::Standard(extensions::view),
             actions: &[],
         },
+        InternalPage::Gallery => Page {
+            view: Frame::Standard(gallery::view),
+            actions: &[],
+        },
         InternalPage::About => Page {
             view: Frame::Standard(about::view),
             actions: &[],
@@ -150,6 +156,7 @@ pub(crate) fn page_icon(route: Option<&InternalRoute>) -> &'static elaris_ui::Ic
         Some(InternalPage::Downloads) => &icons::DOWNLOAD,
         Some(InternalPage::TaskManager) => &icons::ACTIVITY,
         Some(InternalPage::Extensions) => &icons::EXTENSION,
+        Some(InternalPage::Gallery) => &icons::GRID,
         Some(InternalPage::About) => &icons::INFO,
         Some(InternalPage::Privacy) => &icons::LOCK,
         Some(InternalPage::NewTab) | None => &icons::PAGE,

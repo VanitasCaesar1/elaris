@@ -183,6 +183,7 @@ impl AppState {
             profile_switch: None,
             load_progress_before: Vec::new(),
             omnibox: omnibox::State::default(),
+            gallery: Default::default(),
             bookmark_hint_cache: std::cell::RefCell::new(None),
             suggestion_cache: std::cell::RefCell::new(None),
             page_guards: Default::default(),

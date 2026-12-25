@@ -137,6 +137,7 @@ fn settings_screenshots() {
                 "visits-empty",
                 "page-downloads-filtered",
                 "page-about",
+                "page-gallery",
                 "page-processes",
                 "page-extensions",
                 "page-extensions-empty",
@@ -392,6 +393,7 @@ pub(super) fn fixture(key: &'static str) -> AppState {
         "page-downloads-empty" | "page-downloads" => "elaris://downloads",
         "page-downloads-filtered" => "elaris://downloads?q=report",
         "page-about" => "elaris://about",
+        "page-gallery" => "elaris://gallery",
         "page-processes" => "elaris://processes",
         "page-extensions"
         | "page-extensions-empty"
@@ -420,6 +422,7 @@ pub(super) fn fixture(key: &'static str) -> AppState {
     // Glass over an empty offscreen target only greys the window.
     state.settings.glass_enabled = false;
     match key {
+        "page-gallery" => state.gallery = crate::ui::internal::Gallery::rune_only(),
         "site-shields-summary" | "site-shields" => {
             if key == "site-shields" {
                 state.site_controls_page = crate::site_controls::SiteControlsPage::Shields;

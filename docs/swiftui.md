@@ -11,6 +11,25 @@ The macOS browser enables `elaris-ui/native-swiftui`. Standalone users opt in wi
 targets. Elaris targets macOS 14.4 or later. SwiftUI glass buttons require a Swift 6.2+
 compiler and macOS 26+; earlier systems use bordered buttons.
 
+## Try it in Elaris
+
+Open `elaris://gallery` in the address bar. On macOS, pick a palette, edit the scene
+name and switch between **SwiftUI** and **Rune**. The same Rust model drives both sets of
+controls and the Rune landscape. **Reset** keeps the selected renderer. Linux shows the
+Rune controls. Edits live only in the current window and don't change browser settings.
+
+The [page](../src/ui/internal/gallery/mod.rs), [control bindings](../src/ui/internal/gallery/controls.rs)
+and [custom Swift palette](../src/platform/macos/Gallery.swift) are an application example,
+not framework dependencies. To remove the page, revert the gallery commit. For manual removal:
+
+1. Remove the `Gallery` route and its test from [internal.rs](../crates/elaris-session/src/internal.rs),
+   and its module, re-export, dispatch and icon from [the page registry](../src/ui/internal/mod.rs).
+2. Remove the `gallery` field and initialization in `src/app/{state,construction}.rs`,
+   the page entries in `src/app/tests/{accessibility,settings_shots}.rs` and `src/ui/internal/gallery/`.
+3. Delete `src/platform/macos/Gallery.swift` and its `ELARIS_SWIFTUI_SOURCES` entry in
+   [Cargo's workspace config](../.cargo/config.toml). Keep the macOS UI dependency and
+   the separate `--gallery` showcase.
+
 ## Built-in views
 
 ```rust
