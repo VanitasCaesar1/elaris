@@ -100,6 +100,7 @@ impl super::AppState {
     /// Searches `scope` for what is typed, showing its results from the first.
     pub(crate) fn set_omnibox_scope(&mut self, scope: Scope, tx: &mut Tx) {
         self.omnibox.set_scope(scope);
+        self.note_omnibox_edit(false);
         self.request_history_search();
         tx.scroll_to_instant(crate::ui::OMNIBOX_RESULTS, 0.0, 0.0);
         tx.animated();
@@ -186,6 +187,7 @@ impl super::AppState {
 
     /// Completes what was just typed to a site, when the edit allows it (`omnibox::State::note_edit`).
     pub(crate) fn omnibox_edited(&mut self) {
+        self.note_omnibox_edit(true);
         // Typing `>` first, as in an editor's palette, turns the omnibox into the palette.
         if self.omnibox.scope == Scope::All && self.omnibox.input.text == ">" {
             self.omnibox.set_scope(Scope::Commands);

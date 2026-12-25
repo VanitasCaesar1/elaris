@@ -42,6 +42,8 @@ enum Phase {
 
 #[derive(Default)]
 pub(crate) struct SearchSuggestions {
+    /// The user edited the text since the last poll. Only that asks.
+    edited: bool,
     wanted: Option<Wanted>,
     phase: Phase,
     reply: SuggestionReply,
@@ -80,6 +82,12 @@ impl SearchSuggestions {
 }
 
 impl AppState {
+    /// Notes whether the text in the address bar is there because the user just edited it. Text that
+    /// another scope gave back is not: it was typed for a search engine that may never be sent any.
+    pub(super) fn note_omnibox_edit(&mut self, edited: bool) {
+        self.search_suggestions.edited = edited;
+    }
+
     pub(crate) fn set_search_suggestions(&mut self, enabled: bool) {
         if self.settings.search_suggestions == enabled {
             return;
@@ -109,12 +117,14 @@ impl AppState {
     }
 
     /// Asks once typing pauses and takes in the answer. Runs each frame, so closing the address
-    /// bar, turning the setting off or changing engine ends a request whatever caused it. Returns
-    /// whether the answer changed.
+    /// bar, turning the setting off or changing engine ends a request whatever caused it. Only an
+    /// edit starts one, and not for text whose answer is still here. Returns whether the answer
+    /// changed.
     pub(super) fn poll_search_suggestions(&mut self, now: Instant, tx: &mut Tx) -> bool {
         static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
 
         let wanted = self.wanted_search_suggestions();
+        let edited = std::mem::take(&mut self.search_suggestions.edited);
         let mut changed = false;
         if self.search_suggestions.wanted != wanted {
             if matches!(self.search_suggestions.phase, Phase::Asked(_)) {
@@ -126,9 +136,11 @@ impl AppState {
             if state.answer.as_ref().map(|(asked, _)| asked.engine) != engine {
                 changed = state.set_answer(None);
             }
-            state.phase = match wanted {
-                Some(_) => Phase::Due(now + DEBOUNCE),
-                None => Phase::Settled,
+            let answered = state.answer.as_ref().map(|(asked, _)| asked) == wanted.as_ref();
+            state.phase = if edited && wanted.is_some() && !answered {
+                Phase::Due(now + DEBOUNCE)
+            } else {
+                Phase::Settled
             };
             state.wanted = wanted;
         }
