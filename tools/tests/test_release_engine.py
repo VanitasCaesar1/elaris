@@ -223,10 +223,9 @@ class ExactReleaseEngine(unittest.TestCase):
                 self.assertNotEqual(native.run_key(), cold)
             native.restore(native.run_key())
 
-    def test_shared_engine_cache_is_gated_by_runtime_checks_and_bypassed_on_release_retry(self):
+    def test_shared_engine_cache_is_gated_by_runtime_checks(self):
         workflows = Path(__file__).resolve().parents[2] / ".github/workflows"
         producer = (workflows / "release-engine.yml").read_text()
-        self.assertIn("inputs.warm || github.run_attempt == '1'", producer)
         self.assertIn("steps.engine-key.outputs.cacheable == 'true' && steps.build.outcome == 'success'", producer)
         cache = "uses: actions/cache/save@v4\n        with:\n          path: build/release-engine-cache"
         self.assertLess(producer.index("id: development"), producer.index(cache))
@@ -238,6 +237,37 @@ class ExactReleaseEngine(unittest.TestCase):
             if file == "release-linux.yml":
                 self.assertLess(workflow.index("Check the Linux glibc baseline"), workflow.index(cache))
             self.assertIn("github.ref == 'refs/heads/main' && needs.engine.outputs.save-key != ''", workflow.split(cache)[0])
+
+    def test_retries_validate_the_cache_unless_this_run_asked_for_a_rebuild(self):
+        workflows = Path(__file__).resolve().parents[2] / ".github/workflows"
+        producer = (workflows / "release-engine.yml").read_text()
+        self.assertIn(
+            "REBUILD_ENGINE: ${{ inputs.rebuild || vars[format('ELARIS_REBUILD_ENGINE_{0}', github.run_id)] == 'true' }}\n",
+            producer,
+        )
+        self.assertNotIn("github.run_attempt ==", producer)
+        steps = {step.split("\n", 1)[0]: step for step in producer.split("\n      - name: ")[1:]}
+        guards = {
+            "Announce a clean build": "env.REBUILD_ENGINE == 'true'",
+            "Restore exact Ladybird release outputs":
+                "steps.engine-key.outputs.cacheable == 'true' && env.REBUILD_ENGINE != 'true'",
+            "Reuse only a complete runtime for this exact key": "steps.engine-cache.outputs.cache-hit == 'true'",
+            "Restore Ladybird compiler and vcpkg archives":
+                "steps.validated.outputs.hit != 'true' && env.REBUILD_ENGINE != 'true'",
+            "Compile the pinned engine, Elaris bridge and helpers": "steps.validated.outputs.hit != 'true'",
+        }
+        for name, guard in guards.items():
+            self.assertIn(f"\n        if: {guard}\n", steps[name])
+        self.assertIn("env.REBUILD_ENGINE != 'true'", steps["Save Ladybird compiler and vcpkg archives"])
+        # Any restore added later needs a guard above.
+        for name, step in steps.items():
+            if "uses: actions/cache/restore@" in step:
+                self.assertIn("env.REBUILD_ENGINE != 'true'", guards.get(name, ""), name)
+        release, linux = ((workflows / name).read_text() for name in ("release.yml", "release-linux.yml"))
+        self.assertIn("rebuild: ${{ inputs.rebuild_engine || false }}", release)
+        self.assertEqual(release.count("      rebuild_engine: ${{ inputs.rebuild_engine || false }}"),
+                         release.count("uses: ./.github/workflows/release-linux.yml"))
+        self.assertIn("rebuild: ${{ inputs.rebuild_engine }}", linux)
 
     def test_release_handoff_preserves_native_files_and_rejects_bad_id_or_digest(self):
         # Exercise the same shell scripts as Actions without downloading anything.
@@ -374,6 +404,23 @@ class ExactReleaseEngine(unittest.TestCase):
             self.assertEqual(trace, ["cargo", ("package", executable, True)])
             self.assertIn("reused exact output", native.BUILD_INFO.read_text())
 
+    def test_linux_abi_ignores_only_the_runner_kernel(self):
+        def abi(*packages):
+            answers = {"dpkg-query": "\n".join(packages)}
+            with patch.object(native, "_output", side_effect=lambda *command: answers.get(command[0], "same")), \
+                 patch.object(native.Path, "read_text", return_value="os-release"):
+                return native._linux_abi()
+
+        shared = ["libc6:amd64=2.39", "libc6-dev:amd64=2.39", "linux-libc-dev:amd64=6.8", "clang-22=22.1"]
+        azure = ["linux-azure=7.0.0-1020", "linux-image-7.0.0-1020-azure=7.0.0-1020", "linux-tools-common=6.8",
+                 "linux-headers-azure=7.0.0-1020", "linux-modules-extra-7.0.0-1020-azure=7.0.0-1020"]
+        aws = ["linux-aws=7.0.0-1018", "linux-image-7.0.0-1018-aws:amd64=7.0.0-1018"]
+        self.assertEqual(abi(*shared, *azure), abi(*shared, *aws))
+        self.assertEqual(abi(*shared, *azure)[-1], sorted(shared))
+        for changed in shared:
+            packages = [name + ".1" if name == changed else name for name in shared]
+            self.assertNotEqual(abi(*packages, *azure), abi(*shared, *azure), changed)
+
     def test_key_changes_for_native_input_not_rust_only_change(self):
         cargo = native.ROOT / "Cargo.toml"
         cargo.write_text('[workspace.package]\nversion = "0.1.0"\n')
@@ -386,6 +433,9 @@ class ExactReleaseEngine(unittest.TestCase):
         readme = native.ROOT / "bridge/README.md"
         readme.parent.mkdir()
         readme.write_text("Bridge documentation")
+        bridge_test = native.ROOT / "bridge/tests/smoke.cpp"
+        bridge_test.parent.mkdir()
+        bridge_test.write_text("bridge test")
         signer = native.ROOT / "macos_sign.py"
         signer.write_text("Local signing")
 
@@ -402,13 +452,13 @@ class ExactReleaseEngine(unittest.TestCase):
                 self.assertNotIn("tools/elaris_cli", paths)
                 self.assertNotIn("tools/elaris_cli/macos_sign.py", paths)
                 self.assertIn("tools/elaris_cli/project.py", paths)
-                return "bridge.cpp\0bridge/README.md\0"
+                return "bridge.cpp\0bridge/README.md\0bridge/tests/smoke.cpp\0"
             return "toolchain identity"
 
         with patch.object(native.sys, "platform", "linux"), \
              patch.object(native.platform, "machine", return_value="x86_64"), \
              patch.object(native.shutil, "which", return_value=None), \
-             patch.object(native, "_linux_abi", return_value=["Linux x86_64 fixture"]), \
+             patch.object(native, "_linux_abi", return_value=[["Linux x86_64 fixture"]]), \
              patch.object(native, "_output", side_effect=output), \
              patch.dict(os.environ, {"ELARIS_BASELINE_CPU": "1"}, clear=True):
             original = native.key(record_host=True)
@@ -423,8 +473,15 @@ class ExactReleaseEngine(unittest.TestCase):
             readme.write_text("Updated bridge documentation")
             signer.write_text("Updated signing command")
             self.assertEqual(native.key(), original)
+            # Only the bridge workflows run the current tests on a hit. A release engine must be rebuilt and retested.
+            reusable = native.key(bridge_tests=True)
+            bridge_test.write_text("updated bridge test")
+            self.assertEqual(native.key(bridge_tests=True), reusable)
+            self.assertNotEqual(native.key(artifact=True), original)
+            original = native.key()
             bridge.write_text("changed native source")
             self.assertNotEqual(native.key(artifact=True), original)
+            self.assertNotEqual(native.key(bridge_tests=True), reusable)
             new_bridge = native.key()
             self.assertNotEqual(new_bridge, original)
             cargo.write_text('[workspace.package]\nversion = "0.1.1"\n')

@@ -134,6 +134,10 @@ jobs:
           ./elaris engine build --jobs 2 --tests
           ccache --show-stats
 
+      - name: Build the current C++ tests against the tested runtime
+        timeout-minutes: 10
+        run: python3 -m tools.elaris_cli.bridge_tests
+
       - name: Save Ladybird compiler and vcpkg archives
         if: >-
           always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&

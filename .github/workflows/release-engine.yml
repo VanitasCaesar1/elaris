@@ -11,6 +11,10 @@ on:
         description: Prime the shared main cache without packaging an app
         type: boolean
         default: false
+      rebuild:
+        description: Compile from source without restoring any engine, compiler or vcpkg cache
+        type: boolean
+        default: false
     outputs:
       key:
         value: ${{ jobs.engine.outputs.key }}
@@ -41,7 +45,13 @@ jobs:
       CCACHE_COMPILERCHECK: content
       CCACHE_NODIRECT: "true"
       CCACHE_MAXSIZE: 2G
+      # A repository variable named after the run gives a tag or canary run, which take no inputs, a clean retry.
+      REBUILD_ENGINE: ${{ inputs.rebuild || vars[format('ELARIS_REBUILD_ENGINE_{0}', github.run_id)] == 'true' }}
     steps:
+      - name: Announce a clean build
+        if: env.REBUILD_ENGINE == 'true'
+        run: echo "::notice::Compiling Ladybird from source without restoring the engine, ccache or vcpkg caches."
+
       - name: Verify native target
         env:
           ELARIS_ENGINE_TARGET: ${{ inputs.target }}
@@ -84,9 +94,9 @@ jobs:
 
       - name: Restore exact Ladybird release outputs
         id: engine-cache
-        # A full release retry must be able to recover from a warm runtime that
-        # passed its link probe but failed a downstream packaged-browser check.
-        if: steps.engine-key.outputs.cacheable == 'true' && (inputs.warm || github.run_attempt == '1')
+        # Retries reuse the runtime too. If it fails a packaged-browser check, see "Replacing a bad engine" in
+        # docs/release.md.
+        if: steps.engine-key.outputs.cacheable == 'true' && env.REBUILD_ENGINE != 'true'
         continue-on-error: true
         uses: actions/cache/restore@v4
         with:
@@ -107,7 +117,7 @@ jobs:
 
       - name: Restore Ladybird compiler and vcpkg archives
         id: native-cache
-        if: steps.validated.outputs.hit != 'true'
+        if: steps.validated.outputs.hit != 'true' && env.REBUILD_ENGINE != 'true'
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -216,7 +226,7 @@ jobs:
 
       - name: Save Ladybird compiler and vcpkg archives
         if: >-
-          always() && github.ref == 'refs/heads/main' && steps.native-cache.outputs.cache-hit != 'true' &&
+          always() && github.ref == 'refs/heads/main' && env.REBUILD_ENGINE != 'true' && steps.native-cache.outputs.cache-hit != 'true' &&
           (steps.build.outcome == 'success' || steps.build.outcome == 'failure')
         uses: actions/cache/save@v4
         with:
