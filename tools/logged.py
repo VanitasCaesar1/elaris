@@ -110,5 +110,6 @@ GROUPS = [('givenback', ON + KAGI, given_back), ('typo', ON, typo), *[(f'rate{i}
           ('custom', ON + 'engine = "kagi"\n' + KAGI, custom)]
 only = sys.argv[3].split('-', 1)[1].split('+') if '-' in sys.argv[3] else [g[0] for g in GROUPS]
 for g in GROUPS:
-    if g[0] in only: part(*g)
+    if g[0] in only and g[0].startswith('rate'): g[2](type('Trial', (), {'out': out / g[0]}))  # starts its own browsers, one at a time
+    elif g[0] in only: part(*g)
 (out / 'results.json').write_text(json.dumps(results, indent=1)); bad = [r for r in results if not r['ok']]; print(f'{len(results) - len(bad)} of {len(results)} pass'); sys.exit(bool(bad))
