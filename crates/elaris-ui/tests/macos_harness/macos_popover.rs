@@ -105,7 +105,36 @@ fn view(warm: &bool, _: &mut Cx<bool>) -> El {
     el().w_full().h_full().fill(oklch(0.65, 0.18, if *warm { 30.0 } else { 260.0 }))
 }
 
-fn drive(app: &AppHandle<()>, overlay: &OverlayHandle<bool>) {
+fn fitted_view(height: &f32, _: &mut Cx<f32>) -> El {
+    el().w_full().h(*height).fill(oklch(0.72, 0.16, 130.0))
+}
+
+fn check_fitted(app: &AppHandle<()>, overlay: &OverlayHandle<f32>, anchor: NativePopover) {
+    overlay.set_popover(Some(anchor));
+    for height in [136.0, 96.0, 172.0] {
+        let next = SHOWS.load(Ordering::SeqCst) + 1;
+        let (tx, rx) = mpsc::channel();
+        overlay.update(move |h, update| {
+            *h = height;
+            update.capture_frame(move |_: &mut f32, frame, _| { tx.send(frame).ok(); });
+        });
+        overlay.show();
+        let frame = rx.recv_timeout(TIMEOUT).expect("fitted frame").expect("readable drawable");
+        wait("fitted popover", || {
+            SHOWS.load(Ordering::SeqCst) == next && on_main(app, move || {
+                hosted_view().is_some_and(|view| view.bounds().size.height == f64::from(height))
+            })
+        });
+        assert_eq!(frame.height, (height * frame.scale).round() as u32, "drawable still uses the previous height");
+        assert_eq!(frame.rgba.last(), Some(&255));
+        overlay.hide();
+        wait("fitted close began", || CLOSING.load(Ordering::SeqCst) == next);
+    }
+    wait("fitted handoff", || CLOSED.load(Ordering::SeqCst) == SHOWS.load(Ordering::SeqCst));
+    overlay.close();
+}
+
+fn drive(app: &AppHandle<()>, overlay: &OverlayHandle<bool>, fitted: &OverlayHandle<f32>) {
     let anchor = on_main(app, install);
     overlay.set_popover(Some(anchor));
     for turn in 0..6 {
@@ -171,8 +200,9 @@ fn drive(app: &AppHandle<()>, overlay: &OverlayHandle<bool>) {
     rx.recv_timeout(TIMEOUT).expect("missing owner cancels reveal");
     assert_eq!(SHOWS.load(Ordering::SeqCst), 7);
     overlay.close();
+    check_fitted(app, fitted, anchor);
     on_main(app, uninstall);
-    println!("macos_popover: seven fresh GPU frames, rapid and same-turn reopens, live resize, dismissal and owner loss passed");
+    println!("macos_popover: ten fresh GPU frames, rapid and same-turn reopens, live and fitted resize, dismissal and owner loss passed");
 }
 
 fn uninstall() {
@@ -189,8 +219,14 @@ pub fn main() {
     let mut app = App::new(spec).windowless().accessory().args(Vec::new());
     let handle = app.handle();
     let overlay = app.overlay(OverlaySpec::new("Popover", (240.0, 120.0), view).options(OverlayOptions::default()), false);
+    let fitted = app.overlay(
+        OverlaySpec::new("Prompt", (300.0, 104.0), fitted_view)
+            .options(OverlayOptions::default())
+            .fit_content_height(),
+        104.0,
+    );
     std::thread::spawn(move || {
-        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drive(&handle, &overlay))).is_err() {
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drive(&handle, &overlay, &fitted))).is_err() {
             std::process::exit(1);
         }
         handle.quit();

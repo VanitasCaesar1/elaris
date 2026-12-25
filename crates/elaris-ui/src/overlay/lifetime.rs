@@ -97,22 +97,23 @@ impl OverlayCore {
             }
         }
         self.refresh_preferences_for_show(app.rt_mut());
+        let previous_size = self.at.size;
         if !self.presence.fading() { self.fit_for_show_in(app, Some(event_loop)); }
         #[cfg(target_os = "windows")]
         if self.wayland_surface != crate::WaylandSurface::SessionLock && self.uses_cpu_layered(app) && self.show_cpu(app, event_loop, fade) { return; }
         // Shown again mid fade-out: the window is still up with current pixels, and its motion
         // carries on rather than settling.
         let fading = self.presence.fading();
-        let size = self.at.size;
         self.resolve_size(event_loop);
         let was_live = self.surface.live().is_some();
+        let existing = was_live || self.surface.parked().is_some();
         let was_pending = self.has_pending_layer();
         if !was_live && !was_pending {
             self.prepare(app, event_loop, true);
             if crate::sync::lock_unpoisoned(&self.shared.failure).is_some() { return; }
         }
         if self.has_pending_layer() {
-            if was_pending && size != self.at.size {
+            if was_pending && previous_size != self.at.size {
                 self.resize_pending_layer();
             }
             self.resume_live(app);
@@ -131,7 +132,7 @@ impl OverlayCore {
         }
         if self.surface.live().is_none() { return; }
         self.resume_live(app);
-        if size != self.at.size { self.resized(app, event_loop); }
+        if existing && previous_size != self.at.size { self.resized(app, event_loop); }
         if self.surface.live().is_none() { return; }
         if !fading { self.settle_before_reveal(app.rt_mut()); }
         if let Some(Backing::Window(window)) = self.surface.live().map(|l| &l.backing) {
@@ -157,7 +158,7 @@ impl OverlayCore {
         }
         #[cfg(x11)]
         if matches!(self.surface.live().map(|l| &l.backing), Some(Backing::Xwayland(_))) {
-            if was_live && size == self.at.size {
+            if was_live && previous_size == self.at.size {
                 self.place_xwayland(app, Some(event_loop));
                 if self.surface.live().is_none() { return; }
             }
