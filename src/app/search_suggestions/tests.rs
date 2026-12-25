@@ -78,12 +78,19 @@ impl Window {
             .collect()
     }
 
-    /// Whether typing `text` sends anything, however long it stays.
-    fn sends(&mut self, text: &str) -> bool {
-        self.enter(text);
+    /// The addresses asked for however long the text stays, without the requests that only end one.
+    fn asked(&mut self) -> Vec<String> {
+        self.poll();
         self.pass(DEBOUNCE);
         self.pass(DEBOUNCE * 10);
-        !self.requests().is_empty()
+        let requests = self.requests().into_iter();
+        requests.filter_map(|request| request.url).collect()
+    }
+
+    /// Whether typing `text` sends anything.
+    fn sends(&mut self, text: &str) -> bool {
+        self.enter(text);
+        !self.asked().is_empty()
     }
 }
 
@@ -135,11 +142,12 @@ fn addresses_paths_and_long_text_are_not_sent() {
         "me@example.com password",
         "example.com/reset?token=abc def",
         "log in at host:8080",
+        "c++ and/or c",
         long.as_str(),
     ] {
         assert!(!window.sends(text), "{text}");
     }
-    for text in ["rust", "node.js tutorial", "c++ and/or c", "東京"] {
+    for text in ["rust", "node.js tutorial", "note: buy milk", "東京"] {
         assert!(window.sends(text), "{text}");
     }
 }
@@ -162,18 +170,65 @@ fn only_built_in_engines_are_asked() {
             .state
             .omnibox
             .enter_engine((2, 3), SearchEngineRef::new(engine, &custom));
-        window.poll();
-        window.pass(DEBOUNCE);
-        window
-            .requests()
-            .into_iter()
-            .find_map(|request| request.url)
+        window.state.omnibox_edited();
+        window.asked().pop()
     };
     assert_eq!(
         with_keyword(SearchEngine::Brave).as_deref(),
         Some("https://search.brave.com/api/suggest?q=rust")
     );
     assert_eq!(with_keyword(SearchEngine::Custom(0)), None);
+}
+
+#[test]
+fn text_typed_for_a_custom_engine_is_not_sent_to_another() {
+    let mut window = Window::new();
+    let docs = CustomSearchEngine::new("docs", "", "https://docs.example/?q=%s").unwrap();
+    window.state.settings.custom_search_engines = vec![docs];
+    let docs = SearchEngineRef::new(
+        SearchEngine::Custom(0),
+        &window.state.settings.custom_search_engines,
+    );
+    window
+        .state
+        .omnibox
+        .input
+        .replace_text("d secret".to_owned());
+    window.state.omnibox.enter_engine((1, 2), docs);
+    window.state.omnibox_edited();
+    assert!(window.asked().is_empty());
+
+    // Escape gives the text back to the bar, which searches with Google.
+    window.state.omnibox_edited();
+    window.state.leave_omnibox_scope(&mut Tx::default());
+    assert_eq!(window.state.omnibox.input.text, "d secret");
+    assert!(window.asked().is_empty());
+    // Undo takes the keyword out again, and what is left was still typed for the other engine.
+    window.state.omnibox.input.undo();
+    window.state.omnibox_edited();
+    assert_eq!(window.state.omnibox.input.text, "secret");
+    assert!(window.asked().is_empty());
+    assert!(window.sends("d secrets"), "typing on asks again");
+}
+
+#[test]
+fn an_engine_that_changes_under_the_text_is_not_asked() {
+    let mut window = Window::new();
+    window.ask("rust");
+    window.state.settings.search_engine = SearchEngine::Brave;
+    assert!(window.asked().is_empty());
+}
+
+#[test]
+fn correcting_a_typo_does_not_ask_again() {
+    let mut window = Window::new();
+    let request = window.ask("rust");
+    request.reply.put(request.id, ANSWER.into());
+    window.poll();
+    window.enter("rusts");
+    window.enter("rust");
+    assert!(window.asked().is_empty());
+    assert_eq!(window.suggested(), ["rust language", "rust game"]);
 }
 
 #[test]

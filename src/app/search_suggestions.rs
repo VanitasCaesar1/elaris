@@ -42,6 +42,11 @@ enum Phase {
 
 #[derive(Default)]
 pub(crate) struct SearchSuggestions {
+    /// The user edited the text since the last poll. Only that asks.
+    edited: bool,
+    /// What was typed for a search engine whose keyword is back in the text, until the next edit.
+    /// Undoing the keyword leaves this, and it was not typed for the default engine.
+    withheld: Option<String>,
     wanted: Option<Wanted>,
     phase: Phase,
     reply: SuggestionReply,
@@ -80,6 +85,25 @@ impl SearchSuggestions {
 }
 
 impl AppState {
+    /// The user edited the text in the address bar, so what it says now may be asked for.
+    pub(super) fn note_omnibox_edit(&mut self) {
+        let text = self.omnibox.input.text.trim();
+        let state = &mut self.search_suggestions;
+        state.edited = state.withheld.as_deref() != Some(text);
+        if state.edited {
+            state.withheld = None;
+        }
+    }
+
+    /// The text in the address bar came from another scope, not from an edit. `typed` is what the
+    /// user wrote for the search engine being left, which may be one that is never sent any.
+    pub(super) fn withhold_from_suggestions(&mut self, typed: Option<String>) {
+        self.search_suggestions.edited = false;
+        if typed.is_some() {
+            self.search_suggestions.withheld = typed;
+        }
+    }
+
     pub(crate) fn set_search_suggestions(&mut self, enabled: bool) {
         if self.settings.search_suggestions == enabled {
             return;
@@ -109,12 +133,14 @@ impl AppState {
     }
 
     /// Asks once typing pauses and takes in the answer. Runs each frame, so closing the address
-    /// bar, turning the setting off or changing engine ends a request whatever caused it. Returns
-    /// whether the answer changed.
+    /// bar, turning the setting off or changing engine ends a request whatever caused it. Only an
+    /// edit starts one, and not for text whose answer is still here. Returns whether the answer
+    /// changed.
     pub(super) fn poll_search_suggestions(&mut self, now: Instant, tx: &mut Tx) -> bool {
         static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
 
         let wanted = self.wanted_search_suggestions();
+        let edited = std::mem::take(&mut self.search_suggestions.edited);
         let mut changed = false;
         if self.search_suggestions.wanted != wanted {
             if matches!(self.search_suggestions.phase, Phase::Asked(_)) {
@@ -126,9 +152,11 @@ impl AppState {
             if state.answer.as_ref().map(|(asked, _)| asked.engine) != engine {
                 changed = state.set_answer(None);
             }
-            state.phase = match wanted {
-                Some(_) => Phase::Due(now + DEBOUNCE),
-                None => Phase::Settled,
+            let answered = state.answer.as_ref().map(|(asked, _)| asked) == wanted.as_ref();
+            state.phase = if edited && wanted.is_some() && !answered {
+                Phase::Due(now + DEBOUNCE)
+            } else {
+                Phase::Settled
             };
             state.wanted = wanted;
         }
