@@ -268,6 +268,12 @@ Call `elaris_ladybird_set_view_shields` on the owner thread before the first nav
 
 For ordinary profiles `elaris_ladybird_set_session_content_blocking` and `elaris_ladybird_set_session_shields_rules` can configure the policy and rules separately, even before creating a view. ID zero denotes the default session. Legacy list settings remain readable but do not start downloads or install rules. Elaris owns list updates and decides which snapshot to publish. Request matching uses Ladybird's adblock-rust implementation without a round trip to the host.
 
+### YouTube player ads
+
+YouTube can send ad placements and the requested video in the same response. Blocking that request would also block playback. The `shields-player` patch runs [a built-in filter](src/shields/YouTubeFilter.h) in the page before its first script, only on the listed HTTPS YouTube hosts when the document allows content blocking and the renderer has rules. Site exceptions and pauses take effect on reload.
+
+The filter removes ad metadata from `ytInitialPlayerResponse` and from direct or nested `playerResponse` objects decoded by `JSON.parse` or `Response.json()` during navigation. It does not run code from subscriptions, change the media stream, or count removed fields as blocked requests. It cannot remove ads stitched into a video. The engine-features fixture checks host matching, both delivery paths and preservation of content and captions. Retire the patch if Ladybird exposes equivalent document-start filtering.
+
 ### Filter snapshots
 
 The browser process compiles a session's rules once. Each page process then reads the compiled filters from one read-only file instead of parsing the lists and keeping its own engine. Sessions with the same rules share one snapshot.

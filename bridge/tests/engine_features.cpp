@@ -27,6 +27,7 @@
 #include <utility>
 #include <vector>
 
+#include "../src/shields/YouTubeFilter.h"
 #include "dev_options.h"
 
 namespace {
@@ -344,6 +345,35 @@ bool shields_isolate_sessions(ElarisLadybird* bridge, ElarisLadybirdView* tab, E
            matches(*private_session, "https://private.test/"sv) && !Web::ContentBlocker::the().has_rules();
 }
 
+bool youtube_player_fixture(std::filesystem::path const& page) {
+    using namespace Elaris::Shields;
+    auto matches = [](StringView address) { return is_youtube_site(URL::Parser::basic_parse(address).value()); };
+    if (!matches("https://www.youtube.com/watch?v=example"sv) || !matches("https://m.youtube.com/"sv) ||
+        !matches("https://www.youtube-nocookie.com/embed/example"sv) || matches("https://www.youtube.com.example/"sv) ||
+        matches("https://example.org/?url=https://www.youtube.com"sv) || matches("http://www.youtube.com/"sv))
+        return false;
+    std::ofstream html(page);
+    html << "<!doctype html><title>waiting</title><script>const untouched = !('ytInitialPlayerResponse' in window);"
+         << youtube_player_filter.to_byte_string().characters() << R"js(</script><script>
+        const player = () => ({
+            videoDetails: { videoId: 'video' }, playabilityStatus: { status: 'OK' },
+            streamingData: { formats: ['content'] }, captions: ['en'],
+            adPlacements: ['pre', 'mid'], playerAds: [{}], adSlots: [{}], adBreakHeartbeatParams: 'ads'
+        });
+        var ytInitialPlayerResponse = player();
+        const clean = p => p.videoDetails.videoId === 'video' && p.streamingData.formats[0] === 'content' &&
+            p.captions[0] === 'en' && p.playabilityStatus.status === 'OK' && !('adPlacements' in p) &&
+            !('playerAds' in p) && !('adSlots' in p) && !('adBreakHeartbeatParams' in p);
+        const next = JSON.parse(JSON.stringify({playerResponse: player(), adSlots: ['other']}));
+        const other = JSON.parse('{"adSlots":[1]}', (key, value) => key === '0' ? 2 : value);
+        new Response(JSON.stringify(player())).json().then(fetched => {
+            document.title = untouched && clean(ytInitialPlayerResponse) && clean(next.playerResponse) &&
+                clean(fetched) && next.adSlots[0] === 'other' && other.adSlots[0] === 2 ? 'player ok' : 'player failed';
+        });
+    </script>)js";
+    return html.good();
+}
+
 // Page processes read their filters from a file the browser shares, so an engine opened from that file must decide as
 // the one compiled from the rules does, and a page must get its hiding rules.
 bool shared_filters_match_rules(ElarisLadybird* bridge, Events& events, std::string const& profile_dir) {
@@ -403,6 +433,9 @@ bool shared_filters_match_rules(ElarisLadybird* bridge, Events& events, std::str
         return false;
 
     auto page = std::filesystem::path(profile_dir) / "filters.html";
+    auto player = std::filesystem::path(profile_dir) / "player.html";
+    if (!youtube_player_fixture(player))
+        return false;
     std::ofstream(page) << "<!doctype html><title>waiting</title><p class=elaris-ad>ad</p><p id=kept>kept</p><script>"
                            "setInterval(() => { const shown = e => getComputedStyle(e).display !== 'none';"
                            "document.title = 'ad ' + shown(document.querySelector('.elaris-ad')) + ' kept ' +"
@@ -422,6 +455,8 @@ bool shared_filters_match_rules(ElarisLadybird* bridge, Events& events, std::str
     bool passed = check(elaris_ladybird_create_view(bridge, 1, &view), "create filtered view") &&
                   check(elaris_ladybird_set_view_shields(view, 1, "[]", "##.elaris-ad"), "set hiding rules") &&
                   check(elaris_ladybird_resize(view, 800, 600, 1), "resize filtered view") &&
+                  check(elaris_ladybird_load(view, ("file://" + player.string()).c_str()), "load player fixture") &&
+                  shows("player ok") &&
                   check(elaris_ladybird_load(view, ("file://" + page.string()).c_str()), "load filtered page") &&
                   shows("ad false kept true") &&
                   check(elaris_ladybird_set_view_shields(view, 1, "[]", "##.other"), "replace hiding rules") &&
