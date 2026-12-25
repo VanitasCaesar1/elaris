@@ -59,6 +59,7 @@ struct Events {
     std::map<uint64_t, uint64_t> dialogs;
     std::map<uint64_t, uint64_t> popups;
     std::map<uint64_t, int> discarded;
+    std::map<uint64_t, std::string> suggestions;
     unsigned saved_permissions{};
     bool saw_unknown_length{};
 };
@@ -72,6 +73,8 @@ static void on_event(void* context, ElarisLadybirdEvent const* event) {
         events.popups[event->view_id] = event->request_id;
     if (event->kind == ELARIS_LADYBIRD_DISCARD)
         events.discarded[event->view_id] = event->value;
+    if (event->kind == ELARIS_LADYBIRD_SEARCH_SUGGESTIONS)
+        events.suggestions[event->request_id] = event->text ? event->text : "";
     if (event->kind == ELARIS_LADYBIRD_PAGE_DIALOG)
         events.dialogs[event->view_id] = event->request_id;
     if (event->kind == ELARIS_LADYBIRD_PERMISSION_PROMPT)
