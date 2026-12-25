@@ -23,6 +23,7 @@ jobs:
         run: |
           chmod +x apps/app-ui-only/elaris-ui 2>/dev/null; if [ -f apps/app-linux/elaris-linux.tar.gz ]; then tar -xzf apps/app-linux/elaris-linux.tar.gz -C apps; fi
           export REAL=$PWD/apps/Elaris/bin/elaris UI=$PWD/apps/app-ui-only/elaris-ui REQLOG=$PWD/requests.jsonl; mkdir -p out
+          if [ "${{ inputs.app }}" = app-release ]; then f=Elaris-0.2.0-linux-x86_64.tar.gz; u=https://github.com/elarisbrowser/elaris/releases/download/v0.2.0; mkdir rel; (cd rel; curl -sSLO $u/$f; curl -sSLO $u/$f.sha256; sha256sum -c $f.sha256 && tar -xzf $f); export REAL=$(realpath "$(find rel -path '*bin/elaris' | head -1)"); echo "release $REAL"; fi
           export XDG_RUNTIME_DIR=$RUNNER_TEMP/xdg; mkdir -p -m 700 $XDG_RUNTIME_DIR; unset WAYLAND_DISPLAY
           PART='${{ matrix.part }}'; case "$PART" in logged*) bash tools/proxy.sh;; esac
           cat > x.sh <<'SH'

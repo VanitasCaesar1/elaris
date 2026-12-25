@@ -80,8 +80,18 @@ def typo(b):
 
 def custom(b): got = bar('where to find', shot='log-custom', b=b); check('Custom engine: nothing is sent', not got, said(got))
 
+def private(b):
+    before = x('search', '--onlyvisible', '--class', 'elaris').split(); key('ctrl+shift+n'); time.sleep(3); new = [w for w in x('search', '--onlyvisible', '--class', 'elaris').split() if w not in before]
+    check('A private window opened', len(new) == 1, str(new)); b.place(new[-1]); time.sleep(1); t = time.time(); click(130, 50); time.sleep(.6); typed('where to find', 60); time.sleep(1.8); b.shot(f'log-{b.out.name}-typed'); got = asked(t)
+    check('Private window: nothing is sent while typing', not got, said(got)); key('Return'); seen = None
+    for i in range(24):
+        time.sleep(1); seen = next((r for r in rows() if r['event'] == 'request' and not r['suggest'] and '/search' in r['path'] and r['q'] == 'where to find' and r['t'] >= t), None)
+        if i == 4: b.shot(f'log-{b.out.name}-after-5s')
+        if seen: break
+    time.sleep(1); b.shot(f'log-{b.out.name}-end'); check('Private window: Enter searches', seen, f"after {seen['t'] - t:.1f} s" if seen else 'no search in 24 s')
+
 KAGI = '\n[search.engines.kagi]\nname = "Kagi"\nurl = "https://kagi.com/search?q=%s"\nkeyword = "k"\n'
-GROUPS = [('givenback', ON + KAGI, given_back), ('typo', ON, typo), ('off', '', off), ('on', ON, on), ('slow', ON, slow), ('offline', ON, offline),
+GROUPS = [('givenback', ON + KAGI, given_back), ('typo', ON, typo), ('privateon', ON, private), ('privateoff', '', private), ('off', '', off), ('on', ON, on), ('slow', ON, slow), ('offline', ON, offline),
           ('bing', ON + 'engine = "bing"\n', engine('bing', 'www.bing.com')), ('duckduckgo', ON + 'engine = "duckduckgo"\n', engine('duckduckgo', 'duckduckgo.com')), ('brave', ON + 'engine = "brave"\n', engine('brave', 'search.brave.com')),
           ('custom', ON + 'engine = "kagi"\n' + KAGI, custom)]
 only = sys.argv[3].split('-', 1)[1].split('+') if '-' in sys.argv[3] else [g[0] for g in GROUPS]
