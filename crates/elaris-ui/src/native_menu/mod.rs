@@ -470,7 +470,7 @@ impl<S: 'static> AppHandle<S> {
     /// the attached Win32 menu bar on standard OS-decorated Windows windows. Validates and queues
     /// the new snapshot; enabled/checked changes reach the native menu bar on the next event-loop
     /// drain. Native installation failures are retained by take_menu_errors(). On unsupported
-    /// platforms (Linux, web, mobile) this returns Unsupported without changing anything (except
+    /// platforms (Linux, web) this returns Unsupported without changing anything (except
     /// inside a headless run). Named top-level menus also take the app's current labels
     /// (`elaris_ui::set_labels`), so an app calls this again after its language changes.
     pub fn set_menu(&self, items: impl IntoIterator<Item = MenuItem<S>>) -> Result<(), MenuError> {

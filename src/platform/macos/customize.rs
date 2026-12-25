@@ -11,8 +11,8 @@
 use std::cell::{Cell, RefCell};
 
 use elaris_ui::{
-    App, ColorScheme, Cx, El, NativePopover, OverlayHandle, OverlayInput, OverlayOptions,
-    OverlaySpec, PopoverEdge, Side, Tx,
+    App, Cx, El, NativePopover, OverlayHandle, OverlayInput, OverlayOptions, OverlaySpec,
+    PopoverEdge, Side, Tx,
 };
 
 use crate::app::AppState;
@@ -62,7 +62,7 @@ pub(crate) fn install(app: &mut App<AppState>) {
     }
     .options(OverlayOptions {
         input: OverlayInput::All,
-        popover: Some(native(Side::Right, [0.0; 4], ColorScheme::System)),
+        popover: Some(NativePopover::new([0.0; 4]).edge(PopoverEdge::Right)),
         ..OverlayOptions::default()
     });
     let handle = app.overlay(spec, Popover { settings });
@@ -78,6 +78,7 @@ fn view(popover: &Popover, cx: &mut Cx<Popover>) -> El {
     let settings = &popover.settings;
     let theme = theme::for_settings(settings, cx.system_dark());
     elaris_ui::el().w_full().h_full().child(customize::panel(
+        cx,
         settings,
         &theme,
         theme::CUSTOMIZE_PADDING,
@@ -128,13 +129,14 @@ pub(crate) fn poll(state: &mut AppState) -> bool {
         match state.customize {
             Some(open) => {
                 if let Some(anchor) = open.screen_anchor {
-                    let scheme = match state.browser.interface_dark() {
-                        Some(true) => ColorScheme::Dark,
-                        Some(false) => ColorScheme::Light,
-                        None => ColorScheme::System,
+                    let edge = match customize::side(state) {
+                        Side::Top => PopoverEdge::Top,
+                        Side::Bottom => PopoverEdge::Bottom,
+                        Side::Left => PopoverEdge::Left,
+                        Side::Right => PopoverEdge::Right,
                     };
                     let next = Shown {
-                        popover: native(customize::side(state), anchor, scheme),
+                        popover: super::popover(state, anchor).edge(edge),
                         settings: state.settings.clone(),
                     };
                     host.show(next);
@@ -191,15 +193,4 @@ impl Host {
             self.handle.hide();
         }
     }
-}
-
-fn native(side: Side, anchor: [f32; 4], scheme: ColorScheme) -> NativePopover {
-    NativePopover::new(anchor)
-        .edge(match side {
-            Side::Top => PopoverEdge::Top,
-            Side::Bottom => PopoverEdge::Bottom,
-            Side::Left => PopoverEdge::Left,
-            Side::Right => PopoverEdge::Right,
-        })
-        .scheme(scheme)
 }

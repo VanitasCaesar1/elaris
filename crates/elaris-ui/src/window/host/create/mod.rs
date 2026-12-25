@@ -12,7 +12,7 @@ use crate::render::{Gpu, Renderer, SurfaceSetupError, format_window_setup_error}
 #[cfg(target_os = "windows")]
 use crate::window::chrome;
 use crate::window::chrome::{frame_chrome, place_chrome};
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 use crate::window::chrome::float_on_open;
 #[cfg(target_os = "macos")]
 use crate::window::chrome::{mac, sync_chrome_core, uses_drag_regions};
@@ -36,7 +36,6 @@ use crate::window::surface::{
 use crate::window::win32::{covered_draw::CoveredDraw, cpu_frame, handover};
 use crate::window::{WakeEvent, sync_screen_origin_core};
 
-
 mod a11y;
 mod first_frame;
 mod gpu;
@@ -55,7 +54,7 @@ pub(in crate::window) use surface::{ReattachError, install_gpu};
 pub(in crate::window::host) use surface::set_window_alpha;
 
 impl Host {
-    #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))), allow(unused_variables))]
+    #[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(unused_variables))]
     pub(in crate::window) fn try_create(&mut self, event_loop: &ActiveEventLoop, token: Option<String>, focus: bool) -> Result<(), String> {
         if self.poll_gpu_loss() {
             return Err(self.terminal_loss.reason().unwrap_or_else(|| "the GPU device was lost".into()));
@@ -265,7 +264,7 @@ impl Host {
         }
         // Linux/BSD: apply transient-parent and modal hints before the first Wayland buffer
         // commit or before mapping the deferred hidden X11 window.
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         let (wayland_transient, transient_outcome) = if let Some(parent) = self.transient.parent.as_ref() {
             if self.wayland {
                 let (guard, outcome) = crate::platform::wayland::transient::attach(&window, parent, self.transient.is_modal());
@@ -280,7 +279,7 @@ impl Host {
         } else {
             (None, None)
         };
-        #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+        #[cfg(not(all(unix, not(target_os = "macos"))))]
         let transient_outcome = self.transient.parent.as_ref().map(|_| crate::TransientOutcome::Unsupported);
         self.native_handle.set_transient_outcome(transient_outcome);
         #[cfg(x11)]
@@ -420,7 +419,7 @@ impl Host {
             );
             Native { cloak, frame, mode, a11y_start, last_maximized, video_layers, ..Default::default() }
         };
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         let native = Native {
             wayland_present: (self.wayland && self.frame_presented.wanted())
                 .then(|| crate::platform::wayland::presentation::SurfacePresentation::for_window(&window))
@@ -433,7 +432,7 @@ impl Host {
             float_on_open: float_on_open::State::new(self.float_on_open),
             ..Default::default()
         };
-        #[cfg(not(any(target_os = "macos", target_os = "windows", all(unix, not(target_os = "ios"), not(target_os = "android")))))]
+        #[cfg(not(any(unix, windows)))]
         let native = Native::default();
         let initial_mode = if self.gpu.as_ref().is_some_and(|(gpu, _)| gpu.adapter.get_info().device_type == wgpu::DeviceType::Cpu) {
             crate::gpu::fallback::GpuMode::Software

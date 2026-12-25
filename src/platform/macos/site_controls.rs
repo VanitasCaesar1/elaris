@@ -11,8 +11,7 @@
 use std::cell::{Cell, RefCell};
 
 use elaris_ui::{
-    App, ColorScheme, Cx, El, NativePopover, OverlayHandle, OverlayInput, OverlayOptions,
-    OverlaySpec, Tx,
+    App, Cx, El, NativePopover, OverlayHandle, OverlayInput, OverlayOptions, OverlaySpec, Tx,
 };
 
 use crate::app::AppState;
@@ -70,7 +69,7 @@ pub(crate) fn install(app: &mut App<AppState>) {
     )
     .options(OverlayOptions {
         input: OverlayInput::All,
-        popover: Some(native([0.0; 4], ColorScheme::System)),
+        popover: Some(NativePopover::new([0.0; 4])),
         ..OverlayOptions::default()
     });
     let handle = app.overlay(
@@ -106,7 +105,7 @@ fn view(popover: &Popover, cx: &mut Cx<Popover>) -> El {
     elaris_ui::col()
         .w(design::WIDTH)
         .padding(design::PADDING)
-        .child(site_permissions::content(&panel, edit))
+        .child(site_permissions::content(cx, &panel, edit))
 }
 
 fn edit(popover: &mut Popover, event: SiteControlEvent, tx: &mut Tx) {
@@ -154,14 +153,9 @@ pub(crate) fn poll(state: &mut AppState, tx: &mut Tx) -> bool {
         }
         match state.site_controls_anchor {
             Some(anchor) if state.site_permissions_open => {
-                let scheme = match state.browser.interface_dark() {
-                    Some(true) => ColorScheme::Dark,
-                    Some(false) => ColorScheme::Light,
-                    None => ColorScheme::System,
-                };
                 let site = SiteControlPresentation::from_state(state);
                 host.show(Shown {
-                    popover: native(anchor, scheme),
+                    popover: super::popover(state, anchor),
                     size: site_permissions::size(&site, state.site_controls_page.clone()),
                     settings: state.settings.clone(),
                     site,
@@ -215,9 +209,4 @@ impl Host {
             self.handle.hide();
         }
     }
-}
-
-/// A popover below `anchor`, the site controls button.
-fn native(anchor: [f32; 4], scheme: ColorScheme) -> NativePopover {
-    NativePopover::new(anchor).scheme(scheme)
 }

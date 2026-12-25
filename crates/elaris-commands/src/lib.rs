@@ -5,7 +5,7 @@
 
 use std::sync::{LazyLock, RwLock};
 
-use elaris_core::keybindings::{Chord, KeyBindings};
+use elaris_core::keybindings::{Chord, KeyBindings, lowercase};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shortcut {
@@ -124,6 +124,7 @@ pub struct Binding {
 ///   `platform/macos/menu/construct.rs`, as every macOS app does. [`RESERVED`] keeps them free.
 /// - Escape and Ctrl+Tab depend on what is open (find bar, split picker, tab switcher, drag,
 ///   fullscreen), so `on_key` and `tab_switcher::cycle_key` handle them in order.
+/// - Ctrl+Page Up and Ctrl+Page Down are fixed shortcuts handled by `tab_switcher::cycle_key`.
 const DEFAULTS: &[Binding] = &[
     Binding {
         shortcut: Shortcut::DuplicateTab,
@@ -781,14 +782,14 @@ fn shortcut_in(keymap: &[Binding], pressed: Chord) -> Option<Shortcut> {
 /// (typed as `∫` on a US Mac layout) matches `b`, as Option-[ and Option-] (`“` and `‘`, with
 /// Shift `”` and `’`) match `[` and `]`.
 pub fn typed_chord(typed: char, shift: bool, option: bool) -> Chord {
-    let key = match typed.to_ascii_lowercase() {
+    let key = match lowercase(typed) {
         '{' => '[',
         '}' => ']',
         '+' => '=',
         '?' => '/',
         '<' if shift => ',',
         '>' if shift => '.',
-        '∫' | 'ı' => 'b',
+        '∫' | 'ı' if option => 'b',
         '|' => '\\',
         '“' | '”' => '[',
         '‘' | '’' => ']',
@@ -920,6 +921,28 @@ mod tests {
             .iter()
             .find(|b| b.shortcut == Shortcut::ToggleSidebar);
         assert_eq!(sidebar.unwrap().chord, Chord::parse("mod+shift+t").unwrap());
+    }
+
+    #[test]
+    fn non_english_letters_match_the_chords_saved_for_them() {
+        for (typed, shift, saved) in [
+            ('ü', false, "mod+ü"),
+            ('Ü', true, "mod+shift+ü"),
+            // Caps Lock types the capital without Shift.
+            ('Ü', false, "mod+ü"),
+            ('ß', false, "mod+ß"),
+            // A dotless i without Option is a Turkish key, not US Option-B.
+            ('ı', false, "mod+ı"),
+            ('Д', true, "mod+shift+д"),
+            // The lowercase of this Turkish letter is two characters.
+            ('İ', true, "mod+shift+İ"),
+        ] {
+            let pressed = typed_chord(typed, shift, false);
+            assert_eq!(pressed.to_string(), saved);
+            let (keymap, issues) = resolve(&overrides(&[("new_tab", &[saved])]));
+            assert!(issues.is_empty(), "{issues:?}");
+            assert_eq!(shortcut_in(&keymap, pressed), Some(Shortcut::NewTab));
+        }
     }
 
     #[test]

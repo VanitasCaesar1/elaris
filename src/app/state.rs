@@ -118,6 +118,7 @@ pub(crate) struct AppState {
     pub(super) window_waker: Option<elaris_ui::Waker>,
     pub(super) profile_switch: Option<super::profile_actions::ProfileSwitch>,
     pub(crate) omnibox: omnibox::State,
+    pub(crate) gallery: crate::ui::internal::Gallery,
     pub(super) bookmark_hint_cache: RefCell<Option<(u64, Rc<[omnibox::BookmarkHint]>)>>,
     /// The last omnibox suggestions, with every input they were computed from, so a frame that
     /// changed none of them reuses the result instead of recomputing it.
@@ -147,6 +148,8 @@ pub(crate) struct AppState {
     /// Clock guards for website permission prompts and fullscreen.
     pub(crate) page_guards: crate::ui::permission_prompt::Guards,
     pub(super) fullscreen: super::fullscreen::PageFullscreen,
+    #[cfg(target_os = "linux")]
+    pub(crate) window_size: Option<crate::platform::window_size::WindowSize>,
     #[cfg(target_os = "linux")]
     pub(super) requested_backdrop: Option<elaris_ui::WindowBackdrop>,
     /// Whether the floating Find in Page bar is mounted.
@@ -249,9 +252,10 @@ pub(crate) struct AppState {
     /// Tabs picked with Ctrl-click (Cmd-click on macOS), cleared by the next plain activation.
     pub(crate) tab_selection: Vec<TabId>,
     pub(crate) tab_drag: crate::ui::TabDragState,
-    /// The category a native page with side navigation shows; its first when unset.
     /// The query typed into Settings' search field.
     pub(crate) settings_search: TextEdit,
+    pub(crate) expanded_search_groups: Vec<&'static str>,
+    pub(crate) clear_on_quit_expanded: bool,
     pub(crate) route_editor: super::link_routes::RouteEditor,
     pub(super) launch_link: Option<String>,
     /// The host filter above Settings' list of saved site settings.

@@ -622,7 +622,7 @@ pub(crate) fn ime(
     ime_state: &mut ImeSync,
     ime: WIme,
 ) -> ImeOutcome {
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     let is_text_event = matches!(ime, WIme::Preedit(..) | WIme::Commit(_));
     let select = crate::platform::ime::take_select(window);
     let event = match ime {
@@ -635,7 +635,7 @@ pub(crate) fn ime(
         WIme::Disabled => Ime::Disabled,
     };
     let outcome = ime_event_core(rt, app, ime_state, select, event);
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     if outcome.redraw && is_text_event {
         window.reset_dead_keys();
     }

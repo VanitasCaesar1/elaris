@@ -114,12 +114,11 @@ fn fade(panel: &Retained<NSPanel>, presence: &Rc<Cell<Presence>>, alpha: f64, ov
 impl Panel {
     /// Reveals the panel, fading its alpha in over `fade` (instantly when zero).
     pub fn show(&self, fade: Duration) {
-        if let Some(at) = self.popover_at.get() {
+        if self.popover_at.get().is_some() || self.closing_popover() {
             // AppKit animates the popover; the panel stays out of sight.
             hosted(&self.presence, step(&self.presence, Event::Show { fade: Duration::ZERO }));
             self.refresh_monitors();
-            self.present_popover(at);
-            self.pointer.observe(&self.panel, self.wake.as_ref());
+            self.request_popover();
             return;
         }
         self.keep_view();
@@ -161,17 +160,13 @@ impl Panel {
         Prewarm { presence: self.presence.clone(), panel: self.panel.clone(), hosted: hosted_view }
     }
 
-    /// Whether the overlay opens in a popover that isn't showing yet, so its first frame must
-    /// be drawn before AppKit animates it in.
-    pub fn opens_popover(&self) -> bool { self.popover_at.get().is_some() && !self.popover_shown() }
-
     /// Hides the panel, fading its alpha out over `fade` (instantly when zero). Input stops at
     /// once; `show` restores hit-testing through `pointer.observe`.
     pub fn hide(&self, fade: Duration) {
-        if self.popover_at.get().is_some() || self.popover_shown() {
+        if self.popover_at.get().is_some() || self.opening_popover() || self.closing_popover() {
             hosted(&self.presence, step(&self.presence, Event::Hide { fade: Duration::ZERO }));
             self.stop_pointer();
-            if let Some(host) = &*self.popover.borrow() { host.close(); }
+            if let Some(host) = self.popover.get() { host.close(); }
             return;
         }
         let effects = step(&self.presence, Event::Hide { fade });

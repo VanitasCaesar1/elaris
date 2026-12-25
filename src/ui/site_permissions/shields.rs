@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-use elaris_ui::{El, col, icon, row, text};
+use elaris_ui::{Cx, El, NativeControlSize, NativeSwitch, NativeValue, col, icon, row, text};
+use elaris_ui_kit::Switch;
 
 use super::content::{Apply, note, press, row_icon, title_stack};
 use crate::shields::{Action, Site};
@@ -16,9 +17,9 @@ fn status(site: &Site) -> (&'static str, String) {
     if !site.enabled {
         ("Off for all sites", "Turn on in Settings".into())
     } else if site.excluded {
-        ("Off for this site", "Saved exception".into())
+        ("Off for this site", "Site exception".into())
     } else if site.paused {
-        ("Paused until restart", "Protection is paused here".into())
+        ("Paused until restart", "Resume at any time".into())
     } else {
         let mode = if site.aggressive {
             "Aggressive"
@@ -41,7 +42,8 @@ fn card(theme: &Theme, site: &Site, title: &str, detail: &str) -> El {
         (theme.icon, theme.overlay_control)
     };
     row()
-        .w_full()
+        .grow(1.0)
+        .min_w(0.0)
         .h(design::FOOTER_HEIGHT)
         .gap(design::ICON_GAP)
         .center_y()
@@ -51,12 +53,63 @@ fn card(theme: &Theme, site: &Site, title: &str, detail: &str) -> El {
         .child(title_stack(title, detail, theme))
 }
 
-pub(super) fn summary<S: 'static>(theme: &Theme, site: &Site, apply: Apply<S>) -> El {
+fn protection_switch<S: 'static>(
+    cx: &mut Cx<S>,
+    theme: &Theme,
+    presentation: &SiteControlPresentation,
+    site: &Site,
+    apply: Apply<S>,
+) -> El {
+    let temporary = presentation.private || (site.paused && !site.excluded);
+    let (key, action) = if temporary {
+        ("site-shields-session", Action::TogglePause)
+    } else {
+        ("site-shields-site", Action::ToggleSite)
+    };
+    let enabled = presentation.allows_shields(action);
+    let on = site.enabled && !site.paused && !site.excluded;
+    let label = "Elaris Shields for this site";
+    let kit = theme.kit(theme.overlay_panel);
+    let fallback = Switch::new(on)
+        .label(label)
+        .hide_label()
+        .on_toggle_tx(move |state: &mut S, tx| {
+            if enabled {
+                apply(state, SiteControlEvent::Shields(action), tx);
+            }
+        })
+        .build(&kit)
+        .disabled(!enabled);
+    cx.native_view(
+        key,
+        NativeSwitch::new(on)
+            .enabled(enabled)
+            .accessibility_label(label)
+            .control_size(NativeControlSize::Small)
+            .accent(theme.accent)
+            .off_track(kit.c.layer_04)
+            .fallback(fallback),
+    )
+    .on_native_value_change_tx(move |state: &mut S, value, tx| {
+        if enabled && matches!(value, NativeValue::Boolean(next) if next != on) {
+            apply(state, SiteControlEvent::Shields(action), tx);
+        }
+    })
+}
+
+pub(super) fn summary<S: 'static>(
+    cx: &mut Cx<S>,
+    theme: &Theme,
+    presentation: &SiteControlPresentation,
+    site: &Site,
+    apply: Apply<S>,
+) -> El {
     let (status, _) = status(site);
     let detail = match site.blocked {
         Some(count) if site.enabled && !site.excluded && !site.paused => {
-            format!("{status} · {count} blocked")
+            format!("{count} blocked")
         }
+        _ if site.enabled && site.paused && !site.excluded => "Paused".into(),
         _ => status.into(),
     };
     let button = card(theme, site, "Elaris Shields", &detail)
@@ -68,22 +121,26 @@ pub(super) fn summary<S: 'static>(theme: &Theme, site: &Site, apply: Apply<S>) -
         .role("button")
         .focusable(true)
         .child(icon(&icons::CHEVRON_RIGHT, design::ROW_GLYPH).color(theme.icon));
-    press(
+    let details = press(
         button,
         apply,
         SiteControlEvent::Page(SiteControlsPage::Shields),
-    )
+    );
+    row()
+        .w_full()
+        .center_y()
+        .gap(GAP)
+        .pr(design::INSET)
+        .radius(design::INNER_RADIUS)
+        .fill(theme.overlay_control)
+        .child(details.pl(design::INSET))
+        .child(protection_switch(cx, theme, presentation, site, apply))
 }
 
 fn actions(private: bool) -> impl Iterator<Item = Action> {
-    [
-        Action::ToggleSite,
-        Action::TogglePause,
-        Action::Pick,
-        Action::ToggleLog,
-    ]
-    .into_iter()
-    .filter(move |a| !private || !matches!(a, Action::ToggleSite | Action::ToggleLog))
+    [Action::TogglePause, Action::Pick, Action::ToggleLog]
+        .into_iter()
+        .filter(move |a| !private || *a != Action::ToggleLog)
 }
 
 fn action_row<S: 'static>(
@@ -94,15 +151,7 @@ fn action_row<S: 'static>(
     apply: Apply<S>,
 ) -> El {
     let (key, glyph, label) = match action {
-        Action::ToggleSite => (
-            "site-shields-site",
-            &icons::SHIELD,
-            if site.excluded {
-                "Turn on for this site"
-            } else {
-                "Turn off for this site"
-            },
-        ),
+        Action::ToggleSite => unreachable!("handled by the protection switch"),
         Action::TogglePause => (
             "site-shields-pause",
             if site.paused {
@@ -180,6 +229,7 @@ fn log_lines(site: &Site) -> impl Iterator<Item = &str> {
 }
 
 pub(super) fn body<S: 'static>(
+    cx: &mut Cx<S>,
     theme: &Theme,
     presentation: &SiteControlPresentation,
     apply: Apply<S>,
@@ -187,16 +237,33 @@ pub(super) fn body<S: 'static>(
     let Some(site) = &presentation.shields else {
         return note("Shields are unavailable on this page.", theme);
     };
-    let (title, detail) = status(site);
+    let (status, detail) = status(site);
+    let active = site.enabled && !site.excluded && !site.paused;
+    let (title, subtitle) = if active {
+        (detail.as_str(), status)
+    } else {
+        (status, detail.as_str())
+    };
     let action = |a| action_row(theme, presentation, site, a, apply);
     let mut body = col()
         .w_full()
         .gap(0.0)
         .child(
-            card(theme, site, title, &detail)
+            row()
+                .w_full()
+                .center_y()
+                .gap(GAP)
                 .key("site-shields-status")
                 .px(design::INSET)
-                .fill(theme.overlay_control),
+                .py(GAP)
+                .radius(design::INNER_RADIUS)
+                .fill(if active {
+                    theme.accent.alpha(0.09)
+                } else {
+                    theme.overlay_control
+                })
+                .child(card(theme, site, title, subtitle))
+                .child(protection_switch(cx, theme, presentation, site, apply)),
         )
         .child(
             col()
@@ -245,7 +312,7 @@ pub(super) fn height(presentation: &SiteControlPresentation) -> f32 {
         0.0
     };
     design::FOOTER_HEIGHT
-        + GAP
+        + GAP * 3.0
         + rows(actions(presentation.private).count(), design::ROW_HEIGHT)
         + log
         + crate::ui::components::rule::HAIRLINE

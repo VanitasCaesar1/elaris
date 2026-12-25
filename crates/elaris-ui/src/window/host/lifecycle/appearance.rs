@@ -139,7 +139,7 @@ impl Host {
                 w.request_redraw_for(crate::frame::invalidation::RedrawReason::ThemeChange);
             }
         }
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         {
             let requested = self.window_backdrop;
             let transparent = self.options.transparent;
@@ -245,10 +245,7 @@ impl Host {
                 w.request_redraw_for(crate::frame::invalidation::RedrawReason::ThemeChange);
             }
         }
-        #[cfg(not(any(
-            target_os = "windows",
-            all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))
-        )))]
+        #[cfg(not(any(target_os = "windows", all(unix, not(target_os = "macos")))))]
         {
             let _ = force_reapply;
             self.app.rt_mut().set_window_backdrop(crate::WindowBackdrop::None);

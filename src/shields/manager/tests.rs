@@ -8,6 +8,22 @@ use std::time::SystemTime;
 use super::*;
 
 #[test]
+fn bundled_privacy_rules_follow_trackers_without_downloads() {
+    let home = tempfile::tempdir().unwrap();
+    let mut manager = Manager::read_only(home.path()).unwrap();
+    let trackers = BTreeSet::from([ContentBlockList::EasyPrivacy]);
+    assert_eq!(
+        manager.cached(&trackers, false),
+        elaris_core::shields::PRIVACY_RULES
+    );
+    assert!(
+        manager
+            .cached(&BTreeSet::from([ContentBlockList::EasyList]), false)
+            .is_empty()
+    );
+}
+
+#[test]
 fn custom_lists_are_profile_local_and_private_access_is_read_only() {
     let home = tempfile::tempdir().unwrap();
     let root = home.path().join("first");

@@ -415,13 +415,8 @@ fn run_job(job: FallbackJob) -> FallbackResult {
             #[cfg(not(target_vendor = "apple"))]
             let query_names = SYMBOL_FAMILIES;
             let entries = blobs::preload_paths(platform::family_files(query_names));
-            #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+            #[cfg(all(unix, not(target_vendor = "apple")))]
             let emoji = super::fontconfig::emoji().map(|(family, files)| (family, blobs::preload_paths(files)));
-            #[cfg(target_os = "android")]
-            let emoji = {
-                let files = super::android::emoji_files();
-                (!files.is_empty()).then(|| (String::new(), blobs::preload_paths(files)))
-            };
             FallbackResult::Symbols {
                 entries,
                 #[cfg(all(unix, not(target_vendor = "apple")))]
@@ -467,19 +462,13 @@ fn run_job(job: FallbackJob) -> FallbackResult {
             }
         }
         FallbackJob::SystemMono => {
-            #[cfg_attr(not(all(unix, not(target_vendor = "apple"), not(target_os = "android"))), allow(unused_mut))]
+            #[cfg_attr(not(all(unix, not(target_vendor = "apple"))), allow(unused_mut))]
             let mut preferred_family = None;
             let mut paths = Vec::new();
-            #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+            #[cfg(all(unix, not(target_vendor = "apple")))]
             if let Some((family, files)) = super::fontconfig::monospace() {
                 preferred_family = Some(family);
                 paths.extend(files);
-            }
-            #[cfg(target_os = "android")]
-            for path in super::android::monospace_files() {
-                if !paths.contains(&path) {
-                    paths.push(path);
-                }
             }
             for path in platform::family_files(SYSTEM_MONO_FAMILIES).into_iter().take(12) {
                 if !paths.contains(&path) {
@@ -661,15 +650,6 @@ impl TextSystem {
                     self.family_aliases.record_requested(&mut self.font_cx.collection, &family, &added);
                     names.push(family);
                 }
-                #[cfg(target_os = "android")]
-                for id in added {
-                    if let Some(name) = self.font_cx.collection.family_name(id)
-                        && !names.iter().any(|n| n == name)
-                    {
-                        names.push(name.to_owned());
-                    }
-                }
-                #[cfg(not(target_os = "android"))]
                 let _ = added;
                 for name in super::SYSTEM_MONO_FAMILIES {
                     if !names.iter().any(|n| n == name) {

@@ -117,7 +117,7 @@ coverage with Skia text gamma) elsewhere; `Off`, `DirectWrite`, `Windfoil`, `Slu
 `TextEdit` (`crates/elaris-ui-edit`) provides single-line, multi-line, and rich text editing (inline
 `Mark`s, `Mark::Pill` chips, paragraph blocks, multi-caret, bounded undo, HTML clipboard
 import/export), paired with native IME bridges on macOS (`NSTextInputClient`), Windows (IMM32
-clauses and reconversion), Wayland (`zwp_text_input_v3`), Android (`InputConnection`), and web
+clauses and reconversion), Wayland (`zwp_text_input_v3`), and web
 (sliding-window `<textarea>`), plus platform spellchecking (`elaris-ui-spell`), cross-block
 `selectable(true)` text, and `positioned_text(&PositionedText)` for glyph-less selectable and
 accessible text layers over externally rendered pages (such as PDF bitmaps).
@@ -180,7 +180,7 @@ consumes them:
 - **Overlays & embedded hosts:** `App::overlay` creates non-activating always-on-top surfaces
   (macOS `NSPanel`, Wayland `wlr-layer-shell`, X11 override-redirect, Windows `WS_EX_NOACTIVATE`
   tool windows; see `examples/overlay`). `LayerHost<S>` (`platform::embed`) renders directly into
-  an Apple `CAMetalLayer` on macOS and iOS.
+  an Apple `CAMetalLayer` on macOS.
 - **Images, video, and audio:** `Pixels` updates dynamic RGBA buffers without re-running `view`;
   `NativeSurface` imports zero-copy GPU video frames (macOS `IOSurface` via `CVMetalTextureCache`,
   Windows D3D shared textures, Linux dmabufs; see `examples/video-tiles`); `elaris-ui-media` provides
@@ -210,7 +210,7 @@ Run `scripts/app-audit <repo>` to scan an app for common startup and frame-budge
 
 - **Prewarm GPU & shaders:** call `elaris_ui::prewarm_gpu()` first in `main` on macOS (or
   `prewarm_gpu_on(GpuBackend::Wgpu)` when opting out of the default native `metal-backend`). Rune
-  ships precompiled `.metallib` shaders on macOS/iOS native Metal (refresh with
+  ships precompiled `.metallib` shaders on macOS native Metal (refresh with
   `scripts/precompile-metal-shaders.sh` after editing WGSL) and precompiled DXBC uber shaders on
   Windows. Opt into background effect compilation after first present with `App::prewarm_effects`.
 - **CPU-first startup (`CpuFirst`):** on Windows, Linux, and full-window web pages, opaque windows

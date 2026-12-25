@@ -9,7 +9,7 @@ mod present;
 mod warm;
 mod work;
 
-#[cfg(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+#[cfg(any(test, all(unix, not(target_os = "macos"))))]
 use warm::{deliver_layer_ime, sync_layer_ime};
 #[cfg(test)]
 use warm::layer_resize_scale;
@@ -20,7 +20,7 @@ struct PreparedOverlayFrame {
     encoder: wgpu::CommandEncoder,
     target_format: wgpu::TextureFormat,
     size: (u32, u32),
-    #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_vendor = "apple")))]
     present_input: Option<crate::window::damage::PresentInput>,
     capture: Option<crate::frame::capture::GpuCaptureBatch>,
 }
@@ -54,6 +54,11 @@ impl OverlayCore {
             self.drain_hidden(app);
             return false;
         }
+        #[cfg(target_os = "macos")]
+        if let Some(panel) = &self.panel {
+            if panel.closing_popover() { return false; }
+            if panel.opening_popover() { panel.resize(self.at.size); }
+        }
         let more = self.draw_frame(app, event_loop, false);
         self.open_popup(app);
         more
@@ -63,7 +68,7 @@ impl OverlayCore {
     /// connection so nothing queues for the first show.
     fn drain_hidden(&mut self, app: &mut dyn OverlayApp) {
         self.poll_pending_layer(app);
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         {
             let closed = match self.surface.live_mut().map(|l| &mut l.backing) {
                 Some(Backing::Layer(layer)) => layer.drain().map(|kind| (kind, layer.close_reason().map(str::to_owned))),
@@ -90,7 +95,7 @@ impl OverlayCore {
     }
 
     /// One input event a layer or XWayland surface read on its own connection.
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     pub(in crate::overlay) fn surface_input(&mut self, app: &mut dyn OverlayApp, input: crate::platform::layer_shell::Input) {
         use crate::platform::layer_shell::Input;
         let _input = (!matches!(input, Input::Focus(_))
@@ -243,7 +248,7 @@ impl OverlayCore {
                 crate::input::host_events::sync_ime(window, app.rt_mut(), &mut self.ime, focused);
                 false
             }
-            #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+            #[cfg(all(unix, not(target_os = "macos")))]
             Backing::Layer(layer) => {
                 let focused = layer.has_keyboard_focus();
                 sync_layer_ime(app.rt_mut(), &mut self.ime, focused, |step| layer.sync_ime(step))
@@ -252,7 +257,6 @@ impl OverlayCore {
             Backing::Xwayland(_) => false,
         }
     }
-
 
     pub(in crate::overlay) fn draw_frame(&mut self, app: &mut dyn OverlayApp, event_loop: Option<&ActiveEventLoop>, prewarm: bool) -> bool {
         let mut frame = OverlayFrame {
@@ -305,9 +309,9 @@ impl OverlayCore {
         let ime_queued = self.sync_ime(app);
         // Hit regions paint nothing, so a frame can change only them (a full-screen drawing
         // surface turning on); no presentation follows to commit them.
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         if self.publish_regions(app.rt()) && let Some(Live { backing: Backing::Layer(layer), .. }) = self.surface.live_mut() { layer.commit(); }
-        #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+        #[cfg(not(all(unix, not(target_os = "macos"))))]
         self.publish_regions(app.rt());
         self.meter.redraw(true);
         self.dirty = ime_queued;
@@ -387,8 +391,8 @@ impl OverlayCore {
 
     /// What a reading of the panel's occlusion means now. Right after a show AppKit may not yet
     /// report the panel on screen, so a primed overlay stays shown and its first frames draw
-    /// (`prime`). Only a real AppKit reading ends that early: a popover reports Rune's
-    /// logical visibility while its new host window may still be occluded.
+    /// (`prime`). A popover changes windows during the reveal; neither the old panel's nor
+    /// the new window's first reading should end that grace period early.
     #[cfg(target_os = "macos")]
     pub(in crate::overlay) fn occlusion_reading(&mut self, occluded: bool) -> bool {
         if !occluded && self.options.popover.is_none() { self.prime.stop(); }

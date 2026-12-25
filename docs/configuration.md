@@ -339,9 +339,9 @@ rune_compositor = true
 ```
 
 Elaris shows frames through the CPU instead, with no GPU sharing, when no Wayland compositor
-answers or the desktop may run on a GPU that uses the proprietary NVIDIA driver. A hybrid laptop
-still shares frames when Elaris finds that its desktop runs on the other GPU, and Ladybird paints on
-that GPU. If Elaris can't tell which GPU the desktop uses, it assumes NVIDIA.
+answers. With the proprietary NVIDIA driver installed, it also does so unless it finds which GPU the
+desktop runs on, and that GPU either uses another driver, as on many hybrid laptops, or can render
+into one of the explicit tiled buffer layouts the desktop accepts.
 
 Pages are drawn in this order: the compositor layer, then Rune's GPU path, then the CPU. Elaris
 falls back to the CPU when Vulkan does not start, the Compositor cannot share a GPU buffer, or Rune
@@ -387,6 +387,10 @@ reported in Settings and skipped:
 - two actions claiming the same chord (the first in alphabetical order keeps it);
 - a chord reserved for editing or the application: `mod` with `z`, `shift+z`, `x`, `c`, `v`, `a`
   or `q`, and on macOS `h` and `m`.
+
+Control+Page Up and Control+Page Down are fixed shortcuts. They switch immediately to the
+previous or next tab in the current space, wrapping at either end. Control+Tab previews
+recently used tabs instead.
 
 Escape and Control-Tab remain contextual. Use `mod+k` to search commands by name, including
 ones without a default shortcut. Numbered shortcuts follow the current order of tabs and spaces.

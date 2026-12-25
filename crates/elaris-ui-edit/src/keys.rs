@@ -30,7 +30,7 @@ impl KeyPlatform {
     /// The platform this build runs on.
     #[cfg(not(target_arch = "wasm32"))]
     pub const fn current() -> Self {
-        if cfg!(any(target_os = "macos", target_os = "ios")) {
+        if cfg!(target_os = "macos") {
             return Self::Mac;
         }
         if cfg!(target_os = "windows") {
@@ -248,7 +248,7 @@ pub fn fold(bits: u8, platform: KeyPlatform) -> u8 {
 }
 
 /// The keys `m` says are held, as chord bits for `platform`. `cmd` repeats the key this build
-/// reports as primary: ⌘ (`logo`) on macOS, Ctrl elsewhere (iOS too), Ctrl or ⌘ on the web. A `Mods`
+/// reports as primary: ⌘ (`logo`) on macOS, Ctrl elsewhere, Ctrl or ⌘ on the web. A `Mods`
 /// with `cmd` and neither key (a script, a test) holds `platform`'s primary.
 #[doc(hidden)]
 pub fn held(m: Mods, platform: KeyPlatform) -> u8 {

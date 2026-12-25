@@ -2,9 +2,9 @@
 //! a refresh token.
 //!
 //! [`Credentials::system`] is the store the platform keeps for the person: the Keychain on macOS
-//! and iOS (generic passwords), Credential Manager on Windows (generic credentials) and the
+//! (generic passwords), Credential Manager on Windows (generic credentials) and the
 //! Secret Service over D-Bus on Linux (GNOME Keyring, KWallet; needs Rune's `dbus` feature).
-//! The web and Android have no store and return [`CredentialError::Unsupported`], so an app can
+//! The web has no store and returns [`CredentialError::Unsupported`], so an app can
 //! fall back to asking each launch.
 //!
 //! A credential is keyed by a service name (a URL or a reverse-DNS name such as
@@ -42,7 +42,7 @@
 //! own API or the D-Bus connection make are outside Rune's reach.
 //!
 //! Verification status: the Windows backend has been exercised against the real Credential
-//! Manager through an opt-in ignored test. The macOS/iOS Keychain and Linux Secret Service
+//! Manager through an opt-in ignored test. The macOS Keychain and Linux Secret Service
 //! backends have been compiled and unit-tested behind internal seams, without live calls to a
 //! real Keychain or Secret Service daemon.
 
@@ -54,7 +54,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use zeroize::Zeroizing;
 
-#[cfg(any(test, target_vendor = "apple"))]
+#[cfg(any(test, target_os = "macos"))]
 mod apple;
 #[cfg(any(test, all(target_os = "linux", feature = "dbus")))]
 mod secret_service;
@@ -76,7 +76,7 @@ pub enum CredentialError {
     /// store's length limit), or the secret is larger than the store keeps (Credential Manager
     /// keeps 2,560 bytes).
     Invalid,
-    /// This platform has no credential store (the web, Android, Linux without the `dbus`
+    /// This platform has no credential store (the web, Linux without the `dbus`
     /// feature).
     Unsupported,
     /// The person declined a prompt, or the store stayed locked.
@@ -173,7 +173,7 @@ impl Credentials {
     /// it couldn't remove (in a locked collection, say) is older, so [`read`](Self::read) returns
     /// the new one.
     ///
-    /// Rune keeps one item per service. On macOS and iOS, when another tool left several Keychain
+    /// Rune keeps one item per service. On macOS, when another tool left several Keychain
     /// items for the service under different accounts, this fails with
     /// [`CredentialError::Failed`] and changes nothing; [`delete`](Self::delete) clears them.
     pub fn write(&self, service: &str, account: &str, secret: &[u8]) -> Result<(), CredentialError> {
@@ -253,14 +253,14 @@ fn lock(map: &Memory) -> std::sync::MutexGuard<'_, BTreeMap<String, Credential>>
     map.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-#[cfg(target_vendor = "apple")]
+#[cfg(target_os = "macos")]
 use apple as system;
 #[cfg(all(target_os = "linux", feature = "dbus"))]
 use secret_service as system;
 #[cfg(target_os = "windows")]
 use windows as system;
 
-#[cfg(not(any(target_vendor = "apple", target_os = "windows", all(target_os = "linux", feature = "dbus"))))]
+#[cfg(not(any(target_os = "macos", target_os = "windows", all(target_os = "linux", feature = "dbus"))))]
 mod system {
     use super::{Credential, CredentialError};
 

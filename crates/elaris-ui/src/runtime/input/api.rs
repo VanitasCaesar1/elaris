@@ -252,7 +252,7 @@ impl<S: 'static> Runtime<S> {
     #[inline(always)]
     pub fn touching(&self) -> bool { self.core().touching() }
     /// Sets how long a still finger must be held (in seconds) before firing a long-press
-    /// secondary click (for example Android's `ViewConfiguration.getLongPressTimeout()`).
+    /// secondary click.
     /// Positive finite values override the `0.5` s default; zero, negative, or non-finite values
     /// restore the default.
     ///
@@ -421,7 +421,7 @@ impl<S: 'static> Runtime<S> {
         let (core, mut app) = self.split_mut();
         core.physical_key_input(&mut app, event, key, base);
     }
-    #[cfg_attr(any(target_os = "windows", target_os = "ios", target_os = "android"), allow(dead_code))]
+    #[cfg_attr(target_os = "windows", allow(dead_code))]
     #[inline(always)]
     pub(crate) fn physical_with_fallback(&mut self, event: PhysicalInput, key: Option<KeyEvent>) -> bool {
         let (core, mut app) = self.split_mut();
@@ -553,8 +553,7 @@ impl<S: 'static> Runtime<S> {
     pub fn full_screen_top_inset(&self) -> f32 { self.core().full_screen_top_inset() }
     /// Sets the safe-area insets `[top, right, bottom, left]` in logical points reported by
     /// [`Cx::safe_area`](crate::Cx::safe_area) and added to [`El::on_edge_drag`](crate::El::on_edge_drag)
-    /// bands (for example, forwarding `UIView.safeAreaInsets` from an embedded iOS `LayerHost`
-    /// or `WindowInsets` on Android). Negative and non-finite values clamp to `0.0`.
+    /// bands. Negative and non-finite values clamp to `0.0`.
     ///
     /// ```
     /// # use elaris_ui::{Cx, El, Env, Runtime, el};
@@ -566,8 +565,7 @@ impl<S: 'static> Runtime<S> {
     #[inline(always)]
     pub fn set_safe_area(&mut self, insets: [f32; 4]) { self.core_mut().set_safe_area(insets); }
     /// Sets the bottom overlap of an on-screen software keyboard in logical points reported by
-    /// [`Cx::keyboard_inset`](crate::Cx::keyboard_inset) (for example, Android
-    /// `WindowInsets.Type.ime()` under `adjustNothing` or iOS `keyboardLayoutGuide`).
+    /// [`Cx::keyboard_inset`](crate::Cx::keyboard_inset).
     ///
     /// Kept separate from [`Self::set_safe_area`] so hardware edge-drag bands
     /// ([`El::on_edge_drag`](crate::El::on_edge_drag)) do not expand by the keyboard height.

@@ -3,7 +3,7 @@
 use super::*;
 use crate::window::DriverBridge;
 use crate::frame::host_step::{Acquire, FrameHost, Gate, PostStepCheck, ReacquireReason, RenderPrep, StepInfo};
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 use super::warm::layer_resize_scale;
 
 impl OverlayFrame<'_> {
@@ -73,7 +73,7 @@ fn gate(overlay: &mut OverlayFrame<'_>) -> Gate {
     if overlay.core.poll_terminal_gpu_loss(overlay.app) { return Gate::Skip; }
     let timer = !overlay.core.quiet.step(frame::QuietEvent::FrameStarts).is_empty();
     overlay.core.poll_pending_layer(overlay.app);
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     if let Some(Live { backing: Backing::Layer(layer), .. }) = overlay.core.surface.live_mut() {
         let changes = layer.dispatch();
         if let Some(kind) = changes.closed {
@@ -138,7 +138,7 @@ fn gate(overlay: &mut OverlayFrame<'_>) -> Gate {
             overlay.core.rescale(overlay.app, &gpu, scale);
         }
     }
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     overlay.core.poll_wayland_backdrop(overlay.app.rt_mut());
     #[cfg(x11)]
     if let Some(Live { backing: Backing::Xwayland(surface), .. }) = overlay.core.surface.live_mut() {
@@ -201,7 +201,13 @@ fn gate(overlay: &mut OverlayFrame<'_>) -> Gate {
         }
     }
     #[cfg(target_os = "macos")]
-    { overlay.presume = !overlay.prewarm && overlay.core.prime.presumes(); }
+    {
+        let opening = overlay.core.panel.as_ref().is_some_and(|panel| panel.opening_popover());
+        overlay.presume = !overlay.prewarm && (opening || overlay.core.prime.presumes());
+        if opening && let Some(live) = overlay.core.surface.live_mut() {
+            live.materials.set_moving(&live.surface, true);
+        }
+    }
     let urgent = overlay.app.rt_mut().take_urgent_frame();
     let (Some(live), Some(renderer)) = (overlay.core.surface.live_mut(), overlay.core.renderer.as_ref()) else {
         return Gate::Skip;
@@ -218,7 +224,9 @@ fn gate(overlay: &mut OverlayFrame<'_>) -> Gate {
         && !overlay.app.rt().has_pending_input()
         && renderer.srgb_blend() == overlay.app.rt().srgb_blend();
     #[cfg(target_os = "macos")]
-    let quiet = quiet && live.pacing.as_ref().is_none_or(|p| p.defers_start(crate::time::now()));
+    let embedded = !live.embedded.is_empty() || overlay.app.rt().has_embedded_views();
+    #[cfg(target_os = "macos")]
+    let quiet = quiet && !embedded && live.pacing.as_ref().is_none_or(|p| p.defers_start(crate::time::now()));
     #[cfg(all(target_os = "windows", feature = "windows-system-material"))]
     let quiet = quiet && !live.materials.native();
     if quiet {
@@ -240,7 +248,7 @@ fn gate(overlay: &mut OverlayFrame<'_>) -> Gate {
     }
     let first_surface_frame = !live.presented_once;
     #[cfg(target_os = "macos")]
-    let native_blocking = overlay.presume || live.materials.native();
+    let native_blocking = overlay.presume || live.materials.native() || embedded;
     #[cfg(all(target_os = "windows", feature = "windows-system-material"))]
     let native_blocking = live.materials.native();
     #[cfg(not(any(target_os = "macos", all(target_os = "windows", feature = "windows-system-material"))))]
@@ -258,10 +266,8 @@ fn needs_reblend(overlay: &OverlayFrame<'_>) -> bool {
     overlay.core.renderer.as_ref().is_some_and(|r| r.srgb_blend() != overlay.app.rt().srgb_blend())
 }
 
-
 #[inline]
 fn reblend(overlay: &mut OverlayFrame<'_>) -> bool { overlay.reblend_surface() }
-
 
 #[inline]
 fn step_quiet(overlay: &mut OverlayFrame<'_>) -> StepInfo {
@@ -279,7 +285,6 @@ fn step_quiet(overlay: &mut OverlayFrame<'_>) -> StepInfo {
     StepInfo { runtime_animating: animating, animating, dt, update_ms: 0.0, presents_at: None }
 }
 
-
 #[inline]
 fn is_unchanged(overlay: &mut OverlayFrame<'_>, info: &StepInfo) -> bool {
     let (Some(live), Some(presented)) = (overlay.core.surface.live(), overlay.core.quiet.presented()) else {
@@ -295,12 +300,10 @@ fn is_unchanged(overlay: &mut OverlayFrame<'_>, info: &StepInfo) -> bool {
     presented.unchanged_core(overlay.app.rt(), &live.config, info.animating, next_tick)
 }
 
-
 #[inline]
 fn on_unchanged(overlay: &mut OverlayFrame<'_>, _info: &StepInfo) {
     overlay.more = overlay.core.unchanged_frame(overlay.app);
 }
-
 
 #[inline]
 fn on_quiet_will_draw(overlay: &mut OverlayFrame<'_>) {
@@ -322,7 +325,6 @@ fn on_quiet_will_draw(overlay: &mut OverlayFrame<'_>) {
     if overlay.presume { overlay.core.prime.spend(); }
 }
 
-
 #[inline]
 fn acquire(overlay: &mut OverlayFrame<'_>) -> Acquire<wgpu::SurfaceTexture> {
     if overlay.core.poll_terminal_gpu_loss(overlay.app) {
@@ -333,7 +335,7 @@ fn acquire(overlay: &mut OverlayFrame<'_>) -> Acquire<wgpu::SurfaceTexture> {
     let (Some(live), Some(gpu)) = (overlay.core.surface.live(), overlay.core.gpu.as_ref()) else {
         return Acquire::Missed(crate::window::Missed::Unconfigured);
     };
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     if let Backing::Layer(layer) = &live.backing
         && !layer.can_present()
     {
@@ -368,7 +370,6 @@ fn acquire(overlay: &mut OverlayFrame<'_>) -> Acquire<wgpu::SurfaceTexture> {
         Err(missed) => Acquire::Missed(missed),
     }
 }
-
 
 #[inline]
 fn step_runtime(overlay: &mut OverlayFrame<'_>) -> StepInfo {
@@ -407,9 +408,7 @@ fn step_runtime(overlay: &mut OverlayFrame<'_>) -> StepInfo {
     StepInfo { runtime_animating: animating, animating, dt, update_ms: 0.0, presents_at }
 }
 
-
 #[inline]
 fn present_targets<'a>(overlay: &'a mut OverlayFrame<'_>) -> (Option<&'a mut FrameClock>, &'a mut RuntimeCore) {
     (Some(&mut overlay.core.clock), overlay.app.rt_mut())
 }
-

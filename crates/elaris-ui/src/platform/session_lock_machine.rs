@@ -16,10 +16,7 @@ use crate::machine::Effects;
 
 /// Why attaching a lock surface to a `wl_output` was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(
-    not(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
 pub(crate) enum SurfaceReject {
     /// No active `Locking` or `Locked` session lock exists.
     NoActiveLock,
@@ -29,10 +26,7 @@ pub(crate) enum SurfaceReject {
 
 /// One output's `ext_session_lock_surface_v1` tracked under an active lock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(
-    not(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
 pub(crate) struct SurfaceEntry {
     pub(crate) output_id: u32,
     pub(crate) surface_id: u64,
@@ -43,10 +37,7 @@ pub(crate) struct SurfaceEntry {
 
 /// Explicit phase of a Wayland `ext_session_lock_v1` session lock.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-#[cfg_attr(
-    not(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
 pub(crate) enum State {
     /// No lock is held or pending.
     #[default]
@@ -79,10 +70,7 @@ pub(crate) enum State {
 
 /// Inputs to [`step`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(
-    not(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
 pub(crate) enum Event {
     /// The application requested a new session lock with `lock_id`.
     RequestLock { lock_id: u64, supported: bool },
@@ -111,10 +99,7 @@ pub(crate) enum Event {
 
 /// Wire and notification effects returned by [`step`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(
-    not(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
 pub(crate) enum Effect {
     /// Send `ext_session_lock_manager_v1.lock` for `lock_id`.
     CreateLock { lock_id: u64 },
@@ -148,10 +133,7 @@ pub(crate) enum Effect {
 
 impl State {
     /// True while a lock is `Locking`, `Locked`, or `Unlocking`.
-    #[cfg_attr(
-        not(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))),
-        allow(dead_code)
-    )]
+    #[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
     pub(crate) fn is_active(&self) -> bool {
         matches!(self, Self::Locking { .. } | Self::Locked { .. } | Self::Unlocking { .. })
     }
@@ -163,10 +145,7 @@ impl State {
     }
 
     /// True while `unlock_and_destroy` has been sent and `wl_display.sync` is still pending.
-    #[cfg_attr(
-        not(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))),
-        allow(dead_code)
-    )]
+    #[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
     pub(crate) fn is_unlocking(&self) -> bool {
         matches!(self, Self::Unlocking { .. })
     }

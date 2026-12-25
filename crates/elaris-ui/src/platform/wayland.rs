@@ -17,12 +17,12 @@ pub(crate) mod primary_selection;
 pub(crate) mod serial;
 pub(crate) mod teardown;
 pub(crate) mod transient;
-#[cfg(all(test, unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+#[cfg(all(test, unix, not(target_os = "macos")))]
 pub(crate) mod wire_test_support;
 
 /// Dispatches all already-queued events on `queue` without reading the display socket, ignoring
 /// unknown-opcode `BadMessage`s and returning `false` on a backend error.
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) fn drain_queue<S>(queue: &mut wayland_client::EventQueue<S>, state: &mut S) -> bool {
     loop {
         match queue.dispatch_pending(state) {

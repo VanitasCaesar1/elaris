@@ -180,7 +180,8 @@ impl FrameHost for WindowFrame<'_> {
         let app_wake_pending = self.host.app_woken.is_pending();
         if untouched && app_wake_pending { self.state.profile.set_loop_why_if_none("an app wake on its way"); }
         #[cfg(target_os = "macos")]
-        let native_blocking = self.state.shown.is_some() || l.native.materials.native() || !self.host.app.rt().native_glass().is_empty();
+        let native_blocking = self.state.shown.is_some() || l.native.materials.native() || !l.native.embedded.is_empty()
+            || self.host.app.rt().has_embedded_views();
         #[cfg(all(target_os = "windows", feature = "windows-system-material"))]
         let native_blocking = l.native.materials.native();
         #[cfg(not(any(target_os = "macos", all(target_os = "windows", feature = "windows-system-material"))))]
@@ -205,11 +206,7 @@ impl FrameHost for WindowFrame<'_> {
             && self.host.app.rt().live_visible()
             && self.host.app.rt().host.window_frame.is_none() && !FrameMove::moving(&self.host.frame_move)
             && !self.host.app.rt().has_pending_frame_captures()
-            && renderer.srgb_blend() == self.host.app.rt().srgb_blend();
-        #[cfg(target_os = "macos")]
-        let quiet = quiet && self.state.shown.is_none() && !l.native.materials.native() && l.native.embedded.is_empty() && self.host.app.rt().native_glass().is_empty();
-        #[cfg(all(target_os = "windows", feature = "windows-system-material"))]
-        let quiet = quiet && !l.native.materials.native();
+            && renderer.srgb_blend() == self.host.app.rt().srgb_blend() && !native_blocking;
         if quiet {
             #[cfg(target_os = "macos")]
             l.set_live_resize(false);
@@ -301,7 +298,7 @@ impl FrameHost for WindowFrame<'_> {
         let Some(l) = self.host.win.as_mut() else { return };
         sync_platform_core(l, self.host.app.rt_mut(), &mut self.host.secure_input, &mut self.host.ime, self.host.ime_waits, &self.host.clipboard, menu_scheme);
         crate::haptics::flush_live(self.host.app.rt_mut(), !self.state.hidden);
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         self.host.sync_wayland_drop();
         let Some(l) = self.host.win.as_mut() else { return };
         #[cfg(target_os = "macos")]
@@ -430,7 +427,7 @@ impl FrameHost for WindowFrame<'_> {
     }
 
     fn post_step_check(&mut self, info: &mut StepInfo) -> PostStepCheck {
-        #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+        #[cfg(not(all(unix, not(target_os = "macos"))))]
         let _ = info;
         // frame-profile, `RUNE_MISS_LOOP_FRAMES=<n>`: every nth loop-only frame ends here as if its
         // drawable never came, after the step: what the next frame redraws (with
@@ -448,13 +445,9 @@ impl FrameHost for WindowFrame<'_> {
             let rt = self.host.app.rt();
             if let Some(l) = self.host.win.as_mut()
                 && let Some(surface) = l.surface.as_ref()
+                && l.native.materials.update_frame(rt, &l.window, surface)
             {
-                let materials = &mut l.native.materials;
-                let mut reacquire = materials.update_controls(!rt.native_views().is_empty(), surface);
-                reacquire |= materials.update(rt.transparent, !rt.paint.materials().is_empty(), &l.window, surface);
-                let layers = rt.surfaces.iter().any(|d| d.surface.has_layer());
-                reacquire |= materials.update_layers(rt.transparent, layers, &l.window, surface);
-                if reacquire { return PostStepCheck::Reacquire(ReacquireReason::NativeMaterials); }
+                return PostStepCheck::Reacquire(ReacquireReason::NativeMaterials);
             }
         }
         #[cfg(all(target_os = "windows", feature = "windows-system-material"))]
@@ -491,7 +484,7 @@ impl FrameHost for WindowFrame<'_> {
                 }
             }
         }
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         if self.host.prepare_wayland_material_blur() {
             self.state.looped = None;
             let more = self.host.app.frame(0.0);
@@ -574,7 +567,7 @@ impl FrameHost for WindowFrame<'_> {
         info.update_ms = now.elapsed().as_secs_f64() * 1000.0;
         self.state.profile.mark_built();
         sync_platform_core(l, self.host.app.rt_mut(), &mut self.host.secure_input, &mut self.host.ime, self.host.ime_waits, &self.host.clipboard, menu_scheme);
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         self.host.sync_wayland_drop();
     }
 
@@ -653,12 +646,12 @@ impl FrameHost for WindowFrame<'_> {
                 self.host.frame_presented.push_pending(drawable_seq, frame_seq);
                 self.host.poll_dxgi_present();
             }
-            #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+            #[cfg(all(unix, not(target_os = "macos")))]
             {
                 self.host.frame_presented.push_pending(drawable_seq, frame_seq);
                 self.host.poll_wayland_present();
             }
-            #[cfg(not(any(target_os = "macos", target_os = "windows", all(unix, not(target_os = "ios"), not(target_os = "android")))))]
+            #[cfg(not(any(unix, windows)))]
             let _ = (frame_seq, drawable_seq);
         }
         let trace_drawable = if cfg!(target_os = "macos") { drawable } else { None };

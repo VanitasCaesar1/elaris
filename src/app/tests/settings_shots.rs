@@ -138,6 +138,7 @@ fn settings_screenshots() {
                 "visits-empty",
                 "page-downloads-filtered",
                 "page-about",
+                "page-gallery",
                 "page-processes",
                 "page-extensions",
                 "page-extensions-empty",
@@ -363,7 +364,7 @@ fn site_panel(state: &AppState, cx: &mut elaris_ui::Cx<AppState>) -> elaris_ui::
         theme: &theme,
         reduced: true,
     };
-    let page = content(&panel, |_: &mut AppState, _, _| {});
+    let page = content(cx, &panel, |_: &mut AppState, _, _| {});
     elaris_ui::el()
         .w_full()
         .h_full()
@@ -393,6 +394,7 @@ pub(super) fn fixture(key: &'static str) -> AppState {
         "page-downloads-empty" | "page-downloads" => "elaris://downloads",
         "page-downloads-filtered" => "elaris://downloads?q=report",
         "page-about" => "elaris://about",
+        "page-gallery" => "elaris://gallery",
         "page-processes" => "elaris://processes",
         "page-extensions"
         | "page-extensions-empty"
@@ -436,6 +438,7 @@ pub(super) fn fixture(key: &'static str) -> AppState {
     // Glass over an empty offscreen target only greys the window.
     state.settings.glass_enabled = false;
     match key {
+        "page-gallery" => state.gallery = crate::ui::internal::Gallery::rune_only(),
         "site-shields-summary" | "site-shields" => {
             if key == "site-shields" {
                 state.site_controls_page = crate::site_controls::SiteControlsPage::Shields;

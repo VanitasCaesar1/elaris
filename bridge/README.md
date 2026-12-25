@@ -145,9 +145,15 @@ not report `no supported DRM format modifiers for shared image`. The bridge reso
 node before probing Vulkan and passes that same identity to Ladybird's system probe and Compositor.
 
 [Normal CI](../.github/workflows/ci.yml) formats Elaris-owned C++, and runs Rust formatting, check,
-Clippy and tests without building Ladybird. The manual workflow separately caches vcpkg, ccache
-(up to 3 GiB), and build directories keyed to the image and dependency manifests. It
-can save incremental progress even after a failed smoke test.
+Clippy and tests without building Ladybird. The bridge workflows cache vcpkg, ccache, and the tested
+runtime for exact engine inputs. Only main saves them; pull requests restore them.
+
+A change limited to the smoke tests and fixtures listed in `TEST_ONLY` in
+[release_engine.py](../tools/elaris_cli/release_engine.py) reuses that runtime. Any other bridge change,
+including a new file in `tests/`, builds everything. Both paths then run
+[bridge_tests.py](../tools/elaris_cli/bridge_tests.py), which compiles the current smoke tests against
+the runtime before CTest runs them. The macOS engine feature test is the only cached test executable,
+and its sources are part of the cache key. Release engines use a separate key that covers every test.
 
 ## Runtime layout and previous checks
 
@@ -261,6 +267,23 @@ notice) and `storage.html` (site data clearing); the example exercises both.
 Call `elaris_ladybird_set_view_shields` on the owner thread before the first navigation. It applies to every view in that native session. Pass an enabled flag, a JSON array of disabled hosts and the combined UTF-8 rules. A null rules pointer retains the snapshot; an empty string clears it. Invalid hosts or a failed matcher build leave the old policy and snapshot in place. Send a full snapshot for each new private generation: its views share one session and resetting it discards the snapshot.
 
 For ordinary profiles `elaris_ladybird_set_session_content_blocking` and `elaris_ladybird_set_session_shields_rules` can configure the policy and rules separately, even before creating a view. ID zero denotes the default session. Legacy list settings remain readable but do not start downloads or install rules. Elaris owns list updates and decides which snapshot to publish. Request matching uses Ladybird's adblock-rust implementation without a round trip to the host.
+
+### YouTube player ads
+
+YouTube can send ad placements and the requested video in the same response. Blocking that request would also block playback. The `shields-player` patch runs [a built-in filter](src/shields/YouTubeFilter.h) in the page before its first script, only on the listed HTTPS YouTube hosts when the document allows content blocking and the renderer has rules. Site exceptions and pauses take effect on reload.
+
+The filter removes ad metadata from `ytInitialPlayerResponse` and from direct or nested `playerResponse` objects decoded by `JSON.parse` or `Response.json()` during navigation. It does not run code from subscriptions, change the media stream, or count removed fields as blocked requests. It cannot remove ads stitched into a video. The engine-features fixture checks host matching, both delivery paths and preservation of content and captions. Retire the patch if Ladybird exposes equivalent document-start filtering.
+
+### Filter snapshots
+
+The browser process compiles a session's rules once. Each page process then reads the compiled filters from one read-only file instead of parsing the lists and keeping its own engine. Sessions with the same rules share one snapshot.
+
+- `bridge/content-blocker` wraps Ladybird's `libfetch_rust` and replaces its archive, because a Rust archive carries its own standard library and only one can be linked. Its build script compiles Ladybird's own `content_blocker.rs` with renamed C symbols and adds `src/snapshot.rs`, which writes and opens the file.
+- `bridge/vendor/adblock.patch` lets an adblock-rust engine read its filters from memory it does not own. The filters are not verified when they are opened, so only a file that this build's browser process wrote may be used.
+- The `filter-snapshots` patch gives `ContentBlocker` the two calls, and `filter-snapshots-renderer` adds the message that sends the file to a page process.
+- A page process must not be able to change the file, since every other page reads it. On macOS it is an unlinked file whose only shared descriptor was opened for reading. On Linux it is a memory file sealed against writes and resizing.
+
+The `elaris_ladybird_engine_features` test compares an engine opened from a file with one compiled from the same rules, tries to write to the file and checks that a page gets, changes and loses its hiding rules. [Tab cost](../benchmarks/tab-cost.md) measures the effect. When the pin moves to another adblock-rust release, run `scripts/vendor-adblock.sh` and match the version in `bridge/content-blocker/Cargo.toml`.
 
 The `shields-count` patches observe existing block notifications before Ladybird's
 100-entry, unique host/type display cache. The navigation loader attributes a

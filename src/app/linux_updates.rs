@@ -154,7 +154,7 @@ fn run_worker(
     channel: Channel,
     receive: mpsc::Receiver<Request>,
 ) {
-    let mut interval = Duration::from_secs(10);
+    let mut interval = Duration::ZERO;
     let mut available: Option<AvailableUpdate> = None;
     let mut installation = Some(installation);
     let mut download_pending = false;

@@ -8,12 +8,12 @@ pub(crate) mod binding;
 pub(crate) mod machine;
 pub(crate) mod uri;
 
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) mod watch;
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 mod wire;
 
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) use wire::{
     ClipboardCmd, ClipboardHold, DropTarget, begin_drag, has_active_drag, has_clipboard, hold_clipboard, install,
     pump_clipboard, send_clipboard, shutdown, take,

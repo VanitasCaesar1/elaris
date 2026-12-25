@@ -10,9 +10,9 @@ use std::f32::consts::FRAC_PI_2;
 
 use crate::app::AppState;
 use crate::ui::theme::{self, Theme};
-use controls::{labelled, percent, slider, to_percent};
+use controls::{labelled, slider};
 use elaris_core::settings::Settings;
-use elaris_ui::{El, Side, Tx, col, el};
+use elaris_ui::{Cx, El, Side, Tx, col, el};
 
 /// The open popover.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -78,11 +78,11 @@ pub(crate) fn side(state: &AppState) -> Side {
 
 /// Lays out an empty element over the anchor, so the native popover learns where it is on screen.
 #[cfg(elaris_ui = "macos")]
-pub(crate) fn screen_anchor(state: &AppState, layer: &mut Vec<El>, window: [f32; 2]) {
+pub(crate) fn screen_anchor(state: &AppState, layer: &mut Vec<El>) {
     if state.customize.is_none() {
         return;
     }
-    let ([x, y, w, h], _) = anchor(state, window);
+    let ([x, y, w, h], _) = anchor(state, crate::ui::window::size(state));
     layer.push(
         el().key("customize-anchor")
             .absolute(x, y)
@@ -103,16 +103,16 @@ pub(crate) fn screen_anchor(state: &AppState, layer: &mut Vec<El>, window: [f32;
 #[cfg(not(elaris_ui = "macos"))]
 pub(crate) fn view(
     state: &AppState,
+    cx: &mut Cx<AppState>,
     theme: &Theme,
     layer: &mut Vec<El>,
-    window: [f32; 2],
     reduced: bool,
 ) {
     use crate::ui::components::menu::{dismissal, origin, reveal, surface};
     if state.customize.is_none() {
         return;
     }
-    let ([ax, ay, aw, ah], side) = anchor(state, window);
+    let ([ax, ay, aw, ah], side) = anchor(state, crate::ui::window::size(state));
     let gap = theme::CUSTOMIZE_ANCHOR_GAP;
     // Use the actual laid-out popover size: without blur support it contains only the
     // "Glass unavailable" label, not the taller slider and caption.
@@ -125,6 +125,7 @@ pub(crate) fn view(
     let close = |state: &mut AppState| state.customize = None;
     let (scrim, escape) = dismissal("customize", close);
     let content = panel(
+        cx,
         &state.settings,
         theme,
         theme::CUSTOMIZE_PADDING - theme::MENU_INSET,
@@ -145,6 +146,7 @@ pub(crate) fn view(
 }
 
 pub(crate) fn panel<S: 'static>(
+    cx: &mut Cx<S>,
     settings: &Settings,
     theme: &Theme,
     padding: f32,
@@ -156,12 +158,17 @@ pub(crate) fn panel<S: 'static>(
         .padding(padding)
         .items_start()
         .child(if theme::glass_supported() {
-            glass(settings, theme, apply)
+            glass(cx, settings, theme, apply)
         } else {
             elaris_ui::text("Glass unavailable").color(theme.text_muted)
         })
 }
-fn glass<S: 'static>(settings: &Settings, theme: &Theme, apply: fn(&mut S, Change, &mut Tx)) -> El {
+fn glass<S: 'static>(
+    cx: &mut Cx<S>,
+    settings: &Settings,
+    theme: &Theme,
+    apply: fn(&mut S, Change, &mut Tx),
+) -> El {
     let linux = cfg!(elaris_ui = "linux");
     let label = if linux { "Transparency" } else { "Blur" };
     let convert = move |value| {
@@ -176,22 +183,16 @@ fn glass<S: 'static>(settings: &Settings, theme: &Theme, apply: fn(&mut S, Chang
         FRAC_PI_2,
         [(0.0, theme.overlay_control), (1.0, theme.text_muted)],
     );
-    labelled(
-        "customize-glass",
-        slider(
-            "customize-blur",
-            label,
-            percent(value),
-            track,
-            theme.overlay_panel,
-            move |state: &mut S, fraction, tx| {
-                apply(state, Change::Blur(convert(to_percent(fraction))), tx)
-            },
-        ),
+    let slider = slider(
+        cx,
+        theme,
+        "customize-blur",
         label,
         value,
-        theme,
-    )
+        track,
+        move |state, next, tx| apply(state, Change::Blur(convert(next)), tx),
+    );
+    labelled("customize-glass", slider, label, value, theme)
 }
 
 #[cfg(all(test, not(elaris_ui = "macos")))]

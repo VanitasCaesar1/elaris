@@ -1,8 +1,7 @@
 //! GPU adapter selection, backend dispatch, device error logging, analytic GPU springs and
-//! Rune's native Apple Metal backend. On macOS and iOS, `metal-backend` (on by default) provides
+//! Rune's native Apple Metal backend. On macOS, `metal-backend` (on by default) provides
 //! the native Metal backend (`metal`) alongside wgpu's: a Mac app draws with the native one
-//! unless `GpuBackend::Wgpu` or `RUNE_GPU_BACKEND=wgpu` selects wgpu's, and an iOS app draws with
-//! wgpu's unless it chooses `GpuBackend::Metal`. Apps normally reach this crate through `rune`.
+//! unless `GpuBackend::Wgpu` or `RUNE_GPU_BACKEND=wgpu` selects wgpu's.
 
 pub mod backend;
 pub mod configure;
@@ -78,12 +77,12 @@ pub fn skip_test_without_gpu_with(allow: bool, error: &str) -> bool {
     panic!("{error}");
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[cfg(target_os = "macos")]
 use objc2::runtime::AnyObject;
 
 /// Runs `f` on the CAMetalLayer `surface` presents into, under wgpu-hal's lock on wgpu's Metal
 /// backend. `None` when the surface is on neither backend.
-#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 pub fn with_layer<R>(surface: &wgpu::Surface<'_>, f: impl FnOnce(&AnyObject) -> R) -> Option<R> {
     // SAFETY: the layer is only borrowed, under wgpu's lock.
@@ -102,7 +101,7 @@ pub fn with_layer<R>(surface: &wgpu::Surface<'_>, f: impl FnOnce(&AnyObject) -> 
 
 /// Whether `queue` is Rune's native Metal backend's, where a frame's submit and present commit
 /// one command buffer, too cheap to hand to a present thread.
-#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[cfg(target_os = "macos")]
 pub fn native(queue: &wgpu::Queue) -> bool {
     #[cfg(feature = "metal-backend")]
     return metal::owns(queue);

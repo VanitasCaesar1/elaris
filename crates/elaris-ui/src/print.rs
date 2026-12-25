@@ -18,7 +18,7 @@
 //!   `lp` / `lpr` CLI fallback.
 //! - **Web (`wasm32`)**: Renders PDF blobs, HTML documents, or RGBA pages with ` @page ` size and
 //!   margin CSS in a hidden `<iframe>` and invokes `window.print()` cleanly.
-//! - **Headless / tests / Android / iOS**: Validates inputs and returns
+//! - **Headless / tests**: Validates inputs and returns
 //!   `Ok(PrintOutcome::Unsupported)` without launching OS print UI or spawning spooler jobs.
 //!
 //! Raster pages can also be encoded directly into a multi-page PDF 1.4 document with zero
@@ -429,8 +429,7 @@ pub enum PrintOutcome {
     Submitted,
     /// The user dismissed or cancelled the native print dialog without printing.
     Cancelled,
-    /// Printing is unavailable in this environment (for example headless runs, tests, Android,
-    /// iOS, off-main-thread macOS, or Linux without a portal / `lp` / `lpr`), or this source kind
+    /// Printing is unavailable in this environment (for example headless runs, tests, off-main-thread macOS, or Linux without a portal / `lp` / `lpr`), or this source kind
     /// is unsupported on this platform.
     Unsupported,
 }
@@ -673,7 +672,7 @@ impl PrintJob {
 
 /// Reports whether native printing is available in the current environment.
 ///
-/// Always returns `false` in headless/test runs and on Android and iOS.
+/// Always returns `false` in headless/test runs.
 pub fn print_supported() -> bool {
     if headless() {
         return false;

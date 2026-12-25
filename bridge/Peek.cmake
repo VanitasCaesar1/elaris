@@ -39,6 +39,10 @@ function(elaris_patch_ladybird name)
                 set(target LibJSObjects)
             endif()
         endif()
+        if(input MATCHES "^(Services/.*)[.]ipc$")
+            elaris_generate_patched_endpoint("${patched_dir}" "${input}" "${CMAKE_MATCH_1}Endpoint")
+            continue()
+        endif()
         configure_file("${patched_dir}/${input}" "${patched_dir}/compiled/${input}" COPYONLY)
         if(relative_source MATCHES "[.]h$")
             # Headers are included relative to Libraries/ or Services/, so that directory is the include root.
@@ -60,6 +64,40 @@ function(elaris_patch_ladybird name)
         set_property(TARGET "${target}" PROPERTY SOURCES "${sources}")
         target_sources("${target}" PRIVATE "${patched_dir}/compiled/${input}")
     endforeach()
+endfunction()
+
+# Replaces the endpoint Ladybird generates from `input`, a protocol of Services/, with one generated from its patched copy.
+# Ladybird generates these endpoints in LibWebCommon, for the browser and its helper processes alike.
+function(elaris_generate_patched_endpoint patched_dir input endpoint)
+    get_target_property(export_macro LibWebCommon LADYBIRD_EXPORT_MACRO)
+    set(generated "${patched_dir}/generated/${endpoint}")
+    set(compiled "${patched_dir}/compiled/${endpoint}")
+    cmake_path(GET generated PARENT_PATH generated_dir)
+    cmake_path(GET endpoint FILENAME name)
+    set(generator "${LADYBIRD_SOURCE_DIR}/Meta/Generators/generate_ipc_definitions.py")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${generator}")
+    file(MAKE_DIRECTORY "${generated_dir}")
+    execute_process(
+        COMMAND "${Python3_EXECUTABLE}" "${generator}" --input "${patched_dir}/${input}"
+            --output "${generated}.h" --implementation "${generated}.cpp" --header-name "${name}.h"
+            --library LibWebCommon "--export-macro=${export_macro}"
+        COMMAND_ERROR_IS_FATAL ANY)
+    foreach(extension IN ITEMS h cpp)
+        configure_file("${generated}.${extension}" "${compiled}.${extension}" COPYONLY)
+    endforeach()
+
+    get_target_property(sources LibWebCommon SOURCES)
+    set(original "${CMAKE_BINARY_DIR}/${endpoint}.cpp")
+    if(NOT original IN_LIST sources)
+        message(FATAL_ERROR "Could not replace the endpoint of ${input}")
+    endif()
+    list(REMOVE_ITEM sources "${original}")
+    set_property(TARGET LibWebCommon PROPERTY SOURCES "${sources}")
+    target_sources(LibWebCommon PRIVATE "${compiled}.cpp")
+    set(headers "${patched_dir}/compiled/Services")
+    target_include_directories(LibWebCommon BEFORE PRIVATE "${headers}")
+    target_include_directories(LibWebCommon BEFORE INTERFACE "$<BUILD_INTERFACE:${headers}>")
+    set_property(TARGET LibWebCommon APPEND PROPERTY ELARIS_PATCHED_INCLUDE_DIRS "${headers}")
 endfunction()
 
 # Puts every patched header ahead of the original for every target of the engine build. A patch that changes a class

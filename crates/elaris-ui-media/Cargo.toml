@@ -8,7 +8,7 @@ description = "Video and audio playback, zero-copy native surfaces (IOSurface, D
 
 [features]
 default = ["metal-backend", "ogg-audio", "web-video", "elaris-ui-gpu/default"]
-# macOS and iOS: interoperate with Rune's native Metal backend (zero-copy CVPixelBuffer import).
+# macOS: interoperate with Rune's native Metal backend (zero-copy CVPixelBuffer import).
 metal-backend = ["elaris-ui-gpu/metal-backend"]
 # macOS: play Ogg (Vorbis, Opus) and WebM/Matroska audio, which AVFoundation can't read, by
 # decoding it in Rust (symphonia, opuscule) and handing AVPlayer the PCM. Off, those clips

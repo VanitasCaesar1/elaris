@@ -23,11 +23,11 @@ use crate::machine::Effects;
 use crate::{PointerButton, PointerButtonEvent, PointerGrab, PointerMode};
 
 /// Host grant policy for declarative pointer lock.
-// All three host policies exist on every target so desktop tests exercise browser/iOS transitions.
+// All three host policies exist on every target so desktop tests exercise browser and overlay transitions.
 #[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LockPolicy {
-    /// Host does not support pointer lock (iOS, Android, native overlays, embedded): never captures.
+    /// Host does not support pointer lock ( native overlays, embedded): never captures.
     Unsupported,
     /// Desktop / headless host: declarative primary press transitions `Ready -> Locked` immediately;
     /// programmatic `PointerMode` is enabled once a window host confirms it.
@@ -42,11 +42,9 @@ pub(crate) enum LockPolicy {
 impl LockPolicy {
     #[inline]
     pub(crate) const fn default_for_target() -> Self {
-        #[cfg(target_os = "ios")]
-        { Self::Unsupported }
         #[cfg(target_arch = "wasm32")]
         { Self::Async }
-        #[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
+        #[cfg(not(target_arch = "wasm32"))]
         { Self::Immediate }
     }
 }
@@ -190,7 +188,7 @@ pub(crate) enum ProgrammaticEvent {
     /// Desktop window host applied the mode and reported what the OS actually granted.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     Applied(PointerMode),
-    /// Host does not support programmatic pointer mode (web, iOS, Android, overlays, embedded).
+    /// Host does not support programmatic pointer mode (web, overlays, embedded).
     Unsupported,
 }
 
@@ -344,7 +342,7 @@ impl PointerLock {
     }
 
     /// Sets the host grant policy (`Immediate` on desktop, `Async` on web, `Unsupported` on
-    /// iOS/Android/overlays/embed). Returns whether visible state (`is_locked()` or `applied_mode()`)
+    /// overlays/embed). Returns whether visible state (`is_locked()` or `applied_mode()`)
     /// changed.
     #[inline]
     pub(in crate::runtime) fn set_policy(&mut self, policy: LockPolicy) -> bool {
@@ -516,7 +514,7 @@ impl RuntimeCore {
     }
 
     /// Platform-applied programmatic pointer mode (`Tx::set_pointer_mode`). Always
-    /// `PointerMode::FREE` when unfocused, unsupported (web, iOS, Android, overlays), or in a
+    /// `PointerMode::FREE` when unfocused, unsupported (web, overlays), or in a
     /// headless `Runtime`.
     #[inline]
     pub fn pointer_mode(&self) -> PointerMode {
@@ -634,8 +632,8 @@ impl RuntimeCore {
         }
     }
 
-    /// Marks whether the current host supports pointer lock capture (disabled on iOS, Android,
-    /// embedded hosts, and native overlays).
+    /// Marks whether the current host supports pointer lock capture (disabled on
+    /// embedded hosts and native overlays).
     #[inline]
     pub(crate) fn set_pointer_lock_supported(&mut self, supported: bool) {
         let policy = if supported {

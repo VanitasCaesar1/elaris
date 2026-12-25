@@ -33,11 +33,22 @@ let spec = OverlaySpec::new("Downloads", (360.0, 420.0), downloads_view)
     });
 ```
 
-The popover is transient. AppKit dismisses it on Escape and outside clicks; dismissal is reported
-back through the overlay's existing hidden lifecycle. Resizing reuses the presented host. Each
-presentation gets a fresh AppKit popover because a closed AppKit popover retains controller and
-frame state. Dropping the overlay detaches the delegate before closing and returns the Elaris view
-to its source panel. `NativePopover::new` defaults to below the anchor and uses
+AppKit dismisses the transient popover on Escape and outside clicks. Dismissal goes through
+the overlay's hidden lifecycle. The first successful drawable presentation triggers the reveal:
+prewarming or a missed drawable doesn't count. Resizing reuses the presented host. Closing is
+asynchronous, so a show requested during close waits for `popoverDidClose` to return the view
+to the panel and then waits for a fresh frame. A show that supersedes a dismissal in the same
+event turn also goes through normal measurement and reveal. For content-sized overlays, the
+retained drawable takes the new measured size before that first frame. Hiding again cancels
+the request. Each show gets a new popover, controller and container. Only the current popover
+can return the view. The host keeps the actual AppKit window alive for input and occlusion
+while it owns the view.
+
+`set_popover(Some(anchor))` moves a shown popover in place. A regular panel continues
+presenting until hidden, then uses the anchor at the next show. `set_popover(None)` closes
+a shown popover and returns the overlay to panel presentation on its next show.
+
+`NativePopover::new` defaults to below the anchor and uses
 `ColorScheme::System`, which inherits an app-level appearance override when set and otherwise
 follows macOS. AppKit can flip the requested side when screen space is limited. Callers with a
 known owner can set `owner_window_number`; AppKit then anchors only to that visible window and
@@ -76,33 +87,37 @@ let summary = cx.native_glass("summary", 16, summary_content);
 Use stable, window-wide keys. Omit a declaration to remove its surface. The radius is in
 logical points, and omitting the whole element also removes its normal layout and input.
 
-On each parent draw, the host attempts to render the current subtree into a transparent Metal
-drawable before encoding the parent drawable. Only subtrees whose native drawable was submitted
-are suppressed in the parent pass. Failed, oversized, unmounted, or unsupported subtrees paint
-in the parent pass with their original styles and keep their handlers, focus and accessibility.
+Before encoding the parent, the host captures the subtree and acquires its transparent Metal
+drawable. Only successfully prepared subtrees are suppressed in the parent pass. They draw
+after the parent submission and present in its transaction. Failed, oversized, unmounted
+or unsupported subtrees paint in the parent pass with their original styles and keep their
+handlers, focus and accessibility.
 This fallback adds no imitation glass. On older macOS, a working native surface uses
 `NSVisualEffectView`.
 
 All hosts use the parent runtime, device, queue, renderer, glyph and image atlases, and
 animation sample. Each host adds one swapchain and its own draw commands. Hosts reuse views
 for stable keys and reconfigure the swapchain when pixel size changes. The parent drives
-display scheduling and idle behavior. Removing a keyed host, hiding or closing the window,
-or tearing down its GPU releases the hosted swapchain and view.
+display scheduling and idle behavior. Removing a keyed host, closing the window or tearing down
+its GPU releases the hosted swapchain and view. Ordinary windows release hosts when hidden.
+Retained launchers prepare the native hierarchy along with the cached frame while hidden, so
+the first reveal doesn't need another draw. Hidden hosts discard pending actions.
 
 The AppKit wrappers sit above the main Metal layer in declaration order. Declare unnested,
 axis-aligned subtrees in back-to-front Elaris paint order. Their rectangular bounds clip the
 native draw. Ancestor clipping and interleaving with GPU siblings are outside this API.
 Use disjoint rectangles where pointer targets or fallback content could overlap. The wrapper
-passes hit testing through so Elaris still determines hover, scroll, focus and accessibility.
+forwards hits and accessibility queries to embedded controls, but passes through the rest of
+the panel so Elaris still handles its own elements.
 
 Edit Space uses the centered dialog and an anchored `Tx::popup_menu` on macOS.
 AppKit tracks that menu above native surfaces, including glass. On platforms without
 native menus the picker and its dismissal layer follow the panel inside the dialog's
 focus scope. Escape and outside presses dismiss the picker before the dialog.
 
-The backend uses AppKit's `contentView` for the Metal child. A future `NSHostingView` could use
-the same parent attachment and geometry while supplying its own content view and responder
-routing. It would need separate rules for native hit-testing and accessibility ownership.
+The panel's `contentView` hosts both the Metal layer and its descendant native controls.
+If the panel falls back to drawing on the parent surface, the controls move to the parent
+without losing their keyed identity.
 
 Run `cargo run --locked -p elaris-ui --example native_glass` on an isolated macOS desktop.
 Show the glass over the stripes and check both containers redraw correctly when
@@ -139,13 +154,14 @@ Check on a physical Mac before shipping:
 
 ## Native controls and layout boundary
 
-The control API is `cx.native_view(key, NativeButton::new(title).fallback(elaris_content))`.
-The returned element participates in ordinary Elaris layout and uses `.on_press(...)` or
-`.on_native_value_change(...)`. On macOS, the per-window `platform::macos::embedded::Hosts`
-registry reuses AppKit controls, updates changed properties and committed geometry, and queues
-actions through the owning runtime. Explicit width and height override fallback intrinsic sizing.
+Use `cx.native_view(key, NativeButton::new(title).fallback(elaris_content))` or
+[embed a SwiftUI view](swiftui.md). The returned element participates in ordinary Elaris layout
+and uses `.on_press(...)`, `.on_native_value_change(...)` or `.on_native_message(...)`. Windows,
+overlays and native popovers use the same `platform::macos::embedded::Hosts` registry per surface.
+It reuses keyed controls, updates changed properties and geometry, and queues actions through
+the owning runtime. Explicit width and height override fallback intrinsic sizing.
 Unsupported platforms and unmounted native hosts keep the Elaris fallback visible and accessible;
-a mounted native view replaces its fallback in paint and accessibility trees.
+a mounted native view replaces its fallback in paint, pointer, focus and accessibility paths.
 
 Reusable controls are `NativeButton`, `NativeSwitch`, `NativeSlider`, and
 `NativeSegmentedControl`. Buttons support text, SF Symbols, `with_symbol`, tooltips, accessibility
@@ -156,18 +172,21 @@ Elaris fallback visible.
 
 Switches, sliders, and segmented controls report `NativeValue::Boolean`, `NativeValue::Number`,
 and `NativeValue::Selection` through `.on_native_value_change(...)`. Events use the existing
-runtime action queue. Pending continuous values coalesce by host, programmatic updates do not send
+runtime action queue. Consecutive continuous values coalesce by host, programmatic updates do not send
 AppKit actions, and callbacks from replaced native hosts are discarded. Supply `.fallback(...)`
 content to preserve interaction when native hosting is unavailable.
 
-Native children sit above the window's single GPU surface. Adjacent native controls and Elaris
-siblings work, while arbitrary interleaving and GPU content above a native view are not supported.
-Native controls hide when transparent, fully clipped, or only partly within an inherited rectangular
-clip; the Elaris fallback retains normal clipping. Rounded clipping of native descendants is not
-supported. The native button owns AppKit hit testing and control behavior; Elaris owns its action
-handler and layout. The host detaches targets and removes views when their keyed element leaves the
-committed tree. Geometry is synchronized during normal runtime preparation, including animated
-layout commits, without a separate polling timer.
+Native children sit above the window's single GPU surface. When a later element in paint order
+overlaps a control, the runtime hides its native host and paints its Elaris fallback in place,
+including while a toast or menu animates out. One pass over paint order tests presented bounds
+in vertical bands, not per-pixel alpha. `SwiftView` can crop to a rectangular viewport without
+resizing its content. AppKit controls use the fallback at partial clips. Both use the fallback
+for intersecting rounded corners, cutouts, edge fades, rotation, blur and brightness effects.
+Fully transparent and fully clipped controls don't receive input. AppKit owns native hit testing,
+including through an embedded glass panel or group; Elaris owns the action handler and layout.
+The host detaches targets and removes views when their keyed
+element leaves the committed tree. Geometry is synchronized during normal runtime preparation,
+including animated layout commits, without a separate polling timer.
 
 Run the controls showcase with `cargo run --locked -p elaris-ui --example native_controls`. It
 demonstrates native controls over GPU-rendered colour, mixed Elaris controls, shared state,

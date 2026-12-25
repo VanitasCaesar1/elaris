@@ -17,6 +17,32 @@ fn config() -> wgpu::SurfaceConfiguration {
     }
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn a_quiet_frame_must_present_a_newly_declared_control_with_an_unchanged_fallback() {
+    let view = |&mounted: &bool, cx: &mut Cx<bool>| {
+        let fallback = el().size(100.0, 32.0).fill(Color::WHITE);
+        if mounted {
+            cx.native_view("run", crate::NativeButton::new("Run").fallback(fallback))
+        } else {
+            fallback.key("run")
+        }
+    };
+    let mut rt = Runtime::new(false, view, (400.0, 200.0), Env::default());
+    rt.frame(0.0);
+    let mut presented = None;
+    Presented::record(&mut presented, &rt, &config(), false);
+    let shown = presented.as_ref().unwrap();
+    assert!(shown.unchanged(&rt, &config(), false, None));
+    rt.update(|mounted, tx| {
+        *mounted = true;
+        tx.instant();
+    });
+    rt.frame(0.0);
+    assert!(shown.same(&rt, &config()));
+    assert!(!shown.unchanged(&rt, &config(), false, None));
+}
+
 fn surface_draw(surface: NativeSurface) -> crate::native_surface::SurfaceDraw {
     crate::native_surface::SurfaceDraw {
         surface,

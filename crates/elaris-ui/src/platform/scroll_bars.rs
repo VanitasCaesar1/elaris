@@ -3,8 +3,8 @@
 //!
 //! macOS reads `AppleShowScrollBars`, `AppleScrollerPagingBehavior` and
 //! `NSScroller.preferredScrollerStyle`, and follows
-//! `NSPreferredScrollerStyleDidChangeNotification` while windows are open; iOS always uses
-//! overlay scroll bars; other platforms and headless runs default to [`ScrollBars::WhenScrolling`].
+//! `NSPreferredScrollerStyleDidChangeNotification` while windows are open. Other platforms
+//! and headless runs default to [`ScrollBars::WhenScrolling`].
 
 /// The system's "Show scroll bars" preference (System Settings › Appearance on macOS).
 ///
@@ -25,15 +25,8 @@ pub enum ScrollBars {
 
 impl ScrollBars {
     /// Whether scroll bars overlay and fade out at rest, given whether the pointing device prefers
-    /// overlay scrollers (`NSScroller.preferredScrollerStyle == .overlay` on macOS). iOS always
-    /// uses overlay scroll bars.
+    /// overlay scrollers (`NSScroller.preferredScrollerStyle == .overlay` on macOS).
     pub const fn is_overlay(self, scroller_overlay: bool) -> bool {
-        #[cfg(target_os = "ios")]
-        {
-            let _ = scroller_overlay;
-            return true;
-        }
-        #[cfg(not(target_os = "ios"))]
         match self {
             Self::Automatic => scroller_overlay,
             Self::WhenScrolling => true,
@@ -247,7 +240,6 @@ mod tests {
         assert!(SystemScrollBars::DEFAULT.is_overlay());
         assert!(ScrollBars::WhenScrolling.is_overlay(false));
         assert!(ScrollBars::WhenScrolling.is_overlay(true));
-        #[cfg(not(target_os = "ios"))]
         {
             assert!(!ScrollBars::Always.is_overlay(true));
             assert!(!ScrollBars::Always.is_overlay(false));

@@ -10,6 +10,8 @@ on:
       - "!bridge/**/*.md"
       - ".github/actions/bridge-runtime/**"
       - "src/ladybird/**"
+      - "src/engine/runtime/tests/two_profiles.rs"
+      - "src/engine/runtime/tests/two_profiles/**"
       - "examples/**"
       - "vendor/ladybird"
       - "Cargo.toml"
@@ -24,6 +26,8 @@ on:
       - "!bridge/**/*.md"
       - ".github/actions/bridge-runtime/**"
       - "src/ladybird/**"
+      - "src/engine/runtime/tests/two_profiles.rs"
+      - "src/engine/runtime/tests/two_profiles/**"
       - "examples/**"
       - "vendor/ladybird"
       - "Cargo.toml"
@@ -129,6 +133,10 @@ jobs:
           # Leave memory headroom on the standard Apple Silicon runner.
           ./elaris engine build --jobs 2 --tests
           ccache --show-stats
+
+      - name: Build the current C++ tests against the tested runtime
+        timeout-minutes: 10
+        run: python3 -m tools.elaris_cli.bridge_tests
 
       - name: Save Ladybird compiler and vcpkg archives
         if: >-

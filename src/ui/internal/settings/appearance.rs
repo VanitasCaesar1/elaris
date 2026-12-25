@@ -30,7 +30,7 @@ const SLIDER_TRAVEL: f32 = theme::PAGE_CONTROL_WIDTH - SLIDER_KNOB;
 const PAGE_STYLE: Entry = Entry::new(
     "page-style",
     "Page style",
-    "Frame websites as a rounded card, or let them fill the space edge to edge.",
+    "Choose how websites fit in the window.",
 )
 .keywords(&["card", "rounded", "corners", "frame"]);
 const FORCE_DARK: Entry = Entry::new(
@@ -42,7 +42,7 @@ const FORCE_DARK: Entry = Entry::new(
 const ACCENT: Entry = Entry::new(
     "accent-colour",
     "Accent colour",
-    "Used for buttons, switches and whatever is selected.",
+    "For buttons, switches and selections.",
 )
 .keywords(&["color", "highlight", "blue"]);
 const GLASS: Entry = Entry::new(
@@ -83,7 +83,7 @@ const GRAIN_INTENSITY: Entry = Entry::new(
 const FONT: Entry = Entry::new(
     "font",
     "Interface font",
-    "Used for tabs, menus and settings. Websites keep their own fonts.",
+    "Applies to Elaris, not to websites.",
 )
 .keywords(&["typeface", "text", "family"]);
 const REDUCE_MOTION: Entry = Entry::new(
@@ -165,7 +165,7 @@ pub(super) const ENTRIES: &[&Entry] = &[
 ];
 
 pub(super) fn sections(cx: &mut PageContext) -> Vec<El> {
-    vec![interface(cx), material(cx), page(cx), motion(cx)]
+    vec![interface(cx), material(cx), page(cx)]
 }
 
 /// How the page sits in the window, drawn as miniature windows.
@@ -220,17 +220,12 @@ fn glass_rows(cx: &mut PageContext) -> Vec<El> {
         // Compositor blur has one look, so the style choice is the Mac's alone.
         #[cfg(not(elaris_ui = "linux"))]
         rows.push(setting(cx, &GLASS_STYLE, glass_style(cx)));
-        rows.push(setting(
+        rows.push(material_slider(
             cx,
             &TRANSPARENCY,
-            percent_slider(
-                state,
-                cx.theme,
-                "transparency-slider",
-                "Transparency",
-                |state| 100u8.saturating_sub(state.settings.tint_opacity),
-                |state, value| state.set_tint_opacity(100u8.saturating_sub(value)),
-            ),
+            "transparency-slider",
+            |state| 100u8.saturating_sub(state.settings.tint_opacity),
+            |state, value| state.set_tint_opacity(100u8.saturating_sub(value)),
         ));
     }
     rows
@@ -263,19 +258,20 @@ fn material(cx: &mut PageContext) -> El {
     });
     rows.push(toggle(cx, &GRAIN, grain));
     if grain_on(state) {
-        rows.push(setting(
+        rows.push(material_slider(
             cx,
             &GRAIN_INTENSITY,
-            percent_slider(
-                state,
-                cx.theme,
-                "grain-slider",
-                "Intensity",
-                |state| state.settings.grain,
-                |state, value| state.set_grain(value),
-            ),
+            "grain-slider",
+            |state| state.settings.grain,
+            AppState::set_grain,
         ));
     }
+    rows.push(preference(
+        cx,
+        &REDUCE_MOTION,
+        |s| s.settings.reduce_motion,
+        AppState::set_reduce_motion,
+    ));
     section("Window effects", cx.theme, rows)
 }
 
@@ -326,8 +322,7 @@ fn interface(cx: &mut PageContext) -> El {
         })
         .on_choose(|state, family: String| state.set_font(&family))
         .build(state, cx.theme, cx.overlays);
-    section(
-        "Colour and font",
+    super::settings_rows(
         cx.theme,
         [
             setting(
@@ -337,19 +332,6 @@ fn interface(cx: &mut PageContext) -> El {
             ),
             setting(cx, &FONT, font),
         ],
-    )
-}
-
-fn motion(cx: &mut PageContext) -> El {
-    section(
-        "Motion",
-        cx.theme,
-        [preference(
-            cx,
-            &REDUCE_MOTION,
-            |s| s.settings.reduce_motion,
-            AppState::set_reduce_motion,
-        )],
     )
 }
 
@@ -368,27 +350,19 @@ fn set_with_haptic(
 }
 
 /// A 0 through 100 slider for the value `get` reads from the state and `set` writes back.
-fn percent_slider(
-    state: &AppState,
-    theme: &Theme,
+fn material_slider(
+    cx: &mut PageContext,
+    entry: &Entry,
     key: &'static str,
-    label: &'static str,
     get: fn(&AppState) -> u8,
     set: fn(&mut AppState, u8),
 ) -> El {
-    let value = get(state).min(100);
+    let theme = cx.theme;
+    let value = get(cx.state).min(100);
     let position = SLIDER_KNOB / 2.0 + f32::from(value) / 100.0 * SLIDER_TRAVEL;
-    let slider = el()
-        .key(key)
-        .role("slider")
-        .focusable(true)
-        .label(label)
-        .range_value(f64::from(value), 0.0, 100.0)
-        .range_step(1.0)
-        .a11y_value(format!("{value}%"))
+    let fallback = el()
         .size(theme::PAGE_CONTROL_WIDTH, SLIDER_HEIGHT)
         .radius(SLIDER_HEIGHT / 2.0)
-        .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)
         .on_step_limit(move |state: &mut AppState, end, _| {
             set_with_haptic(state, if end { 100 } else { 0 }, get, set);
         })
@@ -431,14 +405,24 @@ fn percent_slider(
                 .radius(SLIDER_KNOB / 2.0)
                 .fill(theme.icon),
         );
-    col().gap(theme::PAGE_ROW_COPY_GAP).child(slider).child(
+    let slider = crate::ui::components::controls::percent_slider(
+        cx.rune,
+        theme,
+        key,
+        entry.title,
+        value,
+        fallback,
+        move |state, value, _| set_with_haptic(state, value, get, set),
+    );
+    let control = col().gap(theme::PAGE_ROW_COPY_GAP).child(slider).child(
         row().w_full().justify_end().child(
             text(format!("{value}%"))
                 .font(type_::LABEL)
                 .color(theme.text_muted)
                 .a11y_hidden(),
         ),
-    )
+    );
+    setting(cx, entry, control)
 }
 
 /// The 0 through 100 value under a pointer `x` points from the slider's left edge.

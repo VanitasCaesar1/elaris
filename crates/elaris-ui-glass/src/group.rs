@@ -57,13 +57,17 @@ fn glass_container_class() -> Option<&'static AnyClass> {
     unsafe extern "C-unwind" fn hit_test(view: &AnyObject, _: Sel, point: NSPoint) -> *mut AnyObject {
         // SAFETY: AppKit invokes this with a live NSGlassEffectContainerView subclass on main.
         unsafe {
-            let content: *mut AnyObject = msg_send![view, contentView];
+            let content: *mut objc2_app_kit::NSView = msg_send![view, contentView];
             if content.is_null() {
                 return std::ptr::null_mut();
             }
-            let local: NSPoint = msg_send![&*content, convertPoint: point, fromView: view];
+            let Some(parent) = (*content).superview() else {
+                return std::ptr::null_mut();
+            };
+            let source: *const objc2_app_kit::NSView = msg_send![view, superview];
+            let local = parent.convertPoint_fromView(point, source.as_ref());
             let hit: *mut AnyObject = msg_send![&*content, hitTest: local];
-            if hit == content { std::ptr::null_mut() } else { hit }
+            if hit == content.cast() { std::ptr::null_mut() } else { hit }
         }
     }
     unsafe extern "C-unwind" fn accessibility_element(_: &AnyObject, _: Sel) -> Bool {

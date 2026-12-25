@@ -23,14 +23,7 @@ pub(super) struct PreparedWindowFrame {
     pub(super) target_format: wgpu::TextureFormat,
     pub(super) size: (u32, u32),
     pub(super) part: Option<Vec<[i32; 4]>>,
-    #[cfg_attr(
-        not(any(
-            target_os = "windows",
-            all(unix, not(target_vendor = "apple"), not(target_os = "android")),
-            feature = "frame-profile",
-        )),
-        allow(dead_code)
-    )]
+    #[cfg_attr(not(any(target_os = "windows", all(unix, not(target_vendor = "apple")), feature = "frame-profile")), allow(dead_code))]
     pub(super) present_rect: Option<Vec<[i32; 4]>>,
     pub(super) capture: Option<crate::frame::capture::GpuCaptureBatch>,
 }
@@ -346,7 +339,7 @@ pub(super) fn prepare_window_render(
         unreachable!("window and gpu live across frame");
     };
     #[cfg(target_os = "macos")]
-    if host.life.shown() {
+    if host.life.shown() || host.macos_window.launcher {
         l.native.embedded.prepare(&l.window, gpu, renderer, host.app.rt_mut(), host.native_action_wake.clone());
     }
     #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
@@ -604,7 +597,7 @@ pub(super) fn submit_and_present_window(
         mut encoder,
         #[cfg(any(
             target_os = "windows",
-            all(unix, not(target_vendor = "apple"), not(target_os = "android")),
+            all(unix, not(target_vendor = "apple")),
             feature = "frame-profile",
         ))]
         present_rect,
@@ -705,13 +698,13 @@ pub(super) fn submit_and_present_window(
         let rects: Vec<_> = rects.iter().map(|&[left, top, right, bottom]| windows::Win32::Foundation::RECT { left, top, right, bottom }).collect();
         hal.set_present_rects(&rects);
     }
-    #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_vendor = "apple")))]
     if host.wayland
         && let (Some(rects), Some(surface)) = (&present_rect, l.surface.as_ref())
     {
         damage::vulkan_present::set_present_rects(surface, rects);
     }
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     if host.wayland && let Some(blur) = l.native.wayland_backdrop.as_mut() {
         let rt = host.app.rt();
         blur.sync_frame_materials(
@@ -726,14 +719,14 @@ pub(super) fn submit_and_present_window(
             false,
         );
     }
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     if host.wayland
         && host.frame_presented.wanted()
         && let Some(wp) = l.native.wayland_present.as_mut()
     {
         *drawable = wp.request_feedback();
     }
-    #[cfg(not(any(target_os = "windows", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))))]
+    #[cfg(not(any(target_os = "windows", all(unix, not(target_os = "macos")))))]
     let _ = drawable;
     #[cfg(all(target_os = "windows", feature = "windows-system-material"))]
     let materials_ok = {

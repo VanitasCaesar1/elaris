@@ -37,7 +37,7 @@ pub(super) trait OverlayApp {
     /// Runs the configured `on_availability` callback, returning whether one was installed.
     fn notify_availability(&mut self, availability: super::Availability) -> bool;
     /// Runs the configured `ConfiguredOverlay::outside` callback, returning whether one was installed.
-    #[cfg_attr(not(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))), allow(dead_code))]
+    #[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
     fn notify_outside_press(&mut self, button: crate::PointerButton) -> bool;
     /// Drains queued typed updates into `rt`, returning `(queued, updated)`.
     fn drain_updates(&mut self) -> (bool, bool);
@@ -91,7 +91,7 @@ impl dyn OverlayApp + '_ {
         self.driver(|rt, app| rt.pointer_release_lost(app, x, y));
     }
 
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     pub(super) fn key_up(&mut self, key: crate::KeyEvent) -> bool {
         self.driver(|rt, app| rt.key_up(app, key))
     }
@@ -720,7 +720,7 @@ impl<T: 'static> Overlay<T> {
     pub(super) fn dispatch_pointer(&mut self, source: super::pointer_inject::InputSource, event: crate::PointerInput) {
         with_app!(self, |core, app| core.dispatch_pointer(&mut app, source, event))
     }
-    #[cfg(all(test, unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(test, unix, not(target_os = "macos")))]
     pub(super) fn surface_input(&mut self, input: crate::platform::layer_shell::Input) {
         with_app!(self, |core, app| core.surface_input(&mut app, input))
     }

@@ -9,18 +9,12 @@ use std::sync::{Arc, Mutex, Weak};
 /// Weakly caches one shared value per foreign display pointer (`usize`) so every layer surface
 /// and overlay on the same connection reuses one registry and one bound set of globals, and drops
 /// them cleanly once the last holder goes away.
-#[cfg_attr(
-    not(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
 pub(crate) struct DisplayPool<T> {
     entries: Mutex<HashMap<usize, Weak<T>>>,
 }
 
-#[cfg_attr(
-    not(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
 impl<T> DisplayPool<T> {
     pub(crate) fn new() -> Self {
         Self { entries: Mutex::new(HashMap::new()) }
@@ -83,18 +77,12 @@ impl<T> DisplayPool<T> {
 /// libwayland's C queue empty so `prepare_read()` on a peer returns `Some`. Bumping a monotonic
 /// generation whenever `dispatch_inner_queue` moves `> 0` events ensures each peer still reports
 /// pending events until it dispatches its own queue.
-#[cfg_attr(
-    not(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
 pub(crate) struct DrainTracker {
     inner_drain_gen: AtomicU64,
 }
 
-#[cfg_attr(
-    not(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
 impl DrainTracker {
     pub(crate) const fn new() -> Self {
         Self { inner_drain_gen: AtomicU64::new(0) }

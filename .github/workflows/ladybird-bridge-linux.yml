@@ -10,6 +10,8 @@ on:
       - ".github/actions/bridge-runtime/**"
       - ".clang-tidy"
       - "src/ladybird/**"
+      - "src/engine/runtime/tests/two_profiles.rs"
+      - "src/engine/runtime/tests/two_profiles/**"
       - "examples/**"
       - "vendor/ladybird"
       - "Cargo.toml"
@@ -26,6 +28,8 @@ on:
       - ".github/actions/bridge-runtime/**"
       - ".clang-tidy"
       - "src/ladybird/**"
+      - "src/engine/runtime/tests/two_profiles.rs"
+      - "src/engine/runtime/tests/two_profiles/**"
       - "examples/**"
       - "vendor/ladybird"
       - "Cargo.toml"
@@ -229,6 +233,15 @@ jobs:
         run: |
           runuser -u elaris-builder -- cmake --build build/cpp-ladybird --parallel 4 --target \
             elaris_ladybird_smoke elaris_ladybird_download_smoke
+
+      - name: Build the current C++ smoke tests against the tested runtime
+        timeout-minutes: 10
+        run: runuser -u elaris-builder -- python3 -m tools.elaris_cli.bridge_tests
+
+      - name: Run clang-tidy on the rebuilt smoke tests
+        if: steps.runtime.outputs.hit == 'true'
+        timeout-minutes: 10
+        run: python3 -m tools.elaris_cli.bridge_tests --tidy
 
       - name: Run C++ bridge integration smoke tests
         timeout-minutes: 10

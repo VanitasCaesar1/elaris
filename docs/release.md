@@ -94,11 +94,13 @@ exact key. No scheduled recompilation keeps developer downloads fresh. Developer
 
 Each architecture has two exact caches:
 
-- **Patched Ladybird engine.** A hit skips native compilation and restores only runtime helpers, shared
-  libraries, resources and macOS signing entitlements, never CMake or Ninja state. The key covers the Ladybird pin,
-  bridge and patches, native build tooling, app version embedded in LibWebView, portable CPU flags, runner ABI and
-  the Chromium HSTS preload data. Rust UI edits alone reuse Ladybird. Bumping the workspace version currently
-  rebuilds it because LibWebView compiles that version into the engine.
+- **Patched Ladybird engine.** A hit skips native compilation and restores only runtime helpers, shared libraries,
+  resources and macOS signing entitlements, never CMake or Ninja state. The key covers the Ladybird pin, bridge,
+  patches and native tests, native build tooling, app version embedded in LibWebView, portable CPU flags, runner ABI
+  and the Chromium HSTS preload data. Tests are included because macOS runs them only when it compiles the engine, so a
+  changed test must rebuild it before signing. The ABI input lists every Debian package except the runner's own kernel,
+  which differs between hosts of the same image. Rust UI edits alone reuse Ladybird. Bumping the workspace version
+  currently rebuilds it because LibWebView compiles that version into the engine.
 - **Elaris executable.** An exact hit skips the release Cargo build. The key covers the Elaris commit and channel,
   Rust toolchain and build settings, and exact native engine key. The cached binary is checked against the bridge
   bytes, executable mode, architecture and checksum. The commit is embedded in the binary, so even a docs-only commit
@@ -111,15 +113,44 @@ preload bytes, validates the manifest, and refuses a mismatched handoff instead 
 Only `main` writes the shared engine cache. The warmer saves after the relocated link probe passes; a release
 build saves only after smoke-testing the packaged browser and, on Linux, checking the glibc baseline. These
 are separate checks: a successful warm build does not prove that Elaris will launch. If a warmed engine fails
-packaging, or if the handoff expired or the toolchain changed, rerun **all jobs**. A release retry bypasses
-the finished engine cache and recompiles from source using the normal compiler and dependency caches.
+packaging, see [Replacing a bad engine](#replacing-a-bad-engine). If the handoff expired or the toolchain changed,
+rerun **all jobs**. A retry validates and reuses the same exact cache as the first attempt.
 Release always assembles a fresh bundle, smoke-tests it and applies the usual signing, notarization and
 publication gates.
 
 After a Ladybird pin change, audit upstream mutable inputs and update `AUDITED_PIN` in
 `tools/elaris_cli/release_engine.py`. An unaudited pin or failed input probe forces a cold, run-only handoff:
-neither exact cache is used. To replace an invalid immutable cache, delete its key in **Actions → Caches** and
-warm again. `BUILD-INFO.txt` records the producer commit and run for each native runtime.
+neither exact cache is used. `BUILD-INFO.txt` records the producer commit and run for each native runtime.
+
+### Replacing a bad engine
+
+A cached engine can pass validation and still fail a packaged-browser check. Rerunning alone restores it again.
+To retry that exact run, including a tag or canary run, with an engine compiled from source:
+
+1. Set a repository variable named after the run's ID, the number in its URL, then rerun **all jobs**. Rerunning
+   only the failed jobs keeps the old engine.
+
+   ```sh
+   gh variable set ELARIS_REBUILD_ENGINE_<run-id> --body true
+   gh run rerun <run-id>
+   ```
+
+2. Check that each engine job shows the notice "Compiling Ladybird from source". Every target compiles without the
+   engine, ccache or vcpkg caches, which takes hours. Each run reads only its own variable, so concurrent
+   retries do not affect each other. GitHub does not document whether a rerun reads a changed variable. If the
+   notice is missing, cancel the rerun, delete the cache entry as below and rerun all jobs.
+3. After the run finishes, delete its variable. Until then, every retry of that run compiles again.
+
+   ```sh
+   gh variable delete ELARIS_REBUILD_ENGINE_<run-id>
+   ```
+
+For a new manual run, turn on **rebuild_engine** in **Actions → Release → Run workflow** instead.
+
+A clean retry does not replace the shared entry, because caches are immutable. If it passes, delete the bad
+`release-engine-v1-…` key, shown in the failed attempt's restore step, in **Actions → Caches**, then run
+**Warm release Ladybird** on `main`. Otherwise later runs restore it again. If ccache or vcpkg entries are the cause,
+delete those caches for the target as well.
 
 ## Before tagging: third-party notices
 
@@ -165,6 +196,33 @@ The ARM64 build is checked under Xvfb; this does not validate Wayland GPU presen
 Each package comes with a `.sha256` checksum and a `BUILD-INFO.txt` that records the Elaris commit, the pinned Ladybird
 commit, and the toolchain used. Elaris UI is built from the Elaris commit itself.
 
+## Linux debug symbols
+
+After bundling, the release job runs [strip-debug.py](../packaging/linux/strip-debug.py), which moves DWARF debug
+information out of the binaries in `build/linux/Elaris` before anything is tested, checksummed or packaged. A binary built
+without DWARF is left alone and has no symbols file, so its source lines cannot be recovered. Function names stay in the
+shipped binaries. `./elaris bundle` on its own, development runtimes and the release caches are not stripped.
+
+The symbols are the `Elaris-<version>-linux-<arch>.debug-symbols.tar.gz` artifact of the workflow run and are not attached
+to the release. Actions deletes them after 90 days for a tagged release and 14 days for a canary or manual build, or sooner
+if the repository's limit is lower. Download them earlier if a build will need diagnosing for longer. They match only the
+binaries of the same run, including its `.deb`, `.rpm` and AppImage. If a later step fails, they are still uploaded and
+match the run's `elaris-linux-<arch>-build` artifact.
+
+The archive mirrors the bundle (`Elaris/bin/<name>.debug`) and indexes binaries that have a build ID under
+`Elaris/.build-id`. Extract it and point the debugger at it:
+
+```sh
+gdb -iex "set debug-file-directory $PWD/Elaris:/usr/lib/debug" /usr/lib/elaris/<path to the crashed binary> <core>
+```
+
+For a binary without a build ID, GDB looks for the symbols by installed path instead. Recreate that path in the extracted
+archive first; a Fedora x86_64 RPM uses `lib64` instead of `lib`:
+
+```sh
+mkdir -p Elaris/usr/lib && ln -s ../.. Elaris/usr/lib/elaris
+```
+
 ## Linux installers
 
 For each versioned release and manual test, the native Ubuntu 24.04 jobs run
@@ -177,7 +235,9 @@ both architectures and all checksums. Rolling canaries keep the AppImage and tar
 To reproduce, use a disposable native Ubuntu runner with the release dependencies, Docker,
 `dpkg-dev`, `libpulse0`, `x11-utils` and a completed `build/linux/Elaris`. Run
 `packaging/linux/build-installers.sh 0.1.0-beta.1 "$(uname -m)"` from the checkout.
-This installs the Debian package on that runner. Collect the files from `dist/installers/`.
+To match the release sizes, first run
+`python3 packaging/linux/strip-debug.py build/linux/Elaris build/linux/symbols/Elaris` once on a fresh bundle.
+The installer script installs the Debian package on that runner. Collect the files from `dist/installers/`.
 Before publishing, check HTTPS, desktop launch, upgrade and profile preservation on clean
 desktops. See [install and upgrade instructions](install.md#linux-packages) and
 [signed package repositories](update-publication.md#linux-package-repositories).

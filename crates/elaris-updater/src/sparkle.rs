@@ -52,6 +52,7 @@ impl Callback {
 unsafe extern "C" {
     fn elaris_sparkle_start(event: Event, installed_version: *const c_char) -> bool;
     fn elaris_sparkle_check();
+    fn elaris_sparkle_check_in_background();
     fn elaris_sparkle_download();
     fn elaris_sparkle_install() -> bool;
     fn elaris_sparkle_preference(checks: bool) -> bool;
@@ -70,7 +71,7 @@ static DRIVER: OnceLock<Mutex<Driver>> = OnceLock::new();
 static NOTIFY: OnceLock<fn()> = OnceLock::new();
 static REVISION: AtomicU64 = AtomicU64::new(0);
 
-pub fn start(version: &str, channel: &str, notify: fn()) {
+pub fn start(version: &str, channel: &str, notify: fn(), checks: bool, downloads: bool) {
     let (Ok(version), Some(channel)) = (version.parse::<Version>(), channel_from_name(channel))
     else {
         return;
@@ -99,6 +100,17 @@ pub fn start(version: &str, channel: &str, notify: fn()) {
     if !unsafe { elaris_sparkle_start(event, bundle_version.as_ptr()) } {
         let mut driver = lock().expect("registered driver");
         driver.service.state = State::Unsupported;
+    } else {
+        let (current_checks, current_downloads) = preferences();
+        if current_checks != checks {
+            toggle(true);
+        }
+        if current_downloads != downloads {
+            toggle(false);
+        }
+        if checks {
+            unsafe { elaris_sparkle_check_in_background() };
+        }
     }
     wake();
 }
@@ -427,9 +439,7 @@ pub fn fixture_probe(version: &str, channel: &str) -> bool {
 
     // SAFETY: this fixture runs on the main thread with no windows.
     unsafe { elaris_sparkle_fixture_init() };
-    start(version, channel, || {});
-    // SAFETY: the fixture entry point calls this on the process main thread.
-    unsafe { elaris_sparkle_check() };
+    start(version, channel, || {}, true, true);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(45);
     loop {
         match state() {

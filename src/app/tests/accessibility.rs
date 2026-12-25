@@ -189,6 +189,7 @@ fn every_settings_category_names_its_controls() {
 fn internal_pages_name_their_controls() {
     for page in [
         InternalPage::NewTab,
+        InternalPage::Gallery,
         InternalPage::History,
         InternalPage::Bookmarks,
     ] {

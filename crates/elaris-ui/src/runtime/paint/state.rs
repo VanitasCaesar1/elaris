@@ -10,7 +10,7 @@ use super::*;
 pub(crate) struct PaintState {
     #[cfg(target_os = "macos")]
     pub(super) hosted_glass: Vec<NodeId>,
-    pub(super) hosted_native_views: Vec<NodeId>,
+    pub(super) hosted_native_views: HashSet<NodeId>,
     /// Root currently being rendered into its transparent native-glass drawable.
     #[cfg(target_os = "macos")]
     pub(super) native_glass_capture: Option<NodeId>,
@@ -215,7 +215,7 @@ impl PaintState {
             keep: Default::default(),
             #[cfg(target_os = "macos")]
             hosted_glass: Vec::new(),
-            hosted_native_views: Vec::new(),
+            hosted_native_views: HashSet::default(),
             #[cfg(target_os = "macos")]
             native_glass_capture: None,
             turn_scratch: Vec::new(),
@@ -787,13 +787,7 @@ impl PaintState {
         self.windows_material_draws.clear();
     }
 
-    #[cfg_attr(
-        not(any(
-            all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")),
-            test
-        )),
-        allow(dead_code)
-    )]
+    #[cfg_attr(not(any(all(unix, not(target_os = "macos")), test)), allow(dead_code))]
     #[inline]
     pub(crate) fn has_materials(&self) -> bool {
         self.has_materials
@@ -825,13 +819,7 @@ impl PaintState {
         &self.windows_material_draws
     }
 
-    #[cfg_attr(
-        not(any(
-            all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")),
-            test
-        )),
-        allow(dead_code)
-    )]
+    #[cfg_attr(not(any(all(unix, not(target_os = "macos")), test)), allow(dead_code))]
     #[inline]
     pub(crate) fn wayland_material_blurs(&self) -> &[crate::system_material::WaylandMaterialBlur] {
         &self.wayland_material_blurs

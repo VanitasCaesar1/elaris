@@ -78,6 +78,45 @@ pub(crate) fn switch(
     })
 }
 
+pub(crate) fn percent_slider<S: 'static>(
+    cx: &mut Cx<S>,
+    theme: &Theme,
+    key: &'static str,
+    label: &str,
+    value: u8,
+    fallback: El,
+    set: impl Fn(&mut S, u8, &mut Tx) + 'static,
+) -> El {
+    let fallback = fallback
+        .role("slider")
+        .label(label)
+        .range_value(f64::from(value), 0.0, 100.0)
+        .range_step(1.0)
+        .a11y_value(format!("{value}%"))
+        .focusable(true)
+        .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus);
+    #[cfg(elaris_ui = "macos")]
+    {
+        let slider = elaris_ui::SwiftView::slider(label, f64::from(value), 0.0..=100.0)
+            .keyboard_step(1.0)
+            .color_scheme(theme.glass_scheme())
+            .tint(theme.accent)
+            .fallback(fallback);
+        cx.native_view(key, slider)
+            .on_native_value_change_tx(move |state: &mut S, next, tx| {
+                if let NativeValue::Number(next) = next {
+                    tx.instant();
+                    set(state, next.round() as u8, tx);
+                }
+            })
+    }
+    #[cfg(not(elaris_ui = "macos"))]
+    {
+        let _ = (cx, set);
+        fallback.key(key)
+    }
+}
+
 /// Text action button shared by settings and modal footers.
 pub(crate) fn settings_button(label: impl Into<String>) -> Button {
     Button::new(label).variant(ButtonVariant::Neutral)

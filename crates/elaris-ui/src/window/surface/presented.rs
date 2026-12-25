@@ -135,6 +135,8 @@ impl Presented {
 
     pub(crate) fn unchanged_core(&self, rt: &RuntimeCore, config: &wgpu::SurfaceConfiguration, animating: bool,
         next_tick: Option<crate::time::Instant>) -> bool {
+        #[cfg(target_os = "macos")]
+        if rt.has_embedded_views() { return false; }
         !animating && !rt.has_pending_input() && !rt.live_pending() && !rt.text.async_fallbacks_ready() && rt.host.window_frame.is_none()
             && !rt.has_pending_frame_captures()
             && !rt.has_pending_subtree_captures()

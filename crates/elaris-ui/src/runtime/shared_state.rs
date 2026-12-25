@@ -180,11 +180,6 @@ impl<S: 'static> SharedState<S> {
         })
     }
 
-    #[cfg(any(target_os = "android", test))]
-    pub(crate) fn take_state_for_init(&self) -> S {
-        self.take_state()
-    }
-
     fn take_state(&self) -> S {
         self.state
             .borrow_mut()
@@ -512,7 +507,7 @@ impl<S: 'static> HostRuntime<S> {
         }
     }
 
-    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn update_peer_waker(&mut self, waker: Waker) {
         if let Self::Shared(rt) = self {
             rt.shared.update_peer_waker(rt.peer.id(), waker);

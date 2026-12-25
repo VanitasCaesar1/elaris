@@ -12,13 +12,13 @@ use std::sync::{Mutex, OnceLock};
 /// Concurrent callers of [`Self::with`] and [`Self::prewarm`] coalesce onto a single `init` call
 /// through [`OnceLock::get_or_init`], so layout waiting on an in-flight warm-up never starts a
 /// second build.
-#[cfg_attr(not(any(all(unix, not(target_vendor = "apple"), not(target_os = "android")), test)), allow(dead_code))]
+#[cfg_attr(not(any(all(unix, not(target_vendor = "apple")), test)), allow(dead_code))]
 pub(super) struct WarmSlot<T> {
     value: OnceLock<Mutex<T>>,
     started: AtomicBool,
 }
 
-#[cfg_attr(not(any(all(unix, not(target_vendor = "apple"), not(target_os = "android")), test)), allow(dead_code))]
+#[cfg_attr(not(any(all(unix, not(target_vendor = "apple")), test)), allow(dead_code))]
 impl<T: Send + 'static> WarmSlot<T> {
     pub(super) const fn new() -> Self {
         Self { value: OnceLock::new(), started: AtomicBool::new(false) }

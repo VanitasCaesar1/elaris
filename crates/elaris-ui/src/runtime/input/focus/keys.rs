@@ -12,6 +12,7 @@ impl RuntimeCore {
                 .handlers
                 .get()
                 .is_some_and(|h| h.key_layer.is_some() || h.key_layer_up.is_some())
+                && !self.native_view_is_hosted(self.tree.nodes[i].id)
                 && self.allowed(i)
                 && !self.subtree_exiting(i)
                 && !self.subtree_unmounted(i)
@@ -66,6 +67,7 @@ impl RuntimeCore {
         let Some(i) = (0..self.tree.nodes.len()).rev().find(|&i| {
             self.tree.nodes[i].focus.default
                 && self.tree.nodes[i].handlers.on_press.is_some()
+                && !self.inactive_native_fallback(i)
                 && self.reachable(i)
                 && layer_scope.is_none_or(|l| self.node_inside_layer(i, l))
         }) else { return false };
@@ -84,6 +86,7 @@ impl RuntimeCore {
         let Some((i, f)) = (0..self.tree.nodes.len()).rev().find_map(|i| {
             let f = self.tree.nodes[i].handlers.get()?.on_escape.clone()?;
             (self.allowed(i)
+                && !self.native_view_is_hosted(self.tree.nodes[i].id)
                 && !self.subtree_exiting(i)
                 && !self.subtree_unmounted(i)
                 && layer_scope.is_none_or(|l| self.node_inside_layer(i, l)))

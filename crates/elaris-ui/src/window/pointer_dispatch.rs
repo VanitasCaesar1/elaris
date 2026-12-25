@@ -45,7 +45,7 @@
 ///
 /// # Where it does nothing
 ///
-/// Ignored on web (`wasm32`), iOS, headless hosts, and native input on overlays with
+/// Ignored on web (`wasm32`), headless hosts, and native input on overlays with
 /// [`OverlayInput::None`](crate::OverlayInput::None).
 ///
 /// ```no_run
@@ -129,7 +129,7 @@ impl<S: 'static> crate::App<S> {
     ///
     /// `RUNE_POINTER_DISPATCH` overrides this setting without a rebuild
     /// (`immediate`/`1`/`true`/`yes`/`on` => `Immediate`,
-    /// `batched`/`0`/`false`/`no`/`off` => `Batched` kill switch). Ignored on web, iOS,
+    /// `batched`/`0`/`false`/`no`/`off` => `Batched` kill switch). Ignored on web,
     /// and headless hosts.
     ///
     /// ```no_run

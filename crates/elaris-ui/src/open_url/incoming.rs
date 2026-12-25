@@ -23,7 +23,7 @@
 //! and `file://` URIs from `org.freedesktop.Application.Open` on the session bus (`instance`),
 //! whose files go to `App::on_open_files`. Otherwise files opened with an app on Windows and
 //! Linux arrive as process arguments instead of an Apple Event, which `App::on_open_files`
-//! doesn't receive. iOS (winit owns the scene delegate) is a follow-up.
+//! doesn't receive.
 // The web build runs no native window, so nothing here is reached there.
 #![cfg_attr(target_arch = "wasm32", allow(dead_code))]
 use std::path::PathBuf;

@@ -10,7 +10,7 @@ use super::{Host, WindowApp};
 use crate::window::DriverBridge;
 use crate::app::Shared;
 use crate::input::host_events;
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 use crate::window::chrome::float_on_open;
 use crate::window::chrome::{self, sync_chrome_core, sync_platform_core};
 #[cfg(target_os = "macos")]
@@ -22,7 +22,6 @@ use crate::window::state::{Cover, RestEvent, ResumeAction, resume_action};
 use crate::window::surface::RedrawEvent;
 use crate::window::surface::Win;
 use crate::window::{WakeEvent, gesture_phase, pointer_button};
-
 
 mod a11y;
 mod files;

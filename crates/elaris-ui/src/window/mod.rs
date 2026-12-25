@@ -47,7 +47,7 @@ mod backdrop;
 mod chrome;
 mod color_scheme;
 mod cpu_first;
-#[cfg(all(any(debug_assertions, test), not(target_arch = "wasm32"), not(target_os = "android")))]
+#[cfg(all(any(debug_assertions, test), not(target_arch = "wasm32")))]
 pub(crate) mod dev_state;
 pub(crate) mod display_queue;
 pub(crate) mod displays;
@@ -111,19 +111,18 @@ pub(crate) use keyboard_dispatch::should_redraw_after_polled_keys;
 pub(crate) use keyboard_dispatch::step_immediate_input_core;
 pub use pointer_dispatch::PointerDispatch;
 pub use resize_sync::ResizeSync;
-#[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
-#[cfg_attr(any(target_os = "android", target_os = "ios"), allow(unused_imports))]
+#[cfg(not(target_arch = "wasm32"))]
 pub use event_loop::run;
 #[cfg(test)]
 pub(crate) use event_loop::finish_run;
 pub(crate) use event_loop::run_windows;
-#[cfg(any(test, target_os = "windows", all(unix, not(target_os = "ios"), not(target_os = "android"))))]
+#[cfg(any(test, target_os = "windows", unix))]
 pub(crate) use file_drop::FileStep;
-#[cfg(any(test, target_arch = "wasm32", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+#[cfg(any(test, target_arch = "wasm32", all(unix, not(target_os = "macos"))))]
 pub(crate) use keys::consumed_from;
-#[cfg(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+#[cfg(any(test, all(unix, not(target_os = "macos"))))]
 pub(crate) use keys::pick_typed_text;
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) use keys::typed_text;
 #[cfg(test)]
 pub(crate) use keys::map_key;
@@ -148,9 +147,9 @@ pub(crate) use surface::{
     surface_generation, timer_deadline_core_with_floor, timer_wants_frame_core,
 };
 #[cfg(not(target_arch = "wasm32"))]
-#[cfg_attr(any(target_os = "macos", target_os = "ios", target_os = "android"), allow(unused_imports))]
+#[cfg_attr(target_os = "macos", allow(unused_imports))]
 pub(crate) use surface::{pacing_for_present_mode, poll_pace};
-#[cfg(any(target_vendor = "apple", target_os = "android"))]
+#[cfg(target_vendor = "apple")]
 pub(crate) use surface::surface_config;
 #[cfg(all(test, target_os = "macos"))]
 pub(crate) use surface::surface_config_with;

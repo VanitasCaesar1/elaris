@@ -238,7 +238,7 @@ impl Host {
         limits.apply_to_options(&mut self.options);
         let next = self.options.size_limits(self.geometry.min_size);
         let Some(w) = &mut self.win else { return };
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         if w.native.float_on_open.is_locked() {
             // Keep the fixed opening limits until `float_on_open::release` runs after the
             // mapping frame callback; release reads the updated `self.options` limits.
@@ -260,7 +260,7 @@ impl Host {
                 }
             }
         }
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         if self.wayland {
             // Ensure the pending `xdg_toplevel` size-limit state commits even while idle.
             w.presented = None;
@@ -399,22 +399,15 @@ impl Host {
         }
         let _ = self.app.rt_mut().take_hold_frame();
         #[cfg(target_os = "macos")]
-        let native_actions = self.win.as_mut().map(|win| win.native.embedded.take_native_actions()).unwrap_or_default();
-        #[cfg(target_os = "macos")]
-        let mut native_action_queued = false;
+        let native_action_queued = self.win.as_mut().is_some_and(|win| {
+            if !self.life.shown() || self.life.finished() {
+                win.native.embedded.discard_native_actions();
+                return false;
+            }
+            win.native.embedded.dispatch_native_actions(self.app.rt_mut())
+        });
         #[cfg(not(target_os = "macos"))]
         let native_action_queued = false;
-        #[cfg(target_os = "macos")]
-        if !native_actions.is_empty() {
-            self.app.driver(|rt, _| {
-                for event in &native_actions {
-                    native_action_queued |= match event {
-                        crate::platform::macos::embedded::NativeEvent::Press(key, _) => rt.queue_native_press(key),
-                        crate::platform::macos::embedded::NativeEvent::Value(key, _, value) => rt.queue_native_value(key, *value),
-                    };
-                }
-            });
-        }
         let shown = self.shown_win().is_some();
         let stale_before = self.app.rt().needs_commit();
         #[cfg(target_os = "linux")]
@@ -555,7 +548,7 @@ impl Host {
     /// Carries out what a handler or update asked with `Tx::close_window` / `Tx::quit`, then
     /// opens the pop-up menu it asked for, if the window is still there to open it over.
     pub(in crate::window) fn shell(&mut self, event_loop: &ActiveEventLoop) {
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         self.flush_deferred_open_urls(Some(event_loop));
         self.apply_tx_macos_document();
         self.show_title();
@@ -693,7 +686,7 @@ impl Host {
             let _ = hold::step(&mut self.frame_hold, FrameHoldEvent::Reset);
             self.secure_input.set(false);
             l.stop_pacing();
-            #[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+            #[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"))))]
             let _ = l.native.poll_pace.step(crate::window::poll_pace::PollPaceEvent::Reset);
             self.idle = true;
             self.app.set_live_visible(live);

@@ -77,7 +77,7 @@ impl FileDialogOptions {
     /// Creates default dialog options with an empty title, no filters, and `add_to_recent` enabled.
     pub fn new() -> Self { Self::default() }
     /// Appends a file-type filter named `name`. Entries may be file extensions (`"png"`, `".png"`,
-    /// `"*.png"`) or MIME patterns (`"image/*"`, `"image/png"`, `"application/pdf"`). Web, Android,
+    /// `"*.png"`) or MIME patterns (`"image/*"`, `"image/png"`, `"application/pdf"`). Web
     /// and Linux's XDG desktop portal forward MIME patterns natively; extension-only native
     /// pickers (Windows, macOS) apply the filter's extensions and ignore MIME-only entries.
     pub fn filter(mut self, name: impl Into<String>, extensions: &[&str]) -> Self {
@@ -597,8 +597,7 @@ impl Tx {
     }
 
     /// Show an Open dialog that delivers a platform-neutral [`FileHandle`] instead of a
-    /// `PathBuf`, so the same code works on desktop hosts, web (`<input type="file">`), and
-    /// document-provider platforms such as Android SAF without copying into app cache.
+    /// `PathBuf`, so the same code works on desktop hosts and web (`<input type="file">`).
     pub fn pick_file<S: 'static>(&mut self, options: FileDialogOptions, on_answer: impl FnOnce(&mut S, FileHandleResult, &mut Tx) + 'static) {
         self.file_handle_dialog(FileDialogKind::Open, options, on_answer);
     }

@@ -2,10 +2,8 @@
 //!
 //! A handler asks for a [`Haptic`] by what happened (a value stepped, something snapped, an
 //! outcome), not by a platform pattern, so view code stays the same on every platform. There is
-//! intentionally no `is_available()` query (matching AppKit `NSHapticFeedbackManager`, UIKit
-//! `UIFeedbackGenerator`, SwiftUI `SensoryFeedback`, Flutter `HapticFeedback` and Android
-//! `HapticFeedbackConstants`, because hardware presence does not reflect System Haptics, Low Power
-//! Mode or active input device settings); requests are fire-and-forget no-ops where unsupported.
+//! intentionally no `is_available()` query: hardware presence does not reflect system settings.
+//! Requests are fire-and-forget no-ops where unsupported.
 //!
 //! # Timing, cooldown and bounds
 //!
@@ -23,28 +21,23 @@
 //!
 //! # Platform mapping
 //!
-//! | Rune [`Haptic`] | iOS (embedding host after `LayerHost::frame()`) | Android (embedding host on main thread via `View.performHapticFeedback`) | macOS (Rune windows & overlays via `NSHapticFeedbackManager`) | Windows / Linux / Web |
-//! | --- | --- | --- | --- | --- |
-//! | `Selection` | `UISelectionFeedbackGenerator.selectionChanged()` | `SEGMENT_TICK` (API 34+, fallback `CLOCK_TICK`) | `LevelChange` (`PerformanceTime::Now`) | no-op |
-//! | `Impact(Light)` | `UIImpactFeedbackGenerator(style: .light, view:).impactOccurred()` | `VIRTUAL_KEY` | `Alignment` (`PerformanceTime::Now`) | no-op |
-//! | `Impact(Medium)` | `UIImpactFeedbackGenerator(style: .medium, view:).impactOccurred()` | `KEYBOARD_TAP` | `Generic` (`PerformanceTime::Now`) | no-op |
-//! | `Impact(Heavy)` | `UIImpactFeedbackGenerator(style: .heavy, view:).impactOccurred()` | `CONTEXT_CLICK` (API 23+, fallback `LONG_PRESS`) | `Generic` (`PerformanceTime::Now`) | no-op |
-//! | `Impact(Soft)` | `UIImpactFeedbackGenerator(style: .soft, view:).impactOccurred()` | `SEGMENT_FREQUENT_TICK` (API 34+, fallback `CLOCK_TICK`) | `Alignment` (`PerformanceTime::Now`) | no-op |
-//! | `Impact(Rigid)` | `UIImpactFeedbackGenerator(style: .rigid, view:).impactOccurred()` | `CONTEXT_CLICK` (API 23+, fallback `KEYBOARD_TAP`) | `Generic` (`PerformanceTime::Now`) | no-op |
-//! | `Notify(Success)` | `UINotificationFeedbackGenerator(view:).notificationOccurred(.success)` | `CONFIRM` (API 30+, compat fallback `VIRTUAL_KEY`) | no-op | no-op |
-//! | `Notify(Warning)` | `UINotificationFeedbackGenerator(view:).notificationOccurred(.warning)` | `KEYBOARD_TAP` | no-op | no-op |
-//! | `Notify(Error)` | `UINotificationFeedbackGenerator(view:).notificationOccurred(.error)` | `REJECT` (API 30+, compat fallback `LONG_PRESS`) | no-op | no-op |
+//! | Rune [`Haptic`] | macOS (Rune windows & overlays via `NSHapticFeedbackManager`) | Windows / Linux / Web |
+//! | --- | --- | --- |
+//! | `Selection` | `LevelChange` (`PerformanceTime::Now`) | no-op |
+//! | `Impact(Light)` | `Alignment` (`PerformanceTime::Now`) | no-op |
+//! | `Impact(Medium)` | `Generic` (`PerformanceTime::Now`) | no-op |
+//! | `Impact(Heavy)` | `Generic` (`PerformanceTime::Now`) | no-op |
+//! | `Impact(Soft)` | `Alignment` (`PerformanceTime::Now`) | no-op |
+//! | `Impact(Rigid)` | `Generic` (`PerformanceTime::Now`) | no-op |
+//! | `Notify(Success)` | no-op | no-op |
+//! | `Notify(Warning)` | no-op | no-op |
+//! | `Notify(Error)` | no-op | no-op |
 //!
-//! - **iOS**: prefer iOS 17.5+ view-bound `UIFeedbackGenerator(view:)` initialisers and call
-//!   `prepare()` on touch-down or after firing; UIKit honours System Haptics and Low Power Mode.
-//! - **Android**: use `HapticFeedbackConstants` / `HapticFeedbackConstantsCompat` on the host
-//!   `View` so no `VIBRATE` permission is needed.
 //! - **macOS**: Rune's own shown windows and overlays drain and perform haptics right after
 //!   presentation (and on unchanged frames for boundary bumps). Hidden, covered or prewarming
 //!   windows discard pending haptics. AppKit has no notification patterns, so `Notify(_)` is a
 //!   silent no-op matching SwiftUI on macOS.
-//! - **Web**: always a no-op; `Navigator.vibrate` is non-Baseline, Android-only raw millisecond
-//!   buzzes unsupported on iOS Safari, so Rune never calls it.
+//! - **Web**: always a no-op.
 
 /// Requests kept for the host before the oldest is dropped.
 pub(crate) const MAX_PENDING: usize = 32;
@@ -65,41 +58,38 @@ pub(crate) const COOLDOWN_SECS: f64 = 0.030;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Haptic {
     /// A value changed by one step: a picker or slider detent, a tab or segment change
-    /// (iOS `UISelectionFeedbackGenerator`; Android `SEGMENT_TICK` / `CLOCK_TICK`;
-    /// macOS `NSHapticFeedbackPattern::LevelChange`).
+    /// (macOS `NSHapticFeedbackPattern::LevelChange`).
     Selection,
     /// Something landed or snapped: a sheet resting on a stop, a long press opening a menu
-    /// (iOS `UIImpactFeedbackGenerator`; Android `VIRTUAL_KEY` / `KEYBOARD_TAP` /
-    /// `CONTEXT_CLICK` / `SEGMENT_FREQUENT_TICK`; macOS `Alignment` or `Generic`).
+    /// (macOS `Alignment` or `Generic`).
     Impact(ImpactStrength),
-    /// An outcome (iOS `UINotificationFeedbackGenerator`; Android `CONFIRM` / `KEYBOARD_TAP` /
-    /// `REJECT`; silent no-op on macOS).
+    /// An outcome (silent no-op on macOS).
     Notify(HapticOutcome),
 }
 
 /// How hard a [`Haptic::Impact`] lands (`UIImpactFeedbackGenerator.FeedbackStyle`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ImpactStrength {
-    /// Light snap (macOS `Alignment`; Android `VIRTUAL_KEY`).
+    /// Light snap (macOS `Alignment`).
     Light,
-    /// Medium snap, e.g. long-press menu (macOS `Generic`; Android `KEYBOARD_TAP`).
+    /// Medium snap, e.g. long-press menu (macOS `Generic`).
     Medium,
-    /// Heavy impact (macOS `Generic`; Android `CONTEXT_CLICK` / `LONG_PRESS`).
+    /// Heavy impact (macOS `Generic`).
     Heavy,
-    /// Soft cushioned impact (macOS `Alignment`; Android `SEGMENT_FREQUENT_TICK` / `CLOCK_TICK`).
+    /// Soft cushioned impact (macOS `Alignment`).
     Soft,
-    /// Crisp rigid impact (macOS `Generic`; Android `CONTEXT_CLICK` / `KEYBOARD_TAP`).
+    /// Crisp rigid impact (macOS `Generic`).
     Rigid,
 }
 
 /// What a [`Haptic::Notify`] reports (`UINotificationFeedbackGenerator.FeedbackType`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum HapticOutcome {
-    /// Action succeeded (Android `CONFIRM` / `VIRTUAL_KEY`).
+    /// Action succeeded.
     Success,
-    /// Caution or non-fatal warning (Android `KEYBOARD_TAP`).
+    /// Caution or non-fatal warning.
     Warning,
-    /// Action rejected or failed (Android `REJECT` / `LONG_PRESS`).
+    /// Action rejected or failed.
     Error,
 }
 
@@ -314,9 +304,7 @@ impl<S: 'static> crate::Runtime<S> {
     ///
     /// At most 32 requests are kept (oldest dropped first), with a 30 ms same-kind cooldown on
     /// the runtime clock. Shown macOS windows and overlays drain and play them automatically via
-    /// `NSHapticFeedbackManager`; Android's `RuneView` drains and plays them after each drawn
-    /// frame via `View.performHapticFeedback`; Windows, Linux and Web windows drain and discard
-    /// them.
+    /// `NSHapticFeedbackManager`; Windows, Linux and Web windows drain and discard them.
     ///
     /// ```
     /// # use elaris_ui::{Env, Haptic, Runtime, el};

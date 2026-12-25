@@ -71,37 +71,6 @@ fn windows_ui_settings_reads_valid_scale_on_calling_and_worker_thread() {
 }
 
 #[test]
-fn maps_ios_dynamic_type_categories_and_body_points() {
-    let cases = [
-        ("UICTContentSizeCategoryXS", 14.0 / 17.0),
-        ("UIContentSizeCategoryExtraSmall", 14.0 / 17.0),
-        ("UICTContentSizeCategoryS", 15.0 / 17.0),
-        ("UICTContentSizeCategoryM", 16.0 / 17.0),
-        ("UICTContentSizeCategoryL", 1.0),
-        ("UIContentSizeCategoryLarge", 1.0),
-        ("UICTContentSizeCategoryXL", 19.0 / 17.0),
-        ("UICTContentSizeCategoryXXL", 21.0 / 17.0),
-        ("UICTContentSizeCategoryXXXL", 23.0 / 17.0),
-        ("UICTContentSizeCategoryAccessibilityM", 28.0 / 17.0),
-        ("UICTContentSizeCategoryAccessibilityL", 33.0 / 17.0),
-        ("UICTContentSizeCategoryAccessibilityXL", 40.0 / 17.0),
-        ("UICTContentSizeCategoryAccessibilityXXL", 47.0 / 17.0),
-        ("UICTContentSizeCategoryAccessibilityXXXL", 53.0 / 17.0),
-        ("UIContentSizeCategoryAccessibilityExtraExtraExtraLarge", 53.0 / 17.0),
-    ];
-    for (name, expected) in cases {
-        let got = from_ios_category(name).unwrap_or_else(|| panic!("missing mapping for {name}"));
-        assert!((got - expected as f32).abs() < 1e-6, "{name}: got {got}, expected {expected}");
-    }
-    assert_eq!(from_ios_category("UICTContentSizeCategoryUnspecified"), None);
-    assert_eq!(from_ios_category(""), None);
-    assert_eq!(from_ios_body_points(17.0), Some(1.0));
-    assert_eq!(from_ios_body_points(34.0), Some(2.0));
-    assert_eq!(from_ios_body_points(0.0), None);
-    assert_eq!(from_ios_body_points(-17.0), None);
-}
-
-#[test]
 fn cx_system_text_scale_defaults_to_one_rebuilds_view_and_memos_and_short_circuits_repeats() {
     struct State {
         views: Rc<Cell<usize>>,

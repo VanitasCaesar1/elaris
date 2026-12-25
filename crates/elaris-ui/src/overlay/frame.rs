@@ -432,7 +432,7 @@ pub(super) fn try_submit_on_macos_worker(
     on_materials: &mut Option<crate::system_material::OnMaterials>,
 ) -> Result<(), (wgpu::CommandEncoder, wgpu::SurfaceTexture)> {
     #[cfg(target_os = "macos")]
-    if !terminal && !prewarm && live.materials.presents_plainly() && renderer.submits_plainly() && !crate::gpu::native(&gpu.queue) {
+    if !terminal && !prewarm && live.embedded.is_empty() && live.materials.presents_plainly() && renderer.submits_plainly() && !crate::gpu::native(&gpu.queue) {
         crate::system_material::announce(on_materials, rt);
         #[allow(irrefutable_let_patterns)]
         if let Backing::Window(w) = &live.backing {
@@ -465,7 +465,7 @@ pub(super) fn present_submitted(
     window_backdrop: crate::WindowBackdrop,
     frame: wgpu::SurfaceTexture,
     prewarm: bool,
-    #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_vendor = "apple")))]
     present_input: Option<crate::window::damage::PresentInput>,
     on_materials: &mut Option<crate::system_material::OnMaterials>,
 ) -> bool {
@@ -478,15 +478,20 @@ pub(super) fn present_submitted(
     {
         let _ = (prewarm, window_backdrop);
         let (draws, scale) = crate::system_material::present_draws(rt);
-        live.materials.present(draws, &rt.surfaces, scale, rt.glass_style(), || gpu.queue.present(frame));
+        let Backing::Window(window) = &live.backing;
+        live.materials.present(draws, &rt.surfaces, scale, rt.glass_style(), || {
+            live.embedded.sync_native_view_hierarchy(window, rt);
+            gpu.queue.present(frame);
+            live.embedded.present_drawn(gpu);
+        });
         true
     }
     #[cfg(not(target_os = "macos"))]
     {
         let _ = (prewarm, window_backdrop);
-        #[cfg(not(any(all(target_os = "windows", feature = "windows-system-material"), all(unix, not(target_os = "ios"), not(target_os = "android")))))]
+        #[cfg(not(any(all(target_os = "windows", feature = "windows-system-material"), unix)))]
         let _ = rt;
-        #[cfg(all(unix, not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(unix)]
         if !gpu.is_lost() {
             if let Some(blur) = live.wayland_backdrop.as_mut() {
                 blur.sync_frame_materials(
@@ -502,7 +507,7 @@ pub(super) fn present_submitted(
                 );
             }
             if let Backing::Layer(layer) = &mut live.backing {
-                #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+                #[cfg(all(unix, not(target_vendor = "apple")))]
                 if let (Some(planner), Some(input)) = (live.present_damage.as_mut(), present_input) {
                     if let Some(rects) = planner.plan_and_commit(&rt.instances, input) {
                         crate::window::damage::vulkan_present::set_present_rects(&live.surface, &rects);
@@ -522,7 +527,7 @@ pub(super) fn present_submitted(
         };
         #[cfg(not(all(target_os = "windows", feature = "windows-system-material")))]
         gpu.queue.present(frame);
-        #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_vendor = "apple")))]
         if gpu.is_lost() && let Some(planner) = live.present_damage.as_mut() {
             planner.reset();
         }
@@ -557,7 +562,7 @@ impl Live {
     /// Resets both loop redraw damage and Wayland incremental-present tracking.
     pub(super) fn reset_damage(&mut self) {
         self.damage.reset();
-        #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_vendor = "apple")))]
         if let Some(present_damage) = &mut self.present_damage {
             present_damage.reset();
         }

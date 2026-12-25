@@ -23,9 +23,11 @@
 #include <iostream>
 #include <string>
 #include <thread>
+#include <unistd.h>
 #include <utility>
 #include <vector>
 
+#include "../src/shields/YouTubeFilter.h"
 #include "dev_options.h"
 
 namespace {
@@ -341,6 +343,131 @@ bool shields_isolate_sessions(ElarisLadybird* bridge, ElarisLadybirdView* tab, E
     return check(elaris_ladybird_set_view_shields(tab, 0, "[]", ""), "clear default rules") &&
            !matches(ordinary, "https://ordinary.test/"sv) && matches(*other, "https://other.test/"sv) &&
            matches(*private_session, "https://private.test/"sv) && !Web::ContentBlocker::the().has_rules();
+}
+
+bool youtube_player_fixture(std::filesystem::path const& page) {
+    using namespace Elaris::Shields;
+    auto matches = [](StringView address) { return is_youtube_site(URL::Parser::basic_parse(address).value()); };
+    if (!matches("https://www.youtube.com/watch?v=example"sv) || !matches("https://m.youtube.com/"sv) ||
+        !matches("https://www.youtube-nocookie.com/embed/example"sv) || matches("https://www.youtube.com.example/"sv) ||
+        matches("https://example.org/?url=https://www.youtube.com"sv) || matches("http://www.youtube.com/"sv))
+        return false;
+    std::ofstream html(page);
+    html << "<!doctype html><title>waiting</title><script>const untouched = !('ytInitialPlayerResponse' in window);"
+         << youtube_player_filter.to_byte_string().characters() << R"js(</script><script>
+        const player = () => ({
+            videoDetails: { videoId: 'video' }, playabilityStatus: { status: 'OK' },
+            streamingData: { formats: ['content'] }, captions: ['en'],
+            adPlacements: ['pre', 'mid'], playerAds: [{}], adSlots: [{}], adBreakHeartbeatParams: 'ads'
+        });
+        var ytInitialPlayerResponse = player();
+        const clean = p => p.videoDetails.videoId === 'video' && p.streamingData.formats[0] === 'content' &&
+            p.captions[0] === 'en' && p.playabilityStatus.status === 'OK' && !('adPlacements' in p) &&
+            !('playerAds' in p) && !('adSlots' in p) && !('adBreakHeartbeatParams' in p);
+        const next = JSON.parse(JSON.stringify({playerResponse: player(), adSlots: ['other']}));
+        const other = JSON.parse('{"adSlots":[1]}', (key, value) => key === '0' ? 2 : value);
+        new Response(JSON.stringify(player())).json().then(fetched => {
+            document.title = untouched && clean(ytInitialPlayerResponse) && clean(next.playerResponse) &&
+                clean(fetched) && next.adSlots[0] === 'other' && other.adSlots[0] === 2 ? 'player ok' : 'player failed';
+        });
+    </script>)js";
+    return html.good();
+}
+
+// Page processes read their filters from a file the browser shares, so an engine opened from that file must decide as
+// the one compiled from the rules does, and a page must get its hiding rules.
+bool shared_filters_match_rules(ElarisLadybird* bridge, Events& events, std::string const& profile_dir) {
+    constexpr auto rules = "||ads.test^\n@@||ads.test/allowed^\n||tracker.test^$third-party\n||scripts.test^$script\n"
+                           "||query.test^$removeparam=utm\n||stub.test^$script,redirect=noop.js\n"
+                           "||policy.test^$csp=script-src 'none'\n##.elaris-ad\n###elaris-banner\n"
+                           "##.listed-one, .listed-two\nsite.test##.only-here\nsite.test#@#.elaris-ad\n"sv;
+    Web::ContentBlocker compiled;
+    Web::ContentBlocker shared;
+    if (compiled.set_rules_from_bytes(rules.bytes()).is_error())
+        return false;
+    auto file = compiled.share_engine();
+    if (file.is_error() || shared.use_shared_engine(file.value()).is_error()) {
+        std::cerr << "the compiled filters could not be shared\n";
+        return false;
+    }
+    bool writable = pwrite(file.value(), "x", 1, 0) >= 0 || ftruncate(file.value(), 0) == 0;
+    close(file.value());
+    if (writable) {
+        std::cerr << "the shared filters can be changed\n";
+        return false;
+    }
+
+    using Type = Web::ContentBlocker::ResourceType;
+    auto parse = [](StringView url) { return URL::Parser::basic_parse(url).value(); };
+    auto source = parse("https://site.test/"sv);
+    size_t blocked = 0;
+    for (auto address : {"https://ads.test/a.js"sv, "https://ads.test/allowed"sv, "https://tracker.test/p"sv,
+                         "https://scripts.test/s"sv, "https://query.test/?utm=1&keep=2"sv, "https://stub.test/s.js"sv,
+                         "https://policy.test/"sv, "https://plain.test/"sv}) {
+        auto url = parse(address);
+        for (auto type : {Type::Document, Type::Script, Type::Image}) {
+            auto expected = compiled.check_request(url, source, type, "GET"sv);
+            auto actual = shared.check_request(url, source, type, "GET"sv);
+            blocked += expected.blocked;
+            if (actual.blocked != expected.blocked || actual.rewritten_url != expected.rewritten_url ||
+                actual.redirect != expected.redirect ||
+                shared.csp_directives(url, source, type, "GET"sv) !=
+                    compiled.csp_directives(url, source, type, "GET"sv)) {
+                std::cerr << "shared filters decide differently for " << address.to_byte_string().characters() << '\n';
+                return false;
+            }
+        }
+    }
+    Vector<Utf16FlyString> classes{"elaris-ad"_utf16_fly_string, "listed-two"_utf16_fly_string,
+                                   "only-here"_utf16_fly_string};
+    Vector<Utf16FlyString> ids{"elaris-banner"_utf16_fly_string};
+    for (auto address : {"https://site.test/"sv, "https://plain.test/"sv}) {
+        auto url = parse(address);
+        auto expected = compiled.cosmetic_style_sheet_for_url(url, classes, ids);
+        if (expected.is_empty() || shared.cosmetic_style_sheet_for_url(url, classes, ids) != expected) {
+            std::cerr << "shared filters hide different elements on " << address.to_byte_string().characters() << '\n';
+            return false;
+        }
+    }
+    if (!blocked || !compiled.has_cosmetic_rules() || !shared.has_cosmetic_rules())
+        return false;
+
+    auto page = std::filesystem::path(profile_dir) / "filters.html";
+    auto player = std::filesystem::path(profile_dir) / "player.html";
+    if (!youtube_player_fixture(player))
+        return false;
+    std::ofstream(page) << "<!doctype html><title>waiting</title><p class=elaris-ad>ad</p><p id=kept>kept</p><script>"
+                           "setInterval(() => { const shown = e => getComputedStyle(e).display !== 'none';"
+                           "document.title = 'ad ' + shown(document.querySelector('.elaris-ad')) + ' kept ' +"
+                           "shown(document.getElementById('kept')); }, 20)</script>";
+    ElarisLadybirdView* view = nullptr;
+    auto shows = [&](std::string const& title) {
+        auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+        while (events.title != title && std::chrono::steady_clock::now() < deadline) {
+            if (!check(elaris_ladybird_pump(bridge), "pump"))
+                return false;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        if (events.title != title)
+            std::cerr << "expected '" << title << "' from the filtered page, got '" << events.title << "'\n";
+        return events.title == title;
+    };
+    bool passed = check(elaris_ladybird_create_view(bridge, 1, &view), "create filtered view") &&
+                  check(elaris_ladybird_set_view_shields(view, 1, "[]", "##.elaris-ad"), "set hiding rules") &&
+                  check(elaris_ladybird_resize(view, 800, 600, 1), "resize filtered view") &&
+                  check(elaris_ladybird_load(view, ("file://" + player.string()).c_str()), "load player fixture") &&
+                  shows("player ok") &&
+                  check(elaris_ladybird_load(view, ("file://" + page.string()).c_str()), "load filtered page") &&
+                  shows("ad false kept true") &&
+                  check(elaris_ladybird_set_view_shields(view, 1, "[]", "##.other"), "replace hiding rules") &&
+                  shows("ad true kept true") &&
+                  check(elaris_ladybird_set_view_shields(view, 1, "[]", "##.elaris-ad"), "restore hiding rules") &&
+                  shows("ad false kept true") &&
+                  check(elaris_ladybird_set_view_shields(view, 0, "[]", ""), "clear hiding rules") &&
+                  shows("ad true kept true");
+    if (view)
+        elaris_ladybird_destroy_view(view);
+    return passed;
 }
 
 // An extension's frame is an overlay, so it stays transparent over a page of another color scheme. Ladybird gives a
@@ -802,6 +929,7 @@ int main(int argc, char** argv) {
         std::cerr << "the disabled extension was not restored safely\n";
     bool passed = restored && site_compatibility_loads() && pdf_opens_in_viewer(bridge, events, pdf_url) &&
                   content_blocker_settings_apply(bridge) && custom_content_blocker_filters_apply(bridge) &&
+                  shared_filters_match_rules(bridge, events, profile_dir) &&
                   extension_lifecycle(bridge, events, argv[4], argv[1], profile_dir);
     elaris_ladybird_destroy(bridge);
     std::filesystem::remove_all(profile_dir);

@@ -120,7 +120,7 @@ impl Host {
             turn_scope: None,
             keep_layout: None,
             kept_layout: None,
-            #[cfg(all(debug_assertions, not(target_os = "android")))]
+            #[cfg(debug_assertions)]
             dev_state: None,
         });
         Self::from_app(

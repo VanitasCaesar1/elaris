@@ -134,8 +134,8 @@ fn click(runtime: &mut Runtime<AppState>, key: &str) {
 }
 
 /// The page and the registry that search reads must agree: every entry the page should show is
-/// there, and every row the page builds from an entry is registered. Each variant flips settings
-/// that show or hide rows.
+/// there, and every row the page builds from an entry is registered. Each variant flips settings,
+/// or makes the window private, to show or hide rows.
 #[test]
 fn every_visible_entry_has_its_row_and_every_row_its_entry() {
     let state = settings_state("settings-general");
@@ -150,6 +150,7 @@ fn every_visible_entry_has_its_row_and_every_row_its_entry() {
         let mut check = |name: &str, vary: fn(&mut AppState)| {
             runtime.update(|state, tx| {
                 state.settings.clone_from(&defaults);
+                state.browser.private = false;
                 vary(state);
                 state.select_settings_category(category.nav.key, tx);
             });
@@ -178,6 +179,7 @@ fn every_visible_entry_has_its_row_and_every_row_its_entry() {
             }
         };
         check("default", |_| {});
+        check("private window", |state| state.browser.private = true);
         match category.nav.key {
             "settings-appearance" => check("grain on, glass off", |state| {
                 state.settings.grain_enabled = true;
@@ -202,6 +204,80 @@ fn navigation_lists_every_category() {
             assert!(shown.contains(&format!("{category}-nav")), "{category}");
         }
     }
+}
+
+#[test]
+fn compact_categories_have_readable_labels_and_reachable_targets() {
+    for width in [640.0, 720.0, 980.0] {
+        let ui = runtime_sized(settings_state("settings-general"), (width, 860.0));
+        let [x, _, w, _] = rect(&ui, "settings-strip").unwrap();
+        let elements = ui.elements();
+        for category in CATEGORIES {
+            let key = format!("{}-nav", category.nav.key);
+            let [left, _, width, _] = rect(&ui, &key).unwrap();
+            let title = format!("{key}-title");
+            let label = elements
+                .iter()
+                .find(|e| e.key.as_deref() == Some(&title))
+                .unwrap();
+            assert_eq!(label.text.as_deref(), Some(category.nav.short));
+            assert!(left >= x && left + width <= x + w + 1.0, "{key}");
+            assert!(
+                !label.text_cut && label.text_size.unwrap()[0] <= width,
+                "{key}"
+            );
+        }
+    }
+}
+
+#[test]
+fn search_groups_reveal_all_matches_and_reset_for_a_new_query() {
+    let mut state = settings_state("settings-general");
+    state.settings_search.replace_text("tab");
+    let hits = search("tab", &state, CATEGORIES);
+    let mut ui = runtime_sized(state, (1280.0, 1600.0));
+    let visible = |ui: &Runtime<AppState>| {
+        keys(ui)
+            .into_iter()
+            .filter(|key| key.starts_with("result-"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(visible(&ui)[0], format!("result-{}", hits[0].target));
+    assert!(visible(&ui).len() < hits.len());
+    for key in keys(&ui)
+        .into_iter()
+        .filter(|key| key.starts_with("more-settings-"))
+    {
+        ui.update(|_, tx| tx.scroll_center_in_instant(SCROLL, &key));
+        ui.frame(0.0);
+        click(&mut ui, &key);
+    }
+    let all = visible(&ui);
+    assert_eq!(all.len(), hits.len());
+    for hit in hits {
+        assert!(all.contains(&format!("result-{}", hit.target)));
+    }
+    ui.update(|_, tx| tx.focus(super::shell::SEARCH_FIELD, false));
+    ui.frame(0.0);
+    ui.ime(elaris_ui::Ime::Commit("s".into()));
+    ui.frame(0.016);
+    assert!(ui.state.expanded_search_groups.is_empty());
+}
+
+#[test]
+fn privacy_exposes_filter_matches_and_only_clears_on_quit_by_choice() {
+    let mut ui = runtime(settings_state("settings-privacy"));
+    let saved = ui.state.settings.clear_on_quit.clone();
+    let hit = search("cookie banners", &ui.state, CATEGORIES).remove(0);
+    assert_eq!(hit.target, "setting-easyListCookie");
+    assert!(rect(&ui, &hit.target).is_some());
+    let history = "page-switch-0-history";
+    assert!(rect(&ui, history).is_none());
+    click(&mut ui, "settings-clear-on-quit-options");
+    assert!(rect(&ui, history).is_some());
+    click(&mut ui, "settings-clear-on-quit-options");
+    assert!(rect(&ui, history).is_none());
+    assert_eq!(ui.state.settings.clear_on_quit, saved);
 }
 
 #[test]

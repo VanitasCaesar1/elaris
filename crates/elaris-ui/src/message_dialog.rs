@@ -15,7 +15,7 @@
 //! - **Linux**: `zenity` with `kdialog` fallback when a graphical session (`DISPLAY` or
 //!   `WAYLAND_DISPLAY`) is present; returns [`MessageResult::Unsupported`] when headless or when
 //!   neither helper is installed (never panics).
-//! - **Web, Android, iOS, and headless runs**: safe no-op returning
+//! - **Web and headless runs**: safe no-op returning
 //!   [`MessageResult::Unsupported`] (`MessageDialog::show` returns `None`).
 //!
 //! Verification status: builder defaults, button role resolution, headless handling, Windows
@@ -126,7 +126,7 @@ pub enum MessageResult {
     /// [`MessageButtonRole::Cancel`]).
     Dismissed,
     /// No native message dialog could be shown on this platform or environment (for example
-    /// headless mode, Web, Android, iOS, off-main-thread macOS, or Linux without `zenity` /
+    /// headless mode, Web, off-main-thread macOS, or Linux without `zenity` /
     /// `kdialog`). Apps can fall back to an in-window dialog when this is returned.
     Unsupported,
 }
@@ -315,7 +315,7 @@ impl MessageDialog {
 
     /// Reports whether native message dialogs are available in the current environment.
     ///
-    /// Always returns `false` in headless/test runs and on Web, Android, and iOS.
+    /// Always returns `false` in headless/test runs and on Web.
     pub fn is_supported() -> bool {
         if headless() {
             return false;

@@ -92,18 +92,6 @@ impl Gpu {
         Self::try_picked(instance, surface, wanted, false, false)
     }
 
-    /// Like [`Self::try_with_features`] for an Android `ANativeWindow` surface, preferring a
-    /// translucent-capable adapter when `translucent` is requested.
-    #[cfg(target_os = "android")]
-    pub(crate) fn try_with_surface(
-        instance: wgpu::Instance,
-        surface: &wgpu::Surface<'_>,
-        wanted: wgpu::Features,
-        translucent: bool,
-    ) -> Result<Gpu, String> {
-        Self::try_picked(instance, Some(surface), wanted, translucent, false)
-    }
-
     /// A device for a surface not made yet (`prewarm_gpu`, `warm_gpu`, `embed::LayerHost`):
     /// on the adapter a surface would get, with the surface uncaptured-error policy installed.
     #[cfg(not(target_arch = "wasm32"))]
@@ -274,7 +262,7 @@ impl Gpu {
     /// Chooses the `wgpu::Limits` to request for `adapter_limits`: full `Limits::default()` on
     /// desktop GPUs, falling back to `Limits::downlevel_defaults()` when the adapter falls short
     /// on inter-stage variables, color attachments, compute workgroup storage, or uniform buffer
-    /// binding size (16 KiB on Android GLES drivers), while taking the adapter's texture
+    /// binding size, while taking the adapter's texture
     /// resolution, buffer alignment, and buffer size limits.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn required_device_limits(adapter_limits: &wgpu::Limits, max_immediate_size: u32) -> wgpu::Limits {
@@ -367,7 +355,6 @@ impl Gpu {
     pub fn try_with_features(_: wgpu::Instance, _: Option<&wgpu::Surface<'_>>, _: wgpu::Features) -> Result<Gpu, String> {
         Err("synchronous GPU initialization is unsupported on web; use App::run".into())
     }
-
 
     pub fn headless() -> Gpu {
         Self::new(Self::instance(), None)
@@ -694,8 +681,7 @@ pub fn prewarm_gpu() {
 
 /// Chooses `backend` (as `App::gpu_backend` does), then starts `prewarm_gpu`'s thread on it, so an
 /// app that picks a backend other than the default never prewarms on the default and restarts.
-/// `App::gpu_backend` with the same backend afterwards changes nothing. On iOS it only chooses: call
-/// it before the first `embed::LayerHost` (and `embed::prewarm`). Elsewhere, or without
+/// `App::gpu_backend` with the same backend afterwards changes nothing. Elsewhere, or without
 /// `metal-backend`, it is `prewarm_gpu`.
 pub fn prewarm_gpu_on(backend: crate::GpuBackend) {
     choose_then_start(backend, choose_gpu_backend, prewarm::start);
@@ -775,7 +761,6 @@ pub(crate) fn discard_prewarm() {
 pub(crate) fn cancel_prewarm() {
     prewarm::cancel();
 }
-
 
 /// Cancels any in-flight GPU warm-up and waits up to `SHUTDOWN_TIMEOUT` for its worker
 /// threads to exit before process teardown.

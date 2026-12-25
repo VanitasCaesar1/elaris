@@ -14,18 +14,12 @@ impl OverlayCore {
         false
     }
 
-    #[cfg(any(
-        target_os = "windows",
-        all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")),
-    ))]
+    #[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"))))]
     fn poll_pace_active(&self) -> bool {
         self.presence.shown() && !self.frameless() && !self.waits_for_slot()
     }
 
-    #[cfg(any(
-        target_os = "windows",
-        all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")),
-    ))]
+    #[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"))))]
     pub(super) fn sync_poll_pace(&mut self, rt: &RuntimeCore, now: Instant) {
         let active = self.poll_pace_active();
         #[cfg(target_os = "windows")]
@@ -64,10 +58,7 @@ impl OverlayCore {
         if let Some(cpu) = &self.cpu {
             return cpu.poll_pace.deadline_for(rt, self.poll_pace_active());
         }
-        #[cfg(any(
-            target_os = "windows",
-            all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")),
-        ))]
+        #[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"))))]
         if self.poll_pace_active()
             && let Some(live) = self.surface.live()
         {
@@ -130,7 +121,7 @@ impl OverlayCore {
         #[cfg(target_os = "windows")]
         let deadline = deadline.into_iter().chain(fade_deadline).min();
         // Wayland layer-shell overlays schedule held-key repeats on the overlay wake timer.
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         let deadline = deadline.into_iter().chain(self.presence.drawing().then(|| {
             match self.surface.live().map(|l| &l.backing) {
                 Some(Backing::Layer(layer)) => layer.repeat_deadline(),
@@ -261,10 +252,7 @@ impl AnyHost for OverlayHost {
         self.core.wake_deadline(self.app.rt())
     }
 
-    #[cfg(any(
-        target_os = "windows",
-        all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")),
-    ))]
+    #[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"))))]
     fn turn_ends(&mut self, _event_loop: &ActiveEventLoop, now: Instant) {
         self.core.sync_poll_pace(self.app.rt(), now);
     }
@@ -278,9 +266,9 @@ impl AnyHost for OverlayHost {
         self.core.hide(&mut *self.app);
     }
 
-    #[cfg(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+    #[cfg(any(test, all(unix, not(target_os = "macos"))))]
     fn release_wayland_surface(&mut self) {
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         {
             self.core.after_hidden.sync = None;
             let _ = self.core.surface.take_live();
@@ -384,10 +372,7 @@ impl AnyHost for OverlayHost {
         let app = &mut *self.app;
         if core.closed || core.poll_terminal_gpu_loss(app) { return; }
         if !matches!(event, WindowEvent::RedrawRequested) { core.meter.waited(); }
-        #[cfg(any(
-            target_os = "windows",
-            all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")),
-        ))]
+        #[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"))))]
         if matches!(event, WindowEvent::Moved(_) | WindowEvent::ScaleFactorChanged { .. }) {
             if let Some(live) = core.surface.live_mut() {
                 let _ = live.poll_pace.step(crate::window::poll_pace::PollPaceEvent::DisplayChanged);
@@ -428,7 +413,7 @@ impl AnyHost for OverlayHost {
             } else if core.options.keys.takes_keys() {
                 core.ime.reset_dead_key();
                 if let Some(window) = core.live_window().cloned() {
-                    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+                    #[cfg(all(unix, not(target_os = "macos")))]
                     window.reset_dead_keys();
                     host_events::sync_ime(&window, app.rt_mut(), &mut core.ime, true);
                 }
@@ -538,13 +523,13 @@ impl AnyHost for OverlayHost {
                 core.release_frame_hold();
             }
             WindowEvent::CursorEntered { .. } if input_enabled => {
-                #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+                #[cfg(all(unix, not(target_os = "macos")))]
                 if let Some(window) = core.live_window() {
                     crate::platform::wayland::pointer::note_window_enter(window);
                 }
             }
             WindowEvent::CursorMoved { position, .. } if input_enabled => {
-                #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+                #[cfg(all(unix, not(target_os = "macos")))]
                 if let Some(window) = core.live_window() {
                     crate::platform::wayland::pointer::note_window_motion(window, position.x, position.y);
                 }
@@ -579,7 +564,7 @@ impl AnyHost for OverlayHost {
                 }
             }
             WindowEvent::Touch(touch) if input_enabled => {
-                #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+                #[cfg(all(unix, not(target_os = "macos")))]
                 if matches!(touch.phase, winit::event::TouchPhase::Started | winit::event::TouchPhase::Moved)
                     && let Some(window) = core.live_window()
                 {
@@ -608,18 +593,18 @@ impl AnyHost for OverlayHost {
                 }
             }
             WindowEvent::Focused(focused) => {
-                #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+                #[cfg(all(unix, not(target_os = "macos")))]
                 if let Some(window) = core.live_window() {
                     crate::platform::wayland::pointer::note_window_focus(window, focused);
                 }
-                #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+                #[cfg(not(all(unix, not(target_os = "macos"))))]
                 let _ = focused;
                 host_events::refresh_focus_preferences(app.rt_mut(), None);
                 core.dirty = true;
                 core.release_frame_hold();
             }
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if core.options.keys.takes_keys() => {
-                #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+                #[cfg(all(unix, not(target_os = "macos")))]
                 if crate::platform::wayland::serial::wire::has_listeners() {
                     crate::platform::wayland::serial::wire::drain_all();
                 }
@@ -654,7 +639,7 @@ impl AnyHost for OverlayHost {
                 }
             }
             WindowEvent::MouseInput { state, button: winit::event::MouseButton::Left, .. } => {
-                #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+                #[cfg(all(unix, not(target_os = "macos")))]
                 if crate::platform::wayland::serial::wire::has_listeners() {
                     crate::platform::wayland::serial::wire::drain_all();
                 }
@@ -769,7 +754,7 @@ impl AnyHost for OverlayHost {
         let more = if core.has_cpu() { core.draw_cpu(app, Some(_event_loop)) } else { core.draw(app, Some(_event_loop)) };
         #[cfg(not(target_os = "windows"))]
         let more = core.draw(app, Some(_event_loop));
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         if core.presence.shown() && crate::window::is_wayland(_event_loop) {
             crate::platform::wayland::primary_selection::wire::ensure_for_event_loop(_event_loop);
         }
@@ -779,33 +764,33 @@ impl AnyHost for OverlayHost {
     }
 
     fn has_live_wayland_layer(&self) -> bool {
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         return matches!(self.core.surface.live().map(|l| &l.backing), Some(Backing::Layer(layer)) if layer.is_live())
             || self.core.has_live_pending_layer()
             || self.core.has_live_wayland_backdrop_watch()
             || self.core.has_live_wayland_hide_sync()
             || self.core.has_live_wayland_activation_tokens();
-        #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+        #[cfg(not(all(unix, not(target_os = "macos"))))]
         false
     }
 
     fn has_pending_platform_events(&self) -> bool {
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         return matches!(self.core.surface.live().map(|l| &l.backing), Some(Backing::Layer(layer)) if layer.has_pending_events())
             || self.core.has_pending_layer_events()
             || self.core.has_pending_wayland_backdrop_events()
             || self.core.has_pending_wayland_hide_sync_events()
             || self.core.has_pending_wayland_activation_token_events();
-        #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+        #[cfg(not(all(unix, not(target_os = "macos"))))]
         false
     }
 
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     fn primary_selection_lost(&mut self) {
         #[cfg(target_os = "linux")]
         self.app.rt_mut().primary_selection_lost();
     }
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     fn primary_text_wanted(&mut self, source: u64) -> bool {
         #[cfg(target_os = "linux")]
         if self.app.rt_mut().primary_text_wanted(source) {

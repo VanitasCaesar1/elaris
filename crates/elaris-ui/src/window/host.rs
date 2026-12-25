@@ -83,7 +83,7 @@ pub(in crate::window) struct Host {
     pub(in crate::window) resize_anchor: crate::ResizeAnchor,
     /// Content aspect ratio (`App::aspect_ratio`, `Tx::set_window_aspect_ratio`,
     /// `WindowHandle::set_aspect_ratio`), retained across native window recreation.
-    #[cfg_attr(not(any(target_os = "macos", target_os = "windows", all(unix, not(target_os = "ios"), not(target_os = "android")))), allow(dead_code))]
+    #[cfg_attr(not(any(unix, windows)), allow(dead_code))]
     pub(in crate::window) aspect_ratio: Option<(f32, f32)>,
     /// Optional macOS swap-chain frame latency (`App::frame_latency`).
     pub(in crate::window) frame_latency: Option<u32>,
@@ -132,10 +132,10 @@ pub(in crate::window) struct Host {
     pub(in crate::window) prewarm_effects: crate::PrewarmEffects,
     pub(in crate::window) open_at_start: bool,
     /// `App::float_on_open`: each window maps at a fixed size, then takes its own limits.
-    #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))), allow(dead_code))]
+    #[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
     pub(in crate::window) float_on_open: bool,
     /// `App::app_id`: per-window Wayland `app_id` / X11 `WM_CLASS` override; falls back to `elaris_ui::set_app_id`.
-    #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))), allow(dead_code))]
+    #[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
     pub(in crate::window) app_id: Option<String>,
     pub(in crate::window) transient: crate::window::spec::TransientSpec,
     /// `App::open_inactive`: the first open leaves focus where it is.
@@ -325,7 +325,7 @@ impl Host {
         if let Some(hook) = app.on_displays.take() {
             cx.on_displays.push(hook);
         }
-        #[cfg(all(debug_assertions, not(target_os = "android")))]
+        #[cfg(debug_assertions)]
         let restored_dev_state = cx.dev_states.remove(&key);
         if let Some(mode) = args.font_smoothing {
             app = app.font_smoothing(mode);
@@ -407,7 +407,7 @@ impl Host {
             prewarm_effects,
             gpu_loss_latch.clone(),
         );
-        #[cfg(all(debug_assertions, not(target_os = "android")))]
+        #[cfg(debug_assertions)]
         let (spec, mut rt, shared, dev_state) = {
             let _startup_stages = observability.scope_stages(None);
             let (spec, state, shared, runtime, dev_state) =
@@ -418,7 +418,7 @@ impl Host {
             let rt = runtime_for_configured(&spec, state, size, env, setup_waker(&shared.core), Some(runtime));
             (spec, rt, shared, dev_state)
         };
-        #[cfg(not(all(debug_assertions, not(target_os = "android"))))]
+        #[cfg(not(debug_assertions))]
         let (spec, mut rt, shared) = {
             let _startup_stages = observability.scope_stages(None);
             let (spec, state, shared, runtime) = app.into_parts(args.scene.as_deref());
@@ -449,7 +449,7 @@ impl Host {
         let typed = Box::new(TypedWindowApp {
             rt, shared, shared_waker: prepared.waker.clone(), shared_defaults: Some(shared_defaults), comp, on_frame_drawn, on_close_request, on_quit_request, on_close, on_rest, on_quit, on_reopen, on_power, on_open_args, on_spotlight_open, on_geometry, on_placement, turn_scope,
             on_accessibility_action, on_accessibility_active, keep_layout, kept_layout: layout_seed,
-            #[cfg(all(debug_assertions, not(target_os = "android")))]
+            #[cfg(debug_assertions)]
             dev_state,
         });
         Self::from_app(typed, HostInit {
@@ -653,7 +653,7 @@ impl Host {
             rt.track_marks = has_comp;
             rt.wall_start = Some(crate::time::now());
             rt.host.open_urls_natively = interactive;
-            #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+            #[cfg(all(unix, not(target_os = "macos")))]
             {
                 rt.host.defer_open_urls = interactive && wayland;
             }

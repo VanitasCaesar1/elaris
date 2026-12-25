@@ -16,11 +16,11 @@ pub(crate) const MIME_HTML: &str = "text/html";
 pub(crate) const MIME_RTF: &str = "text/rtf";
 pub(crate) const MIME_PNG: &str = "image/png";
 pub(crate) const MIME_URI_LIST: &str = "text/uri-list";
-#[cfg_attr(not(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android")))), allow(dead_code))]
+#[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
 pub(crate) const MIME_PASSWORD_HINT: &str = "x-kde-passwordManagerHint";
 
 /// Which X11 / Wayland selection a clipboard read targets.
-#[cfg_attr(not(any(test, all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))), allow(dead_code))]
+#[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SelectionKind {
     Clipboard,
@@ -28,7 +28,7 @@ pub(crate) enum SelectionKind {
 }
 
 /// Decodes raw primary-selection bytes as UTF-8 text (lossily if needed), returning `None` when empty.
-#[cfg_attr(not(any(test, all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))), allow(dead_code))]
+#[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
 pub(crate) fn decode_primary_text(bytes: Vec<u8>) -> Option<String> {
     if bytes.is_empty() {
         return None;
@@ -170,7 +170,7 @@ impl ClipboardOffer {
     ///
     /// On Wayland data-control and X11, `provider` runs on the clipboard serving thread only when
     /// a consumer asks for `mime`. On platforms whose OS clipboard requires eager data at copy
-    /// time (Windows, macOS, web, Android), `provider` is evaluated during the copy write.
+    /// time (Windows, macOS, web), `provider` is evaluated during the copy write.
     pub fn mime_lazy(
         mut self,
         mime: impl Into<String>,
@@ -251,8 +251,8 @@ impl ClipboardOffer {
     /// a newer copy replaces this offer, or if the clipboard write fails to take ownership.
     ///
     /// On Wayland data-control (`cancelled`) and X11 (`SelectionClear`), this runs immediately
-    /// when ownership is lost so large lazy offers can be dropped cleanly. On macOS, Windows, and
-    /// Android it runs when the OS clipboard change count advances or on the next copy/clear.
+    /// when ownership is lost so large lazy offers can be dropped cleanly. On macOS and Windows
+    /// it runs when the OS clipboard change count advances or on the next copy/clear.
     pub fn on_lost(mut self, f: impl FnOnce() + Send + 'static) -> Self {
         self.on_lost = Some(LostNotice::new(f));
         self
@@ -466,7 +466,7 @@ fn hex_val(b: u8) -> Option<u8> {
 /// Exact match wins first. When requesting a plain text MIME (`text/plain;charset=utf-8` or
 /// `text/plain`), falls back in order through UTF-8 text MIME aliases (`text/plain;charset=utf-8`,
 /// `UTF8_STRING`, `text/plain`, `STRING`, `TEXT`).
-#[cfg_attr(not(any(test, all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))), allow(dead_code))]
+#[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
 fn is_utf8_text_mime(mime: &str) -> bool {
     let mut parts = mime.split(';');
     let Some(base) = parts.next() else { return false };
@@ -482,7 +482,7 @@ fn is_utf8_text_mime(mime: &str) -> bool {
     })
 }
 
-#[cfg_attr(not(any(test, all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))), allow(dead_code))]
+#[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
 pub(crate) fn match_mime<'a>(offered: &'a [String], requested: &str) -> Option<&'a str> {
     if let Some(exact) = offered.iter().find(|m| m.as_str() == requested) {
         return Some(exact.as_str());
@@ -504,7 +504,7 @@ pub(crate) fn match_mime<'a>(offered: &'a [String], requested: &str) -> Option<&
 }
 
 /// Deduplicates and filters a list of advertised MIME type names while preserving first-seen order.
-#[cfg_attr(any(target_arch = "wasm32", target_os = "android", target_os = "ios"), allow(dead_code))]
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn normalize_offered_types(raw: impl IntoIterator<Item = String>) -> Vec<String> {
     let mut out = Vec::new();
     for mime in raw {

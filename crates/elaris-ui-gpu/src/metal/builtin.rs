@@ -1,7 +1,6 @@
 //! Rune's, rune-fx's and rune-light's own pipelines, precompiled into `builtin_native.metallib`,
 //! so their first use skips naga and Metal's front end (MSL to AIR), which is most of what a
-//! pipeline costs on a cold shader cache. On iOS that includes the uber shader, which macOS
-//! loads from `uber_native.metallib` instead.
+//! pipeline costs on a cold shader cache. The uber shader loads from `uber_native.metallib`.
 //!
 //! A pipeline's key hashes everything that decides the MSL naga writes for it: the WGSL (each
 //! `\r\n` read as `\n`, so a CRLF checkout of the built-in sources finds them too), the
@@ -13,7 +12,7 @@
 //! `scripts/precompile-metal-shaders.sh` regenerates the library and `builtin_table.rs`: it runs
 //! rune-light's `builtin_shaders` test, which builds every built-in pipeline with
 //! `RUNE_METAL_CAPTURE` set, so this module writes each one's MSL, in MSL 3.0, into its own
-//! namespace, and compiles it for macOS, iOS and the iOS simulator. `RUNE_DISABLE_METALLIB=1`
+//! namespace, and compiles it for macOS. `RUNE_DISABLE_METALLIB=1`
 //! turns the library off.
 
 use std::sync::OnceLock;
@@ -28,11 +27,7 @@ include!("builtin_table.rs");
 
 #[cfg(target_os = "macos")]
 const LIBRARY: &[u8] = include_bytes!("../shaders/builtin_native.metallib");
-#[cfg(all(target_os = "ios", not(target_abi = "sim")))]
-const LIBRARY: &[u8] = include_bytes!("../shaders/builtin_native_ios.metallib");
-#[cfg(all(target_os = "ios", target_abi = "sim"))]
-const LIBRARY: &[u8] = include_bytes!("../shaders/builtin_native_ios_sim.metallib");
-#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+#[cfg(not(target_os = "macos"))]
 const LIBRARY: &[u8] = &[];
 
 /// Pipelines that found no precompiled function, for the test that keeps the table current.

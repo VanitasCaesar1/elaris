@@ -147,8 +147,8 @@ impl<S: 'static> App<S> {
 
     /// Options for this app's window (transparency, size limits, resizability, ...).
     /// `WindowSpec::from_app` starts from them, and `WindowSpec::options` replaces them. On web
-    /// and Android, [`WindowOptions::transparent`](crate::WindowOptions::transparent) makes the
-    /// canvas or `RuneView` surface transparent so content behind it shows through; desktop-only
+    /// [`WindowOptions::transparent`](crate::WindowOptions::transparent) makes the canvas
+    /// transparent so content behind it shows through; desktop-only
     /// fields (size limits, resizability, placement) are ignored.
     pub fn window_options(mut self, options: crate::WindowOptions) -> Self {
         self.window_options = options; self.placement.override_from_options(&self.window_options);
@@ -176,7 +176,7 @@ impl<S: 'static> App<S> {
     /// ([`Tx::resize_window`](crate::Tx::resize_window),
     /// [`WindowHandle::resize`](crate::WindowHandle::resize)) that overflow the screen's usable
     /// area (or `max_size`) also scale their content area down proportionally at this ratio
-    /// without shrinking below `min_size`. Ignored on iOS, Android, and the web. Non-positive
+    /// without shrinking below `min_size`. Ignored on the web. Non-positive
     /// or non-finite values clear the constraint.
     ///
     /// ```no_run
@@ -206,8 +206,7 @@ impl<S: 'static> App<S> {
     ///
     /// Retained across native window recreation (such as Wayland hide/reopen and
     /// [`App::release_gpu_when_closed`]). Passing an empty or whitespace-only string clears the
-    /// override so the window falls back to [`crate::set_app_id`]. Ignored on macOS, Windows,
-    /// iOS, Android, and the web.
+    /// override so the window falls back to [`crate::set_app_id`]. Ignored on macOS, Windows, and the web.
     ///
     /// ```no_run
     /// use elaris_ui::{App, AppSpec, WindowSpec, el};
@@ -478,7 +477,7 @@ impl<S: 'static> App<S> {
     /// on Windows and whenever a GPU surface can be made on Linux; on Linux under `Auto` or `Only`
     /// (with automatic adapter selection), a visible transparent window whose pre-swapchain GPU
     /// startup fails falls back to `CpuPainter` with alpha buffers (or 24-bit opaque if X11 gives
-    /// no 32-bit visual). Ignored on macOS, iOS, headless runs, and inline/document web pages.
+    /// no 32-bit visual). Ignored on macOS, headless runs, and inline/document web pages.
     ///
     /// `RUNE_CPU_FIRST` (or `globalThis.RUNE_CPU_FIRST` on web) overrides this setting without a
     /// rebuild (`0`/`off`, `only`, `auto`), matching `RUNE_GPU_BACKEND`.
@@ -533,8 +532,7 @@ impl<S: 'static> App<S> {
     /// without a rebuild. It applies to every GPU the process makes from here on, and a
     /// `prewarm_gpu` already running on the other backend starts over on this one; an app that
     /// opts out calls `elaris_ui::prewarm_gpu_on(GpuBackend::Wgpu)` first in `main` instead of
-    /// `prewarm_gpu()` to avoid the restart. An iOS app, which embeds a `LayerHost` instead,
-    /// calls `elaris_ui::prewarm_gpu_on`. Does nothing elsewhere.
+    /// `prewarm_gpu()` to avoid the restart. Does nothing elsewhere.
     pub fn gpu_backend(self, backend: crate::GpuBackend) -> Self {
         crate::render::choose_gpu_backend(backend);
         self

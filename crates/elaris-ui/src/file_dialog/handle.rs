@@ -6,9 +6,7 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-/// Backend for a platform- or host-supplied [`FileHandle`] that has no local filesystem path
-/// (for example an Android `content://` document opened through a detached file descriptor or
-/// an iOS security-scoped bookmark).
+/// Backend for a platform- or host-supplied [`FileHandle`] that has no local filesystem path.
 pub trait FileHandleProvider: Send + Sync {
     /// Opens a fresh stream positioned at the start of the file.
     fn reader(&self) -> io::Result<Box<dyn Read + Send>>;
@@ -37,7 +35,7 @@ pub trait FileHandleProvider: Send + Sync {
 /// [`FileDialogs::pick_save_file`](crate::FileDialogs::pick_save_file).
 ///
 /// Desktop hosts and headless path fixtures return path-backed handles whose [`path`](Self::path)
-/// is `Some`. Document providers (Android Storage Access Framework `content://` URIs) and web
+/// is `Some`. Document providers and web
 /// pickers (`<input type="file">`, File System Access handles) return handles whose
 /// [`path`](Self::path) is `None` without copying into app cache.
 ///
@@ -102,8 +100,7 @@ impl FileHandle {
         }))
     }
 
-    /// Creates a handle backed by a custom [`FileHandleProvider`] (for example an Android
-    /// `content://` document opened through a detached file descriptor).
+    /// Creates a handle backed by a custom [`FileHandleProvider`].
     pub fn from_provider(name: impl Into<String>, provider: impl FileHandleProvider + 'static) -> Self {
         Self(Arc::new(Inner {
             name: name.into(),
@@ -240,7 +237,7 @@ impl FileHandle {
     }
 
     /// Opens a fresh blocking stream that replaces the file's contents (truncating write,
-    /// matching `std::fs::File::create`, Android `"wt"`, and
+    /// matching `std::fs::File::create` and
     /// `FileSystemFileHandle.createWritable()`). Run on a worker thread, never on the UI thread.
     ///
     /// On `wasm32`, browser save handles require JSPI task work for blocking writes; use async

@@ -1,6 +1,6 @@
 --- a/Libraries/LibWebView/BrowsingSession.h
 +++ b/Libraries/LibWebView/BrowsingSession.h
-@@ -8,15 +8,20 @@
+@@ -8,15 +8,21 @@
 
  #include <AK/ByteString.h>
  #include <AK/HashMap.h>
@@ -14,20 +14,25 @@
  #include <AK/Types.h>
  #include <AK/Vector.h>
  #include <AK/Weakable.h>
-+#include <LibCore/AnonymousBuffer.h>
++#include <LibCrypto/Hash/Hash.h>
 +#include <LibFetch/Loader/ContentBlocker.h>
++#include <LibIPC/File.h>
  #include <LibRequests/CertificateError.h>
 +#include <LibWebCommon/HTML/AutoplayPolicy.h>
  #include <LibWebView/AuthenticationStore.h>
  #include <LibWebView/Export.h>
  #include <LibWebView/Forward.h>
-@@ -82,6 +87,22 @@
+@@ -82,6 +88,26 @@
      };
      HashMap<ByteString, Vector<RejectedCertificate>> rejected_certificates;
 
-+    struct FilterSnapshot final : RefCounted<FilterSnapshot> {
-+        Core::AnonymousBuffer rules;
++    // Compiled filters, which sessions with the same rules share.
++    struct FilterSnapshot final : RefCounted<FilterSnapshot>
++        , Weakable<FilterSnapshot> {
++        Crypto::Hash::Digest rules_digest;
 +        Web::ContentBlocker blocker;
++        // Holds the filters of the blocker for page processes, which cannot change it. No file without rules.
++        IPC::File shared_engine;
 +    };
 +    RefPtr<FilterSnapshot> filter_snapshot;
 +    struct ContentBlockingPolicy {
@@ -46,7 +51,7 @@
      NonnullOwnPtr<ServiceWorkerRegistry> service_worker_registry;
 --- a/Libraries/LibWebView/Application.h
 +++ b/Libraries/LibWebView/Application.h
-@@ -332,6 +332,11 @@
+@@ -332,6 +332,12 @@
      void permissions_changed(Badge<ApplicationPermissionManagerObserver>, PermissionManager const&);
 
      bool content_blocking_enabled() const;
@@ -55,6 +60,7 @@
 +    HashTable<String> sites_without_content_blocking_for(BrowsingSession const&) const;
 +    // Sends a session's own content blocking and autoplay choices to every page that runs in it.
 +    void apply_session_policies(BrowsingSession&, bool rules_changed = false);
++    void send_filter_snapshot(WebContentClient&);
      // The canonical hosts of the sites the user turned content blocking off for.
      HashTable<String> sites_without_content_blocking() const;
      bool has_content_blocking_rules() const;
@@ -92,13 +98,13 @@
          webdriver_bidi->push_session_state_for_client(*client);
 
 -    if (m_content_blocker_list_buffer.has_value())
-+    if (auto const& snapshot = client->session().filter_snapshot)
-+        client->async_set_content_blockers(snapshot->rules);
++    if (client->session().filter_snapshot)
++        send_filter_snapshot(*client);
 +    else if (m_content_blocker_list_buffer.has_value())
          client->async_set_content_blockers(*m_content_blocker_list_buffer);
      if (auto observed_urls = ExtensionWebRequests::urls_that_extensions_observe(client->is_private()); !observed_urls.is_empty())
          client->async_set_urls_that_extensions_observe(Vector<String> { observed_urls });
-@@ -4691,12 +4697,56 @@
+@@ -4691,12 +4697,70 @@
  bool Application::has_content_blocking_rules() const
  {
      return m_content_blocker_list_buffer.has_value() && m_content_blocker_list_buffer->size() > 0;
@@ -134,13 +140,27 @@
 +    page.async_set_content_blocking_policy(content_blocking_enabled_for(session), disabled_sites);
 +}
 +
++void Application::send_filter_snapshot(WebContentClient& client)
++{
++    auto result = [&] -> ErrorOr<void> {
++        auto const& engine = client.session().filter_snapshot->shared_engine;
++        if (engine.fd() < 0)
++            client.async_set_content_blockers(TRY(Core::AnonymousBuffer::create_with_size(0)));
++        else
++            client.async_set_shared_content_blocker(TRY(engine.clone()));
++        return {};
++    }();
++    if (result.is_error())
++        warnln("Could not send the filters to a page process: {}", result.error());
++}
++
 +void Application::apply_session_policies(BrowsingSession& session, bool rules_changed)
 +{
 +    WebContentClient::for_each_client([&](WebContentClient& client) {
 +        if (&client.session() != &session)
 +            return IterationDecision::Continue;
 +        if (rules_changed)
-+            client.async_set_content_blockers(session.filter_snapshot->rules);
++            send_filter_snapshot(client);
 +        client.for_each_page([&](WebContentPage& page) {
 +            apply_content_blocking_policy(page);
 +            if (session.autoplay_settings.has_value())
@@ -157,7 +177,7 @@
  }
 
  void Application::content_blocker_settings_changed(Badge<ApplicationSettingsObserver>)
-@@ -4706,6 +4756,8 @@
+@@ -4706,6 +4770,8 @@
 
  void Application::apply_content_blocker_settings()
  {
@@ -166,7 +186,7 @@
      rebuild_content_blocker_list_paths();
      bool rules_changed = false;
 
-@@ -4718,11 +4770,13 @@
+@@ -4718,11 +4784,13 @@
      auto disabled_sites = m_settings->content_blocker_disabled_sites().values();
 
      WebContentClient::for_each_client([&](WebContentClient& client) {

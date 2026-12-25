@@ -13,6 +13,19 @@ impl El {
         self
     }
 
+    /// Receives UTF-8 messages from a hosted component, in send order.
+    #[cfg(feature = "native-swiftui")]
+    pub fn on_native_message<S: 'static>(self, f: impl Fn(&mut S, String) + 'static) -> Self {
+        self.on_native_message_tx(move |state: &mut S, message, _| f(state, message))
+    }
+
+    /// Transaction-aware variant of [`El::on_native_message`].
+    #[cfg(feature = "native-swiftui")]
+    pub fn on_native_message_tx<S: 'static>(mut self, f: impl Fn(&mut S, String, &mut Tx) + 'static) -> Self {
+        self.handlers.on_native_message = Some(Rc::new(move |states, message, tx| f(downcast::<S>(states), message, tx)));
+        self
+    }
+
     pub fn on_press<S: 'static>(self, f: impl Fn(&mut S) + 'static) -> Self {
         self.on_press_tx(move |s: &mut S, _tx: &mut Tx| f(s))
     }
@@ -179,11 +192,6 @@ impl El {
     /// hit path take the same edge, the innermost wins; raised overlays and modals occlude
     /// claimants beneath them. A mouse never starts an edge drag; once active, a second finger is
     /// ignored while an unclaimed pending edge touch yields to a two-finger pinch/pan/rotate.
-    ///
-    /// On iOS a host defers system edge gestures with `preferredScreenEdgesDeferringSystemGestures`
-    /// (or SwiftUI `.defersSystemGestures(on:)`) and forwards `UIView.safeAreaInsets` through
-    /// [`Runtime::set_safe_area`](crate::Runtime::set_safe_area); on Android, use
-    /// `View.setSystemGestureExclusionRects` and `WindowInsets`.
     ///
     /// ```
     /// # use elaris_ui::{Drag, Phase, SwipeEdge, col};
@@ -399,6 +407,8 @@ const _: () = assert!(std::mem::size_of::<WindowDrag>() == 1);
 pub(crate) type A11yActionFn = Rc<dyn Fn(crate::states::States<'_>, &str, accesskit::Action, &mut Tx) -> bool>;
 pub(crate) type PressFn = Rc<dyn Fn(crate::states::States<'_>, &mut Tx)>;
 pub(crate) type NativeValueFn = Rc<dyn Fn(crate::states::States<'_>, crate::NativeValue, &mut Tx)>;
+#[cfg(feature = "native-swiftui")]
+pub(crate) type NativeMessageFn = Rc<dyn Fn(crate::states::States<'_>, String, &mut Tx)>;
 pub(crate) type InputKeyFn = Rc<dyn Fn(crate::states::States<'_>, &crate::KeyEvent, &mut Tx) -> bool>;
 pub(crate) type SetValueFn = Rc<dyn Fn(crate::states::States<'_>, f64, &mut Tx)>;
 pub(crate) type StepFn = Rc<dyn Fn(crate::states::States<'_>, i32, &mut Tx)>;
@@ -592,7 +602,7 @@ impl El {
     ///   cooldown, unfocused document, or `pointerlockerror`), `Cx::pointer_locked()` stays
     ///   `false`, normal pointer input continues without getting stuck, and a later press can try
     ///   again.
-    /// - **iOS and native overlays**: unsupported; the element never captures and
+    /// - **native overlays**: unsupported; the element never captures and
     ///   `Cx::pointer_locked()` stays `false`.
     ///
     /// ```

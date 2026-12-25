@@ -1,16 +1,10 @@
-//! Embedded GPU surface host for native views that own their own window and frame loop:
-//! `CAMetalLayer` on Apple (UIKit / SwiftUI / AppKit driven by `CADisplayLink`) and
-//! `ANativeWindow` on Android (`SurfaceView` driven by `Choreographer`).
+//! Embedded `CAMetalLayer` host for macOS views that own their window and frame loop.
 
 #![allow(unsafe_code)]
 
 use std::ffi::c_void;
-#[cfg(target_os = "android")]
-use std::ptr::NonNull;
 #[cfg(target_vendor = "apple")]
 use std::sync::OnceLock;
-#[cfg(target_os = "android")]
-use std::sync::Mutex;
 use std::sync::Arc;
 
 use crate::compose::Compositor;
@@ -24,8 +18,6 @@ use crate::time::Instant;
 use crate::tooling::AppSpec;
 #[cfg(target_vendor = "apple")]
 use crate::tooling::runtime_for;
-#[cfg(any(target_os = "android", target_os = "ios"))]
-use crate::tooling::runtime_for_configured;
 use crate::window::Missed;
 
 #[cfg(target_vendor = "apple")]
@@ -36,58 +28,6 @@ fn shared_gpu() -> Result<Arc<Gpu>, String> {
     SHARED_GPU
         .get_or_init(|| Gpu::try_for_display(Gpu::instance(), wgpu::Features::empty()).map(Arc::new))
         .clone()
-}
-
-#[cfg(target_os = "android")]
-static ANDROID_SHARED_GPU: Mutex<Option<Arc<Gpu>>> = Mutex::new(None);
-
-#[cfg(target_os = "android")]
-pub(crate) unsafe fn create_android_surface(
-    instance: &wgpu::Instance,
-    native_window: *mut c_void,
-) -> Result<wgpu::Surface<'static>, String> {
-    use winit::raw_window_handle::{
-        AndroidDisplayHandle, AndroidNdkWindowHandle, RawDisplayHandle, RawWindowHandle,
-    };
-    let window = NonNull::new(native_window)
-        .ok_or_else(|| "null ANativeWindow pointer".to_owned())?;
-    let target = wgpu::SurfaceTargetUnsafe::RawHandle {
-        raw_display_handle: Some(RawDisplayHandle::Android(AndroidDisplayHandle::new())),
-        raw_window_handle: RawWindowHandle::AndroidNdk(AndroidNdkWindowHandle::new(window)),
-    };
-    // SAFETY: caller guarantees `native_window` is a valid `ANativeWindow*` that outlives
-    // the returned surface until `LayerHost::detach_surface` or `LayerHost` drop.
-    unsafe {
-        instance
-            .create_surface_unsafe(target)
-            .map_err(|e| format!("create_surface_unsafe(AndroidNdk): {e}"))
-    }
-}
-
-#[cfg(target_os = "android")]
-pub(crate) unsafe fn android_gpu_and_surface(
-    native_window: *mut c_void,
-    transparent: bool,
-) -> Result<(Arc<Gpu>, wgpu::Surface<'static>), String> {
-    let mut slot = ANDROID_SHARED_GPU
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-    if let Some(gpu) = slot.as_ref() {
-        // SAFETY: caller guarantees `native_window` is a valid `ANativeWindow*`.
-        let surface = unsafe { create_android_surface(&gpu.instance, native_window) }?;
-        return Ok((Arc::clone(gpu), surface));
-    }
-    let instance = Gpu::instance();
-    // SAFETY: caller guarantees `native_window` is a valid `ANativeWindow*`.
-    let surface = unsafe { create_android_surface(&instance, native_window) }?;
-    let gpu = Arc::new(Gpu::try_with_surface(
-        instance,
-        &surface,
-        wgpu::Features::empty(),
-        transparent,
-    )?);
-    *slot = Some(Arc::clone(&gpu));
-    Ok((gpu, surface))
 }
 
 /// Warms the shared Metal device and compiles the default `Bgra8Unorm` uber pipeline on a
@@ -206,18 +146,6 @@ impl LayerHostCore {
         Self::from_gpu_and_surface(gpu, surface, viewport, scale)
     }
 
-    #[cfg(target_os = "android")]
-    unsafe fn from_native_window(
-        native_window: *mut c_void,
-        viewport: (f32, f32),
-        scale: f32,
-    ) -> Result<(Self, (f32, f32), f32, Instant), String> {
-        // SAFETY: caller guarantees `native_window` is a valid `ANativeWindow*` outliving this surface until detached.
-        let (gpu, surface) = unsafe { android_gpu_and_surface(native_window, false) }?;
-        Self::from_gpu_and_surface(gpu, surface, viewport, scale)
-
-    }
-
     /// Readies `rt` for this host. Its blend mode is the runtime's own (sRGB unless the app asked
     /// for `App::srgb_blend(false)`): a surface made for sRGB blending is reconfigured for linear
     /// here, before the first frame, rather than the runtime being switched to match it.
@@ -267,35 +195,6 @@ impl LayerHostCore {
         let srgb_blend = rt.srgb_blend();
         let (config, _) = crate::window::surface_config(&surface, &self.gpu.adapter, (px_w, px_h), srgb_blend, false)
             .ok_or_else(|| "CAMetalLayer has no supported wgpu surface configuration".to_owned())?;
-        crate::window::configure(&surface, &self.gpu, &config)?;
-        let target_format = crate::window::blend_target(config.format, srgb_blend);
-        crate::window::rebuild_renderer_core(&self.gpu.device, &mut self.renderer, target_format, rt);
-        self.surface = Some(AttachedSurface { surface, config });
-        self.surface_health.step(EmbedSurfaceEvent::Resized);
-        self.suspended = viewport.0 <= 0.0 || viewport.1 <= 0.0;
-        rt.set_viewport((px_w as f32 / scale, px_h as f32 / scale), scale);
-        Ok(())
-    }
-
-    #[cfg(target_os = "android")]
-    unsafe fn attach_native_window(
-        &mut self,
-        rt: &mut RuntimeCore,
-        native_window: *mut c_void,
-        viewport: (f32, f32),
-        scale: f32,
-    ) -> Result<(), String> {
-        // Drop any previous swapchain before creating a new surface.
-        self.surface = None;
-        // SAFETY: caller guarantees `native_window` is a valid `ANativeWindow*` outliving this surface until detached.
-        let surface = unsafe { create_android_surface(&self.gpu.instance, native_window) }?;
-        let scale = scale.max(1.0);
-        let max_dim = self.gpu.device.limits().max_texture_dimension_2d.max(1);
-        let px_w = ((viewport.0.max(1.0) * scale).round() as u32).clamp(1, max_dim);
-        let px_h = ((viewport.1.max(1.0) * scale).round() as u32).clamp(1, max_dim);
-        let srgb_blend = rt.srgb_blend();
-        let (config, _) = crate::window::surface_config(&surface, &self.gpu.adapter, (px_w, px_h), srgb_blend, false)
-            .ok_or_else(|| "Android ANativeWindow has no supported wgpu surface configuration".to_owned())?;
         crate::window::configure(&surface, &self.gpu, &config)?;
         let target_format = crate::window::blend_target(config.format, srgb_blend);
         crate::window::rebuild_renderer_core(&self.gpu.device, &mut self.renderer, target_format, rt);
@@ -391,12 +290,8 @@ impl LayerHostCore {
     }
 }
 
-/// Drives one Rune [`Runtime`] and [`Renderer`] directly onto an embedded native surface
-/// (`CAMetalLayer` on Apple, `ANativeWindow` on Android).
-///
-/// Pause frame ticks while the host app is backgrounded or after [`Self::detach_surface`]:
-/// Metal forbids drawable acquisition after `didEnterBackground`, and Android destroys the
-/// underlying `ANativeWindow` across `surfaceDestroyed` / `surfaceCreated`.
+/// Drives one Rune [`Runtime`] and [`Renderer`] directly onto a `CAMetalLayer`.
+/// Pause frame ticks after [`Self::detach_surface`].
 pub struct LayerHost<S: 'static> {
     core: LayerHostCore,
     compositor: Option<Box<dyn Compositor<S>>>,
@@ -423,38 +318,7 @@ impl<S: 'static> LayerHost<S> {
     ) -> Result<Self, String> {
         // SAFETY: caller upholds `from_core_animation_layer`'s safety contract.
         let (mut core, size, scale, now) = unsafe { LayerHostCore::from_core_animation_layer(layer, viewport, scale) }?;
-        #[cfg(target_os = "ios")]
-        let text_scale_wake = wake.clone();
         let mut rt = runtime_for(spec, state, size, Env::new(dark, scale), wake);
-        #[cfg(target_os = "ios")]
-        {
-            rt.set_touch_controls(true);
-            rt.set_system_text_scale(crate::platform::text_scale::current());
-            crate::platform::text_scale::follow_waker(text_scale_wake);
-        }
-        core.configure_runtime(rt.core_mut(), now);
-        Ok(Self { core, compositor: None, rt })
-    }
-
-    #[cfg(target_os = "ios")]
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) unsafe fn from_core_animation_layer_configured(
-        layer: *mut c_void,
-        spec: &AppSpec<S>,
-        state: S,
-        viewport: (f32, f32),
-        scale: f32,
-        dark: bool,
-        wake: Waker,
-        config: Option<crate::app::RuntimeConfig<S>>,
-    ) -> Result<Self, String> {
-        // SAFETY: caller guarantees `layer` is a valid `CAMetalLayer` pointer until detached.
-        let (mut core, size, scale, now) = unsafe { LayerHostCore::from_core_animation_layer(layer, viewport, scale) }?;
-        let text_scale_wake = wake.clone();
-        let mut rt = runtime_for_configured(spec, state, size, Env::new(dark, scale), wake, config);
-        rt.set_touch_controls(true);
-        rt.set_system_text_scale(crate::platform::text_scale::current());
-        crate::platform::text_scale::follow_waker(text_scale_wake);
         core.configure_runtime(rt.core_mut(), now);
         Ok(Self { core, compositor: None, rt })
     }
@@ -476,50 +340,9 @@ impl<S: 'static> LayerHost<S> {
         unsafe { self.core.attach_core_animation_layer(self.rt.core_mut(), layer, viewport, scale) }
     }
 
-    /// Attaches a new Rune runtime and GPU surface to an Android `ANativeWindow *`.
-    ///
-    /// # Safety
-    /// `native_window` must be a valid `ANativeWindow` pointer that outlives the attached
-    /// surface (call [`Self::detach_surface`] before `ANativeWindow_release` or returning from
-    /// `SurfaceHolder.Callback.surfaceDestroyed`).
-    #[cfg(target_os = "android")]
-    pub unsafe fn from_native_window(
-        native_window: *mut c_void,
-        spec: &AppSpec<S>,
-        state: S,
-        viewport: (f32, f32),
-        scale: f32,
-        dark: bool,
-        wake: Waker,
-    ) -> Result<Self, String> {
-        // SAFETY: caller upholds `from_native_window`'s safety contract.
-        unsafe { Self::from_native_window_configured(native_window, spec, state, viewport, scale, dark, wake, None) }
-    }
-
-    #[cfg(target_os = "android")]
-    pub(crate) unsafe fn from_native_window_configured(
-        native_window: *mut c_void,
-        spec: &AppSpec<S>,
-        state: S,
-        viewport: (f32, f32),
-        scale: f32,
-        dark: bool,
-        wake: Waker,
-        config: Option<crate::app::RuntimeConfig<S>>,
-    ) -> Result<Self, String> {
-        // SAFETY: caller guarantees `native_window` is a valid `ANativeWindow*` until detached.
-        let (mut core, size, scale, now) = unsafe { LayerHostCore::from_native_window(native_window, viewport, scale) }?;
-        let mut rt = runtime_for_configured(spec, state, size, Env::new(dark, scale), wake, config);
-        rt.set_touch_controls(true);
-        rt.core_mut().host.open_urls_natively = true;
-        rt.core_mut().host.text_menus = true;
-        core.configure_runtime(rt.core_mut(), now);
-        Ok(Self { core, compositor: None, rt })
-    }
-
     /// Detaches and drops the active GPU swapchain surface while keeping the Rune [`Runtime`],
     /// app state, GPU device, and renderer alive. Call this before the host destroys its native
-    /// surface (for example, inside Android's `surfaceDestroyed` before `ANativeWindow_release`).
+    /// surface.
     pub fn detach_surface(&mut self) {
         self.core.detach_surface();
     }
@@ -529,30 +352,12 @@ impl<S: 'static> LayerHost<S> {
         self.core.surface.is_some()
     }
 
-    /// Reattaches a fresh Android `ANativeWindow *` after [`Self::detach_surface`], keeping
-    /// the existing [`Runtime`] and app state intact.
-    ///
-    /// # Safety
-    /// `native_window` must be a valid `ANativeWindow` pointer that outlives the attached
-    /// surface until the next [`Self::detach_surface`] or drop.
-    #[cfg(target_os = "android")]
-    pub unsafe fn attach_native_window(
-        &mut self,
-        native_window: *mut c_void,
-        viewport: (f32, f32),
-        scale: f32,
-    ) -> Result<(), String> {
-        // SAFETY: caller upholds `attach_native_window`'s safety contract.
-        unsafe { self.core.attach_native_window(self.rt.core_mut(), native_window, viewport, scale) }
-    }
-
     /// Attaches a custom [`Compositor`] (e.g. for [`El::effect`](crate::El::effect) shader passes)
     /// and turns on `Runtime::track_marks` so `rt.marks` aligns with `rt.instances`.
     pub fn with_compositor(self, compositor: impl Compositor<S>) -> Self {
         self.with_boxed_compositor(Box::new(compositor))
     }
 
-    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
     pub(crate) fn with_boxed_compositor(mut self, compositor: Box<dyn Compositor<S>>) -> Self {
         self.rt.track_marks = true;
         self.compositor = Some(compositor);
@@ -568,9 +373,7 @@ impl<S: 'static> LayerHost<S> {
     }
 
     /// Takes the haptics handlers asked for (`Tx::haptic`), oldest first, for the host to play:
-    /// Rune does not link UIKit or call platform feedback generators from `LayerHost` because
-    /// iOS 17.5+ `UIFeedbackGenerator(view:)` and Android `View.performHapticFeedback` require
-    /// the host's native view on the main thread. Drain after each [`Self::frame`] (and after
+    /// Drain after each [`Self::frame`] (and after
     /// out-of-frame `Runtime::update` calls if desired). Identical haptics within 30 ms on the
     /// runtime clock are coalesced and at most 32 are retained (oldest dropped first).
     pub fn take_haptics(&mut self) -> Vec<crate::Haptic> {
@@ -586,8 +389,6 @@ impl<S: 'static> LayerHost<S> {
     /// Steps animations and layout to `Instant::now()` and presents one frame, following the
     /// shared `frame::host_step` order. Returns `drew: false` when suspended or detached.
     pub fn frame(&mut self) -> EmbedFrame {
-        #[cfg(target_os = "ios")]
-        self.rt.set_system_text_scale(crate::platform::text_scale::cached());
         embed_frame::run_embed_frame(self).into()
     }
 }

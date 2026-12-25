@@ -41,7 +41,7 @@
 ///
 /// # Where it does nothing
 ///
-/// Ignored on web (`wasm32`), iOS, headless hosts, and overlays with
+/// Ignored on web (`wasm32`), headless hosts, and overlays with
 /// [`KeyPolicy::None`](crate::KeyPolicy::None).
 ///
 /// ```no_run
@@ -191,7 +191,7 @@ impl<S: 'static> crate::App<S> {
     ///
     /// `RUNE_KEYBOARD_DISPATCH` overrides this setting without a rebuild
     /// (`immediate`/`1`/`true`/`yes`/`on` => `Immediate`,
-    /// `batched`/`0`/`false`/`no`/`off` => `Batched` kill switch). Ignored on web, iOS,
+    /// `batched`/`0`/`false`/`no`/`off` => `Batched` kill switch). Ignored on web,
     /// and headless hosts.
     ///
     /// ```no_run

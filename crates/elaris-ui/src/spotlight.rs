@@ -13,7 +13,7 @@
 //! [`App::on_spotlight_open`](crate::App::on_spotlight_open) hook, buffering launch-time opens
 //! until the first listening window starts.
 //!
-//! On non-macOS targets (Windows, Linux, web, Android, iOS) [`spotlight_available`] returns
+//! On non-macOS targets (Windows, Linux, web) [`spotlight_available`] returns
 //! `false` and indexing/deletion calls validate arguments then return
 //! [`SpotlightError::Unsupported`] with zero native overhead. Headless runs validate arguments
 //! and succeed as a no-op without touching the system index.

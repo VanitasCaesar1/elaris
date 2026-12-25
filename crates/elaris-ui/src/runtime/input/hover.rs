@@ -309,7 +309,7 @@ impl RuntimeCore {
             for i in std::iter::successors(Some(top), |&i| self.tree.nodes[i].parent) {
                 let n = &self.tree.nodes[i];
                 if n.handlers.get().is_some_and(|h| h.on_hover_change.is_some())
-                    && self.allowed(i) && self.tree.node_index.get(&n.id) == Some(&i)
+                    && self.hover_allowed(i) && self.tree.node_index.get(&n.id) == Some(&i)
                 {
                     w.inside.push(i);
                 }
@@ -332,7 +332,7 @@ impl RuntimeCore {
         if let Some(captured) = self.pointer.press.path() {
             for path in &self.pointer.hover_within {
                 if !has(&w.inside, path) && holds(path, captured)
-                    && let Some(i) = self.tree.find_path(path, |i| self.allowed(i) && !self.tree.nodes[i].handlers.hover_tracks_bounds)
+                    && let Some(i) = self.tree.find_path(path, |i| self.hover_allowed(i) && !self.tree.nodes[i].handlers.hover_tracks_bounds)
                 {
                     w.inside.push(i);
                 }
@@ -632,13 +632,17 @@ impl RuntimeCore {
             .then(|| self.pointer.hovered.as_deref().and_then(|p| self.hover_live(p)))
     }
 
+    pub(in crate::runtime) fn hover_allowed(&self, i: usize) -> bool {
+        self.allowed(i) && !self.native_view_is_hosted(self.tree.nodes[i].id)
+    }
+
     /// The element at `path`, while it's in the tree, not leaving it, and not inert.
     pub(crate) fn hover_live(&self, path: &str) -> Option<usize> {
-        self.tree.find_path(path, |i| !self.subtree_exiting(i) && !self.subtree_unmounted(i)).filter(|&i| self.allowed(i))
+        self.node_index(path).filter(|&i| self.hover_allowed(i))
     }
 
     fn pointer_hovers(&self, i: usize, top: Option<usize>) -> bool {
-        if self.pointer.left() { return false; }
+        if self.pointer.left() || self.native_view_is_hosted(self.tree.nodes[i].id) { return false; }
         let Some((x, y)) = self.pointer.pos else { return false };
         match top {
             Some(t) if self.node_holds(i, t) => true,

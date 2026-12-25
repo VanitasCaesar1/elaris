@@ -335,7 +335,7 @@ impl Tx {
     /// [`Self::resize_window_instant`], [`WindowHandle::resize`](crate::WindowHandle::resize)),
     /// any request larger than the screen's usable area (or `max_size`) scales its content area
     /// down proportionally to preserve `ratio` without shrinking below `min_size`. Ignored on
-    /// iOS, Android, web, overlays, and headless runs without a desktop.
+    /// web, overlays, and headless runs without a desktop.
     ///
     /// ```no_run
     /// use elaris_ui::{El, el};
@@ -488,7 +488,7 @@ impl Tx {
     /// - **Fallbacks & platforms:** on platforms where `PointerGrab::Locked` is unsupported (such
     ///   as X11), Rune falls back to `PointerGrab::Confined`. On macOS, `PointerGrab::Confined` is
     ///   unsupported and reports `PointerGrab::None`. On web (where browsers require a user gesture
-    ///   for pointer lock), iOS, Android, native overlays, and headless `Runtime`s, this is a
+    ///   for pointer lock), native overlays, and headless `Runtime`s, this is a
     ///   no-op and [`Self::pointer_mode`] / [`crate::Cx::pointer_mode`] stay
     ///   [`PointerMode::FREE`](crate::PointerMode::FREE).
     ///
@@ -511,7 +511,7 @@ impl Tx {
     ///
     /// Reports what the platform actually granted (for example `PointerGrab::Confined` when
     /// `PointerGrab::Locked` fell back on X11), and `PointerMode::FREE` while the window is
-    /// unfocused, unsupported (web, iOS, Android, native overlays), in a headless `Runtime`, or on
+    /// unfocused, unsupported (web, native overlays), in a headless `Runtime`, or on
     /// a standalone `Tx::default()`.
     #[inline]
     pub fn pointer_mode(&self) -> crate::PointerMode {

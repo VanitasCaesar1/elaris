@@ -125,7 +125,7 @@ impl WindowHandle {
     /// Routes requests to a non-winit host callback (Android page stack and host-side tests),
     /// draining requests queued before binding in order outside the route lock.
     #[cfg(not(target_arch = "wasm32"))]
-    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn bind_callback(&self, send: Arc<dyn Fn(WakeEvent) + Send + Sync>, slot: usize) {
         self.native.non_winit.store(true, Ordering::Release);
         let queued = {
@@ -142,14 +142,14 @@ impl WindowHandle {
         }
     }
 
-    /// Publishes readiness for non-winit hosts (Android page stack).
-    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+    /// Publishes readiness for non-winit hosts.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn set_ready(&self, ready: bool) {
         self.native.ready.store(ready, Ordering::Release);
     }
 
-    /// Publishes or clears the display scale for non-winit hosts (Android page stack).
-    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+    /// Publishes or clears the display scale for non-winit hosts.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn set_non_winit_scale(&self, scale: Option<f64>) {
         let bits = scale
             .filter(|s| s.is_finite() && *s > 0.0)
@@ -219,7 +219,7 @@ impl WindowHandle {
         crate::sync::lock_unpoisoned(&self.native.window).upgrade().ok_or_else(|| "window is closed".into())
     }
     #[cfg(not(target_arch = "wasm32"))]
-    #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))), allow(dead_code))]
+    #[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
     pub(crate) fn native_window(&self) -> Option<Arc<Window>> {
         self.window().ok()
     }
@@ -520,7 +520,7 @@ impl WindowHandle {
     /// [`crate::Tx::resize_window`]) that overflow the screen's usable area (or `max_size`)
     /// scale their content area down proportionally at `ratio` without shrinking below
     /// `min_size`. Safe to call from any thread; requests made before the window starts apply
-    /// once it does. Ignored on iOS, Android, web, and headless runs without a desktop.
+    /// once it does. Ignored on web and headless runs without a desktop.
     ///
     /// ```no_run
     /// use elaris_ui::{AppSpec, WindowSpec, el};

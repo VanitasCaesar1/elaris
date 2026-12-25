@@ -333,3 +333,53 @@ fn headless_snap_and_tree_at_size_without_settle_renders_narrow_layout_on_frame_
     let px = img.get_pixel(400, 435).0;
     assert!(px[1] > 150 && px[0] < 120, "narrow green fill painted on frame 0 without --settle: {px:?}");
 }
+
+#[test]
+fn memo_window_size_is_exact_on_the_first_run_and_rebuilds_only_while_read() {
+    struct State {
+        open: bool,
+        seen: Cell<Option<(f32, f32)>>,
+        views: Cell<u32>,
+        builds: Cell<u32>,
+    }
+
+    fn view(s: &State, _: &mut Cx<State>) -> El {
+        s.views.set(s.views.get() + 1);
+        // The tree stays the same: an element still exiting would run the view on resize by itself.
+        col().w_full().h_full().child(memo("menu", s.open, || {
+            s.builds.set(s.builds.get() + 1);
+            if s.open {
+                s.seen.set(crate::memo::window_size());
+            }
+            text("menu")
+        }))
+    }
+
+    let mut rt = Runtime::new(
+        State { open: true, seen: Cell::new(None), views: Cell::new(0), builds: Cell::new(0) },
+        view,
+        (800.0, 870.0),
+        Env::new(true, 1.0),
+    );
+    rt.frame(0.0);
+    assert_eq!(rt.state.seen.get(), Some((800.0, 870.0)));
+    assert_eq!(rt.state.views.get(), 1, "the size needs no second run");
+
+    // A reused memo still counts as reading it.
+    rt.update(|_, _| ());
+    rt.frame(1.0 / 60.0);
+    assert_eq!((rt.state.views.get(), rt.state.builds.get()), (2, 1));
+    rt.set_viewport((500.0, 600.0), 1.0);
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.seen.get(), Some((500.0, 600.0)));
+    assert_eq!((rt.state.views.get(), rt.state.builds.get()), (3, 2));
+
+    rt.update(|s, _| s.open = false);
+    rt.frame(1.0 / 60.0);
+    assert_eq!((rt.state.views.get(), rt.state.builds.get()), (4, 3));
+    rt.set_viewport((900.0, 870.0), 1.0);
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.views.get(), 4, "no run on resize once it is no longer read");
+    assert_eq!((rt.state.seen.get(), rt.state.builds.get()), (Some((500.0, 600.0)), 3));
+    assert_eq!(crate::memo::window_size(), None);
+}

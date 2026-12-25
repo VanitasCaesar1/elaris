@@ -115,6 +115,7 @@ impl RuntimeCore {
         let requested = (0..nodes.len())
             .filter(|&j| nodes[j].input.as_ref().is_some_and(|i| i.edit.focused)
                 && !nodes[j].focus.opt_out
+                && !self.native_view_is_hosted(nodes[j].id)
                 && shown(j)
                 && !ancestor_disabled(nodes, j))
             .map(|j| (nodes[j].path.as_str(), &nodes[j].input.as_ref().unwrap().edit));
@@ -130,6 +131,7 @@ impl RuntimeCore {
             .or_else(|| restore.as_ref().map(|(p, _)| p.clone()))
             .or_else(|| entered.clone())
             .or_else(|| (!blurred).then(|| self.kbd.focus.owned().filter(|p| (0..nodes.len()).any(|j| &nodes[j].path == p
+                && !self.native_view_is_hosted(nodes[j].id)
                 && (self.takes_focus(&nodes[j]) || (!nodes[j].focus.opt_out && nodes[j].input.as_ref().is_some_and(|i| i.edit.focused)))
                 && (node_sized(nodes, j) || nodes[j].input.is_some())
                 && node_visible(nodes, j)

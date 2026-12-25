@@ -21,7 +21,7 @@
 //!   `org.freedesktop.portal.Background.RequestBackground` when the `dbus` feature is enabled;
 //!   `status` returns [`LoginItemStatus::Unsupported`] because the Background portal has no
 //!   read-only query method.
-//! - **Web, Android, iOS**: no-op returning [`LoginItemStatus::Unsupported`] and
+//! - **Web**: no-op returning [`LoginItemStatus::Unsupported`] and
 //!   [`LoginItemError::Unsupported`].
 //!
 //! Every call may touch the filesystem, registry, or an OS daemon and can block. Never call it on

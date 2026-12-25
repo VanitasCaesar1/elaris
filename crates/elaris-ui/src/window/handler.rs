@@ -24,13 +24,13 @@ impl ApplicationHandler<WakeEvent> for Windows {
             let specs = crate::windows::flatten(factory(&displays));
             crate::windows::validate(&specs).expect("window keys");
             let trace_window = this.args.window.clone().or_else(|| specs.first().map(|s| s.key().to_owned()));
-            #[cfg(all(debug_assertions, not(target_os = "android")))]
+            #[cfg(debug_assertions)]
             let dev_state_path = specs
                 .iter()
                 .any(AnyWindowSpec::has_dev_state)
                 .then(dev_state::snapshot_path_from_env)
                 .flatten();
-            #[cfg(all(debug_assertions, not(target_os = "android")))]
+            #[cfg(debug_assertions)]
             let mut pending_dev_states = dev_state_path
                 .as_deref()
                 .map(dev_state::take_snapshot_file)
@@ -40,9 +40,9 @@ impl ApplicationHandler<WakeEvent> for Windows {
             let mut on_displays = Vec::new();
             this.hosts = start_all(specs, |slot, spec| {
                 let traced = trace_window.as_deref() == Some(spec.key());
-                spec.start(this.args.clone(), Start { proxy: this.proxy.clone(), slot, gpu: this.gpu.clone(), wayland, traced, overlays: &mut overlays, on_display_close: &mut on_display_close, on_displays: &mut on_displays, #[cfg(all(debug_assertions, not(target_os = "android")))] dev_states: &mut pending_dev_states })
+                spec.start(this.args.clone(), Start { proxy: this.proxy.clone(), slot, gpu: this.gpu.clone(), wayland, traced, overlays: &mut overlays, on_display_close: &mut on_display_close, on_displays: &mut on_displays, #[cfg(debug_assertions)] dev_states: &mut pending_dev_states })
             }, |host| host.resumed(event_loop));
-            #[cfg(all(debug_assertions, not(target_os = "android")))]
+            #[cfg(debug_assertions)]
             if let Some(path) = dev_state_path
                 && this.hosts.iter().flatten().any(|h| h.has_dev_state())
             {
@@ -97,7 +97,7 @@ impl ApplicationHandler<WakeEvent> for Windows {
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: WakeEvent) {
         self.guard(event_loop, |this| {
             let _handling = crate::quit::handling();
-            #[cfg(all(debug_assertions, not(target_os = "android")))]
+            #[cfg(debug_assertions)]
             if let WakeEvent::SaveDevState(ack) = event {
                 let entries = this.collect_dev_states();
                 if let Some(bridge) = this.dev_state.as_mut() {
@@ -157,9 +157,9 @@ impl ApplicationHandler<WakeEvent> for Windows {
                     }
                     return;
                 }
-                #[cfg(all(debug_assertions, not(target_os = "android")))]
+                #[cfg(debug_assertions)]
                 WakeEvent::SaveDevState(_) => return,
-                #[cfg(all(debug_assertions, not(target_os = "android")))]
+                #[cfg(debug_assertions)]
                 WakeEvent::SaveDevStateAndExit => {
                     let needs_save = this.dev_state.as_ref().is_some_and(|b| !b.saved_for_restart());
                     if needs_save {
@@ -172,7 +172,7 @@ impl ApplicationHandler<WakeEvent> for Windows {
                     return;
                 }
             };
-            #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+            #[cfg(all(unix, not(target_os = "macos")))]
             if matches!(event, WakeEvent::App(_)) {
                 crate::platform::wayland::primary_selection::wire::drain_completed_reads(false);
             }
@@ -282,16 +282,16 @@ impl ApplicationHandler<WakeEvent> for Windows {
             // putting off behind another window's.
             let now = crate::time::now();
             for host in this.hosts.iter_mut().flatten() { host.turn_ends(event_loop, now); }
-            #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+            #[cfg(all(unix, not(target_os = "macos")))]
             let primary_watch = wayland
                 && !event_loop.exiting()
                 && crate::platform::wayland::primary_selection::wire::needs_wake_on_read();
-            #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+            #[cfg(not(all(unix, not(target_os = "macos"))))]
             let primary_watch = false;
-            #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+            #[cfg(all(unix, not(target_os = "macos")))]
             let primary_pending = primary_watch
                 && crate::platform::wayland::primary_selection::wire::has_pending_events();
-            #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+            #[cfg(not(all(unix, not(target_os = "macos"))))]
             let primary_pending = false;
             let has_display_watch = wayland
                 && !event_loop.exiting()
@@ -326,21 +326,21 @@ impl ApplicationHandler<WakeEvent> for Windows {
         crate::marks::mark("loop.exiting");
         #[cfg(not(target_arch = "wasm32"))]
         crate::render::cancel_prewarm();
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         if self.display_error.is_none()
             && let Ok(display) = winit::raw_window_handle::HasDisplayHandle::display_handle(event_loop)
         {
             self.display_error = crate::platform::layer_shell::display_error(display.as_raw());
         }
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         let has_display_error = self.display_error.is_some();
-        #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+        #[cfg(not(all(unix, not(target_os = "macos"))))]
         let has_display_error = false;
         #[cfg(not(target_arch = "wasm32"))]
         let fast_hook = crate::quit::fast_exit_hook();
         #[cfg(target_arch = "wasm32")]
         let fast_hook: Option<fn()> = None;
-        #[cfg(all(debug_assertions, not(target_os = "android")))]
+        #[cfg(debug_assertions)]
         {
             let error_exit = app_events::is_error_exit(
                 self.startup_error.is_some(),

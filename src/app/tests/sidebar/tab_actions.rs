@@ -148,6 +148,66 @@ fn sidebar_player_controls_only_the_background_tab() {
 }
 
 #[test]
+fn sidebar_player_previews_a_drag_and_seeks_once_on_release() {
+    use crate::engine::{Command, Engine, ViewCommand};
+    use elaris::engine_api::{Playback, PlaybackAction};
+    use elaris_ui::{Env, Runtime};
+
+    let mut state = AppState::new(Some("radio.example"));
+    let (engine, fake) = Engine::fake();
+    state.browser.connect(engine);
+    let source = state.browser.active_tab().unwrap().id();
+    state.browser.tab_mut(source).unwrap().playback = Some(Playback {
+        playing: true,
+        elapsed: Some(118.0),
+        duration: Some(120.0),
+        ..Default::default()
+    });
+    let active = state.browser.open_tab("notes.example").unwrap();
+    state.activate(active);
+    let mut ui = Runtime::new(state, crate::ui::view, (960.0, 640.0), Env::default());
+    settle(&mut ui);
+    let key = format!("player-seek-{}", source.raw());
+    let seeks = || {
+        fake.commands
+            .try_iter()
+            .filter_map(|command| match command {
+                Command::View(tab, ViewCommand::Playback(PlaybackAction::Seek(seconds))) => {
+                    Some((tab, seconds))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let [x, y, w, h] = element_rect(&ui, &key).unwrap();
+    let middle = y + h / 2.0;
+    ui.pointer_move(x + w / 4.0, middle);
+    ui.pointer_down(x + w / 4.0, middle);
+    ui.frame(0.016);
+    ui.pointer_move(x + w / 2.0, middle);
+    ui.frame(0.016);
+    assert!(seeks().is_empty());
+    ui.pointer_up(x + w / 2.0, middle);
+    settle(&mut ui);
+    assert_eq!(seeks(), [(source, 60.0)]);
+    for (key, expected) in [(Key::Left, 113.0), (Key::Right, 120.0)] {
+        ui.key(KeyEvent {
+            key,
+            mods: Mods::default(),
+        });
+        ui.frame(0.016);
+        assert_eq!(seeks(), [(source, expected)]);
+    }
+    assert_eq!(ui.state.browser.active_tab().unwrap().id(), active);
+    ui.update(move |state, _| {
+        let tab = state.browser.tab_mut(source).unwrap();
+        tab.playback.as_mut().unwrap().duration = Some(f64::INFINITY);
+    });
+    settle(&mut ui);
+    assert!(ui.find(&key).is_none());
+}
+
+#[test]
 fn a_tab_click_without_drag_still_selects_the_tab() {
     use elaris_ui::{Env, Runtime};
 

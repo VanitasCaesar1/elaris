@@ -220,7 +220,7 @@ impl<S: 'static> App<S> {
     ///   `WM_WTSSESSION_CHANGE` (`WTS_SESSION_LOCK` / `WTS_SESSION_UNLOCK`).
     /// - **Linux:** systemd-logind D-Bus `PrepareForSleep` and session `LockedHint` (when built
     ///   with the `dbus` feature and logind is reachable; no-op otherwise).
-    /// - **Web / mobile:** no-op.
+    /// - **Web:** no-op.
     ///
     /// Runs inside a normal update transaction on every live window (including hidden and
     /// windowless apps). Headless scripts deliver it with `{"power": "sleep"}`,
@@ -310,7 +310,7 @@ impl<S: 'static> App<S> {
     /// [`App::on_open_url`] and [`App::on_open_files`] continue to receive matching links and
     /// `file://` URIs independently when also registered. When this hook handles a secondary
     /// launch, Rune does not automatically fire [`App::on_reopen`]; bringing a window forward is
-    /// up to the hook (for example via [`AppHandle::open`]). Never called on web or mobile.
+    /// up to the hook (for example via [`AppHandle::open`]). Never called on web.
     ///
     /// ```no_run
     /// use elaris_ui::{App, AppSpec, LaunchArgs, el};

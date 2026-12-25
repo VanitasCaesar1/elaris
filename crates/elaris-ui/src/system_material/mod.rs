@@ -223,7 +223,6 @@ impl MaterialParams {
     pub const fn get_saturation(&self) -> Option<f32> { self.saturation }
 }
 
-
 /// Hard upper bound on per-window native material views so a large configured limit cannot
 /// exhaust AppKit backdrop surfaces.
 pub(crate) const MAX_NATIVE_MATERIALS_CAP: usize = 64;
@@ -506,7 +505,7 @@ impl Mode {
         }
     }
 
-    #[cfg_attr(not(any(target_os = "macos", all(target_os = "windows", feature = "windows-system-material"), all(unix, not(target_os = "ios"), not(target_os = "android")))), allow(dead_code))]
+    #[cfg_attr(not(any(target_os = "macos", all(target_os = "windows", feature = "windows-system-material"), unix)), allow(dead_code))]
     pub(crate) fn from_env() -> Mode {
         Mode::parse(elaris_ui_core::env::var("RUNE_SYSTEM_MATERIAL").as_deref())
     }

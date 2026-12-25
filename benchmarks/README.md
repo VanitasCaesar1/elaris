@@ -10,6 +10,7 @@ For the alpha.5 restored-tab performance change and its measured limits, see the
 For app launch time, see the [macOS startup benchmark](startup-macos.md) and its reproducible window-timing helper.
 For native browser-chrome profiling, use the [Elaris UI performance-run guide](ui-performance.md).
 For what each part of a frame costs, offscreen and in a window, and for comparing two builds, see the [renderer baseline](../docs/benchmarks/renderer-performance.md).
+For what one tab costs to open and keep with content blocking, see the [tab cost benchmark](tab-cost.md).
 For memory and CPU with dozens of real sites open, see the [many-tabs benchmark](many-tabs.md).
 
 Pages for measuring how smoothly Elaris shows web content. Run one with timing on:

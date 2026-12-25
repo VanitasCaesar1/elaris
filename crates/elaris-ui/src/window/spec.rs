@@ -17,7 +17,7 @@ pub use shared::SharedWindowSpec;
 pub use transient::{TransientOutcome, TransientParent};
 
 pub(crate) use transient::TransientSpec;
-#[cfg(any(test, all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android")))))]
+#[cfg(any(test, all(unix, not(target_os = "macos"))))]
 pub(crate) use transient::is_valid_wayland_handle;
 
 pub(crate) use display::{OpenAs, PlaceRequest};
@@ -31,9 +31,9 @@ pub(crate) use limits::WindowSizeLimits;
 pub(crate) use limits::{SizeLimitOp, plan_size_limit_ops};
 #[cfg(test)]
 pub(crate) use options::needs_no_redirection_bitmap;
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) use options::apply_unix_app_id;
-#[cfg(any(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")), test))]
+#[cfg(any(all(unix, not(target_os = "macos")), test))]
 #[cfg_attr(target_os = "macos", allow(unused_imports))]
 pub(crate) use options::effective_app_id;
 pub(crate) use options::{normalize_app_id, normalize_represented_file, sanitize_aspect_ratio};
@@ -525,7 +525,7 @@ impl<S: 'static> WindowSpec<S> {
         /// `kCGColorSpaceExtendedLinearSRGB`), like [`App::wide_color`]. Off by default.
         wide_color(enabled: bool);
         /// Controls swap-chain vsync on desktop platforms (macOS, Windows, Linux/BSD; default
-        /// `true`), like [`App::vsync`]. Ignored on iOS, Android, and the web.
+        /// `true`), like [`App::vsync`]. Ignored on the web.
         ///
         /// ```no_run
         /// use elaris_ui::{AppSpec, WindowSpec, el};

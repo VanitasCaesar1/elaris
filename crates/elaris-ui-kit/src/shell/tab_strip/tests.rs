@@ -474,8 +474,7 @@ fn tab_item_window_drag_moves_and_zooms_window_while_keeping_close_middle_hover_
     use elaris_ui::runtime::TitlebarAction;
     use elaris_ui::{PointerButton, TextEdit, text_input};
 
-    const DEFER_MOUSE_DRAG: bool =
-        cfg!(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")));
+    const DEFER_MOUSE_DRAG: bool = cfg!(all(unix, not(target_os = "macos")));
 
     struct S {
         drag_only: bool,

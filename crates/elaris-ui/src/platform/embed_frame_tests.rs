@@ -405,7 +405,7 @@ fn embed_frame_honors_on_popup_menu_fallback_and_cancels_when_unregistered() {
     assert!(rt_plain.popup_menu().is_none());
     assert_eq!(rt_plain.state.picks, [None], "unregistered on_popup_menu resolves to None");
 
-    // With App::on_popup_menu active (Android / iOS), flush_requests keeps the open fallback menu
+    // With App::on_popup_menu active, flush_requests keeps the open fallback menu
     // alive across frames until the app answers with Tx::resolve_popup_menu.
     let mut rt = App::new(AppSpec::new("embed-popup", (200.0, 100.0), S::default, view))
         .on_popup_menu(|s: &mut S, req, _| s.opened.push(req))

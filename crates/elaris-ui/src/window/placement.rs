@@ -183,7 +183,7 @@ impl<S: 'static> crate::App<S> {
     /// - When combined with [`Self::fit_content_height`], the first content-fit commit also
     ///   centres the fitted height so the window does not stay anchored at the pre-fit top edge;
     ///   subsequent content-height changes follow [`Self::resize_anchor`].
-    /// - On Wayland (where compositors own window positions), web, iOS, and Android, this is a
+    /// - On Wayland (where compositors own window positions), and the web, this is a
     ///   no-op.
     ///
     /// Clears any prior [`WindowOptions::position`](crate::WindowOptions::position),

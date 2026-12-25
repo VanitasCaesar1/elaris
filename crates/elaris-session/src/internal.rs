@@ -68,6 +68,7 @@ internal_pages! {
     Downloads => ("downloads", "Downloads", true, true, []),
     TaskManager => ("processes", "Task Manager", true, false, []),
     Extensions => ("extensions", "Extensions", true, false, []),
+    Gallery => ("gallery", "Component Gallery", true, false, []),
     About => ("about", "About Elaris", true, false, []),
     Privacy => ("privacy", "Privacy Notice", true, false, []),
 }
@@ -271,6 +272,7 @@ mod tests {
             ("elaris://downloads", InternalPage::Downloads),
             ("elaris://processes", InternalPage::TaskManager),
             ("elaris://extensions", InternalPage::Extensions),
+            ("elaris://gallery", InternalPage::Gallery),
             ("elaris://about", InternalPage::About),
             ("elaris://privacy", InternalPage::Privacy),
             ("ELARIS://settings", InternalPage::Settings),

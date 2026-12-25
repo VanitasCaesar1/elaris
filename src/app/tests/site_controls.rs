@@ -13,10 +13,11 @@ use elaris_ui::{Cx, El, Env, Runtime};
 const ORIGIN: &str = "https://example.com";
 
 /// The panel alone, on the page the state is on, applying edits to the state as the Rune popover does.
-fn panel(state: &AppState, _: &mut Cx<AppState>) -> El {
+fn panel(state: &AppState, cx: &mut Cx<AppState>) -> El {
     let site = SiteControlPresentation::from_state(state);
     let theme = crate::ui::theme::for_settings(&state.settings, false);
     let page = content(
+        cx,
         &Panel {
             site: &site,
             page: state.site_controls_page.clone(),
@@ -196,6 +197,21 @@ fn shields_opens_for_the_committed_site_and_ignores_edits_after_a_tab_switch() {
 }
 
 #[test]
+fn shields_switch_changes_protection_without_opening_details() {
+    let mut ui = open();
+    press(&mut ui, "site-shields-site");
+    assert_eq!(ui.state.site_controls_page, SiteControlsPage::Main);
+    assert_eq!(ui.state.shields_policy().exceptions, ["example.com"]);
+    press(&mut ui, "site-shields-site");
+    assert!(ui.state.shields_policy().exceptions.is_empty());
+    ui.update(|state, tx| state.apply_shields(crate::shields::Action::TogglePause, tx));
+    ui.frame(1.0);
+    press(&mut ui, "site-shields-session");
+    assert!(!ui.state.site_shields().unwrap().paused);
+    assert!(ui.state.shields_policy().exceptions.is_empty());
+}
+
+#[test]
 fn shields_temporary_pause_is_not_a_saved_exception() {
     use crate::shields::Action;
     let mut ui = open();
@@ -229,7 +245,7 @@ fn shields_only_shows_available_counts_and_keeps_logs_out_of_private_windows() {
     });
     let mut panel = Runtime::new(
         site,
-        |site, _| {
+        |site, cx| {
             let theme = crate::ui::theme::palette(false, false, 100);
             let panel = Panel {
                 site,
@@ -242,7 +258,11 @@ fn shields_only_shows_available_counts_and_keeps_logs_out_of_private_windows() {
                 elaris_ui::col()
                     .key("body")
                     .w(design::WIDTH - 2.0 * design::PADDING)
-                    .child(content(&panel, |_: &mut SiteControlPresentation, _, _| {})),
+                    .child(content(
+                        cx,
+                        &panel,
+                        |_: &mut SiteControlPresentation, _, _| {},
+                    )),
             )
         },
         (300.0, 600.0),

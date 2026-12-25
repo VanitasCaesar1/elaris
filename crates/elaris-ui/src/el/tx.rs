@@ -315,13 +315,13 @@ impl Tx {
     ///
     /// Multiple non-zero calls in the same dispatch keep the shortest `max`, clamped to one
     /// second. No-op for `Duration::ZERO`, during active animations or normal batched draws, and
-    /// on web (`wasm32`), iOS, and headless hosts.
+    /// on web (`wasm32`) and headless hosts.
     pub fn hold_frame(&mut self, max: std::time::Duration) {
-        #[cfg(any(target_arch = "wasm32", target_os = "ios"))]
+        #[cfg(target_arch = "wasm32")]
         {
             let _ = max;
         }
-        #[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
+        #[cfg(not(target_arch = "wasm32"))]
         if !max.is_zero() {
             let cold = self.cold_mut();
             cold.hold_frame = crate::window::frame_hold::merge_hold_duration(cold.hold_frame, max);
@@ -381,8 +381,8 @@ impl Tx {
     /// re-run the view or lay it out. The frame still draws the new live values, hit tests
     /// against where they put elements, and reports [`El::on_drawn_layout`]. Whatever else the
     /// handler asked of its `Tx` (a scroll, a copy, `wake_after`) still happens. It works in
-    /// pointer, gesture, key, press and hover handlers and in [`El::on_layout_tx`] and
-    /// [`El::on_drawn_layout_tx`].
+    /// pointer, gesture, key, press and hover handlers and in [`El::on_layout_tx`],
+    /// [`El::on_screen_layout_tx`] and [`El::on_drawn_layout_tx`].
     /// Editing, paste and file-drop actions still commit Rune's own changes. A handler that
     /// declines its event (returns false) takes it back, and an event several handlers take is
     /// live-only only if each says so. It's the handler form of

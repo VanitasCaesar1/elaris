@@ -751,7 +751,7 @@ impl RuntimeCore {
     /// pending direct scroll, momentum coast, glide, or wheel ease). Unlike [`Self::scrolling`],
     /// this does not stay true from the one-step `hand.scrolling` latch after a scroll finishes
     /// and no later frame steps it.
-    #[cfg_attr(not(any(target_arch = "wasm32", target_os = "android", test)), allow(dead_code))]
+    #[cfg_attr(not(any(target_arch = "wasm32", test)), allow(dead_code))]
     pub(crate) fn a11y_scroll_active(&self) -> bool {
         self.pointer.touch_scroll().is_some()
             || self.scroll.scrolls.values().any(|st| {
@@ -840,6 +840,25 @@ mod tests {
         let (screen, commits) = (rt.state.screen.len(), rt.stats.commits);
         frames(&mut rt, 10);
         assert_eq!((rt.state.screen.len(), rt.stats.commits), (screen, commits));
+    }
+
+    #[test]
+    fn a_live_only_screen_report_arrives_without_a_commit() {
+        let mut rt = Runtime::new(S::default(), |_: &S, _: &mut crate::Cx<S>| {
+            el().key("card").w(100.0).h(40.0).on_screen_layout_tx(|s: &mut S, r, tx| {
+                s.screen.push(r);
+                tx.live_only();
+            })
+        }, (300.0, 200.0), Env::new(true, 2.0));
+        rt.check_live_only(false);
+        rt.frame(0.0);
+        frames(&mut rt, 4);
+        let (reports, commits) = (rt.state.screen.len(), rt.stats.commits);
+        assert!(rt.set_window_origin((1700.0, -80.0)), "queued, so the host draws");
+        frames(&mut rt, 4);
+        assert_eq!(rt.state.screen.len(), reports + 1);
+        assert_eq!(rt.state.screen.last().map(|r| [r[0], r[1]]), Some([1700.0, -80.0]));
+        assert_eq!(rt.stats.commits, commits);
     }
 
     #[test]

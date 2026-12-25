@@ -35,7 +35,7 @@ impl DisplayId {
         // Without the `x11` feature every Linux/BSD monitor is a Wayland output.
         #[cfg(wayland_only)]
         let native = { use winit::platform::wayland::MonitorHandleExtWayland; Some(NativeDisplayId::Wayland(monitor.native_id())) };
-        #[cfg(any(target_os = "ios", target_os = "android", target_arch = "wasm32"))]
+        #[cfg(target_arch = "wasm32")]
         let native = None;
         Self(monitor, native)
     }
@@ -712,7 +712,7 @@ impl<T: 'static> ConfiguredOverlay<T> {
         self
     }
     /// Controls swap-chain vsync on desktop platforms (macOS, Windows, Linux/BSD; default
-    /// `true`), like [`App::vsync`](crate::App::vsync). Ignored on iOS, Android, and the web.
+    /// `true`), like [`App::vsync`](crate::App::vsync). Ignored on the web.
     ///
     /// When `false` on desktop, selects `PresentMode::AutoNoVsync` (resolving `Immediate`, then
     /// `Mailbox`, then `Fifo` per surface capabilities; on macOS, disables
@@ -735,7 +735,7 @@ impl<T: 'static> ConfiguredOverlay<T> {
     /// [`App::keyboard_dispatch`](crate::App::keyboard_dispatch).
     ///
     /// Defaults to [`KeyboardDispatch::Batched`](crate::KeyboardDispatch::Batched). Ignored for
-    /// overlays with [`KeyPolicy::None`](crate::KeyPolicy::None) and on web, iOS, and headless
+    /// overlays with [`KeyPolicy::None`](crate::KeyPolicy::None) and on web and headless
     /// hosts.
     ///
     /// ```no_run
@@ -755,7 +755,7 @@ impl<T: 'static> ConfiguredOverlay<T> {
     ///
     /// Defaults to [`PointerDispatch::Batched`](crate::PointerDispatch::Batched). Ignored for
     /// native input on overlays with [`OverlayInput::None`](crate::OverlayInput::None) and on
-    /// web, iOS, and headless hosts.
+    /// web and headless hosts.
     ///
     /// ```no_run
     /// use elaris_ui::{OverlayInput, OverlayOptions, OverlaySpec, PointerDispatch, el};
@@ -774,7 +774,7 @@ impl<T: 'static> ConfiguredOverlay<T> {
     /// On Windows, [`RendererKind::Cpu`](crate::RendererKind::Cpu) keeps a transparent overlay on
     /// Rune's CPU painter (`CpuPainter`) for its whole lifetime and presents premultiplied BGRA
     /// frames through a documented Win32 layered window (`UpdateLayeredWindowIndirect` with
-    /// `ULW_ALPHA`), creating no GPU device, swap chain, or `wgpu::Surface`. On macOS, Linux, iOS,
+    /// `ULW_ALPHA`), creating no GPU device, swap chain, or `wgpu::Surface`. On macOS, Linux,
     /// and web in this step, `RendererKind::Cpu` is ignored cleanly (the overlay stays on GPU and
     /// [`Cx::renderer_kind`](crate::Cx::renderer_kind) reports `RendererKind::Gpu`); macOS has no
     /// CPU painter, and Linux transparent CPU overlays (`wl_shm` ARGB8888 / 32-bit ARGB X11) are a
@@ -897,7 +897,7 @@ pub struct OverlayCapabilities {
 impl OverlayCapabilities {
     /// A backend that places, stacks and passes clicks through as asked (every one but the
     /// Wayland toplevel fallback), with what else it reports.
-    #[cfg_attr(any(target_arch = "wasm32", target_os = "ios", target_os = "android"), allow(dead_code))]
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) const fn placed(capture_exclusion: OverlaySupport, nonactivating_keys: OverlaySupport, global_pointer: OverlaySupport) -> Self {
         let s = OverlaySupport::Supported;
         OverlayCapabilities { capture_exclusion, nonactivating_keys, global_pointer, placement: s, always_on_top: s, click_through: s, idle_inhibit: OverlaySupport::Unsupported, outside: OverlaySupport::Unsupported }

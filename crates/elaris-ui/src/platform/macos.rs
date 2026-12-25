@@ -6,7 +6,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::{NSEvent, NSPanel, NSWindow, NSResponder, NSScreen, NSView};
 use objc2_foundation::{NSObject, NSPoint, NSRect, NSSize};
 use crate::{KeyPolicy, OverlayInput, OverlayLevel, OverlayOptions, OverlaySupport};
-use std::{cell::{Cell, RefCell}, rc::Rc};
+use std::{cell::{Cell, OnceCell, RefCell}, rc::Rc};
 
 #[doc(hidden)]
 pub mod appearance;
@@ -270,7 +270,7 @@ pub(crate) struct Panel {
     /// Where `OverlayOptions::popover` points, while it's set.
     popover_at: Cell<Option<crate::NativePopover>>,
     /// Made the first time the overlay shows as a popover.
-    popover: RefCell<Option<popover::PopoverHost>>,
+    popover: OnceCell<popover::PopoverHost>,
     dismiss: RefCell<Option<Rc<dyn Fn()>>>,
     size: Cell<(f32, f32)>,
     /// The window the panel is a child of while shown (`OverlayOptions::attach_to_key_window`).
@@ -373,7 +373,7 @@ impl Panel {
         panel.setDelegate(ns_window.delegate().as_deref());
         Some(Panel {
             bridge, monitors: RefCell::new(None), pointer, options: options.clone(), follow_pointer: Cell::new(options.follow_pointer), presence, wake, ordinary, panel, window: ns_window, view,
-            popover_at: Cell::new(options.popover), popover: RefCell::new(None), dismiss: RefCell::new(None), size: Cell::new(at.size),
+            popover_at: Cell::new(options.popover), popover: OnceCell::new(), dismiss: RefCell::new(None), size: Cell::new(at.size),
             parent: RefCell::new(None),
         })
     }
@@ -451,8 +451,11 @@ impl Panel {
     /// Whether none of the panel is on screen: covered, or its displays asleep. Reads as
     /// visible during a prewarm acquisition.
     pub fn occluded(&self) -> bool {
-        // Rune's own record: AppKit may not report a popover shown until its animation starts.
-        if self.popover_at.get().is_some() { return !self.presence.get().visible(); }
+        if self.popover_at.get().is_some() {
+            if !self.presence.get().visible() { return true; }
+            return self.popover.get().is_some_and(|host| host.shown())
+                && self.view.window().as_deref().is_none_or(occlusion_hidden);
+        }
         occlusion_hidden(&self.panel)
     }
 
@@ -497,37 +500,66 @@ impl Panel {
         if self.presence.get().requested() { OverlaySupport::Requested } else { OverlaySupport::Unknown }
     }
     pub fn request_keys(&self) {
-        if self.options.keys.takes_keys() {
-            self.panel.makeFirstResponder(Some(&self.view));
-            self.panel.makeKeyWindow();
+        if self.options.keys.takes_keys() && self.presenter_ready()
+            && let Some(window) = self.view.window()
+        {
+            window.makeFirstResponder(Some(&self.view));
+            window.makeKeyWindow();
         }
     }
     pub fn is_key(&self) -> bool { self.view.window().is_some_and(|w| w.isKeyWindow()) }
 
     /// Runs `f` when AppKit closes the popover by itself (a click outside or Escape).
     pub fn on_dismiss(&self, f: impl Fn() + 'static) {
-        let f: Rc<dyn Fn()> = Rc::new(f);
-        if let Some(host) = &*self.popover.borrow() { let f = f.clone(); host.on_dismiss(Box::new(move || f())); }
-        *self.dismiss.borrow_mut() = Some(f);
+        *self.dismiss.borrow_mut() = Some(Rc::new(f));
     }
 
-    /// Changes `OverlayOptions::popover`. A shown popover follows it, or closes with `None`.
-    pub fn set_popover(&self, at: Option<crate::NativePopover>) {
-        let was = self.popover_at.replace(at);
-        if !self.presence.get().visible() || was.is_none() { return; }
-        match at {
-            Some(at) => if let Some(host) = &*self.popover.borrow() { host.present(at, self.size.get()); },
-            None => if let Some(host) = &*self.popover.borrow() { host.close(); },
+    pub(crate) fn uses_popover(&self) -> bool { self.popover_at.get().is_some() }
+
+    /// A shown popover follows its anchor. A regular panel keeps its presenter until the next show.
+    pub(crate) fn set_popover(&self, at: Option<crate::NativePopover>) {
+        let presence = self.presence.get();
+        if at.is_some() && !self.uses_popover() {
+            if presence.visible() { return; }
+            if presence.ordered() { self.hide(std::time::Duration::ZERO); }
+        }
+        if self.popover_at.replace(at) == at || !presence.visible() { return; }
+        if let Some(host) = self.popover.get() {
+            match at {
+                Some(at) if host.shown() => host.present(at, self.size.get()),
+                None => host.close(),
+                _ => {}
+            }
         }
     }
 
-    fn popover_shown(&self) -> bool { self.popover.borrow().as_ref().is_some_and(|host| host.shown()) }
+    pub(crate) fn closing_popover(&self) -> bool { self.popover.get().is_some_and(|host| host.closing()) }
+
+    pub(crate) fn opening_popover(&self) -> bool { self.popover.get().is_some_and(|host| host.waiting_for_frame()) }
+
+    pub(crate) fn needs_popover_reveal(&self) -> bool {
+        self.popover_at.get().is_some() && self.popover.get().is_some_and(|host| host.needs_reveal())
+    }
+
+    pub(crate) fn presenter_ready(&self) -> bool {
+        if self.uses_popover() {
+            self.popover.get().is_some_and(|host| host.shown())
+        } else {
+            !self.opening_popover() && !self.closing_popover()
+        }
+    }
+
+    fn request_popover(&self) {
+        self.popover.get_or_init(|| popover::PopoverHost::new(
+            &self.panel, &self.window, &self.view, self.wake.clone(), self.dismiss.borrow().clone(),
+        )).request_show();
+    }
 
     /// Whether the view is out of the panel, in a popover or on its way back from one.
     fn hosted(&self) -> bool {
-        if self.popover.borrow().is_none() { return false; }
+        let Some(host) = self.popover.get() else { return false };
         let in_panel = self.view.window().is_some_and(|w| std::ptr::eq(&*w, &**self.panel as &NSWindow));
-        if !in_panel && let Some(host) = &*self.popover.borrow() { host.follow_view(); }
+        if !in_panel { host.follow_view(); }
         !in_panel
     }
 
@@ -536,25 +568,31 @@ impl Panel {
         self.size.set(size);
         if self.popover_at.get().is_none() { return false; }
         let rect = NSRect::new(self.window.frame().origin, NSSize::new(f64::from(size.0), f64::from(size.1)));
-        if !self.hosted() { self.window.setFrame_display(rect, false); self.panel.setFrame_display(rect, false); }
-        if let Some(host) = &*self.popover.borrow() && host.shown() { host.resize(size); }
+        if !self.hosted() && self.panel.frame().size != rect.size {
+            self.window.setFrame_display(rect, false);
+            self.panel.setFrame_display(rect, false);
+        }
+        if let Some(host) = self.popover.get() { host.resize(size); }
         true
     }
 
-    /// Shows the popover beside its anchor, making it the first time.
-    fn present_popover(&self, at: crate::NativePopover) {
-        if self.popover.borrow().is_none() {
-            let Some(host) = popover::PopoverHost::new(&self.panel, &self.window, &self.view) else { return };
-            if let Some(f) = self.dismiss.borrow().clone() { host.on_dismiss(Box::new(move || f())); }
-            *self.popover.borrow_mut() = Some(host);
+    pub(crate) fn reveal_popover(&self, take_keys: bool) {
+        let Some(host) = self.popover.get().filter(|host| host.waiting_for_frame()) else { return };
+        if let Some(at) = self.popover_at.get() {
+            host.present(at, self.size.get());
+            if !host.shown() { return; }
+            self.pointer.observe(&self.panel, self.wake.as_ref());
+        } else {
+            host.close();
+            self.show(std::time::Duration::ZERO);
         }
-        if let Some(host) = &*self.popover.borrow() { host.present(at, self.size.get()); }
+        if take_keys { self.request_keys(); }
     }
 }
 
 impl Drop for Panel {
     fn drop(&mut self) {
-        self.popover.get_mut().take();
+        self.popover.take();
         self.detach();
         self.monitors.get_mut().take();
         self.panel.setDelegate(None);

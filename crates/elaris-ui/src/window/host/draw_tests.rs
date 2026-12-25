@@ -104,7 +104,7 @@ impl MockWindowFrame {
             turn_scope: None,
             keep_layout: None,
             kept_layout: None,
-            #[cfg(all(debug_assertions, not(target_os = "android")))]
+            #[cfg(debug_assertions)]
             dev_state: None,
         };
         let reports = FrameReports::new(
@@ -329,7 +329,7 @@ fn cursor_moved_skips_redraw_within_same_hovered_row_and_keeps_quiet_timer_and_l
         turn_scope: None,
         keep_layout: None,
         kept_layout: None,
-        #[cfg(all(debug_assertions, not(target_os = "android")))]
+        #[cfg(debug_assertions)]
         dev_state: None,
     };
     let mut timer = TimerFrame::default();
@@ -701,7 +701,7 @@ fn window_app_forwards_release_compositor_gpu() {
         turn_scope: None,
         keep_layout: None,
         kept_layout: None,
-        #[cfg(all(debug_assertions, not(target_os = "android")))]
+        #[cfg(debug_assertions)]
         dev_state: None,
     });
     app.release_compositor_gpu();
@@ -808,7 +808,7 @@ fn cursor_moved_core_wakes_and_produces_drag_when_deferred_titlebar_press_crosse
         turn_scope: None,
         keep_layout: None,
         kept_layout: None,
-        #[cfg(all(debug_assertions, not(target_os = "android")))]
+        #[cfg(debug_assertions)]
         dev_state: None,
     };
     let mut timer = TimerFrame::default();

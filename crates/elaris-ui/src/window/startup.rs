@@ -54,7 +54,7 @@ pub(super) struct Windows {
     #[cfg(target_os = "macos")]
     pub(super) panic: panic_trap::PanicTrap,
     /// Fatal Wayland display error captured while `ActiveEventLoop` is still alive.
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     pub(super) display_error: Option<String>,
     /// Scheduling state for waking winit on Wayland display reads and draining mid-turn layer events.
     pub(super) wayland_wake: wayland_wake::State,
@@ -70,7 +70,7 @@ pub(super) struct Windows {
     /// Closed overlay host slots available for reuse by subsequent overlays.
     pub(super) free_overlay_slots: Vec<usize>,
     /// Desktop dev-restart state handoff (`App::dev_state` + `RUNE_DEV_STATE_FILE`).
-    #[cfg(all(debug_assertions, not(target_os = "android")))]
+    #[cfg(debug_assertions)]
     pub(super) dev_state: Option<dev_state::DevStateBridge>,
 }
 #[cfg(not(target_arch = "wasm32"))]
@@ -126,10 +126,10 @@ impl Windows {
                 (args.scene, args.size) = (None, None);
                 let mut overlays = Vec::new();
                 let mut on_displays = Vec::new();
-                #[cfg(all(debug_assertions, not(target_os = "android")))]
+                #[cfg(debug_assertions)]
                 let mut empty_dev_states = std::collections::HashMap::new();
                 let slot = self.hosts.len();
-                let host = spec.start(args, Start { proxy: self.proxy.clone(), slot, gpu: self.gpu.clone(), wayland, traced: false, overlays: &mut overlays, on_display_close: &mut self.on_display_close, on_displays: &mut on_displays, #[cfg(all(debug_assertions, not(target_os = "android")))] dev_states: &mut empty_dev_states });
+                let host = spec.start(args, Start { proxy: self.proxy.clone(), slot, gpu: self.gpu.clone(), wayland, traced: false, overlays: &mut overlays, on_display_close: &mut self.on_display_close, on_displays: &mut on_displays, #[cfg(debug_assertions)] dev_states: &mut empty_dev_states });
                 self.hosts.push(host);
                 if let Some(Some(host)) = self.hosts.get_mut(slot) { host.resumed(event_loop); }
                 self.display_watch.add_hooks(on_displays, event_loop, None, &self.proxy);
@@ -196,7 +196,7 @@ impl Windows {
         let exiting = event_loop.exiting();
         let no_main = !self.hosts.iter().flatten().any(|h| h.keeps_loop() && !h.finished());
         if no_main && !exiting {
-            #[cfg(all(debug_assertions, not(target_os = "android")))]
+            #[cfg(debug_assertions)]
             if ok && self.dev_state.as_ref().is_some_and(|b| !b.saved_for_restart()) {
                 let entries = self.collect_dev_states();
                 if let Some(bridge) = self.dev_state.as_mut() {
@@ -233,7 +233,7 @@ impl Windows {
         }
     }
 
-    #[cfg(all(debug_assertions, not(target_os = "android")))]
+    #[cfg(debug_assertions)]
     pub(super) fn collect_dev_states(&mut self) -> Vec<(String, Vec<u8>)> {
         let mut out = Vec::new();
         for host in self.hosts.iter_mut().flatten() {
@@ -254,9 +254,9 @@ impl Windows {
         for effect in effects {
             match effect {
                 wayland_wake::Effect::SetWakeOnRead(on) => {
-                    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+                    #[cfg(all(unix, not(target_os = "macos")))]
                     winit::platform::wayland::ActiveEventLoopExtWayland::set_wake_on_wayland_read(event_loop, on);
-                    #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+                    #[cfg(not(all(unix, not(target_os = "macos"))))]
                     let _ = (event_loop, on);
                 }
                 wayland_wake::Effect::SendWake => {
@@ -279,7 +279,7 @@ pub(crate) struct Start<'a> {
     pub(super) overlays: &'a mut Vec<Box<dyn crate::overlay::PendingOverlay>>,
     pub(super) on_display_close: &'a mut Vec<crate::app::OnDisplayClose>,
     pub(super) on_displays: &'a mut Vec<crate::app::OnDisplays>,
-    #[cfg(all(debug_assertions, not(target_os = "android")))]
+    #[cfg(debug_assertions)]
     pub(super) dev_states: &'a mut std::collections::HashMap<String, Vec<u8>>,
 }
 

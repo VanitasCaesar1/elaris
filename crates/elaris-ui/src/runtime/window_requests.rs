@@ -147,13 +147,12 @@ pub(crate) struct HostState {
     /// Test-only seam forcing `App::on_field_menu` even where `popup_menu_supported()` is true.
     #[cfg(test)]
     pub(crate) force_field_menu_fallback: bool,
-    /// True when the embedding host presents text-selection menus natively (e.g. Android's
-    /// floating `ActionMode`): text menus (a field's, selected text's Copy) stay in `popups` for
+    /// True when the embedding host presents text-selection menus natively: text menus (a field's, selected text's Copy) stay in `popups` for
     /// `take_text_menu`, `App::on_field_menu` yields to the native toolbar, and long presses
     /// select the word under the finger.
     pub(crate) text_menus: bool,
     /// True when the embedding host presents file dialogs itself rather than refusing them.
-    #[cfg_attr(not(any(test, target_vendor = "apple", target_os = "android")), allow(dead_code))]
+    #[cfg_attr(not(any(test, target_vendor = "apple")), allow(dead_code))]
     pub(crate) file_dialogs: bool,
     /// The file dialog asked for (`Tx::open_file`, `Tx::pick_file`, `Tx::save_file`) and not yet answered.
     pub(in crate::runtime) file_dialog: crate::file_dialog::DialogState,
@@ -337,10 +336,7 @@ impl HostState {
         self.pending_open_urls.extend(links);
     }
 
-    #[cfg_attr(
-        not(any(test, all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))),
-        allow(dead_code)
-    )]
+    #[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
     #[inline]
     pub(crate) fn take_pending_open_urls(&mut self) -> Vec<crate::open_url::Link> {
         std::mem::take(&mut self.pending_open_urls)

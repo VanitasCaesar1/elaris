@@ -36,10 +36,6 @@ fn walk_font_dirs() -> Vec<(String, std::path::PathBuf)> {
                     .map(|entry| entry.path()),
             );
         }
-    } else if cfg!(target_os = "ios") {
-        dirs.push("/System/Library/Fonts".into());
-    } else if cfg!(target_os = "android") {
-        dirs.extend(["/system/fonts", "/product/fonts", "/system_ext/fonts"].map(Into::into));
     } else if cfg!(windows) {
         let root = std::env::var_os("WINDIR").map_or_else(|| "C:\\Windows".into(), std::path::PathBuf::from);
         dirs.push(root.join("Fonts"));
@@ -77,7 +73,7 @@ fn walk_font_dirs() -> Vec<(String, std::path::PathBuf)> {
         }
     }
     // Fontconfig knows fonts outside these directories, such as NixOS's store paths.
-    #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_vendor = "apple")))]
     if let Ok(out) = std::process::Command::new("fc-list").arg("--format=%{file}\n").output() {
         for path in String::from_utf8_lossy(&out.stdout).lines().map(std::path::PathBuf::from) {
             if let Some(name) = font_file_name(&path)

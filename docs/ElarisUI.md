@@ -7,6 +7,8 @@ now evolves on its own around what a browser needs. The decision is recorded in
 
 Elaris UI is internal. It is not published, has no public API guarantees, and Elaris is its only consumer.
 The proposed component-first application API is described in the [simpler API plan](elaris-ui-api-plan.md).
+See [SwiftUI in Rune](swiftui.md) for custom native views and [native surfaces](native-surfaces.md)
+for popovers, glass and presentation.
 
 ## Crates
 
@@ -17,7 +19,7 @@ The proposed component-first application API is described in the [simpler API pl
 | `elaris-ui-core`, `-text`, `-gpu`, `-image`, `-media`, `-motion`, `-staging`, `-taffy`, `-edit`, `-spell`, `-highlights`, `-mermaid` | Rendering, text, GPU, media and layout building blocks |
 | `elaris-ui-theme-opencode` | A theme used by the kit's tests and examples only |
 | `procwatch` | Process sampling helper |
-| `vendor/` | Patched third-party crates (`winit`, `wgpu-hal`, `naga`, `parley_engine`, `sctk-adwaita`, `accesskit_*`, `tiny-skia-path`), each with a `.patch` that records the change and a `scripts/vendor-*.sh` that regenerates it |
+| `vendor/` | Patched third-party crates (`winit`, `wgpu-hal`, `naga`, `parley_engine`, `sctk-adwaita`, `accesskit_*`, `tiny-skia-path`), each with a `.patch` that records the change and a `scripts/vendor-*.sh` that regenerates it. The engine's own patched crate, `adblock`, is in `bridge/vendor/` |
 
 Browser behaviour (tabs, history, sessions, permissions, downloads, navigation policy) stays in `src/` and
 `crates/elaris-core`. The framework never depends on them. See the layering in the ADR.

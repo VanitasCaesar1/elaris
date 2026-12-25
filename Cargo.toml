@@ -26,7 +26,7 @@ members = [
     "crates/elaris-ui-theme-opencode",
 ]
 # Patched third-party crates are path patches, not workspace members. Ladybird is a workspace of its own, built by CMake.
-exclude = ["vendor/ladybird", "vendor/accesskit_atspi_common", "vendor/accesskit_macos", "vendor/accesskit_unix", "vendor/accesskit_windows", "vendor/naga", "vendor/parley_engine", "vendor/sctk-adwaita", "vendor/tiny-skia-path", "vendor/wgpu-hal", "vendor/winit"]
+exclude = ["bridge/content-blocker", "bridge/vendor/adblock", "vendor/ladybird", "vendor/accesskit_atspi_common", "vendor/accesskit_macos", "vendor/accesskit_unix", "vendor/accesskit_windows", "vendor/naga", "vendor/parley_engine", "vendor/sctk-adwaita", "vendor/tiny-skia-path", "vendor/wgpu-hal", "vendor/winit"]
 default-members = [".", "crates/elaris-session", "crates/elaris-core", "crates/elaris-commands", "crates/elaris-bookmark-import", "crates/elaris-memory-saver", "crates/elaris-migrator"]
 resolver = "3"
 
@@ -189,9 +189,9 @@ block2 = "0.5.1"
 objc2_05 = { package = "objc2", version = "0.5.3" }
 objc2_06 = { package = "objc2", version = "0.6.5" }
 objc2_foundation_02 = { package = "objc2-foundation", version = "0.2.2", features = ["NSArray", "NSBundle", "NSError", "NSGeometry", "NSProcessInfo", "NSString", "NSURL"] }
-objc2_foundation_06 = { package = "objc2-foundation", version = "0.3.2", features = ["NSData", "NSDictionary", "NSString", "NSURL"] }
-objc2_core_foundation_06 = { package = "objc2-core-foundation", version = "0.3.2", features = ["CFCGTypes"] }
-objc2_core_graphics_06 = { package = "objc2-core-graphics", version = "0.3.2", features = ["CGImage", "CGWindow"] }
+objc2_foundation_06 = { package = "objc2-foundation", version = "0.3.2", default-features = false, features = ["std", "NSData", "NSDictionary", "NSString", "NSURL"] }
+objc2_core_foundation_06 = { package = "objc2-core-foundation", version = "0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
+objc2_core_graphics_06 = { package = "objc2-core-graphics", version = "0.3.2", default-features = false, features = ["std", "CGImage", "CGWindow"] }
 objc2_app_kit_06 = { package = "objc2-app-kit", version = "0.3.2", default-features = false, features = ["NSBitmapImageRep", "NSImageRep", "NSSound", "objc2-core-graphics"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -243,7 +243,7 @@ sparkle = ["elaris-updater/sparkle"]
 sparkle-test-feed = ["sparkle", "elaris-updater/sparkle-test-feed"]
 linux-updates = ["elaris-updater/linux-updates"]
 linux-updates-test-feed = ["linux-updates", "elaris-updater/linux-updates-test-feed"]
-# Experimental macOS SwiftUI hosting; the bridge links SwiftUI.framework.
+# The macOS dependency already enables hosting; other targets can use the Rust declarations.
 native-swiftui = ["elaris-ui/native-swiftui"]
 hot = ["elaris-ui/hot"]
 # Shows the Linux window layout on any platform, for previewing it on macOS.
@@ -256,6 +256,10 @@ required-features = ["ladybird-bridge"]
 
 [[example]]
 name = "ladybird_smoke"
+required-features = ["ladybird-bridge"]
+
+[[example]]
+name = "ladybird_tab_cost"
 required-features = ["ladybird-bridge"]
 
 [[example]]

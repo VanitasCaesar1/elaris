@@ -30,14 +30,9 @@ pub(crate) fn start_workers(state: &mut AppState, waker: elaris_ui::Waker) {
             env!("ELARIS_BUILD_VERSION"),
             env!("ELARIS_CHANNEL"),
             crate::engine::wake_all_windows,
+            state.settings.automatic_update_checks,
+            state.settings.automatic_update_downloads,
         );
-        let (checks, downloads) = elaris_updater::sparkle::preferences();
-        if checks != state.settings.automatic_update_checks {
-            elaris_updater::sparkle::toggle(true);
-        }
-        if downloads != state.settings.automatic_update_downloads {
-            elaris_updater::sparkle::toggle(false);
-        }
     }
     #[cfg(all(
         target_os = "linux",

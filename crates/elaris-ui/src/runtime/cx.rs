@@ -448,7 +448,7 @@ impl<S> Cx<S> {
     pub fn keyboard_inset(&self) -> f32 { self.core.keyboard_inset() }
     /// The primary pointer can't hover: on the web, the browser's `(hover: none)` media query;
     /// natively, tracks the window's primary pointer—starting `true` on touch-first postures
-    /// (Windows slate mode or touchscreen without a mouse, and iOS), switching to `true` on
+    /// (Windows slate mode or touchscreen without a mouse), switching to `true` on
     /// finger touch input, and returning to `false` on mouse, trackpad, or pen input (or when
     /// leaving tablet mode). What a mouse would reveal on hover (a code block's Copy, a row's
     /// actions) should show without it. Defaults to `false` in headless runs; a change re-runs
@@ -458,7 +458,7 @@ impl<S> Cx<S> {
     /// Whether the primary pointer is coarse touch and can't hover: on the web, the browser's
     /// `(hover: none)` and `(pointer: coarse)` media queries; natively, tracks the window's
     /// primary pointer—starting `true` on touch-first postures (Windows slate mode or touchscreen
-    /// without a mouse, and iOS), switching to `true` on finger touch input, and returning to
+    /// without a mouse), switching to `true` on finger touch input, and returning to
     /// `false` on mouse, trackpad, or pen input (or when leaving tablet mode). Use this for
     /// touch-sized controls rather than viewport width: a narrow window can still have a mouse.
     /// Defaults to `false` in headless runs; a change re-runs the view and its memos.
@@ -489,8 +489,7 @@ impl<S> Cx<S> {
 
     pub fn system_screen_reader(&self) -> bool { self.core.system_screen_reader }
     /// The system's text-size scale factor (`1.0` by default): Windows Settings > Accessibility >
-    /// Text size (`UISettings.TextScaleFactor`, `1.0..=2.25`), iOS Dynamic Type relative to the
-    /// default `Large` body size, Linux's `org.gnome.desktop.interface` `text-scaling-factor`,
+    /// Text size (`UISettings.TextScaleFactor`, `1.0..=2.25`), Linux's `org.gnome.desktop.interface` `text-scaling-factor`,
     /// and the browser's root `font-size` divided by `16px` on the web (`1.0` on macOS).
     ///
     /// Re-runs the view and its memos when the preference changes. Headless captures can override
@@ -504,7 +503,7 @@ impl<S> Cx<S> {
     /// Views can toggle a "Click to look around" or "Press Esc to release" hint from this;
     /// the view (and memos) rebuild whenever it changes. On web, becomes `true` once the browser
     /// grants pointer lock (`pointerlockchange`) and stays `false` if refused. Always `false` on
-    /// iOS and native overlays.
+    /// native overlays.
     ///
     /// ```
     /// # use elaris_ui::{Cx, El, Env, Runtime, el, text};
@@ -528,7 +527,7 @@ impl<S> Cx<S> {
     ///
     /// Reports what the platform actually granted (for example `PointerGrab::Confined` when
     /// `PointerGrab::Locked` fell back on X11), and `PointerMode::FREE` while the window is
-    /// unfocused, unsupported (web, iOS, Android, native overlays), or in a headless `Runtime`.
+    /// unfocused, unsupported (web, native overlays), or in a headless `Runtime`.
     /// The view and memos reading this rebuild whenever the applied mode changes.
     ///
     /// ```
@@ -547,7 +546,7 @@ impl<S> Cx<S> {
     /// example `["ar-EG", "en-US"]`). Queries the platform lazily on first read
     /// (`HKCU\Control Panel\International\User Profile\Languages` with
     /// `GetUserPreferredUILanguages` fallback and live `WM_SETTINGCHANGE` `"Intl"` updates on
-    /// Windows, `NSLocale.preferredLanguages` on macOS/iOS, `navigator.languages` on web, and
+    /// Windows, `NSLocale.preferredLanguages` on macOS, `navigator.languages` on web, and
     /// POSIX `LANGUAGE`/`LC_ALL`/`LC_MESSAGES`/`LANG` elsewhere), performing no work before the
     /// first frame. Tests and hosts can override
     /// the list with [`Runtime::set_languages`](crate::Runtime::set_languages).
@@ -606,7 +605,7 @@ impl<S> Cx<S> {
     /// Whether scroll bars currently overlay and fade out at rest (`true` for
     /// [`ScrollBars::WhenScrolling`](crate::ScrollBars::WhenScrolling), `false` for
     /// [`ScrollBars::Always`](crate::ScrollBars::Always), and `NSScroller.preferredScrollerStyle`
-    /// under [`ScrollBars::Automatic`](crate::ScrollBars::Automatic); always `true` on iOS).
+    /// under [`ScrollBars::Automatic`](crate::ScrollBars::Automatic)).
     #[inline(always)]
     pub fn overlay_scroll_bars(&self) -> bool { self.core.overlay_scroll_bars() }
     /// Whether this commit reduces motion: the host preference, or the view's override from
@@ -703,46 +702,8 @@ impl<S: 'static> Cx<S> {
     /// an AppKit or SwiftUI control in that element's committed rectangle. Other platforms render
     /// the supplied Elaris fallback. Attach handlers to the returned element as usual.
     pub fn native_view(&mut self, key: impl Into<String>, control: impl Into<crate::native_view::NativeControl>) -> El {
-        let key = key.into();
-        let prepared = control.into();
-        let switch_accent = match &prepared.control {
-            crate::native_view::Control::Switch { accent, .. } => *accent,
-            _ => None,
-        };
-        let (kind, label, symbol, tooltip, accessibility_label, style, size, enabled, selected, tint, value, range, segments, disabled_segments, segment_symbols, symbol_size, symbol_weight, symbol_scale) = match prepared.control {
-            crate::native_view::Control::AppKitButton { title, symbol, tooltip, accessibility_label, style, size, enabled, selected, tint, symbol_size, symbol_weight, symbol_scale } => (crate::native_view::ControlKind::AppKitButton, title, symbol, tooltip, accessibility_label, style, size, enabled, selected, tint, None, None, Vec::new(), Vec::new(), Vec::new(), symbol_size, symbol_weight, symbol_scale),
-            crate::native_view::Control::Switch { value, off_track, size, enabled, accessibility_label, .. } => (crate::native_view::ControlKind::Switch, String::new(), None, None, accessibility_label, crate::native_view::NativeStyle::Standard, size, enabled, false, off_track.filter(|_| !value), Some(crate::native_view::NativeValue::Boolean(value)), None, Vec::new(), Vec::new(), Vec::new(), None, None, None),
-            crate::native_view::Control::Slider { value, min, max, enabled, accessibility_label } => (crate::native_view::ControlKind::Slider, String::new(), None, None, accessibility_label, crate::native_view::NativeStyle::Standard, crate::native_view::NativeControlSize::Regular, enabled, false, None, Some(crate::native_view::NativeValue::Number(value)), Some((min, max)), Vec::new(), Vec::new(), Vec::new(), None, None, None),
-            crate::native_view::Control::Segmented { labels, symbols, disabled, accessibility_label, selected, enabled } => (crate::native_view::ControlKind::Segmented, String::new(), None, None, accessibility_label, crate::native_view::NativeStyle::Standard, crate::native_view::NativeControlSize::Regular, enabled, false, None, Some(crate::native_view::NativeValue::Selection(selected)), None, labels, disabled, symbols, None, None, None),
-            #[cfg(feature = "native-swiftui")]
-            crate::native_view::Control::SwiftUi { label, symbol } => (crate::native_view::ControlKind::SwiftUi, label, symbol, None, None, crate::native_view::NativeStyle::Standard, crate::native_view::NativeControlSize::Regular, true, false, None, None, None, Vec::new(), Vec::new(), Vec::new(), None, None, None),
-        };
-        let mut fallback = prepared.fallback;
-        let (width, height) = (prepared.width, prepared.height);
-        if let Some(width) = width { fallback = fallback.w(width); }
-        if let Some(height) = height { fallback = fallback.h(height); }
-        self.core.defaults.native_views.push(crate::native_view::Declaration {
-            key: key.clone(),
-            control: kind,
-            label,
-            value,
-            range,
-            segments,
-            disabled_segments,
-            segment_symbols,
-            symbol_size,
-            symbol_weight,
-            symbol_scale,
-            symbol,
-            tooltip,
-            accessibility_label,
-            style,
-            size,
-            enabled,
-            selected,
-            switch_accent,
-            tint,
-        });
-        fallback.key(key)
+        let (declaration, fallback) = control.into().declare(key.into());
+        self.core.defaults.native_views.push(declaration);
+        fallback
     }
 }

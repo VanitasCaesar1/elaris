@@ -215,8 +215,9 @@ pub(super) fn page(
             return page
                 .w_full()
                 .h_full()
-                .on_screen_layout(move |state: &mut AppState, rect| {
+                .on_screen_layout_tx(move |state: &mut AppState, rect, tx| {
                     state.browser.layout_page_origin(Some(side), rect);
+                    tx.live_only();
                 })
                 .focusable(true)
                 .no_focus_ring()
@@ -312,8 +313,9 @@ pub(super) fn page(
         page = page.accessibility_graft(tree);
     }
     page = page
-        .on_screen_layout(move |state: &mut AppState, rect| {
+        .on_screen_layout_tx(move |state: &mut AppState, rect, tx| {
             state.browser.layout_page_origin(Some(side), rect);
+            tx.live_only();
         })
         .focusable(true)
         .no_focus_ring()
@@ -353,6 +355,11 @@ pub(super) fn page(
                     state.activate(id);
                 }
                 tx.focus(pane_key(side), false);
+            }
+            // Ladybird paints a selection as it grows. A press can move focus between panes, and
+            // a release can open Peek.
+            if drag.phase == Phase::Move && !internal {
+                tx.live_only();
             }
             // A mouse's back and forward buttons reach the page like any other, and Ladybird
             // traverses history on their release unless the page cancels it.
@@ -425,6 +432,7 @@ pub(super) fn page(
                         state.change_page_zoom(id, step);
                     }
                 } else {
+                    tx.live_only();
                     state.browser.pinch_page(id, magnify, tx.mods());
                 }
                 true
@@ -481,6 +489,7 @@ pub(super) fn page(
             }
         })
         .on_key_up(move |state: &mut AppState, key, tx| {
+            tx.live_only();
             state.browser.focused_side() == side
                 && !internal
                 && state.browser.key(key, false, false, tx.physical_key())

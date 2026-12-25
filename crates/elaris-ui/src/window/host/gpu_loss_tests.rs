@@ -234,7 +234,7 @@ fn close_request_defer_and_poll_hidden_title_work_while_latched_without_redraw()
         turn_scope: None,
         keep_layout: None,
         kept_layout: None,
-        #[cfg(all(debug_assertions, not(target_os = "android")))]
+        #[cfg(debug_assertions)]
         dev_state: None,
     };
 
@@ -486,7 +486,6 @@ fn effect_warm_does_not_spawn_once_terminal_latch_tripped() {
         "Renderer::warm_effects must not spawn once a Terminal latch on the GPU has tripped",
     );
 }
-
 
 #[test]
 fn in_render_destroy_validation_and_submit_loss_defer_teardown_until_texture_released() {
