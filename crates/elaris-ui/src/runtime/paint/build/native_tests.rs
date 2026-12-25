@@ -59,6 +59,88 @@ fn appkit_exclusively_owns_input_until_the_fallback_is_visible_again() {
     assert_eq!(rt.state, 2);
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn hosted_controls_leave_scrolling_to_the_parent_and_menus_to_appkit() {
+    type Events = Vec<&'static str>;
+    let view = |_: &Events, cx: &mut Cx<Events>| {
+        let fallback = el()
+            .on_press(|s: &mut Events| s.push("press"))
+            .on_secondary_press(|s: &mut Events, _, _| s.push("menu"))
+            .on_wheel(|s: &mut Events, _, _| {
+                s.push("wheel");
+                true
+            });
+        let slot = cx.native_view("button", NativeButton::new("Run").fallback(fallback)).size(90.0, 32.0);
+        el().child(slot).on_wheel(|s: &mut Events, _, _| {
+            s.push("parent");
+            true
+        })
+    };
+    for (hosted, takeover) in [(false, false), (true, false), (false, true)] {
+        let mut rt = Runtime::new(Events::new(), view, (120.0, 40.0), Env::default());
+        rt.frame(0.0);
+        let mount = |rt: &mut Runtime<Events>| {
+            let ids = rt.core().native_view_subtree("button");
+            rt.core_mut().repaint_hosted_native_views(ids);
+        };
+        if hosted {
+            mount(&mut rt);
+        }
+        rt.pointer_down(12.0, 12.0);
+        rt.pointer_up(12.0, 12.0);
+        rt.secondary_down(12.0, 12.0);
+        rt.secondary_up(12.0, 12.0);
+        rt.wheel_event(crate::WheelEvent::new(0.0, -10.0).at(12.0, 12.0));
+        if takeover {
+            mount(&mut rt);
+        }
+        rt.frame(0.0);
+        if hosted || takeover {
+            assert_eq!(rt.state, ["parent"], "hosted={hosted}, takeover={takeover}");
+        } else {
+            assert_eq!(rt.state, ["press", "menu", "wheel"]);
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn hover_tracks_the_row_but_not_its_hidden_fallback() {
+    type State = (bool, bool);
+    let view = |_: &State, cx: &mut Cx<State>| {
+        let fallback = el()
+            .child(el().key("detail").size(40.0, 24.0))
+            .on_press(|_: &mut State| {})
+            .on_hover_change(|s: &mut State, inside, _| s.0 = inside);
+        let button = cx.native_view("button", NativeButton::new("Run").fallback(fallback)).size(90.0, 32.0);
+        el().key("row").size(120.0, 40.0).child(button).on_hover_change(|s: &mut State, inside, _| s.1 = inside)
+    };
+    let mut rt = Runtime::new((false, false), view, (120.0, 40.0), Env::default());
+    rt.frame(0.0);
+    let ids = rt.core().native_view_subtree("button");
+    rt.core_mut().repaint_hosted_native_views(ids.clone());
+    rt.pointer_move(12.0, 12.0);
+    rt.frame(0.0);
+    rt.update(|_, tx| {
+        assert!(tx.is_hovered("row"));
+        assert!(!tx.is_hovered("detail"));
+    });
+    assert_eq!(rt.state, (false, true));
+    rt.core_mut().repaint_hosted_native_views(Vec::new());
+    rt.frame(0.0);
+    rt.update(|_, tx| assert!(tx.is_hovered("detail")));
+    assert_eq!(rt.state, (true, true));
+    rt.pointer_down(12.0, 12.0);
+    rt.core_mut().repaint_hosted_native_views(ids);
+    rt.frame(0.0);
+    assert_eq!(rt.state, (false, true));
+    rt.pointer_up(12.0, 12.0);
+    rt.pointer_move(106.0, 36.0);
+    rt.frame(0.0);
+    assert_eq!(rt.state, (false, true));
+}
+
 #[test]
 #[cfg(target_os = "macos")]
 fn a_moving_host_rechecks_the_window_before_delivering_an_action() {

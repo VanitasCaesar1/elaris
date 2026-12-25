@@ -425,6 +425,11 @@ impl RuntimeCore {
         ran
     }
 
+    fn pointer_node(&self, path: &str) -> Option<&Node> {
+        let index = self.node_index(path)?;
+        (!self.inactive_native_fallback(index)).then(|| &self.tree.nodes[index])
+    }
+
     fn dispatch_action_inner(&mut self, app: &mut dyn AppDriver, action: Action, one: &mut Tx) -> bool {
         let repeat = matches!(action, Action::DragRepeat(..));
         match action {
@@ -463,12 +468,12 @@ impl RuntimeCore {
                 true
             }
             Action::ScrimDismiss(path) => {
-                let Some(f) = self.node(&path).and_then(|n| n.handlers.on_press.clone()) else { return false };
+                let Some(f) = self.pointer_node(&path).and_then(|n| n.handlers.on_press.clone()) else { return false };
                 f(app.states(), one);
                 true
             }
             Action::PointerMove(path, point) => {
-                let Some(f) = self.node(&path).and_then(|n| n.handlers.on_pointer_move.clone()) else { return false };
+                let Some(f) = self.pointer_node(&path).and_then(|n| n.handlers.on_pointer_move.clone()) else { return false };
                 f(app.states(), point, one);
                 true
             }
@@ -511,15 +516,17 @@ impl RuntimeCore {
                 true
             }
             Action::Hover(path) => {
-                let Some(f) = self.node(&path).and_then(|n| n.handlers.on_hover.clone()) else { return false };
+                let Some(f) = self.pointer_node(&path).and_then(|n| n.handlers.on_hover.clone()) else { return false };
                 f(app.states(), one);
                 true
             }
             Action::HoverChange(path, inside) => {
                 let gone = self.pointer.take_hover_gone(&path);
+                let node = self.node(&path);
+                if inside && node.is_some_and(|n| self.native_view_is_hosted(n.id)) { return false; }
                 // A leave still reaches an element on its way out.
                 let exiting = || (!inside).then(|| self.tree.find_path(&path, |_| true)).flatten().and_then(|i| self.tree.nodes[i].handlers.on_hover_change.clone());
-                let Some(f) = self.node(&path).and_then(|n| n.handlers.on_hover_change.clone()).or(gone).or_else(exiting) else { return false };
+                let Some(f) = node.and_then(|n| n.handlers.on_hover_change.clone()).or(gone).or_else(exiting) else { return false };
                 f(app.states(), inside, one);
                 true
             }
@@ -530,7 +537,7 @@ impl RuntimeCore {
                 true
             }
             Action::Press(path, button, touch, point) => {
-                let Some(f) = self.node(&path).and_then(|n| n.handlers.on_press.clone()) else { return false };
+                let Some(f) = self.pointer_node(&path).and_then(|n| n.handlers.on_press.clone()) else { return false };
                 log_event!(self, "press {path}");
                 one.button = button;
                 one.touch_tap = touch;
@@ -560,14 +567,14 @@ impl RuntimeCore {
                 true
             }
             Action::DoublePress(path, point) => {
-                let Some(f) = self.node(&path).and_then(|n| n.handlers.on_double_press.clone()) else { return false };
+                let Some(f) = self.pointer_node(&path).and_then(|n| n.handlers.on_double_press.clone()) else { return false };
                 log_event!(self, "double press {path}");
                 one.press_point = point;
                 f(app.states(), one);
                 true
             }
             Action::MiddlePress(path, point) => {
-                let Some(f) = self.node(&path).and_then(|n| n.handlers.on_middle_press.clone()) else { return false };
+                let Some(f) = self.pointer_node(&path).and_then(|n| n.handlers.on_middle_press.clone()) else { return false };
                 log_event!(self, "middle press {path}");
                 one.button = crate::PointerButton::Middle;
                 one.press_point = point;
@@ -576,7 +583,7 @@ impl RuntimeCore {
             }
             Action::AnyPress(path, button, point) => {
                 let Some(i) = self.live_index(&path).filter(|&i| self.allowed(i)) else { return false };
-                if self.native_view_is_hosted(self.tree.nodes[i].id) { return false; }
+                if self.inactive_native_fallback(i) { return false; }
                 let Some(f) = self.tree.nodes[i].handlers.on_any_press.clone() else { return false };
                 log_event!(self, "any press {path}");
                 one.button = button;
@@ -593,7 +600,7 @@ impl RuntimeCore {
                 self.dispatch_link_hover(app, &path, url.as_deref(), rect, one)
             }
             Action::SecondaryPress(path, point) => {
-                let Some(n) = self.node(&path).filter(|n| !self.is_exiting(n.id)) else { return false };
+                let Some(n) = self.pointer_node(&path).filter(|n| !self.is_exiting(n.id)) else { return false };
                 if let Some(f) = n.handlers.on_secondary_press.clone() {
                     log_event!(self, "secondary press {path}");
                     f(app.states(), point, one);

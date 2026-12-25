@@ -594,16 +594,21 @@ impl RuntimeCore {
     /// open menu, a popover or a raised panel) is never one of them.
     pub(in crate::runtime) fn chain_start(&self, x: f32, y: f32) -> Option<usize> {
         if self.modal_blocking_point(x, y).is_some() { return None; }
-        self.hit.find_wheel_hit(|id, r| {
+        let mut start = self.hit.find_wheel_hit(|id, r| {
             if !self.hit_contains(id, r, x, y) { return None; }
             let i = *self.tree.node_index.get(&id)?;
             (!self.subtree_exiting(i) && self.allowed(i)).then_some(i)
-        })
+        })?;
+        while self.inactive_native_fallback(start) {
+            start = self.tree.nodes[start].parent?;
+        }
+        Some(start)
     }
 
     /// Element `path` (not exiting or inert) and the handler `pick` takes from its canvas input.
     fn gesture_handler<F>(&self, path: &str, pick: impl Fn(&CanvasInput) -> Option<F>) -> Option<(usize, F)> {
         let i = self.tree.find_path(path, |i| !self.subtree_exiting(i) && self.allowed(i))?;
+        if self.inactive_native_fallback(i) { return None; }
         Some((i, pick(self.tree.nodes[i].handlers.gestures.as_deref()?)?))
     }
 

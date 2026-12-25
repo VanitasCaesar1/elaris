@@ -429,7 +429,7 @@ impl RuntimeCore {
 
     /// [`Self::hover_live`], through the path's id (`TreeState::find_path`) rather than a scan.
     fn hover_node(&self, path: &str) -> Option<usize> {
-        let found = self.tree.find_path(path, |i| !self.subtree_exiting(i) && !self.subtree_unmounted(i)).filter(|&i| self.allowed(i));
+        let found = self.tree.find_path(path, |i| !self.subtree_exiting(i) && !self.subtree_unmounted(i)).filter(|&i| self.hover_allowed(i));
         #[cfg(test)]
         assert_eq!(found, self.hover_live(path), "finding {path:?} to hover differs from hover_live");
         found
@@ -438,7 +438,7 @@ impl RuntimeCore {
     fn node_visually_contains(&self, i: usize, x: f32, y: f32) -> bool {
         !self.subtree_exiting(i)
             && !self.subtree_unmounted(i)
-            && self.allowed(i)
+            && self.hover_allowed(i)
             && !self.tree.nodes[i].focus.hover_below
             && self.paint.drawn.get(i).is_some()
             && self.paint.inh_scratch.get(i).is_some_and(|h| h.opacity > 0.001)
@@ -446,7 +446,7 @@ impl RuntimeCore {
     }
 
     fn hovered_link_at(&self, i: usize, x: f32, y: f32) -> Option<(String, String)> {
-        if self.node_disabled(i) { return None; }
+        if self.native_view_is_hosted(self.tree.nodes[i].id) || self.node_disabled(i) { return None; }
         let k = self.link_at(i, x, y)?;
         let id = self.tree.nodes[i].text.as_deref()?.cold.links.get(k)?.id.clone();
         Some((self.tree.nodes[i].path.clone(), id))
