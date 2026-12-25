@@ -157,6 +157,10 @@ bool elaris_sparkle_start(Event event, const char *installedVersion) {
     return true;
 }
 
+void elaris_sparkle_check_in_background(void) {
+    if (NSThread.isMainThread && !driver.updater.sessionInProgress) [driver.updater checkForUpdatesInBackground];
+}
+
 void elaris_sparkle_check(void) {
     if (NSThread.isMainThread && driver.updater.canCheckForUpdates) [driver.updater checkForUpdates];
 }
