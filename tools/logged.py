@@ -64,10 +64,20 @@ def engine(name, host):
         answers = [ends.get(r['id'], {}) for r in got]; check(f'{name}: asked at {host}', [r['host'] for r in got] == [host], said(got) + ' ' + str([(a.get('status'), a.get('body', a.get('error', ''))[:120]) for a in answers]))
     return run
 
+def given_back(b):
+    """Text typed for the user's own engine must not reach Google when Escape gives it back to the bar."""
+    key('ctrl+t'); time.sleep(.5); typed('k acme layoffs', 40); time.sleep(1); t = time.time(); key('Escape'); time.sleep(1.5); b.shot('log-given-back'); got = asked(t); key('Escape', 'Escape')
+    check('Own engine, then Escape: the text is not sent to Google', not [r for r in got if 'acme' in (r['q'] or '')], said(got))
+
+def typo(b):
+    key('ctrl+t'); time.sleep(.5); t = time.time(); typed('rust', 40); time.sleep(1.5); typed('s', 20); key('BackSpace', gap=.02); time.sleep(1.2); got = asked(t); key('Escape', 'Escape')
+    check('A corrected typo does not ask again', [r['q'] for r in got] == ['rust'], said(got))
+
 def custom(b): got = bar('where to find', shot='log-custom', b=b); check('Custom engine: nothing is sent', not got, said(got))
 
-GROUPS = [('off', '', off), ('on', ON, on), ('slow', ON, slow), ('offline', ON, offline),
+KAGI = '\n[search.engines.kagi]\nname = "Kagi"\nurl = "https://kagi.com/search?q=%s"\nkeyword = "k"\n'
+GROUPS = [('given-back', ON + KAGI, given_back), ('typo', ON, typo), ('off', '', off), ('on', ON, on), ('slow', ON, slow), ('offline', ON, offline),
           ('bing', ON + 'engine = "bing"\n', engine('bing', 'www.bing.com')), ('duckduckgo', ON + 'engine = "duckduckgo"\n', engine('duckduckgo', 'duckduckgo.com')), ('brave', ON + 'engine = "brave"\n', engine('brave', 'search.brave.com')),
-          ('custom', ON + 'engine = "kagi"\n\n[search.engines.kagi]\nname = "Kagi"\nurl = "https://kagi.com/search?q=%s"\nkeyword = "k"\n', custom)]
+          ('custom', ON + 'engine = "kagi"\n' + KAGI, custom)]
 for g in GROUPS: part(*g)
 (out / 'results.json').write_text(json.dumps(results, indent=1)); bad = [r for r in results if not r['ok']]; print(f'{len(results) - len(bad)} of {len(results)} pass'); sys.exit(bool(bad))

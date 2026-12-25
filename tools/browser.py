@@ -11,7 +11,7 @@ def screen():
     raw = subprocess.run(['xwd', '-root', '-silent'], capture_output=True, check=True, timeout=30).stdout
     head = np.frombuffer(raw[:100], '>u4'); size, w, h, line, colours = head[0], head[4], head[5], head[12], head[19]
     px = np.frombuffer(raw, 'u1', offset=int(size + colours * 12))[:int(line * h)].reshape(h, line)
-    return px[:, :w * 4].reshape(h, w, 4)[:, :, 2::-1].copy()
+    n = int(head[11]) // 8; return px[:, :w * n].reshape(h, w, n)[:, :, 2::-1].copy()
 
 def key(*names, gap=.12):
     for n in names: x('key', '--clearmodifiers', n); time.sleep(gap)
