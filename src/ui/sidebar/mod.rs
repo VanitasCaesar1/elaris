@@ -207,11 +207,11 @@ pub(crate) fn view(
             .clip_soft(0.0)
             .child(body(
                 state,
+                cx,
                 theme,
                 overlays,
                 reduced_motion,
                 native_address_glass,
-                (!theme::glass(&state.settings)).then_some(cx),
             ));
         if state.sidebar.promoting_peek {
             surface = surface
@@ -433,15 +433,8 @@ pub(crate) fn peek(
             }
         });
     }
-    area.child(panel.child(body(
-        state,
-        theme,
-        overlays,
-        reduced_motion,
-        false,
-        Some(cx),
-    )))
-    .child(resize::handle(state, inset))
+    area.child(panel.child(body(state, cx, theme, overlays, reduced_motion, false)))
+        .child(resize::handle(state, inset))
 }
 
 /// Watches pointer moves across the whole window, without putting a hit target above page
@@ -604,11 +597,11 @@ pub(in crate::ui) fn trailing_padding(_state: &AppState) -> f32 {
 /// Everything below the header, inset from the sidebar's edges.
 fn body(
     state: &AppState,
+    cx: &mut Cx<AppState>,
     theme: &Theme,
     overlays: &mut Vec<El>,
     reduced_motion: bool,
     native_address_glass: bool,
-    native_glass_cx: Option<&mut Cx<AppState>>,
 ) -> El {
     let mut body = col()
         .key("sidebar-body")
@@ -648,7 +641,7 @@ fn body(
             theme,
             reduced_motion,
             native_address_glass,
-            native_glass_cx,
+            (!theme::glass(&state.settings)).then_some(&mut *cx),
             overlays,
         )));
     } else if state.sidebar.collapsing && state.settings.address_bar == AddressBarPosition::Sidebar
@@ -673,7 +666,7 @@ fn body(
             &state.update_outline_trim,
         ))
         .children(super::feedback::trigger(state, theme).map(fade))
-        .children(player::view(state, theme).map(fade))
+        .children(player::view(state, cx, theme).map(fade))
         .child(
             elaris_ui::row()
                 .key("sidebar-bottom-controls")

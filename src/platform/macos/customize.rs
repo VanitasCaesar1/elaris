@@ -78,6 +78,7 @@ fn view(popover: &Popover, cx: &mut Cx<Popover>) -> El {
     let settings = &popover.settings;
     let theme = theme::for_settings(settings, cx.system_dark());
     elaris_ui::el().w_full().h_full().child(customize::panel(
+        cx,
         settings,
         &theme,
         theme::CUSTOMIZE_PADDING,

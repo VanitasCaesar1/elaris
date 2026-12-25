@@ -276,7 +276,7 @@ fn collect_overlays(
     #[cfg(elaris_ui = "macos")]
     customize::screen_anchor(state, overlays);
     #[cfg(not(elaris_ui = "macos"))]
-    customize::view(state, theme, overlays, reduced_motion);
+    customize::view(state, cx, theme, overlays, reduced_motion);
     sidebar::header::history_menu(state, theme, overlays);
     sidebar::header::reload_menu(state, theme, overlays);
     overlays.extend(tab_switcher::view(state, cx, theme, reduced_motion));

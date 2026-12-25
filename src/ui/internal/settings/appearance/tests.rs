@@ -44,6 +44,39 @@ fn press(ui: &mut Runtime<AppState>, key: Key) {
 }
 
 #[test]
+fn split_material_sliders_keep_their_frames_and_edit_independent_values() {
+    let mut ui = appearance(1920.0, true);
+    ui.set_window_backdrop_supported(elaris_ui::WindowBackdrop::Blur, true);
+    ui.update(|state, _| {
+        state.settings.glass_enabled = true;
+        state.settings.grain_enabled = true;
+        let other = state.browser.open_tab("elaris://bookmarks").unwrap();
+        state.place_split_tab(other, 0);
+    });
+    for _ in 0..5 {
+        ui.frame(0.016);
+    }
+    let frames =
+        |ui: &Runtime<AppState>| ["transparency-slider", "grain-slider"].map(|key| rect(ui, key));
+    let before = frames(&ui);
+    for [x, _, w, h] in before {
+        assert!(x > 960.0);
+        assert_eq!(
+            [w, h],
+            [super::theme::PAGE_CONTROL_WIDTH, super::SLIDER_HEIGHT]
+        );
+    }
+    click(&mut ui, "grain-slider");
+    press(&mut ui, Key::Right);
+    assert_eq!(ui.state.settings.grain, 51);
+    click(&mut ui, "transparency-slider");
+    press(&mut ui, Key::PageUp);
+    assert_eq!(ui.state.settings.tint_opacity, 40);
+    assert_eq!(ui.state.settings.grain, 51);
+    assert_eq!(frames(&ui), before);
+}
+
+#[test]
 fn material_slider_endpoints_preserve_the_inverse_tint() {
     let mut ui = appearance(1280.0, false);
     ui.set_window_backdrop_supported(elaris_ui::WindowBackdrop::Blur, true);

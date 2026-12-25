@@ -2,7 +2,7 @@
 
 use elaris::engine_api::PlaybackAction;
 use elaris_ui::tok::type_;
-use elaris_ui::{El, Key, Phase, col, el, row, text};
+use elaris_ui::{Cx, El, Key, Phase, col, el, row, text};
 
 use crate::app::AppState;
 use crate::engine::ViewCommand;
@@ -11,7 +11,7 @@ use crate::ui::components::controls::{icon_button, keyboard_reachable};
 use crate::ui::icons;
 use crate::ui::theme::{self, Theme};
 
-pub(super) fn view(state: &AppState, theme: &Theme) -> Option<El> {
+pub(super) fn view(state: &AppState, cx: &mut Cx<AppState>, theme: &Theme) -> Option<El> {
     let (tab, session) = state.browser.background_player()?;
     let id = tab.id();
     let title = match session.title.trim() {
@@ -119,14 +119,26 @@ pub(super) fn view(state: &AppState, theme: &Theme) -> Option<El> {
         .fill(theme.address_field)
         .child(controls);
     Some(match session.elapsed.zip(session.duration) {
-        Some((elapsed, duration)) if duration > 0.0 => {
-            player.child(scrubber(state, theme, id, elapsed, duration))
+        Some((elapsed, duration))
+            if duration.is_finite() && duration > 0.0 && elapsed.is_finite() =>
+        {
+            player.child(scrubber(state, cx, theme, id, elapsed, duration))
         }
         _ => player.pb(padding),
     })
 }
 
-fn scrubber(state: &AppState, theme: &Theme, id: TabId, elapsed: f64, duration: f64) -> El {
+fn scrubber(
+    state: &AppState,
+    _cx: &mut Cx<AppState>,
+    theme: &Theme,
+    id: TabId,
+    elapsed: f64,
+    duration: f64,
+) -> El {
+    const STEP: f64 = 5.0;
+    let key = format!("player-seek-{}", id.raw());
+    let label = "Playback position in seconds";
     let position = state
         .sidebar
         .scrub
@@ -145,10 +157,18 @@ fn scrubber(state: &AppState, theme: &Theme, id: TabId, elapsed: f64, duration: 
                 .radius(height / 2.0)
                 .fill(theme.icon),
         );
-    el().key(format!("player-seek-{}", id.raw()))
+    let seek = move |state: &mut AppState, seconds: f64| {
+        state.sidebar.scrub = None;
+        state.browser.send(
+            id,
+            ViewCommand::Playback(PlaybackAction::Seek(seconds.clamp(0.0, duration))),
+        );
+    };
+    let fallback = el()
         .role("slider")
-        .label("Playback position in seconds")
+        .label(label)
         .range_value(position, 0.0, duration)
+        .range_step(STEP)
         .focusable(true)
         .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)
         .w_full()
@@ -159,24 +179,38 @@ fn scrubber(state: &AppState, theme: &Theme, id: TabId, elapsed: f64, duration: 
             let seconds = f64::from((drag.x / drag.w.max(1.0)).clamp(0.0, 1.0)) * duration;
             tx.instant();
             if drag.phase == Phase::Up {
-                state.sidebar.scrub = None;
-                state
-                    .browser
-                    .send(id, ViewCommand::Playback(PlaybackAction::Seek(seconds)));
+                seek(state, seconds);
             } else {
                 state.sidebar.scrub = Some((id, seconds));
             }
         })
         .on_key(move |state: &mut AppState, event, _| {
             let seconds = match event.key {
-                Key::Left | Key::Down => position - 5.0,
-                Key::Right | Key::Up => position + 5.0,
+                Key::Left | Key::Down => position - STEP,
+                Key::Right | Key::Up => position + STEP,
                 _ => return false,
             };
-            state.browser.send(
-                id,
-                ViewCommand::Playback(PlaybackAction::Seek(seconds.clamp(0.0, duration))),
-            );
+            seek(state, seconds);
             true
-        })
+        });
+    #[cfg(elaris_ui = "macos")]
+    {
+        use elaris_ui::{NativeControlSize, NativeValue, SwiftView};
+
+        let slider = SwiftView::scrubber(label, position, 0.0..=duration)
+            .keyboard_step(STEP)
+            .control_size(NativeControlSize::Small)
+            .height(theme::AUDIO_BUTTON)
+            .color_scheme(theme.glass_scheme())
+            .tint(theme.accent)
+            .fallback(fallback);
+        _cx.native_view(key, slider)
+            .on_native_value_change(move |state: &mut AppState, value| {
+                if let NativeValue::Number(seconds) = value {
+                    seek(state, seconds);
+                }
+            })
+    }
+    #[cfg(not(elaris_ui = "macos"))]
+    fallback.key(key)
 }

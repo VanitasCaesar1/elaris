@@ -220,17 +220,12 @@ fn glass_rows(cx: &mut PageContext) -> Vec<El> {
         // Compositor blur has one look, so the style choice is the Mac's alone.
         #[cfg(not(elaris_ui = "linux"))]
         rows.push(setting(cx, &GLASS_STYLE, glass_style(cx)));
-        rows.push(setting(
+        rows.push(material_slider(
             cx,
             &TRANSPARENCY,
-            percent_slider(
-                state,
-                cx.theme,
-                "transparency-slider",
-                "Transparency",
-                |state| 100u8.saturating_sub(state.settings.tint_opacity),
-                |state, value| state.set_tint_opacity(100u8.saturating_sub(value)),
-            ),
+            "transparency-slider",
+            |state| 100u8.saturating_sub(state.settings.tint_opacity),
+            |state, value| state.set_tint_opacity(100u8.saturating_sub(value)),
         ));
     }
     rows
@@ -263,17 +258,12 @@ fn material(cx: &mut PageContext) -> El {
     });
     rows.push(toggle(cx, &GRAIN, grain));
     if grain_on(state) {
-        rows.push(setting(
+        rows.push(material_slider(
             cx,
             &GRAIN_INTENSITY,
-            percent_slider(
-                state,
-                cx.theme,
-                "grain-slider",
-                "Intensity",
-                |state| state.settings.grain,
-                |state, value| state.set_grain(value),
-            ),
+            "grain-slider",
+            |state| state.settings.grain,
+            AppState::set_grain,
         ));
     }
     rows.push(preference(
@@ -360,27 +350,19 @@ fn set_with_haptic(
 }
 
 /// A 0 through 100 slider for the value `get` reads from the state and `set` writes back.
-fn percent_slider(
-    state: &AppState,
-    theme: &Theme,
+fn material_slider(
+    cx: &mut PageContext,
+    entry: &Entry,
     key: &'static str,
-    label: &'static str,
     get: fn(&AppState) -> u8,
     set: fn(&mut AppState, u8),
 ) -> El {
-    let value = get(state).min(100);
+    let theme = cx.theme;
+    let value = get(cx.state).min(100);
     let position = SLIDER_KNOB / 2.0 + f32::from(value) / 100.0 * SLIDER_TRAVEL;
-    let slider = el()
-        .key(key)
-        .role("slider")
-        .focusable(true)
-        .label(label)
-        .range_value(f64::from(value), 0.0, 100.0)
-        .range_step(1.0)
-        .a11y_value(format!("{value}%"))
+    let fallback = el()
         .size(theme::PAGE_CONTROL_WIDTH, SLIDER_HEIGHT)
         .radius(SLIDER_HEIGHT / 2.0)
-        .focus_ring(theme::FOCUS_WIDTH, 1.0, theme.focus)
         .on_step_limit(move |state: &mut AppState, end, _| {
             set_with_haptic(state, if end { 100 } else { 0 }, get, set);
         })
@@ -423,14 +405,24 @@ fn percent_slider(
                 .radius(SLIDER_KNOB / 2.0)
                 .fill(theme.icon),
         );
-    col().gap(theme::PAGE_ROW_COPY_GAP).child(slider).child(
+    let slider = crate::ui::components::controls::percent_slider(
+        cx.rune,
+        theme,
+        key,
+        entry.title,
+        value,
+        fallback,
+        move |state, value, _| set_with_haptic(state, value, get, set),
+    );
+    let control = col().gap(theme::PAGE_ROW_COPY_GAP).child(slider).child(
         row().w_full().justify_end().child(
             text(format!("{value}%"))
                 .font(type_::LABEL)
                 .color(theme.text_muted)
                 .a11y_hidden(),
         ),
-    )
+    );
+    setting(cx, entry, control)
 }
 
 /// The 0 through 100 value under a pointer `x` points from the slider's left edge.

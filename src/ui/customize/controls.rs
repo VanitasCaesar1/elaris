@@ -1,25 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use elaris_ui::tok::type_;
-use elaris_ui::{Color, Drag, El, Key, KeyEvent, Phase, Shadow, Tx, col, el, row, text};
+use elaris_ui::{Color, Cx, Drag, El, Key, KeyEvent, Phase, Shadow, Tx, col, el, row, text};
 
 use crate::ui::theme::{self, Theme};
-/// A horizontal slider over `track`, as wide as its parent, its thumb filled with `fill`;
-/// `change` gets the new position from 0 to 1.
+
 pub(super) fn slider<S: 'static>(
+    cx: &mut Cx<S>,
+    theme: &Theme,
     key: &'static str,
     label: &'static str,
-    fraction: f32,
+    value: u8,
     track: El,
-    fill: Color,
-    change: impl Fn(&mut S, f32, &mut Tx) + Clone + 'static,
+    change: impl Fn(&mut S, u8, &mut Tx) + Copy + 'static,
 ) -> El {
     let thumb_size = theme::CUSTOMIZE_THUMB;
-    let fraction = fraction.clamp(0.0, 1.0);
+    let fraction = f32::from(value.min(100)) / 100.0;
     let at = move |drag: &Drag| {
         ((drag.x - thumb_size / 2.0) / (drag.w - thumb_size).max(1.0)).clamp(0.0, 1.0)
     };
-    let keys = change.clone();
     // The thumb travels the width less its own: spacers sized by fractions of that run.
     let thumb_track = el()
         .pin(Some(0.0), Some(0.0), Some(thumb_size), Some(0.0))
@@ -27,15 +26,11 @@ pub(super) fn slider<S: 'static>(
             row()
                 .w_full()
                 .child(el().w_frac(fraction))
-                .child(thumb(&format!("{key}-thumb"), fill)),
+                .child(thumb(&format!("{key}-thumb"), theme.overlay_panel)),
         );
-    el().key(key)
-        .role("slider")
-        .label(label)
-        .range_value(f64::from(fraction * 100.0).round(), 0.0, 100.0)
+    let fallback = el()
         .w_full()
         .h(thumb_size)
-        .focusable(true)
         .child(
             track
                 .key(format!("{key}-track"))
@@ -54,7 +49,7 @@ pub(super) fn slider<S: 'static>(
             if drag.phase == Phase::Move {
                 tx.instant();
             }
-            change(state, at(drag), tx);
+            change(state, to_percent(at(drag)), tx);
         })
         .on_key(move |state: &mut S, event: &KeyEvent, tx| {
             let step = match event.key {
@@ -62,9 +57,10 @@ pub(super) fn slider<S: 'static>(
                 Key::Right | Key::Up => step(event),
                 _ => return false,
             };
-            keys(state, (fraction + step).clamp(0.0, 1.0), tx);
+            change(state, to_percent(fraction + step), tx);
             true
-        })
+        });
+    crate::ui::components::controls::percent_slider(cx, theme, key, label, value, fallback, change)
 }
 
 /// A slider with its name and value in a row under it.
@@ -119,10 +115,6 @@ fn step(event: &KeyEvent) -> f32 {
     }
 }
 
-pub(super) fn percent(value: u8) -> f32 {
-    f32::from(value.min(100)) / 100.0
-}
-
-pub(super) fn to_percent(fraction: f32) -> u8 {
+fn to_percent(fraction: f32) -> u8 {
     (fraction.clamp(0.0, 1.0) * 100.0).round() as u8
 }
