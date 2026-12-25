@@ -36,10 +36,7 @@ use crate::runtime::Waker;
 
 /// Maximum time an overlay's event loop may stop turning while holding `KeyPolicy::Exclusive`
 /// before Rune releases exclusive keyboard interactivity back to the compositor.
-#[cfg_attr(
-    not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))),
-    allow(dead_code)
-)]
+#[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
 pub(crate) const STALL_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Phase of the exclusive-keyboard stall watchdog.

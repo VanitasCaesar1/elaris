@@ -22,7 +22,7 @@ impl AnyHost for Host {
         self.win.as_ref().is_some_and(|w| w.window.id() == id)
     }
     fn has_live_wayland_layer(&self) -> bool {
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         return self.wayland
             && !self.gpu_loss_failed()
             && self.win.as_ref().is_some_and(|w| {
@@ -30,11 +30,11 @@ impl AnyHost for Host {
                     || w.native.wayland_present.as_ref().is_some_and(|p| p.needs_wake_on_read())
                     || w.native.activator.needs_wake_on_read()
             });
-        #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+        #[cfg(not(all(unix, not(target_os = "macos"))))]
         false
     }
     fn has_pending_platform_events(&self) -> bool {
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         return self.wayland
             && !self.gpu_loss_failed()
             && self.win.as_ref().is_some_and(|w| {
@@ -42,15 +42,15 @@ impl AnyHost for Host {
                     || w.native.wayland_present.as_ref().is_some_and(|p| p.has_pending_events())
                     || w.native.activator.has_pending_events()
             });
-        #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+        #[cfg(not(all(unix, not(target_os = "macos"))))]
         false
     }
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     fn primary_selection_lost(&mut self) {
         #[cfg(target_os = "linux")]
         self.app.rt_mut().primary_selection_lost();
     }
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     fn primary_text_wanted(&mut self, source: u64) -> bool {
         #[cfg(target_os = "linux")]
         if self.app.rt_mut().primary_text_wanted(source) {
@@ -64,9 +64,9 @@ impl AnyHost for Host {
         false
     }
     fn finished(&self) -> bool { self.life.finished() }
-    #[cfg(all(debug_assertions, not(target_os = "android")))]
+    #[cfg(debug_assertions)]
     fn has_dev_state(&self) -> bool { self.app.has_dev_state() }
-    #[cfg(all(debug_assertions, not(target_os = "android")))]
+    #[cfg(debug_assertions)]
     fn save_dev_state(&mut self) -> Option<Vec<u8>> {
         self.in_turn(|h| h.app.save_dev_state())
     }
@@ -167,11 +167,11 @@ impl AnyHost for Host {
         if let Some(w) = self.shown_win() { w.hide(); }
     }
     fn release_window_hook(&mut self) { self.notify_window_released(); }
-    #[cfg(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+    #[cfg(any(test, all(unix, not(target_os = "macos"))))]
     fn release_wayland_surface(&mut self) {
         // Drop only `Win` (a11y, Wayland native helpers, `wgpu::Surface`, and `Arc<Window>`) in
         // protocol order while leaving `self.gpu` and `self.app` untouched for fast exit.
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         if self.wayland {
             self.idle_inhibit.release();
             self.flush_wayland_external_links(None);
@@ -310,10 +310,7 @@ impl Host {
         {
             w.request_redraw();
         }
-        #[cfg(any(
-            target_os = "windows",
-            all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")),
-        ))]
+        #[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"))))]
         self.sync_poll_pace(now);
         #[cfg(target_os = "windows")]
         self.sync_modal_tick();
@@ -321,20 +318,14 @@ impl Host {
 
     /// Windows/Linux: whether the window is shown, uncovered, not minimized and not waiting on a
     /// swap-chain slot, so poll-driven frames pace to the display's refresh grid.
-    #[cfg(any(
-        target_os = "windows",
-        all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")),
-    ))]
+    #[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"))))]
     fn poll_pace_active(&self) -> bool {
         self.shown_win().is_some_and(|w| self.life.uncovered() && !w.minimized() && !w.waits_for_slot())
     }
 
     /// Windows/Linux: syncs the window's poll pacer with the runtime's current poll wake before
     /// the loop sleeps.
-    #[cfg(any(
-        target_os = "windows",
-        all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")),
-    ))]
+    #[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"))))]
     fn sync_poll_pace(&mut self, now: Instant) {
         let active = self.poll_pace_active();
         let rt = self.app.rt();
@@ -359,10 +350,7 @@ impl Host {
     /// Linux, a shown uncovered window's sub-frame poll wake snaps to the display's refresh grid
     /// (`poll_pace`) instead of the 60 Hz `TIMER_FRAME` floor.
     pub(in crate::window) fn poll_deadline(&self) -> Option<Instant> {
-        #[cfg(any(
-            target_os = "windows",
-            all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")),
-        ))]
+        #[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"))))]
         if let Some(w) = &self.win {
             return w.native.poll_pace.deadline_for(self.app.rt(), self.poll_pace_active());
         }
@@ -396,7 +384,7 @@ impl Host {
         self.close_hook();
         self.app.popup_cancel(&mut self.popup);
         self.app.file_dialog_cancel(&mut self.file_dialog);
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         {
             self.cancel_wayland_activation();
             self.flush_wayland_external_links(None);
@@ -410,7 +398,7 @@ impl Host {
         if let Err(error) = self.shared.performance.write_configured_capture() {
             eprintln!("rune: RUNE_PERF_CAPTURE: {error}");
         }
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         self.flush_wayland_external_links(None);
         if redraw && let Some(w) = self.shown_win() {
             w.request_redraw();
@@ -469,9 +457,9 @@ impl Host {
         self.watch_handover(crate::time::now());
         #[cfg(target_os = "windows")]
         self.watch_resize_sync(crate::time::now());
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         self.poll_wayland_activation(event_loop, crate::time::now());
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         if let Some(attempt) = self.win.as_ref().and_then(|w| w.native.drop_binding.grace_attempt())
             && self.win.as_ref().and_then(|w| w.native.drop_binding.deadline()).is_some_and(|due| due <= crate::time::now())
         {
@@ -595,7 +583,7 @@ impl Host {
             self.media_keys(Some(event_loop));
         }
         self.flush_files(event_loop);
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         {
             self.flush_deferred_open_urls(Some(event_loop));
             self.poll_wayland_backdrop();
@@ -699,17 +687,17 @@ fn look_deadline(win: Option<&Win>, life: Life) -> Option<Instant> {
 
 /// When a Wayland window's lazy `wl_data_device` teardown grace timer expires.
 fn wayland_drop_deadline(win: Option<&Win>) -> Option<Instant> {
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     return win.and_then(|w| w.native.drop_binding.deadline());
-    #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+    #[cfg(not(all(unix, not(target_os = "macos"))))]
     { let _ = win; None }
 }
 
 /// When a Wayland window's in-flight `xdg_activation_token_v1` request times out.
 fn wayland_activation_deadline(win: Option<&Win>) -> Option<Instant> {
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     return win.and_then(|w| w.native.activator.deadline());
-    #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+    #[cfg(not(all(unix, not(target_os = "macos"))))]
     { let _ = win; None }
 }
 
@@ -728,7 +716,7 @@ impl Host {
         self.frame_presented.drain();
         #[cfg(target_os = "windows")]
         self.poll_dxgi_present();
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         self.poll_wayland_present();
     }
 
@@ -741,7 +729,7 @@ impl Host {
         if let Some(w) = self.win.as_mut() {
             w.native.dxgi_present.reset();
         }
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         if let Some(wp) = self.win.as_mut().and_then(|w| w.native.wayland_present.as_mut()) {
             wp.reset();
         }
@@ -761,7 +749,7 @@ impl Host {
         w.native.dxgi_present.poll_surface(surface, &mut self.frame_presented, crate::time::now(), hz);
     }
 
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     pub(in crate::window) fn poll_wayland_present(&mut self) {
         if !self.wayland || !self.frame_presented.wanted() {
             return;

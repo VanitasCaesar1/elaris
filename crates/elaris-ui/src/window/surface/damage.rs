@@ -279,7 +279,7 @@ struct PresentShape {
 /// transparent Wayland layer-shell overlay) can present only changed rectangles.
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(not(any(test, all(unix, not(target_vendor = "apple"), not(target_os = "android")))), allow(dead_code))]
+#[cfg_attr(not(any(test, all(unix, not(target_vendor = "apple")))), allow(dead_code))]
 pub(crate) struct PresentInput {
     pub(crate) size: (u32, u32),
     pub(crate) swap: u64,
@@ -295,7 +295,7 @@ pub(crate) struct PresentInput {
 /// against the last presented frame whose pixels were described purely by its instances.
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
-#[cfg_attr(not(any(test, all(unix, not(target_vendor = "apple"), not(target_os = "android")))), allow(dead_code))]
+#[cfg_attr(not(any(test, all(unix, not(target_vendor = "apple")))), allow(dead_code))]
 pub(crate) struct PresentDamage {
     last: Vec<Instance>,
     shape: Option<PresentShape>,
@@ -304,11 +304,11 @@ pub(crate) struct PresentDamage {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-#[cfg_attr(not(any(test, all(unix, not(target_vendor = "apple"), not(target_os = "android")))), allow(dead_code))]
+#[cfg_attr(not(any(test, all(unix, not(target_vendor = "apple")))), allow(dead_code))]
 impl PresentDamage {
     /// Plans the dirty rectangles (`[left, top, right, bottom]` each) for the frame about to
     /// present and records it as the new presented baseline. Returns `None` for a whole present.
-    #[cfg_attr(not(all(unix, not(target_vendor = "apple"), not(target_os = "android"))), allow(dead_code))]
+    #[cfg_attr(not(all(unix, not(target_vendor = "apple"))), allow(dead_code))]
     pub(crate) fn plan_and_commit(&mut self, instances: &[Instance], input: PresentInput) -> Option<Vec<[i32; 4]>> {
         self.plan_and_commit_with(instances, input, whole_frames())
     }
@@ -360,13 +360,13 @@ impl PresentDamage {
 /// Automatically builds a [`PresentDamage`] planner for a Wayland layer-shell overlay when its
 /// swap chain advertises `VK_KHR_incremental_present` and `RUNE_WHOLE_FRAMES=1` is not set.
 #[cfg(not(target_arch = "wasm32"))]
-#[cfg_attr(not(all(unix, not(target_vendor = "apple"), not(target_os = "android"))), allow(dead_code))]
+#[cfg_attr(not(all(unix, not(target_vendor = "apple"))), allow(dead_code))]
 pub(crate) fn overlay_present_damage(is_layer: bool, surface_presents_rects: bool) -> Option<PresentDamage> {
     overlay_present_damage_with(is_layer, surface_presents_rects, whole_frames())
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-#[cfg_attr(not(any(test, all(unix, not(target_vendor = "apple"), not(target_os = "android")))), allow(dead_code))]
+#[cfg_attr(not(any(test, all(unix, not(target_vendor = "apple")))), allow(dead_code))]
 pub(crate) fn overlay_present_damage_with(
     is_layer: bool,
     surface_presents_rects: bool,
@@ -378,7 +378,7 @@ pub(crate) fn overlay_present_damage_with(
 /// Bridge into the vendored `wgpu-hal` Vulkan incremental-present hooks
 /// (`wgpu_hal::vulkan::Surface::{presents_rects, set_present_rects}`), using the `without_patch`
 /// trait fallback so downstream workspaces without `[patch.crates-io]` still compile and stay whole.
-#[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_vendor = "apple")))]
 #[allow(unsafe_code)]
 pub(crate) mod vulkan_present {
     // Unused when the vendored wgpu-hal's inherent methods take the call.

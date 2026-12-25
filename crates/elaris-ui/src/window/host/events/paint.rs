@@ -26,7 +26,7 @@ impl Host {
         // `App::float_on_open`: release fixed min/max size limits on the first paint after the
         // first frame completes (after winit receives the Wayland frame callback confirming the
         // mapping commit was applied).
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         if let Some(l) = &mut self.win {
             for effect in float_on_open::step(&mut l.native.float_on_open, float_on_open::Event::Paint) {
                 match effect {
@@ -89,7 +89,7 @@ impl Host {
         // portal asks for this paint to show, and whether the window is maximized. Wayland
         // windows also refresh server-decoration state (decoration mode, full screen, maximize)
         // from winit's cached configure state with no IPC.
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         if (crate::titlebar::linux::chosen() || self.wayland) && let Some(l) = &self.win { sync_chrome_core(self.app.rt_mut(), l, self.chrome, self.titlebar); }
         // X11 `PropertyNotify` on EWMH/GTK WM-state atoms sets a per-window flag and asks for
         // `RedrawRequested`; sync chrome only when that flag fired (zero IPC on ordinary redraws).

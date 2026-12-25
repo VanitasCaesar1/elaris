@@ -4,7 +4,7 @@
 //! it has scrolled while its content overflows. It follows the system "Show scroll bars"
 //! preference ([`elaris_ui::ScrollBars`]): always shown when overflowing under `Always` (or `Automatic`
 //! with a mouse), and overlaid while scrolling then faded out at rest under `WhenScrolling` (or
-//! `Automatic` with a trackpad, and always on iOS). Dragging the thumb scrolls it, and pressing
+//! `Automatic` with a trackpad). Dragging the thumb scrolls it, and pressing
 //! the track above or below pages toward the press, again and again while it's held, or jumps
 //! there under the "Click in the scroll bar to" preference ([`elaris_ui::system_scroller_jumps`];
 //! Shift-click on Windows and [`ScrollBarStyle::windows`], Option-click elsewhere, does the

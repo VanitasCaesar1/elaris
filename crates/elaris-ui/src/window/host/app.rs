@@ -66,9 +66,9 @@ pub(crate) trait WindowApp {
     fn inspect_frame(&mut self);
     fn text_idle_owed(&self) -> bool;
     fn text_idle_turn(&mut self) -> bool;
-    #[cfg(all(debug_assertions, not(target_os = "android")))]
+    #[cfg(debug_assertions)]
     fn has_dev_state(&self) -> bool;
-    #[cfg(all(debug_assertions, not(target_os = "android")))]
+    #[cfg(debug_assertions)]
     fn save_dev_state(&self) -> Option<Vec<u8>>;
 }
 
@@ -165,7 +165,7 @@ pub(in crate::window) fn test_app_with_requests<S: 'static>(
         turn_scope: None,
         keep_layout: None,
         kept_layout: None,
-        #[cfg(all(debug_assertions, not(target_os = "android")))]
+        #[cfg(debug_assertions)]
         dev_state: None,
     })
 }
@@ -195,7 +195,7 @@ pub(crate) struct TypedWindowApp<S: 'static> {
     /// `App::layout_seed`'s keeper, and the seed it was last given (or the launch's own).
     pub(super) keep_layout: Option<Box<dyn FnMut(crate::LayoutSeed)>>,
     pub(super) kept_layout: Option<crate::LayoutSeed>,
-    #[cfg(all(debug_assertions, not(target_os = "android")))]
+    #[cfg(debug_assertions)]
     pub(super) dev_state: Option<crate::app::DevState<S>>,
 }
 
@@ -223,7 +223,7 @@ impl<S: 'static> TypedWindowApp<S> {
             turn_scope: None,
             keep_layout: None,
             kept_layout: None,
-            #[cfg(all(debug_assertions, not(target_os = "android")))]
+            #[cfg(debug_assertions)]
             dev_state: None,
         }
     }
@@ -249,7 +249,7 @@ impl<S: 'static> TypedWindowApp<S> {
         let on_placement = app.placement.on_placement;
         let comp = app.compositor.take();
         let (layout_seed, keep_layout) = (app.layout_seed.take(), app.keep_layout.take());
-        #[cfg(all(debug_assertions, not(target_os = "android")))]
+        #[cfg(debug_assertions)]
         let dev_state = app.dev_state.take();
         let shared_defaults = SharedWindowDefaults::from_app(&app);
         let shared_state = app.shared_state.take();
@@ -263,7 +263,7 @@ impl<S: 'static> TypedWindowApp<S> {
         Self {
             rt, shared, shared_waker: waker, shared_defaults: Some(shared_defaults), comp, on_frame_drawn: None, on_close_request, on_quit_request, on_close, on_accessibility_action: None, on_accessibility_active: None, on_rest, on_quit, on_reopen, on_power, on_open_args, on_spotlight_open, on_geometry, on_placement, turn_scope,
             keep_layout, kept_layout: layout_seed,
-            #[cfg(all(debug_assertions, not(target_os = "android")))]
+            #[cfg(debug_assertions)]
             dev_state,
         }
     }
@@ -582,10 +582,10 @@ impl<S: 'static> WindowApp for TypedWindowApp<S> {
 
     fn text_idle_turn(&mut self) -> bool { self.rt.text_idle_turn() }
 
-    #[cfg(all(debug_assertions, not(target_os = "android")))]
+    #[cfg(debug_assertions)]
     fn has_dev_state(&self) -> bool { self.dev_state.is_some() }
 
-    #[cfg(all(debug_assertions, not(target_os = "android")))]
+    #[cfg(debug_assertions)]
     fn save_dev_state(&self) -> Option<Vec<u8>> {
         self.dev_state.as_ref().map(|ds| self.rt.with_state_ref(|s| ds.save(s)))
     }

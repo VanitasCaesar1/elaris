@@ -8,12 +8,11 @@ pub(crate) const DEFAULT_MIN_SIZE: (f32, f32) = (420.0, 400.0);
 
 #[derive(Clone, Debug)]
 pub struct WindowOptions {
-    /// Allow the window, Android `RuneView` surface, or web canvas to composite translucent pixels
-    /// over what sits behind it (desktop windows on native, translucent Android windows/overlays,
+    /// Allow the window or web canvas to composite translucent pixels
+    /// over what sits behind it (desktop windows on native
     /// or page backgrounds such as CSS/WebGL canvases on web). Defaults to `false` (opaque). When
     /// `true` and the root element has no opaque fill, Rune clears to transparent black
-    /// (`[0, 0, 0, 0]`); on Android, configures `RuneView`'s `SurfaceHolder` for
-    /// `PixelFormat.TRANSLUCENT` and selects a translucent swapchain composite alpha mode; on web,
+    /// (`[0, 0, 0, 0]`); on web,
     /// configures WebGPU with premultiplied alpha, uses WebGL2's premultiplied alpha canvas, and
     /// enables alpha on the CPU 2D canvas.
     pub transparent: bool,
@@ -570,7 +569,7 @@ pub(crate) fn normalize_app_id(id: Option<&str>) -> Option<String> {
 
 /// Resolves the desktop application id for a window: an explicit non-blank per-window override
 /// (`App::app_id` / `WindowSpec::app_id`) takes precedence over the process-wide `elaris_ui::set_app_id`.
-#[cfg(any(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")), test))]
+#[cfg(any(all(unix, not(target_os = "macos")), test))]
 pub(crate) fn effective_app_id<'a>(
     window: Option<&'a str>,
     process: Option<&'a str>,
@@ -582,7 +581,7 @@ pub(crate) fn effective_app_id<'a>(
 }
 
 /// Applies the resolved Wayland `app_id` and X11 `WM_CLASS` to winit window creation attributes.
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) fn apply_unix_app_id(
     mut attrs: winit::window::WindowAttributes,
     window: Option<&str>,

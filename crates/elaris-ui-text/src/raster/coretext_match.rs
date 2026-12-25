@@ -8,7 +8,7 @@ use super::macos::smoothing::ApplePipeline;
 /// with `Tx::set_font_smoothing`, which redraws with glyphs rasterised for the new mode.
 ///
 /// The default is [`FontSmoothing::On`] on macOS and in a Mac's browser, and
-/// [`FontSmoothing::WindfoilChromium`] everywhere else (Windows, Linux, iOS, the web); every mode
+/// [`FontSmoothing::WindfoilChromium`] everywhere else (Windows, Linux, the web); every mode
 /// can be chosen on every OS. `On` and `Off` work on any OS (they are arithmetic on outlines, not
 /// calls into CoreText): both floor pens to CoreGraphics' subpixel steps (`quantisation_steps`),
 /// flatten curves and hint small sizes as CoreGraphics does. Windows blend in sRGB-encoded space,
@@ -296,7 +296,7 @@ pub(crate) fn apple_coverage() -> bool {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        cfg!(any(target_os = "macos", target_os = "ios"))
+        cfg!(target_os = "macos")
     }
 }
 
@@ -325,7 +325,7 @@ pub(crate) fn windows_gamma() -> bool {
 /// Apple platforms (`apple`), Windows (`windows`, Chromium's Windows gamma) or neither (Linux's).
 /// With smoothing off on Linux, Windows and the web it stands in for the text gamma a browser's
 /// grayscale antialiasing applies there: light text on a dark page draws heavier and dark text on
-/// a light one a little lighter than coverage blended as is, keyed by the text's luminance. On macOS and iOS coverage
+/// a light one a little lighter than coverage blended as is, keyed by the text's luminance. On macOS coverage
 /// is drawn as is for `On` and `Off` (Chromium-weight outline modes keep Chromium's gamma on every OS): CoreText with smoothing off, and Safari and Chrome with
 /// `-webkit-font-smoothing: antialiased`, apply no text gamma (measured on macOS 15.3 with
 /// Chrome 156: the same ink as CoreText, where the gamma drew light-on-dark text up to 24%

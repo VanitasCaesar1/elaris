@@ -47,7 +47,7 @@ impl Tx {
     /// [`Tx::physical_key`], which names where the key sits (`KeyQ` there). On the web,
     /// derived from `KeyboardEvent.key` when unmodified (or lowercased for shifted letters, so
     /// non-ASCII chords like Ctrl+Ö report `Some('ö')`) and `None` for shifted punctuation,
-    /// Alt/Option combinations and dead keys. `None` on iOS and Android, for a key that types no
+    /// Alt/Option combinations and dead keys. `None` for a key that types no
     /// single character (arrows, Return), for a key with no physical origin (`Runtime::key`, a
     /// script's `"key"` without a `"code"`) and outside key handlers.
     pub fn key_base(&self) -> Option<char> { self.key_base }

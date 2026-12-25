@@ -20,14 +20,7 @@
 //!   across `REFRESH_TTL` re-samples. With unknown timing, zero-delay polls use the bounded
 //!   fallback interval; no refresh rate is inferred or reported.
 
-#![cfg_attr(
-    not(any(
-        test,
-        target_os = "windows",
-        all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")),
-    )),
-    allow(dead_code)
-)]
+#![cfg_attr(not(any(test, target_os = "windows", all(unix, not(target_os = "macos")))), allow(dead_code))]
 
 use std::time::Duration;
 
@@ -342,13 +335,7 @@ pub(crate) fn resolve_grid(
 /// Resolves a phase-locked display refresh grid from the monitor's refresh rate in millihertz
 /// (Linux/BSD Wayland `wl_output.mode` or X11 XRandR), preserving the previous grid's phase
 /// across re-samples on the same monitor and returning `None` when unknown or invalid.
-#[cfg_attr(
-    not(any(
-        test,
-        all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")),
-    )),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
 pub(crate) fn monitor_grid(
     monitor_mhz: Option<u32>,
     previous: Option<VSyncGrid>,
@@ -361,13 +348,7 @@ pub(crate) fn monitor_grid(
 /// known), or from the sole monitor in `available` when `current` is `None` (such as Wayland
 /// before `wl_surface.enter` arrives). On multi-monitor setups with unknown placement, returns
 /// `None` rather than guessing the wrong display.
-#[cfg_attr(
-    not(any(
-        test,
-        all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")),
-    )),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
 pub(crate) fn pick_refresh_mhz(
     current: Option<Option<u32>>,
     available: impl IntoIterator<Item = Option<u32>>,
@@ -384,7 +365,7 @@ pub(crate) fn pick_refresh_mhz(
 
 /// Reads the refresh rate in millihertz of `window`'s current monitor without querying
 /// `available_monitors` unless `current_monitor` is `None`.
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) fn window_refresh_mhz(window: &winit::window::Window) -> Option<u32> {
     match window.current_monitor() {
         Some(monitor) => monitor.refresh_rate_millihertz(),

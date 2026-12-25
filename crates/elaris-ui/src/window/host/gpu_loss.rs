@@ -162,11 +162,11 @@ impl Host {
                 w.native.slot.reset();
                 let _ = w.native.poll_pace.step(crate::window::poll_pace::PollPaceEvent::Reset);
             }
-            #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+            #[cfg(all(unix, not(target_os = "macos")))]
             let _ = w.native.poll_pace.step(crate::window::poll_pace::PollPaceEvent::Reset);
             drop(w.surface.take());
         }
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         {
             self.cancel_wayland_activation();
             self.flush_wayland_external_links(None);
@@ -527,7 +527,7 @@ impl Drop for Host {
     fn drop(&mut self) {
         #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]
         self.shared.performance.close_window(self.native_handle.key());
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         self.flush_wayland_external_links(None);
         self.notify_window_released();
         self.terminal_loss.disconnect_wake();

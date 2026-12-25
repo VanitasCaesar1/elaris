@@ -3,11 +3,10 @@
 
 use std::sync::atomic::{AtomicU8, Ordering};
 
-/// The GPU backend an app draws with on macOS (`App::gpu_backend`) and iOS (`prewarm_gpu_on`, before
-/// the first `embed::LayerHost`). Elsewhere wgpu picks one.
+/// The GPU backend an app draws with on macOS (`App::gpu_backend`). Elsewhere wgpu picks one.
 ///
 /// A Mac app that chooses neither draws with `Metal` when Rune's `metal-backend` feature is on (it
-/// is by default), and with `Wgpu` when it's off; an iOS app draws with `Wgpu`. `Default` stays `Wgpu`; passing it to
+/// is by default), and with `Wgpu` when it's off. `Default` stays `Wgpu`; passing it to
 /// `App::gpu_backend` opts out of the native backend.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum GpuBackend {
@@ -108,17 +107,14 @@ pub fn current() -> GpuBackend {
         && !defaulted(env().as_deref(), chosen())
     {
         static SAID: std::sync::Once = std::sync::Once::new();
-        SAID.call_once(|| {
-            eprintln!("rune: Rune's Metal backend needs macOS {MACOS_FLOOR} or iOS {IOS_FLOOR}; drawing with wgpu")
-        });
+        SAID.call_once(|| eprintln!("rune: Rune's Metal backend needs macOS {MACOS_FLOOR}; drawing with wgpu"));
     }
     backend
 }
 
-/// The oldest macOS and iOS the native backend runs on: it writes MSL 3.0, and its precompiled
-/// libraries are built for macOS 13 and iOS 16.
+/// The oldest macOS the native backend runs on: it writes MSL 3.0, and its precompiled
+/// libraries are built for macOS 13.
 const MACOS_FLOOR: u32 = 13;
-const IOS_FLOOR: u32 = 16;
 
 /// `backend`, or wgpu when it is the native one and either the host driver failed native Metal
 /// initialization (`unavailable`) or the OS (`os_major`) is older than it runs on. An unknown
@@ -127,7 +123,7 @@ fn gate(backend: GpuBackend, os_major: Option<u32>, unavailable: bool) -> GpuBac
     if backend == GpuBackend::Metal && unavailable {
         return GpuBackend::Wgpu;
     }
-    let floor = if cfg!(target_os = "ios") { IOS_FLOOR } else { MACOS_FLOOR };
+    let floor = MACOS_FLOOR;
     match os_major {
         Some(major) if backend == GpuBackend::Metal && major < floor => GpuBackend::Wgpu,
         _ => backend,
@@ -279,7 +275,7 @@ fn reason_for(
         (false, _, Some(GpuBackend::Wgpu)) => "App::gpu_backend chose it".into(),
         (false, ..) if requested == GpuBackend::Wgpu => "the default here".into(),
         (false, ..) if gate(GpuBackend::Metal, os_major, false) == GpuBackend::Wgpu => {
-            format!("Rune's Metal backend needs macOS {MACOS_FLOOR} or iOS {IOS_FLOOR}")
+            format!("Rune's Metal backend needs macOS {MACOS_FLOOR}")
         }
         (false, ..) if unavailable.is_some() => {
             format!("Rune's Metal backend unavailable: {}", unavailable.unwrap_or_default())
@@ -321,9 +317,9 @@ mod tests {
 
     #[test]
     fn the_native_backend_falls_back_to_wgpu_below_its_os_floor() {
-        let floor = if cfg!(target_os = "ios") { 16 } else { 13 };
-        assert_eq!(gate(GpuBackend::Metal, Some(floor - 2), false), GpuBackend::Wgpu, "macOS 11 / iOS 14");
-        assert_eq!(gate(GpuBackend::Metal, Some(floor - 1), false), GpuBackend::Wgpu, "macOS 12 / iOS 15");
+        let floor = 13;
+        assert_eq!(gate(GpuBackend::Metal, Some(floor - 2), false), GpuBackend::Wgpu, "macOS 11");
+        assert_eq!(gate(GpuBackend::Metal, Some(floor - 1), false), GpuBackend::Wgpu, "macOS 12");
         assert_eq!(gate(GpuBackend::Metal, Some(floor), false), GpuBackend::Metal);
         assert_eq!(gate(GpuBackend::Metal, Some(26), false), GpuBackend::Metal);
         assert_eq!(gate(GpuBackend::Metal, None, false), GpuBackend::Metal, "an unknown version keeps the choice");
@@ -332,7 +328,7 @@ mod tests {
 
     #[test]
     fn the_native_backend_falls_back_to_wgpu_when_latched_unavailable() {
-        let floor = if cfg!(target_os = "ios") { 16 } else { 13 };
+        let floor = 13;
         assert_eq!(gate(GpuBackend::Metal, Some(floor), true), GpuBackend::Wgpu);
         assert_eq!(gate(GpuBackend::Metal, Some(26), true), GpuBackend::Wgpu);
         assert_eq!(gate(GpuBackend::Metal, None, true), GpuBackend::Wgpu);
@@ -341,7 +337,7 @@ mod tests {
 
     #[test]
     fn describe_reason_reports_unavailable_native_metal_even_when_app_or_env_chose_metal() {
-        let floor = if cfg!(target_os = "ios") { 16 } else { 13 };
+        let floor = 13;
         let why = Some("Metal device does not support MTLSharedEvent");
         let empty = wgpu::Features::empty();
         assert_eq!(

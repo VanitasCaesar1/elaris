@@ -151,14 +151,9 @@ pub(crate) fn drawable_size(current: Option<(u32, u32)>, reported: (u32, u32), m
 }
 
 /// Whether the current target is a desktop platform that honours `vsync(false)`
-/// ([`wgpu::PresentMode::AutoNoVsync`]): macOS, Windows, and desktop Unix (Linux/BSD). Mobile
-/// platforms (iOS, Android) and the web ignore it.
+/// ([`wgpu::PresentMode::AutoNoVsync`]): macOS, Windows, and desktop Unix (Linux/BSD). The web ignores it.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) const ALLOW_NO_VSYNC: bool = cfg!(any(
-    target_os = "macos",
-    target_os = "windows",
-    all(unix, not(target_os = "ios"), not(target_os = "android")),
-));
+pub(crate) const ALLOW_NO_VSYNC: bool = cfg!(any(unix, windows));
 
 /// What paces a non-display-link surface's frames for [`crate::SurfaceStats`].
 ///
@@ -187,7 +182,7 @@ pub(crate) const fn pacing_for_present_mode(
 /// When `!vsync && allow_no_vsync`, selects [`wgpu::PresentMode::AutoNoVsync`], which `wgpu`
 /// resolves against `modes` in `Immediate -> Mailbox -> Fifo` order (and disables
 /// `CAMetalLayer.displaySyncEnabled` on both Rune's native Metal backend and `wgpu-hal`'s Metal
-/// backend). On mobile platforms (iOS, Android) or when `vsync` is true, keeps the default policy:
+/// backend). On the web or when `vsync` is true, keeps the default policy:
 /// surfaces that pace every commit on Wayland's `wl_surface.frame` callback
 /// (`frame_callback_paced == true`) prefer [`wgpu::PresentMode::Mailbox`] when offered (so the
 /// Vulkan WSI driver does not stack a `wp_fifo_v1` FIFO barrier on top of the frame callback),

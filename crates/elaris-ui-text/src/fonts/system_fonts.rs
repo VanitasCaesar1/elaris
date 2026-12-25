@@ -4,14 +4,12 @@
 //! None is touched at launch: a system font loads the first time a text has a character the
 //! app's own fonts lack (`TextSystem::load_fallbacks`). The platform's own fallback names the
 //! font and its files, as browsers ask it: DirectWrite on Windows (`direct_write`), CoreText on
-//! Apple platforms (`core_text`), `font_fallback.xml` / `fonts.xml` on Android (`android`), and
+//! Apple platforms (`core_text`), and
 //! fontconfig in process on Linux/BSDs (`fontconfig`). No font folder is walked and no process is
 //! started. `RUNE_SYSTEM_FONTS=off` or `set_system_fonts(false)` loads none at all (`switch`).
 
 use crate::*;
 
-#[cfg(any(target_os = "android", all(test, not(target_arch = "wasm32"))))]
-mod android;
 mod async_load;
 mod blobs;
 mod color_table;
@@ -22,20 +20,18 @@ mod coverage;
 mod direct_write;
 mod dirs;
 mod dispatch;
-#[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_vendor = "apple")))]
 mod fontconfig;
 mod installed;
 mod switch;
 mod warm;
 #[cfg(not(target_arch = "wasm32"))]
 mod worker;
-#[cfg(target_os = "android")]
-use android as platform;
 #[cfg(target_vendor = "apple")]
 use core_text as platform;
 #[cfg(windows)]
 use direct_write as platform;
-#[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_vendor = "apple")))]
 use fontconfig as platform;
 /// Web: no system fonts to ask.
 #[cfg(target_arch = "wasm32")]
@@ -56,7 +52,7 @@ pub use installed::{InstalledFamily, installed_families};
 pub use switch::{set_system_fonts, system_fonts_enabled};
 
 use color_table::family_has_color_table;
-#[cfg_attr(not(all(unix, not(target_vendor = "apple"), not(target_os = "android"))), allow(unused_imports))]
+#[cfg_attr(not(all(unix, not(target_vendor = "apple"))), allow(unused_imports))]
 pub(crate) use color_table::{first_color_emoji_family, reader_has_color_table};
 #[cfg(all(test, not(target_arch = "wasm32")))]
 pub(crate) use dirs::font_file_name;
@@ -72,7 +68,7 @@ pub(crate) use dirs::font_file_name;
 ///
 /// Does nothing when system fonts are disabled (`RUNE_SYSTEM_FONTS=off` or
 /// [`set_system_fonts`]`(false)`), or on platforms whose system font registry needs no eager
-/// process-wide build (Apple platforms, Windows, Android, and `wasm32`).
+/// process-wide build (Apple platforms, Windows, and `wasm32`).
 pub fn prewarm_system_fonts() {
     if !system_fonts_enabled() {
         return;
@@ -101,7 +97,7 @@ pub(crate) const SYMBOL_FAMILIES: &[&str] = &["Segoe UI Emoji"];
 // without one of them, a Latin combining mark Inter lacks (U+0335, U+0322) draws as tofu.
 // Current Noto releases name Symbols 2 with a space ("Noto Sans Symbols 2"), while older packages
 // used "Noto Sans Symbols2"; list both so either matches fontique's family lookup.
-#[cfg_attr(any(target_vendor = "apple", windows, target_os = "android"), allow(dead_code))]
+#[cfg_attr(any(target_vendor = "apple", windows), allow(dead_code))]
 pub(crate) const LINUX_SYMBOL_FAMILIES: &[&str] = &[
     "DejaVu Sans",
     "Noto Sans",
@@ -111,10 +107,7 @@ pub(crate) const LINUX_SYMBOL_FAMILIES: &[&str] = &[
     "DejaVu Sans Mono",
     "Noto Color Emoji",
 ];
-#[cfg(target_os = "android")]
-pub(crate) const SYMBOL_FAMILIES: &[&str] =
-    &["Roboto", "Noto Sans", "Noto Sans Symbols 2", "Noto Sans Symbols2", "Noto Sans Symbols", "Noto Color Emoji"];
-#[cfg(not(any(target_vendor = "apple", windows, target_os = "android")))]
+#[cfg(not(any(target_vendor = "apple", windows)))]
 pub(crate) const SYMBOL_FAMILIES: &[&str] = LINUX_SYMBOL_FAMILIES;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 pub(crate) const LINUX_SYMBOL_FONT_FILES: &[&str] =
@@ -126,11 +119,8 @@ pub(crate) const LINUX_SYMBOL_FONT_FILES: &[&str] =
 const SYSTEM_MONO_FAMILIES: &[&str] = &[".SF NS Mono", "Menlo"];
 #[cfg(windows)]
 const SYSTEM_MONO_FAMILIES: &[&str] = &["Cascadia Mono", "Consolas", "Courier New"];
-// After Android's own `monospace` family (`android::monospace_files`).
-#[cfg(target_os = "android")]
-const SYSTEM_MONO_FAMILIES: &[&str] = &["Droid Sans Mono", "Roboto Mono", "Noto Sans Mono", "Cutive Mono"];
 // After fontconfig's own answer (`fontconfig_monospace`).
-#[cfg(not(any(target_vendor = "apple", windows, target_os = "android")))]
+#[cfg(not(any(target_vendor = "apple", windows)))]
 const SYSTEM_MONO_FAMILIES: &[&str] = &["DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono", "Ubuntu Mono"];
 
 /// The installed `Family::SystemMono` families, most preferred first, loading their files.
@@ -144,20 +134,11 @@ pub(crate) fn load_system_mono(
         return names;
     }
     // fontconfig's own `monospace`, asked in process.
-    #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_vendor = "apple")))]
     if let Some((family, files)) = fontconfig::monospace() {
         let added = load_files(collection, aliases, loaded, files);
         aliases.record_requested(collection, &family, &added);
         names.push(family);
-    }
-    // Android's own `monospace` family from `font_fallback.xml` / `fonts.xml`.
-    #[cfg(target_os = "android")]
-    for id in load_files(collection, aliases, loaded, android::monospace_files()) {
-        if let Some(name) = collection.family_name(id)
-            && !names.iter().any(|n| n == name)
-        {
-            names.push(name.to_owned());
-        }
     }
     load_files(collection, aliases, loaded, platform::family_files(SYSTEM_MONO_FAMILIES).into_iter().take(12));
     for name in SYSTEM_MONO_FAMILIES {
@@ -457,23 +438,15 @@ impl TextSystem {
             SYMBOL_FAMILIES,
         );
         self.emoji = self.symbol_families.iter().copied().find(|f| f.contains("Emoji"));
-        #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_vendor = "apple")))]
         if self.emoji.is_none()
             && let Some((family, files)) = fontconfig::emoji()
         {
             self.add_fallback_emoji(&family, files);
         }
-        #[cfg(target_os = "android")]
-        if self.emoji.is_none() {
-            let files = android::emoji_files();
-            if !files.is_empty() {
-                self.add_fallback_emoji("", files);
-            }
-        }
     }
 
-    /// Loads `files` and registers `family` (from fontconfig's generic `emoji`, or Android's
-    /// `und-Zsye` fallback) at the end of `symbol_families` as the colour emoji family when none
+    /// Loads `files` and registers `family` (from fontconfig's generic `emoji`) at the end of `symbol_families` as the colour emoji family when none
     /// is set yet.
     #[cfg_attr(not(all(unix, not(target_vendor = "apple"))), allow(dead_code))]
     pub(crate) fn add_fallback_emoji(&mut self, family: &str, files: Vec<std::path::PathBuf>) {

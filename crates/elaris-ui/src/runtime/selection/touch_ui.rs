@@ -5,7 +5,7 @@
 //! Each dragged handle stops short of the opposite end so a range selection never inverts or
 //! collapses to empty; holding a handle at a viewport's top or bottom edge drives the runtime's
 //! shared `edge_scroll` machine.
-#![cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+#![cfg_attr(not(test), allow(dead_code))]
 
 use super::*;
 use super::selectable::phase;
@@ -38,7 +38,7 @@ impl HandleAnchor {
     }
 }
 
-/// Active touch selection mode exposed to a native host (e.g. Android handles + floating toolbar).
+/// Active touch selection mode exposed to a native host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TouchSelectionKind {
     /// Editable focused text field with a collapsed caret.
@@ -722,7 +722,7 @@ impl RuntimeCore {
 
     /// Queues a fresh native text menu (`text_menu: true`) for the currently focused field or
     /// non-empty `El::selectable` selection without moving the caret or selection. Used when
-    /// reopening the Android floating `ActionMode` after a handle drag, Select All, or tapping
+    /// reopening the floating selection menu after a handle drag, Select All, or tapping
     /// the caret handle.
     pub(crate) fn open_selection_text_menu(&mut self, app: &mut dyn AppDriver) -> bool {
         if self.front_is_text_menu() {

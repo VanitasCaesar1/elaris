@@ -2,7 +2,7 @@
 //!
 //! `fontique::Collection::register_fonts` registers each face under its English-or-first family
 //! name only (`TypographicFamily` ID 16, else `Family` ID 1). Platform font resolvers
-//! (DirectWrite, CoreText, fontconfig, Android `fonts.xml`) resolve a family by any of its
+//! (DirectWrite, CoreText, fontconfig) resolve a family by any of its
 //! localized or aliased names and return its font files, so registering those blobs alone leaves
 //! `Collection::family_id(localized_name)` as `None`.
 //!
@@ -83,7 +83,7 @@ impl FamilyAliases {
 
     /// Records `requested` as an alias for the sole family in `added` when `requested` does not
     /// already resolve directly in `collection` or through an existing alias (for platform-level
-    /// aliases such as fontconfig or Android `<alias>` rules that do not appear in the font's own
+    /// aliases such as fontconfig rules that do not appear in the font's own
     /// `name` table). Returns `true` when a new alias was added.
     pub(crate) fn record_requested(
         &mut self,

@@ -167,7 +167,7 @@ fn shared_window_state_syncs_wakes_peers_and_drops_secondary_cleanly() {
     host_a.with_driver(&mut |core, app| { core.frame(app, 1.0 / 60.0); });
     assert_eq!(host_a.with_state_ref(|s| s.note.text.clone()), "init!");
 
-    // Android rebinds a shared window's wake callback when the host is recreated.
+    // An embedding host rebinds a shared window's wake callback when the host is recreated.
     let replacement_wakes = Arc::new(AtomicUsize::new(0));
     let replacement_counter = Arc::clone(&replacement_wakes);
     let old_wakes = wakes_b.load(Ordering::Relaxed);

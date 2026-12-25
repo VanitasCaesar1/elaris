@@ -93,7 +93,7 @@ fn line_delta_is_notch_classifies_macos_windows_linux_and_other_platforms() {
         true,
     ));
 
-    // Other platforms (e.g. web / iOS): never marked as desktop notched wheel here.
+    // Other platforms (e.g. web): never marked as desktop notched wheel here.
     assert!(!line_delta_is_notch(MouseScrollDelta::LineDelta(0.0, -1.0), false, false));
     assert!(!line_delta_is_notch(
         MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, -40.0)),

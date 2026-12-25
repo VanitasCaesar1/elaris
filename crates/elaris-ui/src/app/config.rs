@@ -333,7 +333,7 @@ impl<S: 'static> crate::App<S> {
     /// At runtime Rune probes once whether Rust's global allocator is backed by glibc `malloc`;
     /// binaries using a custom `#[global_allocator]` (such as mimalloc or jemalloc) or an
     /// `LD_PRELOAD` allocator skip the trim automatically unless opted in via
-    /// [`Self::trim_c_heap_at_rest`]. Ignored on macOS, Windows, musl, Android, iOS, and `wasm32`.
+    /// [`Self::trim_c_heap_at_rest`]. Ignored on macOS, Windows, musl, and `wasm32`.
     ///
     /// ```
     /// use elaris_ui::{App, AppSpec, el};
@@ -359,7 +359,7 @@ impl<S: 'static> crate::App<S> {
     /// `VmRSS` at rest, sharing the same 30 s cooldown, off-UI-thread task pool, and
     /// `.trim_heap_at_rest(false)` / `RUNE_MALLOC_TRIM=0` opt-outs. This setting is
     /// process-wide (the last call wins), resolves `malloc_trim` dynamically via `dlsym`
-    /// (a no-op under `crt-static`), and is ignored on macOS, Windows, musl, Android, iOS,
+    /// (a no-op under `crt-static`), and is ignored on macOS, Windows, musl,
     /// and `wasm32`.
     ///
     /// ```
@@ -451,8 +451,7 @@ impl<S: 'static> crate::App<S> {
     }
 
     /// Controls whether the swap chain synchronises presents to display scanout on desktop
-    /// platforms (macOS, Windows, and Linux/BSD; default `true`). Ignored on iOS, Android, and
-    /// the web.
+    /// platforms (macOS, Windows, and Linux/BSD; default `true`). Ignored on the web.
     ///
     /// When `false` on desktop, the surface configures `PresentMode::AutoNoVsync`, which resolves
     /// to `Immediate`, then `Mailbox`, then `Fifo` according to the surface's advertised

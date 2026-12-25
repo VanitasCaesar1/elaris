@@ -727,7 +727,6 @@ fn sampled_queries(device: &wgpu::Device, queue: &wgpu::Queue) -> wgpu::QuerySet
 }
 
 #[test]
-#[cfg_attr(target_abi = "sim", ignore = "the iOS simulator samples no GPU counters")]
 fn keep_resolve_query_set_writing_only_its_range() {
     let Some((device, queue)) = timed() else { return };
     let queries = sampled_queries(&device, &queue);
@@ -769,33 +768,28 @@ fn reject_resolve(usage: B, len: u64, range: std::ops::Range<u32>, offset: u64, 
 }
 
 #[test]
-#[cfg_attr(target_abi = "sim", ignore = "the iOS simulator samples no GPU counters")]
 fn reject_a_resolve_at_an_unaligned_offset() {
     reject_resolve(B::QUERY_RESOLVE, 1024, 0..2, 8, "resolve_query_set: invalid resolve (UnalignedResolve)");
 }
 
 #[test]
-#[cfg_attr(target_abi = "sim", ignore = "the iOS simulator samples no GPU counters")]
 fn reject_a_resolve_without_query_resolve() {
     reject_resolve(B::COPY_DST | B::COPY_SRC, 1024, 0..2, 0, "resolve_query_set: invalid resolve (Usage)");
 }
 
 /// Before, `resolveCounters` read past the end of the counter sample buffer.
 #[test]
-#[cfg_attr(target_abi = "sim", ignore = "the iOS simulator samples no GPU counters")]
 fn reject_a_resolve_past_the_query_set() {
     reject_resolve(B::QUERY_RESOLVE, 1024, 2..6, 0, "resolve_query_set: invalid resolve (QueryRange)");
 }
 
 #[test]
-#[cfg_attr(target_abi = "sim", ignore = "the iOS simulator samples no GPU counters")]
 fn reject_an_empty_resolve_past_the_query_set() {
     reject_resolve(B::QUERY_RESOLVE, 1024, 5..5, 0, "resolve_query_set: invalid resolve (QueryRange)");
 }
 
 /// Before, `resolveCounters` wrote past the end of the destination.
 #[test]
-#[cfg_attr(target_abi = "sim", ignore = "the iOS simulator samples no GPU counters")]
 fn reject_a_resolve_past_the_destination() {
     reject_resolve(B::QUERY_RESOLVE, 256 + 24, 0..4, 256, "resolve_query_set: invalid resolve (OutOfBounds)");
 }

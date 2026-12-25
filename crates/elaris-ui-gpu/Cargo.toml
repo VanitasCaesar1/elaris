@@ -8,10 +8,10 @@ description = "GPU adapter selection, backend dispatch, native Apple Metal backe
 
 [features]
 default = ["metal-backend"]
-# macOS and iOS: Rune's native Metal backend (research/34). Mac apps draw with it by default; an
+# macOS: Rune's native Metal backend (research/34). Mac apps draw with it by default; an
 # app opts out with `App::gpu_backend(GpuBackend::Wgpu)`, or a launch with `RUNE_GPU_BACKEND=wgpu`,
 # and an app built with `default-features = false` draws with wgpu unless it adds this feature.
-# iOS apps keep wgpu unless they choose `GpuBackend::Metal`. It plugs in through wgpu's `custom`
+# It plugs in through wgpu's `custom`
 # backend, which elaris-ui-gpu turns on for Apple targets alone. No effect on other platforms: its crates
 # are Apple-only dependencies.
 metal-backend = [
@@ -68,11 +68,6 @@ windows-sys = { workspace = true, features = ["Win32_Graphics_Gdi"] }
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 
-[target.'cfg(target_os = "android")'.dependencies]
-# Android emulators and older drivers may expose GLES without Vulkan.
-wgpu = { workspace = true, features = ["gles"] }
-
-# wgpu's Vulkan backend everywhere but Windows (D3D12 above) and Apple (Metal above).
 [target.'cfg(all(not(target_vendor = "apple"), not(target_arch = "wasm32"), not(target_os = "windows")))'.dependencies]
 wgpu = { workspace = true, features = ["vulkan"] }
 

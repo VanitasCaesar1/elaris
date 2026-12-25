@@ -142,7 +142,7 @@ pub(crate) fn chosen() -> bool {
 /// where the compositor has no `xdg-decoration` to draw one with. Asked once, on winit's own
 /// connection, before the first such window is made. X11 and a display that doesn't answer keep
 /// the native frame.
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 #[allow(unsafe_code)]
 pub(crate) fn choose(event_loop: &winit::event_loop::ActiveEventLoop) -> bool {
     use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
@@ -186,7 +186,7 @@ pub(crate) fn is_no_grab_compositor(
 
 /// Whether this session's Wayland compositor has no exterior grab borders in
 /// `DecorationMode::Server`, cached once from `NIRI_SOCKET` and `XDG_CURRENT_DESKTOP`.
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) fn no_grab_compositor() -> bool {
     static DETECTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *DETECTED.get_or_init(|| {

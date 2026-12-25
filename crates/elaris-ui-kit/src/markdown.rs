@@ -28,7 +28,7 @@
 //! **Nesting & stack.** Container nesting (`<blockquote>`, `<ul>`/`<ol>`, `<li>`) is bounded at
 //! `511` open elements (`255` nested lists, `1` quote + `255` nested lists, or `510` nested block
 //! quotes on Windows, macOS, and Linux; on targets without `elaris-ui-taffy` stack continuation such as
-//! `wasm32`, `ios`, and `android`, flex-container nesting caps at `770` so pure `<blockquote>`
+//! `wasm32`, flex-container nesting caps at `770` so pure `<blockquote>`
 //! nesting stops at `385` while all `255` list levels still nest). Past the bound, deeper list
 //! items flatten as siblings in the innermost list and deeper quotes merge into the innermost
 //! quote (with no visual marker at the flattening bound); past `64` flattened items or blocks in a

@@ -604,11 +604,7 @@ impl TextSystem {
 }
 
 /// Extracts the distinct non-Common/Inherited/Unknown ISO 15924 script tags of `chars`.
-#[cfg(any(
-    target_os = "android",
-    all(unix, not(target_vendor = "apple"), not(target_os = "android")),
-    all(test, not(target_arch = "wasm32")),
-))]
+#[cfg(all(unix, not(target_vendor = "apple")))]
 pub(super) fn script_tags(chars: &[char]) -> Vec<[u8; 4]> {
     use icu_properties::{CodePointMapData, PropertyNamesShort, props::Script as UScript};
     let names = PropertyNamesShort::<UScript>::new();
@@ -635,10 +631,7 @@ pub(super) fn script_tags(chars: &[char]) -> Vec<[u8; 4]> {
 /// [`parley::fontique::FallbackKey`] locale canonicalization so equivalent tags such as `"zh"`,
 /// `"zh-CN"`, `"zh-Hans"`, and `"zh-Hans-CN"` share one entry without collapsing distinct CJK
 /// locales (`"zh-TW"`/`"zh-Hant"`, `"zh-HK"`, `"zh-MO"`, `"zh-SG"`, `"ja"`, `"ko"`).
-#[cfg(any(
-    all(unix, not(target_vendor = "apple"), not(target_os = "android")),
-    all(test, not(target_arch = "wasm32")),
-))]
+#[cfg(any(all(unix, not(target_vendor = "apple")), all(test, not(target_arch = "wasm32"))))]
 pub(super) fn canonical_script_cache_key(
     script: [u8; 4],
     locale: Option<&str>,

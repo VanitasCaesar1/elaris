@@ -124,7 +124,7 @@ impl Host {
     /// The first window's startup token (`XDG_ACTIVATION_TOKEN`, `DESKTOP_STARTUP_ID`), which
     /// later windows don't inherit.
     fn startup_token(&self, event_loop: &ActiveEventLoop) -> Option<String> {
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         if !self.shown {
             use winit::platform::startup_notify::{EventLoopExtStartupNotify, reset_activation_token_env};
             let token = event_loop.read_token_from_env().map(|t| t.into_raw()).filter(|t| !t.is_empty());
@@ -140,7 +140,7 @@ impl Host {
     /// serial when no explicit token was supplied.
     fn activate(&mut self, event_loop: &ActiveEventLoop, token: Option<String>) {
         if self.win.is_none() { return; }
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         if is_wayland(event_loop) {
             self.wayland_activate(token);
             return;
@@ -172,12 +172,12 @@ impl Host {
     pub(in crate::window) fn focus(&mut self, event_loop: &ActiveEventLoop) {
         let Some(w) = self.shown_win() else { return };
         if w.is_minimized_native() { w.window.set_minimized(false); }
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         if is_wayland(event_loop) {
             self.wayland_activate(None);
             return;
         }
-        #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+        #[cfg(not(all(unix, not(target_os = "macos"))))]
         let _ = event_loop;
         if let Some(w) = self.shown_win() {
             w.focus();
@@ -188,7 +188,7 @@ impl Host {
     /// token non-blockingly using the latest per-seat input serial and requesting `wl_surface`.
     /// Falls back to `request_user_attention(Informational)` when no serial exists or the protocol
     /// is unavailable.
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     fn wayland_activate(&mut self, token: Option<String>) {
         let allow_async = !self.gpu_loss_failed();
         let app_id = crate::windows::effective_app_id(self.app_id.as_deref(), crate::tooling::app_id());
@@ -214,7 +214,7 @@ impl Host {
     /// Wayland: drains any deferred `Tx::open_url` links queued on the runtime and starts
     /// non-blocking `xdg_activation_v1` token requests when the window is live, or falls back to
     /// launching `xdg-open` immediately without a token.
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     pub(in crate::window) fn flush_deferred_open_urls(&mut self, event_loop: Option<&ActiveEventLoop>) {
         let links = self.app.rt_mut().host.take_pending_open_urls();
         if links.is_empty() {
@@ -255,7 +255,7 @@ impl Host {
     /// Wayland: flushes all in-flight and deferred external-link requests immediately (destroying
     /// any unanswered `xdg_activation_token_v1` proxies and launching `xdg-open` without a token)
     /// so hide, close, release, drop, or terminal GPU loss never leaks proxies or drops a click.
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     pub(in crate::window) fn flush_wayland_external_links(&mut self, event_loop: Option<&ActiveEventLoop>) {
         let mut ready = Vec::new();
         if let Some(w) = self.win.as_mut() {
@@ -267,7 +267,7 @@ impl Host {
         self.launch_external_links(ready, event_loop);
     }
 
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     fn launch_external_links(
         &mut self,
         links: Vec<(crate::open_url::Link, Option<String>)>,
@@ -289,7 +289,7 @@ impl Host {
         }
     }
 
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     fn deliver_url_opened_callbacks(&mut self, event_loop: Option<&ActiveEventLoop>) {
         let now = crate::time::now();
         let minimized = self.win.as_ref().is_some_and(Win::minimized);
@@ -338,7 +338,7 @@ impl Host {
 
     /// Wayland: dispatches any queued `xdg_activation_token_v1.done` event without blocking and
     /// applies self-activation or external-link launches (and timeout fallbacks).
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     pub(in crate::window) fn poll_wayland_activation(
         &mut self,
         event_loop: &ActiveEventLoop,
@@ -362,7 +362,7 @@ impl Host {
 
     /// Wayland: cancels any in-flight self-activation token request when the window hides, closes,
     /// or tears down.
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     pub(in crate::window) fn cancel_wayland_activation(&mut self) {
         if let Some(w) = self.win.as_mut() {
             w.native.activator.cancel();
@@ -371,10 +371,7 @@ impl Host {
 }
 
 /// How an asynchronously completed `Tx::open_url_then` callback is delivered to the runtime.
-#[cfg_attr(
-    not(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::window) enum UrlCallbackDelivery {
     /// Window finished or permanently latched on GPU loss: do not redraw.
@@ -389,10 +386,7 @@ pub(in crate::window) enum UrlCallbackDelivery {
     RedrawWithStallFallback,
 }
 
-#[cfg_attr(
-    not(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
 pub(in crate::window) const fn decide_url_callback_delivery(
     finished: bool,
     gpu_loss_failed: bool,

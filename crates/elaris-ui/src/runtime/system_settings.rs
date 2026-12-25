@@ -282,7 +282,7 @@ impl window_requests::HostState {
     /// Whether scroll bars currently overlay and fade out at rest (`true` for
     /// [`ScrollBars::WhenScrolling`](crate::ScrollBars::WhenScrolling), `false` for
     /// [`ScrollBars::Always`](crate::ScrollBars::Always), and [`Self::system_scroller_overlay`]
-    /// for [`ScrollBars::Automatic`](crate::ScrollBars::Automatic); always `true` on iOS).
+    /// for [`ScrollBars::Automatic`](crate::ScrollBars::Automatic)).
     #[inline]
     pub(crate) fn overlay_scroll_bars(&self) -> bool {
         self.scroll_bars.state.is_overlay()
@@ -376,14 +376,7 @@ impl RuntimeCore {
 
     /// Replaces the entire supported-backdrop bitmask atomically; a change re-runs the view and
     /// its memos.
-    #[cfg_attr(
-        not(any(
-            target_os = "windows",
-            all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")),
-            test
-        )),
-        allow(dead_code)
-    )]
+    #[cfg_attr(not(any(target_os = "windows", all(unix, not(target_os = "macos")), test)), allow(dead_code))]
     #[inline]
     pub(crate) fn set_window_backdrop_supported_mask(&mut self, mask: u8) {
         if self.host.set_window_backdrop_supported_mask(mask) { self.commit.dirty = true; }
@@ -404,14 +397,7 @@ impl RuntimeCore {
         self.host.renderer_kind
     }
 
-    #[cfg_attr(
-        not(any(
-            target_os = "windows",
-            all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")),
-            test
-        )),
-        allow(dead_code)
-    )]
+    #[cfg_attr(not(any(target_os = "windows", all(unix, not(target_os = "macos")), test)), allow(dead_code))]
     #[inline]
     pub(crate) fn set_backdrop_opaque_fallback(&mut self, fallback: bool) {
         if self.host.set_backdrop_opaque_fallback(fallback) { self.commit.dirty = true; }
@@ -624,7 +610,7 @@ impl RuntimeCore {
     }
 
     /// The last stored [`crate::WindowManagerState`].
-    #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))), allow(dead_code))]
+    #[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
     #[inline]
     pub(crate) fn window_manager_state(&self) -> crate::WindowManagerState {
         self.host.wm_state

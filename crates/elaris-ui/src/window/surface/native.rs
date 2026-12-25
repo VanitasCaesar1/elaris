@@ -76,7 +76,7 @@ impl Prime {
 #[path = "native_tests.rs"]
 mod tests;
 
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 #[derive(Default)]
 pub(in crate::window) struct Native {
     pub(in crate::window) activator: crate::platform::activation::ActivatorSlot,
@@ -172,6 +172,6 @@ pub(in crate::window) enum A11yStart {
     AfterFirstFrame,
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "windows", all(unix, not(target_os = "ios"), not(target_os = "android")))))]
+#[cfg(not(any(unix, windows)))]
 #[derive(Default)]
 pub(in crate::window) struct Native;

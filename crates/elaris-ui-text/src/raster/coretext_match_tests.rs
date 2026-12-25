@@ -105,7 +105,7 @@ fn each_mode_keys_its_own_glyphs_and_changes_the_pixels() {
     );
 }
 
-/// On macOS and iOS every mode draws coverage as is, as CoreText with smoothing off and
+/// On macOS every mode draws coverage as is, as CoreText with smoothing off and
 /// browsers with `-webkit-font-smoothing: antialiased` do; elsewhere `Off` takes a browser's
 /// text gamma, heavier for light ink and a little lighter for dark.
 #[test]
@@ -130,7 +130,7 @@ fn off_draws_coverage_as_is_on_apple_platforms() {
         1.0,
         "DirectWrite masks carry their own gamma"
     );
-    if cfg!(any(target_os = "macos", target_os = "ios")) {
+    if cfg!(target_os = "macos") {
         let mut text = TextSystem::default();
         text.set_font_smoothing(FontSmoothing::Off);
         assert_eq!(text.coverage_exponent([0.9, 0.9, 0.9, 1.0]), 1.0, "a window on this Mac draws Off as is");

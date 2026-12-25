@@ -585,7 +585,7 @@ fn copy_image_then_reports_outcomes_and_worker_encodes_off_calling_thread() {
     assert_ne!(ran_on.lock().unwrap().unwrap(), caller);
     worker.stop();
 
-    // No-clipboard worker (e.g. iOS/Android or headless) reports CopyImageError::Failed.
+    // No-clipboard worker (e.g. headless) reports CopyImageError::Failed.
     let no_cb = Worker::spawn(|| None::<Board>);
     let (tx_reply2, rx_reply2) = mpsc::channel();
     let mut w2 = ClipboardWrite::image(good);

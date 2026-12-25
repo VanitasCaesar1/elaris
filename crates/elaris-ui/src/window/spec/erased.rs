@@ -20,8 +20,6 @@ pub fn open_window<S: 'static>(spec: WindowSpec<S>) -> crate::WindowHandle {
     let handle = crate::WindowHandle::new(&spec.key);
     let opened = AnyWindowSpec(Box::new(Erased { spec, handle: Some(handle.clone()), secondary: false }));
     OPENED.with(|o| o.borrow_mut().push(opened));
-    #[cfg(target_os = "android")]
-    crate::platform::android::notify_opened();
     handle
 }
 
@@ -87,7 +85,7 @@ impl AnyWindowSpec {
         self.0.desktop(args, selected, scale)
     }
 
-    #[cfg(all(debug_assertions, not(target_arch = "wasm32"), not(target_os = "android")))]
+    #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
     pub(crate) fn has_dev_state(&self) -> bool {
         self.0.has_dev_state()
     }
@@ -95,11 +93,6 @@ impl AnyWindowSpec {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn start(self, inherited: crate::tooling::Args, cx: crate::window::Start<'_>) -> Option<Box<dyn crate::window::AnyHost>> {
         self.0.start(inherited, cx)
-    }
-
-    #[cfg(any(target_os = "android", test))]
-    pub(crate) fn into_android_page(self) -> crate::platform::android::stack::PageEntry {
-        self.0.into_android_page()
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -128,12 +121,10 @@ trait ErasedWindow {
         wake: crate::tooling::HeadlessWake,
     ) -> crate::tooling::HostedWindow;
     fn desktop(self: Box<Self>, args: &crate::tooling::Args, selected: bool, scale: f32) -> Box<dyn crate::desktop::Member>;
-    #[cfg(all(debug_assertions, not(target_arch = "wasm32"), not(target_os = "android")))]
+    #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
     fn has_dev_state(&self) -> bool;
     #[cfg(not(target_arch = "wasm32"))]
     fn start(self: Box<Self>, inherited: crate::tooling::Args, cx: crate::window::Start<'_>) -> Option<Box<dyn crate::window::AnyHost>>;
-    #[cfg(any(target_os = "android", test))]
-    fn into_android_page(self: Box<Self>) -> crate::platform::android::stack::PageEntry;
     #[cfg(target_arch = "wasm32")]
     fn into_web_island(self: Box<Self>) -> Result<crate::platform::web::PendingIsland, String>;
 }
@@ -183,17 +174,12 @@ impl<S: 'static> ErasedWindow for Erased<S> {
         let Erased { spec, handle, secondary } = *self;
         Box::new(crate::desktop::Window::new(spec, handle, args, selected, !secondary, scale))
     }
-    #[cfg(all(debug_assertions, not(target_arch = "wasm32"), not(target_os = "android")))]
+    #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
     fn has_dev_state(&self) -> bool { self.spec.app.dev_state.is_some() }
     #[cfg(not(target_arch = "wasm32"))]
     fn start(self: Box<Self>, inherited: crate::tooling::Args, cx: crate::window::Start<'_>) -> Option<Box<dyn crate::window::AnyHost>> {
         let inherited = secondary_args(self.secondary, &self.spec.key, inherited);
         crate::window::start(self.spec, self.handle, !self.secondary, inherited, cx)
-    }
-    #[cfg(any(target_os = "android", test))]
-    fn into_android_page(self: Box<Self>) -> crate::platform::android::stack::PageEntry {
-        let Erased { spec, handle, secondary } = *self;
-        crate::platform::android::stack::PageEntry::from_spec(spec, handle, secondary)
     }
     #[cfg(target_arch = "wasm32")]
     fn into_web_island(self: Box<Self>) -> Result<crate::platform::web::PendingIsland, String> {
@@ -253,17 +239,12 @@ impl<S: 'static> ErasedWindow for ErasedShared<S> {
         let ErasedShared { spec, shared_state, handle } = *self;
         Box::new(crate::desktop::Window::new_shared(spec, shared_state, handle, args, selected, scale))
     }
-    #[cfg(all(debug_assertions, not(target_arch = "wasm32"), not(target_os = "android")))]
+    #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
     fn has_dev_state(&self) -> bool { false }
     #[cfg(not(target_arch = "wasm32"))]
     fn start(self: Box<Self>, inherited: crate::tooling::Args, cx: crate::window::Start<'_>) -> Option<Box<dyn crate::window::AnyHost>> {
         let inherited = secondary_args(true, &self.spec.key, inherited);
         crate::window::start_shared(self.spec, self.shared_state, self.handle, inherited, cx)
-    }
-    #[cfg(any(target_os = "android", test))]
-    fn into_android_page(self: Box<Self>) -> crate::platform::android::stack::PageEntry {
-        let ErasedShared { spec, shared_state, handle } = *self;
-        crate::platform::android::stack::PageEntry::from_shared_spec(spec, shared_state, handle)
     }
     #[cfg(target_arch = "wasm32")]
     fn into_web_island(self: Box<Self>) -> Result<crate::platform::web::PendingIsland, String> {

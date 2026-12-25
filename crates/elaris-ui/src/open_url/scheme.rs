@@ -23,7 +23,7 @@ pub enum UrlSchemeError {
     /// Not a URL scheme: it must be a letter followed by letters, digits, `+`, `-` or `.`,
     /// without `:` or `//`.
     Invalid,
-    /// This platform or build can't claim schemes: Linux, web and iOS, a macOS app not running
+    /// This platform or build can't claim schemes: Linux, web, a macOS app not running
     /// from an `.app` bundle, or macOS before 12.
     Unsupported(String),
     /// The system refused or failed, or the app ended before it answered.
@@ -134,7 +134,7 @@ impl<S: 'static> crate::AppHandle<S> {
     /// - Windows: writes `HKEY_CURRENT_USER\Software\Classes\<scheme>` (`URL Protocol`, and
     ///   `shell\open\command` running this executable with the link), replacing what another app
     ///   wrote there for the user.
-    /// - Linux, web and iOS: [`UrlSchemeError::Unsupported`], so the app can fall back.
+    /// - Linux and web: [`UrlSchemeError::Unsupported`], so the app can fall back.
     ///
     /// Headless runs and tests don't touch the system: they record the scheme for
     /// [`Runtime::take_url_scheme_requests`](crate::Runtime::take_url_scheme_requests) and answer

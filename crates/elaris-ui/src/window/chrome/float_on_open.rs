@@ -13,14 +13,11 @@
 //! `WindowEvent::RedrawRequested` until the first frame's `wl_surface.frame` callback arrives
 //! (armed by `pre_present_notify`), which happens only after the compositor applies the mapping
 //! commit.
-#![cfg_attr(
-    not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))),
-    allow(dead_code)
-)]
+#![cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
 
 #[cfg(not(target_arch = "wasm32"))]
 use winit::dpi::{LogicalSize, PhysicalSize, Size};
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 use winit::window::Window;
 #[cfg(not(target_arch = "wasm32"))]
 use winit::window::WindowAttributes;
@@ -108,7 +105,7 @@ pub(in crate::window) fn fixed(attrs: WindowAttributes, options: &WindowOptions,
 }
 
 /// Mapped at a fixed size, so a tiling window manager floated it: now the user can resize it.
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub(in crate::window) fn release(window: &Window, options: &WindowOptions, app_min: Option<(f32, f32)>) {
     let (min, max) = options.size_limits(app_min);
     // Clear the fixed max ceiling first so raising `min` above the opening size before release

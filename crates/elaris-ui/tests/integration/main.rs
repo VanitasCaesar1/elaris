@@ -5,7 +5,6 @@ mod absolute_frac;
 mod absolute_in_rows;
 mod add_font;
 mod alignment;
-mod android_main_forbid_unsafe;
 mod app_spec_compat;
 mod auto_grow;
 mod backdrop_blur;

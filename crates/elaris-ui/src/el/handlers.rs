@@ -193,11 +193,6 @@ impl El {
     /// claimants beneath them. A mouse never starts an edge drag; once active, a second finger is
     /// ignored while an unclaimed pending edge touch yields to a two-finger pinch/pan/rotate.
     ///
-    /// On iOS a host defers system edge gestures with `preferredScreenEdgesDeferringSystemGestures`
-    /// (or SwiftUI `.defersSystemGestures(on:)`) and forwards `UIView.safeAreaInsets` through
-    /// [`Runtime::set_safe_area`](crate::Runtime::set_safe_area); on Android, use
-    /// `View.setSystemGestureExclusionRects` and `WindowInsets`.
-    ///
     /// ```
     /// # use elaris_ui::{Drag, Phase, SwipeEdge, col};
     /// # struct App { drawer: f32 }
@@ -607,7 +602,7 @@ impl El {
     ///   cooldown, unfocused document, or `pointerlockerror`), `Cx::pointer_locked()` stays
     ///   `false`, normal pointer input continues without getting stuck, and a later press can try
     ///   again.
-    /// - **iOS and native overlays**: unsupported; the element never captures and
+    /// - **native overlays**: unsupported; the element never captures and
     ///   `Cx::pointer_locked()` stays `false`.
     ///
     /// ```

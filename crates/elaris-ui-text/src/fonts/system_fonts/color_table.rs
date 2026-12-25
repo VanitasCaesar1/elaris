@@ -76,7 +76,7 @@ pub(super) fn family_has_color_table(collection: &mut Collection, id: FamilyId) 
 
 /// First family in `collection`'s `GenericFamily::Emoji` list whose font data has a colour glyph
 /// table (`COLR`, `CBDT` or `sbix`).
-#[cfg_attr(not(all(unix, not(target_vendor = "apple"), not(target_os = "android"))), allow(dead_code))]
+#[cfg_attr(not(all(unix, not(target_vendor = "apple"))), allow(dead_code))]
 pub(crate) fn first_color_emoji_family(collection: &mut Collection) -> Option<(FamilyId, String)> {
     let ids: Vec<FamilyId> = collection.generic_families(parley::GenericFamily::Emoji).collect();
     for id in ids {

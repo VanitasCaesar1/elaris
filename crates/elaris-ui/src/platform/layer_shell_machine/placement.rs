@@ -42,10 +42,7 @@ pub(crate) struct LayerGeometry {
 
 /// Whether changing `zwlr_layer_shell_v1::Layer` on a live surface can update in place via
 /// `zwlr_layer_surface_v1.set_layer` (added in v2) rather than recreating the surface.
-#[cfg_attr(
-    not(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
 #[inline]
 pub(crate) const fn supports_live_layer_change(layer_surface_version: u32) -> bool {
     layer_surface_version >= 2
@@ -87,10 +84,7 @@ pub(crate) fn compute(
 /// For edge placements (`OverlayPlacement::Edge` or `None`) with `layer.span_edge == true`:
 /// - `Top` / `Bottom` anchor to `Left | Right` with `inset` on both sides and `set_size(0, h)`.
 /// - `Left` / `Right` anchor to `Top | Bottom` with `inset` on top/bottom and `set_size(w, 0)`.
-#[cfg_attr(
-    not(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
 pub(crate) fn compute_with(
     at: Placement,
     placement: Option<OverlayPlacement>,

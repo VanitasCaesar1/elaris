@@ -50,7 +50,7 @@
 ///
 /// # Where it does nothing
 ///
-/// Ignored on macOS, Linux, web (`wasm32`), iOS, headless runs, overlays, transparent windows
+/// Ignored on macOS, Linux, web (`wasm32`), headless runs, overlays, transparent windows
 /// (including `WindowBackdrop` and `El::system_material`), `WGPU_DX12_PRESENTATION_SYSTEM=hwnd`,
 /// software/WARP adapters, non-8-bit (HDR) surface formats, and windows still on CPU-first,
 /// handover, or rebinding modes.
@@ -142,7 +142,7 @@ impl<S: 'static> crate::App<S> {
     ///
     /// `RUNE_RESIZE_SYNC` overrides this setting without a rebuild (`1`/`true`/`yes`/`on` =>
     /// `On`, `0`/`false`/`no`/`off` => `Off` kill switch, `auto` => `Auto`). Ignored on macOS,
-    /// Linux, web, iOS, headless runs, overlays, transparent windows, `DxgiFromHwnd`, WARP,
+    /// Linux, web, headless runs, overlays, transparent windows, `DxgiFromHwnd`, WARP,
     /// HDR formats, and CPU/handover/rebinding windows.
     ///
     /// ```no_run

@@ -49,15 +49,7 @@ impl<S: 'static> App<S> {
     pub fn run(self) {
         #[cfg(target_arch = "wasm32")]
         crate::tooling::started(self.try_run());
-        #[cfg(target_os = "android")]
-        if let Err(err) = self.try_run() {
-            eprintln!("rune: android host failed to start: {err}");
-        }
-        #[cfg(target_os = "ios")]
-        if let Err(err) = self.try_run() {
-            eprintln!("rune: iOS host failed to start: {err}");
-        }
-        #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android"), not(target_os = "ios")))]
+        #[cfg(not(target_arch = "wasm32"))]
         crate::tooling::finish_start(self.try_run_start());
     }
 
@@ -71,22 +63,12 @@ impl<S: 'static> App<S> {
         crate::platform::web::run(self)
     }
 
-    #[cfg(target_os = "android")]
-    pub fn try_run(self) -> Result<(), String> {
-        crate::platform::android::run(self)
-    }
-
-    #[cfg(target_os = "ios")]
-    pub fn try_run(self) -> Result<(), String> {
-        crate::platform::ios::run(self)
-    }
-
-    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android"), not(target_os = "ios")))]
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn try_run(self) -> Result<(), String> {
         self.try_run_start().map_err(crate::tooling::StartError::message)
     }
 
-    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android"), not(target_os = "ios")))]
+    #[cfg(not(target_arch = "wasm32"))]
     fn try_run_start(mut self) -> Result<(), crate::tooling::StartError> {
         // Windows' word dictionaries start loading now, on their own thread (`elaris_ui_text::segmenter`).
         #[cfg(all(target_os = "windows", not(feature = "segmenter-dictionaries")))]

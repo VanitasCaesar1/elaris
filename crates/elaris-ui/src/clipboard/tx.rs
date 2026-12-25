@@ -359,7 +359,7 @@ impl Tx {
     /// Reads the Linux primary selection (Wayland's `PRIMARY` / X11's `PRIMARY`) off the event
     /// thread and delivers its plain text to `f` on a later frame: `Some(text)` when non-empty
     /// text is available, or `None` when empty, unavailable, or on platforms without a primary
-    /// selection (Windows, macOS, web, Android, iOS). Nothing is pasted anywhere.
+    /// selection (Windows, macOS, web). Nothing is pasted anywhere.
     ///
     /// Use this in custom views (such as a terminal grid or canvas) that handle middle-click
     /// paste themselves alongside [`Tx::offer_primary_selection`].

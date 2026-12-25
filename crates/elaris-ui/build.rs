@@ -382,7 +382,7 @@ fn x11_cfg() {
     println!("cargo::rustc-check-cfg=cfg(wayland_only)");
     let os = std::env::var_os("CARGO_CFG_TARGET_OS").unwrap_or_default();
     let unix = std::env::var_os("CARGO_CFG_UNIX").is_some();
-    if !unix || ["macos", "ios", "android"].iter().any(|apple_or_android| os == *apple_or_android) { return; }
+    if !unix || os == "macos" { return; }
     if std::env::var_os("CARGO_FEATURE_X11").is_some() {
         println!("cargo::rustc-cfg=x11");
     } else {

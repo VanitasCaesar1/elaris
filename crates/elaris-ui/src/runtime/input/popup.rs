@@ -77,7 +77,7 @@ impl RuntimeCore {
 
     /// Takes the next queued text menu for a host with `host.text_menus`, marking it open.
     /// Returns `None` when no text menu is waiting or one is already open.
-    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn take_text_menu(&mut self) -> Option<Show> {
         if !self.host.text_menus || self.host.popups.is_open() {
             return None;
@@ -90,7 +90,7 @@ impl RuntimeCore {
 
     /// Cancels non-text pop-ups queued at the front of `self.host.popups` while leaving any
     /// text menu intact when `self.host.text_menus` is enabled.
-    #[cfg_attr(not(any(target_vendor = "apple", target_os = "android", test)), allow(dead_code))]
+    #[cfg_attr(not(any(target_vendor = "apple", test)), allow(dead_code))]
     pub(crate) fn cancel_non_text_popups(&mut self, app: &mut dyn AppDriver) {
         if !self.host.text_menus {
             self.cancel_popups(app);

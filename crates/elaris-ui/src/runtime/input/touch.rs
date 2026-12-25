@@ -298,8 +298,7 @@ impl RuntimeCore {
         self.pointer.touch.policy = policy;
     }
 
-    /// Configures the touch long-press delay in seconds (for example from Android's
-    /// `ViewConfiguration.getLongPressTimeout()`). Non-positive or non-finite values fall back
+    /// Configures the touch long-press delay in seconds. Non-positive or non-finite values fall back
     /// to [`LONG_PRESS`] (0.5 s).
     #[inline]
     pub(crate) fn set_touch_long_press(&mut self, secs: f64) {

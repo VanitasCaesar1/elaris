@@ -268,7 +268,7 @@ fn reader_is_monospace_distinguishes_bundled_faces_and_handles_invalid_inputs() 
     assert!(!reader_is_monospace(&mut Cursor::new(&ttc), 2));
 }
 
-#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn installed_families_are_sorted_deduplicated_and_public() {
     let first = installed_families();
@@ -301,7 +301,7 @@ fn installed_families_are_sorted_deduplicated_and_public() {
     }
 }
 
-#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn installed_families_classify_platform_monospace_and_proportional_faces() {
     let families = installed_families();
@@ -334,7 +334,7 @@ fn installed_families_classify_platform_monospace_and_proportional_faces() {
         assert!(!helvetica.monospace(), "Helvetica should be classified as proportional");
     }
 
-    #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_vendor = "apple")))]
     {
         for name in ["DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono", "Ubuntu Mono"] {
             if let Some(f) = find(name) {
@@ -349,7 +349,7 @@ fn installed_families_classify_platform_monospace_and_proportional_faces() {
     }
 }
 
-#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn installed_families_round_trip_through_text_system_set_families() {
     let _guard = crate::with_families("Inter", "ui-monospace");
@@ -372,7 +372,7 @@ fn installed_families_round_trip_through_text_system_set_families() {
     assert!(mono_layout.full_width() > 0.0);
 }
 
-#[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_vendor = "apple")))]
 #[test]
 fn fontconfig_extracts_names_weights_and_monospace_from_collection_paths() {
     let mut collection = Collection::new(CollectionOptions { shared: false, system_fonts: false });

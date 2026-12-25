@@ -120,7 +120,7 @@ impl Host {
             WakeEvent::ResizeSync(_) => {}
             #[cfg(any(x11, all(target_os = "windows", feature = "windows-system-material")))]
             WakeEvent::MaterialPolicyChanged => {}
-            #[cfg(all(debug_assertions, not(target_os = "android")))]
+            #[cfg(debug_assertions)]
             WakeEvent::SaveDevState(_) | WakeEvent::SaveDevStateAndExit => {}
             WakeEvent::Reopen | WakeEvent::Turn | WakeEvent::Quit(_) | WakeEvent::QuitRequest | WakeEvent::FileDrop | WakeEvent::LayerPending | WakeEvent::SessionLock | WakeEvent::AppColorScheme | WakeEvent::DisplaysChanged | WakeEvent::Power(_) => {}
         }

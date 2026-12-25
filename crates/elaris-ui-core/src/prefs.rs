@@ -7,7 +7,7 @@
 //! prefs.set("text_size", &(size + 1.0)).ok();
 //! ```
 //!
-//! The file is `prefs.json` in `~/Library/Application Support/<app id>` on macOS and iOS,
+//! The file is `prefs.json` in `~/Library/Application Support/<app id>` on macOS,
 //! `%APPDATA%\<app id>` on Windows and `$XDG_CONFIG_HOME/<app id>` (else `~/.config/<app id>`)
 //! elsewhere: [`crate::dirs::AppDirs::config`]. `RUNE_PREFS_DIR` replaces the config directory,
 //! and `RUNE_DIRS_ROOT` puts it at `<root>/config`, so a headless run or a test script keeps its

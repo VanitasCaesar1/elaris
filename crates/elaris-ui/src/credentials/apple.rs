@@ -31,10 +31,7 @@ pub(super) struct Constants {
     pub(super) k_return_attributes: CFStringRef,
     pub(super) k_match_limit: CFStringRef,
     pub(super) k_match_limit_one: CFStringRef,
-    /// `Some(kSecMatchLimitAll)` on macOS (the file-based keychain defaults `SecItemDelete` to
-    /// `kSecMatchLimitOne`; Apple TN3137 / r. 105800863), `None` on iOS where `SecItemDelete`
-    /// already deletes all matches and rejects `kSecMatchLimit`.
-    pub(super) k_match_limit_all: Option<CFStringRef>,
+    pub(super) k_match_limit_all: CFStringRef,
 }
 
 /// Minimal seam over CoreFoundation and Security.framework so unit tests can exercise null
@@ -184,10 +181,7 @@ pub(super) fn read_with<B: KeychainOps>(ops: &B, service: &str) -> Result<Option
 pub(super) fn delete_with<B: KeychainOps>(ops: &B, service: &str) -> Result<(), CredentialError> {
     let c = ops.constants();
     let service = make_string(ops, service)?;
-    let mut pairs = vec![(c.k_class, c.k_class_generic_password), (c.k_attr_service, service.ptr)];
-    if let Some(limit_all) = c.k_match_limit_all {
-        pairs.push((c.k_match_limit, limit_all));
-    }
+    let pairs = [(c.k_class, c.k_class_generic_password), (c.k_attr_service, service.ptr), (c.k_match_limit, c.k_match_limit_all)];
     let query = make_dictionary(ops, &pairs)?;
     let code = ops.sec_item_delete(query.ptr);
     if code == ERR_SEC_ITEM_NOT_FOUND {
@@ -196,7 +190,7 @@ pub(super) fn delete_with<B: KeychainOps>(ops: &B, service: &str) -> Result<(), 
     status("SecItemDelete", code)
 }
 
-#[cfg(target_vendor = "apple")]
+#[cfg(target_os = "macos")]
 mod native {
     use std::ffi::c_void;
 
@@ -252,7 +246,6 @@ mod native {
         static kSecReturnAttributes: CFStringRef;
         static kSecMatchLimit: CFStringRef;
         static kSecMatchLimitOne: CFStringRef;
-        #[cfg(target_os = "macos")]
         static kSecMatchLimitAll: CFStringRef;
         fn SecItemAdd(attributes: CFDictionaryRef, result: *mut CFTypeRef) -> OSStatus;
         fn SecItemCopyMatching(query: CFDictionaryRef, result: *mut CFTypeRef) -> OSStatus;
@@ -277,10 +270,7 @@ mod native {
                     k_return_attributes: kSecReturnAttributes,
                     k_match_limit: kSecMatchLimit,
                     k_match_limit_one: kSecMatchLimitOne,
-                    #[cfg(target_os = "macos")]
-                    k_match_limit_all: Some(kSecMatchLimitAll),
-                    #[cfg(not(target_os = "macos"))]
-                    k_match_limit_all: None,
+                    k_match_limit_all: kSecMatchLimitAll,
                 }
             }
         }
@@ -408,5 +398,5 @@ mod native {
     }
 }
 
-#[cfg(target_vendor = "apple")]
+#[cfg(target_os = "macos")]
 pub(super) use native::{delete, read, write};

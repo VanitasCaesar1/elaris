@@ -220,7 +220,7 @@ fn canonical_script_cache_key_groups_zh_variants_and_preserves_distinct_cjk_loca
     assert_eq!(canonical_script_cache_key(*b"Hang", Some("ko")), canonical_script_cache_key(*b"Hang", None),);
 }
 
-#[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_vendor = "apple")))]
 #[test]
 fn fontconfig_empty_queries_do_not_initialize_or_fail() {
     assert!(super::super::fontconfig::family_files(&[]).is_empty());
@@ -228,7 +228,7 @@ fn fontconfig_empty_queries_do_not_initialize_or_fail() {
     assert!(super::super::fontconfig::fallback_family_files(&['\u{2603}'], None).is_empty());
 }
 
-#[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_vendor = "apple")))]
 #[test]
 fn fontconfig_zh_hits_prewarmed_cjk_synchronously_without_async_dispatch() {
     if !super::super::system_fonts_enabled() {

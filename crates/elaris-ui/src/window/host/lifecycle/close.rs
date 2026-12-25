@@ -131,7 +131,7 @@ impl Host {
             self.app.frame_capture_cancel(crate::CaptureError::WindowClosed);
             self.app.rt_mut().cancel_pointer();
             self.files = FileDrop::default();
-            #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+            #[cfg(all(unix, not(target_os = "macos")))]
             {
                 if let Some(w) = &self.win {
                     crate::platform::wayland::pointer::clear_window_focus(&w.window);
@@ -155,7 +155,7 @@ impl Host {
         self.app.run_on_close();
         // Before the window hides or the app exits: a lock or clear must reach the worker.
         self.clipboard.flush_core(self.app.rt_mut());
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         self.flush_wayland_external_links(None);
     }
 
@@ -186,7 +186,7 @@ impl Host {
             self.native_handle.set_transient_outcome(None);
             let rt = self.app.rt_mut();
             rt.set_window_backdrop(crate::WindowBackdrop::None);
-            #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+            #[cfg(all(unix, not(target_os = "macos")))]
             {
                 rt.set_window_backdrop_supported_mask(0);
                 rt.set_wayland_blur_materials(false);
@@ -201,7 +201,7 @@ impl Host {
             } else {
                 w.native.embedded.clear(self.app.rt_mut());
             }
-            #[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+            #[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"))))]
             let _ = w.native.poll_pace.step(crate::window::poll_pace::PollPaceEvent::Reset);
             w.backoff_step(BackoffEvent::Lapsed);
             w.presented = None;
@@ -239,7 +239,7 @@ impl Host {
     /// cursor back to normal, and the native window hidden. No event loop is needed, so a window
     /// that loses its surface does the same from `draw` (`Host::replace_lost_surface`).
     pub(in crate::window) fn wind_down(&mut self) {
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         {
             if let Some(w) = &self.win {
                 crate::platform::wayland::pointer::clear_window_focus(&w.window);
@@ -280,7 +280,7 @@ impl Host {
         self.idle_inhibit.release();
         self.reset_frame_hold();
         self.assert_no_live_frame_texture();
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         {
             self.cancel_wayland_activation();
             self.flush_wayland_external_links(None);
@@ -321,13 +321,10 @@ impl Host {
         }
         let rt = self.app.rt_mut();
         rt.set_window_backdrop(crate::WindowBackdrop::None);
-        #[cfg(any(
-            target_os = "windows",
-            all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))
-        ))]
+        #[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"))))]
         {
             rt.set_window_backdrop_supported_mask(0);
-            #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+            #[cfg(all(unix, not(target_os = "macos")))]
             rt.set_wayland_blur_materials(false);
             rt.set_backdrop_opaque_fallback(false);
         }

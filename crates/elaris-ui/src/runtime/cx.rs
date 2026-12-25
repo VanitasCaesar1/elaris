@@ -448,7 +448,7 @@ impl<S> Cx<S> {
     pub fn keyboard_inset(&self) -> f32 { self.core.keyboard_inset() }
     /// The primary pointer can't hover: on the web, the browser's `(hover: none)` media query;
     /// natively, tracks the window's primary pointer—starting `true` on touch-first postures
-    /// (Windows slate mode or touchscreen without a mouse, and iOS), switching to `true` on
+    /// (Windows slate mode or touchscreen without a mouse), switching to `true` on
     /// finger touch input, and returning to `false` on mouse, trackpad, or pen input (or when
     /// leaving tablet mode). What a mouse would reveal on hover (a code block's Copy, a row's
     /// actions) should show without it. Defaults to `false` in headless runs; a change re-runs
@@ -458,7 +458,7 @@ impl<S> Cx<S> {
     /// Whether the primary pointer is coarse touch and can't hover: on the web, the browser's
     /// `(hover: none)` and `(pointer: coarse)` media queries; natively, tracks the window's
     /// primary pointer—starting `true` on touch-first postures (Windows slate mode or touchscreen
-    /// without a mouse, and iOS), switching to `true` on finger touch input, and returning to
+    /// without a mouse), switching to `true` on finger touch input, and returning to
     /// `false` on mouse, trackpad, or pen input (or when leaving tablet mode). Use this for
     /// touch-sized controls rather than viewport width: a narrow window can still have a mouse.
     /// Defaults to `false` in headless runs; a change re-runs the view and its memos.
@@ -489,8 +489,7 @@ impl<S> Cx<S> {
 
     pub fn system_screen_reader(&self) -> bool { self.core.system_screen_reader }
     /// The system's text-size scale factor (`1.0` by default): Windows Settings > Accessibility >
-    /// Text size (`UISettings.TextScaleFactor`, `1.0..=2.25`), iOS Dynamic Type relative to the
-    /// default `Large` body size, Linux's `org.gnome.desktop.interface` `text-scaling-factor`,
+    /// Text size (`UISettings.TextScaleFactor`, `1.0..=2.25`), Linux's `org.gnome.desktop.interface` `text-scaling-factor`,
     /// and the browser's root `font-size` divided by `16px` on the web (`1.0` on macOS).
     ///
     /// Re-runs the view and its memos when the preference changes. Headless captures can override
@@ -504,7 +503,7 @@ impl<S> Cx<S> {
     /// Views can toggle a "Click to look around" or "Press Esc to release" hint from this;
     /// the view (and memos) rebuild whenever it changes. On web, becomes `true` once the browser
     /// grants pointer lock (`pointerlockchange`) and stays `false` if refused. Always `false` on
-    /// iOS and native overlays.
+    /// native overlays.
     ///
     /// ```
     /// # use elaris_ui::{Cx, El, Env, Runtime, el, text};
@@ -528,7 +527,7 @@ impl<S> Cx<S> {
     ///
     /// Reports what the platform actually granted (for example `PointerGrab::Confined` when
     /// `PointerGrab::Locked` fell back on X11), and `PointerMode::FREE` while the window is
-    /// unfocused, unsupported (web, iOS, Android, native overlays), or in a headless `Runtime`.
+    /// unfocused, unsupported (web, native overlays), or in a headless `Runtime`.
     /// The view and memos reading this rebuild whenever the applied mode changes.
     ///
     /// ```
@@ -547,7 +546,7 @@ impl<S> Cx<S> {
     /// example `["ar-EG", "en-US"]`). Queries the platform lazily on first read
     /// (`HKCU\Control Panel\International\User Profile\Languages` with
     /// `GetUserPreferredUILanguages` fallback and live `WM_SETTINGCHANGE` `"Intl"` updates on
-    /// Windows, `NSLocale.preferredLanguages` on macOS/iOS, `navigator.languages` on web, and
+    /// Windows, `NSLocale.preferredLanguages` on macOS, `navigator.languages` on web, and
     /// POSIX `LANGUAGE`/`LC_ALL`/`LC_MESSAGES`/`LANG` elsewhere), performing no work before the
     /// first frame. Tests and hosts can override
     /// the list with [`Runtime::set_languages`](crate::Runtime::set_languages).
@@ -606,7 +605,7 @@ impl<S> Cx<S> {
     /// Whether scroll bars currently overlay and fade out at rest (`true` for
     /// [`ScrollBars::WhenScrolling`](crate::ScrollBars::WhenScrolling), `false` for
     /// [`ScrollBars::Always`](crate::ScrollBars::Always), and `NSScroller.preferredScrollerStyle`
-    /// under [`ScrollBars::Automatic`](crate::ScrollBars::Automatic); always `true` on iOS).
+    /// under [`ScrollBars::Automatic`](crate::ScrollBars::Automatic)).
     #[inline(always)]
     pub fn overlay_scroll_bars(&self) -> bool { self.core.overlay_scroll_bars() }
     /// Whether this commit reduces motion: the host preference, or the view's override from

@@ -11,14 +11,10 @@ use super::{
 
 #[test]
 fn desktop_platforms_allow_no_vsync_opt_out() {
-    let expected_desktop = cfg!(any(
-        target_os = "macos",
-        target_os = "windows",
-        all(unix, not(target_os = "ios"), not(target_os = "android")),
-    ));
+    let expected_desktop = cfg!(any(unix, windows));
     assert_eq!(
         ALLOW_NO_VSYNC, expected_desktop,
-        "ALLOW_NO_VSYNC must be true on macOS, Windows, and desktop Unix/Linux and false on mobile",
+        "ALLOW_NO_VSYNC must be true on macOS, Windows, and desktop Unix/Linux and false on the web",
     );
     // On desktop hosts (macOS, Windows, Linux), surface configuration passes `ALLOW_NO_VSYNC`
     // so `vsync = false` selects `AutoNoVsync` regardless of surface capabilities or Wayland
@@ -75,18 +71,18 @@ fn vsync_opt_out_selects_auto_no_vsync_only_when_allowed() {
         assert_eq!(present_mode_with(modes, false, false, true), AutoNoVsync, "modes={modes:?}");
         assert_eq!(present_mode_with(modes, true, false, true), AutoNoVsync, "modes={modes:?}");
 
-        // Mobile platforms (`allow_no_vsync = false`: iOS, Android):
+        // Paced surfaces (`allow_no_vsync = false`):
         // `vsync = false` is ignored and keeps the default policy.
         assert_eq!(
             present_mode_with(modes, false, false, false),
             AutoVsync,
-            "iOS/Android ignore vsync(false) (modes={modes:?})",
+            "Paced surfaces ignore vsync(false) (modes={modes:?})",
         );
         let paced_expected = if modes.contains(&Mailbox) { Mailbox } else { AutoVsync };
         assert_eq!(
             present_mode_with(modes, true, false, false),
             paced_expected,
-            "paced mobile surface keeps Mailbox/AutoVsync when vsync(false) is ignored (modes={modes:?})",
+            "paced surface keeps Mailbox/AutoVsync when vsync(false) is ignored (modes={modes:?})",
         );
     }
 }

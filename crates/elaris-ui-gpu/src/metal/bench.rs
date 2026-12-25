@@ -11,7 +11,6 @@ use objc2_metal::{
 use super::resource::{MetalBuffer, MetalTexture};
 use super::*;
 
-// The libc crate declares it for macOS only; iOS's libSystem has it too.
 unsafe extern "C" {
     fn proc_pid_rusage(pid: libc::c_int, flavor: libc::c_int, buffer: *mut libc::c_void) -> libc::c_int;
 }

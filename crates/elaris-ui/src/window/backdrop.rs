@@ -184,7 +184,7 @@ impl WindowBackdrop {
     }
 }
 
-#[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+#[cfg(any(target_os = "windows", all(unix, not(target_os = "macos"))))]
 impl crate::runtime::RuntimeCore {
     /// No OS backdrop behind the surface: `Cx::window_backdrop()` reads `WindowBackdrop::None`,
     /// and no backdrop is supported.
@@ -194,7 +194,7 @@ impl crate::runtime::RuntimeCore {
     }
 
     /// [`Self::clear_window_backdrop`], and no compositor blur behind Wayland materials.
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     pub(crate) fn clear_wayland_backdrop(&mut self) {
         self.clear_window_backdrop();
         self.set_wayland_blur_materials(false);

@@ -408,7 +408,7 @@ fn async_installed_family_arrival_registers_localized_and_requested_aliases() {
         "async arrival of localized family must shape in FXZK-FANXRMT: {glyphs:?}"
     );
 
-    // Platform-level alias (not present in the font's name table, e.g. fontconfig/Android <alias>).
+    // Platform-level alias (not present in the font's name table, e.g. fontconfig).
     ts.push_installed_family_for_test("PlatformAliasName".to_owned(), vec![(fake_path, blob)]);
     assert!(ts.follow_async_fallbacks(), "new platform requested-name alias must trigger relayout");
     let alias_glyphs = shaped_families(&mut ts, "ABC", &[], style.family(Family::Named("PlatformAliasName")));

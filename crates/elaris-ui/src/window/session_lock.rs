@@ -9,7 +9,7 @@ use super::WakeEvent;
 use crate::platform::session_lock_machine::{self, Effect, Event, State};
 use crate::session_lock::{HandleState, HubCommand, OnSessionLockEvent, SessionLockEvent, hub};
 
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 use crate::platform::session_lock::{SessionLockWire, UNLOCK_SYNC_EXIT_TIMEOUT, WireOutcome};
 
 /// Owned by [`super::Windows`]; processes session-lock requests on the UI thread.
@@ -18,12 +18,9 @@ pub(super) struct SessionLockController {
     /// Callback and handle for the currently active lock cycle.
     active: Option<(OnSessionLockEvent, Arc<HandleState>)>,
     /// Cross-platform fallback state machine used when no Wayland wire driver is attached.
-    #[cfg_attr(
-        all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")),
-        allow(dead_code)
-    )]
+    #[cfg_attr(all(unix, not(target_os = "macos")), allow(dead_code))]
     fallback_state: State,
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     wire: Option<SessionLockWire>,
 }
 
@@ -35,7 +32,7 @@ impl SessionLockController {
         hub().connect(Arc::new(move || {
             wake_proxy.send_event(WakeEvent::SessionLock).ok();
         }));
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         {
             use winit::raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
             if let Ok(display) = event_loop.display_handle()
@@ -46,7 +43,7 @@ impl SessionLockController {
             let supported = self.wire.as_ref().is_some_and(SessionLockWire::is_supported);
             hub().set_supported(supported);
         }
-        #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+        #[cfg(not(all(unix, not(target_os = "macos"))))]
         {
             let _ = event_loop;
             hub().set_supported(false);
@@ -56,7 +53,7 @@ impl SessionLockController {
 
     /// Drains pending `lock_session` / `unlock_session` commands and dispatches Wayland events.
     pub(super) fn poll(&mut self, _event_loop: &ActiveEventLoop) {
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         if let Some(wire) = self.wire.as_mut() {
             let outcomes = wire.dispatch();
             self.deliver_wire_outcomes(outcomes, None);
@@ -70,7 +67,7 @@ impl SessionLockController {
     fn handle_command(&mut self, command: HubCommand) {
         match command {
             HubCommand::Lock { on_event, handle } => {
-                #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+                #[cfg(all(unix, not(target_os = "macos")))]
                 if let Some(wire) = self.wire.as_mut() {
                     let mut on_event = on_event;
                     let had_active = self.active.is_some();
@@ -91,7 +88,7 @@ impl SessionLockController {
                     }
                     return;
                 }
-                // Non-Wayland (Windows, macOS, X11, Android) or dead Wayland display.
+                // Non-Wayland (Windows, macOS, X11) or dead Wayland display.
                 self.handle_unsupported_lock(on_event, handle);
             }
             HubCommand::Unlock { target } => {
@@ -101,7 +98,7 @@ impl SessionLockController {
                     // Stale `SessionLockHandle` from a previous lock cycle: ignore.
                     return;
                 }
-                #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+                #[cfg(all(unix, not(target_os = "macos")))]
                 if let Some(wire) = self.wire.as_mut() {
                     let outcomes = wire.request_unlock();
                     self.deliver_wire_outcomes(outcomes, None);
@@ -123,7 +120,7 @@ impl SessionLockController {
         }
     }
 
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     fn deliver_wire_outcomes(
         &mut self,
         outcomes: Vec<WireOutcome>,
@@ -162,11 +159,11 @@ impl SessionLockController {
 
     /// Whether winit should wake on Wayland display reads for this session lock.
     pub(super) fn needs_wayland_wake(&self) -> bool {
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         {
             self.wire.as_ref().is_some_and(SessionLockWire::needs_wayland_wake)
         }
-        #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+        #[cfg(not(all(unix, not(target_os = "macos"))))]
         {
             false
         }
@@ -174,11 +171,11 @@ impl SessionLockController {
 
     /// Syscall-free check for already-buffered Wayland events on the session-lock queue.
     pub(super) fn has_pending_wayland_events(&self) -> bool {
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         {
             self.wire.as_ref().is_some_and(SessionLockWire::has_pending_events)
         }
-        #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+        #[cfg(not(all(unix, not(target_os = "macos"))))]
         {
             false
         }
@@ -194,7 +191,7 @@ impl SessionLockController {
                 self.handle_command(command);
             }
         }
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         if let Some(wire) = self.wire.as_mut()
             && wire.is_unlocking()
         {

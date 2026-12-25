@@ -34,7 +34,7 @@ fn required_device_limits_falls_back_to_downlevel_for_16k_uniform_buffer_adapter
     let limits = Gpu::required_device_limits(&gles_like, 0);
     assert_eq!(
         limits.max_uniform_buffer_binding_size, 16_384,
-        "an adapter whose only shortfall is a 16 KiB UBO limit (Android GLES) must request downlevel limits",
+        "an adapter whose only shortfall is a 16 KiB UBO limit must request downlevel limits",
     );
 
     let full = wgpu::Limits::default();

@@ -54,7 +54,7 @@
 ///   are rejected before creating a device so the page stays on the 2D CPU canvas (opt into
 ///   software GPU rendering with [`CpuFirst::Off`] or `globalThis.RUNE_CPU_FIRST = "0"`). Under
 ///   [`CpuFirst::Only`], the page stays on the 2D CPU canvas and never requests WebGPU or WebGL2.
-/// - **macOS, iOS, and headless**: ignored (windows open on the GPU as before).
+/// - **macOS and headless**: ignored (windows open on the GPU as before).
 ///
 /// ```no_run
 /// use elaris_ui::{App, AppSpec, CpuFirst, el};

@@ -153,9 +153,9 @@ pub struct App<S: 'static> {
     #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
     pub(crate) unfocused_period: Option<std::time::Duration>,
     /// `App::layout_seed`'s seed and keeper; only desktop windows use them.
-    #[cfg_attr(any(target_arch = "wasm32", target_os = "ios", target_os = "android"), allow(dead_code))]
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) layout_seed: Option<crate::LayoutSeed>,
-    #[cfg_attr(any(target_arch = "wasm32", target_os = "ios", target_os = "android"), allow(dead_code))]
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) keep_layout: Option<Box<dyn FnMut(crate::LayoutSeed)>>,
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     #[allow(clippy::type_complexity)]
@@ -207,7 +207,6 @@ pub struct App<S: 'static> {
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) settle_ready: Option<settle::SettleReady<S>>,
     #[cfg(debug_assertions)]
-    #[cfg_attr(target_os = "android", allow(dead_code))]
     pub(crate) dev_state: Option<DevState<S>>,
 }
 

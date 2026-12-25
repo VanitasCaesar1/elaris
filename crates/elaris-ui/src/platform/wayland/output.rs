@@ -119,20 +119,14 @@ pub(crate) fn resolve(raw: Option<&RawOutput>, fallback: ResolvedOutput) -> Reso
 /// atomic `done` boundaries arrive (and, when `zxdg_output_manager_v1` is present, once
 /// `zxdg_output_v1` has delivered initial metadata), so callers never observe half-applied
 /// scale, mode, rotation, or position updates.
-#[cfg_attr(
-    not(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
 #[derive(Default)]
 pub(crate) struct OutputTracker {
     has_xdg_manager: bool,
     entries: std::collections::HashMap<u32, TrackedRaw>,
 }
 
-#[cfg_attr(
-    not(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
 #[derive(Clone, Copy, Debug)]
 struct TrackedRaw {
     version: u32,
@@ -142,10 +136,7 @@ struct TrackedRaw {
     xdg_seen: bool,
 }
 
-#[cfg_attr(
-    not(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
 impl OutputTracker {
     pub(crate) fn new(has_xdg_manager: bool) -> Self {
         Self { has_xdg_manager, entries: std::collections::HashMap::new() }
@@ -247,10 +238,7 @@ impl OutputTracker {
     }
 }
 
-#[cfg_attr(
-    not(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
 impl TrackedRaw {
     fn try_commit(&mut self) {
         if self.wl_done && self.xdg_seen {
@@ -259,7 +247,7 @@ impl TrackedRaw {
     }
 }
 
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 mod wayland {
     use std::collections::HashMap;
 
@@ -704,7 +692,7 @@ mod wayland {
     }
 }
 
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) use wayland::{OutputWatch, query};
 
 #[cfg(test)]

@@ -284,7 +284,7 @@ impl<S: 'static> Frame<'_, S> {
     /// host.
     ///
     /// Returns `Some` across all Rune-managed hosts: Windows (DX12 wgpu), Linux (Vulkan wgpu),
-    /// macOS wgpu (`GpuBackend::Wgpu`), macOS and iOS native Metal (`GpuBackend::Metal`, wrapped
+    /// macOS wgpu (`GpuBackend::Wgpu`), macOS native Metal (`GpuBackend::Metal`, wrapped
     /// through wgpu's custom backend), and browser WebGPU and WebGL2 (`wasm32`). Returns `None`
     /// when `Frame::ui` is a standalone [`Renderer::new`] or [`Renderer::try_new`] with no
     /// attached GPU.
@@ -337,7 +337,7 @@ impl<S: 'static> Frame<'_, S> {
     /// host.
     ///
     /// Returns `Some` across Windows (DX12 wgpu), Linux (Vulkan wgpu), macOS wgpu
-    /// (`GpuBackend::Wgpu`), macOS and iOS native Metal (`GpuBackend::Metal`, wrapped through
+    /// (`GpuBackend::Wgpu`), macOS native Metal (`GpuBackend::Metal`, wrapped through
     /// wgpu's custom backend), and browser WebGPU and WebGL2 (`wasm32`). Returns `None` when
     /// `Frame::ui` is a standalone [`Renderer::new`] or [`Renderer::try_new`] with no attached
     /// GPU.
@@ -367,7 +367,7 @@ impl<S: 'static> Frame<'_, S> {
     ///   Rune's device-lost callback against the same `Gpu::is_lost` flag, and re-registers
     ///   Rune's bounded uncaptured-error logger with the same deduplication state on surface
     ///   devices (headless devices keep wgpu's validation panic).
-    /// - On macOS/iOS native Metal (`GpuBackend::Metal`): the same, through the backend's own
+    /// - On macOS native Metal (`GpuBackend::Metal`): the same, through the backend's own
     ///   device-lost callback and uncaptured-error handler.
     /// - On browser WebGPU (`wasm32`): clears any foreign JS `device.onuncapturederror` handler
     ///   while leaving Rune's `addEventListener('uncapturederror', ...)` and `device.lost.then`

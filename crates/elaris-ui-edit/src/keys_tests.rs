@@ -4,7 +4,7 @@ const PLATFORMS: [KeyPlatform; 3] = [KeyPlatform::Mac, KeyPlatform::Windows, Key
 
 /// Expected `[Mac, Windows, Linux]` results of `primary_alone_on` for every combination of
 /// `(cmd, ctrl, logo, alt, shift)` (bit 0..4 respectively) on targets where `cmd` repeats Ctrl
-/// (Windows, Linux, iOS).
+/// (Windows, Linux).
 const EXPECTED_OTHER: [[bool; 3]; 32] = [
     [true, true, true],    // 00: cmd=false ctrl=false logo=false alt=false shift=false
     [true, true, true],    // 01: cmd=true  ctrl=false logo=false alt=false shift=false

@@ -382,9 +382,6 @@ pub use overlay::wayland_layer::WaylandLayer;
 pub use pixels::Pixels;
 pub use platform::accent::SystemAccent;
 pub use platform::accent::system_accent;
-#[cfg(target_os = "android")]
-#[doc(hidden)]
-pub use platform::android as __android;
 pub use platform::app_icon::AppIcon;
 pub use platform::app_icon::set_app_icon;
 pub use platform::app_icon::set_app_icon_choice;
@@ -393,10 +390,8 @@ pub use platform::app_icon::set_app_icon_resource;
 pub use platform::desktop_settings::DesktopSetting;
 pub use platform::desktop_settings::DesktopSettingWatch;
 pub use platform::desktop_settings::desktop_setting;
-#[cfg(any(target_vendor = "apple", target_os = "android"))]
+#[cfg(target_vendor = "apple")]
 pub use platform::embed;
-#[cfg(target_os = "ios")]
-pub use platform::ios;
 #[cfg(target_os = "macos")]
 #[doc(hidden)]
 pub use platform::macos::appearance as macos_appearance;
@@ -713,32 +708,6 @@ pub use windows::WindowSpec;
 pub use windows::WindowsWindowOptions;
 pub use windows::open_window;
 pub use winit::raw_window_handle;
-
-/// Exports the Android JNI entry point (`JNI_OnLoad`) for a Rune app compiled as a `cdylib`.
-///
-/// Pass your app's entry function (typically `main`). When `dev.rune.RuneView` loads your shared
-/// library via `System.loadLibrary`, `JNI_OnLoad` installs logcat forwarding, binds `RuneView`'s
-/// native methods with `RegisterNatives`, and registers `entry` to run when `RuneView` initializes.
-///
-/// Expands to nothing on non-Android targets so the same source compiles on desktop, web and iOS.
-/// Safe to invoke from crates with `#![forbid(unsafe_code)]`.
-#[macro_export]
-macro_rules! android_main {
-    ($entry:path) => {
-        #[cfg(target_os = "android")]
-        const _: () = {
-            #[unsafe(no_mangle)]
-            pub unsafe extern "system" fn JNI_OnLoad(
-                vm: *mut ::std::ffi::c_void,
-                _reserved: *mut ::std::ffi::c_void,
-            ) -> i32 {
-                let entry: fn() = $entry;
-                // SAFETY: ART passes a valid `JavaVM*` to `JNI_OnLoad` when loading this library.
-                unsafe { $crate::__android::jni_on_load(vm, entry) }
-            }
-        };
-    };
-}
 
 /// The logical clock a scene fn (`AppSpec::scenes`) builds its state against. `--scene` starts
 /// at time zero.

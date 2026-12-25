@@ -28,7 +28,7 @@ static SEGMENTER_INITS: AtomicUsize = AtomicUsize::new(0);
 ///
 /// Mirrors `parley_engine`'s `line_segmenter_impl`: uses ICU4X's compiled Thai/Lao/Khmer/Burmese
 /// line dictionaries on every target where `elaris-ui-text` enables `parley/complex-scripts` (Linux,
-/// iOS, Android, non-browser wasm32, or `feature = "segmenter-dictionaries"`) or
+///  non-browser wasm32, or `feature = "segmenter-dictionaries"`) or
 /// `parley_engine/line-dictionaries` (Windows), and the rule-based non-complex segmenter on macOS
 /// and browser wasm32 without `segmenter-dictionaries`.
 fn line_segmenter() -> LineSegmenterBorrowed<'static> {

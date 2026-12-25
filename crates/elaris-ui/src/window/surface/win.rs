@@ -136,7 +136,7 @@ impl SurfaceRetries {
 pub(in crate::window) struct Win {
     /// The OS accessibility adapter, which goes before the window it answers for.
     pub(in crate::window) a11y: Option<crate::a11y::Adapter>,
-    #[cfg_attr(not(any(target_os = "macos", all(unix, not(target_os = "ios"), not(target_os = "android")))), allow(dead_code))]
+    #[cfg_attr(not(any(target_os = "macos", unix)), allow(dead_code))]
     pub(in crate::window) native: Native,
     pub(in crate::window) first_frame: FirstFrame,
     /// The surface it draws into. None only while `Host::reattach` replaces it: the old surface
@@ -795,8 +795,6 @@ impl Win {
     ) {
         rt.run_titlebar_action_with(action, |a| self.titlebar_action(a));
     }
-
-
 
     /// Maximizes or restores this window. Adopted macOS panels ignore it.
     pub(in crate::window) fn toggle_maximized(&self) {

@@ -9,7 +9,7 @@
 //! This module calls `malloc_trim(0)` once off the UI thread on Rune's shared task pool after
 //! rest releases finish, guarded by:
 //! - target gate: `#[cfg(all(target_os = "linux", target_env = "gnu"))]` (compiles to nothing
-//!   on macOS, Windows, musl, Android, iOS, and `wasm32`);
+//!   on macOS, Windows, musl, and `wasm32`);
 //! - runtime allocator probe (`OnceLock`): resolves `mallinfo2` (falling back to `mallinfo` for
 //!   glibc < 2.33) and `malloc_trim` via `dlsym(RTLD_DEFAULT, ...)`, allocates a 32 KiB block
 //!   through Rust's global allocator, and verifies glibc's `uordblks + hblkhd` grows and drops by
@@ -419,7 +419,7 @@ pub(crate) fn maybe_trim_heap() {
     glibc::maybe_trim_heap();
 }
 
-/// No-op off Linux/glibc (macOS, Windows, musl, Android, iOS).
+/// No-op off Linux/glibc (macOS, Windows, musl).
 #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
 #[inline]
 pub(crate) fn maybe_trim_heap() {}

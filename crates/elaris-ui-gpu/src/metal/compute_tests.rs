@@ -8,14 +8,13 @@ fn wgpu_metal() -> (wgpu::Device, wgpu::Queue) {
     descriptor.backends = wgpu::Backends::METAL;
     let instance = wgpu::Instance::new(descriptor);
     let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
-    // The iOS simulator passes fewer inter-stage variables than wgpu's defaults ask for.
     let desc = wgpu::DeviceDescriptor { required_limits: adapter.limits(), ..Default::default() };
     pollster::block_on(adapter.request_device(&desc)).unwrap()
 }
 
 /// A Metal device with `TIMESTAMP_QUERY`, or `None` when the host Metal adapter does not support
 /// stage-boundary counter sampling or has no `timestamp` counter set (paravirtualized macOS CI
-/// GPUs, iOS simulator). Still fails if Metal reports both while `MetalAdapter::features` omits
+/// GPUs). Still fails if Metal reports both while `MetalAdapter::features` omits
 /// `TIMESTAMP_QUERY`.
 pub(super) fn timed() -> Option<(wgpu::Device, wgpu::Queue)> {
     let adapter = pollster::block_on(instance().request_adapter(&Default::default())).unwrap();
@@ -306,7 +305,6 @@ fn new_textures_read_as_zero() {
 }
 
 #[test]
-#[cfg_attr(target_abi = "sim", ignore = "the iOS simulator samples no GPU counters")]
 fn passes_sample_timestamps_at_their_boundaries() {
     let Some((device, queue)) = timed() else { return };
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {

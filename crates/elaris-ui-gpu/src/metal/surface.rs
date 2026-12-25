@@ -62,7 +62,7 @@ impl PresentGate {
     }
 }
 
-/// A surface on a CAMetalLayer as given, or on one filling an AppKit or UIKit view (on the main thread).
+/// A surface on a CAMetalLayer as given, or on one filling an AppKit view (on the main thread).
 pub(super) unsafe fn create(target: wgpu::SurfaceTargetUnsafe) -> DispatchSurface {
     // SAFETY: the caller hands a live layer or view.
     let layer = unsafe {
@@ -74,11 +74,7 @@ pub(super) unsafe fn create(target: wgpu::SurfaceTargetUnsafe) -> DispatchSurfac
                 raw_window_handle: wgpu::rwh::RawWindowHandle::AppKit(handle),
                 ..
             } => Layer::from_ns_view(handle.ns_view),
-            wgpu::SurfaceTargetUnsafe::RawHandle {
-                raw_window_handle: wgpu::rwh::RawWindowHandle::UiKit(handle),
-                ..
-            } => Layer::from_ui_view(handle.ui_view),
-            _ => panic!("RUNE_GPU_BACKEND=metal needs an AppKit or UIKit view or a CALayer"),
+            _ => panic!("RUNE_GPU_BACKEND=metal needs an AppKit view or a CALayer"),
         }
     };
     // SAFETY: `into_raw` hands over its retain of a CAMetalLayer.
@@ -113,8 +109,7 @@ pub(super) fn hosting_window(layer: &CALayer) -> Option<Retained<objc2::runtime:
 }
 
 /// Whether the window hosting `layer` is fully covered or hidden, where `nextDrawable` would
-/// wait out its timeout for a vsync that never comes. On iOS the host stops its display link
-/// while the app is in the background, so there is nothing to check.
+/// wait out its timeout for a vsync that never comes.
 #[cfg(target_os = "macos")]
 fn occluded(layer: &CALayer) -> bool {
     const VISIBLE: usize = 1 << 1;
@@ -221,9 +216,6 @@ impl SurfaceInterface for MetalSurface {
         }
         layer.setMaximumDrawableCount(config.desired_maximum_frame_latency.clamp(1, 2) as usize + 1);
         layer.setDrawableSize(CGSize::new(f64::from(config.width), f64::from(config.height)));
-        // iOS layers are always display-synced, and keep the drawable timeout as wgpu-hal does: with
-        // no occlusion check, a host that misses a background transition gets a skipped frame
-        // rather than a main thread waiting forever.
         #[cfg(target_os = "macos")]
         {
             layer.setAllowsNextDrawableTimeout(false);

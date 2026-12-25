@@ -74,10 +74,7 @@ pub(in crate::overlay) fn next_key_hold(
 /// at the end of `sync`. Surfaces newly created during this turn (`!had_live_layer`) already
 /// committed their initial keyboard interactivity in `LayerSurface::new`, so they must not
 /// send a duplicate `set_keyboard_interactivity` request.
-#[cfg_attr(
-    not(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
 pub(in crate::overlay) fn should_apply_layer_key_request(
     had_live_layer: bool,
     request: Option<KeyRequest>,

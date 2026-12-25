@@ -448,10 +448,7 @@ pub(crate) fn decode_region_to_straight_rgba(
 }
 
 /// Answers `requests` from a CPU-painted premultiplied BGRA8 buffer (`CpuPainter`).
-#[cfg_attr(
-    all(not(test), any(target_os = "macos", target_os = "ios", target_os = "android")),
-    allow(dead_code)
-)]
+#[cfg_attr(all(not(test), target_os = "macos"), allow(dead_code))]
 pub(crate) fn capture_cpu_buffer(
     bgra: &[u8],
     size: (u32, u32),

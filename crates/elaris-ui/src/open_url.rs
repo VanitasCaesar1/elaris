@@ -6,8 +6,8 @@
 //! spaces or control characters. The check runs when the handler calls `open_url`; the open
 //! itself happens once the handler's frame is done.
 //!
-//! macOS asks `NSWorkspace`, Windows `ShellExecuteW`, Linux runs `xdg-open`, and Android sends
-//! `Intent.ACTION_VIEW`. Headless runs and tests never open anything: they keep the requests for
+//! macOS asks `NSWorkspace`, Windows `ShellExecuteW`, and Linux runs `xdg-open`.
+//! Headless runs and tests never open anything: they keep the requests for
 //! [`crate::Runtime::take_url_requests`].
 //!
 //! [`Tx::open_url_then`](crate::Tx::open_url_then) also hands the app what came of the open, on
@@ -81,7 +81,7 @@ impl crate::Tx {
     /// or [`OpenUrlError::Failed`] when it couldn't, so the app can show an inline error or
     /// the link to copy. A link refused here returns its error and `on_result` never runs.
     ///
-    /// What "took the link" means differs: macOS, Windows, and Android say whether a handler
+    /// What "took the link" means differs: macOS and Windows say whether a handler
     /// opened it; Linux whether `xdg-open` started, not whether it found a browser. The web can't see a
     /// blocked tab, since a tab opened without an opener is never handed back; it fails a link
     /// asked for outside a click or key press, which browsers block, and reports `Ok(())` for
@@ -252,7 +252,7 @@ impl crate::runtime::HostState {
 
     /// Opens `link` on Unix desktop with an optional Wayland `XDG_ACTIVATION_TOKEN`, or records
     /// it off a live window.
-    #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     pub(crate) fn open_link_with_token(&mut self, link: &Link, token: Option<&str>) -> Result<(), OpenUrlError> {
         if !self.open_urls_natively {
             self.push_url_request(link.url.clone());
@@ -350,17 +350,12 @@ fn open(url: &str) -> Result<(), OpenUrlError> {
     if result as usize > 32 { Ok(()) } else { Err(OpenUrlError::Failed(format!("ShellExecute returned {}", result as usize))) }
 }
 
-#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn open(url: &str) -> Result<(), OpenUrlError> {
     wayland::open_xdg(url, None)
 }
 
-#[cfg(target_os = "android")]
-fn open(url: &str) -> Result<(), OpenUrlError> {
-    crate::platform::android::open_url(url).map_err(OpenUrlError::Failed)
-}
-
-#[cfg(not(any(target_arch = "wasm32", target_os = "macos", target_os = "windows", target_os = "android", all(unix, not(any(target_os = "ios", target_os = "android"))))))]
+#[cfg(not(any(target_arch = "wasm32", target_os = "macos", target_os = "windows", unix)))]
 fn open(_: &str) -> Result<(), OpenUrlError> { Err(OpenUrlError::Failed("this platform can't open links".into())) }
 
 #[cfg(test)]

@@ -284,7 +284,6 @@ mod apple_seam_tests {
     const K_MATCH_LIMIT: CFStringRef = 9usize as CFStringRef;
     const K_MATCH_LIMIT_ONE: CFStringRef = 10usize as CFStringRef;
     const K_MATCH_LIMIT_ALL: CFStringRef = 11usize as CFStringRef;
-    const ERR_SEC_PARAM: OSStatus = -50;
 
     #[derive(Clone)]
     enum Obj {
@@ -311,14 +310,12 @@ mod apple_seam_tests {
     }
 
     struct FakeKeychain {
-        macos_mode: bool,
         state: RefCell<FakeState>,
     }
 
     impl FakeKeychain {
-        fn new(macos_mode: bool) -> Self {
+        fn new() -> Self {
             Self {
-                macos_mode,
                 state: RefCell::new(FakeState { next_handle: 100, ..FakeState::default() }),
             }
         }
@@ -370,7 +367,7 @@ mod apple_seam_tests {
                 k_return_attributes: K_RETURN_ATTRS,
                 k_match_limit: K_MATCH_LIMIT,
                 k_match_limit_one: K_MATCH_LIMIT_ONE,
-                k_match_limit_all: self.macos_mode.then_some(K_MATCH_LIMIT_ALL),
+                k_match_limit_all: K_MATCH_LIMIT_ALL,
             }
         }
 
@@ -502,11 +499,7 @@ mod apple_seam_tests {
             let q = self.get_dict(query);
             let svc = self.get_str(q[&(K_ATTR_SERVICE as usize)] as CFTypeRef).unwrap();
             let match_limit = q.get(&(K_MATCH_LIMIT as usize)).copied();
-            if !self.macos_mode && match_limit.is_some() {
-                // iOS rejects kSecMatchLimit in SecItemDelete with errSecParam.
-                return ERR_SEC_PARAM;
-            }
-            let delete_all = !self.macos_mode || match_limit == Some(K_MATCH_LIMIT_ALL as usize);
+            let delete_all = match_limit == Some(K_MATCH_LIMIT_ALL as usize);
             let mut st = self.state.borrow_mut();
             let before = st.items.len();
             if delete_all {
@@ -523,7 +516,7 @@ mod apple_seam_tests {
     fn apple_null_cf_results_fail_cleanly_without_retaining_null() {
         // Null from CFStringCreateWithBytes (service, then account).
         for call in [1, 2] {
-            let fake = FakeKeychain::new(true);
+            let fake = FakeKeychain::new();
             fake.state.borrow_mut().fail_string_on = Some(call);
             assert!(matches!(write_with(&fake, "svc", "acct", b"sec"), Err(CredentialError::Failed(_))));
             assert!(!fake.state.borrow().dict_received_null);
@@ -532,7 +525,7 @@ mod apple_seam_tests {
         }
 
         // Null from CFDataCreate.
-        let fake = FakeKeychain::new(true);
+        let fake = FakeKeychain::new();
         fake.state.borrow_mut().fail_data = true;
         assert!(matches!(write_with(&fake, "svc", "acct", b"sec"), Err(CredentialError::Failed(_))));
         assert_eq!(fake.state.borrow().sec_calls, 0);
@@ -540,20 +533,20 @@ mod apple_seam_tests {
 
         // Null from CFDictionaryCreate on query, changes, and attributes.
         for call in [1, 2, 3] {
-            let fake = FakeKeychain::new(true);
+            let fake = FakeKeychain::new();
             fake.state.borrow_mut().fail_dict_on = Some(call);
             assert!(matches!(write_with(&fake, "svc", "acct", b"sec"), Err(CredentialError::Failed(_))));
             assert_eq!(fake.live_refs(), 0);
         }
 
         // Null on read and delete.
-        let fake = FakeKeychain::new(true);
+        let fake = FakeKeychain::new();
         fake.state.borrow_mut().fail_string_on = Some(1);
         assert!(matches!(read_with(&fake, "svc"), Err(CredentialError::Failed(_))));
         assert_eq!(fake.state.borrow().sec_calls, 0);
         assert_eq!(fake.live_refs(), 0);
 
-        let fake = FakeKeychain::new(true);
+        let fake = FakeKeychain::new();
         fake.state.borrow_mut().fail_dict_on = Some(1);
         assert!(matches!(delete_with(&fake, "svc"), Err(CredentialError::Failed(_))));
         assert_eq!(fake.state.borrow().sec_calls, 0);
@@ -562,7 +555,7 @@ mod apple_seam_tests {
 
     #[test]
     fn apple_macos_delete_passes_match_limit_all_and_clears_duplicates() {
-        let fake = FakeKeychain::new(true);
+        let fake = FakeKeychain::new();
         fake.state.borrow_mut().items.push(("svc".into(), "a".into(), b"one".to_vec()));
         fake.state.borrow_mut().items.push(("svc".into(), "b".into(), b"two".to_vec()));
 
@@ -582,18 +575,8 @@ mod apple_seam_tests {
     }
 
     #[test]
-    fn apple_ios_delete_omits_match_limit_and_clears_duplicates() {
-        let fake = FakeKeychain::new(false);
-        fake.state.borrow_mut().items.push(("svc".into(), "a".into(), b"one".to_vec()));
-        fake.state.borrow_mut().items.push(("svc".into(), "b".into(), b"two".to_vec()));
-
-        delete_with(&fake, "svc").unwrap();
-        assert!(fake.state.borrow().items.is_empty());
-    }
-
-    #[test]
     fn apple_negative_cf_data_length_floors_at_zero() {
-        let fake = FakeKeychain::new(true);
+        let fake = FakeKeychain::new();
         write_with(&fake, "svc", "me", b"secret").unwrap();
         fake.state.borrow_mut().override_data_len = Some(-1);
 
@@ -605,14 +588,14 @@ mod apple_seam_tests {
     #[test]
     fn apple_maps_denied_and_not_found_statuses() {
         for code in [ERR_SEC_USER_CANCELED, ERR_SEC_AUTH_FAILED, ERR_SEC_INTERACTION_NOT_ALLOWED] {
-            let fake = FakeKeychain::new(true);
+            let fake = FakeKeychain::new();
             fake.state.borrow_mut().forced_status = Some(code);
             assert_eq!(write_with(&fake, "svc", "me", b"x"), Err(CredentialError::Denied));
             assert_eq!(read_with(&fake, "svc"), Err(CredentialError::Denied));
             assert_eq!(delete_with(&fake, "svc"), Err(CredentialError::Denied));
         }
 
-        let fake = FakeKeychain::new(true);
+        let fake = FakeKeychain::new();
         assert_eq!(read_with(&fake, "missing"), Ok(None));
         assert_eq!(delete_with(&fake, "missing"), Ok(()));
     }

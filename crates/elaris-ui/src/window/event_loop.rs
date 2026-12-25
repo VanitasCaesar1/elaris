@@ -14,7 +14,6 @@ use super::{WakeEvent, Windows};
 use super::Factory;
 
 #[cfg(not(target_arch = "wasm32"))]
-#[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
 pub fn run<S: 'static>(app: App<S>, args: Args) -> Result<(), String> {
     let accessory = app.accessory;
     let single_instance_dbus = app.single_instance_dbus;
@@ -23,12 +22,6 @@ pub fn run<S: 'static>(app: App<S>, args: Args) -> Result<(), String> {
 }
 
 pub(crate) fn run_windows(factory: Factory, args: Args, options: crate::RunOptions) -> Result<(), String> {
-    #[cfg(target_os = "android")]
-    {
-        let _ = (args, options);
-        return crate::platform::android::run_windows(factory);
-    }
-    #[cfg(not(target_os = "android"))]
     run_configured(factory, args, options.accessory, true, true)
 }
 
@@ -216,7 +209,7 @@ fn run_configured(factory: Factory, args: Args, accessory: bool, single_instance
         any_shown: false, startup_error: None,
         #[cfg(target_os = "macos")]
         panic: super::panic_trap::PanicTrap::default(),
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos")))]
         display_error: None,
         wayland_wake: super::wayland_wake::State::default(),
         on_display_close: Vec::new(),
@@ -224,7 +217,7 @@ fn run_configured(factory: Factory, args: Args, accessory: bool, single_instance
         power_watch: crate::power::PowerWatch::default(),
         session_lock: super::session_lock::SessionLockController::default(),
         free_overlay_slots: Vec::new(),
-        #[cfg(all(debug_assertions, not(target_os = "android")))]
+        #[cfg(debug_assertions)]
         dev_state: None,
     };
     crate::open_url::incoming::prepare();
@@ -235,7 +228,7 @@ fn run_configured(factory: Factory, args: Args, accessory: bool, single_instance
     // The windows' interaction timing queued its last rollups as they closed.
     crate::tooling::interaction::flush();
     let warm_shutdown = crate::render::shutdown_prewarm();
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     {
         crate::platform::wayland::primary_selection::wire::shutdown();
         crate::platform::wayland::drop::shutdown();
@@ -247,9 +240,9 @@ fn run_configured(factory: Factory, args: Args, accessory: bool, single_instance
     }
     crate::clipboard::shutdown(); // Also cover an event-loop error before `exiting`.
     crate::platform::ready_signal::clear();
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     let display_error = windows.display_error.take();
-    #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+    #[cfg(not(all(unix, not(target_os = "macos"))))]
     let display_error: Option<String> = None;
     let startup_error = windows.startup_error.take();
     #[cfg(target_os = "macos")]

@@ -17,7 +17,7 @@
 //!   XInput2 `RawMotion` device counts are divided by `scale_factor()`.
 //! - **Web**: `El::pointer_lock` is handled asynchronously in `platform/web` via the browser
 //!   Pointer Lock API; programmatic `Tx::set_pointer_mode` stays `PointerMode::FREE`.
-//! - **iOS, Android & native overlays**: pointer lock and grab are disabled
+//! - **Native overlays**: pointer lock and grab are disabled
 //!   (`set_pointer_lock_supported(false)`).
 
 use winit::window::CursorGrabMode;

@@ -182,13 +182,13 @@ impl<S: 'static> AppHandle<S> {
     /// overlays, panicking, or exiting without calling [`Self::unlock_session`] or
     /// [`SessionLockHandle::unlock`](crate::SessionLockHandle::unlock) leaves the session locked
     /// (fail-closed). On platforms without Wayland `ext_session_lock_v1` (Windows, macOS, X11,
-    /// Android, `wasm32`) or compositors without `ext_session_lock_manager_v1`, `on_event`
+    /// `wasm32`) or compositors without `ext_session_lock_manager_v1`, `on_event`
     /// receives [`SessionLockEvent::Unsupported`](crate::SessionLockEvent::Unsupported).
     pub fn lock_session(
         &self,
         on_event: impl FnMut(crate::SessionLockEvent) + Send + 'static,
     ) -> crate::SessionLockHandle {
-        #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+        #[cfg(target_arch = "wasm32")]
         {
             let mut on_event = on_event;
             on_event(crate::SessionLockEvent::Unsupported(
@@ -196,7 +196,7 @@ impl<S: 'static> AppHandle<S> {
             ));
             crate::SessionLockHandle::disconnected()
         }
-        #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+        #[cfg(not(target_arch = "wasm32"))]
         {
             let handle = crate::session_lock::hub().push_lock(Box::new(on_event));
             self.shared.core.wake();
@@ -211,7 +211,7 @@ impl<S: 'static> AppHandle<S> {
     /// Has effect only while the session is confirmed `Locked`; calling it before `Locked` or
     /// when no lock is active is a no-op.
     pub fn unlock_session(&self) {
-        #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+        #[cfg(not(target_arch = "wasm32"))]
         {
             crate::session_lock::hub().push_unlock(None);
             self.shared.core.wake();

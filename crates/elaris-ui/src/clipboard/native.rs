@@ -62,7 +62,7 @@ const DIRECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// clipboard (`clipboard::wayland`), the UI thread answers the worker, so a call made on it runs
 /// the device while it waits instead of waiting out the timeout.
 fn direct_wait<T>(rx: &mpsc::Receiver<T>) -> Result<T, mpsc::RecvTimeoutError> {
-    #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     if crate::platform::wayland::drop::has_clipboard() {
         let until = crate::time::now() + DIRECT_TIMEOUT;
         loop {
@@ -122,7 +122,7 @@ pub fn clipboard_read_format(mime: &str) -> Option<Vec<u8>> {
 }
 
 /// Reads plain text from the Linux primary selection (`PRIMARY`) through the shared clipboard
-/// worker. Returns `None` on platforms without a primary selection (Windows, macOS, Android, iOS).
+/// worker. Returns `None` on platforms without a primary selection (Windows, macOS).
 /// Prefer [`Tx::read_primary_selection`](crate::Tx::read_primary_selection) inside UI handlers so
 /// the event thread never waits on OS clipboard I/O.
 pub fn clipboard_read_primary() -> Option<String> {
@@ -193,7 +193,7 @@ impl Worker {
         if completed.recv_timeout(Duration::from_millis(250)).is_ok() { handle.join().ok(); }
     }
 }
-#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+#[cfg(all(unix, not(target_os = "macos")))]
 enum LinuxBoard {
     Wayland(super::wayland::DataControlBoard),
     #[cfg(x11)]
@@ -202,7 +202,7 @@ enum LinuxBoard {
     Arboard(arboard::Clipboard),
 }
 
-#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+#[cfg(all(unix, not(target_os = "macos")))]
 impl LinuxBoard {
     fn open() -> Option<Self> {
         if let Some(wl) = super::wayland::DataControlBoard::open() {
@@ -221,7 +221,7 @@ impl LinuxBoard {
     }
 }
 
-#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+#[cfg(all(unix, not(target_os = "macos")))]
 impl Backend for LinuxBoard {
     fn write(&mut self, copy: &ClipboardWrite) -> Result<(), String> {
         match self {
@@ -324,26 +324,15 @@ impl Backend for LinuxBoard {
     }
 }
 
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
 fn worker_handle() -> &'static Worker {
     if cfg!(test) {
         panic!("unit test reached the OS clipboard; install a test clipboard (`rt.use_clipboard` or `Client::use_memory`)");
     }
-    #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     let open = LinuxBoard::open;
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     let open = || arboard::Clipboard::new().ok();
     WORKER.get_or_init(|| Worker::spawn(open))
-}
-
-#[cfg(target_os = "ios")]
-fn worker_handle() -> &'static Worker {
-    WORKER.get_or_init(|| Worker::spawn(|| None::<Board>))
-}
-
-#[cfg(target_os = "android")]
-fn worker_handle() -> &'static Worker {
-    WORKER.get_or_init(|| Worker::spawn(android::open))
 }
 
 fn worker() -> &'static mpsc::Sender<Request> {
@@ -361,7 +350,7 @@ pub(super) fn shutdown() {
     if let Some(worker) = WORKER.get() { worker.stop(); }
 }
 
-#[cfg(not(any(target_os = "ios", target_os = "android", wayland_only)))]
+#[cfg(not(wayland_only))]
 impl Backend for arboard::Clipboard {
     fn write(&mut self, copy: &ClipboardWrite) -> Result<(), String> { write(self, copy) }
     fn write_offer(&mut self, offer: &ClipboardOffer, secret: bool) -> Result<(), String> {
@@ -397,10 +386,10 @@ impl Backend for arboard::Clipboard {
         let html = windows_read_html().or_else(|| self.get().html().ok()).filter(|h| !h.is_empty() && h.len() <= html::MAX_RICH_BYTES);
         #[cfg(not(target_os = "windows"))]
         let html = self.get().html().ok().filter(|h| !h.is_empty() && h.len() <= html::MAX_RICH_BYTES);
-        #[cfg(any(target_os = "windows", all(unix, not(any(target_os = "ios", target_os = "android")))))]
+        #[cfg(any(target_os = "windows", unix))]
         let image = all.then(|| self.get_image().ok()).flatten()
             .and_then(|i| u32::try_from(i.width).ok().zip(u32::try_from(i.height).ok()).and_then(|(w, h)| ClipboardImage::from_rgba(w, h, &i.bytes)));
-        #[cfg(not(any(target_os = "windows", all(unix, not(any(target_os = "ios", target_os = "android"))))))]
+        #[cfg(not(any(target_os = "windows", unix)))]
         let image: Option<ClipboardImage> = None;
         let files = if all { self.get().file_list().unwrap_or_default() } else { Vec::new() };
         if text.is_none() && html.is_none() && image.is_none() && files.is_empty() { return None; }
@@ -506,7 +495,7 @@ fn run_worker<B: Backend>(recv: mpsc::Receiver<Request>, mut open: impl FnMut() 
     drop(clipboard);
 }
 
-#[cfg(not(any(target_os = "ios", target_os = "android", wayland_only)))]
+#[cfg(not(wayland_only))]
 fn write(cb: &mut arboard::Clipboard, copy: &ClipboardWrite) -> Result<(), String> {
     let content = &copy.content;
     if copy.clear_after.is_none() && content.is_rich() {
@@ -721,7 +710,7 @@ fn windows_write_image(png: &[u8], width: u32, height: u32, rgba: &[u8]) -> Resu
     }
 }
 
-#[cfg(not(any(target_os = "ios", target_os = "android", wayland_only)))]
+#[cfg(not(wayland_only))]
 fn write_text(cb: &mut arboard::Clipboard, copy: &ClipboardWrite) -> Result<(), arboard::Error> {
     let text = copy.content.text();
     if copy.clear_after.is_none() { return cb.set_text(text); }
@@ -729,7 +718,7 @@ fn write_text(cb: &mut arboard::Clipboard, copy: &ClipboardWrite) -> Result<(), 
     { use arboard::SetExtApple; return cb.set().exclude_from_history().text(text); }
     #[cfg(target_os = "windows")]
     { use arboard::SetExtWindows; return cb.set().exclude_from_monitoring().text(text); }
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     { use arboard::SetExtLinux; return cb.set().exclude_from_history().text(text); }
     #[allow(unreachable_code)]
     cb.set_text(text)
@@ -752,9 +741,7 @@ pub(super) fn revision() -> Option<u64> {
     #[cfg(target_os = "windows")]
     // SAFETY: `GetClipboardSequenceNumber` takes no pointers and is safe to call from any thread.
     { return Some(unsafe { windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber() } as u64); }
-    #[cfg(target_os = "android")]
-    { return crate::platform::android::clipboard_revision(); }
-    // Linux and iOS have no portable generation counter; compare the current text.
+    // Linux has no portable generation counter; compare the current text.
     #[allow(unreachable_code)]
     None
 }

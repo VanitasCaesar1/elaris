@@ -12,8 +12,6 @@
 //!   `CompiledShader::sized_bindings` empty.
 //! - `layer_blur` specializes WGSL `override` constants (`MODE`, `ADDITIVE`) per pipeline, which
 //!   `ShaderModuleSource::Passthrough` does not evaluate.
-//! - iOS (`target_os = "ios"`) uses a distinct `MTLB` platform tag (`ios` vs `ios-simulator` vs
-//!   `macos`) and stays on WGSL for now.
 //!
 //! Note on `MTLBinaryArchive`: `wgpu-hal` 30's Metal `PipelineCache` implementation is a no-op, so
 //! precompiling `.metallib` eliminates front-end MSL->AIR compilation while the final AIR->GPU ISA

@@ -18,12 +18,12 @@ pub(crate) const STORAGE_KEY_PREFIX: &str = "rune.dev_state.v1:";
 
 /// Environment variable naming the desktop dev-restart snapshot handoff file.
 #[cfg(any(debug_assertions, test))]
-#[cfg_attr(all(any(target_arch = "wasm32", target_os = "android"), not(test)), allow(dead_code))]
+#[cfg_attr(all(target_arch = "wasm32", not(test)), allow(dead_code))]
 pub(crate) const STATE_FILE_ENV: &str = "RUNE_DEV_STATE_FILE";
 
 /// Optional environment variable naming the launcher's loopback `host:port` save-trigger socket.
 #[cfg(any(debug_assertions, test))]
-#[cfg_attr(all(any(target_arch = "wasm32", target_os = "android"), not(test)), allow(dead_code))]
+#[cfg_attr(all(target_arch = "wasm32", not(test)), allow(dead_code))]
 pub(crate) const STATE_CONTROL_ENV: &str = "RUNE_DEV_STATE_CONTROL";
 
 /// Maximum encoded base64 payload stored in `sessionStorage` (4 MiB).
@@ -33,37 +33,36 @@ pub(crate) const MAX_ENCODED_BYTES: usize = 4 * 1024 * 1024;
 
 /// Maximum raw snapshot size whose base64 encoding stays within [`MAX_ENCODED_BYTES`] (3 MiB).
 #[cfg(any(debug_assertions, test))]
-#[cfg_attr(target_os = "android", allow(dead_code))]
 pub(crate) const MAX_RAW_BYTES: usize = (MAX_ENCODED_BYTES / 4) * 3;
 
 /// Magic header for desktop dev-state snapshot files.
 #[cfg(any(debug_assertions, test))]
-#[cfg_attr(all(any(target_arch = "wasm32", target_os = "android"), not(test)), allow(dead_code))]
+#[cfg_attr(all(target_arch = "wasm32", not(test)), allow(dead_code))]
 pub(crate) const DESKTOP_SNAPSHOT_MAGIC: [u8; 8] = *b"RNDS0001";
 
 /// Fixed header length in bytes: 8-byte magic + 4-byte LE body length + 32-byte BLAKE3 digest.
 #[cfg(any(debug_assertions, test))]
-#[cfg_attr(all(any(target_arch = "wasm32", target_os = "android"), not(test)), allow(dead_code))]
+#[cfg_attr(all(target_arch = "wasm32", not(test)), allow(dead_code))]
 pub(crate) const DESKTOP_HEADER_LEN: usize = 8 + 4 + 32;
 
 /// Maximum number of per-window entries accepted in one desktop snapshot bundle.
 #[cfg(any(debug_assertions, test))]
-#[cfg_attr(all(any(target_arch = "wasm32", target_os = "android"), not(test)), allow(dead_code))]
+#[cfg_attr(all(target_arch = "wasm32", not(test)), allow(dead_code))]
 pub(crate) const DESKTOP_MAX_ENTRIES: usize = 256;
 
 /// Maximum UTF-8 byte length of a window key in a desktop snapshot bundle.
 #[cfg(any(debug_assertions, test))]
-#[cfg_attr(all(any(target_arch = "wasm32", target_os = "android"), not(test)), allow(dead_code))]
+#[cfg_attr(all(target_arch = "wasm32", not(test)), allow(dead_code))]
 pub(crate) const DESKTOP_MAX_KEY_BYTES: usize = 1024;
 
 /// Maximum framed body size: [`MAX_RAW_BYTES`] of raw app payloads plus key/length framing slack.
 #[cfg(any(debug_assertions, test))]
-#[cfg_attr(all(any(target_arch = "wasm32", target_os = "android"), not(test)), allow(dead_code))]
+#[cfg_attr(all(target_arch = "wasm32", not(test)), allow(dead_code))]
 pub(crate) const DESKTOP_MAX_BODY_BYTES: usize = MAX_RAW_BYTES + 4096;
 
 /// Maximum on-disk size of a valid desktop dev-state snapshot file.
 #[cfg(any(debug_assertions, test))]
-#[cfg_attr(all(any(target_arch = "wasm32", target_os = "android"), not(test)), allow(dead_code))]
+#[cfg_attr(all(target_arch = "wasm32", not(test)), allow(dead_code))]
 pub(crate) const DESKTOP_MAX_FILE_BYTES: usize = DESKTOP_HEADER_LEN + DESKTOP_MAX_BODY_BYTES;
 
 #[cfg(any(debug_assertions, test))]
@@ -90,12 +89,10 @@ impl<S> DevState<S> {
         }
     }
 
-    #[cfg_attr(target_os = "android", allow(dead_code))]
     pub(crate) fn save(&self, state: &S) -> Vec<u8> {
         (self.save)(state)
     }
 
-    #[cfg_attr(target_os = "android", allow(dead_code))]
     pub(crate) fn restore(&self, state: &mut S, bytes: Vec<u8>) {
         (self.restore)(state, bytes);
     }
@@ -160,7 +157,7 @@ impl<S: 'static> crate::App<S> {
 /// Returns `None` when `entries` is empty, exceeds entry/key limits, or exceeds the 3 MiB raw
 /// payload cap ([`MAX_RAW_BYTES`]).
 #[cfg(any(debug_assertions, test))]
-#[cfg_attr(all(any(target_arch = "wasm32", target_os = "android"), not(test)), allow(dead_code))]
+#[cfg_attr(all(target_arch = "wasm32", not(test)), allow(dead_code))]
 pub(crate) fn encode_desktop_bundle(entries: &[(&str, &[u8])]) -> Option<Vec<u8>> {
     if entries.is_empty() || entries.len() > DESKTOP_MAX_ENTRIES {
         return None;
@@ -205,7 +202,7 @@ pub(crate) fn encode_desktop_bundle(entries: &[(&str, &[u8])]) -> Option<Vec<u8>
 ///
 /// Rejects truncated, oversized, tampered, or structurally malformed inputs by returning `None`.
 #[cfg(any(debug_assertions, test))]
-#[cfg_attr(all(any(target_arch = "wasm32", target_os = "android"), not(test)), allow(dead_code))]
+#[cfg_attr(all(target_arch = "wasm32", not(test)), allow(dead_code))]
 pub(crate) fn decode_desktop_bundle(bytes: &[u8]) -> Option<Vec<(String, Vec<u8>)>> {
     if bytes.len() < DESKTOP_HEADER_LEN || bytes.len() > DESKTOP_MAX_FILE_BYTES {
         return None;
@@ -254,14 +251,14 @@ pub(crate) fn decode_desktop_bundle(bytes: &[u8]) -> Option<Vec<(String, Vec<u8>
 }
 
 #[cfg(any(debug_assertions, test))]
-#[cfg_attr(all(any(target_arch = "wasm32", target_os = "android"), not(test)), allow(dead_code))]
+#[cfg_attr(all(target_arch = "wasm32", not(test)), allow(dead_code))]
 fn read_u32_le(buf: &[u8], cursor: &mut usize) -> Option<u32> {
     let slice = read_slice(buf, cursor, 4)?;
     Some(u32::from_le_bytes(slice.try_into().ok()?))
 }
 
 #[cfg(any(debug_assertions, test))]
-#[cfg_attr(all(any(target_arch = "wasm32", target_os = "android"), not(test)), allow(dead_code))]
+#[cfg_attr(all(target_arch = "wasm32", not(test)), allow(dead_code))]
 fn read_slice<'a>(buf: &'a [u8], cursor: &mut usize, len: usize) -> Option<&'a [u8]> {
     let end = cursor.checked_add(len)?;
     let slice = buf.get(*cursor..end)?;

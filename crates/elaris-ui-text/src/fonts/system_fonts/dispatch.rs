@@ -44,7 +44,7 @@ fn try_cached_fallback_entries(_: &[char], _: Option<&str>, _: usize) -> Option<
     Some(Vec::new())
 }
 
-#[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_vendor = "apple")))]
 fn try_cached_fallback_emoji() -> Option<Option<(String, Vec<PreloadedFont>)>> {
     match super::fontconfig::try_cached_emoji()? {
         None => Some(None),
@@ -52,30 +52,15 @@ fn try_cached_fallback_emoji() -> Option<Option<(String, Vec<PreloadedFont>)>> {
     }
 }
 
-#[cfg(target_os = "android")]
-fn try_cached_fallback_emoji() -> Option<Option<(String, Vec<PreloadedFont>)>> {
-    let files = super::android::try_cached_emoji_files()?;
-    if files.is_empty() {
-        return Some(None);
-    }
-    Some(Some((String::new(), blobs::try_cached_paths(&files)?)))
-}
-
 #[cfg(not(target_arch = "wasm32"))]
 fn try_cached_system_mono() -> Option<(Option<String>, Vec<PreloadedFont>)> {
-    #[cfg_attr(not(all(unix, not(target_vendor = "apple"), not(target_os = "android"))), allow(unused_mut))]
+    #[cfg_attr(not(all(unix, not(target_vendor = "apple"))), allow(unused_mut))]
     let mut preferred_family = None;
     let mut paths = Vec::new();
-    #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+    #[cfg(all(unix, not(target_vendor = "apple")))]
     if let Some((family, files)) = super::fontconfig::try_cached_monospace()? {
         preferred_family = Some(family);
         paths.extend(files);
-    }
-    #[cfg(target_os = "android")]
-    for path in super::android::try_cached_monospace_files()? {
-        if !paths.contains(&path) {
-            paths.push(path);
-        }
     }
     let fallback_paths = platform::try_cached_family_files(SYSTEM_MONO_FAMILIES)?;
     for path in fallback_paths.into_iter().take(12) {
@@ -388,15 +373,6 @@ impl TextSystem {
                 self.family_aliases.record_requested(&mut self.font_cx.collection, &family, &added);
                 names.push(family);
             }
-            #[cfg(target_os = "android")]
-            for id in added {
-                if let Some(name) = self.font_cx.collection.family_name(id)
-                    && !names.iter().any(|n| n == name)
-                {
-                    names.push(name.to_owned());
-                }
-            }
-            #[cfg(not(target_os = "android"))]
             let _ = added;
             for name in super::SYSTEM_MONO_FAMILIES {
                 if !names.iter().any(|n| n == name) {

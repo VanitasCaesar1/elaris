@@ -123,7 +123,7 @@ pub(crate) fn probe_vmod_mask(mut is_active: impl FnMut(u32) -> bool) -> u32 {
 
 /// Probes an `xkbcommon` keymap once to resolve disjoint `Alt`, `Super`, `Hyper`, and `Meta`
 /// real-modifier bitmasks.
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) fn resolve_keymap_masks(keymap: &xkbcommon::xkb::Keymap) -> ResolvedModMasks {
     use xkbcommon::xkb;
     let mut probe = xkb::State::new(keymap);

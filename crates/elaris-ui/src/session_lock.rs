@@ -46,13 +46,7 @@ pub(crate) struct HandleState {
 }
 
 impl HandleState {
-    #[cfg_attr(
-        not(any(
-            test,
-            all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))
-        )),
-        allow(dead_code)
-    )]
+    #[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
     pub(crate) fn set_locked(&self, locked: bool) {
         self.locked.store(locked, Ordering::Release);
     }
@@ -73,13 +67,13 @@ pub struct SessionLockHandle {
 }
 
 impl SessionLockHandle {
-    #[cfg_attr(any(target_arch = "wasm32", target_os = "android"), allow(dead_code))]
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) fn new(state: Arc<HandleState>) -> Self {
         Self { state }
     }
 
     /// Returns a disconnected handle whose [`Self::is_locked`] is always `false`.
-    #[cfg_attr(not(any(target_arch = "wasm32", target_os = "android")), allow(dead_code))]
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub(crate) fn disconnected() -> Self {
         Self { state: Arc::new(HandleState::default()) }
     }
@@ -97,7 +91,7 @@ impl SessionLockHandle {
     /// previous lock cycle cannot unlock a later lock, and calling unlock before
     /// [`SessionLockEvent::Locked`] is ignored.
     pub fn unlock(&self) {
-        #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+        #[cfg(not(target_arch = "wasm32"))]
         hub().push_unlock(Some(Arc::clone(&self.state)));
     }
 }
@@ -105,15 +99,15 @@ impl SessionLockHandle {
 /// Whether the running display session supports Wayland `ext_session_lock_v1` screen locking.
 ///
 /// Returns `true` on Linux/Unix Wayland once the event loop has connected to a compositor that
-/// advertises `ext_session_lock_manager_v1`. Returns `false` on Windows, macOS, X11, Android,
+/// advertises `ext_session_lock_manager_v1`. Returns `false` on Windows, macOS, X11,
 /// `wasm32`, headless runs, and Wayland compositors without `ext_session_lock_manager_v1`.
 #[inline]
 pub fn session_lock_supported() -> bool {
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+    #[cfg(not(target_arch = "wasm32"))]
     {
         hub().is_supported()
     }
-    #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+    #[cfg(target_arch = "wasm32")]
     {
         false
     }
@@ -156,17 +150,14 @@ impl Hub {
         }
     }
 
-    #[cfg_attr(target_os = "android", allow(dead_code))]
     pub(crate) fn is_supported(&self) -> bool {
         self.supported.load(Ordering::Acquire)
     }
 
-    #[cfg_attr(target_os = "android", allow(dead_code))]
     pub(crate) fn set_supported(&self, supported: bool) {
         self.supported.store(supported, Ordering::Release);
     }
 
-    #[cfg_attr(target_os = "android", allow(dead_code))]
     pub(crate) fn connect(&self, wake: Arc<dyn Fn() + Send + Sync>) {
         let should_wake = {
             let mut inner = self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -178,7 +169,6 @@ impl Hub {
         }
     }
 
-    #[cfg_attr(target_os = "android", allow(dead_code))]
     pub(crate) fn disconnect(&self) {
         self.supported.store(false, Ordering::Release);
         let mut inner = self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -186,7 +176,6 @@ impl Hub {
         inner.pending.clear();
     }
 
-    #[cfg_attr(target_os = "android", allow(dead_code))]
     pub(crate) fn push_lock(&self, on_event: OnSessionLockEvent) -> SessionLockHandle {
         let state = Arc::new(HandleState::default());
         let wake = {
@@ -200,7 +189,6 @@ impl Hub {
         SessionLockHandle::new(state)
     }
 
-    #[cfg_attr(target_os = "android", allow(dead_code))]
     pub(crate) fn push_unlock(&self, target: Option<Arc<HandleState>>) {
         let wake = {
             let mut inner = self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -212,7 +200,6 @@ impl Hub {
         }
     }
 
-    #[cfg_attr(target_os = "android", allow(dead_code))]
     pub(crate) fn drain(&self) -> Vec<HubCommand> {
         let mut inner = self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         inner.pending.drain(..).collect()

@@ -74,7 +74,7 @@ fn motion_contrast_languages_and_focus_short_circuit_unchanged_values() {
     assert!(apply_contrast(rt.core_mut(), &json!({ "kind": "contrast", "colors": null, "increased": false })));
     assert!(!rt.core().system_increased_contrast());
     assert!(!apply_contrast(rt.core_mut(), &json!({ "kind": "contrast", "colors": null, "increased": false })));
-    // prefers-contrast: more alone (macOS/iOS/Linux browser without forced-colors) flips increased contrast.
+    // prefers-contrast: more alone (macOS/Linux browser without forced-colors) flips increased contrast.
     assert!(apply_contrast(rt.core_mut(), &json!({ "kind": "contrast", "colors": null, "increased": true })));
     assert!(rt.core().system_contrast().is_none());
     assert!(rt.core().system_increased_contrast());
@@ -321,7 +321,7 @@ fn prefers_contrast_more_alone_sets_increased_contrast_and_reruns_view() {
     rt.frame(0.0);
     assert_eq!(seen.borrow().as_slice(), &[(None, false)]);
 
-    // Startup init with only prefers-contrast: more (macOS/iOS/Linux browser) commits a frame.
+    // Startup init with only prefers-contrast: more (macOS/Linux browser) commits a frame.
     let init = json!({
         "kind": "init",
         "reduced": false,

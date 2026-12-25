@@ -1,13 +1,12 @@
-//! What an embedded `LayerHost`, the way iOS apps host Rune, costs on each GPU backend: wgpu's
+//! What an embedded `LayerHost` costs on each GPU backend: wgpu's
 //! Metal backend or Rune's own (`metal-backend`). Pick one with `RUNE_GPU_BACKEND=wgpu|metal`
-//! (`SIMCTL_CHILD_RUNE_GPU_BACKEND` through `xcrun simctl spawn`).
 //!
 //! With no arguments it hosts a long list on a `CAMetalLayer` in no window and scrolls it a
 //! little each frame, then prints the time to the first frame, CPU and instructions per frame, and
 //! memory footprint. With Rune's tooling arguments (`--snap out.png`) it renders the same view
 //! headless instead, for comparing the backends' pixels.
 //!
-//! cargo build --profile perf -p rune --example embed_cost --features metal-backend --target aarch64-apple-ios-sim
+//! cargo build -p elaris-ui --example embed_cost --features metal-backend
 
 #![allow(unsafe_code)]
 
@@ -69,7 +68,6 @@ mod embedded {
         fn objc_getClass(name: *const c_char) -> Id;
         fn sel_registerName(name: *const c_char) -> Id;
         fn objc_msgSend();
-        // libc declares it for macOS only; iOS's libSystem has it too.
         fn proc_pid_rusage(pid: libc::c_int, flavor: libc::c_int, buffer: *mut c_void) -> libc::c_int;
     }
 

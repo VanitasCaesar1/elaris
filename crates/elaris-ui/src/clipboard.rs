@@ -21,10 +21,6 @@ use crate::machine::Seq;
 use crate::Runtime;
 use crate::Waker;
 
-#[cfg(any(target_os = "android", test))]
-mod android;
-#[cfg(test)]
-mod android_tests;
 mod content;
 mod html;
 mod memory;
@@ -45,7 +41,7 @@ mod macos;
 mod native;
 #[cfg(target_os = "linux")]
 mod primary;
-#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+#[cfg(all(unix, not(target_os = "macos")))]
 mod wayland;
 #[cfg(target_arch = "wasm32")]
 mod web;
@@ -56,11 +52,11 @@ pub use content::{ClipboardContent, ClipboardImage, CopyError, CopyImageError, M
 pub(crate) use content::valid_image_size;
 pub use html::sanitize_html;
 pub use memory::{MemoryClipboard, memory};
-#[cfg(any(test, target_os = "ios"))]
+#[cfg(test)]
 use memory::Board;
 pub use offer::{ClipboardOffer, MAX_FORMAT_BYTES, is_valid_mime};
 pub(crate) use offer::is_plain_text_mime;
-#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) use offer::{MIME_PASSWORD_HINT, match_mime, normalize_offered_types};
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::{
@@ -480,10 +476,8 @@ impl crate::runtime::RuntimeCore {
 /// The OS clipboard's current change counter, when the platform exposes one without reading
 /// the clipboard's contents.
 ///
-/// Returns `Some(n)` on macOS (`NSPasteboard.changeCount`), Windows
-/// (`GetClipboardSequenceNumber`), and Android (from `OnPrimaryClipChangedListener` once a
-/// `RuneView` has initialized), where the counter changes on every write to the system
-/// clipboard. Returns `None` on Linux, web, and iOS, which expose no portable generation counter.
+/// Returns `Some(n)` on macOS (`NSPasteboard.changeCount`) and Windows
+/// (`GetClipboardSequenceNumber`). Linux and web expose no portable generation counter.
 ///
 /// Reading the counter never opens or reads the clipboard's contents and starts no background
 /// work. Compare two readings for inequality (`!=`) rather than ordering, as the Windows
@@ -541,7 +535,7 @@ trait Backend {
 /// How often the worker checks that a held secret is still on the clipboard. Where there is no
 /// change count (Linux) it compares the text's fingerprint, so it checks less often.
 #[cfg(not(target_arch = "wasm32"))]
-const WATCH: Duration = if cfg!(any(target_os = "macos", target_os = "windows", target_os = "android")) {
+const WATCH: Duration = if cfg!(any(target_os = "macos", target_os = "windows")) {
     Duration::from_millis(250)
 } else {
     Duration::from_secs(1)

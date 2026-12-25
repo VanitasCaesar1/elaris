@@ -787,13 +787,7 @@ impl PaintState {
         self.windows_material_draws.clear();
     }
 
-    #[cfg_attr(
-        not(any(
-            all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")),
-            test
-        )),
-        allow(dead_code)
-    )]
+    #[cfg_attr(not(any(all(unix, not(target_os = "macos")), test)), allow(dead_code))]
     #[inline]
     pub(crate) fn has_materials(&self) -> bool {
         self.has_materials
@@ -825,13 +819,7 @@ impl PaintState {
         &self.windows_material_draws
     }
 
-    #[cfg_attr(
-        not(any(
-            all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")),
-            test
-        )),
-        allow(dead_code)
-    )]
+    #[cfg_attr(not(any(all(unix, not(target_os = "macos")), test)), allow(dead_code))]
     #[inline]
     pub(crate) fn wayland_material_blurs(&self) -> &[crate::system_material::WaylandMaterialBlur] {
         &self.wayland_material_blurs

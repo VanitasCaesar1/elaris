@@ -1,5 +1,5 @@
 pub(crate) mod accent;
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) mod activation;
 pub(crate) mod app_icon;
 pub(crate) mod caret_blink;
@@ -12,26 +12,18 @@ pub(crate) mod display_link;
 pub(crate) mod wayland_layers;
 #[cfg(any(test, target_os = "macos"))]
 pub(crate) mod display_link_machine;
-#[cfg(target_os = "android")]
-pub mod android;
-#[cfg(all(test, not(target_os = "android")))]
-pub(crate) mod android;
-#[cfg(any(target_vendor = "apple", target_os = "android"))]
+#[cfg(target_vendor = "apple")]
 pub mod embed;
-#[cfg(any(test, target_vendor = "apple", target_os = "android"))]
+#[cfg(any(test, target_vendor = "apple"))]
 pub(crate) mod embed_frame;
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) mod gl_links;
 pub(crate) mod idle_inhibit;
 pub(crate) mod ime;
-#[cfg(target_os = "ios")]
-pub mod ios;
-#[cfg(all(test, not(target_os = "ios")))]
-pub(crate) mod ios;
 pub(crate) mod languages;
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) mod layer_shell;
-#[cfg(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+#[cfg(any(test, all(unix, not(target_os = "macos"))))]
 pub(crate) mod layer_shell_machine;
 #[cfg(any(test, target_os = "linux"))]
 pub(crate) mod linux_color_scheme;
@@ -51,11 +43,11 @@ pub(crate) mod preferences;
 pub(crate) mod ready_signal;
 pub(crate) mod reopen;
 pub(crate) mod scroll_bars;
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) mod session_lock;
 pub(crate) mod session_lock_machine;
 pub(crate) mod text_scale;
-#[cfg(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+#[cfg(any(test, all(unix, not(target_os = "macos"))))]
 pub(crate) mod wayland;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
