@@ -115,7 +115,7 @@ fn drive(app: &AppHandle<()>, overlay: &OverlayHandle<bool>) {
         overlay.resize((width, 120.0));
         overlay.update(move |color, update| {
             *color = warm;
-            update.capture_frame(move |_: &mut bool, frame, _| { let _ = tx.send(frame); });
+            update.capture_frame(move |_: &mut bool, frame, _| { tx.send(frame).ok(); });
         });
         overlay.show();
         let frame = rx.recv_timeout(TIMEOUT).expect("first frame").expect("readable drawable");
@@ -131,7 +131,28 @@ fn drive(app: &AppHandle<()>, overlay: &OverlayHandle<bool>) {
             overlay.set_popover(Some(moved));
             wait("live resize", || on_main(app, || hosted_view().is_some_and(|v| v.bounds().size.width == 280.0)));
             let (tx, rx) = mpsc::channel();
-            overlay.after_hidden(move |_, _| { let _ = tx.send(()); });
+            overlay.after_hidden(move |_, _| { tx.send(()).ok(); });
+            let (frame_tx, frame_rx) = mpsc::channel();
+            let again = overlay.clone();
+            let closed = on_main(app, move || {
+                let popover = CURRENT.with_borrow(Clone::clone).expect("open popover");
+                popover.setAnimates(false);
+                popover.close();
+                again.update(move |color, update| {
+                    *color = true;
+                    update.capture_frame(move |_: &mut bool, frame, _| { frame_tx.send(frame).ok(); });
+                });
+                again.show();
+                popover.delegate().is_none()
+            });
+            assert!(closed, "AppKit did not complete the non-animated dismissal synchronously");
+            wait("same-turn reopen", || SHOWS.load(Ordering::SeqCst) == 7 && on_main(app, || hosted_view().is_some()));
+            assert_eq!(CLOSED.load(Ordering::SeqCst), 6);
+            let frame = frame_rx.recv_timeout(TIMEOUT).expect("reopened frame").expect("readable drawable");
+            assert_eq!(frame.width, (280.0 * frame.scale).round() as u32);
+            let pixel = &frame.rgba[..4];
+            assert!(pixel[3] > 240 && pixel[0] > pixel[2], "stale or empty reopened frame: {pixel:?}");
+            assert!(matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty)));
             on_main(app, || {
                 let popover = CURRENT.with_borrow(Clone::clone).expect("open popover");
                 popover.close();
@@ -142,23 +163,25 @@ fn drive(app: &AppHandle<()>, overlay: &OverlayHandle<bool>) {
             wait("close began", || CLOSING.load(Ordering::SeqCst) == turn + 1);
         }
     }
-    wait("final handoff", || CLOSED.load(Ordering::SeqCst) == 6);
+    wait("final handoff", || CLOSED.load(Ordering::SeqCst) == 7);
     overlay.set_popover(Some(anchor.owner_window_number(u32::MAX)));
     let (tx, rx) = mpsc::channel();
     overlay.show();
-    overlay.after_hidden(move |_, _| { let _ = tx.send(()); });
+    overlay.after_hidden(move |_, _| { tx.send(()).ok(); });
     rx.recv_timeout(TIMEOUT).expect("missing owner cancels reveal");
-    assert_eq!(SHOWS.load(Ordering::SeqCst), 6);
+    assert_eq!(SHOWS.load(Ordering::SeqCst), 7);
     overlay.close();
-    on_main(app, || {
-        if let Some(observer) = OBSERVER.take() {
-            // SAFETY: The registration belongs to this retained observer on the main thread.
-            unsafe { NSNotificationCenter::defaultCenter().removeObserver(&observer); }
-        }
-        CURRENT.take();
-        if let Some(owner) = OWNER.take() { owner.close(); }
-    });
-    println!("macos_popover: six fresh GPU frames, rapid reopens, live resize, dismissal and owner loss passed");
+    on_main(app, uninstall);
+    println!("macos_popover: seven fresh GPU frames, rapid and same-turn reopens, live resize, dismissal and owner loss passed");
+}
+
+fn uninstall() {
+    if let Some(observer) = OBSERVER.take() {
+        // SAFETY: The registration belongs to this retained observer on the main thread.
+        unsafe { NSNotificationCenter::defaultCenter().removeObserver(&observer); }
+    }
+    CURRENT.take();
+    if let Some(owner) = OWNER.take() { owner.close(); }
 }
 
 pub fn main() {

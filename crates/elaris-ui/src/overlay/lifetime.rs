@@ -87,14 +87,14 @@ impl OverlayCore {
     pub(super) fn show_fading(&mut self, app: &mut dyn OverlayApp, event_loop: &ActiveEventLoop, fade: Duration) {
         if self.poll_terminal_gpu_loss(app) { return; }
         if self.presence.shown() {
+            #[cfg(not(target_os = "macos"))]
+            return;
             #[cfg(target_os = "macos")]
-            if let Some(panel) = &self.panel && panel.closing_popover() {
-                panel.request_popover();
-                self.prime.arm();
-                self.dirty = true;
+            {
+                if self.panel.as_ref().is_none_or(|panel| !panel.needs_popover_reveal()) { return; }
+                self.quiet.step(frame::QuietEvent::Forget);
                 self.release_frame_hold();
             }
-            return;
         }
         self.refresh_preferences_for_show(app.rt_mut());
         if !self.presence.fading() { self.fit_for_show_in(app, Some(event_loop)); }

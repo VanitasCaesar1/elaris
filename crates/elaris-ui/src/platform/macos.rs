@@ -451,8 +451,11 @@ impl Panel {
     /// Whether none of the panel is on screen: covered, or its displays asleep. Reads as
     /// visible during a prewarm acquisition.
     pub fn occluded(&self) -> bool {
-        // Rune's own record: AppKit may not report a popover shown until its animation starts.
-        if self.popover_at.get().is_some() { return !self.presence.get().visible(); }
+        if self.popover_at.get().is_some() {
+            if !self.presence.get().visible() { return true; }
+            return self.popover.get().is_some_and(|host| host.shown())
+                && self.view.window().as_deref().is_none_or(occlusion_hidden);
+        }
         occlusion_hidden(&self.panel)
     }
 
@@ -528,7 +531,11 @@ impl Panel {
 
     pub(crate) fn opening_popover(&self) -> bool { self.popover.get().is_some_and(|host| host.waiting_for_frame()) }
 
-    pub(crate) fn request_popover(&self) {
+    pub(crate) fn needs_popover_reveal(&self) -> bool {
+        self.popover_at.get().is_some() && self.popover.get().is_some_and(|host| host.needs_reveal())
+    }
+
+    fn request_popover(&self) {
         self.popover.get_or_init(|| popover::PopoverHost::new(
             &self.panel, &self.window, &self.view, self.wake.clone(), self.dismiss.borrow().clone(),
         )).request_show();

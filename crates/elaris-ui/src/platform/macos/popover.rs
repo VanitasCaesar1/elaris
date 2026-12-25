@@ -130,6 +130,11 @@ impl PopoverHost {
         self.delegate.ivars().phase.get() == Phase::WaitingForFrame
     }
 
+    pub(super) fn needs_reveal(&self) -> bool {
+        let phase = self.delegate.ivars().phase.get();
+        phase.show() != phase
+    }
+
     pub(super) fn request_show(&self) {
         let phase = &self.delegate.ivars().phase;
         phase.set(phase.get().show());
