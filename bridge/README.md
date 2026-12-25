@@ -268,6 +268,17 @@ Call `elaris_ladybird_set_view_shields` on the owner thread before the first nav
 
 For ordinary profiles `elaris_ladybird_set_session_content_blocking` and `elaris_ladybird_set_session_shields_rules` can configure the policy and rules separately, even before creating a view. ID zero denotes the default session. Legacy list settings remain readable but do not start downloads or install rules. Elaris owns list updates and decides which snapshot to publish. Request matching uses Ladybird's adblock-rust implementation without a round trip to the host.
 
+### Filter snapshots
+
+The browser process compiles a session's rules once. Each page process then reads the compiled filters from one read-only file instead of parsing the lists and keeping its own engine. Sessions with the same rules share one snapshot.
+
+- `bridge/content-blocker` wraps Ladybird's `libfetch_rust` and replaces its archive, because a Rust archive carries its own standard library and only one can be linked. Its build script compiles Ladybird's own `content_blocker.rs` with renamed C symbols and adds `src/snapshot.rs`, which writes and opens the file.
+- `bridge/vendor/adblock.patch` lets an adblock-rust engine read its filters from memory it does not own. The filters are not verified when they are opened, so only a file that this build's browser process wrote may be used.
+- The `filter-snapshots` patch gives `ContentBlocker` the two calls, and `filter-snapshots-renderer` adds the message that sends the file to a page process.
+- A page process must not be able to change the file, since every other page reads it. On macOS it is an unlinked file whose only shared descriptor was opened for reading. On Linux it is a memory file sealed against writes and resizing.
+
+The `elaris_ladybird_engine_features` test compares an engine opened from a file with one compiled from the same rules, tries to write to the file and checks that a page gets, changes and loses its hiding rules. [Tab cost](../benchmarks/tab-cost.md) measures the effect. When the pin moves to another adblock-rust release, run `scripts/vendor-adblock.sh` and match the version in `bridge/content-blocker/Cargo.toml`.
+
 The `shields-count` patches observe existing block notifications before Ladybird's
 100-entry, unique host/type display cache. The navigation loader attributes a
 blocked navigation to its view. `elaris_ladybird_shields_snapshot` reads this

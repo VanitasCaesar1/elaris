@@ -382,13 +382,23 @@ static ErrorOr<bool> install_filter_snapshot(WebView::BrowsingSession& session, 
     auto bytes = AK::StringView{rules, strlen(rules)}.bytes();
     if (bytes.size() > 256 * MiB)
         return Error::from_string_literal("content blocker lists are too large");
-    if (session.filter_snapshot && session.filter_snapshot->rules.bytes() == bytes)
+    auto digest = Crypto::Hash::digest(Crypto::Hash::HashKind::SHA256, bytes);
+    if (session.filter_snapshot && session.filter_snapshot->rules_digest.bytes() == digest.bytes())
         return false;
+    // Sessions usually have the same rules, so one that starts later takes the filters the last one compiled.
+    static WeakPtr<WebView::BrowsingSession::FilterSnapshot> s_latest;
+    if (auto latest = s_latest.strong_ref(); latest && latest->rules_digest.bytes() == digest.bytes()) {
+        session.filter_snapshot = AK::move(latest);
+        return true;
+    }
     auto snapshot = adopt_ref(*new WebView::BrowsingSession::FilterSnapshot);
-    snapshot->rules = TRY(Core::AnonymousBuffer::create_with_size(bytes.size()));
-    if (!bytes.is_empty())
-        bytes.copy_to(Bytes{snapshot->rules.data<u8>(), bytes.size()});
+    snapshot->rules_digest = digest;
     TRY(snapshot->blocker.set_rules_from_bytes(bytes));
+    if (snapshot->blocker.has_rules()) {
+        snapshot->shared_engine = IPC::File::adopt_fd(TRY(snapshot->blocker.share_engine()));
+        TRY(snapshot->blocker.use_shared_engine(snapshot->shared_engine.fd()));
+    }
+    s_latest = snapshot->make_weak_ptr();
     session.filter_snapshot = AK::move(snapshot);
     return true;
 }
