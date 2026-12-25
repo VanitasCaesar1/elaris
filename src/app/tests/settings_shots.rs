@@ -363,7 +363,7 @@ fn site_panel(state: &AppState, cx: &mut elaris_ui::Cx<AppState>) -> elaris_ui::
         theme: &theme,
         reduced: true,
     };
-    let page = content(&panel, |_: &mut AppState, _, _| {});
+    let page = content(cx, &panel, |_: &mut AppState, _, _| {});
     elaris_ui::el()
         .w_full()
         .h_full()

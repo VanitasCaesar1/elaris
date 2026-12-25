@@ -282,7 +282,7 @@ fn collect_overlays(
     overlays.extend(tab_switcher::view(state, cx, theme, reduced_motion));
     toasts(state, theme, reduced_motion, overlays);
     #[cfg(not(elaris_ui = "macos"))]
-    site_permissions::view(state, theme, overlays, reduced_motion);
+    site_permissions::view(cx, state, theme, overlays, reduced_motion);
     overlays.extend(permission_prompt::view(
         state,
         theme,

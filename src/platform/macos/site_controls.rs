@@ -105,7 +105,7 @@ fn view(popover: &Popover, cx: &mut Cx<Popover>) -> El {
     elaris_ui::col()
         .w(design::WIDTH)
         .padding(design::PADDING)
-        .child(site_permissions::content(&panel, edit))
+        .child(site_permissions::content(cx, &panel, edit))
 }
 
 fn edit(popover: &mut Popover, event: SiteControlEvent, tx: &mut Tx) {
