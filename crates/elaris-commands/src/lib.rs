@@ -789,7 +789,7 @@ pub fn typed_chord(typed: char, shift: bool, option: bool) -> Chord {
         '?' => '/',
         '<' if shift => ',',
         '>' if shift => '.',
-        '∫' | 'ı' => 'b',
+        '∫' | 'ı' if option => 'b',
         '|' => '\\',
         '“' | '”' => '[',
         '‘' | '’' => ']',
@@ -931,6 +931,8 @@ mod tests {
             // Caps Lock types the capital without Shift.
             ('Ü', false, "mod+ü"),
             ('ß', false, "mod+ß"),
+            // A dotless i without Option is a Turkish key, not US Option-B.
+            ('ı', false, "mod+ı"),
             ('Д', true, "mod+shift+д"),
             // The lowercase of this Turkish letter is two characters.
             ('İ', true, "mod+shift+İ"),
