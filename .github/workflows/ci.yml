@@ -23,7 +23,7 @@ jobs:
       - name: run
         shell: bash {0}
         run: |
-          APP=$(sed -n 's/^APP //p' build.txt); mkdir -p out; cp build.txt out/; export LD_LIBRARY_PATH=$(dirname $(dirname $APP))/lib REQLOG=$PWD/requests.jsonl
+          APP=$(sed -n 's/^APP //p' build.txt); mkdir -p out; cp build.txt out/; printf '#!/bin/sh\nLD_LIBRARY_PATH=%s exec %s "$@"\n' "$(dirname $(dirname $APP))/lib" "$APP" > app.sh; chmod +x app.sh; APP=$PWD/app.sh; export REQLOG=$PWD/requests.jsonl
           export XDG_RUNTIME_DIR=$RUNNER_TEMP/xdg; mkdir -p -m 700 $XDG_RUNTIME_DIR; unset WAYLAND_DISPLAY; bash tools/proxy.sh
           cat > x.sh <<'SH'
           openbox --sm-disable >/dev/null 2>&1 &
