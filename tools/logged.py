@@ -90,8 +90,22 @@ def private(b):
         if seen: break
     time.sleep(1); b.shot(f'log-{b.out.name}-end'); check('Private window: Enter searches', seen, f"after {seen['t'] - t:.1f} s" if seen else 'no search in 24 s')
 
+def rate(config):
+    """Five new browsers: does the first search of a private window load?"""
+    def run(_):
+        done = []
+        for n in range(5):
+            b = Browser(exe, out / f'rate{n}', config).launch(); before = x('search', '--onlyvisible', '--class', 'elaris').split(); key('ctrl+shift+n'); time.sleep(2)
+            new = [w for w in x('search', '--onlyvisible', '--class', 'elaris').split() if w not in before]; b.place(new[-1]); time.sleep(.6); t = time.time(); click(130, 50); time.sleep(.5); typed('where to find', 30); time.sleep(.6); key('Return'); hit = None
+            for i in range(20):
+                time.sleep(.5); hit = next((r['t'] - t for r in rows() if r['event'] == 'request' and '/search' in r['path'] and r['q'] == 'where to find' and r['t'] >= t), None)
+                if hit: break
+            done.append(round(hit, 1) if hit else None); b.shot(f'rate-{n}') if not hit else None; b.quit()
+        check('First private search loads', None not in done, 'RATE ' + json.dumps(done))
+    return run
+
 KAGI = '\n[search.engines.kagi]\nname = "Kagi"\nurl = "https://kagi.com/search?q=%s"\nkeyword = "k"\n'
-GROUPS = [('givenback', ON + KAGI, given_back), ('typo', ON, typo), ('privateon', ON, private), ('privateoff', '', private), ('off', '', off), ('on', ON, on), ('slow', ON, slow), ('offline', ON, offline),
+GROUPS = [('givenback', ON + KAGI, given_back), ('typo', ON, typo), *[(f'rate{i}', '', rate('')) for i in range(8)], *[(f'rateon{i}', '', rate(ON)) for i in range(4)], ('privateon', ON, private), ('privateoff', '', private), ('off', '', off), ('on', ON, on), ('slow', ON, slow), ('offline', ON, offline),
           ('bing', ON + 'engine = "bing"\n', engine('bing', 'www.bing.com')), ('duckduckgo', ON + 'engine = "duckduckgo"\n', engine('duckduckgo', 'duckduckgo.com')), ('brave', ON + 'engine = "brave"\n', engine('brave', 'search.brave.com')),
           ('custom', ON + 'engine = "kagi"\n' + KAGI, custom)]
 only = sys.argv[3].split('-', 1)[1].split('+') if '-' in sys.argv[3] else [g[0] for g in GROUPS]
