@@ -16,6 +16,10 @@ def bar(text, delay=50, wait=1.6, shot=None, b=None, close=True):
     if close: key('Escape', 'Escape'); time.sleep(.4)
     return got
 
+def searched(text, since):
+    """Presses Enter and says whether the search itself went out: proof that the typing had reached the bar."""
+    key('Return'); time.sleep(3.5); return any(r['event'] == 'request' and not r['suggest'] and '/search' in r['path'] and r['q'] == text and r['t'] >= since for r in rows())
+
 def said(got): return f'{len(got)} requests ' + str([r['q'] for r in got])
 
 def part(name, config, run):
@@ -26,7 +30,7 @@ def part(name, config, run):
         if b and getattr(b, 'app', None): b.quit()
 
 def off(b):
-    got = bar('where to find', shot='log-off', b=b); check('Off by default: nothing is sent', not got, said(got))
+    t = time.time(); got = bar('where to find', shot='log-off', b=b, close=False); check('Off by default: nothing is sent', not got, said(got)); check('Off: Enter still searches', searched('where to find', t), '')
 
 def on(b):
     got = bar('where to find', 60, shot='log-on', b=b); check('Typed quickly, one request for the whole text', [r['q'] for r in got] == ['where to find'], said(got))
@@ -40,7 +44,8 @@ def on(b):
     before = x('search', '--onlyvisible', '--class', 'elaris').split(); key('ctrl+shift+n'); time.sleep(3); new = [w for w in x('search', '--onlyvisible', '--class', 'elaris').split() if w not in before]
     check('A private window opened', len(new) == 1, str(new))
     if new:
-        b.place(new[-1]); time.sleep(1); got = bar('where to find', shot='log-private', b=b); check('Private window: nothing is sent', not got, said(got))
+        b.place(new[-1]); time.sleep(1); t = time.time(); click(130, 50); time.sleep(.6); typed('where to find', 60); time.sleep(1.8); b.shot('log-private'); got = asked(t)
+        check('Private window: nothing is sent', not got, said(got)); check('Private window: Enter still searches', searched('where to find', t), '')
 
 def slow(b):
     Path('/tmp/suggest-delay').write_text('3')
@@ -76,8 +81,10 @@ def typo(b):
 def custom(b): got = bar('where to find', shot='log-custom', b=b); check('Custom engine: nothing is sent', not got, said(got))
 
 KAGI = '\n[search.engines.kagi]\nname = "Kagi"\nurl = "https://kagi.com/search?q=%s"\nkeyword = "k"\n'
-GROUPS = [('given-back', ON + KAGI, given_back), ('typo', ON, typo), ('off', '', off), ('on', ON, on), ('slow', ON, slow), ('offline', ON, offline),
+GROUPS = [('givenback', ON + KAGI, given_back), ('typo', ON, typo), ('off', '', off), ('on', ON, on), ('slow', ON, slow), ('offline', ON, offline),
           ('bing', ON + 'engine = "bing"\n', engine('bing', 'www.bing.com')), ('duckduckgo', ON + 'engine = "duckduckgo"\n', engine('duckduckgo', 'duckduckgo.com')), ('brave', ON + 'engine = "brave"\n', engine('brave', 'search.brave.com')),
           ('custom', ON + 'engine = "kagi"\n' + KAGI, custom)]
-for g in GROUPS: part(*g)
+only = sys.argv[3].split('-', 1)[1].split('+') if '-' in sys.argv[3] else [g[0] for g in GROUPS]
+for g in GROUPS:
+    if g[0] in only: part(*g)
 (out / 'results.json').write_text(json.dumps(results, indent=1)); bad = [r for r in results if not r['ok']]; print(f'{len(results) - len(bad)} of {len(results)} pass'); sys.exit(bool(bad))

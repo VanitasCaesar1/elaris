@@ -15,6 +15,6 @@ try:
     b.say('@ddg asks DuckDuckGo instead, for this search only'); key('ctrl+t'); time.sleep(.6); typed('@ddg rust'); time.sleep(2.4); b.shot('10-duckduckgo'); key('Escape', 'Escape', 'Escape')
     b.say('A web address: nothing is sent, no suggestions'); key('ctrl+t'); time.sleep(.6); typed('github.com', 50); time.sleep(1.8); b.shot('11-address'); key('Escape', 'Escape')
     b.say('A private window: nothing is sent, no suggestions'); before = x('search', '--onlyvisible', '--class', 'elaris').split(); key('ctrl+shift+n'); time.sleep(2.2)
-    new = [w for w in x('search', '--onlyvisible', '--class', 'elaris').split() if w not in before]; b.place(new[-1]); time.sleep(1); key('ctrl+t'); time.sleep(.6); typed('where to find'); time.sleep(2); b.shot('12-private'); time.sleep(.8)
+    new = [w for w in x('search', '--onlyvisible', '--class', 'elaris').split() if w not in before]; b.place(new[-1]); time.sleep(1); click(130, 50); time.sleep(.8); typed('where to find'); time.sleep(2); b.shot('12-private'); time.sleep(.8)
     assert b.alive(); b.cut('search-suggestions')
 finally: b.quit()
