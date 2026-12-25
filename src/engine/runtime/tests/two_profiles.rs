@@ -147,6 +147,7 @@ fn views_open_in_their_own_profiles_session_and_never_the_default() {
         &registry,
     );
     session_lifecycle(&mut runtime, &engine, &fake, &registry);
+    session_suggestions(&mut runtime, &engine, &fake, &registry);
     session_downloads(&mut runtime, &engine, &fake, &registry, &base);
     session_settings(&mut runtime, &engine, &fake, &registry);
     session_policies(&mut runtime, &engine, &fake, &registry);
@@ -154,7 +155,6 @@ fn views_open_in_their_own_profiles_session_and_never_the_default() {
     session_processes(&mut runtime, &engine, &fake, &registry);
     session_restoration(&mut runtime, &engine, &fake);
     session_host_downloads(&mut runtime, &engine, &fake, &registry);
-    session_suggestions(&mut runtime, &engine, &fake, &registry);
     runtime.close();
 }
 
