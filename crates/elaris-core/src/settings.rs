@@ -758,7 +758,7 @@ impl ContentBlockList {
         match self {
             Self::EasyList => "Blocks ads with EasyList, uBlock Origin, Brave and URLhaus.",
             Self::EasyPrivacy => {
-                "Blocks trackers with EasyPrivacy, uBlock Origin and Peter Lowe’s list."
+                "Blocks known third-party trackers and fingerprinting scripts, even before lists download."
             }
             Self::CookieNotices => "Hides requests to accept cookies.",
             Self::Annoyances => "Hides newsletter prompts, social widgets and other clutter.",

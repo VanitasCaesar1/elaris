@@ -11,6 +11,8 @@ mod cosmetic;
 #[cfg(test)]
 mod tests;
 
+pub const PRIVACY_RULES: &str = include_str!("shields/privacy.txt");
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct PreparedList {
     /// Trimmed, LF-terminated rules suitable for concatenation with other lists.
