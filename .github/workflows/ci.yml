@@ -19,7 +19,7 @@ jobs:
         run: |
           git clone -q --filter=blob:none https://github.com/elarisbrowser/elaris src && cd src && git checkout -q ${{ matrix.commit }} && git log -1 --format='%h %s'
           rustup toolchain install 1.98.0 --profile minimal >/dev/null 2>&1; rustup override set 1.98.0
-          set -o pipefail; python3 ../tools/build_dev.py 2>&1 | tee ../build.txt | tail -25
+          set -o pipefail; env -u CI -u GITHUB_ACTIONS python3 ../tools/build_dev.py 2>&1 | tee ../build.txt | tail -25
       - name: run
         shell: bash {0}
         run: |
