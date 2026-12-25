@@ -196,6 +196,33 @@ The ARM64 build is checked under Xvfb; this does not validate Wayland GPU presen
 Each package comes with a `.sha256` checksum and a `BUILD-INFO.txt` that records the Elaris commit, the pinned Ladybird
 commit, and the toolchain used. Elaris UI is built from the Elaris commit itself.
 
+## Linux debug symbols
+
+After bundling, the release job runs [strip-debug.py](../packaging/linux/strip-debug.py), which moves DWARF debug
+information out of the binaries in `build/linux/Elaris` before anything is tested, checksummed or packaged. A binary built
+without DWARF is left alone and has no symbols file, so its source lines cannot be recovered. Function names stay in the
+shipped binaries. `./elaris bundle` on its own, development runtimes and the release caches are not stripped.
+
+The symbols are the `Elaris-<version>-linux-<arch>.debug-symbols.tar.gz` artifact of the workflow run and are not attached
+to the release. Actions deletes them after 90 days for a tagged release and 14 days for a canary or manual build, or sooner
+if the repository's limit is lower. Download them earlier if a build will need diagnosing for longer. They match only the
+binaries of the same run, including its `.deb`, `.rpm` and AppImage. If a later step fails, they are still uploaded and
+match the run's `elaris-linux-<arch>-build` artifact.
+
+The archive mirrors the bundle (`Elaris/bin/<name>.debug`) and indexes binaries that have a build ID under
+`Elaris/.build-id`. Extract it and point the debugger at it:
+
+```sh
+gdb -iex "set debug-file-directory $PWD/Elaris:/usr/lib/debug" /usr/lib/elaris/<path to the crashed binary> <core>
+```
+
+For a binary without a build ID, GDB looks for the symbols by installed path instead. Recreate that path in the extracted
+archive first; a Fedora x86_64 RPM uses `lib64` instead of `lib`:
+
+```sh
+mkdir -p Elaris/usr/lib && ln -s ../.. Elaris/usr/lib/elaris
+```
+
 ## Linux installers
 
 For each versioned release and manual test, the native Ubuntu 24.04 jobs run
@@ -208,7 +235,9 @@ both architectures and all checksums. Rolling canaries keep the AppImage and tar
 To reproduce, use a disposable native Ubuntu runner with the release dependencies, Docker,
 `dpkg-dev`, `libpulse0`, `x11-utils` and a completed `build/linux/Elaris`. Run
 `packaging/linux/build-installers.sh 0.1.0-beta.1 "$(uname -m)"` from the checkout.
-This installs the Debian package on that runner. Collect the files from `dist/installers/`.
+To match the release sizes, first run
+`python3 packaging/linux/strip-debug.py build/linux/Elaris build/linux/symbols/Elaris` once on a fresh bundle.
+The installer script installs the Debian package on that runner. Collect the files from `dist/installers/`.
 Before publishing, check HTTPS, desktop launch, upgrade and profile preservation on clean
 desktops. See [install and upgrade instructions](install.md#linux-packages) and
 [signed package repositories](update-publication.md#linux-package-repositories).
