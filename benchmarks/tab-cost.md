@@ -5,12 +5,12 @@ compiled filters. [Filter snapshots](../bridge/README.md#filter-snapshots) descr
 
 ## Result
 
-Median of 12 tabs, with 271,195 filter rules (8.6 MB of lists). Memory is the macOS footprint, the figure Activity
+Load is the median of 12 tabs and the rest is the mean per tab, with 271,195 filter rules (8.6 MB of lists). Memory is the macOS footprint, the figure Activity
 Monitor shows.
 
 | Page | Measure | Before | After | Change |
 |---|---|---:|---:|---:|
-| Blank local page | Load | 341 ms | 121 ms | 2.8× faster |
+| Blank local page | Load | 338 ms | 122 ms | 2.8× faster |
 | | CPU per tab | 0.165 s | 0.062 s | 2.7× less |
 | | Memory per tab | 51 MB | 19.5 MB | 2.6× less |
 | Wikipedia article | Load | 352 ms | 169 ms | 2.1× faster |
