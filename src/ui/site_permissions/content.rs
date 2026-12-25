@@ -52,7 +52,7 @@ pub(crate) fn shell(theme: &Theme, reduced_motion: bool, child: El) -> El {
 }
 
 /// The page the panel is on. Its width is the popover's less its padding.
-pub(crate) fn content<S: 'static>(panel: &Panel, apply: Apply<S>) -> El {
+pub(crate) fn content<S: 'static>(cx: &mut elaris_ui::Cx<S>, panel: &Panel, apply: Apply<S>) -> El {
     let Panel {
         site,
         ref page,
@@ -65,14 +65,14 @@ pub(crate) fn content<S: 'static>(panel: &Panel, apply: Apply<S>) -> El {
         Transition::opacity()
     };
     match page {
-        SiteControlsPage::Main => main_page(panel, apply),
+        SiteControlsPage::Main => main_page(cx, panel, apply),
         SiteControlsPage::Security => security_page(theme, site, apply),
         SiteControlsPage::Shields => subpage(
             theme,
             site,
             "Elaris Shields",
             apply,
-            shields::body(theme, site, apply),
+            shields::body(cx, theme, site, apply),
         ),
         SiteControlsPage::Extension(_) | SiteControlsPage::InstalledExtension(_) => subpage(
             theme,
@@ -102,11 +102,12 @@ fn page_key(page: &SiteControlsPage) -> &'static str {
     }
 }
 
-fn main_page<S: 'static>(panel: &Panel, apply: Apply<S>) -> El {
+fn main_page<S: 'static>(cx: &mut elaris_ui::Cx<S>, panel: &Panel, apply: Apply<S>) -> El {
     let Panel { site, theme, .. } = *panel;
     let mut main = col().w_full().gap(0.0).child(action_tiles(panel, apply));
     if let Some(shields) = &site.shields {
-        main = main.child(shields::summary(theme, shields, apply).mt(design::SECTION_GAP));
+        main =
+            main.child(shields::summary(cx, theme, site, shields, apply).mt(design::SECTION_GAP));
     }
     let main = match &site.extensions {
         Some(buttons) => main.child(extensions(theme, site, buttons, apply)),

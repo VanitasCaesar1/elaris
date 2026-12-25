@@ -12,7 +12,13 @@ use crate::ui::icons;
 use crate::ui::site_control_style as design;
 use crate::ui::theme::Theme;
 
-pub(crate) fn view(state: &AppState, theme: &Theme, layer: &mut Vec<El>, reduced_motion: bool) {
+pub(crate) fn view(
+    cx: &mut elaris_ui::Cx<AppState>,
+    state: &AppState,
+    theme: &Theme,
+    layer: &mut Vec<El>,
+    reduced_motion: bool,
+) {
     if !state.site_permissions_open {
         return;
     }
@@ -39,7 +45,7 @@ pub(crate) fn view(state: &AppState, theme: &Theme, layer: &mut Vec<El>, reduced
         theme,
         reduced: reduced_motion,
     };
-    let content = content(&panel, |state: &mut AppState, event, tx| {
+    let content = content(cx, &panel, |state: &mut AppState, event, tx| {
         let site = SiteControlPresentation::from_state(state);
         state.apply_site_control(event, &site, tx);
     });
