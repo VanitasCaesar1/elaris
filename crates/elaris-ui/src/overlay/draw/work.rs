@@ -38,7 +38,7 @@ pub(in crate::overlay) fn post_step_check(overlay: &mut OverlayFrame<'_>, _info:
         overlay.materials_checked = true;
         if let Some(live) = overlay.core.surface.live_mut() {
             let Backing::Window(window) = &live.backing;
-            if live.materials.update(overlay.app.rt().transparent, !overlay.app.rt().paint.materials().is_empty(), window, &live.surface) {
+            if live.materials.update_frame(overlay.app.rt(), window, &live.surface) {
                 return PostStepCheck::Reacquire(ReacquireReason::NativeMaterials);
             }
         }
@@ -176,6 +176,11 @@ pub(in crate::overlay) fn prepare_render(overlay: &mut OverlayFrame<'_>, drawabl
         ..Default::default()
     });
     let size = (live.config.width, live.config.height);
+    #[cfg(target_os = "macos")]
+    {
+        let Backing::Window(window) = &live.backing;
+        live.embedded.prepare(window, gpu, renderer, overlay.app.rt_mut(), live.native_action_wake.clone());
+    }
     let images_changed = overlay.app.rt().images.pages.iter().any(|p| p.dirty.is_some());
     {
         let rt = overlay.app.rt_mut();
@@ -354,6 +359,10 @@ pub(in crate::overlay) fn submit_and_present(overlay: &mut OverlayFrame<'_>, pre
             return crate::time::now();
         };
         renderer.submit(&gpu.queue, encoder);
+        #[cfg(target_os = "macos")]
+        if let Some(live) = overlay.core.surface.live_mut() {
+            live.embedded.draw_pending(gpu, renderer, overlay.app.rt_mut());
+        }
     }
     let terminal_lost = overlay.core.poll_device_for_terminal_loss(overlay.app);
     let gpu_lost = overlay.core.gpu.as_ref().is_none_or(|gpu| gpu.is_lost());

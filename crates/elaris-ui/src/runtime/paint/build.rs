@@ -3,6 +3,7 @@ use super::*;
 
 mod finish;
 mod layers;
+pub(in crate::runtime) mod native;
 pub(in crate::runtime) mod pose;
 mod primitives;
 pub(in crate::runtime) mod subtree;

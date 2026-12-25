@@ -224,7 +224,9 @@ fn gate(overlay: &mut OverlayFrame<'_>) -> Gate {
         && !overlay.app.rt().has_pending_input()
         && renderer.srgb_blend() == overlay.app.rt().srgb_blend();
     #[cfg(target_os = "macos")]
-    let quiet = quiet && live.pacing.as_ref().is_none_or(|p| p.defers_start(crate::time::now()));
+    let embedded = !live.embedded.is_empty() || overlay.app.rt().has_embedded_views();
+    #[cfg(target_os = "macos")]
+    let quiet = quiet && !embedded && live.pacing.as_ref().is_none_or(|p| p.defers_start(crate::time::now()));
     #[cfg(all(target_os = "windows", feature = "windows-system-material"))]
     let quiet = quiet && !live.materials.native();
     if quiet {
@@ -246,7 +248,7 @@ fn gate(overlay: &mut OverlayFrame<'_>) -> Gate {
     }
     let first_surface_frame = !live.presented_once;
     #[cfg(target_os = "macos")]
-    let native_blocking = overlay.presume || live.materials.native();
+    let native_blocking = overlay.presume || live.materials.native() || embedded;
     #[cfg(all(target_os = "windows", feature = "windows-system-material"))]
     let native_blocking = live.materials.native();
     #[cfg(not(any(target_os = "macos", all(target_os = "windows", feature = "windows-system-material"))))]

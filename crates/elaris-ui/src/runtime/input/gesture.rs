@@ -697,6 +697,7 @@ impl RuntimeCore {
     /// with the link of its text a middle click opens.
     fn button_target(&self, x: f32, y: f32, button: PointerButton) -> Option<(usize, Option<usize>)> {
         let hit = self.hit.top_hit(|id, r| self.hit_contains(id, r, x, y)).and_then(|id| self.tree.node_index.get(&id).copied());
+        if hit.is_some_and(|i| self.inactive_native_fallback(i)) { return None; }
         std::iter::successors(hit, |&i| self.tree.nodes[i].parent)
             .take_while(|&i| !self.subtree_exiting(i) && self.allowed(i))
             .find_map(|i| {
@@ -860,6 +861,7 @@ impl RuntimeCore {
             chain.sort_by_key(|i| shared.iter().position(|s| s == i).map_or(0, |p| p + 1));
         }
         for i in chain {
+            if self.native_view_is_hosted(self.tree.nodes[i].id) { continue; }
             if let Some(f) = self.tree.nodes[i].focus.key_up.clone() && Tx::took(f(app.states(), ev, tx), tx) {
                 if secure { log_event!(self, "key-up [redacted]") } else { log_event!(self, "key-up {:?}", ev.key) }
                 return true;

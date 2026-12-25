@@ -432,7 +432,7 @@ pub(super) fn try_submit_on_macos_worker(
     on_materials: &mut Option<crate::system_material::OnMaterials>,
 ) -> Result<(), (wgpu::CommandEncoder, wgpu::SurfaceTexture)> {
     #[cfg(target_os = "macos")]
-    if !terminal && !prewarm && live.materials.presents_plainly() && renderer.submits_plainly() && !crate::gpu::native(&gpu.queue) {
+    if !terminal && !prewarm && live.embedded.is_empty() && live.materials.presents_plainly() && renderer.submits_plainly() && !crate::gpu::native(&gpu.queue) {
         crate::system_material::announce(on_materials, rt);
         #[allow(irrefutable_let_patterns)]
         if let Backing::Window(w) = &live.backing {
@@ -478,7 +478,12 @@ pub(super) fn present_submitted(
     {
         let _ = (prewarm, window_backdrop);
         let (draws, scale) = crate::system_material::present_draws(rt);
-        live.materials.present(draws, &rt.surfaces, scale, rt.glass_style(), || gpu.queue.present(frame));
+        let Backing::Window(window) = &live.backing;
+        live.materials.present(draws, &rt.surfaces, scale, rt.glass_style(), || {
+            live.embedded.sync_native_view_hierarchy(window, rt);
+            gpu.queue.present(frame);
+            live.embedded.present_drawn(gpu);
+        });
         true
     }
     #[cfg(not(target_os = "macos"))]

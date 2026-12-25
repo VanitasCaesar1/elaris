@@ -11,7 +11,7 @@ autotests = false
 default = ["default-ui"]
 # Common non-SwiftUI features, also used to build an otherwise identical performance baseline.
 default-ui = ["accessibility", "dbus", "embedded-fonts", "hunspell", "metal-backend", "ogg-audio", "png", "svg", "wayland-csd-title", "web-video", "x11", "elaris-ui-gpu/default", "elaris-ui-image/default", "elaris-ui-media/default", "elaris-ui-text/default"]
-# Experimental macOS SwiftUI hosting; requires the Swift compiler when explicitly enabled.
+# Compile and link the SwiftUI host on macOS. Other targets use Rune fallbacks.
 native-swiftui = []
 # Bundle Inter (Regular, Medium, SemiBold; on web also IBM Plex Mono) as the fonts text falls back
 # to when the app registers none. Disable when AppSpec::fonts supplies the app's own fonts to omit
@@ -307,10 +307,6 @@ required-features = ["test-gpu-counters"]
 [[example]]
 name = "frame_matrix"
 required-features = ["frame-profile"]
-
-[[example]]
-name = "native_swiftui"
-required-features = ["native-swiftui"]
 
 [[example]]
 name = "metal_dispatch"

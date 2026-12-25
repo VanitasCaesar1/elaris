@@ -66,6 +66,8 @@ impl RuntimeCore {
             Action::Press(p, ..) => ("on_press", 3, Some(p)),
             Action::NativePress(_, p) => ("on_press", 3, Some(p)),
             Action::NativeValue(_, p, _) => ("on_native_value_change", 3, Some(p)),
+            #[cfg(feature = "native-swiftui")]
+            Action::NativeMessage(_, p, _) => ("on_native_message", 3, Some(p)),
             Action::DoublePress(p, ..) => ("on_double_press", 3, Some(p)),
             Action::SecondaryPress(p, _) => ("on_secondary_press", 3, Some(p)),
             Action::SecondaryRepost { .. } => ("on_secondary_press", 3, None),

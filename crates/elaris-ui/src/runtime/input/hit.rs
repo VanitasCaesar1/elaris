@@ -505,7 +505,7 @@ impl RuntimeCore {
     fn is_primary_target(&self, i: usize) -> bool {
         let n = &self.tree.nodes[i];
         // A secondary-only child must not obscure primary input or background blur.
-        !self.subtree_exiting(i) && self.allowed(i) && (n.has_primary_handler() || n.input.is_some() || n.role == "textbox"
+        !self.subtree_exiting(i) && self.allowed(i) && (self.native_view_is_hosted(n.id) || n.has_primary_handler() || n.input.is_some() || n.role == "textbox"
             || (n.role == "button" && n.vis_flags.hit()) || n.window_drag != crate::el::WindowDrag::None || n.focus.enabled || n.handlers.modal.is_some()
             || self.is_selectable(i)
             || self.is_line_widget_child(i)
@@ -519,7 +519,7 @@ impl RuntimeCore {
             if !self.hit_contains(id, r, x, y) { return None; }
             let i = *self.tree.node_index.get(&id)?;
             self.is_primary_target(i).then_some(i)
-        })
+        }).filter(|&i| !self.inactive_native_fallback(i))
     }
 
     /// The element under (x, y) that chooses the pointer's cursor: the topmost live, allowed hit
@@ -534,6 +534,7 @@ impl RuntimeCore {
             let Some(&i) = self.tree.node_index.get(&id) else { continue };
             if self.subtree_exiting(i) || !self.allowed(i) { continue; }
             if Some(i) == primary { return primary; }
+            if self.inactive_native_fallback(i) { return None; }
             if std::iter::successors(Some(i), |&k| self.tree.nodes[k].parent)
                 .take_while(|&k| !shared_ancestor(k))
                 .any(|k| {
@@ -590,6 +591,7 @@ impl RuntimeCore {
             let i = *self.tree.node_index.get(&id)?;
             (!self.tree.nodes[i].focus.hover_below && self.is_primary_target(i)).then_some(i)
         })?;
+        if self.inactive_native_fallback(i) { return None; }
         let h = self.resolve_selectable_target(i, x, y);
         (self.node_holds(h, top) || self.node_holds(top, h)).then_some(h)
     }
@@ -637,8 +639,10 @@ impl RuntimeCore {
     ) {
         let s = self.env.scale;
         let n = &self.tree.nodes[i];
+        let hosted = self.native_view_is_hosted(n.id);
+        if hosted && n.parent.is_some_and(|p| self.native_view_is_hosted(self.tree.nodes[p].id)) { return; }
         let hits_before = self.hit.hits_len();
-        if (n.vis_flags.hit() || n.handlers.get().is_some_and(crate::el::Handlers::takes_hit) || n.input.is_some() || n.role == "textbox" || n.window_drag != crate::el::WindowDrag::None || n.focus.get().is_some_and(|f| f.enabled)
+        if (hosted || n.vis_flags.hit() || n.handlers.get().is_some_and(crate::el::Handlers::takes_hit) || n.input.is_some() || n.role == "textbox" || n.window_drag != crate::el::WindowDrag::None || n.focus.get().is_some_and(|f| f.enabled)
             || n.vis.cold.get().is_some_and(|c| c.image_menu.is_some())
             || self.is_selectable(i)
             || self.is_line_widget_child(i)
@@ -663,7 +667,7 @@ impl RuntimeCore {
                 rect_pt[3].min(c[3] / s),
             ];
             let rect = if n.parent.is_some() { cr } else { rect_pt };
-            if !self.push_link_hits(i, rect_pt, rect) { self.hit.push_hit(self.tree.nodes[i].id, rect); }
+            if hosted || !self.push_link_hits(i, rect_pt, rect) { self.hit.push_hit(self.tree.nodes[i].id, rect); }
             let n = &self.tree.nodes[i];
             if n.vis_flags.hit() && effective_opacity > 0.0 && rect[2] > rect[0] && rect[3] > rect[1] {
                 let screen_rect = self.hit_screen_rect(n.id, rect);
@@ -690,6 +694,7 @@ impl RuntimeCore {
             } else { rect_pt };
             self.hit.push_wheel_hit(n.id, r);
         }
+        if hosted { return; }
         if self.tree.nodes[i].cold.get().is_some_and(|c| c.help.is_some() && (!c.help_cut || self.tree.nodes[i].text_cut(s))) && !self.subtree_exiting(i) && self.allowed(i) && effective_opacity > 0.001 && visible {
             let c = if self.tree.nodes[i].parent.is_some() { pinh_clip } else { NO_CLIP };
             let r = [rect_pt[0].max(c[0] / s), rect_pt[1].max(c[1] / s), rect_pt[2].min(c[2] / s), rect_pt[3].min(c[3] / s)];

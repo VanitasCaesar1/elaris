@@ -38,6 +38,8 @@ pub(crate) struct Handlers {
     pub key_layer_up: Option<InputKeyFn>,
     pub on_press: Option<PressFn>,
     pub on_native_value: Option<crate::el::handlers::NativeValueFn>,
+    #[cfg(feature = "native-swiftui")]
+    pub on_native_message: Option<crate::el::handlers::NativeMessageFn>,
     pub on_double_press: Option<PressFn>,
     pub on_secondary_press: Option<PointerFn>,
     /// `El::on_middle_press`.
@@ -193,6 +195,8 @@ impl Empty for Handlers {
         key_layer_up: None,
         on_press: None,
         on_native_value: None,
+        #[cfg(feature = "native-swiftui")]
+        on_native_message: None,
         on_double_press: None,
         on_secondary_press: None,
         on_middle_press: None,

@@ -346,7 +346,7 @@ pub(super) fn prepare_window_render(
         unreachable!("window and gpu live across frame");
     };
     #[cfg(target_os = "macos")]
-    if host.life.shown() {
+    if host.life.shown() || host.macos_window.launcher {
         l.native.embedded.prepare(&l.window, gpu, renderer, host.app.rt_mut(), host.native_action_wake.clone());
     }
     #[cfg(all(feature = "frame-profile", not(target_arch = "wasm32")))]

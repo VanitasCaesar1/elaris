@@ -201,6 +201,17 @@ impl OverlayCore {
         }
         self.drag_ends_due(app);
         let mut requests = std::mem::take(&mut *crate::sync::lock_unpoisoned(&self.shared.requests));
+        #[cfg(target_os = "macos")]
+        if let Some(live) = self.surface.live_mut() && !live.embedded.is_empty() {
+            if !self.presence.shown() || matches!(requests.visibility, Some(Visibility::Hide(_)))
+                || self.panel.as_ref().is_some_and(|p| !p.presenter_ready())
+            {
+                live.embedded.discard_native_actions();
+            } else if live.embedded.dispatch_native_actions(app.rt_mut()) {
+                self.dirty = true;
+                self.release_frame_hold();
+            }
+        }
         let new_after_hidden = app.take_after_hidden();
         self.start_tokens(requests.tokens.take(), crate::time::now());
         if let Some(input) = requests.input { self.pending_input = Some(input); }

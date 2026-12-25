@@ -14,6 +14,9 @@ use objc2_foundation::{NSNotification, NSNotificationCenter, NSPoint, NSRect, NS
 
 use crate::macos_support::{on_main, wait};
 
+#[cfg(feature = "native-swiftui")]
+pub(super) mod controls;
+
 const TIMEOUT: Duration = Duration::from_secs(10);
 static SHOWS: AtomicUsize = AtomicUsize::new(0);
 static CLOSING: AtomicUsize = AtomicUsize::new(0);

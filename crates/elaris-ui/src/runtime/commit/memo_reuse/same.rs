@@ -290,6 +290,8 @@ fn same_handlers(
         key_layer_up,
         on_press,
         on_native_value,
+        #[cfg(feature = "native-swiftui")]
+        on_native_message,
         on_double_press,
         on_secondary_press,
         on_middle_press,
@@ -339,6 +341,8 @@ fn same_handlers(
         #[cfg(debug_assertions)]
         sites: _,
     } = &**b;
+    #[cfg(feature = "native-swiftui")]
+    if !opt_rc_eq(&a.on_native_message, on_native_message) { return false; }
     a.modal.is_none()
         && modal.is_none()
         && opt_rc_eq(&a.on_escape, on_escape)

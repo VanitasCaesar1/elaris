@@ -243,7 +243,7 @@ sparkle = ["elaris-updater/sparkle"]
 sparkle-test-feed = ["sparkle", "elaris-updater/sparkle-test-feed"]
 linux-updates = ["elaris-updater/linux-updates"]
 linux-updates-test-feed = ["linux-updates", "elaris-updater/linux-updates-test-feed"]
-# Experimental macOS SwiftUI hosting; the bridge links SwiftUI.framework.
+# The macOS dependency already enables hosting; other targets can use the Rust declarations.
 native-swiftui = ["elaris-ui/native-swiftui"]
 hot = ["elaris-ui/hot"]
 # Shows the Linux window layout on any platform, for previewing it on macOS.

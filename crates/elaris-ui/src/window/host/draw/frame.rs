@@ -180,7 +180,8 @@ impl FrameHost for WindowFrame<'_> {
         let app_wake_pending = self.host.app_woken.is_pending();
         if untouched && app_wake_pending { self.state.profile.set_loop_why_if_none("an app wake on its way"); }
         #[cfg(target_os = "macos")]
-        let native_blocking = self.state.shown.is_some() || l.native.materials.native() || !self.host.app.rt().native_glass().is_empty();
+        let native_blocking = self.state.shown.is_some() || l.native.materials.native() || !l.native.embedded.is_empty()
+            || self.host.app.rt().has_embedded_views();
         #[cfg(all(target_os = "windows", feature = "windows-system-material"))]
         let native_blocking = l.native.materials.native();
         #[cfg(not(any(target_os = "macos", all(target_os = "windows", feature = "windows-system-material"))))]
@@ -205,11 +206,7 @@ impl FrameHost for WindowFrame<'_> {
             && self.host.app.rt().live_visible()
             && self.host.app.rt().host.window_frame.is_none() && !FrameMove::moving(&self.host.frame_move)
             && !self.host.app.rt().has_pending_frame_captures()
-            && renderer.srgb_blend() == self.host.app.rt().srgb_blend();
-        #[cfg(target_os = "macos")]
-        let quiet = quiet && self.state.shown.is_none() && !l.native.materials.native() && l.native.embedded.is_empty() && self.host.app.rt().native_glass().is_empty();
-        #[cfg(all(target_os = "windows", feature = "windows-system-material"))]
-        let quiet = quiet && !l.native.materials.native();
+            && renderer.srgb_blend() == self.host.app.rt().srgb_blend() && !native_blocking;
         if quiet {
             #[cfg(target_os = "macos")]
             l.set_live_resize(false);
@@ -448,13 +445,9 @@ impl FrameHost for WindowFrame<'_> {
             let rt = self.host.app.rt();
             if let Some(l) = self.host.win.as_mut()
                 && let Some(surface) = l.surface.as_ref()
+                && l.native.materials.update_frame(rt, &l.window, surface)
             {
-                let materials = &mut l.native.materials;
-                let mut reacquire = materials.update_controls(!rt.native_views().is_empty(), surface);
-                reacquire |= materials.update(rt.transparent, !rt.paint.materials().is_empty(), &l.window, surface);
-                let layers = rt.surfaces.iter().any(|d| d.surface.has_layer());
-                reacquire |= materials.update_layers(rt.transparent, layers, &l.window, surface);
-                if reacquire { return PostStepCheck::Reacquire(ReacquireReason::NativeMaterials); }
+                return PostStepCheck::Reacquire(ReacquireReason::NativeMaterials);
             }
         }
         #[cfg(all(target_os = "windows", feature = "windows-system-material"))]

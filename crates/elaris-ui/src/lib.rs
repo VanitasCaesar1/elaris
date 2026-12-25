@@ -341,7 +341,7 @@ pub use message_dialog::MessageKind;
 pub use message_dialog::MessageResult;
 pub use native_view::{GlassGroup, NativeButton, NativeControlSize, NativeSegmentedControl, NativeSlider, NativeStyle, NativeSwitch, NativeSymbolScale, NativeSymbolWeight, NativeValue};
 #[cfg(feature = "native-swiftui")]
-pub use native_view::SwiftButton;
+pub use native_view::{SwiftButton, SwiftView};
 pub use native_menu::MenuError;
 pub use native_menu::MenuItem;
 pub use native_surface::NativeSurface;

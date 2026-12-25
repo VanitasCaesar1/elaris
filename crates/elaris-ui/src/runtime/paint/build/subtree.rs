@@ -116,7 +116,8 @@ fn isolated_root_inh(core: &RuntimeCore, root_idx: usize) -> (Inh, InhCold) {
 }
 
 impl RuntimeCore {
-    fn capture_order(&self, root: usize) -> Vec<usize> {
+    #[cfg(any(test, target_os = "macos"))]
+    pub(super) fn capture_order(&self, root: usize) -> Vec<usize> {
         let mut indices = Vec::new();
         self.fill_capture_order(root, &mut indices);
         indices
@@ -198,79 +199,6 @@ impl RuntimeCore {
         }
     }
 
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    pub(crate) fn native_views(&self) -> &[crate::native_view::Declaration] {
-        &self.commit.defaults.native_views
-    }
-
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    pub(crate) fn native_view_node(&self, key: &str) -> Option<NodeId> {
-        self.live_named(None, key).map(|index| self.tree.nodes[index].id)
-    }
-
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    pub(crate) fn native_view_enabled(&self, key: &str) -> bool {
-        self.live_named(None, key).is_some_and(|index| !self.node_disabled(index))
-    }
-
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    pub(crate) fn native_view_subtree(&self, key: &str) -> Vec<NodeId> {
-        let Some(root) = self.live_named(None, key) else { return Vec::new() };
-        if self.scene.exiting().is_empty() {
-            return self.tree.nodes[root..=self.tree.subtree_end(root)].iter().map(|node| node.id).collect();
-        }
-        let mut indices = self.capture_order(root);
-        indices.sort_unstable();
-        indices.into_iter().map(|i| self.tree.nodes[i].id).collect()
-    }
-
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    pub(crate) fn native_view_presentation(&self, key: &str) -> Option<([f32; 4], f32)> {
-        let index = self.live_named(None, key)?;
-        let rect = *self.paint.drawn.get(index)?;
-        let inherited = self.paint.inh_scratch.get(index)?;
-        let [x, y, w, h] = rect;
-        let [left, top, right, bottom] = inherited.clip.map(|px| px / self.env.scale);
-        (self.allowed(index) && inherited.opacity > 0.001 && w > 0.0 && h > 0.0
-            && x >= left && y >= top && x + w <= right && y + h <= bottom
-            && !self.native_view_covered_by_overlay(index, [x, y, x + w, y + h]))
-            .then_some((rect, inherited.opacity))
-    }
-
-    fn native_view_covered_by_overlay(&self, index: usize, bounds: [f32; 4]) -> bool {
-        let covers = |i: usize| {
-            let Some(&[x, y, w, h]) = self.paint.drawn.get(i) else { return false };
-            if x >= bounds[2] || y >= bounds[3] || x + w <= bounds[0] || y + h <= bounds[1] { return false; }
-            let Some(inherited) = self.paint.inh_scratch.get(i) else { return false };
-            if inherited.opacity <= 0.001 || self.tree.is_descendant(i, index) { return false; }
-            let clip = inherited.clip.map(|px| px / self.env.scale);
-            let [left, top, right, bottom] = intersect(bounds, intersect(clip, [x, y, x + w, y + h]));
-            let node = &self.tree.nodes[i];
-            left < right && top < bottom && (inherited.covers_native || node.above.is_some()
-                || node.vis.native_glass_root || self.native_view_is_hosted(node.id))
-        };
-        let order = self.paint.layer_paint_order();
-        if order.is_empty() {
-            (index + 1..self.tree.nodes.len()).rev().any(covers)
-        } else {
-            order.iter().rev().copied().take_while(|&i| i != index).any(covers)
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn native_view_rect(&self, key: &str) -> Option<[f32; 4]> {
-        self.paint.drawn.get(self.live_named(None, key)?).copied()
-    }
-
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    pub(crate) fn native_view_visible(&self, key: &str) -> bool {
-        self.native_view_presentation(key).is_some()
-    }
-
-    pub(crate) fn native_view_is_hosted(&self, id: NodeId) -> bool {
-        self.paint.hosted_native_views.contains(&id)
-    }
-
     #[cfg(target_os = "macos")]
     pub(crate) fn begin_glass_captures(&mut self) {
         self.paint.caret_blink_captured = false;
@@ -291,14 +219,6 @@ impl RuntimeCore {
         if self.set_hosted_glass(ready) {
             self.build();
         }
-    }
-
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    pub(crate) fn repaint_hosted_native_views(&mut self, ready: Vec<NodeId>) {
-        if self.paint.hosted_native_views == ready { return; }
-        self.paint.hosted_native_views = ready;
-        self.paint.keep.off_once = true;
-        self.build();
     }
 
     /// Extracts an isolated, origin-translated `SubtreeCapture` for the live mounted element

@@ -1,6 +1,43 @@
 # Native integration performance and reliability
 
-## Environment and evidence
+## Native slot layout and occlusion
+
+On an Apple M5 MacBook Air (arm64, macOS 27.3, Rust 1.98.0), the Rust side of
+native presentation took the following time per update. The baseline is `07402928a`
+with the same fixtures driving its original per-key visibility, subtree and geometry
+queries. The current code reuses one paint-order pass for preparation and placement.
+
+| Fully visible buttons | Baseline median / p95 | Batched median / p95 |
+| ---: | ---: | ---: |
+| 10 | 4.96 / 5.71 µs | 1.21 / 1.58 µs |
+| 100 | 124.75 / 128.25 µs | 13.83 / 14.96 µs |
+| 500 | 2.25 / 2.43 ms | 0.064 / 0.079 ms |
+
+The [fixture](../../crates/elaris-ui/src/runtime/native_layout_bench.rs) uses a
+320-point wide window with a 32-point row per button, plus two Rune siblings per
+row. Each process warms the layout and host IDs once, then times 101 updates.
+The table gives the median of each statistic from 11 alternating process pairs.
+Both builds optimized `elaris-ui` at level 2. To measure the current pass on macOS:
+
+```sh
+cargo test --locked --config 'profile.test.package.elaris-ui.opt-level=2' \
+  -p elaris-ui --features native-swiftui --lib native_layout_cost -- --ignored --nocapture
+```
+
+This measures lookup, occlusion, geometry and synchronizing hosted IDs, **not**
+initial view construction, SwiftUI layout, drawing, input latency or total frame time.
+In a separate concealed-window stress test, flipping every one of 100 SwiftUI switches
+at once cost more to publish through the general-purpose model than to assign the
+old specialized roots. Layout and flush times varied across runs; this is not evidence
+of a whole-frame speedup. Unchanged controls skip property updates altogether.
+
+For a windowed Rune vs SwiftUI comparison, run
+[`benchmark-native-swiftui.sh`](../../scripts/benchmarks/benchmark-native-swiftui.sh)
+on an isolated macOS desktop. It builds the same example with and without
+`native-swiftui` and measures 1, 5, 10, 25 and 50 buttons in matching slots. Set
+`ELARIS_BENCH_REPEATS`, `ELARIS_BENCH_SECONDS` and `ELARIS_BENCH_RESULTS` as needed.
+
+## Original report: environment and evidence
 
 The automated checks in this report ran on an Apple M5 MacBook Air, macOS 27.2.1
 (build 26B131), arm64, Rust 1.100.1. The built-in Retina display reports 2880 × 1864;
@@ -9,7 +46,8 @@ Release-mode interactive captures, Instruments traces, and VoiceOver checks were
 collected. No benchmark window was opened on the active desktop. Results below distinguish
 automated runtime assertions from measurements that need an isolated owner-side desktop.
 
-The browser checkout is based on `40b80b01` (PR #363). Ladybird was not rebuilt.
+The original report below is for `40b80b01` (PR #363). Ladybird was not rebuilt. The macOS
+browser now enables `native-swiftui`; the isolation result in that table is historical.
 
 ## Reproduction
 
@@ -108,8 +146,9 @@ still require native-host measurements.
 
 ## Compatibility and accessibility
 
-The production `elaris` feature set does not enable `native-swiftui`; the bridge build is
-guarded by that opt-in feature. AppKit hosting uses a separate path. The existing native
+The Swift compiler runs only for macOS targets with `native-swiftui`. The macOS browser
+enables it; standalone framework builds can still use AppKit without Swift. See
+[SwiftUI in Rune](../swiftui.md) for current build and native test commands. The existing native
 fallback tests check that the fallback remains accessible without a host and is removed
 from the accessibility tree when hosted. Tests also cover button roles, disabled/hidden
 controls, switch/slider/segment values, and coalescing of continuous slider updates.

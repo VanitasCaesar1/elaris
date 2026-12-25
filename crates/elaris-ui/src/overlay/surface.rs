@@ -493,6 +493,13 @@ impl OverlayCore {
             #[cfg(target_os = "macos")]
             materials: crate::system_material::macos::Materials::new(),
             #[cfg(target_os = "macos")]
+            embedded: Default::default(),
+            #[cfg(target_os = "macos")]
+            native_action_wake: {
+                let shared = self.shared.clone();
+                Arc::new(move || shared.wake())
+            },
+            #[cfg(target_os = "macos")]
             fn_key,
             #[cfg(target_os = "macos")]
             media_keys,

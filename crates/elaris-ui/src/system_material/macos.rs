@@ -188,7 +188,14 @@ impl Materials {
         true
     }
 
-    pub(crate) fn update_controls(&self, found: bool, surface: &wgpu::Surface<'_>) -> bool {
+    pub(crate) fn update_frame(&mut self, rt: &crate::runtime::RuntimeCore, window: &winit::window::Window, surface: &wgpu::Surface<'_>) -> bool {
+        let mut reacquire = self.update_controls(rt.has_embedded_views(), surface);
+        reacquire |= self.update(rt.transparent, !rt.paint.materials().is_empty(), window, surface);
+        let layers = rt.surfaces.iter().any(|d| d.surface.has_layer());
+        reacquire | self.update_layers(rt.transparent, layers, window, surface)
+    }
+
+    fn update_controls(&self, found: bool, surface: &wgpu::Surface<'_>) -> bool {
         let Some(on) = self.update_flag(|f| f.controls(found)) else { return false };
         crate::platform::macos::present_with_transaction(surface, on);
         on
@@ -199,7 +206,7 @@ impl Materials {
     /// stops being opaque so they show through the places the frame punches out, and frames
     /// present with transactions so a layer moves with the UI around it. True when that
     /// switched on, so the caller acquires another drawable, as for `update`.
-    pub(crate) fn update_layers(&mut self, transparent: bool, found: bool, window: &winit::window::Window, surface: &wgpu::Surface<'_>) -> bool {
+    fn update_layers(&mut self, transparent: bool, found: bool, window: &winit::window::Window, surface: &wgpu::Surface<'_>) -> bool {
         if found == self.layers_on { return false; }
         if !found && !transparent && let Some(metal) = self.metal.as_deref() {
             // SAFETY: a CALayer setter on the main thread; an opaque window's layer is opaque again.

@@ -88,6 +88,8 @@ mod paint;
 #[cfg(target_os = "macos")]
 pub(crate) use paint::build::subtree::CaptureScratch;
 pub(crate) use paint::SubtreeCapture;
+#[cfg(target_os = "macos")]
+pub(crate) use paint::build::native::NativeLayout;
 mod paint_probe;
 pub(crate) mod panic_recovery;
 mod pick;
@@ -234,6 +236,10 @@ pub(crate) use window_requests::HostState;
 mod hidden_wake_tests;
 #[cfg(test)]
 mod native_view_tests;
+#[cfg(all(test, feature = "native-swiftui"))]
+mod swift_view_tests;
+#[cfg(all(test, target_os = "macos"))]
+mod native_layout_bench;
 #[cfg(test)]
 mod observer_reports_tests;
 #[cfg(test)]

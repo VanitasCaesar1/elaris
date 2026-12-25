@@ -148,8 +148,7 @@ impl Host {
             w.surface_ok = false;
             #[cfg(target_os = "macos")]
             {
-                w.native.embedded.clear();
-                self.app.rt_mut().set_hosted_glass(Vec::new());
+                w.native.embedded.clear(self.app.rt_mut());
                 w.native.prime.stop();
             }
             #[cfg(target_os = "windows")]

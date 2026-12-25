@@ -500,7 +500,7 @@ impl Panel {
         if self.presence.get().requested() { OverlaySupport::Requested } else { OverlaySupport::Unknown }
     }
     pub fn request_keys(&self) {
-        if self.options.keys.takes_keys() && !self.opening_popover() && !self.closing_popover()
+        if self.options.keys.takes_keys() && self.presenter_ready()
             && let Some(window) = self.view.window()
         {
             window.makeFirstResponder(Some(&self.view));
@@ -539,6 +539,14 @@ impl Panel {
 
     pub(crate) fn needs_popover_reveal(&self) -> bool {
         self.popover_at.get().is_some() && self.popover.get().is_some_and(|host| host.needs_reveal())
+    }
+
+    pub(crate) fn presenter_ready(&self) -> bool {
+        if self.uses_popover() {
+            self.popover.get().is_some_and(|host| host.shown())
+        } else {
+            !self.opening_popover() && !self.closing_popover()
+        }
     }
 
     fn request_popover(&self) {

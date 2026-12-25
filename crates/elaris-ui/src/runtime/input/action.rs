@@ -3,6 +3,8 @@
 use super::*;
 use crate::time::Instant;
 
+mod native;
+
 pub(in crate::runtime) enum Action {
     WindowFocus(bool),
     Physical(crate::PhysicalInput, Option<physical_dispatch::Fallback>, Option<crate::Modifier>),
@@ -27,8 +29,10 @@ pub(in crate::runtime) enum Action {
     /// `El::on_visible`: the element came on screen or left it.
     Visible(String, bool),
     Press(String, crate::PointerButton, bool, Option<PointerEvent>), // true for a touch tap
-    NativePress(String, String),
-    NativeValue(String, String, crate::NativeValue),
+    NativePress(native::Target, String),
+    NativeValue(native::Target, String, crate::NativeValue),
+    #[cfg(feature = "native-swiftui")]
+    NativeMessage(native::Target, String, String),
     DoublePress(String, Option<PointerEvent>),
     /// `El::on_middle_press`.
     MiddlePress(String, Option<PointerEvent>),
@@ -217,6 +221,8 @@ pub(in crate::runtime) fn live_only_handler(action: &Action) -> Option<&'static 
         Action::SelectionChange(..) => "on_selection_change",
         Action::Press(..) | Action::NativePress(..) | Action::ButtonRepost { button: crate::PointerButton::Primary, .. } => "on_press",
         Action::NativeValue(..) => "on_native_value_change",
+        #[cfg(feature = "native-swiftui")]
+        Action::NativeMessage(..) => "on_native_message",
         Action::DoublePress(..) => "on_double_press",
         Action::MiddlePress(..) | Action::ButtonRepost { .. } => "on_middle_press",
         Action::AnyPress(..) => "on_any_press",
@@ -250,6 +256,8 @@ pub(in crate::runtime) fn action_path(action: &Action) -> Option<&str> {
         | Action::Link(path, ..) | Action::LinkSecondary(path, ..) | Action::LinkHover(path, ..) | Action::SecondaryPress(path, _) | Action::Drag(path, ..) | Action::DragRepeat(path, ..) | Action::DragStart(path)
         | Action::DragEnd(path, _) | Action::EdgeDrag(path, _) | Action::Visible(path, _) => Some(path),
         Action::NativePress(_, path) | Action::NativeValue(_, path, _) => Some(path),
+        #[cfg(feature = "native-swiftui")]
+        Action::NativeMessage(_, path, _) => Some(path),
         Action::Wheel { chain, .. } => chain.as_deref().and_then(|c| c.first()).map(String::as_str),
         Action::Gesture(chain, _) => chain.first().map(String::as_str),
         _ => None,
@@ -334,45 +342,6 @@ pub(in crate::runtime) fn order_drag_ends(queue: ActionQueue, ended: Vec<(String
 }
 
 impl RuntimeCore {
-    /// Queues the Elaris press handler belonging to a keyed native control. The event still runs
-    /// through the regular action queue, so state updates share the next normal runtime turn.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    pub(crate) fn queue_native_press(&mut self, key: &str) -> bool {
-        let Some(index) = self.live_named(None, key).filter(|&index| {
-            !self.node_disabled(index)
-                && self.native_view_visible(key)
-                && self.tree.nodes[index].handlers.get().is_some_and(|handlers| handlers.on_press.is_some())
-        }) else { return false };
-        self.frame.queue.push(Action::NativePress(key.to_owned(), self.tree.nodes[index].path.clone()));
-        true
-    }
-
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    pub(crate) fn queue_native_value(&mut self, key: &str, value: crate::NativeValue) -> bool {
-        let Some(declaration) = self.native_views().iter().find(|declaration| declaration.key == key) else { return false };
-        if !declaration.enabled { return false; }
-        let value = match (declaration.value, value) {
-            (Some(crate::NativeValue::Boolean(_)), value @ crate::NativeValue::Boolean(_)) => value,
-            (Some(crate::NativeValue::Number(_)), crate::NativeValue::Number(value)) if value.is_finite() => {
-                let (min, max) = declaration.range.unwrap_or((f64::MIN, f64::MAX));
-                crate::NativeValue::Number(value.clamp(min, max))
-            }
-            (Some(crate::NativeValue::Selection(_)), value @ crate::NativeValue::Selection(index)) if index < declaration.segments.len() && !declaration.disabled_segments.contains(&index) => value,
-            _ => return false,
-        };
-        let Some(index) = self.live_named(None, key).filter(|&index| {
-            !self.node_disabled(index) && self.native_view_visible(key)
-                && self.tree.nodes[index].handlers.get().is_some_and(|h| h.on_native_value.is_some())
-        }) else { return false };
-        let path = self.tree.nodes[index].path.clone();
-        if let Some(queued) = self.frame.queue.0.iter_mut().find(|q| matches!(&q.action, Action::NativeValue(_, existing, _) if existing == &path)) {
-            queued.action = Action::NativeValue(key.to_owned(), path, value);
-        } else {
-            self.frame.queue.push(Action::NativeValue(key.to_owned(), path, value));
-        }
-        true
-    }
-
     /// Runs `action`'s handlers; debug builds warn when they block the main thread.
     pub(in crate::runtime) fn run_action(&mut self, app: &mut dyn AppDriver, action: Action, tx: &mut Tx) -> bool {
         #[cfg(debug_assertions)]
@@ -569,17 +538,25 @@ impl RuntimeCore {
                 f(app.states(), one);
                 true
             }
-            Action::NativePress(key, path) => {
-                let Some(index) = self.live_index(&path).filter(|&i| !self.node_disabled(i) && self.native_view_visible(&key)) else { return false };
+            Action::NativePress(target, path) => {
+                let Some((index, _)) = target.resolve(self, &path) else { return false };
                 let Some(f) = self.tree.nodes[index].handlers.on_press.clone() else { return false };
                 one.button = crate::PointerButton::Primary;
                 f(app.states(), one);
                 true
             }
-            Action::NativeValue(key, path, value) => {
-                let Some(index) = self.live_index(&path).filter(|&i| !self.node_disabled(i) && self.native_view_visible(&key)) else { return false };
+            Action::NativeValue(target, path, value) => {
+                let Some((index, decl)) = target.resolve(self, &path) else { return false };
+                let Some(value) = decl.checked_value(value) else { return false };
                 let Some(f) = self.tree.nodes[index].handlers.on_native_value.clone() else { return false };
                 f(app.states(), value, one);
+                true
+            }
+            #[cfg(feature = "native-swiftui")]
+            Action::NativeMessage(target, path, message) => {
+                let Some((index, _)) = target.resolve(self, &path) else { return false };
+                let Some(f) = self.tree.nodes[index].handlers.on_native_message.clone() else { return false };
+                f(app.states(), message, one);
                 true
             }
             Action::DoublePress(path, point) => {
@@ -599,6 +576,7 @@ impl RuntimeCore {
             }
             Action::AnyPress(path, button, point) => {
                 let Some(i) = self.live_index(&path).filter(|&i| self.allowed(i)) else { return false };
+                if self.native_view_is_hosted(self.tree.nodes[i].id) { return false; }
                 let Some(f) = self.tree.nodes[i].handlers.on_any_press.clone() else { return false };
                 log_event!(self, "any press {path}");
                 one.button = button;

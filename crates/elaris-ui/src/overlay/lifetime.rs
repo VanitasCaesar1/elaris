@@ -426,6 +426,7 @@ impl OverlayCore {
                     if !self.presence.drawing() {
                         #[cfg(target_os = "macos")]
                         if !self.panel.as_ref().is_some_and(|panel| panel.closing_popover())
+                            && self.surface.live().is_none_or(|live| live.embedded.is_empty())
                             && crate::window::HiddenDrawable::should_shrink_overlay(false, self.release == Release::Now)
                         {
                             self.shrink_hidden_drawable();
@@ -449,6 +450,8 @@ impl OverlayCore {
             #[cfg(target_os = "macos")]
             {
                 live.materials.set_moving(&live.surface, false);
+                live.embedded.discard_native_actions();
+                live.embedded.forget_presented();
                 if let Some(pacing) = &mut live.pacing { pacing.stop(); }
             }
         }
