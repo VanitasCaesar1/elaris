@@ -2,38 +2,36 @@ name: CI
 on:
   workflow_dispatch:
     inputs:
-      part: {type: string, default: '["probe"]'}
-      app: {type: string, default: app-linux}
-      run: {type: string, default: "51791747733"}
+      commits: {type: string}
 permissions: {contents: read, actions: read}
 jobs:
-  record:
-    name: ${{ matrix.part }}
+  at:
+    name: ${{ matrix.commit }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    strategy: {fail-fast: false, matrix: {part: "${{ fromJSON(inputs.part) }}"}}
+    timeout-minutes: 60
+    strategy: {fail-fast: false, matrix: {commit: "${{ fromJSON(inputs.commits) }}"}}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libxkbcommon0 libwayland-client0 libvulkan1 mesa-vulkan-drivers libgl1-mesa-dri libgl1 libegl1 libglx-mesa0 libpulse0 libpipewire-0.3-0 libdrm2 libgbm1 libfontconfig1 libxkbcommon-x11-0 libx11-xcb1 libxcursor1 libxi6 libxrandr2 dbus dbus-x11 xvfb xauth xdotool openbox x11-apps x11-utils x11-xkb-utils ffmpeg fonts-dejavu-core fonts-liberation2 fonts-noto-color-emoji python3-numpy python3-pil >/dev/null
-      - uses: actions/download-artifact@v4
-        with: {pattern: 'app-*', path: apps, run-id: "${{ inputs.run }}", github-token: "${{ github.token }}"}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config libfontconfig1-dev libpulse-dev libdrm-dev libgbm-dev libegl-dev libgl-dev libxkbcommon0 libvulkan1 mesa-vulkan-drivers libgl1-mesa-dri libgl1 libegl1 libglx-mesa0 libpulse0 libpipewire-0.3-0 libxkbcommon-x11-0 libx11-xcb1 libxcursor1 libxi6 libxrandr2 dbus dbus-x11 xvfb xauth xdotool openbox x11-apps x11-utils x11-xkb-utils ffmpeg fonts-dejavu-core fonts-liberation2 python3-numpy python3-pil >/dev/null
+      - name: build
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          git clone -q --filter=blob:none https://github.com/elarisbrowser/elaris src && cd src && git checkout -q ${{ matrix.commit }} && git log -1 --format='%h %s'
+          rustup toolchain install 1.98.0 --profile minimal >/dev/null 2>&1; rustup override set 1.98.0
+          set -o pipefail; python3 ../tools/build_dev.py 2>&1 | tee ../build.txt | tail -25
       - name: run
         shell: bash {0}
         run: |
-          chmod +x apps/app-ui-only/elaris-ui 2>/dev/null; if [ -f apps/app-linux/elaris-linux.tar.gz ]; then tar -xzf apps/app-linux/elaris-linux.tar.gz -C apps; fi
-          export REAL=$PWD/apps/Elaris/bin/elaris UI=$PWD/apps/app-ui-only/elaris-ui REQLOG=$PWD/requests.jsonl; mkdir -p out
-          if [ "${{ inputs.app }}" = app-release ]; then f=Elaris-0.2.0-linux-x86_64.tar.gz; u=https://github.com/elarisbrowser/elaris/releases/download/v0.2.0; mkdir rel; (cd rel; curl -sSLO $u/$f; curl -sSLO $u/$f.sha256; sha256sum -c $f.sha256 && tar -xzf $f); export REAL=$(realpath "$(find rel -path '*bin/elaris' | head -1)"); echo "release $REAL"; fi
-          export XDG_RUNTIME_DIR=$RUNNER_TEMP/xdg; mkdir -p -m 700 $XDG_RUNTIME_DIR; unset WAYLAND_DISPLAY
-          PART='${{ matrix.part }}'; case "$PART" in logged*) bash tools/proxy.sh;; esac
+          APP=$(sed -n 's/^APP //p' build.txt); mkdir -p out; cp build.txt out/; export LD_LIBRARY_PATH=$(dirname $(dirname $APP))/lib REQLOG=$PWD/requests.jsonl
+          export XDG_RUNTIME_DIR=$RUNNER_TEMP/xdg; mkdir -p -m 700 $XDG_RUNTIME_DIR; unset WAYLAND_DISPLAY; bash tools/proxy.sh
           cat > x.sh <<'SH'
           openbox --sm-disable >/dev/null 2>&1 &
-          sleep 1; setxkbmap us; python3 -B tools/${1%%-*}.py "$2" out $1; echo "EXIT $?"
+          sleep 1; setxkbmap us; python3 -B tools/logged.py "$1" out logged-rate0+rate1; echo "EXIT $?"
           SH
-          APP=$REAL; [ "${{ inputs.app }}" = app-ui-only ] && APP=$UI
-          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24 -noreset" bash x.sh ${{ matrix.part }} "$APP" 2>&1 | tee out/run.txt
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24 -noreset" bash x.sh "$APP" 2>&1 | tee out/run.txt
           sudo iptables -t nat -F OUTPUT; sudo iptables -F OUTPUT; sudo ip6tables -F OUTPUT
-          cp requests.jsonl out/ 2>/dev/null; for d in out/*/; do cp $d/app.log out/$(basename $d).log 2>/dev/null; rm -rf $d; done; ls -la out; grep -q "EXIT 0" out/run.txt
+          for d in out/*/; do cp $d/app.log out/$(basename $d).log 2>/dev/null; rm -rf $d; done; grep RATE out/run.txt
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: "rec-${{ matrix.part }}", path: out, retention-days: 7}
+        with: {name: "at-${{ matrix.commit }}", path: out, retention-days: 7}
