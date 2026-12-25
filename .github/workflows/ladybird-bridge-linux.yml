@@ -3,6 +3,7 @@ name: Ladybird bridge (Linux)
 # pinned engine. The macOS counterpart is ladybird-bridge-macos.yml.
 on:
   workflow_dispatch:
+  workflow_call:
   pull_request:
     paths:
       - "bridge/**"
@@ -42,11 +43,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ladybird-bridge-linux-${{ github.head_ref || github.ref }}
-  # Only a pull request's superseded run is cancelled. A build on main finishes so that it saves the compiler and
-  # vcpkg caches every pull request restores from; cancelling it for the next merge leaves them cold (a 2 hour build).
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   linux-bridge:
