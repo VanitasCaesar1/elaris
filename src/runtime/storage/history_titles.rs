@@ -24,6 +24,7 @@ pub(super) struct HistoryTitles {
     waiting: HashMap<String, String>,
     /// When titles last reached the database, or failed to.
     written_at: Option<Instant>,
+    retrying: bool,
 }
 
 impl HistoryTitles {
@@ -39,6 +40,14 @@ impl HistoryTitles {
         // An empty title is never saved, so it must not replace one that is waiting.
         if title.is_empty() {
             return;
+        }
+        // A failed transaction can leave a full batch. Never grow it without bound or
+        // repeatedly attempt a failing write for each arriving title.
+        if self.waiting.len() >= WAITING_LIMIT && !self.waiting.contains_key(&url) {
+            self.write_if_due(history, shared);
+            if self.waiting.len() >= WAITING_LIMIT {
+                return;
+            }
         }
         self.waiting.insert(url, title);
         if self.waiting.len() >= WAITING_LIMIT {
@@ -63,15 +72,44 @@ impl HistoryTitles {
         }
     }
 
-    /// Writes the waiting titles now, and refreshes the cached lists if any of them was new.
+    /// Forget a title superseded by a new visit or deletion.
+    pub(super) fn forget(&mut self, url: &str) {
+        self.waiting.remove(url);
+    }
+
+    /// A successful history clear invalidates any outstanding titles.
+    pub(super) fn clear(&mut self) {
+        self.waiting.clear();
+    }
+
+    /// Writes waiting titles, respecting the retry interval after a failed transaction.
     pub(super) fn write(&mut self, history: &History, shared: &SharedHistory) {
+        if self.retrying && self.due_in().is_some_and(|wait| !wait.is_zero()) {
+            return;
+        }
+        self.write_now(history, shared);
+    }
+
+    /// Writes or retries immediately at an explicit flush or shutdown.
+    pub(super) fn write_now(&mut self, history: &History, shared: &SharedHistory) {
         if self.waiting.is_empty() {
             return;
         }
-        match history.update_titles(self.waiting.drain()) {
-            Ok(false) => return,
-            Ok(true) => refresh_history(history, shared),
+        match history.update_titles(
+            self.waiting
+                .iter()
+                .map(|(url, title)| (url.clone(), title.clone())),
+        ) {
+            Ok(changed) => {
+                self.waiting.clear();
+                self.retrying = false;
+                if !changed {
+                    return;
+                }
+                refresh_history(history, shared);
+            }
             Err(error) => {
+                self.retrying = true;
                 elaris_core::log::warn!("storage", "cannot update history titles: {error}");
             }
         }
@@ -189,6 +227,93 @@ mod tests {
             delete(history).unwrap();
             // Without a flush in between, which would drop a leftover title before the new visit.
             history.record_visit(TIMER, "").unwrap();
+            storage.flush_on_close().unwrap();
+            assert_eq!(saved_title(&paths, TIMER).as_deref(), Some(TIMER));
+        }
+    }
+
+    #[test]
+    fn a_failed_batch_is_retried_without_growing_or_losing_its_latest_titles() {
+        let temp = TempDir::new();
+        let path = temp.0.join("history.sqlite");
+        let history = History::open(&path).unwrap();
+        let shared = SharedHistory::default();
+        let external = rusqlite::Connection::open(&path).unwrap();
+        external
+            .execute_batch(
+                "CREATE TRIGGER fail_title BEFORE UPDATE OF title ON history
+             BEGIN SELECT RAISE(ABORT, 'temporary failure'); END;",
+            )
+            .unwrap();
+
+        let mut titles = HistoryTitles::default();
+        // New visits insert rows; the trigger only rejects subsequent title updates.
+        for page in 0..WAITING_LIMIT * 2 {
+            let url = format!("https://example.com/{page}");
+            history.record_visit(&url, "").unwrap();
+            titles.update(&history, &shared, url, format!("Page {page}"));
+        }
+        assert_eq!(titles.waiting.len(), WAITING_LIMIT);
+        assert!(titles.retrying);
+        titles.update(
+            &history,
+            &shared,
+            "https://example.com/0".into(),
+            "Latest".into(),
+        );
+        assert_eq!(titles.waiting.len(), WAITING_LIMIT);
+
+        external.execute_batch("DROP TRIGGER fail_title;").unwrap();
+        titles.write_now(&history, &shared);
+        assert!(titles.waiting.is_empty());
+        assert_eq!(history.search("Latest", 100).unwrap().len(), 1);
+        assert_eq!(
+            history.search("Page ", 100).unwrap().len(),
+            WAITING_LIMIT - 1
+        );
+    }
+
+    #[test]
+    fn a_failed_waiting_title_cannot_replace_a_new_visit_or_return_after_clear() {
+        let temp = TempDir::new();
+        let (storage, paths) = visited(&temp);
+        let external = rusqlite::Connection::open(&paths.history_file).unwrap();
+        let block = || {
+            external
+                .execute_batch(
+                    "CREATE TRIGGER fail_title BEFORE UPDATE OF title ON history
+                 WHEN NEW.title = 'waiting'
+                 BEGIN SELECT RAISE(ABORT, 'temporary failure'); END;",
+                )
+                .unwrap();
+        };
+        let unblock = || external.execute_batch("DROP TRIGGER fail_title;").unwrap();
+        let history = storage.history();
+
+        block();
+        history.update_title(TIMER, "waiting").unwrap();
+        history.record_visit(TIMER, "new navigation").unwrap();
+        storage.flush_on_close().unwrap();
+        unblock();
+        storage.flush_on_close().unwrap();
+        assert_eq!(
+            saved_title(&paths, TIMER).as_deref(),
+            Some("new navigation")
+        );
+
+        type Delete = fn(&HistoryHandle) -> Result<(), String>;
+        let deletions: [Delete; 3] = [
+            |history| history.mutate(1, HistoryMutation::Remove(vec![TIMER.into()])),
+            |history| history.mutate(1, HistoryMutation::Clear),
+            |history| history.clear_data(1, true, Some(0), None),
+        ];
+        for delete in deletions {
+            block();
+            history.update_title(TIMER, "waiting").unwrap();
+            delete(history).unwrap();
+            history.record_visit(TIMER, "").unwrap();
+            storage.flush_on_close().unwrap();
+            unblock();
             storage.flush_on_close().unwrap();
             assert_eq!(saved_title(&paths, TIMER).as_deref(), Some(TIMER));
         }

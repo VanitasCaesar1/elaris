@@ -254,13 +254,24 @@ pub(super) fn run_worker(
                 | Command::FlushBarrier
         ) && let Some(history) = &history
         {
-            history_titles.write(history, &shared);
+            if matches!(&command, Command::Flush(..) | Command::FlushBarrier) {
+                history_titles.write_now(history, &shared);
+            } else {
+                history_titles.write(history, &shared);
+            }
         }
         match command {
             Command::RecordVisit(url, title) => {
                 if let Some(history) = &history {
-                    if let Err(error) = history.record_visit(&url, &title) {
-                        elaris_core::log::warn!("storage", "cannot record history visit: {error}");
+                    match history.record_visit(&url, &title) {
+                        Ok(true) => history_titles.forget(&url),
+                        Ok(_) => {}
+                        Err(error) => {
+                            elaris_core::log::warn!(
+                                "storage",
+                                "cannot record history visit: {error}"
+                            );
+                        }
                     }
                     refresh_history(history, &shared);
                 }
@@ -271,6 +282,11 @@ pub(super) fn run_worker(
                         .iter()
                         .map(|(url, title, at, count)| (url.as_str(), title.as_str(), *at, *count));
                     let result = history.import(rows).map_err(|error| error.to_string());
+                    if result.is_ok() {
+                        for (url, ..) in &visits {
+                            history_titles.forget(url);
+                        }
+                    }
                     refresh_history(history, &shared);
                     result
                 } else {
@@ -342,6 +358,15 @@ pub(super) fn run_worker(
                         HistoryMutation::Clear => history.clear(),
                     };
                     if result.is_ok() {
+                        match &mutation {
+                            HistoryMutation::Remove(urls) => {
+                                for url in urls {
+                                    history_titles.forget(url);
+                                }
+                            }
+                            HistoryMutation::Clear => history_titles.clear(),
+                            HistoryMutation::RemoveArchived(_) => {}
+                        }
                         refresh_after_deletion(history, &shared);
                     }
                     result.ok()
@@ -500,8 +525,11 @@ pub(super) fn run_worker(
                             Some(since) => history.clear_since(since),
                             None => history.clear(),
                         };
-                        if result.is_ok() && matches!(&target, ClearTarget::Window(_)) {
-                            refresh_after_deletion(history, &shared);
+                        if result.is_ok() {
+                            history_titles.clear();
+                            if matches!(&target, ClearTarget::Window(_)) {
+                                refresh_after_deletion(history, &shared);
+                            }
                         }
                         result.is_ok()
                     });
@@ -555,7 +583,7 @@ pub(super) fn run_worker(
         }
     }
     if let Some(history) = &history {
-        history_titles.write(history, &shared);
+        history_titles.write_now(history, &shared);
     }
     if let Err(error) = session_saves.retry() {
         elaris_core::log::error!("storage", "{error}");
