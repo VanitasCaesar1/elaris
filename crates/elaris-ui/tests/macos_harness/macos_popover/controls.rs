@@ -25,6 +25,7 @@ struct State {
     clipped: bool,
     hidden: bool,
     switched: bool,
+    position: f64,
     choice: usize,
     name: String,
     events: Option<mpsc::Sender<String>>,
@@ -99,7 +100,29 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
         }),
     )
     .child(
-        cx.native_view("slider", SwiftView::slider("Speed", count, 0.0..=10.0).tooltip("slider")).size(210.0, 32.0),
+        cx.native_view("slider", SwiftView::slider("Speed", count, 0.0..=10.0).keyboard_step(1.0).tooltip("slider"))
+            .size(210.0, 22.0)
+            .on_native_value_change(|s: &mut State, value| {
+                if let NativeValue::Number(speed) = value {
+                    s.emit(format!("speed {speed}"));
+                }
+            }),
+    )
+    .child(
+        cx.native_view(
+            "seek",
+            SwiftView::scrubber("Position", state.position, 0.0..=120.0)
+                .keyboard_step(5.0)
+                .control_size(elaris_ui::NativeControlSize::Small)
+                .tooltip("seek"),
+        )
+        .size(210.0, 20.0)
+        .on_native_value_change(|s: &mut State, value| {
+            if let NativeValue::Number(position) = value {
+                s.position = position;
+                s.emit(format!("seek {position}"));
+            }
+        }),
     )
     .child(cx.native_view("stepper", SwiftView::stepper("Count", count, 0.0..=10.0, 1.0)).size(180.0, 32.0))
     .child(cx.native_view("menu", SwiftView::menu("Menu", ["A", "B"], 1)).size(180.0, 32.0))
@@ -198,6 +221,16 @@ fn click(name: &str) {
     }
 }
 
+fn right_arrow() {
+    let window = hosted_view().and_then(|v| v.window()).expect("popover");
+    let key = NSString::from_str("\u{f703}");
+    let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+        NSEventType::KeyDown, NSPoint::ZERO, NSEventModifierFlags::Function,
+        NSProcessInfo::processInfo().systemUptime(), window.windowNumber(), None, &key, &key, false, 124,
+    ).expect("in-process key event");
+    window.sendEvent(&event);
+}
+
 fn type_name() {
     fn field(view: &NSView, class: &AnyClass) -> Option<Retained<NSControl>> {
         view.subviews().iter().find_map(|v| if v.isKindOfClass(class) { v.downcast().ok() } else { field(&v, class) })
@@ -263,6 +296,10 @@ fn drive(app: &AppHandle<()>, overlay: &OverlayHandle<State>) {
             value == 1.0
         })
     });
+    press("slider", "speed 5");
+    press("seek", "seek 60");
+    on_main(app, right_arrow);
+    assert_eq!(rx.recv_timeout(TIMEOUT).expect("focused scrubber"), "seek 65");
     press("toggle", "toggle true");
     press("choice", "choice 1");
     press("appkit", "appkit");

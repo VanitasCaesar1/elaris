@@ -52,7 +52,7 @@ fn mute(muted: &bool, cx: &mut Cx<bool>) -> El {
 | --- | --- |
 | `button`, `symbol` (also `SwiftButton::new` and `SwiftButton::symbol`) | `on_press` |
 | `toggle` | `on_native_value_change` with `Boolean` |
-| `slider`, `stepper` | `on_native_value_change` with `Number` |
+| `slider`, `scrubber`, `stepper` | `on_native_value_change` with `Number` |
 | `segmented`, `menu` | `on_native_value_change` with zero-based `Selection` |
 | `text_field` | `on_native_message` with the edited UTF-8 string |
 | `progress`, `gauge` | Read-only fraction from 0 to 1 |
@@ -62,6 +62,12 @@ The `_tx` handler variants also receive the Rune transaction. Update Rust state 
 handler and pass the resulting value back to the view. Consecutive scalar updates for the
 same host coalesce. Messages and presses preserve order. Changing a value from Rust does
 not emit an action. Disabled, hidden, removed and replaced hosts cannot deliver stale input.
+
+Use `SwiftView::slider` for live edits such as transparency. `SwiftView::scrubber` uses
+the same SwiftUI slider but keeps a drag local until release, so playback updates don't
+move the thumb under the pointer. Keyboard edits still commit immediately. On macOS 14
+and later, `.keyboard_step(5.0)` sets the arrow-key and accessibility increment without
+adding tick marks or restricting the pointer to five-unit steps.
 
 ## Register an application view
 

@@ -17,6 +17,7 @@ pub(super) fn make(decl: &Declaration) -> Option<Retained<NSControl>> {
             SwiftKind::Button => "button",
             SwiftKind::Toggle => "toggle",
             SwiftKind::Slider => "slider",
+            SwiftKind::Scrubber => "scrubber",
             SwiftKind::Stepper => "stepper",
             SwiftKind::Segmented => "segmented",
             SwiftKind::Menu => "menu",

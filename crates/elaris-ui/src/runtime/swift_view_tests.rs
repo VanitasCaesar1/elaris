@@ -80,6 +80,39 @@ fn swiftui_bindings_clamp_numbers_and_reject_mismatched_or_read_only_actions() {
 }
 
 #[test]
+fn scrubbers_keep_fractional_positions_and_limit_edits_to_the_current_range() {
+    let view = |s: &State, cx: &mut Cx<State>| {
+        let slider = if s.alternate {
+            SwiftView::slider("Position", 10.0, 0.0..=10.0).keyboard_step(f64::NAN)
+        } else {
+            SwiftView::scrubber("Position", 10.25, 0.0..=60.5).keyboard_step(5.0)
+        };
+        cx.native_view("position", slider)
+            .size(200.0, 20.0)
+            .on_native_value_change(|s: &mut State, value| s.values.push(value))
+    };
+    let mut rt = Runtime::new(State::default(), view, (260.0, 60.0), Env::default());
+    rt.frame(0.0);
+    let scrubber = &rt.core().native_views()[0];
+    assert_eq!(scrubber.value, Some(NativeValue::Number(10.25)));
+    assert_eq!(scrubber.step, 5.0);
+    assert!(rt.core_mut().queue_native_value("position", NativeValue::Number(18.75)));
+    rt.frame(0.016);
+    assert!(rt.core_mut().queue_native_value("position", NativeValue::Number(90.0)));
+    rt.frame(0.016);
+    assert_eq!(rt.state.values, [NativeValue::Number(18.75), NativeValue::Number(60.5)]);
+
+    assert!(rt.core_mut().queue_native_value("position", NativeValue::Number(1.0)));
+    let pending = std::mem::take(&mut rt.core_mut().frame.queue);
+    rt.update(|s, _| s.alternate = true);
+    rt.frame(0.016);
+    rt.core_mut().frame.queue.extend(pending);
+    rt.frame(0.016);
+    assert_eq!(rt.core().native_views()[0].step, 0.0);
+    assert_eq!(rt.state.values.len(), 2);
+}
+
+#[test]
 fn queued_messages_and_values_cannot_cross_a_component_replacement_or_disable() {
     let mut rt = mounted();
     assert!(rt.core_mut().queue_native_message("component", "stale".into()));

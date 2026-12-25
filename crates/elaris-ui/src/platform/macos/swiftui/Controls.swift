@@ -15,9 +15,8 @@ func elarisControls() -> ElarisViewRegistry {
             Toggle(model.label, isOn: model.toggle).toggleStyle(.switch).accessibilityLabel(model.accessibleName)
         }
     }
-    views.register("slider") { model in
-        Slider(value: model.number, in: model.properties.range) { Text(model.accessibleName) }.labelsHidden()
-    }
+    views.register("slider") { model in ElarisSlider(model: model, continuous: true) }
+    views.register("scrubber") { model in ElarisSlider(model: model, continuous: false) }
     views.register("stepper") { model in
         Stepper(model.label, value: model.number, in: model.properties.range, step: model.properties.step)
             .accessibilityLabel(model.accessibleName)

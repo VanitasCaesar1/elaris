@@ -10,6 +10,7 @@ pub(crate) enum SwiftKind {
     Button,
     Toggle,
     Slider,
+    Scrubber,
     Stepper,
     Segmented,
     Menu,
@@ -81,6 +82,22 @@ impl SwiftView {
 
     pub fn slider(label: impl Into<String>, value: f64, range: RangeInclusive<f64>) -> Self {
         Self::numeric(SwiftKind::Slider, label, value, range)
+    }
+
+    /// A SwiftUI slider that previews a drag locally and reports the final value on release.
+    pub fn scrubber(label: impl Into<String>, value: f64, range: RangeInclusive<f64>) -> Self {
+        Self::numeric(SwiftKind::Scrubber, label, value, range)
+    }
+
+    /// Sets the arrow-key and accessibility increment without adding tick marks or snapping drags.
+    pub fn keyboard_step(mut self, step: f64) -> Self {
+        if matches!(self.declaration.control, ControlKind::SwiftUi(SwiftKind::Slider | SwiftKind::Scrubber))
+            && step.is_finite()
+            && step > 0.0
+        {
+            self.declaration.step = step;
+        }
+        self
     }
 
     pub fn stepper(label: impl Into<String>, value: f64, range: RangeInclusive<f64>, step: f64) -> Self {

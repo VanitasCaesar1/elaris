@@ -79,7 +79,7 @@ impl TargetState {
                         ControlKind::Switch | ControlKind::SwiftUi(SwiftKind::Toggle) => {
                             value(NativeValue::Boolean(number != 0.0))
                         }
-                        ControlKind::SwiftUi(SwiftKind::Slider | SwiftKind::Stepper) => {
+                        ControlKind::SwiftUi(SwiftKind::Slider | SwiftKind::Scrubber | SwiftKind::Stepper) => {
                             value(NativeValue::Number(number))
                         }
                         ControlKind::SwiftUi(SwiftKind::Segmented | SwiftKind::Menu) => {
