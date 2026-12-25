@@ -201,7 +201,13 @@ fn gate(overlay: &mut OverlayFrame<'_>) -> Gate {
         }
     }
     #[cfg(target_os = "macos")]
-    { overlay.presume = !overlay.prewarm && overlay.core.prime.presumes(); }
+    {
+        let opening = overlay.core.panel.as_ref().is_some_and(|panel| panel.opening_popover());
+        overlay.presume = !overlay.prewarm && (opening || overlay.core.prime.presumes());
+        if opening && let Some(live) = overlay.core.surface.live_mut() {
+            live.materials.set_moving(&live.surface, true);
+        }
+    }
     let urgent = overlay.app.rt_mut().take_urgent_frame();
     let (Some(live), Some(renderer)) = (overlay.core.surface.live_mut(), overlay.core.renderer.as_ref()) else {
         return Gate::Skip;
@@ -412,4 +418,3 @@ fn step_runtime(overlay: &mut OverlayFrame<'_>) -> StepInfo {
 fn present_targets<'a>(overlay: &'a mut OverlayFrame<'_>) -> (Option<&'a mut FrameClock>, &'a mut RuntimeCore) {
     (Some(&mut overlay.core.clock), overlay.app.rt_mut())
 }
-

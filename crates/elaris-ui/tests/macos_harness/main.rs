@@ -49,6 +49,8 @@ mod macos_overlay_drag_out;
 #[cfg(target_os = "macos")]
 mod macos_overlay_source;
 #[cfg(target_os = "macos")]
+mod macos_popover;
+#[cfg(target_os = "macos")]
 mod macos_quit_request;
 #[cfg(target_os = "macos")]
 mod macos_window_corners;
@@ -102,6 +104,12 @@ fn main() {
         Suite { name: "macos_callback_panic", gui_only: false, skip_message: "", run: macos_callback_panic::main },
         Suite { name: "macos_quit_request", gui_only: false, skip_message: "", run: macos_quit_request::main },
         // Interactive GUI suites gated behind RUNE_GUI_TESTS=1.
+        Suite {
+            name: "macos_popover",
+            gui_only: true,
+            skip_message: "macos_popover: skipped (set RUNE_GUI_TESTS=1 in a GUI session)",
+            run: macos_popover::main,
+        },
         Suite {
             name: "macos_appearance_kvo",
             gui_only: true,

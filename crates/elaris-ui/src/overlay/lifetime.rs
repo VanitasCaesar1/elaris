@@ -86,7 +86,16 @@ impl OverlayCore {
 
     pub(super) fn show_fading(&mut self, app: &mut dyn OverlayApp, event_loop: &ActiveEventLoop, fade: Duration) {
         if self.poll_terminal_gpu_loss(app) { return; }
-        if self.presence.shown() { return; }
+        if self.presence.shown() {
+            #[cfg(target_os = "macos")]
+            if let Some(panel) = &self.panel && panel.closing_popover() {
+                panel.request_popover();
+                self.prime.arm();
+                self.dirty = true;
+                self.release_frame_hold();
+            }
+            return;
+        }
         self.refresh_preferences_for_show(app.rt_mut());
         if !self.presence.fading() { self.fit_for_show_in(app, Some(event_loop)); }
         #[cfg(target_os = "windows")]
@@ -135,7 +144,9 @@ impl OverlayCore {
             self.restore_hidden_drawable();
             // Retained alpha-zero hosts already have pixels. A hidden update must reach
             // the surface before exposing it, rather than flashing the old frame.
-            if !fading { self.refresh_for_reveal_at(app, crate::time::now()); }
+            if !fading && !(cfg!(target_os = "macos") && self.options.popover.is_some()) {
+                self.refresh_for_reveal_at(app, crate::time::now());
+            }
             self.show_window(app, &window, fade);
             self.sync_window_backdrop(app.rt_mut(), true);
             // A retained macOS panel drew while hidden during prewarm and does not mark itself
@@ -338,7 +349,9 @@ impl OverlayCore {
         if !self.animate_reveal { app.rt_mut().settle_reveal(); }
         self.dirty = true;
         self.idle = true;
-        if self.options.prewarm && !(showing && self.defers_gpu()) { self.warm(app); }
+        if self.options.prewarm && !(showing && (self.defers_gpu() || cfg!(target_os = "macos") && self.options.popover.is_some())) {
+            self.warm(app);
+        }
         if !self.surface.announced() && let Some(created) = &mut self.on_created {
             self.surface.announce();
             let (window_number, capabilities) = *crate::sync::lock_unpoisoned(&self.shared.native);
@@ -409,7 +422,9 @@ impl OverlayCore {
                     let surface_destroyed = self.hide_window(app, fade);
                     if !self.presence.drawing() {
                         #[cfg(target_os = "macos")]
-                        if crate::window::HiddenDrawable::should_shrink_overlay(false, self.release == Release::Now) {
+                        if !self.panel.as_ref().is_some_and(|panel| panel.closing_popover())
+                            && crate::window::HiddenDrawable::should_shrink_overlay(false, self.release == Release::Now)
+                        {
                             self.shrink_hidden_drawable();
                         }
                         self.after_hidden_did_hide(app, surface_destroyed);
@@ -429,7 +444,10 @@ impl OverlayCore {
             live.presented_once = false;
             live.reset_damage();
             #[cfg(target_os = "macos")]
-            if let Some(pacing) = &mut live.pacing { pacing.stop(); }
+            {
+                live.materials.set_moving(&live.surface, false);
+                if let Some(pacing) = &mut live.pacing { pacing.stop(); }
+            }
         }
         app.set_live_visible(false);
         self.backoff_step(crate::window::BackoffEvent::Lapsed);

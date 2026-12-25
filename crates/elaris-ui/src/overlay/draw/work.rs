@@ -399,6 +399,12 @@ pub(in crate::overlay) fn submit_and_present(overlay: &mut OverlayFrame<'_>, pre
         present_input,
         &mut overlay.core.on_materials,
     );
+    #[cfg(target_os = "macos")]
+    if !overlay.prewarm && let Some(panel) = &overlay.core.panel && panel.opening_popover() {
+        panel.reveal_popover(overlay.core.key_hold.is_held());
+        live.materials.set_moving(&live.surface, false);
+        overlay.core.prime.arm();
+    }
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
     if let Backing::Layer(layer) = &mut live.backing {
         layer.note_presented();

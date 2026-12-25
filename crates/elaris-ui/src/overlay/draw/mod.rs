@@ -54,6 +54,11 @@ impl OverlayCore {
             self.drain_hidden(app);
             return false;
         }
+        #[cfg(target_os = "macos")]
+        if let Some(panel) = &self.panel {
+            if panel.closing_popover() { return false; }
+            if panel.opening_popover() { panel.resize(self.at.size); }
+        }
         let more = self.draw_frame(app, event_loop, false);
         self.open_popup(app);
         more

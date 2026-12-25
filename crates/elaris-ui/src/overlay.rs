@@ -922,13 +922,9 @@ impl OverlayCore {
     /// Puts the window on screen without focusing it or activating the app.
     fn show_window(&mut self, app: &mut dyn OverlayApp, window: &Window, fade: Duration) {
         #[cfg(target_os = "macos")]
-        if self.panel.as_ref().is_some_and(|panel| panel.opens_popover()) {
-            // AppKit animates the popover in with what the view holds, so draw it first.
-            self.warm_frame(app);
-        }
-        #[cfg(target_os = "macos")]
         if let Some(panel) = &self.panel {
             panel.show(fade);
+            if panel.opening_popover() || panel.closing_popover() { self.dirty = true; }
             return;
         }
         let _ = fade;
