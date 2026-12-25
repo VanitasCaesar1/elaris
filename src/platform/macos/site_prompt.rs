@@ -4,8 +4,7 @@ use std::cell::{Cell, RefCell};
 
 use elaris_core::settings::Settings;
 use elaris_ui::{
-    App, ColorScheme, Cx, El, NativePopover, OverlayHandle, OverlayInput, OverlayOptions,
-    OverlaySpec,
+    App, Cx, El, NativePopover, OverlayHandle, OverlayInput, OverlayOptions, OverlaySpec,
 };
 
 use crate::app::AppState;
@@ -130,24 +129,13 @@ pub(crate) fn poll(state: &mut AppState, clock: f64) -> bool {
             host.answered = false;
             popover::rearm(state, clock);
         }
-        let scheme = match state.browser.interface_dark() {
-            Some(true) => ColorScheme::Dark,
-            Some(false) => ColorScheme::Light,
-            None => ColorScheme::System,
-        };
-        let mut anchor = NativePopover::new(anchor).scheme(scheme);
-        if let Some(number) =
-            crate::app::native_window(state.window_id).and_then(|w| w.window_number())
-        {
-            anchor = anchor.owner_window_number(number);
-        }
         let next = Shown {
             window: state.window_id,
             tab,
             armed: request.armed(state, tab),
             request,
             settings: state.settings.clone(),
-            anchor,
+            anchor: super::popover(state, anchor),
             generation: host.generation,
         };
         host.show(next);

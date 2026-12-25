@@ -23,3 +23,20 @@ pub(crate) mod titlebar;
 pub(crate) mod trackpad;
 pub(crate) mod window;
 pub(crate) mod window_capture;
+
+#[cfg(elaris_ui = "macos")]
+fn popover(state: &crate::app::AppState, anchor: [f32; 4]) -> elaris_ui::NativePopover {
+    use elaris_ui::{ColorScheme, NativePopover};
+
+    let scheme = match state.browser.interface_dark() {
+        Some(true) => ColorScheme::Dark,
+        Some(false) => ColorScheme::Light,
+        None => ColorScheme::System,
+    };
+    NativePopover {
+        owner_window_number: crate::app::native_window(state.window_id)
+            .and_then(|window| window.window_number()),
+        scheme,
+        ..NativePopover::new(anchor)
+    }
+}

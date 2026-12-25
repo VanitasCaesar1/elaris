@@ -9,8 +9,8 @@ use crate::ui::{
 };
 use elaris_session::folder_style::FolderIcon;
 use elaris_ui::{
-    App, ColorScheme, Cx, El, NativePopover, OverlayHandle, OverlayInput, OverlayOptions,
-    OverlaySpec, PopoverEdge, el, tok::space,
+    App, Cx, El, NativePopover, OverlayHandle, OverlayInput, OverlayOptions, OverlaySpec,
+    PopoverEdge, el, tok::space,
 };
 use std::cell::RefCell;
 
@@ -119,13 +119,8 @@ pub(crate) fn anchor([x, y, w, h]: [f32; 4], edge: PopoverEdge) -> El {
                 if host.owner != Some(state.window_id) {
                     return;
                 }
-                let scheme = match state.browser.interface_dark() {
-                    Some(true) => ColorScheme::Dark,
-                    Some(false) => ColorScheme::Light,
-                    None => ColorScheme::System,
-                };
                 host.handle
-                    .set_popover(Some(NativePopover::new(rect).edge(edge).scheme(scheme)));
+                    .set_popover(Some(super::popover(state, rect).edge(edge)));
                 if host.shown {
                     return;
                 }
