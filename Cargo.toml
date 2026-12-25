@@ -259,6 +259,10 @@ name = "ladybird_smoke"
 required-features = ["ladybird-bridge"]
 
 [[example]]
+name = "ladybird_tab_cost"
+required-features = ["ladybird-bridge"]
+
+[[example]]
 name = "ladybird_permissions"
 required-features = ["ladybird-bridge"]
 
