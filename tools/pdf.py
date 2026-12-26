@@ -6,7 +6,7 @@ from browser import *
 exe, out, part = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
 layout = part.split('-')[-1]
 config = {'horizontal': '[appearance]\ntab_layout = "horizontal"\n'}.get(layout, '')
-SAVE = (1222, 92 if layout == 'horizontal' else 30)
+SAVE = (1222, {'horizontal': 92, 'collapsed': 54}.get(layout, 30))
 b = Browser(exe, out / part, config)
 dl = b.out / 'home' / 'Downloads'; dl.mkdir()
 pdf = dl / 'Linux for pentesters.pdf'; shutil.copy('m1.pdf', pdf)

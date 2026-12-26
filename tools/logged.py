@@ -71,8 +71,12 @@ def engine(name, host):
 
 def given_back(b):
     """Text typed for the user's own engine must not reach Google when Escape gives it back to the bar."""
-    key('ctrl+t'); time.sleep(.5); typed('k acme layoffs', 40); time.sleep(1); t = time.time(); key('Escape'); time.sleep(1.5); b.shot('log-given-back'); got = asked(t); key('Escape', 'Escape')
+    key('ctrl+t'); time.sleep(.5); typed('k acme layoffs', 40); time.sleep(1); t = time.time(); key('Escape'); time.sleep(1.5); b.shot('log-given-back'); got = asked(t)
     check('Own engine, then Escape: the text is not sent to Google', not [r for r in got if 'acme' in (r['q'] or '')], said(got))
+    t = time.time()
+    for combo in ('ctrl+z', 'ctrl+z', 'ctrl+shift+z', 'ctrl+shift+z'): key(combo); time.sleep(.7); b.shot('log-undo-' + combo.replace('+', '-'))
+    got = asked(t); check('Undo and redo after that send nothing', not got, said(got))
+    typed('x', 40); time.sleep(1.5); got = asked(t); b.shot('log-undo-typed'); check('Typing on asks again', got, said(got)); key('Escape', 'Escape')
 
 def typo(b):
     key('ctrl+t'); time.sleep(.5); t = time.time(); typed('rust', 40); time.sleep(1.5); typed('s', 20); key('BackSpace', gap=.02); time.sleep(1.2); got = asked(t); key('Escape', 'Escape')
