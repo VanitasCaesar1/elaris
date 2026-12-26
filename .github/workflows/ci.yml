@@ -7,8 +7,6 @@ permissions:
 env:
   CARGO_INCREMENTAL: "0"
 jobs:
-  bridge-linux:
-    uses: ./.github/workflows/ladybird-bridge-linux.yml
   engine-linux:
     uses: ./.github/workflows/release-engine.yml
     with: {target: linux-x86_64}
