@@ -76,7 +76,9 @@ def given_back(b):
     t = time.time()
     for combo in ('ctrl+z', 'ctrl+z', 'ctrl+shift+z', 'ctrl+shift+z'): key(combo); time.sleep(.7); b.shot('log-undo-' + combo.replace('+', '-'))
     got = asked(t); check('Undo and redo after that send nothing', not got, said(got))
-    typed('x', 40); time.sleep(1.5); got = asked(t); b.shot('log-undo-typed'); check('Typing on asks again', got, said(got)); key('Escape', 'Escape')
+    typed('x', 40); time.sleep(1.5); got = asked(t); b.shot('log-undo-typed'); check('Redo went back to the own engine: typing on there sends nothing', not got, said(got))
+    key('Escape'); time.sleep(1.2); got = asked(t); b.shot('log-undo-left'); check('Leaving it again sends nothing', not got, said(got))
+    typed('y', 40); time.sleep(1.5); got = asked(t); b.shot('log-undo-typed-google'); check('Typing on in the Google bar asks again', len(got) == 1, said(got)); key('Escape', 'Escape')
 
 def typo(b):
     key('ctrl+t'); time.sleep(.5); t = time.time(); typed('rust', 40); time.sleep(1.5); typed('s', 20); key('BackSpace', gap=.02); time.sleep(1.2); got = asked(t); key('Escape', 'Escape')
