@@ -13,6 +13,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 pub(crate) struct SuggestionRequest {
     pub(crate) id: u64,
     pub(crate) url: Option<String>,
+    /// The user is still typing, so the session stays open for the next request. Opening one
+    /// starts a process, and closing it holds up the engine.
+    pub(crate) more: bool,
     pub(crate) reply: SuggestionReply,
 }
 

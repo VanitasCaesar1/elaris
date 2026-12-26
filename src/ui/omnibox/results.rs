@@ -88,6 +88,7 @@ pub(super) fn results(
             index,
             height,
             state.omnibox.selected == index && state.omnibox.armed(),
+            state.suggested_by(),
             theme,
         );
         if index + 1 == suggestions.len() {
@@ -115,6 +116,7 @@ fn result_row(
     index: usize,
     height: f32,
     selected: bool,
+    suggested_by: &str,
     theme: &Theme,
 ) -> El {
     let glyph = glyph_for(state, suggestion, theme);
@@ -145,8 +147,7 @@ fn result_row(
                 caps.join(" ")
             )
         } else if suggestion.section == Section::SearchSuggestions {
-            let engine = state.omnibox_engine_name();
-            format!("{}, {engine} suggestion", suggestion.title)
+            format!("{}, {suggested_by} suggestion", suggestion.title)
         } else if suggestion.detail.is_empty() {
             suggestion.title.clone()
         } else {
@@ -396,7 +397,7 @@ mod tests {
     fn row_at(state: &AppState, suggestion: &Suggestion, index: usize) -> El {
         let theme = theme::for_settings(&state.settings, true);
         let height = theme::OMNIBOX_ROW_HEIGHT;
-        result_row(state, suggestion, index, height, false, &theme)
+        result_row(state, suggestion, index, height, false, "Google", &theme)
     }
 
     fn recent_row(state: &AppState, _cx: &mut Cx<AppState>) -> El {

@@ -644,6 +644,7 @@ fn search_suggestions_are_asked_for_in_the_windows_own_session() {
         Command::SearchSuggestions(crate::engine::SuggestionRequest {
             id,
             url: Some("https://search.example/?q=x".into()),
+            more: true,
             reply: reply.clone(),
         })
     };

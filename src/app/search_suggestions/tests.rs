@@ -208,7 +208,130 @@ fn text_typed_for_a_custom_engine_is_not_sent_to_another() {
     window.state.omnibox_edited();
     assert_eq!(window.state.omnibox.input.text, "secret");
     assert!(window.asked().is_empty());
+    // Neither do older versions of it, nor the whole text once they are redone.
+    for step in [TextEdit::undo, TextEdit::undo, TextEdit::redo] {
+        step(&mut window.state.omnibox.input);
+        window.state.omnibox_edited();
+        assert!(window.asked().is_empty());
+    }
     assert!(window.sends("d secrets"), "typing on asks again");
+}
+
+#[test]
+fn undo_after_leaving_a_custom_engine_sends_nothing_it_was_typed_for() {
+    let mut window = Window::new();
+    let docs = CustomSearchEngine::new("docs", "", "https://docs.example/?q=%s").unwrap();
+    let docs = SearchEngineRef::new(SearchEngine::Custom(0), &[docs]);
+    let edit = |window: &mut Window, edit: fn(&mut TextEdit)| {
+        edit(&mut window.state.omnibox.input);
+        window.state.omnibox_edited();
+        let text = window.state.omnibox.input.text.to_string();
+        (text, window.asked().len())
+    };
+    window.state.omnibox.input.replace_text("d ".to_owned());
+    window.state.omnibox.enter_engine((1, 2), docs);
+    edit(&mut window, |input| input.insert("my salry"));
+    edit(&mut window, |input| {
+        let end = input.text.len();
+        input.set_selection(end - 1, end);
+        input.insert("");
+    });
+    window.state.leave_omnibox_scope(&mut Tx::default());
+    assert_eq!(window.state.omnibox.input.text, "d my salr");
+
+    for text in ["my salr", "my salry", ""] {
+        assert_eq!(edit(&mut window, TextEdit::undo), (text.to_owned(), 0));
+    }
+    for text in ["my salry", "my salr", "d my salr"] {
+        assert_eq!(edit(&mut window, TextEdit::redo), (text.to_owned(), 0));
+    }
+    // What is typed now asks, and undoing it does not bring the rest back into a request.
+    assert_eq!(edit(&mut window, |input| input.insert("y")).1, 1);
+    assert_eq!(edit(&mut window, TextEdit::undo).1, 0);
+}
+
+#[test]
+fn text_typed_in_one_space_is_not_sent_from_the_next() {
+    let mut window = Window::new();
+    let profile = window.state.browser.active_profile();
+    let docs = CustomSearchEngine::new("docs", "", "https://docs.example/?q=%s").unwrap();
+    window.state.settings.custom_search_engines = vec![docs];
+    window.state.settings.search_engine = SearchEngine::Custom(0);
+    let google = SearchEngine::Google.config_key(&[]).to_owned();
+    let browser = &mut window.state.browser;
+    let other = browser.create_space("Other", None, None, profile).unwrap();
+    browser.set_space_search_engine(other, Some(google));
+    window.poll();
+
+    // Typed right before the switch, and not looked at until after it.
+    window.state.omnibox.input.insert("secret");
+    window.state.omnibox_edited();
+    window.state.browser.focus_space(other);
+    assert!(window.asked().is_empty());
+    window.state.omnibox.input.undo();
+    window.state.omnibox_edited();
+    assert!(window.asked().is_empty());
+    assert!(
+        window.sends("rust"),
+        "this space asks for what is typed in it"
+    );
+}
+
+#[test]
+fn redo_after_leaving_a_scope_or_space_sends_nothing_typed_there() {
+    for scope in [Scope::Bookmarks, Scope::All] {
+        let mut window = Window::new();
+        window.state.set_omnibox_scope(scope, &mut Tx::default());
+        window.state.omnibox.input.insert("my salary");
+        window.state.omnibox_edited();
+        window.state.omnibox.input.undo();
+        window.state.omnibox_edited();
+        if scope == Scope::Bookmarks {
+            window.state.leave_omnibox_scope(&mut Tx::default());
+        } else {
+            let browser = &mut window.state.browser;
+            let profile = browser.active_profile();
+            let other = browser.create_space("Other", None, None, profile).unwrap();
+            browser.focus_space(other);
+            window.poll();
+        }
+        window.state.omnibox.input.redo();
+        window.state.omnibox_edited();
+        assert_eq!(window.state.omnibox.input.text, "my salary");
+        assert!(window.asked().is_empty());
+        assert!(window.sends("rust"));
+    }
+}
+
+#[test]
+fn moving_on_keeps_what_was_typed_for_an_engine_withheld() {
+    let mut window = Window::new();
+    window
+        .state
+        .omnibox
+        .input
+        .replace_text("d secret".to_owned());
+    window.poll();
+    let browser = &mut window.state.browser;
+    let profile = browser.active_profile();
+    let other = browser.create_space("Other", None, None, profile).unwrap();
+    browser.focus_space(other);
+    // As when the other space has a profile without that engine.
+    let typed = Some("secret".to_owned());
+    window.state.withhold_from_suggestions(typed);
+    window.poll();
+    assert!(!window.sends("secret"), "only its keyword was removed");
+    assert!(window.sends("secrets"));
+}
+
+#[test]
+fn closing_the_window_lets_go_of_the_session() {
+    let mut window = Window::new();
+    let request = window.ask("rust");
+    request.reply.put(request.id, ANSWER.into());
+    window.poll();
+    crate::app::window_closed(&mut window.state, &mut Tx::default());
+    assert!(matches!(&window.requests()[..], [end] if end.url.is_none() && !end.more));
 }
 
 #[test]
@@ -299,7 +422,7 @@ fn typing_on_ends_the_running_request_and_its_late_answer_is_ignored() {
     let first = window.ask("rust");
     window.enter("rust g");
     let cancelled = window.requests();
-    assert!(matches!(&cancelled[..], [request] if request.url.is_none()));
+    assert!(matches!(&cancelled[..], [request] if request.url.is_none() && request.more));
     assert_eq!(cancelled[0].reply, first.reply);
     window.pass(DEBOUNCE);
     let second = window.requests().remove(0);
@@ -411,9 +534,29 @@ fn closing_ends_a_running_request() {
     let request = window.ask("rust");
     window.state.omnibox.close();
     window.poll();
-    assert!(matches!(&window.requests()[..], [end] if end.url.is_none()));
+    assert!(matches!(&window.requests()[..], [end] if end.url.is_none() && !end.more));
     request.reply.put(request.id, ANSWER.into());
     assert!(!window.poll());
+}
+
+#[test]
+fn the_session_is_let_go_once_when_the_typing_is_over() {
+    let over: [fn(&mut Window); 2] = [
+        |window| window.state.omnibox.close(),
+        |window| window.enter(""),
+    ];
+    for over in over {
+        let mut window = Window::new();
+        let request = window.ask("rust");
+        assert!(request.more);
+        request.reply.put(request.id, ANSWER.into());
+        window.pass(DEBOUNCE * 10);
+        assert!(window.requests().is_empty(), "it stays while the text does");
+        over(&mut window);
+        window.poll();
+        window.poll();
+        assert!(matches!(&window.requests()[..], [end] if end.url.is_none() && !end.more));
+    }
 }
 
 #[test]

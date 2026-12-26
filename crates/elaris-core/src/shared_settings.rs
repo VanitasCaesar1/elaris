@@ -220,6 +220,11 @@ impl SharedSettings {
         &self.groups
     }
 
+    /// Reads a setting of `group` without copying the others. None unless it is shared.
+    pub fn read<T>(&self, group: SettingsGroup, read: impl FnOnce(&Settings) -> T) -> Option<T> {
+        self.shares(group).then(|| read(&self.values))
+    }
+
     pub fn shares(&self, group: SettingsGroup) -> bool {
         self.groups.contains(&group)
     }

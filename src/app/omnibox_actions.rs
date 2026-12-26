@@ -13,6 +13,7 @@ use elaris_core::context::ProfileId;
 use elaris_core::permissions::PermissionStore;
 use elaris_core::settings::{NewTabPosition, Settings};
 use elaris_session::internal::InternalRoute;
+use elaris_session::spaces::SpaceId;
 use std::borrow::Cow;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -79,7 +80,19 @@ impl SuggestionCacheKey {
     }
 }
 
+/// The profile and space the omnibox works in, which decide its engine.
+pub(super) type Place = (ProfileId, SpaceId);
+
 impl super::AppState {
+    pub(super) fn omnibox_place(&self) -> Place {
+        (self.omnibox_profile(), self.browser.active_space())
+    }
+
+    /// The name of the engine whose suggestions the omnibox lists.
+    pub(crate) fn suggested_by(&self) -> &'static str {
+        self.search_suggestions.answered_by()
+    }
+
     /// The profile the omnibox searches and opens pages with: that of the tab it navigates, or
     /// the space's when it opens a new one.
     pub(super) fn omnibox_profile(&self) -> ProfileId {
@@ -255,6 +268,7 @@ impl super::AppState {
         };
         self.omnibox
             .open(&query, use_active_url && !query.is_empty());
+        self.search_suggestions.begin();
         self.request_history_search();
         self.address_error = None;
     }

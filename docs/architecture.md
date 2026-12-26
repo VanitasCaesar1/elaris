@@ -272,13 +272,15 @@ and search engine scopes. A request waits for a 150 ms pause in typing and repla
 earlier one.
 
 The setting and the engine are those of the profile the address bar opens pages with, which is the
-tab's and not always the window's. Text left in the bar when it moves to another profile, or that an
-input method began composing in another space, is not sent until the next edit.
+tab's and not always the window's. Text left in the bar when it moves to another profile or space, or
+when it leaves a search engine's keyword, is not sent until the next edit. Undo and redo don't count
+as one, since they can bring back what was typed there.
 
 `Command::SearchSuggestions` carries the address and a reply that only the asking window holds, so no
 other window or profile receives the answer. Ladybird makes the request in that profile's own session,
-also for a tab in a site container, without cookies, redirects or caching. The engine handle refuses
-the command from a private window as well.
+also for a tab in a site container, without cookies, redirects or caching. The session stays open
+until the address bar closes or is emptied, so a pause in typing doesn't close and reopen it. The
+engine handle refuses the command from a private window as well.
 
 The omnibox reads the last answer from memory and lists it after every local row, so a late answer
 moves nothing. An answer that arrives while one of the earlier suggestions is chosen is dropped.

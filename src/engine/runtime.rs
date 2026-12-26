@@ -94,8 +94,8 @@ pub(super) struct Runtime {
     /// Clears a window asked for and waits on, by request, with the session each is in.
     data_clears: HashMap<u64, (ContextKey, ClearReply)>,
     next_clear_request: u64,
-    /// Each running request for search suggestions: the session it runs in and the window it answers.
-    suggestions: HashMap<u64, (ContextKey, super::SuggestionReply)>,
+    /// The windows that ask for search suggestions, each at most once.
+    suggestions: Vec<suggestions::Asking>,
     /// Ladybird identifiers are private to the engine; browser IDs stay stable across commands.
     /// A transfer is named by the session it runs in as well as Ladybird's number, because each
     /// session numbers its own. `None` is the engine's own session.
@@ -220,7 +220,7 @@ impl Backend for Runtime {
                 cache_reloads: HashMap::new(),
                 data_clears: HashMap::new(),
                 next_clear_request: 1,
-                suggestions: HashMap::new(),
+                suggestions: Vec::new(),
                 native_download_ids: HashMap::new(),
                 native_ids_by_download: HashMap::new(),
                 download_dirs: HashMap::new(),

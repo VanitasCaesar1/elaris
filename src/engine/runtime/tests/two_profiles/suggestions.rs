@@ -4,7 +4,7 @@ use super::*;
 use crate::engine::{SuggestionReply, SuggestionRequest};
 
 /// A window whose profile has no page open still gets its suggestions: the session opens for the
-/// request, stays until the answer is in and closes again.
+/// request, stays while the user types and closes again.
 pub(super) fn session_suggestions(
     runtime: &mut Runtime,
     engine: &Engine,
@@ -22,6 +22,7 @@ pub(super) fn session_suggestions(
     let ordinary = engine.owned_by(Owner::DEFAULT);
     let server = CacheServer::start();
     let key = window.session_scope().unwrap().key;
+    let mut replies = Vec::new();
     assert!(!is_open(runtime, key));
 
     for (id, handle, page) in [(1, &window, "own"), (2, &ordinary, "default")] {
@@ -29,6 +30,7 @@ pub(super) fn session_suggestions(
         handle.send(Command::SearchSuggestions(SuggestionRequest {
             id,
             url: Some(server.url(page)),
+            more: true,
             reply: reply.clone(),
         }));
         assert!(deliver(runtime, fake).is_empty());
@@ -39,6 +41,18 @@ pub(super) fn session_suggestions(
         });
         assert_eq!(answer.unwrap(), format!("<title>/{page}</title>cached"));
         assert_eq!(server.hits(page), 1);
+        replies.push(reply);
+    }
+    for more in [true, false] {
+        assert!(is_open(runtime, key), "the next request needs it");
+        window.send(Command::SearchSuggestions(SuggestionRequest {
+            id: 0,
+            url: None,
+            more,
+            reply: replies[0].clone(),
+        }));
+        assert!(deliver(runtime, fake).is_empty());
+        runtime.handle_events();
     }
     let settled = Instant::now() + Duration::from_secs(5);
     while is_open(runtime, key) && Instant::now() < settled {
