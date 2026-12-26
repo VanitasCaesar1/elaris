@@ -4,6 +4,8 @@ use elaris_ui::Tx;
 
 use super::super::{APP_NAME, AppState};
 use crate::tab::{Tab, TabId, TabSection};
+use elaris_core::context::ProfileId;
+use elaris_core::downloads::{DownloadId, Status};
 use elaris_session::internal::InternalPage;
 
 /// Rune's per-frame hook: forwards UI changes to the browser and shows what it reported.
@@ -197,7 +199,7 @@ pub(crate) fn poll(state: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     if !polled.downloads_changed.is_empty() && state.downloads_open {
         crate::ui::reconcile_downloads_panel(state, tx);
     }
-    announce_downloads(state, &mut polled, tx);
+    announce_downloads(state, &mut polled, clock, tx);
     recover_from_crashes(state, &mut polled, tx);
     let shelf_settled = crate::ui::settle_downloads_shelf(state, clock, tx);
     state.poll_tab_close(&polled, tx);
@@ -535,26 +537,44 @@ fn present_screenshots(state: &mut AppState, polled: &crate::browser::Polled, tx
     }
 }
 
-/// Confirms started downloads to a screen reader always, and with a toast when the downloads
-/// button is out of sight. Another profile's are named only while its page is on screen.
-fn announce_downloads(state: &mut AppState, polled: &mut crate::browser::Polled, tx: &mut Tx) {
+/// Confirms started downloads to a screen reader always, and on screen where this layout can: in the
+/// sidebar's shelf, as the count on the horizontal toolbar's button, or else with a toast. A small
+/// one is often over by now, as a PDF saved from its viewer is, so nothing may wait to see it run.
+/// Another profile's are named only while its page is on screen.
+fn announce_downloads(
+    state: &mut AppState,
+    polled: &mut crate::browser::Polled,
+    clock: f64,
+    tx: &mut Tx,
+) {
     let listed = state.browser.downloads_owner();
     let on_screen = state.browser.active_tab().map(Tab::profile);
-    let started: Vec<_> = std::mem::take(&mut polled.started_downloads)
-        .into_iter()
-        .filter(|(owner, _)| *owner == listed || Some(*owner) == on_screen)
-        .map(|(_, filename)| filename)
-        .collect();
+    let mut started = std::mem::take(&mut polled.started_downloads);
+    started.retain(|(owner, ..)| *owner == listed || Some(*owner) == on_screen);
     if let Some(message) = started_message(&started) {
         tx.announce(message, elaris_ui::LiveRegion::Polite);
     }
-    if state.horizontal_tabs() || !state.sidebar.collapsed {
-        return;
-    }
-    for filename in started {
+    for (owner, id, filename) in started {
+        let status = state.browser.download_status(owner, id);
+        let title = match status {
+            Some(Status::Completed) => "Downloaded",
+            Some(Status::Failed) => "Download failed",
+            _ => "Downloading",
+        };
+        // The shelf and the count are of the profile this window lists.
+        if owner == listed {
+            if state.horizontal_tabs() {
+                if status.is_some_and(Status::is_running) {
+                    continue;
+                }
+            } else if !state.sidebar.collapsed {
+                state.downloads_shelf.linger(clock, tx);
+                continue;
+            }
+        }
         state.toasts.show(
             tx,
-            crate::toast::Toast::new("Downloading")
+            crate::toast::Toast::new(title)
                 .icon(&crate::ui::icons::DOWNLOAD)
                 .detail(filename),
         );
@@ -562,10 +582,10 @@ fn announce_downloads(state: &mut AppState, polled: &mut crate::browser::Polled,
 }
 
 /// What a screen reader says for downloads that just began: the file's name, or how many.
-fn started_message(started: &[String]) -> Option<String> {
+fn started_message(started: &[(ProfileId, DownloadId, String)]) -> Option<String> {
     match started {
         [] => None,
-        [filename] => Some(format!("Downloading {filename}")),
+        [(.., filename)] => Some(format!("Downloading {filename}")),
         several => Some(format!("Downloading {} files", several.len())),
     }
 }
@@ -855,7 +875,6 @@ fn new_window_title(state: &mut AppState) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use elaris_core::context::ProfileId;
     use elaris_ui::{Env, Runtime};
 
     #[test]
@@ -911,13 +930,17 @@ mod tests {
 
     #[test]
     fn a_started_download_is_named_or_counted() {
+        let started = |name: &str| {
+            let id = DownloadId::next().unwrap();
+            (ProfileId::DEFAULT, id, name.to_owned())
+        };
         assert_eq!(started_message(&[]), None);
         assert_eq!(
-            started_message(&["report.pdf".to_owned()]).as_deref(),
+            started_message(&[started("report.pdf")]).as_deref(),
             Some("Downloading report.pdf")
         );
         assert_eq!(
-            started_message(&["a.zip".to_owned(), "b.zip".to_owned()]).as_deref(),
+            started_message(&[started("a.zip"), started("b.zip")]).as_deref(),
             Some("Downloading 2 files")
         );
     }
@@ -938,14 +961,18 @@ mod tests {
         runtime.update(|state, tx| {
             let mut polled = crate::browser::Polled::default();
             let owner = state.browser.downloads_owner();
-            polled
-                .started_downloads
-                .push((owner, "report.pdf".to_owned()));
+            polled.started_downloads.push((
+                owner,
+                DownloadId::next().unwrap(),
+                "report.pdf".to_owned(),
+            ));
             let elsewhere = crate::profiles::other_profile_id();
-            polled
-                .started_downloads
-                .push((elsewhere, "payslip.pdf".to_owned()));
-            announce_downloads(state, &mut polled, tx);
+            polled.started_downloads.push((
+                elsewhere,
+                DownloadId::next().unwrap(),
+                "payslip.pdf".to_owned(),
+            ));
+            announce_downloads(state, &mut polled, 0.0, tx);
         });
         runtime.frame(1.0 / 60.0);
         let tree = runtime.accessibility_json();

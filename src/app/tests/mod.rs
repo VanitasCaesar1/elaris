@@ -56,6 +56,7 @@ mod chrome;
 mod compact_layout;
 mod containers;
 mod customize;
+mod downloads;
 mod extensions;
 mod file_drop;
 mod find;

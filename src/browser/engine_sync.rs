@@ -411,7 +411,7 @@ impl Browser {
                             .apply_in(id, update, self.private, container);
                     polled
                         .started_downloads
-                        .extend(started.map(|filename| (profile, filename)));
+                        .extend(started.map(|filename| (profile, id, filename)));
                     polled.downloads_changed.push(profile);
                     polled.changed = true;
                 }

@@ -40,6 +40,17 @@ impl Browser {
         self.profile_downloads.insert(profile, downloads);
     }
 
+    /// How far the download `id` of `profile` is, while it is listed.
+    pub(crate) fn download_status(
+        &self,
+        profile: ProfileId,
+        id: DownloadId,
+    ) -> Option<DownloadStatus> {
+        let downloads = self.downloads_of(profile);
+        let mut newest = downloads.visible(self.private).rev();
+        newest.find(|item| item.id == id).map(|item| item.status)
+    }
+
     /// `profile`'s downloads for its storage: every ordinary one, finished or not.
     pub(crate) fn ordinary_downloads_of(&self, profile: ProfileId) -> Vec<Download> {
         self.downloads_of(profile).visible(false).cloned().collect()

@@ -535,6 +535,12 @@ fn only_a_newly_started_download_is_announced() {
     assert!(browser.has_session_downloads());
 }
 
+/// The downloads a poll says just began: the profile that lists each, and its file name.
+fn started(polled: &crate::browser::Polled) -> Vec<(ProfileId, &str)> {
+    let started = polled.started_downloads.iter();
+    started.map(|(owner, _, name)| (*owner, &**name)).collect()
+}
+
 #[test]
 fn download_announcements_follow_window_privacy_in_either_poll_order() {
     for private_first in [false, true] {
@@ -583,12 +589,12 @@ fn download_announcements_follow_window_privacy_in_either_poll_order() {
             (ordinary.poll(), private.poll())
         };
         assert_eq!(
-            ordinary_polled.started_downloads,
-            [(ProfileId::DEFAULT, "ordinary.zip".to_owned())]
+            started(&ordinary_polled),
+            [(ProfileId::DEFAULT, "ordinary.zip")]
         );
         assert_eq!(
-            private_polled.started_downloads,
-            [(ProfileId::DEFAULT, "private.zip".to_owned())]
+            started(&private_polled),
+            [(ProfileId::DEFAULT, "private.zip")]
         );
         assert_eq!(ordinary.downloads().len(), 1);
         assert_eq!(private.downloads().len(), 1);
@@ -667,8 +673,8 @@ fn a_private_download_that_finishes_before_its_window_polls_still_appears() {
     }
     assert!(ordinary.poll().started_downloads.is_empty());
     assert_eq!(
-        private.poll().started_downloads,
-        [(ProfileId::DEFAULT, "private.zip".to_owned())]
+        started(&private.poll()),
+        [(ProfileId::DEFAULT, "private.zip")]
     );
     assert_eq!(private.downloads().len(), 1);
     assert_eq!(private.downloads()[0].status, DownloadStatus::Completed);
@@ -753,8 +759,8 @@ fn private_progress_reported_after_its_session_closed_stays_gone() {
         .send(update(DownloadStatus::Downloading, true))
         .unwrap();
     assert_eq!(
-        closing.poll().started_downloads,
-        [(ProfileId::DEFAULT, "private.zip".to_owned())]
+        started(&closing.poll()),
+        [(ProfileId::DEFAULT, "private.zip")]
     );
     closing.forget_private_downloads();
     drop(closing);

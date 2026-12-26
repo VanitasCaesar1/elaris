@@ -100,8 +100,17 @@ pub(crate) struct Shelf {
     selected: Option<(DownloadId, usize)>,
 }
 
-#[cfg(test)]
 impl Shelf {
+    /// Shows the shelf from now until a while after the last transfer ends.
+    pub(crate) fn linger(&mut self, clock: f64, tx: &mut elaris_ui::Tx) {
+        if self.linger_until.is_none() {
+            tx.animated();
+        }
+        self.linger_until = Some(clock + theme::DOWNLOAD_SHELF_LINGER);
+        tx.wake_after(Duration::from_secs_f64(theme::DOWNLOAD_SHELF_LINGER));
+    }
+
+    #[cfg(test)]
     pub(crate) fn selected_index(&self) -> Option<usize> {
         self.selected.map(|(_, index)| index)
     }
@@ -119,11 +128,7 @@ pub(crate) fn settle_shelf(state: &mut AppState, clock: f64, tx: &mut elaris_ui:
         _ => false,
     };
     if state.browser.has_unfinished_downloads() {
-        if shelf.linger_until.is_none() {
-            tx.animated();
-        }
-        shelf.linger_until = Some(clock + theme::DOWNLOAD_SHELF_LINGER);
-        tx.wake_after(Duration::from_secs_f64(theme::DOWNLOAD_SHELF_LINGER));
+        shelf.linger(clock, tx);
         return graced;
     }
     match shelf.linger_until {
