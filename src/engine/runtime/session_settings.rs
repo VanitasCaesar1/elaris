@@ -209,6 +209,7 @@ impl Runtime {
             SessionCommand::Start(..)
             | SessionCommand::Action(..)
             | SessionCommand::Directory(_)
+            | SessionCommand::DownloadPrompt(_)
             | SessionCommand::ClearBrowsingData(..)
             | SessionCommand::SearchSuggestions(_) => {
                 unreachable!("downloads, clearing and suggestions are handled before settings")

@@ -921,6 +921,7 @@ pub struct Settings {
     /// `None` turns one off; providers not listed keep their defaults.
     pub built_in_keywords: BTreeMap<String, Option<String>>,
     pub download_directory: DownloadDirectory,
+    pub ask_download_location: bool,
     pub hide_idle_downloads_button: bool,
     pub startup: StartupMode,
     pub profile_switch_mode: ProfileSwitchMode,
@@ -1008,6 +1009,7 @@ impl Default for Settings {
             custom_search_engines: Vec::new(),
             built_in_keywords: BTreeMap::new(),
             download_directory: DownloadDirectory::Default,
+            ask_download_location: false,
             hide_idle_downloads_button: false,
             startup: StartupMode::RestoreSession,
             profile_switch_mode: ProfileSwitchMode::default(),
@@ -1338,6 +1340,7 @@ pub enum SettingsChange {
     /// The whole `[keybindings]` table.
     KeyBindings(crate::keybindings::KeyBindings),
     DownloadDirectory(DownloadDirectory),
+    AskDownloadLocation(bool),
     HideIdleDownloadsButton(bool),
     Startup(StartupMode),
     ProfileSwitchMode(ProfileSwitchMode),
@@ -1495,6 +1498,7 @@ mod tests {
         let settings = Settings::default();
         assert_eq!(settings.search_engine, SearchEngine::Google);
         assert_eq!(settings.download_directory, DownloadDirectory::Default);
+        assert!(!settings.ask_download_location);
         assert_eq!(settings.startup, StartupMode::RestoreSession);
 
         assert!(DownloadDirectory::custom(PathBuf::from("relative")).is_err());

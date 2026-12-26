@@ -977,6 +977,20 @@ fn saving_a_search_keyword_changes_nothing_else() {
 }
 
 #[test]
+fn download_prompt_and_folder_are_validated_separately() {
+    let config = parse("[downloads]\ndirectory = 'relative'\nask_where_to_save = true\n").unwrap();
+    assert!(config.settings.ask_download_location);
+    assert_eq!(config.settings.download_directory, DownloadDirectory::Default);
+    let config = parse("[downloads]\ndirectory = '/tmp/files'\nask_where_to_save = 'yes'\n").unwrap();
+    assert!(!config.settings.ask_download_location);
+    assert_eq!(
+        config.settings.download_directory,
+        DownloadDirectory::Custom("/tmp/files".into())
+    );
+    assert!(config.issues[0].contains("[downloads].ask_where_to_save"));
+}
+
+#[test]
 fn invalid_values_fall_back_with_key_specific_messages() {
     let config = parse(
         "[appearance]\ntheme = \"sepia\"\n[search]\nengine = 5\n[downloads]\ndirectory = \"relative\"\n[startup]\nmode = \"later\"\n",
@@ -1141,6 +1155,41 @@ fn site_permissions_round_trip_and_ask_removes_the_last_site_entry() {
     let loaded = load_or_create(&path).expect("load cleared permission overrides");
     assert_eq!(loaded.permissions, PermissionStore::default());
     fs::remove_file(path).expect("remove permission test config");
+}
+
+#[test]
+fn resetting_a_permission_affects_only_its_origin_and_profile() {
+    use crate::context::ProfileId;
+    use crate::paths::Paths;
+    use crate::permissions::PermissionState::{Allow, Ask, Block};
+    use crate::profiles::ProfileRegistry;
+
+    let root = tempfile::tempdir().unwrap();
+    let registry = ProfileRegistry::open(Paths::for_profile_root(root.path())).unwrap();
+    let home = registry.acquire(ProfileId::DEFAULT).unwrap();
+    let work = registry.acquire(registry.create("Work").unwrap()).unwrap();
+    let home_file = &home.paths().config_file;
+    let work_file = &work.paths().config_file;
+    let camera = PermissionKind::Camera;
+    let site = "https://example.com";
+    let http = "http://example.com";
+    let port = "https://example.com:8443";
+
+    write_permission(home_file, site, camera, Block).unwrap();
+    write_permission(work_file, site, camera, Allow).unwrap();
+    write_permission(work_file, http, camera, Block).unwrap();
+    write_permission(work_file, port, camera, Allow).unwrap();
+    let before = load_or_create(work_file).unwrap().permissions;
+    assert_eq!(before.state(site, camera), Allow);
+
+    write_permission(work_file, "https://EXAMPLE.com:443/page", camera, Ask).unwrap();
+    let work = load_or_create(work_file).unwrap().permissions;
+    assert_eq!(work.state(site, camera), Ask);
+    assert_eq!(work.state(http, camera), Block);
+    assert_eq!(work.state(port, camera), Allow);
+    let home = load_or_create(home_file).unwrap().permissions;
+    assert_eq!(home.state(site, camera), Block);
+    assert_eq!(home.state(port, camera), Ask);
 }
 
 #[test]
@@ -1423,6 +1472,7 @@ fn every_setting_change_round_trips_through_the_shared_model() {
         SettingsChange::DownloadDirectory(DownloadDirectory::Custom(PathBuf::from(
             "/tmp/elaris-downloads",
         ))),
+        SettingsChange::AskDownloadLocation(true),
         SettingsChange::HideIdleDownloadsButton(true),
         SettingsChange::Startup(StartupMode::BlankWindow),
     ] {
@@ -1441,6 +1491,7 @@ fn every_setting_change_round_trips_through_the_shared_model() {
         loaded.settings.download_directory,
         DownloadDirectory::Custom(PathBuf::from("/tmp/elaris-downloads"))
     );
+    assert!(loaded.settings.ask_download_location);
     assert!(loaded.settings.hide_idle_downloads_button);
     assert_eq!(loaded.settings.startup, StartupMode::BlankWindow);
     fs::remove_file(path).expect("remove round-trip config");
