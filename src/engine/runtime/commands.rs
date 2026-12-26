@@ -70,11 +70,6 @@ impl Runtime {
                     .err()
                     .map(Update::Failed)
             }
-            Command::SelectionColors { light, dark } => self
-                .ladybird
-                .set_selection_colors(light, dark)
-                .err()
-                .map(Update::Failed),
             Command::SetForceDark(enabled, sites) => {
                 self.force_dark = enabled;
                 self.force_dark_sites = sites;
@@ -429,7 +424,6 @@ impl Runtime {
             | Command::ClearOnQuit(..)
             | Command::SetAutoplay(..)
             | Command::SetForceDark(..)
-            | Command::SelectionColors { .. }
             | Command::SetDisplay(..)
             | Command::SetPermissionDefault(..)
             | Command::SetPermissions(_)
