@@ -70,7 +70,10 @@
 #include <LibWebCommon/PixelUnits.h>
 #include <LibWebCommon/UIEvents/KeyCode.h>
 #include <LibWebCommon/WebView/AccessibilityNodeData.h>
+#include <LibWebCommon/WebView/Attribute.h>
 #include <LibWebCommon/WebView/ConsoleOutput.h>
+#include <LibWebCommon/WebView/DOMNodeProperties.h>
+#include <LibWebCommon/WebView/Mutation.h>
 #include <LibWebCommon/WebView/Utilities.h>
 #include <LibWebView/AccessibilityTreeManager.h>
 #include <LibWebView/Application.h>
@@ -246,6 +249,13 @@ struct PendingPermission {
     std::string requesting_origin;
 };
 
+struct Inspector {
+    u64 document{};
+    i64 overlay_node{};
+    std::deque<i64> properties;
+    RefPtr<Core::Timer> refresh;
+};
+
 struct ElarisLadybirdView {
     ElarisLadybird* bridge{};
     uint64_t id{};
@@ -259,6 +269,7 @@ struct ElarisLadybirdView {
     // ViewImplementation reports find callbacks in the order its page IPC handles requests.
     std::deque<uint64_t> pending_find_requests{};
     RefPtr<Core::Timer> element_pick_wait{};
+    std::unique_ptr<Inspector> inspector{};
     bool hovering_element { false };
     Vector<Web::UniqueNodeID> picked_nodes{};
     PendingPageDialog dialog{};
@@ -510,6 +521,8 @@ void ElarisApplication::open_navigation_in_new_tab(Web::HTML::PreparedNavigation
 
 #include "bridge/startup.inc"
 #include "bridge/downloads.inc"
+#include "bridge/element_picker.inc"
+#include "bridge/devtools.inc"
 #include "bridge/create_view.inc"
 #include "bridge/picture_in_picture.inc"
 #include "extensions.inc"
@@ -521,7 +534,6 @@ void ElarisApplication::open_navigation_in_new_tab(Web::HTML::PreparedNavigation
 #include "bridge/session_probes.inc"
 #include "bridge/view_actions.inc"
 #include "bridge/page_commands.inc"
-#include "bridge/element_picker.inc"
 #include "bridge/frames.inc"
 #include "bridge/input.inc"
 // clang-format on
@@ -621,6 +633,7 @@ extern "C" void elaris_ladybird_destroy_view(ElarisLadybirdView* handle) {
     handle->source_after_restore = false;
     end_element_preview(handle);
     cancel_element_pick(handle);
+    detach_inspector(handle);
     if (handle->extension_owner.has_value())
         s_application->close_extension_popup(*handle->extension_owner);
     if (handle->view->extension_sidebar_window().has_value() && !handle->sidebar_closing) {
