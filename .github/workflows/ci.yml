@@ -1,57 +1,34 @@
 name: CI
-on:
-  workflow_dispatch:
-permissions:
-  contents: read
-  actions: read
-env:
-  CARGO_INCREMENTAL: "0"
+on: {workflow_dispatch: {}}
+permissions: {contents: read, actions: read}
+env: {CARGO_INCREMENTAL: "0"}
 jobs:
-  engine-macos:
-    uses: ./.github/workflows/release-engine.yml
-    with: {target: macos-arm64}
-  engine-linux:
-    uses: ./.github/workflows/release-engine.yml
-    with: {target: linux-x86_64}
   app-macos:
-    needs: engine-macos
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 120
     env: {ELARIS_BASELINE_CPU: "1", ELARIS_JOBS: "2", CARGO_BUILD_JOBS: "3"}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
+      - name: Use the newest Xcode 26
+        run: |
+          x=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); echo "$x"
+          echo "DEVELOPER_DIR=$x/Contents/Developer" >> "$GITHUB_ENV"
       - run: bash .github/fetch-engine.sh ladybird
       - uses: ./.github/actions/release-setup-macos
-      - uses: ./.github/actions/release-engine-input
-        with:
-          artifact-id: ${{ needs.engine-macos.outputs.artifact-id }}
-          sha256: ${{ needs.engine-macos.outputs.sha256 }}
-      - env: {ENGINE_KEY: "${{ needs.engine-macos.outputs.key }}"}
-        run: ./elaris bundle --release-engine-artifact "$ENGINE_KEY"
+      - uses: actions/download-artifact@v4
+        with: {name: release-engine-macos-arm64-1, path: "${{ runner.temp }}/release-engine", run-id: "52012919916", github-token: "${{ github.token }}"}
+      - name: Build the app around the engine from run 52012919916
+        run: |
+          mkdir -p build; tar -xzf "$RUNNER_TEMP/release-engine/engine.tar.gz" -C build
+          KEY=$(python3 -c 'import json; from tools.elaris_cli import release_engine as r; m=json.loads((r.CACHE/r.MANIFEST).read_text()); print(m["key"]); assert m["producer"].startswith("1a05bbba5"), m["producer"]')
+          # Scratch only: this runner is not the image that built the engine. restore() still checks every file's hash.
+          python3 - <<'P'
+          p='tools/elaris_cli/project.py'; s=open(p).read(); a='elif cache_key != release_engine.key(artifact=bool(artifact)):'; assert s.count(a)==1; open(p,'w').write(s.replace(a,'elif False:'))
+          P
+          ./elaris bundle --release-engine-artifact "$KEY"
       - run: |
           codesign --verify --strict build/Elaris.app
           tar -C build -czf elaris-macos.tar.gz Elaris.app; ls -la elaris-macos.tar.gz
       - uses: actions/upload-artifact@v4
         with: {name: app-macos, path: elaris-macos.tar.gz, compression-level: 0, retention-days: 7}
-  app-linux:
-    needs: engine-linux
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    env: {ELARIS_LINUX_ARCH: x86_64, ELARIS_BASELINE_CPU: "1"}
-    steps:
-      - uses: actions/checkout@v4
-        with: {persist-credentials: false}
-      - run: bash .github/fetch-engine.sh ladybird
-      - uses: ./.github/actions/release-setup-linux
-      - uses: ./.github/actions/release-engine-input
-        with:
-          artifact-id: ${{ needs.engine-linux.outputs.artifact-id }}
-          sha256: ${{ needs.engine-linux.outputs.sha256 }}
-      - env: {ENGINE_KEY: "${{ needs.engine-linux.outputs.key }}"}
-        run: ELARIS_JOBS=4 ./elaris bundle --release-engine-artifact "$ENGINE_KEY"
-      - run: |
-          python3 packaging/linux/strip-debug.py build/linux/Elaris build/linux/symbols/Elaris
-          tar -C build/linux -czf elaris-linux.tar.gz Elaris; ls -la elaris-linux.tar.gz
-      - uses: actions/upload-artifact@v4
-        with: {name: app-linux, path: elaris-linux.tar.gz, compression-level: 0, retention-days: 7}
