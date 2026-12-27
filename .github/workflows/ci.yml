@@ -4,7 +4,9 @@ permissions: {contents: read, actions: read}
 env: {CARGO_INCREMENTAL: "0"}
 jobs:
   app-macos:
-    runs-on: macos-15
+    name: app-${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy: {fail-fast: false, matrix: {os: [macos-26, macos-15]}}
     timeout-minutes: 120
     env: {ELARIS_BASELINE_CPU: "1", ELARIS_JOBS: "2", CARGO_BUILD_JOBS: "3"}
     steps:
@@ -31,4 +33,4 @@ jobs:
           codesign --verify --strict build/Elaris.app
           tar -C build -czf elaris-macos.tar.gz Elaris.app; ls -la elaris-macos.tar.gz
       - uses: actions/upload-artifact@v4
-        with: {name: app-macos, path: elaris-macos.tar.gz, compression-level: 0, retention-days: 7}
+        with: {name: "app-${{ matrix.os }}", path: elaris-macos.tar.gz, compression-level: 0, retention-days: 7}
